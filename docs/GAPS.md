@@ -164,7 +164,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-123 | missing | — | F | Internet radio stations are not supported. | [ROADMAP](ROADMAP.md) |
 | G-124 | missing | — | F | Podcasts are not supported. | [ROADMAP](ROADMAP.md) |
 | G-136 | partial | — | F | There are no Windows or macOS builds, and no ARM build of the container image. | [APP](design/APP.md) |
-| G-139 | missing | M2 | F | A confirmed link between a listen and a song applies to one user and is not shared with the others. | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
 | G-248 | partial | M9 | F | Without a map of music, an artist nobody has played yet has no top songs in Subsonic apps: ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
@@ -301,6 +300,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-187 | done | M6 | D | The web app has Discover, the merged search, missing songs of an album and downloads. | [WEB](design/WEB.md) |
 | G-189 | done | M8 | B | The health of the stream providers and the extractor is visible to clients. | [DISCOVERY](design/DISCOVERY.md) |
 | G-135 | done | M5 | E | The library can be reorganised by rules, and lossy files whose song is here in a lossless file too are listed, so that they can be deleted. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-139 | done | M2 | F | A song linked to a listen by hand serves everybody here who heard the same text, as long as those who chose agree. | [SCROBBLES](design/SCROBBLES.md) |
 | G-192 | done | M5 | E | A tag write can be undone as a whole, or for some of its files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-194 | done | M5 | E | Files that would exchange names with each other are moved: one of them steps aside first. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | done | M5 | E | A scan recognises files that were moved outside chorus and keeps their history. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -458,13 +458,13 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 40 | 11 | 11 | 62 |
-| F: later | 16 | 10 | 22 | 48 |
-| **all** | 269 | 50 | 46 | 365 |
+| F: later | 17 | 10 | 21 | 48 |
+| **all** | 270 | 50 | 45 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 46 | 5 | 4 | 55 |
-| M2 | 22 | 1 | 2 | 25 |
+| M2 | 23 | 1 | 1 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 35 | 7 | 4 | 46 |
 | M5 | 10 | 5 | 6 | 21 |

@@ -6656,7 +6656,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
         };
         /** @enum {string} */
-        LinkMethod: "manual" | "library" | "mbid" | "isrc" | "acoustid" | "provider" | "library_text" | "musicbrainz";
+        LinkMethod: "manual" | "library" | "mbid" | "isrc" | "shared" | "acoustid" | "provider" | "library_text" | "musicbrainz";
         /** @description What a link or unlink changed. */
         LinkOut: {
             before?: components["schemas"]["RecordingUid"] | null;

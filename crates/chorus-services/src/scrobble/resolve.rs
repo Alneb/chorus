@@ -4,10 +4,11 @@
 //! (docs/design/SCROBBLES.md §Linking):
 //! 1. the submitted recording MBID is in the library;
 //! 2. the submitted ISRC is on exactly one library recording;
-//! 3. the normalised artist credit and title equal exactly one library recording's (any alias of
+//! 3. everybody who linked the same text by hand chose one recording;
+//! 4. the normalised artist credit and title equal exactly one library recording's (any alias of
 //!    the title), narrowed by the release when that leaves exactly one; a submitted credit with
 //!    guests the library doesn't name ("ALI feat. AKLO") is tried by its main artist last;
-//! 4. MusicBrainz ([`super::musicbrainz`]): not here, as it needs the network; a background
+//! 5. MusicBrainz ([`super::musicbrainz`]): not here, as it needs the network; a background
 //!    sweep, off by default, links what these steps leave (docs/design/SCROBBLES.md §Matching).
 //!
 //! An id can name another take: clients keep the studio song's MBID when they send its live version,
@@ -39,13 +40,17 @@ const TEXT_CANDIDATES: u32 = 2_000;
 
 /// Find a link for `text` in the library, without storing it.
 pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
-    let Some(by_id) = by_id(store, text).await? else { return by_text(store, text).await };
-    if let Some(named) = by_text(store, text).await?
+    let named = match store.agreed_song(&text.key()).await? {
+        Some(agreed) => Some(agreed),
+        None => by_text(store, text).await?,
+    };
+    let Some(by_id) = by_id(store, text).await? else { return Ok(named) };
+    if let Some(named) = named
         && named.found.target != by_id.found.target
         && fits_better(store, text, named.found.target, by_id.found.target).await?
     {
         let why = "artist and title match a library recording, and the submitted id is another version's";
-        return Ok(Some(link(named.found.target, LinkMethod::LibraryText, why.to_owned())?));
+        return Ok(Some(link(named.found.target, named.method, why.to_owned())?));
     }
     Ok(Some(by_id))
 }
@@ -127,7 +132,7 @@ impl FindCache {
     }
 }
 
-/// Step 3: normalised artist and title, then the release to break ties.
+/// Step 4: normalised artist and title, then the release to break ties.
 pub(crate) async fn by_text(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
     let title = title_key(text.title());
     let candidates = store.recordings_titled(text.title(), TEXT_CANDIDATES).await?;

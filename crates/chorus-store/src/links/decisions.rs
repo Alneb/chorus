@@ -1,7 +1,8 @@
 //! A person's decisions about links: link a key to a recording (`manual`, never overwritten by the resolver) or
 //! unlink it, optionally keeping it unlinked (`listen_link_block`); and the resolver's own changes of mind. Every
 //! listen with the key is logged as changed, so clients sync; likes that followed the old link follow the new one,
-//! and ListenBrainz hears about it (feedback moves to the new MBID).
+//! and ListenBrainz hears about it (feedback moves to the new MBID). What people agree on serves the others who
+//! heard the same text (`shared`), and follows when they change their mind.
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, RecordingId, UserId};
@@ -9,7 +10,7 @@ use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::MessyKey;
 
 use crate::scrobble::corrupt;
-use crate::{Result, WriteTx};
+use crate::{Result, Store, WriteTx};
 
 /// What a person's link or unlink changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +21,35 @@ pub struct Relinked {
     pub listens: u64,
     /// Likes that moved with the key.
     pub likes: u64,
+    /// Other people whose link of the text followed.
+    pub others: u64,
+}
+
+/// The song everybody who linked `key` by hand chose; none when they differ, or nobody did.
+async fn agreed(db: impl sqlx::SqliteExecutor<'_>, key: &MessyKey) -> Result<Option<RecordingId>> {
+    let songs: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT recording_id FROM listen_link WHERE messy_key = ? AND method = 'manual' LIMIT 2",
+    )
+    .bind(key.as_str())
+    .fetch_all(db)
+    .await?;
+    Ok(match songs.as_slice() {
+        [one] => Some(Id::from_raw(*one)),
+        _ => None,
+    })
+}
+
+/// It names nobody: who heard what is private.
+fn shared(song: RecordingId) -> Result<Link> {
+    Link::new(song, LinkMethod::Shared, "these names were linked to it by hand on this server")
+        .map_err(|e| corrupt("listen_link", "why", e.to_string()))
+}
+
+impl Store {
+    /// The link people here agree on for `key`: everybody who linked it by hand chose the same song.
+    pub async fn agreed_song(&self, key: &MessyKey) -> Result<Option<Link>> {
+        agreed(self.reader(), key).await?.map(shared).transpose()
+    }
 }
 
 impl WriteTx {
@@ -66,7 +96,8 @@ impl WriteTx {
             _ => 0,
         };
         self.link_key(user, key, &link).await?;
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
+        let others = self.share_link(user, key).await?;
+        Ok(Some(Relinked { before, listens: ids.len() as u64, likes, others }))
     }
 
     /// The resolver found a better answer for `key` than `from`: the link moves, and likes that followed it
@@ -146,7 +177,45 @@ impl WriteTx {
                 self.record(Change::Listen { user, id: Id::from_raw(*id), op: Op::Upsert });
             }
         }
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
+        let others = self.share_link(user, key).await?;
+        Ok(Some(Relinked { before, listens: ids.len() as u64, likes, others }))
+    }
+
+    /// `by` changed their link of `key`: the others who have the text get the song people agree on now
+    /// ([`Store::agreed_song`]), and let go of one they no longer do. Returns how many people's link changed.
+    async fn share_link(&mut self, by: UserId, key: &MessyKey) -> Result<u64> {
+        let song = agreed(self.conn(), key).await?;
+        let others: Vec<(i64, Option<i64>, Option<String>)> = sqlx::query_as(
+            "SELECT u.id, k.recording_id, k.method FROM user u
+             LEFT JOIN listen_link k ON k.user_id = u.id AND k.messy_key = ?1
+             WHERE u.id <> ?2 AND (EXISTS (SELECT 1 FROM listen l WHERE l.user_id = u.id AND l.messy_key = ?1)
+                                OR EXISTS (SELECT 1 FROM liked l WHERE l.user_id = u.id AND l.messy_key = ?1))",
+        )
+        .bind(key.as_str())
+        .bind(by.raw())
+        .fetch_all(self.conn())
+        .await?;
+        let mut changed = 0;
+        for (user, had, method) in others {
+            let (user, had) = (Id::from_raw(user), had.map(Id::from_raw));
+            let mut moved = false;
+            if let Some(had) = had
+                && method.as_deref() == Some(LinkMethod::Shared.as_str())
+                && song != Some(had)
+            {
+                moved = self.drop_link(user, key, had).await?;
+            }
+            if let Some(song) = song
+                && self.link_key(user, key, &shared(song)?).await?
+            {
+                if let Some(had) = had.filter(|h| !moved && *h != song) {
+                    self.move_key_likes(user, key, had, Some(song)).await?;
+                }
+                moved = true;
+            }
+            changed += u64::from(moved);
+        }
+        Ok(changed)
     }
 
     async fn key_has_likes(&mut self, user: UserId, key: &MessyKey) -> Result<bool> {

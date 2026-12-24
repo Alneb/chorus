@@ -47,6 +47,9 @@ A play from an import or another app arrives as a name. When chorus can't tell w
 
 To correct a single play, choose **Say which song it is…** in its menu.
 
+Your answer also places the same name for the others on your server, unless they chose something else. They don't see who
+answered.
+
 ## Connect ListenBrainz
 chorus then sends each play and love there.
 

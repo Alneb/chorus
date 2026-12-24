@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use chorus_domain::audio::Codec;
 use chorus_domain::change::Change;
-use chorus_domain::id::{Id, Isrc, Mbid, RecordingId};
+use chorus_domain::id::{Id, Isrc, Mbid, RecordingId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::link::{LinkMethod, StreamLookup};
 use chorus_domain::matching::MbRecording;
@@ -113,10 +113,14 @@ async fn world() -> World {
 }
 
 async fn listen(w: &World, at: i64, artist: &str, title: &str, secs: Option<u64>) -> ListenText {
+    heard_by(w, w.user, at, artist, title, secs).await
+}
+
+async fn heard_by(w: &World, user: UserId, at: i64, artist: &str, title: &str, secs: Option<u64>) -> ListenText {
     let mut text = ListenText::new(artist, title, None).unwrap();
     text.duration = secs.map(|s| DurationMs(s * 1000));
     let l = NewListen {
-        user: w.user,
+        user,
         at: UnixMs(at),
         text: text.clone(),
         origin: ListenOrigin::External { client: w.pano },
@@ -572,4 +576,64 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     assert_eq!(store.entry_guesses(&entries).await.unwrap().into_keys().collect::<Vec<_>>(), [entries[1]]);
     assert_eq!(store.entry_lookups(&entries).await.unwrap().get(&entries[0]), Some(&StreamLookup::NoResult));
     assert_eq!(w.s.judge_guesses_again(&nobody).await.unwrap(), 0, "nothing left to go");
+}
+
+async fn person(w: &World, name: &str) -> UserId {
+    let mut tx = w.s.store().write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse(name).unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    user
+}
+
+#[tokio::test]
+async fn a_link_by_hand_serves_the_others_and_follows_a_change_of_mind() {
+    let w = world().await;
+    let store = w.s.store();
+    let (ana, leo) = (person(&w, "ana").await, person(&w, "leo").await);
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Arch Angel", None).await;
+    heard_by(&w, ana, 1_700_000_000_000, "Burial", "Arch Angel", None).await;
+    let key = text.key();
+    let of = async |user| store.link_of(user, &key).await.unwrap().map(|l| (l.recording, l.method));
+    assert_eq!(of(ana).await, None);
+
+    let done = w.s.link_key(w.user, &key, w.archangel, "owner").await.unwrap().unwrap();
+    assert_eq!((done.others, of(ana).await), (1, Some((w.archangel, LinkMethod::Shared))));
+    assert!(store.links_for_review(ana).await.unwrap().iter().all(|l| !l.why.contains("owner")), "it names nobody");
+    // Who hears it later has it at once.
+    heard_by(&w, leo, 1_700_000_600_000, "Burial", "Arch Angel", None).await;
+    assert_eq!(of(leo).await, Some((w.archangel, LinkMethod::Shared)));
+
+    // A correction goes on to them.
+    let done = w.s.link_key(w.user, &key, w.near_dark, "owner").await.unwrap().unwrap();
+    assert_eq!((done.others, of(ana).await), (2, Some((w.near_dark, LinkMethod::Shared))));
+    // Two who differ: nobody else is told either.
+    w.s.link_key(ana, &key, w.archangel, "ana").await.unwrap().unwrap();
+    assert_eq!(of(w.user).await, Some((w.near_dark, LinkMethod::Manual)));
+    assert_eq!((of(ana).await, of(leo).await), (Some((w.archangel, LinkMethod::Manual)), None));
+    // One takes theirs back, which leaves one answer; its own text gets it too when it is looked at again.
+    w.s.unlink_key(w.user, &key, false).await.unwrap().unwrap();
+    assert_eq!((of(w.user).await, of(leo).await), (None, Some((w.archangel, LinkMethod::Shared))));
+    assert_eq!(w.s.resolve_now(w.user).await.unwrap().linked, 1);
+    assert_eq!(of(w.user).await, Some((w.archangel, LinkMethod::Shared)));
+}
+
+#[tokio::test]
+async fn a_shared_link_leaves_alone_who_wants_none_and_moves_loves() {
+    let w = world().await;
+    let store = w.s.store();
+    let (ana, leo) = (person(&w, "ana").await, person(&w, "leo").await);
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Near Dark", None).await;
+    for user in [ana, leo] {
+        heard_by(&w, user, 1_700_000_000_000, "Burial", "Near Dark", None).await;
+    }
+    let key = text.key();
+    w.s.unlink_key(ana, &key, true).await.unwrap().unwrap();
+    w.s.set_like(leo, LikeTarget::Text(Box::new(text.clone())), Some(Feeling::Love)).await.unwrap();
+    assert_eq!(store.feeling_about(leo, w.near_dark).await.unwrap(), Some(Feeling::Love));
+
+    w.s.link_key(w.user, &key, w.archangel, "owner").await.unwrap().unwrap();
+    assert_eq!(store.link_of(ana, &key).await.unwrap(), None, "kept unlinked");
+    assert_eq!(store.link_of(leo, &key).await.unwrap().unwrap().recording, w.archangel);
+    assert_eq!(store.feeling_about(leo, w.near_dark).await.unwrap(), None);
+    assert_eq!(store.feeling_about(leo, w.archangel).await.unwrap(), Some(Feeling::Love));
 }

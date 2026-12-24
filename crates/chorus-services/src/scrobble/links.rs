@@ -178,7 +178,7 @@ impl Scrobbles {
     /// Say what a person did with a link; likes that moved are news for the services that get them.
     fn relinked(&self, user: UserId, key: &MessyKey, done: Option<&Relinked>, how: &str) {
         let Some(d) = done else { return };
-        if d.likes > 0 {
+        if d.likes > 0 || d.others > 0 {
             self.outbox_wake.notify_one();
         }
         info!(
@@ -186,6 +186,7 @@ impl Scrobbles {
             key = key.as_str(),
             listens = d.listens,
             likes = d.likes,
+            others = d.others,
             how,
             "a key's link was changed by hand"
         );
