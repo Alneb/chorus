@@ -77,7 +77,7 @@ fun LearnedView() {
       Line(
         l.name, learnedFrom(l), { l.id?.let { nav.open(Place.Artist(it)) } ?: choose(l) }, onHold = { choose(l) },
         lead = { if (l.id != null) Cover(l.cover, l.name, 44.dp, round = true) },
-      ) { Quiet(SAYS[l.say + 1]) { choose(l) } }
+      ) { Quiet(SAYS[l.say + 1], Modifier.padding(end = 12.dp)) { choose(l) } }
     }
     if (!every && all.size > FEW) item("all $title") { Quiet("Show all ${all.size}", Modifier.padding(GUTTER, 8.dp)) { every = true } }
   }
@@ -92,7 +92,7 @@ fun LearnedView() {
       if (now.hidden.isNotEmpty()) item("hidden") { Section("Never played unasked") }
       items(now.hidden, { "hidden ${it.id}" }) { h ->
         Line(h.title, h.under, { if (h.artist) nav.open(Place.Artist(h.id)) }) {
-          Quiet("Bring back") { change { model.core.bringBack(h) } }
+          Quiet("Bring back", Modifier.padding(end = 12.dp)) { change { model.core.bringBack(h) } }
         }
       }
       part("More of these", now.artists.filter { it.more })
