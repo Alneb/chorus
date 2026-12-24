@@ -25,7 +25,6 @@ const PROBE: &str = "api/auth/methods";
 
 /// The login under way. One at a time: another look for an Authelia replaces it.
 #[derive(Default)]
-#[expect(missing_debug_implementations, reason = "it holds a login")]
 pub struct AtGate {
     login: tokio::sync::Mutex<Option<Authelia>>,
     /// The question a key is asked just now.
@@ -123,6 +122,7 @@ impl From<KeyTrouble> for Wrong {
 
 /// How this device asks a key; none on the phone, whose app is another.
 #[cfg(not(target_os = "android"))]
+#[expect(clippy::unnecessary_wraps, reason = "there is none on Android")]
 fn keys() -> Option<Box<dyn SecurityKeys + Send>> {
     Some(Box::new(authelia_login::Usb))
 }
