@@ -413,7 +413,7 @@ void test("an album's artist is put right", () =>
     const id = await openAlbum(page, "Lo fi");
     const { edition } = await ask<{ edition: { group: string } }>(page, `/api/library/releases/${id}`);
     await page.goto(`/edit/release_group/${edition.group}`);
-    await page.getByLabel("By").fill("Ana Sample; Bo Example");
+    await page.getByLabel("By", { exact: true }).fill("Ana Sample; Bo Example");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     for (let i = 0; i < 40; i++) {
       const { items } = await ask<{ items: (Album & { artist: string })[] }>(page, "/api/library/albums?limit=50");
