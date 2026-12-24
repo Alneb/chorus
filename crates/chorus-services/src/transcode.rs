@@ -21,6 +21,7 @@
 //! * After each new entry the cache is trimmed to its byte budget, least recently used first
 //!   (hits refresh the file's mtime).
 
+mod cut;
 mod waveform;
 
 use std::collections::HashMap;
@@ -31,7 +32,6 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use chorus_domain::audio::{AudioClass, Codec};
-use chorus_domain::cue;
 use chorus_domain::stream::ProviderId;
 use chorus_store::PlayedPart;
 use thiserror::Error;
@@ -153,14 +153,7 @@ impl Source<'_> {
     fn input(self, cmd: &mut Command) {
         match self {
             Self::File(path) => cmd.arg("-i").arg(path),
-            Self::Part(path, PlayedPart { start, end }) => {
-                let from = cue::exact_micros(start);
-                cmd.args(["-ss", &format!("{from}us")]);
-                if let Some(to) = end.map(cue::exact_micros) {
-                    cmd.args(["-t", &format!("{}us", to.saturating_sub(from))]);
-                }
-                cmd.arg("-i").arg(path)
-            }
+            Self::Part(path, part) => cut::seek(cmd, part).arg("-i").arg(path),
             Self::Url { url, headers } => {
                 let headers: String = headers
                     .iter()
@@ -288,29 +281,6 @@ impl Transcoder {
             return Ok(done);
         }
         self.made(entry, source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"]).await
-    }
-
-    /// `part` of `file`, which is in `codec`, as a FLAC file of its own: nothing is lost, and the next part goes on at
-    /// the very next sample. It takes a second or two.
-    pub async fn cut(
-        &self,
-        file: &Path,
-        key: SourceKey<'_>,
-        codec: Codec,
-        part: PlayedPart,
-    ) -> Result<PathBuf, TranscodeError> {
-        let (start, end) = (part.start.0.to_string(), part.end.map_or_else(String::new, |e| e.0.to_string()));
-        let entry = self.entry(key, &["part", &start, &end], "flac");
-        let _turn = self.remuxing.take(&entry.to_string_lossy()).await;
-        if let Some(done) = hit(entry.clone()) {
-            return Ok(done);
-        }
-        let mut how = vec!["-map_chapters", "-1", "-c:a", "flac"];
-        // Decoded, a lossy file has no depth of its own; ffmpeg would take 24 bits, twice as large for nothing.
-        if codec.class() == AudioClass::Lossy {
-            how.extend(["-sample_fmt", "s16"]);
-        }
-        self.made(entry, Source::Part(file, part), &how, &["-f", "flac"]).await
     }
 
     /// The song of `file` as `provider` would send it, whole: its container, codec and about its bitrate, in

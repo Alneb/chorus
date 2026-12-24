@@ -212,13 +212,18 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
             wanted => wanted,
         },
     };
-    Ok(match wanted {
+    Ok(match wanted.and_then(fits) {
         Err(why) => draft(None, Some(why)),
-        Ok(w) if w.to.split('/').any(|part| part.len() > MOST_BYTES) => {
-            draft(None, Some("a name would be longer than the disk takes".into()))
-        }
         Ok(w) => Draft { said: rules.keeps_characters().then_some(w.said), ..draft(Some(w.to), None) },
     })
+}
+
+/// The place itself, when the disk takes its names.
+fn fits(w: Wanted) -> Result<Wanted, String> {
+    if w.to.split('/').any(|part| part.len() > MOST_BYTES) {
+        return Err("a name would be longer than the disk takes".into());
+    }
+    Ok(w)
 }
 
 /// `Album`, `EP`.

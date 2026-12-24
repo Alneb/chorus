@@ -41,9 +41,14 @@ impl Api {
         self.get(&format!("api/library/tracks/{id}/skips")).await
     }
 
-    /// How to get a streamed track's audio from YouTube without the server [G-450].
-    pub async fn track_look_up(&self, id: TrackUid) -> Result<chorus_wire::library::LookUpDto, Failure> {
-        self.get(&format!("api/library/tracks/{id}/look-up")).await
+    /// How to get a streamed track's audio from YouTube without the server [G-450]. `as_it_is`: also when the
+    /// listener's quality setting wants it converted (an older server ignores this).
+    pub async fn track_look_up(
+        &self,
+        id: TrackUid,
+        as_it_is: bool,
+    ) -> Result<chorus_wire::library::LookUpDto, Failure> {
+        self.get(&format!("api/library/tracks/{id}/look-up?as_it_is={as_it_is}")).await
     }
 
     /// How loud the song is along its length (empty for streams) [G-344].

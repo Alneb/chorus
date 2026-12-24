@@ -138,7 +138,7 @@ impl StreamProvider for YtMusic {
     }
 
     fn look_up_clients(&self) -> Vec<super::LookUpClient> {
-        super::sidecar::look_up_clients(&self.x)
+        self.x.look_up_clients()
     }
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {

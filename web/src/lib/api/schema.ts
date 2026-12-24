@@ -2512,6 +2512,7 @@ export interface paths {
          * How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
          *     come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
          *     as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
+         *     It is answered as usual while YouTube refuses this server.
          */
         get: operations["track_look_up"];
         put?: never;
@@ -17471,7 +17472,13 @@ export interface operations {
     };
     track_look_up: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Take the stream as it is, also when the quality setting wants a transcode: for a download, or when this
+                 *     server can't get the stream.
+                 */
+                as_it_is?: boolean;
+            };
             header?: never;
             path: {
                 id: components["schemas"]["TrackUid"];

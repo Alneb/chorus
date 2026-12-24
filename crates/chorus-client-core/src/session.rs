@@ -367,10 +367,12 @@ impl Session {
     }
 
     /// The device is on another network, or on none at all (`on: false`): then it is away from here on,
-    /// not once something timed out.
+    /// not once something timed out. For every app whose platform tells it. Not to be called again for the same
+    /// network: what is known of YouTube would be forgotten for nothing.
     pub fn network(&self, on: bool) {
         self.client.api().line().connected(on);
         if on {
+            self.look_ups.moved();
             self.sync_now();
         }
     }

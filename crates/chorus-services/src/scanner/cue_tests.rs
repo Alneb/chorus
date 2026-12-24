@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::like::Feeling;
 use chorus_domain::path::LibRoot;
-use chorus_store::testutil::{owner, store_with_lib};
+use chorus_store::testutil::{cut, owner, store_with_lib, texts};
 use chorus_store::{LikeKey, ScanCounts, Store};
 use lofty::config::WriteOptions;
 use lofty::id3::v2::{ExtendedTextFrame, Frame, Id3v2Tag};
@@ -23,13 +23,7 @@ async fn scan(store: &Store, lib: &Path) -> ScanCounts {
 async fn songs(store: &Store) -> Vec<Song> {
     let mut out = Vec::new();
     for t in store.tracks_page(100, 0).await.unwrap() {
-        let (start, end) = sqlx::query_as(
-            "SELECT segment_start_ms, segment_end_ms FROM copy WHERE recording_id = ? AND status = 'present'",
-        )
-        .bind(t.recording.raw())
-        .fetch_one(store.reader())
-        .await
-        .unwrap();
+        let (start, end) = cut(store, t.recording).await;
         out.push((t.title, t.artist, t.number, start, end, t.duration_ms));
     }
     out.sort_by_key(|s| (s.3, s.0.clone()));
@@ -38,10 +32,6 @@ async fn songs(store: &Store) -> Vec<Song> {
 
 fn song(title: &str, artist: &str, n: u32, start: i64, end: Option<i64>, long: u64) -> Song {
     (title.into(), artist.into(), Some(n), Some(start), end, Some(long))
-}
-
-async fn all(store: &Store, sql: &'static str) -> Vec<String> {
-    sqlx::query_scalar(sql).fetch_all(store.reader()).await.unwrap()
 }
 
 /// A library with an album of four seconds in one file, and the sheet's path.
@@ -74,8 +64,8 @@ async fn a_sheet_divides_its_file_into_songs() {
     let album = store.tracks_page(1, 0).await.unwrap().remove(0);
     assert_eq!((album.album.as_str(), album.year), ("Dummy", Some(1994)));
     assert_eq!(album.genres, ["Electronic"]);
-    assert_eq!(all(&store, "SELECT value FROM claim WHERE field = 'isrc'").await, ["GBAAA9400123"]);
-    assert_eq!(all(&store, "SELECT DISTINCT provenance FROM copy").await, ["rip"], "as its folder says");
+    assert_eq!(texts(&store, "SELECT value FROM claim WHERE field = 'isrc'").await, ["GBAAA9400123"]);
+    assert_eq!(texts(&store, "SELECT DISTINCT provenance FROM copy").await, ["rip"], "as its folder says");
 
     let second = scan(&store, &lib).await;
     assert_eq!((second.read, second.gone, second.errors), (0, 0, 0), "nothing changed");
@@ -93,7 +83,7 @@ async fn an_edited_sheet_and_a_removed_one_are_followed() {
     let key = LikeKey { recording: Some(sour.recording), text: None, recording_mbid: None };
     tx.set_like(user, &key, Some(Feeling::Love)).await.unwrap();
     tx.commit().await.unwrap();
-    let copies = all(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await;
+    let copies = texts(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await;
 
     // The third song gets its name, and the second begins a little later.
     let text = String::from_utf8_lossy(SHEET).replace("00:01:00", "00:01:15");
@@ -103,7 +93,7 @@ async fn an_edited_sheet_and_a_removed_one_are_followed() {
     let now = songs(&store).await;
     let titles: Vec<_> = now.iter().map(|s| (s.0.as_str(), s.3)).collect();
     assert_eq!(titles[1..], [("Sour Times", Some(1200)), ("Strangers", Some(2013))]);
-    assert_eq!(all(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await, copies, "the same copies");
+    assert_eq!(texts(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await, copies, "the same copies");
     let after = store.tracks_page(100, 0).await.unwrap().into_iter().find(|t| t.title == "Sour Times").unwrap();
     assert_eq!(after.recording, sour.recording);
 
@@ -112,7 +102,7 @@ async fn an_edited_sheet_and_a_removed_one_are_followed() {
     assert_eq!((counts.read, counts.new, counts.gone), (1, 0, 0), "a sheet that is gone isn't a missing song");
     let [whole]: [Song; 1] = songs(&store).await.try_into().unwrap();
     assert_eq!((whole.0.as_str(), whole.3, whole.5), ("Dummy", None, Some(4000)), "one song again");
-    assert_eq!(all(&store, "SELECT path FROM file").await, ["CDs/Portishead/Dummy.wav"]);
+    assert_eq!(texts(&store, "SELECT path FROM file").await, ["CDs/Portishead/Dummy.wav"]);
     assert_eq!(store.likes(user, 10).await.unwrap().len(), 1, "what was loved is loved");
 
     // The sheet is back: so are the songs, with what was theirs.
@@ -192,10 +182,10 @@ async fn a_divided_file_that_moved_keeps_its_songs() {
     let (store, dir, _) = album(SHEET).await;
     let lib = dir.path().join("lib");
     scan(&store, &lib).await;
-    let copies = all(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await;
+    let copies = texts(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await;
     std::fs::create_dir_all(lib.join("Moved")).unwrap();
     std::fs::rename(lib.join("CDs/Portishead"), lib.join("Moved/Portishead")).unwrap();
     let counts = scan(&store, &lib).await;
     assert_eq!((counts.new, counts.gone), (0, 0));
-    assert_eq!(all(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await, copies);
+    assert_eq!(texts(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await, copies);
 }

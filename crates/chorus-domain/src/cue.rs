@@ -231,18 +231,21 @@ impl Reading {
                 let name = file_name(rest).ok_or("a FILE without a name")?;
                 self.sheet.files.push(SheetFile { name, tracks: Vec::new() });
             }
-            "INDEX" => {
-                let (number, at) = word(rest);
-                let at = place(at.trim()).ok_or("a time that isn't mm:ss:ff")?;
-                // 00 is the pause before the track, 02 and on are places within it.
-                if number.parse() == Ok(1_u32) {
-                    let track = self.open.as_mut().ok_or("an INDEX before any TRACK")?;
-                    track.start = at;
-                    self.begins_in = Some(self.sheet.files.len().checked_sub(1).ok_or("an INDEX before any FILE")?);
-                }
-            }
+            "INDEX" => self.index(rest)?,
             "REM" => self.remark(rest),
             _ => {}
+        }
+        Ok(())
+    }
+
+    fn index(&mut self, rest: &str) -> Result<(), &'static str> {
+        let (number, at) = word(rest);
+        let at = place(at.trim()).ok_or("a time that isn't mm:ss:ff")?;
+        // 00 is the pause before the track, 02 and on are places within it.
+        if number.parse() == Ok(1_u32) {
+            let track = self.open.as_mut().ok_or("an INDEX before any TRACK")?;
+            track.start = at;
+            self.begins_in = Some(self.sheet.files.len().checked_sub(1).ok_or("an INDEX before any FILE")?);
         }
         Ok(())
     }
