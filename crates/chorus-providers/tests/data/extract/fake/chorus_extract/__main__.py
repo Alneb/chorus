@@ -16,7 +16,8 @@ the supervisor must handle:
 
 `FAKE_MODE_FILE`, when set, names a file read at every request (the updater's tests flip an
 environment's behaviour with it): "broken" answers every search with an `extractor` error,
-"noopus" resolves to an AAC format. `FAKE_STREAM_URL` replaces the resolved URL (the canary's
+"noopus" resolves to an AAC format, "slow" takes 2 s for every stream, "nobandcamp" finds no Bandcamp
+stream. `FAKE_STREAM_URL` replaces the resolved URL (the canary's
 ranged GET goes to the test's server).
 
 Like the real sidecar it runs requests on `CHORUS_EXTRACT_WORKERS` workers, announces each start,
@@ -68,7 +69,11 @@ def answer(req):
     m = mode()
     if kind == "health":
         return send({"id": rid, "ok": {**recorded("version.json"), "problems": []}, "warnings": []})
-    if kind == "resolve":
+    if kind == "resolve_item" and req.get("provider") == "bandcamp" and m == "nobandcamp":
+        return send({"id": rid, "err": {"class": "extractor", "message": "no trackinfo"}, "warnings": []})
+    if kind in ("resolve", "resolve_item"):
+        if m == "slow":
+            time.sleep(2)
         r = recorded("resolve-ytmusic.json")
         if m == "noopus":
             r["acodec"] = "mp4a.40.2"
@@ -97,7 +102,11 @@ def answer(req):
                 sys.stdout.flush()
         warnings = ["WARNING: [youtube] x: n challenge solving failed"] if q == "warn" else []
         name = "search-youtube-videos.json" if req.get("provider") == "youtube" else "search-ytmusic-songs.json"
-        return send({"id": rid, "ok": recorded(name), "warnings": warnings})
+        found = recorded(name)
+        if req.get("provider") == "soundcloud":
+            for n, item in enumerate(found["items"], start=1):
+                item["id"] = str(n)
+        return send({"id": rid, "ok": found, "warnings": warnings})
     send({"id": rid, "err": {"class": "bad_request", "message": f"unknown kind {kind}"}, "warnings": []})
 
 

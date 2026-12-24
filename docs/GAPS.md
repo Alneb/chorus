@@ -53,7 +53,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-007 | partial | M8 | B | Remote copies stream, but segments and disc copies cannot be played: `/stream/copies/{id}` answers 404 for them. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
-| G-161 | partial | M8 | B | The extractor's update check does not compare speed with the previous version, nor test SoundCloud and Bandcamp fully. | [DISCOVERY](design/DISCOVERY.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
@@ -188,6 +187,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---|---|---|---|---|
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
+| G-161 | done | M8 | B | A new extractor must play a song of YouTube, SoundCloud and Bandcamp, and not take much longer than the running one, before it replaces it. | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | done | M8 | B | The links between the library and the catalogue file were measured on a large real library: none of those that could be checked was wrong. | [CATALOGUE](design/CATALOGUE.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | The summary of the last scan's identification step is stored with the scan. | [API-CURATION](design/API-CURATION.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 46 | 9 | 6 | 61 |
+| B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 42 | 9 | 11 | 62 |
 | F: later | 17 | 10 | 21 | 48 |
-| **all** | 274 | 48 | 43 | 365 |
+| **all** | 275 | 47 | 43 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 11 | 4 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 46 | 10 | 5 | 61 |
+| M8 | 47 | 9 | 5 | 61 |
 | M9 | 1 | 2 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
