@@ -304,6 +304,8 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_extractor_remove_cookies` | `DELETE /api/admin/extractor/cookies` | online | `remove_youtube_cookies` |
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
+| `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
+| `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
 | `admin_sources` | `GET /api/admin/sources` | online | `admin_sources` |
 | `admin_log` | `GET /api/admin/log` | online | `admin_log` |
@@ -474,8 +476,11 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
 | `spare_files` | `GET /api/library/spare` | online | `spare_files` |
-| `wanted`, `want_album`, `forget_wanted` | `GET`, `POST /api/wanted`, `DELETE /api/wanted/{id}` | online | `wanted`, `want_album`, `forget_wanted` |
-| `follow_artist`, `unfollow_artist` | `POST /api/wanted/artists`, `DELETE /api/wanted/artists/{id}` | online | `follow_artist`, `unfollow_artist` |
+| `wanted` | `GET /api/wanted` | online | `wanted` |
+| `want_album` | `POST /api/wanted` | online | `want_album` |
+| `forget_wanted` | `DELETE /api/wanted/{id}` | online | `forget_wanted` |
+| `follow_artist` | `POST /api/wanted/artists` | online | `follow_artist` |
+| `unfollow_artist` | `DELETE /api/wanted/artists/{id}` | online | `unfollow_artist` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

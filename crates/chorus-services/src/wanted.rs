@@ -216,9 +216,9 @@ impl Wanted<'_> {
             };
             let at = match (here, a.mbid) {
                 (Some(uid), _) => Some(ArtistAt::Ours(uid)),
-                (None, Some(mbid)) => RecordRef::new(Source::MusicBrainz, RecordKind::Artist, &mbid.to_string())
-                    .ok()
-                    .map(ArtistAt::Record),
+                (None, Some(mbid)) => {
+                    RecordRef::new(Source::MusicBrainz, RecordKind::Artist, mbid.to_string()).ok().map(ArtistAt::Record)
+                }
                 (None, None) => None,
             };
             all.push(WantedArtist { id: a.id, name: a.name, at: at.map(|a| a.to_string()), here });
