@@ -737,6 +737,7 @@ name = "chorus-api"
 version = "0.0.18"
 dependencies = [
  "axum",
+ "chorus-api",
  "chorus-auth",
  "chorus-domain",
  "chorus-metadata",

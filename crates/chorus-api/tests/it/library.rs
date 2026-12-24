@@ -4,14 +4,12 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, Signer, new_api_key, sign};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_services::transcode::Transcoder;
 use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -83,24 +81,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     let state = ApiState {
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
-        lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store: store.clone(),
-        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        deployment: Deployment::local(),
-        connect: chorus_services::connect::Hub::new(),
         secure_cookies: true,
-        public_origin: "http://127.0.0.1:4533".into(),
-        logouts: tokio::sync::watch::Sender::new(0),
-        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
-        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: chorus_api::ports::Ports::none(),
-        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
-        discover: chorus_services::discover::Discover::none(),
+        ..chorus_api::testutil::state(store.clone(), dir.path())
     };
     let app = router(Arc::new(state));
     let key = key.expose().clone();

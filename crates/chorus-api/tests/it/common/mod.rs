@@ -10,9 +10,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use chorus_api::ApiState;
 use chorus_api::mode::Deployment;
-use chorus_auth::ServerKey;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
-use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
@@ -26,28 +24,7 @@ pub async fn store(dir: &std::path::Path) -> Store {
 
 /// An `ApiState` over `store` with a temp library root, transcoder and server key.
 pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure_cookies: bool) -> ApiState {
-    std::fs::create_dir_all(dir.join("lib")).unwrap();
-    ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
-        lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store,
-        transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
-        deployment,
-        connect: chorus_services::connect::Hub::new(),
-        secure_cookies,
-        public_origin: "http://127.0.0.1:4533".into(),
-        logouts: tokio::sync::watch::Sender::new(0),
-        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
-        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: chorus_api::ports::Ports::none(),
-        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
-        discover: chorus_services::discover::Discover::none(),
-    }
+    ApiState { deployment, secure_cookies, ..chorus_api::testutil::state(store, dir) }
 }
 
 /// Run one request; (status, body as text).

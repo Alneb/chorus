@@ -8,9 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_api::ApiState;
-use chorus_api::mode::Deployment;
 use chorus_api::ports::{BoxFuture, DiscogsPages, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
-use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{RecordingUid, TrackUid, UserId};
@@ -18,7 +16,6 @@ use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_services::background::{Background, Job};
 use chorus_services::metadata::MetadataError;
-use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
 use chorus_wire::discogs::{DiscogsList, DiscogsPage, DiscogsRow};
@@ -151,27 +148,12 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
     let device = chorus_auth::register_device(&store, user, "laptop TUI", DeviceKind::ChorusApp).await.unwrap();
     std::fs::create_dir_all(dir.path().join("lib")).unwrap();
     let state = ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
-        lists: chorus_services::listing::Lists::default(),
         background: a_quiet_job(store.clone()),
-        store: store.clone(),
-        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        deployment: Deployment::local(),
-        connect: chorus_services::connect::Hub::new(),
-        secure_cookies: false,
         public_origin: "http://127.0.0.1".into(),
-        logouts: tokio::sync::watch::Sender::new(0),
-        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
-        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
         ports: Ports::new(links, Arc::new(Unwired))
             .with_metadata(chorus_services::metadata::Metadata::new(store.clone(), vec![Arc::new(untrue())]))
             .with_discogs(Some(Arc::new(Pages))),
-        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
         discover: chorus_services::discover::Discover::new(
             vec![Arc::new(chorus_services::discover::Canned::ytmusic(&[(
                 "4IJI6soiQhI",
@@ -181,6 +163,7 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
             )]))],
             None,
         ),
+        ..chorus_api::testutil::state(store.clone(), dir.path())
     };
     let mut app = chorus_api::router(Arc::new(state));
     if let Some(hook) = hook {

@@ -7,13 +7,12 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use chorus_api::mode::Deployment;
-use chorus_api::{ApiState, router};
-use chorus_auth::{ServerKey, new_api_key};
+use chorus_api::router;
+use chorus_api::testutil::state;
+use chorus_auth::new_api_key;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
-use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
@@ -21,31 +20,6 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tower::ServiceExt;
-
-fn state(store: Store, dir: &std::path::Path) -> ApiState {
-    std::fs::create_dir_all(dir.join("lib")).unwrap();
-    ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
-        lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store,
-        transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
-        deployment: Deployment::local(),
-        connect: chorus_services::connect::Hub::new(),
-        secure_cookies: false,
-        public_origin: "http://127.0.0.1:4533".into(),
-        logouts: tokio::sync::watch::Sender::new(0),
-        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
-        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: chorus_api::ports::Ports::none(),
-        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
-        discover: chorus_services::discover::Discover::none(),
-    }
-}
 
 /// A first-party device for `user`, returning its bearer key.
 async fn device(store: &Store, user: Id<User>, name: &str) -> (Id<chorus_domain::entity::Device>, String) {

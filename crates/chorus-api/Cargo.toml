@@ -32,7 +32,12 @@ uuid.workspace = true
 tower.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
+[features]
+# A server for tests (`testutil`), here and in the clients' crates.
+test-util = []
+
 [dev-dependencies]
+chorus-api = { path = ".", features = ["test-util"] }
 walkdir.workspace = true
 chorus-store = { workspace = true, features = ["test-util"] }
 chorus-auth = { workspace = true, features = ["test-util"] }

@@ -33,7 +33,7 @@ dirs = "6"
 [dev-dependencies]
 tempfile = "3"
 # A real chorusd in process for the render tests (as client-core's tests/support).
-chorus-api.workspace = true
+chorus-api = { workspace = true, features = ["test-util"] }
 chorus-auth = { workspace = true, features = ["test-util"] }
 chorus-services = { workspace = true, features = ["test-util"] }
 chorus-store = { workspace = true, features = ["test-util"] }

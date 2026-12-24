@@ -6,7 +6,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 
 | Metric | Now | Baseline | Why it is debt |
 |---|---:|---:|---|
-| Clippy/rustc allows in code | 57 | 57 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
+| Clippy/rustc allows in code | 58 | 58 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
@@ -30,7 +30,7 @@ drift (the gate's rustfmt stage already fails on any).
 
 ## Where
 
-### Clippy/rustc allows in code (57)
+### Clippy/rustc allows in code (58)
 
 | File | Count |
 |---|---:|
@@ -55,6 +55,7 @@ drift (the gate's rustfmt stage already fails on any).
 | `crates/chorus-tui/src/ui/mod.rs` | 1 |
 | `crates/chorus-wire/src/accounts.rs` | 1 |
 | `crates/chorus-wire/src/catalog.rs` | 1 |
+| `crates/chorus-api/src/testutil.rs` | 1 |
 | `crates/chorus-api/tests/it/common/mod.rs` | 1 |
 | `crates/chorus-api/tests/it/journal.rs` | 1 |
 | `crates/chorus-api/tests/it/main.rs` | 1 |
@@ -110,6 +111,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-tui/src/ui/mod.rs:349 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-wire/src/accounts.rs:93 clippy::struct_excessive_bools, reason = "four independent facts of an account, as the API names them"`
 - `crates/chorus-wire/src/catalog.rs:256 clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them"`
+- `crates/chorus-api/src/testutil.rs:3 clippy::unwrap_used`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/edits.rs:105 clippy::too_many_lines`
 - `crates/chorus-api/tests/it/edits.rs:400 clippy::too_many_lines`
@@ -162,7 +164,7 @@ None.
 
 ### Functions over 80 lines (production code) (7)
 
-- `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
+- `crates/chorus-api/src/lib.rs:178 documented (87 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:305 serve (119 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
@@ -454,7 +456,7 @@ None.
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:294 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:234 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app.rs:1462 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:597 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:599 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`

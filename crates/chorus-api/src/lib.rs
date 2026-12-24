@@ -61,6 +61,8 @@ mod song;
 pub mod status;
 pub mod sync;
 mod tag_writes;
+#[cfg(feature = "test-util")]
+pub mod testutil;
 pub mod whole;
 
 use std::marker::PhantomData;

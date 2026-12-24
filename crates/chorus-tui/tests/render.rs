@@ -13,9 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chorus_api::ApiState;
-use chorus_api::mode::Deployment;
 use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
-use chorus_auth::ServerKey;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::discover::HomeRow;
 use chorus_client_core::player::Transport;
@@ -26,7 +24,6 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
-use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_tui::action::Action;
 use chorus_tui::app::{App, Setup, View};
@@ -178,21 +175,7 @@ async fn server() -> Server {
     let state = ApiState {
         // A real index: online, search is the server's ranked search (client-core's choice).
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
-        lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store: store.clone(),
-        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        deployment: Deployment::local(),
-        connect: chorus_services::connect::Hub::new(),
-        secure_cookies: false,
         public_origin: "http://127.0.0.1".into(),
-        logouts: tokio::sync::watch::Sender::new(0),
-        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
-        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         // MusicBrainz as one fixed release: Rounds by Four Tet, for the Sources popup [G-304].
         ports: Ports::new(links.clone(), Arc::new(Unwired)).with_metadata(chorus_services::metadata::Metadata::new(
             store.clone(),
@@ -206,7 +189,6 @@ async fn server() -> Server {
                 .unwrap(),
             )],
         )),
-        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
         // A canned stream provider: the Discover view's search, end to end through the server.
         discover: chorus_services::discover::Discover::new(
             vec![std::sync::Arc::new(chorus_services::discover::Canned::ytmusic(&[(
@@ -217,6 +199,7 @@ async fn server() -> Server {
             )]))],
             None,
         ),
+        ..chorus_api::testutil::state(store.clone(), dir.path())
     };
     let app = chorus_api::router(Arc::new(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

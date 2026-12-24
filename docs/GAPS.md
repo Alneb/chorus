@@ -90,7 +90,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152] and [G-224]. | [SHUFFLE](design/SHUFFLE.md) |
 | G-064 | partial | M3 | C | The terminal app has no visualiser and no command palette. | [TUI](design/TUI.md) |
 | G-067 | done | M3 | C | The client's local copy finds the album of a song by an index. | [MIRROR](design/MIRROR.md) |
-| G-068 | missing | M3 | C | The in-process test server is duplicated between test suites instead of living in a shared crate. | [TUI](design/TUI.md) |
+| G-068 | done | M3 | C | Every test suite starts the same in-process server (`crates/chorus-api/src/testutil.rs`). | [TUI](design/TUI.md) |
 | G-070 | missing | M3 | C | The columns of the terminal app's queue cannot be configured. | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | Lines of lyrics cannot be selected and copied in the terminal app. | [TUI](design/TUI.md) |
 | G-113 | partial | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; some client views are not complete. | [CONNECT](design/CONNECT.md) |
@@ -455,17 +455,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 45 | 9 | 7 | 61 |
-| C: terminal app and shared client | 53 | 11 | 5 | 69 |
+| C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 40 | 11 | 11 | 62 |
 | F: later | 17 | 10 | 21 | 48 |
-| **all** | 270 | 50 | 45 | 365 |
+| **all** | 271 | 50 | 44 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 46 | 5 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 47 | 10 | 4 | 61 |
+| M3 | 48 | 10 | 3 | 61 |
 | M4 | 35 | 7 | 4 | 46 |
 | M5 | 10 | 5 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
