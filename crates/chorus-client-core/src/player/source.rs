@@ -17,6 +17,7 @@ use crate::api::{Api, Failure};
 use crate::audio::sound::{Place, TrackSound};
 use crate::audio::{Source, StreamUrl};
 use crate::lookup::{LookUps, PART};
+use crate::taste::Known;
 
 /// A skip to the end lands this long before it, so the track ends by itself (gaplessly, and as
 /// completed) instead of seeking past its last frame.
@@ -51,6 +52,11 @@ pub trait TrackSource: Send + Sync + Debug {
     /// While the server is away: the tracks that play without it. `None`: the server is there.
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         Box::pin(async { None })
+    }
+
+    /// What is known of `tracks` here, for a shuffle.
+    fn known(&self, _tracks: Vec<TrackUid>) -> BoxFuture<'static, Known> {
+        Box::pin(async { Known::default() })
     }
 }
 

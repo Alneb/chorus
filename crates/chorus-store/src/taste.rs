@@ -224,7 +224,7 @@ impl WriteTx {
     /// Artist, album and taste of every track the queue holds or the op names (SHUFFLE.md
     /// §Weighted-shuffle inputs). One query over a JSON list (unchecked: `json_each`, as below).
     pub(crate) async fn shuffle_facts(&mut self, user: Id<User>, queue: &Queue, op: &QueueOp) -> Result<ShuffleFacts> {
-        let mut tracks: Vec<Uid<Track>> = queue.entries().iter().map(|e| e.track).collect();
+        let mut tracks: Vec<Uid<Track>> = queue.tracks().collect();
         if let QueueOp::PlayContext { tracks: t, .. } | QueueOp::Replace { tracks: t, .. } = op {
             tracks.extend(t.iter().copied());
         }

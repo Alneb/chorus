@@ -39,7 +39,7 @@ use crate::api::{Api, QueueEditError};
 use crate::audio::{AudioBackend, BackendEvent, LoadId, Volume};
 use crate::clock::Clock;
 use crate::outbox::{Outbox, PlayEventRecord};
-use crate::queue_sync::QueueSync;
+use crate::queue_sync::{QueueSync, drawn, drawn_again};
 
 mod edits;
 mod loads;
@@ -466,7 +466,8 @@ impl Actor {
     async fn restore_kept(&mut self) {
         let Some((store, _)) = &self.kept else { return };
         let Some(kept) = pending::restore(store.as_ref()).await else { return };
-        let (qs, dropped) = QueueSync::restore(kept.base, kept.ops);
+        let known = self.source.known(drawn_again(&kept.base, &kept.ops)).await;
+        let (qs, dropped) = QueueSync::restore(kept.base, kept.ops, known);
         if let Some((op, e)) = dropped.first() {
             warn!(?op, error = %e, dropped = dropped.len(), "player: kept queue edits no longer fit");
         }
@@ -880,6 +881,10 @@ impl Actor {
         let remote = self.is_remote();
         let starts = op.picks() && !remote;
         let clears = matches!(op, QueueOp::Clear);
+        let songs = drawn(&self.queue, &op);
+        if !songs.is_empty() {
+            self.qs.know(self.source.known(songs).await);
+        }
         self.local_edit(op, remote)?;
         if clears {
             self.halt(EndReason::Stopped).await;

@@ -38,6 +38,7 @@ use crate::lookup::LookUps;
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
+use crate::taste::{self, Known};
 
 mod covers;
 mod fetch;
@@ -390,6 +391,16 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
                 });
             }
             server.source(track).await
+        })
+    }
+
+    fn known(&self, tracks: Vec<TrackUid>) -> BoxFuture<'static, Known> {
+        let mirror = self.mirror.clone();
+        Box::pin(async move {
+            taste::known(&mirror, &tracks).await.unwrap_or_else(|e| {
+                warn!(error = %e, "offline: can't read what is known of the songs to shuffle");
+                Known::default()
+            })
         })
     }
 
