@@ -77,7 +77,12 @@ impl Scrobbles {
                     let text = store.recording_text(r).await?;
                     LikeKey { recording: Some(r), text, recording_mbid: Some(m) }
                 }
-                None => LikeKey { recording: None, text: None, recording_mbid: Some(m) },
+                // A love by its id only may have its names or its song by now.
+                None => store.like_with_mbid(user, m).await?.unwrap_or(LikeKey {
+                    recording: None,
+                    text: None,
+                    recording_mbid: Some(m),
+                }),
             },
         })
     }

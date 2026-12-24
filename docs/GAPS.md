@@ -98,7 +98,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
-| G-375 | partial | M8 | C | A love given by a MusicBrainz id only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
+| G-375 | done | M8 | C | A love given by a MusicBrainz id only gets its title and artist from MusicBrainz, and a stream of the song is looked for (`crates/chorus-services/src/scrobble/loves_by_id.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
 
@@ -455,11 +455,11 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
-| C: terminal app and shared client | 55 | 11 | 3 | 69 |
+| C: terminal app and shared client | 56 | 10 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 289 | 39 | 37 | 365 |
+| **all** | 290 | 38 | 37 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 47 | 9 | 5 | 61 |
+| M8 | 48 | 8 | 5 | 61 |
 | M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

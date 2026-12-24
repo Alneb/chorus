@@ -23,6 +23,7 @@ pub mod apps;
 mod guesses;
 pub mod likes;
 pub mod links;
+mod loves_by_id;
 pub mod musicbrainz;
 pub mod outbox;
 pub mod reports;
