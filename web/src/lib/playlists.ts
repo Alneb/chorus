@@ -13,6 +13,12 @@ export type Edit = Schemas["PlaylistEditDto"];
 
 const at = (id: Uid): { path: { id: Uid } } => ({ path: { id } });
 
+/** One's playlists apart from those a service or the server makes: every week another two. */
+export function byMaker(lists: readonly Playlist[]): { own: Playlist[]; made: Playlist[] } {
+  const isMade = (p: Playlist): boolean => p.kind === "external" || p.kind === "generated";
+  return { own: lists.filter((p) => !isMade(p)), made: lists.filter(isMade) };
+}
+
 /** A list anyone may add to or reorder: not a smart one, not one only to look at. */
 export const editable = (p: Playlist): boolean => p.kind === "static" && p.access !== "viewer";
 

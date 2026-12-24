@@ -1,7 +1,7 @@
 <script lang="ts">
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
-  import { add, editable, foldersIn, listsWithin, type Folder } from "../playlists";
+  import { add, byMaker, editable, foldersIn, listsWithin, type Folder } from "../playlists";
   import { href, router } from "../router.svelte";
   import type { Me } from "../session";
   import { notices } from "../notices.svelte";
@@ -78,7 +78,7 @@
     <h2>Your playlists{#if !sorts.usual("playlists")}<small>{choiceLine("playlists", sorts.of("playlists"))}</small>{/if}</h2>
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
-      <button type="button" class="round" aria-label={prefs.playlistFolders ? "Show as one list" : "Show in folders"} title={prefs.playlistFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.playlistFolders = !prefs.playlistFolders; }}><Icon name={prefs.playlistFolders ? "list" : "folder"} size={17} /></button>
+      <button type="button" class="round" aria-label={prefs.inFolders ? "Show as one list" : "Show in folders"} title={prefs.inFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.inFolders = !prefs.inFolders; }}><Icon name={prefs.inFolders ? "list" : "folder"} size={17} /></button>
       <button type="button" class="round" aria-label="New playlist" onclick={choosePlaylistKind}><Icon name="plus" size={18} /></button>
     </span>
   </div>
@@ -89,8 +89,17 @@
   <div class="lists">
     <Load load={lists} last={playlists.last}>
       {#snippet children(all)}
-        {#if words.trim() !== "" || !prefs.playlistFolders}
+        {#if words.trim() !== ""}
           {#each sorted(all.playlists.filter((p) => says(words, p.name))) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
+        {:else if !prefs.inFolders}
+          {@const { own, made } = byMaker(all.playlists)}
+          {#each sorted(own) as p (p.id)}{@render list(p)}{/each}
+          {#if made.length > 0}
+            <details {@attach made.some((p) => router.path === href({ page: "playlist", id: p.id })) && ((el) => { el.open = true; })}>
+              <summary><Icon name="mix" size={18} /><span class="cut">Made for you</span><small class="figures">{made.length}</small></summary>
+              <div class="inside">{#each sorted(made) as p (p.id)}{@render list(p)}{/each}</div>
+            </details>
+          {/if}
         {:else}
         {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
         {#each sorted(all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder))) as p (p.id)}{@render list(p)}{/each}
