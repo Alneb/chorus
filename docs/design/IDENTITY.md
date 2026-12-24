@@ -125,6 +125,8 @@ source or a file uses is kept as an alias.
 | Two different MusicBrainz ids | Two |
 | A person wrote a disambiguation for one of them | Two |
 | One MusicBrainz id, and MusicBrainz lists both names for it (another script, a former name) | One |
+| MusicBrainz knows one of them and lists the other's name as one of its names, in another script | One, when the name has two words or is long, and no other artist here has it |
+| One page at YouTube Music for both | One when the names are in different scripts or alike, else a question |
 | One MusicBrainz id otherwise, and the names aren't alike | A question |
 
 **Credits.** Strong separators (`;`, ` / `, `feat.`) split a printed credit into artists. Weak ones (`&`, `,`, `and`)

@@ -11,7 +11,12 @@
 //! 2. two different ones there → two artists;
 //! 3. a song of one title and length ([`REVIEW_LENGTH_MS`]), or an album of one title, by both. An album
 //!    called like the artist or a "Greatest Hits" is no such sign;
-//! 4. none of it, and the names differ only in accents → a question; also in word breaks ("Band à Part", "The
+//! 4. MusicBrainz knows one of them, lists the other's name for it, and the two names are in different scripts
+//!    ("加藤達也", "Tatsuya Kato") → one artist. The name must be long enough to be somebody's own ([`tells_whom`]),
+//!    and one that another artist here goes by too is left out before ([`ArtistFacts::goes_by`]);
+//! 5. one page at YouTube Music for both: in different scripts → one artist, as it writes a name in the
+//!    language it is asked in; otherwise a question;
+//! 6. none of it, and the names differ only in accents → a question; also in word breaks ("Band à Part", "The
 //!    Bandapart") → nothing.
 //!
 //! An artist a person told apart by a remark ("the US grunge band") is only itself.
@@ -20,6 +25,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::identity::{Evidence, REVIEW_LENGTH_MS, Verdict};
 use crate::key::NameKey;
+use crate::source::Source;
 use crate::title::{Title, names_compilation};
 
 /// An artist's name without accents, in words.
@@ -41,6 +47,10 @@ pub struct ArtistFacts {
     pub mbids: Vec<String>,
     /// The names MusicBrainz lists for each of those ids that another artist here has too.
     pub listed: Vec<(String, Vec<String>)>,
+    /// The names MusicBrainz lists for its ids as its own (no search hint), but for those another artist here has.
+    pub goes_by: Vec<String>,
+    /// Its pages at YouTube Music.
+    pub pages: Vec<String>,
     /// A person wrote what tells it from another of its name.
     pub told_apart: bool,
     /// The title cores and lengths of what it is credited on.
@@ -77,6 +87,47 @@ fn listed_as_both(mbid: &str, a: &ArtistFacts, b: &ArtistFacts) -> bool {
     })
 }
 
+/// Written in Latin letters only.
+fn latin(name: &str) -> bool {
+    !name.chars().any(|c| c.is_alphabetic() && u32::from(c) > 0x24f)
+}
+
+/// Every name of one is in Latin letters and none of the other's is.
+fn in_two_scripts(a: &ArtistFacts, b: &ArtistFacts) -> bool {
+    let all = |x: &ArtistFacts, yes: bool| !x.names.is_empty() && x.names.iter().all(|n| latin(n) == yes);
+    (all(a, true) && all(b, false)) || (all(a, false) && all(b, true))
+}
+
+/// Whether a name is likely one artist's only: a first and a last name, or a long word; three characters of a
+/// script that writes words with one or two. "Kato" and "花" are many people's.
+fn tells_whom(name: &str) -> bool {
+    let letters = loose_name(name).chars().count();
+    if latin(name) { letters >= 10 || (letters >= 6 && name.split_whitespace().count() >= 2) } else { letters >= 3 }
+}
+
+/// The name of `other`, whom MusicBrainz doesn't know, that it lists for `known`.
+fn listed_name<'a>(known: &ArtistFacts, other: &'a ArtistFacts) -> Option<&'a String> {
+    let listed = |n: &&String| {
+        let name = loose_name(n);
+        tells_whom(n) && known.goes_by.iter().any(|g| loose_name(g) == name)
+    };
+    if other.mbids.is_empty() { other.names.iter().find(listed) } else { None }
+}
+
+/// What a source's names for one artist say of these two, of whom MusicBrainz knows one at most.
+fn told_by_a_name(a: &ArtistFacts, b: &ArtistFacts, alike: bool) -> Option<(Verdict, Vec<Evidence>)> {
+    let scripts = in_two_scripts(a, b);
+    if scripts && let Some(name) = listed_name(a, b).or_else(|| listed_name(b, a)) {
+        let says = Evidence::Claim { source: Source::MusicBrainz, value: name.clone() };
+        return Some((Verdict::Merge { confidence: 0.9 }, vec![says]));
+    }
+    a.pages.iter().find(|p| b.pages.contains(p))?;
+    let says = Evidence::Claim { source: Source::YouTubeMusic, value: b.names.first().cloned().unwrap_or_default() };
+    let sure = scripts || alike;
+    let verdict = if sure { Verdict::Merge { confidence: 0.9 } } else { Verdict::Review { confidence: 0.7 } };
+    Some((verdict, vec![says]))
+}
+
 /// Are these two one artist? (Rules in the module docs.)
 pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence>) {
     const NO: (Verdict, Vec<Evidence>) = (Verdict::Distinct, Vec::new());
@@ -92,7 +143,13 @@ pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence
         };
         return (verdict, vec![Evidence::Mbid { value: value.clone() }]);
     }
-    if !alike || (!a.mbids.is_empty() && !b.mbids.is_empty()) {
+    if !a.mbids.is_empty() && !b.mbids.is_empty() {
+        return NO;
+    }
+    if let Some(said) = told_by_a_name(a, b, alike) {
+        return said;
+    }
+    if !alike {
         return NO;
     }
     let text = Evidence::Text { core: a.names.first().map(|n| loose_name(n)).unwrap_or_default() };
@@ -173,6 +230,33 @@ mod tests {
         assert!(matches!(judge(&listing("x", &both), &renamed), Verdict::Merge { .. }), "MusicBrainz knows both");
         assert!(matches!(judge(&listing("x", &both[..1]), &renamed), Verdict::Review { .. }), "only the one");
         assert!(matches!(judge(&listing("y", &both), &renamed), Verdict::Review { .. }), "somebody else's names");
+    }
+
+    #[test]
+    fn a_name_musicbrainz_lists_in_another_script_is_the_same_artist() {
+        let listing =
+            |name: &str, lists: &str| ArtistFacts { goes_by: vec![lists.into()], ..known(artist(name, &[]), "x") };
+        let one = |a: &ArtistFacts, b: &str| matches!(judge(a, &artist(b, &[])), Verdict::Merge { .. });
+        assert!(one(&listing("加藤達也", "Tatsuya Kato"), "Tatsuya Katō"));
+        assert!(one(&listing("Yoko Shimomura", "下村陽子"), "下村 陽子"));
+        assert!(one(&listing("Molchat Doma", "Молчат Дома"), "молчат дома"));
+        assert!(!one(&listing("加藤達也", "Tatsuya Kato"), "Tatsuya Sato"), "not a name of theirs");
+        assert!(!one(&listing("加藤", "Kato"), "Kato"), "many are called so");
+        assert!(!one(&listing("The Somebodies", "Some Body Else"), "Some Body Else"), "one script says less");
+        let other = known(artist("Tatsuya Kato", &[]), "y");
+        assert_eq!(judge(&listing("加藤達也", "Tatsuya Kato"), &other), Verdict::Distinct, "MusicBrainz knows two");
+    }
+
+    #[test]
+    fn one_page_at_youtube_music_is_one_artist_in_two_scripts() {
+        let paged = |name: &str, page: &str| ArtistFacts { pages: vec![page.into()], ..artist(name, &[]) };
+        let (own, english) = (paged("牛尾憲輔", "UCushio"), paged("kensuke ushio", "UCushio"));
+        assert!(matches!(judge(&own, &english), Verdict::Merge { .. }));
+        assert_eq!(judge(&own, &paged("kensuke ushio", "UCother")), Verdict::Distinct);
+        assert!(matches!(judge(&paged("agraph", "UCushio"), &english), Verdict::Review { .. }), "another name");
+        assert_eq!(judge(&known(own.clone(), "x"), &known(english.clone(), "y")), Verdict::Distinct);
+        let told = ArtistFacts { told_apart: true, ..own };
+        assert_eq!(judge(&told, &english), Verdict::Distinct, "a person said so");
     }
 
     #[test]

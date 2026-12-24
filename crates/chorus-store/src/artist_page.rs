@@ -4,10 +4,19 @@
 
 use chorus_domain::credit::AliasSource;
 use chorus_domain::key::NameKey;
+use sqlx::sqlite::SqliteConnection;
 
 use crate::{Result, WriteTx};
 
 const NAMESPACE: &str = "ytmusic";
+
+/// The pages of every artist that has one.
+pub(crate) async fn artist_pages(conn: &mut SqliteConnection) -> Result<Vec<(i64, String)>> {
+    Ok(sqlx::query_as("SELECT artist_id, value FROM external_id WHERE namespace = ? AND artist_id IS NOT NULL")
+        .bind(NAMESPACE)
+        .fetch_all(conn)
+        .await?)
+}
 
 impl WriteTx {
     /// Learn from `(name, page)` of a song's artists: the page of an artist who has none, or another name of one whose
@@ -30,7 +39,9 @@ impl WriteTx {
             match (&called[..], &of_page[..]) {
                 ([], [artist]) => self.insert_artist_alias(*artist, name, AliasSource::Provider, false).await?,
                 // With a page already, this one may be a namesake's.
-                ([artist], []) => {
+                // One name here and the page of another: both have it then, and the next look at the artists says
+                // whether they are one (`identify_artists.rs`).
+                ([artist], of) if !of.contains(artist) => {
                     sqlx::query(
                         "INSERT INTO external_id (namespace, value, source, artist_id) SELECT ?1, ?2, 'provider', ?3
                           WHERE NOT EXISTS (SELECT 1 FROM external_id WHERE artist_id = ?3 AND namespace = ?1)",
@@ -74,6 +85,30 @@ mod tests {
         tx.know_artist_pages(&pages).await.unwrap();
         tx.commit().await.unwrap();
         sqlx::query_scalar("SELECT COUNT(*) FROM artist").fetch_one(store.reader()).await.unwrap()
+    }
+
+    /// Both were here before their pages were known.
+    #[tokio::test]
+    async fn two_artists_with_one_page_become_one() {
+        let (store, _dir) = store().await;
+        let old = |id: &str, who: &str| NewStream {
+            stream: StreamRef::parse(ProviderId::YtMusic, id).unwrap(),
+            title: format!("Song {id}"),
+            artists: vec![artist(who)],
+            album: None,
+            year: None,
+            duration: Some(DurationMs(200_000)),
+            place: TrackPlace::default(),
+        };
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&old("aaaaaaaaaaa", "kensuke ushio")).await.unwrap();
+        tx.materialise_stream(&old("bbbbbbbbbbb", "牛尾憲輔")).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(found(&store, "3coZho08LJ4", "kensuke ushio", "UCushio").await, 2);
+        assert_eq!(found(&store, "Auk6Q8zcNwo", "牛尾憲輔", "UCushio").await, 2);
+        let r = crate::identify::tests::identify(&store).await;
+        assert_eq!((r.artists_merged, r.reviews_opened), (1, 0));
+        assert_eq!(found(&store, "tIOBLlehkpA", "牛尾憲輔", "UCushio").await, 1, "and stay so");
     }
 
     #[tokio::test]

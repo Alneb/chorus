@@ -99,7 +99,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
-| G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
+| G-375 | partial | M8 | C | A love given by a MusicBrainz id only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
 

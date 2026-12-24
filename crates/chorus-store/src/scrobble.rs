@@ -195,7 +195,8 @@ chorus_domain::wire_enum! {
 /// A key with listens but no link yet, with one of its texts (for the resolver).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnlinkedKey {
-    /// The oldest listen with the key: where the next page starts ([`Store::unlinked_keys`]).
+    /// The oldest listen with the key: where the next page starts ([`Store::unlinked_keys`]). 0 for a love
+    /// without a listen ([`Store::mb_work`]).
     pub first: ListenId,
     pub key: MessyKey,
     pub text: ListenText,

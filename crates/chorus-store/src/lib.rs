@@ -65,6 +65,7 @@ mod like;
 mod links;
 mod listed_songs;
 mod listen_lookup;
+mod loved_text;
 mod listen_search;
 mod listen_stats;
 mod listing;

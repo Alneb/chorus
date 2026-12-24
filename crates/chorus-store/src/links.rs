@@ -295,9 +295,13 @@ impl Store {
     }
 
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
-    /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
+    /// `now`: never asked, or a miss whose wait is over. Loves without a listen first, half of `limit` at most, then the
+    /// most listened, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
-        self.unlinked_by_mb_state(user, now, None, limit, false).await
+        let mut work = self.loves_for_musicbrainz(user, now, limit.div_ceil(2)).await?;
+        let rest = limit.saturating_sub(u32::try_from(work.len()).unwrap_or(limit));
+        work.extend(self.unlinked_by_mb_state(user, now, None, rest, false).await?);
+        Ok(work)
     }
 
     /// `user`'s unlinked keys (not kept unlinked) MusicBrainz already matched: the library may

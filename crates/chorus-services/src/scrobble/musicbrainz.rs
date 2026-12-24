@@ -433,14 +433,20 @@ pub async fn sweep_user<L: RecordingLookup>(
     Ok(r)
 }
 
-/// [`sweep_user`] for every user with listens.
+/// [`sweep_user`] for every user with listens or with loves that have no song.
 pub async fn sweep<L: RecordingLookup>(
     store: &Store,
     lookup: &L,
     network_limit: u32,
 ) -> Result<SweepReport, ScrobbleError> {
     let mut total = SweepReport::default();
-    for user in store.users_with_listens().await? {
+    let mut users = store.users_with_listens().await?;
+    for user in store.users_with_unlinked_likes().await? {
+        if !users.contains(&user) {
+            users.push(user);
+        }
+    }
+    for user in users {
         let r = sweep_user(store, lookup, user, network_limit).await?;
         total.looked_up += r.looked_up;
         total.matched += r.matched;

@@ -179,7 +179,8 @@ Texts that need a search are searched for ten at a time ([METADATA](METADATA.md)
 ### Texts not in the library
 
 A listen may be of a song that is not here as a file. A background task looks such texts up at the stream providers, the
-most played first, 40 in a pass.
+most played first, 40 in a pass. A song that is loved by its text only (Last.fm's loves, brought over) and was never
+listened to is looked up too, before the others and in half of a pass at most. The love goes to the song that is found.
 
 - **A sure result** gets its place in the library as a streamed song, and the text is linked.
 - **Without one, the best guess is kept.** The history shows it with a question mark and can play it. A guess is not a
