@@ -13,8 +13,8 @@ use crate::{Result, Store, WriteTx};
 /// The user's taste for a track row, as SQL columns: feeling, the track's, album's and main
 /// artist's stars, an inherited star, the shuffle/radio exclusion, then the play statistics:
 /// the last counted listen's start, plays heard to the end and early skips since the window's
-/// start, all counted listens. The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
-/// as `?5` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
+/// start, all counted listens, and the same fading ([`shuffle::FOND_HALF_DAYS`]). The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
+/// as `?5`, the fading as `?8` to `?10` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
 /// `p`. A macro, so every query that reads taste stays one checked-at-a-glance literal
 /// ([`taste_at`] decodes it).
 macro_rules! taste_columns {
@@ -36,6 +36,9 @@ macro_rules! taste_columns {
          (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
              AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5),
          (SELECT COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+           WHERE k.user_id = ?2 AND k.recording_id = t.recording_id),
+         (SELECT ifnull(SUM(?8 >> min(30, max(0, ?9 - l.listened_at) / ?10)), 0) FROM listen_link k
+            JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
            WHERE k.user_id = ?2 AND k.recording_id = t.recording_id)"
     };
 }
@@ -49,6 +52,8 @@ struct TasteBinds {
     window_start: i64,
     /// `?5`: a skip with less heard than this is early.
     early_ms: i64,
+    /// `?8` to `?10`: what a fresh listen counts, now, and how long until it counts half.
+    fading: (i64, i64, i64),
 }
 
 impl TasteBinds {
@@ -58,6 +63,7 @@ impl TasteBinds {
             now: now.0,
             window_start: now.0.saturating_sub(ms(shuffle::P_WINDOW_MS)),
             early_ms: ms(shuffle::P_EARLY_MS),
+            fading: (i64::from(shuffle::FOND_ONE), now.0, i64::from(shuffle::FOND_HALF_DAYS) * 86_400_000),
         }
     }
 }
@@ -81,6 +87,7 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
         done: count(r.try_get(at + 7)?),
         skips: count(r.try_get(at + 8)?),
         heard: count(r.try_get(at + 9)?),
+        fond: count(r.try_get(at + 10)?),
     };
     Ok((taste, r.try_get(at + 5)?))
 }
@@ -180,6 +187,9 @@ impl Store {
         .bind(binds.early_ms)
         .bind(genre.map(Id::raw))
         .bind(of.map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())))
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -229,6 +239,11 @@ impl WriteTx {
         .bind(None::<i64>) // ?3: unused here (the mix's upper year)
         .bind(binds.window_start)
         .bind(binds.early_ms)
+        .bind(None::<i64>) // ?6, ?7: the mix's genre and artists
+        .bind(None::<i64>)
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
         .fetch_all(self.conn())
         .await?;
         let mut out = std::collections::HashMap::with_capacity(rows.len());

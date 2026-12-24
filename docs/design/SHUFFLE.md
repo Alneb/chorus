@@ -85,8 +85,10 @@ w = min(W_MAX, L × S × R × P)
 - `P = min(1.5, 1 + 0.15 × ln(1 + finished)) × max(0.8, 0.95 ^ skips)`. Only skips within the first 30 seconds count, and
   one skip changes little.
 - `W_MAX` is 10.
-- Favourites multiplies `w` by how well the song is known: 1 if it is loved, starred or rated 4 or 5, else `listens / 10`
-  between 0.05 and 1. **Why:** without it, the many unknown songs of a big library would outweigh the favourites.
+- Favourites and Balanced use `L × S × H × R × skips` instead, where `H = u + ln(1 + f)`. `f` counts the song's listens, each
+  half as much after 120 days. `u` is 0.005 for Favourites and 0.5 for Balanced. A loved, starred or highly rated song has
+  at least `H = 1`. **Why:** checked on twelve dates of one listener's history, `f` told a song they went on to play from
+  one they didn't in 90 of 100 pairs; `w` alone in 54.
 - Hated and excluded songs have weight 0.
 - In a mix the server makes, an artist whose songs were skipped or heard to the end lately weighs up to a third less or
   more ([RADIO](RADIO.md#outside-the-radio)). The shuffle of an album or a playlist doesn't use this.

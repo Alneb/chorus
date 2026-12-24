@@ -112,10 +112,17 @@ pub const P_EARLY_MS: u64 = 30_000;
 pub const P_WINDOW_MS: u64 = 90 * DAY_MS;
 /// The balanced shuffle leans by the square root of the taste, and never more than this either way.
 pub const LEAN_MAX: f64 = 2.0;
-/// Favourites: a song that is neither loved nor rated high counts this much unheard, and in full once it
-/// was heard `KNOWN_AT` times. Without it, the unknown songs of a big library outweigh the favourites.
-pub const UNKNOWN: f64 = 0.05;
-pub const KNOWN_AT: f64 = 10.0;
+/// A listen says half as much of a song after this many days. Measured on twelve dates of one listener's years: of a
+/// song they played in the month after and one they didn't, this told which in 90 of 100 pairs. Loves, stars and
+/// the plays of 90 days alone told it in 54, hardly better than chance.
+pub const FOND_HALF_DAYS: u32 = 120;
+/// What [`Taste::fond`] counts one fresh listen as.
+pub const FOND_ONE: u32 = 1024;
+/// Favourites: what a song that was never heard nor marked weighs. The many unknown songs of a big library must
+/// not outweigh the favourites together.
+pub const UNKNOWN: f64 = 0.005;
+/// Balanced: the same there, where the unknown are welcome.
+const UNKNOWN_BALANCED: f64 = 0.5;
 /// Forgotten: nothing heard in the last month is; what wasn't heard for a year is altogether.
 pub const FORGOTTEN_FROM_DAYS: f64 = 30.0;
 pub const FORGOTTEN_AT_DAYS: f64 = 365.0;
@@ -143,6 +150,8 @@ pub struct Taste {
     pub skips: u32,
     /// All the user's counted listens of it.
     pub heard: u32,
+    /// The same, each fading by half every [`FOND_HALF_DAYS`], in parts of [`FOND_ONE`].
+    pub fond: u32,
 }
 
 impl Taste {
@@ -161,8 +170,8 @@ impl Taste {
         }
         let w = match algorithm {
             Algorithm::Pure => 1.0,
-            Algorithm::Spread => self.weight().0.sqrt().clamp(1.0 / LEAN_MAX, LEAN_MAX),
-            Algorithm::Weighted => self.weight().0 * self.known(),
+            Algorithm::Spread => self.liking(UNKNOWN_BALANCED).sqrt().clamp(1.0 / LEAN_MAX, LEAN_MAX),
+            Algorithm::Weighted => self.liking(UNKNOWN),
             Algorithm::Forgotten => self.forgotten(),
             Algorithm::Unplayed if self.heard_ago_ms.is_none() => self.marks(),
             Algorithm::Unplayed => LAST * self.forgotten(),
@@ -170,10 +179,13 @@ impl Taste {
         Weight(w.min(W_MAX))
     }
 
-    /// How much of a favourite it can be: all of one if marked so, else by how often it was heard.
-    fn known(self) -> f64 {
+    /// How much it is liked: by what was said of it and how much it was heard of late, `unknown` for neither. Less
+    /// just after it was heard, and a little less for early skips.
+    fn liking(self, unknown: f64) -> f64 {
         let marked = self.loved || self.starred || self.stars.is_some_and(|s| s > 3);
-        if marked { 1.0 } else { (f64::from(self.heard) / KNOWN_AT).clamp(UNKNOWN, 1.0) }
+        let heard = (f64::from(self.fond) / f64::from(FOND_ONE)).ln_1p();
+        let known = if marked { heard.max(1.0) } else { heard + unknown };
+        self.marks() * known * self.recency() * self.skipped()
     }
 
     /// Long unheard, once heard often. Never heard isn't forgotten.
@@ -213,8 +225,11 @@ impl Taste {
     /// P: a logarithmic boost for plays heard to the end, a small cost per early skip.
     fn played(self) -> f64 {
         let done = (1.0 + P_DONE * f64::from(self.done).ln_1p()).min(P_MAX);
-        let skips = P_SKIP.powi(i32::try_from(self.skips).unwrap_or(i32::MAX)).max(P_MIN);
-        done * skips
+        done * self.skipped()
+    }
+
+    fn skipped(self) -> f64 {
+        P_SKIP.powi(i32::try_from(self.skips).unwrap_or(i32::MAX)).max(P_MIN)
     }
 }
 
@@ -598,11 +613,11 @@ mod tests {
     #[test]
     fn each_shuffle_weighs_what_it_is_about() {
         let day = |d: u64| Some(d * DAY_MS);
-        let heard = |ago, heard| Taste { heard_ago_ms: day(ago), heard, ..Taste::default() };
+        let heard = |ago, heard| Taste { heard_ago_ms: day(ago), heard, fond: heard * 512, ..Taste::default() };
         let w = |t: Taste, a| t.weight_in(a).get();
         let new = Taste::default();
         assert!(w(heard(200, 12), Algorithm::Weighted) > 10.0 * w(new, Algorithm::Weighted), "known before unknown");
-        assert!(w(Taste { loved: true, ..new }, Algorithm::Weighted) > w(heard(200, 12), Algorithm::Weighted));
+        assert!(w(Taste { loved: true, ..new }, Algorithm::Weighted) > 100.0 * w(new, Algorithm::Weighted));
         assert!(w(heard(400, 20), Algorithm::Forgotten) > 2.0 * w(heard(400, 2), Algorithm::Forgotten));
         assert!(w(heard(400, 2), Algorithm::Forgotten) > 100.0 * w(heard(10, 90), Algorithm::Forgotten), "lately");
         assert!(w(heard(10, 90), Algorithm::Forgotten) >= w(new, Algorithm::Forgotten), "never heard: not forgotten");
