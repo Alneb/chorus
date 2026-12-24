@@ -271,11 +271,7 @@ pub async fn import_file(
     }
     if at.format == Format::Nsp {
         let done = import_rules(store, at, owner, known.map(|row| row.playlist), &bytes).await?;
-        if let Imported::Refreshed(p) | Imported::Created(p) = done {
-            count_entries(store, p, report).await?;
-            record(store, &location, p, at.format, &hash).await?;
-        }
-        return Ok(done);
+        return remember(store, at, &hash, done, report).await;
     }
     let Some(doc) = super::read(at.format, &bytes) else {
         // Any table is a CSV: one that isn't Spotify's is no mistake.
@@ -296,23 +292,64 @@ pub async fn import_file(
         (None, Some(uri)) => store.playlist_by_source(owner, uri).await?.map(|p| (p, None)),
         (None, None) => None,
     };
-    if let Some((playlist, file_revision)) = again {
-        let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
-        // A moved external file is its source's latest word: no conflict.
-        let conflict = file_revision.is_some_and(|r| r != place.revision);
-        let edit = read_edit(store, at, playlist, &doc, conflict, false, cache).await?;
-        let mut tx = store.write().await?;
-        let r = tx.apply_file_edit(playlist, &edit).await?;
-        tx.commit().await?;
-        tracing::info!(path = %rel_str, conflict, added = r.added, removed = r.removed, "imported playlist refreshed from its file");
-        count_entries(store, playlist, report).await?;
-        record(store, &location, playlist, at.format, &hash).await?;
-        return Ok(Imported::Refreshed(playlist));
-    }
+    let done = match again {
+        Some((playlist, file_revision)) => {
+            refresh(store, at, &doc, playlist, file_revision, cache).await?;
+            Imported::Refreshed(playlist)
+        }
+        None => Imported::Created(create(store, at, owner, &doc, source, &rel, cache).await?),
+    };
+    remember(store, at, &hash, done, report).await
+}
 
-    // New.
-    let entries = matched(store, &doc, at, cache).await?;
-    let name = name_of(doc.title.as_deref(), &rel);
+/// Count what the playlist of a file just read holds, and keep which file it came from.
+async fn remember(
+    store: &Store,
+    at: FileAt<'_>,
+    hash: &[u8; 32],
+    done: Imported,
+    report: &mut ImportReport,
+) -> Result<Imported, SyncError> {
+    if let Imported::Refreshed(p) | Imported::Created(p) = done {
+        count_entries(store, p, report).await?;
+        record(store, &at.places.stored(at.file), p, at.format, hash).await?;
+    }
+    Ok(done)
+}
+
+/// Bring the playlist a file was imported to up to what the file says now. `file_revision`: the playlist's
+/// revision when this very file was last read; none for the same source at another path.
+async fn refresh(
+    store: &Store,
+    at: FileAt<'_>,
+    doc: &Doc,
+    playlist: PlaylistId,
+    file_revision: Option<u64>,
+    cache: &mut FindCache,
+) -> Result<(), SyncError> {
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    // A moved external file is its source's latest word: no conflict.
+    let conflict = file_revision.is_some_and(|r| r != place.revision);
+    let edit = read_edit(store, at, playlist, doc, conflict, false, cache).await?;
+    let mut tx = store.write().await?;
+    let r = tx.apply_file_edit(playlist, &edit).await?;
+    tx.commit().await?;
+    tracing::info!(path = %at.places.stored(at.file), conflict, added = r.added, removed = r.removed, "imported playlist refreshed from its file");
+    Ok(())
+}
+
+/// A new playlist of `owner` with what the file at `rel` lists, in the folders the file is in.
+async fn create(
+    store: &Store,
+    at: FileAt<'_>,
+    owner: UserId,
+    doc: &Doc,
+    source: Option<&str>,
+    rel: &Path,
+    cache: &mut FindCache,
+) -> Result<PlaylistId, SyncError> {
+    let entries = matched(store, doc, at, cache).await?;
+    let name = name_of(doc.title.as_deref(), rel);
     let folders = folders_of(rel.parent().unwrap_or(Path::new("")));
     let folder_refs: Vec<&str> = folders.iter().map(String::as_str).collect();
     let mut tx = store.write().await?;
@@ -323,9 +360,7 @@ pub async fn import_file(
     };
     tx.add_playlist_entries(owner, playlist, Place::End, &entries).await?;
     tx.commit().await?;
-    count_entries(store, playlist, report).await?;
-    record(store, &location, playlist, at.format, &hash).await?;
-    Ok(Imported::Created(playlist))
+    Ok(playlist)
 }
 
 /// A file's songs, each with what this library has for it.

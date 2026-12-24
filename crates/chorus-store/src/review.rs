@@ -57,6 +57,28 @@ pub(crate) const fn merge_kind(kind: ReviewKind) -> Option<MergeKind> {
     }
 }
 
+/// The two uuids a merge review is about.
+fn pair_of(subjects: &str) -> Result<[String; 2]> {
+    serde_json::from_str(subjects).map_err(|_| StoreError::Corrupt {
+        table: "review_item",
+        column: "subjects",
+        value: subjects.to_owned(),
+    })
+}
+
+/// Why a reviewed pair is settled: what the item showed, and that `user` said so.
+fn decided_by(user: Id<chorus_domain::entity::User>, evidence: &str, features: &str) -> Decision {
+    let mut evidence: Vec<Evidence> = serde_json::from_str(evidence).unwrap_or_default();
+    evidence.push(Evidence::User);
+    Decision {
+        actor: Actor::User(user),
+        evidence,
+        confidence: Some(1.0),
+        scorer: None,
+        features: serde_json::from_str::<Value>(features).ok(),
+    }
+}
+
 /// Can items of this kind be accepted or rejected today?
 pub const fn decidable(kind: ReviewKind) -> bool {
     matches!(kind, ReviewKind::MatchMb) || merge_kind(kind).is_some()
@@ -121,25 +143,10 @@ impl WriteTx {
         }
         let kind = merge_kind(review_kind)
             .ok_or_else(|| StoreError::Refused(format!("review kind {} can't be decided yet", row.kind)))?;
-        let uuids: Vec<String> = serde_json::from_str(&row.subjects).map_err(|_| StoreError::Corrupt {
-            table: "review_item",
-            column: "subjects",
-            value: row.subjects.clone(),
-        })?;
-        let [a, b] = uuids.as_slice() else {
-            return Err(StoreError::Corrupt { table: "review_item", column: "subjects", value: row.subjects });
-        };
-        let (a, b) = (self.current_id(kind, a).await?, self.current_id(kind, b).await?);
+        let [a, b] = pair_of(&row.subjects)?;
+        let (a, b) = (self.current_id(kind, &a).await?, self.current_id(kind, &b).await?);
         let features = row.features.clone().unwrap_or_else(|| row.evidence.clone());
-        let mut evidence: Vec<Evidence> = serde_json::from_str(&row.evidence).unwrap_or_default();
-        evidence.push(Evidence::User);
-        let why = Decision {
-            actor: Actor::User(user),
-            evidence,
-            confidence: Some(1.0),
-            scorer: None,
-            features: serde_json::from_str::<Value>(&features).ok(),
-        };
+        let why = decided_by(user, &row.evidence, &features);
         let label = [&row.kind, &row.subjects, &features].map(String::as_str);
 
         // An item opened together with its merge ("inherit + review"): the merge stands until
