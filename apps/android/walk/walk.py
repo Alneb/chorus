@@ -614,7 +614,7 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     library(p)
     p.tap("Artists")
     p.tap("Only what you love")
-    p.see("nothing here has a heart yet")
+    p.see("Nothing here has a heart yet")
     look(p, "nothing-loved")
     p.tap("Show everything")
     p.see("Tin Orchard")
@@ -751,7 +751,7 @@ def settings(p: Phone) -> None:
     p.see("Show what I hid")
     p.reach("When a song has several files")
     look(p, "settings-more")
-    p.reach("In your library")
+    p.reach("Your library in numbers")
     look(p, "settings-library")
 
 
@@ -792,11 +792,14 @@ def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
 
 def only_what_is_here(p: Phone) -> None:
     """Every album listed has songs on the phone: the kept one, and any the radio fetched ahead."""
-    artists = ("Harbour Lights · ", "The Quiet Mile · ", "東京カーブ · ", "Marrow · ", "Tin Orchard · ")
+    artists = ("Harbour Lights", "The Quiet Mile", "東京カーブ", "Marrow", "Tin Orchard")
     until = time.monotonic() + 12
     while True:
-        lines = [n.says for n in p.settled() if n.says.startswith(artists)]
-        elsewhere = [says for says in lines if not says.endswith((" here", " on this phone"))]
+        nodes = p.settled()
+        # A whole one has the mark beside its artist; of another it says how much is here. Under 2000 is the player.
+        marks = [n.y for n in nodes if n.says == "On this phone"]
+        lines = [n for n in nodes if n.y < 2000 and (n.says in artists or n.says.startswith(tuple(f"{a} · " for a in artists)))]
+        elsewhere = [n.says for n in lines if not n.says.endswith(" here") and not any(abs(n.y - y) < 20 for y in marks)]
         if lines and not elsewhere:
             return
         if time.monotonic() > until:

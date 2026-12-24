@@ -231,7 +231,7 @@ fun NoHearts() {
   val model = LocalModel.current
   val loved by model.onlyLoved.collectAsStateWithLifecycle()
   Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
-    Text(if (loved) "Only what you love is listed, and nothing here has a heart yet." else "There is nothing here yet.", style = Type.text, color = LocalColours.current.soft)
+    Text(if (loved) "Nothing here has a heart yet." else "There is nothing here yet.", style = Type.text, color = LocalColours.current.soft)
     if (loved) Quiet("Show everything") { model.onlyLoved.value = false }
   }
 }

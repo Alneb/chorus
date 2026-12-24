@@ -364,7 +364,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
     else ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
   }
   open(
-    page.title, "This phone: plays without a connection. The server: a file for all your devices.", page.covers.singleOrNull(),
+    page.title, "The phone plays it offline, the server gives it to all your devices.", page.covers.singleOrNull(),
     listOfNotNull(
       when {
         !keepable(place) -> null

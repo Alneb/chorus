@@ -137,6 +137,10 @@ fun Choose(title: String, all: List<String>, now: Int, note: String = "", choose
 fun Goes(title: String, note: String = "", now: String = "", go: () -> Unit) =
   Entry(title, note, now, go) { Drawn(Glyph.FORTH, null, size = 18.dp, tint = LocalColours.current.soft) }
 
+/** Something done here and now: no way to another page, so without the arrow. */
+@Composable
+fun Does(title: String, act: () -> Unit) = Entry(title, "", "", act)
+
 /** A setting's name, under it what it means where the name isn't enough, and at the end what it is now. */
 @Composable
 private fun Entry(title: String, note: String, now: String, act: () -> Unit, end: @Composable () -> Unit = {}) {

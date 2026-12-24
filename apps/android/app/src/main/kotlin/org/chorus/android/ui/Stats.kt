@@ -173,13 +173,13 @@ fun StatisticsView() {
       }
       Top("Albums", s.topAlbums)
       Top("Songs", s.topSongs)
-      if (s.mostSkipped.isNotEmpty()) Top("Skipped the most", s.mostSkipped)
+      if (s.mostSkipped.isNotEmpty()) Top("Skipped the most", s.mostSkipped, times = "skip")
     }
   }
 }
 
 @Composable
-internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, over: @Composable () -> Unit = {}) {
+internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, times: String = "play", over: @Composable () -> Unit = {}) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val colours = LocalColours.current
@@ -198,7 +198,7 @@ internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, over
     val place = row.place?.takeIf { it.pickable() }
     val line = @Composable { tap: (() -> Unit), hold: (() -> Unit)? ->
       Line(row.name, row.by, tap, onHold = hold, lead = { Cover(row.cover, row.name, 46.dp, round = round) }) {
-        Text("${row.plays}", Modifier.padding(end = if (place == null) 12.dp else 0.dp), style = Type.number, color = colours.soft)
+        Text("${row.plays} $times${if (row.plays.toLong() == 1L) "" else "s"}", Modifier.padding(end = if (place == null) 12.dp else 0.dp), style = Type.number, color = colours.soft)
         if (place != null) MoreOf(place, row.name)
       }
     }
