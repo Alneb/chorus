@@ -38,6 +38,8 @@ export interface Snapshot {
   readonly playing: boolean;
   /** The sound is late: still loading. */
   readonly waiting: boolean;
+  /** Next or Previous was pressed, and the server has not answered yet. */
+  readonly turning?: boolean;
   /** Music was sent here, and the browser plays nothing until somebody presses something on this page. */
   readonly wantsPress: boolean;
   /** How much of the song is buffered, 0–100; `undefined` when the platform can't say. */
