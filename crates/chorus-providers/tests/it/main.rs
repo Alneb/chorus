@@ -13,6 +13,7 @@ mod extract_sidecar;
 mod extract_update;
 mod genius_client;
 mod lastfm_sink;
+mod listenbrainz_playlists;
 mod listenbrainz_sink;
 mod lrclib_client;
 mod soundcloud_cover;

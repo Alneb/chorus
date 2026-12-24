@@ -46,6 +46,8 @@ pub fn with_contact(contact: Option<&str>) -> String {
 pub struct ProviderError {
     pub class: RetryClass,
     pub message: String,
+    /// The HTTP status it answered with, where a caller asks for it.
+    pub status: Option<u16>,
 }
 
 impl Classify for ProviderError {
@@ -56,7 +58,12 @@ impl Classify for ProviderError {
 
 impl ProviderError {
     pub fn new(class: RetryClass, message: impl Into<String>) -> Self {
-        Self { class, message: clip(&message.into()) }
+        Self { class, message: clip(&message.into()), status: None }
+    }
+
+    #[must_use]
+    pub fn with_status(self, status: u16) -> Self {
+        Self { status: Some(status), ..self }
     }
 
     pub fn transient(message: impl Into<String>) -> Self {
