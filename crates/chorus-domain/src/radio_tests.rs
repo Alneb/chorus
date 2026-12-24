@@ -127,6 +127,20 @@ fn a_song_that_left_the_world_keeps_its_place_in_the_radio() {
     }
 }
 
+/// With eight artists or fewer all of them were resting after a while, and the radio fell silent.
+#[test]
+fn a_radio_among_few_artists_goes_on() {
+    let mut w = world();
+    for s in w.songs.iter_mut().filter(|s| s.artist > 5) {
+        s.weight = 0.0;
+    }
+    for seed in 0..10 {
+        let who = artists(&w, &play(&w, Controls::default(), 20, seed, |_| Went::Heard));
+        assert_eq!(who.len(), 20);
+        assert!(who.windows(2).all(|two| two[0] != two[1]), "nobody twice in a row: {who:?}");
+    }
+}
+
 #[test]
 fn no_song_twice_and_an_artist_rests() {
     let w = world();

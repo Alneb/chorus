@@ -25,6 +25,8 @@ pub const FIXED: usize = 3;
 pub const SHOWN: usize = 10;
 /// Songs between two of one artist.
 const RESTS: usize = 9;
+/// And while nobody could come so: a radio among few artists would end with songs left. Never one twice in a row.
+const RESTS_LESS: [usize; 3] = [5, 3, 2];
 /// Fewest songs before the start's artist comes back, and how many more it may take.
 const RETURNS_AFTER: usize = 3;
 const RETURNS_WITHIN: u64 = 4;
@@ -572,18 +574,18 @@ impl Radio<'_> {
 
     fn pick(&self, walk: &Walk) -> Option<Pick> {
         // A start with nothing left to play makes way.
-        let back = self.returns(walk).then(|| self.draw(walk, true)).flatten();
-        back.or_else(|| self.draw(walk, false))
+        let back = self.returns(walk).then(|| self.draw(walk, true, RESTS)).flatten();
+        back.or_else(|| std::iter::once(RESTS).chain(RESTS_LESS).find_map(|rests| self.draw(walk, false, rests)))
     }
 
-    fn draw(&self, walk: &Walk, back: bool) -> Option<Pick> {
+    fn draw(&self, walk: &Walk, back: bool, rests: usize) -> Option<Pick> {
         let at = count(walk.len);
         let open = (at / 38.0_f64.mul_add(-self.wander, 45.0)).mul_add(1.0, 0.25).min(1.0);
         let had = walk.known.iter().rev().take(6).copied().collect::<Vec<_>>();
         let had = if had.is_empty() { 0.5 } else { had.iter().sum::<f64>() / count(had.len()) };
         let here = walk.here.and_then(|s| self.world.songs.get(s)).and_then(|s| s.sound.as_ref());
         let artists: Vec<f64> = (0..self.world.artists.len())
-            .map(|b| if back { self.at_the_start(b) } else { self.artist(walk, b, open) })
+            .map(|b| if back { self.at_the_start(b) } else { self.artist(walk, b, open, rests) })
             .collect();
         // The best song of each artist.
         let mut best: BTreeMap<usize, (f64, usize)> = BTreeMap::new();
@@ -673,10 +675,10 @@ impl Radio<'_> {
         e
     }
 
-    /// How good the artist would be now; 0 if they can't come.
-    fn artist(&self, walk: &Walk, b: usize, open: f64) -> f64 {
+    /// How good the artist would be now; 0 if they can't come. `rests`: songs between two of theirs.
+    fn artist(&self, walk: &Walk, b: usize, open: f64, rests: usize) -> f64 {
         let Some(it) = self.world.artists.get(b) else { return 0.0 };
-        let resting = walk.last.get(&b).is_some_and(|at| walk.len - at < RESTS);
+        let resting = walk.last.get(&b).is_some_and(|at| walk.len - at < rests);
         if resting || (self.world.start.contains(&b) && self.world.start.len() == 1) {
             return 0.0;
         }

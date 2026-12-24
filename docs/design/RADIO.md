@@ -46,7 +46,8 @@ changing or deleting the playlist it came from doesn't move it.
   Nor does one come that the listener added, or that the queue had before the radio went on from it.
 - Of an artist with more than 40 songs here, the 40 most played are looked at, and of those never played others in every
   radio. The song it starts from is always among them.
-- An artist rests for nine songs, the start's excepted.
+- An artist rests for nine songs, the start's excepted. Where so few are around that nobody could come, they rest for
+  less, but nobody plays twice in a row.
 - By default about two songs of three are known. *How much is new* moves that. After
   some songs of only one kind, the other is due.
 - The way opens slowly: in the first songs only the nearest are asked.
