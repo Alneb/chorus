@@ -3,9 +3,9 @@
 //!
 //! Per track: a [`Conformer`] is made for each load, so a resampler's start-up delay and its tail
 //! belong to that track. The delay is cut from the start and the tail flushed at the end, so a
-//! resampled track keeps its exact length (`ceil(frames × out / in)`). Two tracks resampled
-//! separately meet without a gap; the resampler's filter does not run across the seam, which is
-//! inaudible for music (the decoder side, where gapless matters, is sample-exact).
+//! resampled track keeps its exact length (`ceil(frames × out / in)`). Where the next track of the same
+//! rate follows, the resampler goes on into it ([`Conformer::join`]): resampled apart, both would fade
+//! for a moment at the seam, as if silence came after the one and before the other.
 
 use chorus_domain::num::float;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
@@ -15,6 +15,10 @@ use super::decode::Spec;
 
 /// Input frames per resampler chunk: ~21 ms at 48 kHz.
 const CHUNK: usize = 1024;
+
+/// How much of the next track [`Conformer::join`] needs: the chunk that waits to be filled, and those until the
+/// filter's delay is over.
+pub const JOIN_FRAMES: usize = 4 * CHUNK;
 
 #[derive(Debug, thiserror::Error)]
 #[error("resampling failed: {0}")]
@@ -84,15 +88,40 @@ impl Conformer {
         }
     }
 
+    pub const fn to(&self) -> Spec {
+        self.to
+    }
+
+    /// Whether a track of `next` can go through this one after its own: only where there is a filter to run on.
+    pub fn goes_on_as(&self, next: &Self) -> bool {
+        self.resampling.is_some() && self.from == next.from && self.to == next.to
+    }
+
+    /// The end of the track, with the beginning of the next (`JOIN_FRAMES` of it at least): what is still this one's,
+    /// and what is the next one's, whose blocks go into this conformer from here on.
+    pub fn join(&mut self, next: &[f32]) -> Result<(Vec<f32>, Vec<f32>), ConvertError> {
+        let end = self.expected();
+        let done = self.resampling.as_ref().map_or(0, |r| r.out_frames);
+        let ch = self.to.channels;
+        let mut last = self.push(next)?.to_vec();
+        let ours = usize::try_from(end.saturating_sub(done)).unwrap_or(usize::MAX).saturating_mul(ch);
+        let first = last.split_off(ours.min(last.len()));
+        Ok((last, first))
+    }
+
+    /// How long all that went in is once it is out.
+    fn expected(&self) -> u64 {
+        let frames = self.resampling.as_ref().map_or(0, |r| r.in_frames);
+        let out = (u128::from(frames) * u128::from(self.to.rate)).div_ceil(u128::from(self.from.rate));
+        u64::try_from(out).unwrap_or(u64::MAX)
+    }
+
     /// The end of the track: whatever the resampler still holds, so the track keeps its length.
     pub fn finish(&mut self) -> Result<&[f32], ConvertError> {
+        let expected = self.expected();
         match self.resampling.as_mut() {
             None => Ok(&[]),
             Some(r) => {
-                let expected = u64::try_from(
-                    (u128::from(r.in_frames) * u128::from(self.to.rate)).div_ceil(u128::from(self.from.rate)),
-                )
-                .unwrap_or(u64::MAX);
                 r.out.clear();
                 r.run(self.to.channels, Some(expected))?;
                 // The last chunk was padded with silence: cut what lies past the expected length.
@@ -258,6 +287,29 @@ mod tests {
             })
             .fold(0.0, f32::max);
         assert!(worst < 0.01, "resampled sine off by {worst}");
+    }
+
+    /// Two halves of one sine through one resampler, cut where no chunk ends: the sine, also at the seam.
+    #[test]
+    fn a_joined_seam_is_not_heard() {
+        let (from, to) = (Spec { rate: 44_100, channels: 1 }, Spec { rate: 48_000, channels: 1 });
+        let sine = |n: usize, rate: f32| 0.5 * (2.0 * std::f32::consts::PI * 440.0 * float(n) / rate).sin();
+        let input: Vec<f32> = (0..44_100).map(|n| sine(n, 44_100.0)).collect();
+        let (a, b) = input.split_at(20_011);
+        let mut c = Conformer::new(from, to).unwrap();
+        assert!(c.goes_on_as(&Conformer::new(from, to).unwrap()));
+        assert!(!c.goes_on_as(&Conformer::new(to, to).unwrap()));
+        let mut out = c.push(a).unwrap().to_vec();
+        let (last, first) = c.join(&b[..JOIN_FRAMES]).unwrap();
+        out.extend(last);
+        assert_eq!(out.len(), 21_781, "ceil(20011 × 48000 / 44100): the first keeps its length");
+        out.extend(first);
+        out.extend_from_slice(c.push(&b[JOIN_FRAMES..]).unwrap());
+        out.extend_from_slice(c.finish().unwrap());
+        assert_eq!(out.len(), 48_000, "both together, too");
+        let heard = out.iter().enumerate().skip(2_000).take(44_000);
+        let worst = heard.map(|(n, s)| (s - sine(n, 48_000.0)).abs()).fold(0.0, f32::max);
+        assert!(worst < 0.01, "off by {worst}");
     }
 
     #[test]

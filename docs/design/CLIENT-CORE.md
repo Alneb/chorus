@@ -202,7 +202,7 @@ The player talks to sound through the trait `AudioBackend`: `load`, `preload`, `
 | `FakeBackend` | tests with a clock moved by hand, and `--audio none` |
 
 The engine decodes with symphonia, and with libopus for Opus. rubato resamples when a file's rate differs from the
-output's.
+output's; where a song of the same rate follows, one resampler runs on into it, so the seam isn't heard.
 
 - **Threads.** A worker thread decodes into a ring of about half a second. The sound card's callback reads from it and
   never blocks, allocates or locks. Streams are read on threads of their own, ahead of what sounds
@@ -631,6 +631,4 @@ have threads of their own, and touch neither tokio nor SQLite.
 
 ## Limitations
 
-- When the output's rate differs from the files', each song is resampled by itself, so the filter doesn't run across a
-  gapless seam [G-011].
 - The terminal app has no screens for keeping music on the device [G-012].

@@ -266,7 +266,7 @@ None.
 
 ### Files doing several unrelated jobs (cohesion split candidates) (4)
 
-- `crates/chorus-client-core/src/audio/engine.rs 989 lines, 3 big groups, z = 11.1`
+- `crates/chorus-client-core/src/audio/engine.rs 970 lines, 3 big groups, z = 13.6`
 - `crates/chorus-domain/src/naming.rs 797 lines, 2 big groups, z = 3.1`
 - `crates/chorus-services/src/rawtags.rs 793 lines, 3 big groups, z = 3.2`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`

@@ -341,6 +341,27 @@ fn a_resampled_track_keeps_its_length() {
     assert_eq!(rig.seen.last(), Some(&BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }));
 }
 
+/// Gapless also where the output has another rate: the resampler runs on into the next song.
+#[test]
+fn gapless_across_two_resampled_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 50_021);
+    let b = test_audio::sine(dir.path(), "b", "flac", 50_021, 96_000);
+    let mut rig = Rig::new(Spec { rate: 44_100, channels: 2 });
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    rig.engine.preload(LoadId(2), file(&b));
+    let s = rig.pull_until(ended);
+    assert_eq!(rig.seen.len(), 3, "started, advanced, ended: {:?}", rig.seen);
+    assert_eq!(s.len() / 2, 88_200);
+    let sine = |n: usize| {
+        let t = chorus_domain::num::float(n) / 44_100.0;
+        test_audio::AMPLITUDE * (2.0 * std::f32::consts::PI * test_audio::FREQ * t).sin()
+    };
+    let heard = s.as_chunks::<2>().0.iter().enumerate().skip(2_000).take(84_000);
+    let worst = heard.map(|(n, f)| (f[0] - sine(n)).abs()).fold(0.0, f32::max);
+    assert!(worst < 0.01, "off by {worst} (a dip or a click at the seam)");
+}
+
 /// Twice as fast: half the time, and the positions are still the song's own.
 #[test]
 fn a_faster_song_ends_sooner_at_its_own_end() {

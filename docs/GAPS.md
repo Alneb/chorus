@@ -83,7 +83,7 @@ receives fixes only, so entries about its screens are not planned.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-008 | missing | M1 | C | The identity provider's device flow has not been tested against Authelia. | [AUTH](design/AUTH.md) |
-| G-011 | partial | M3 | C | The audio engine does not resample across a gapless seam, and reopening on a device change needs testing with more hardware. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-011 | partial | M3 | C | Reopening the sound output when the device changes needs testing with more hardware. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | partial | M3 | C | Pins, the smart cache and downloads exist in the shared client library, but the terminal app has no screens for them. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152]. | [SHUFFLE](design/SHUFFLE.md) |
 | G-064 | partial | M3 | C | The terminal app has no visualiser and no command palette. | [TUI](design/TUI.md) |
