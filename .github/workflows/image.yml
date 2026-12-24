@@ -2,6 +2,8 @@
 # from a CI snapshot branch `work/<name>` (to try an image before it reaches main); `:X.Y.Z`,
 # `:X.Y` and `:latest` from a tag `vX.Y.Z`. A push to main builds with thin LTO (minutes saved on
 # every push); a release tag with Cargo.toml's fat LTO and one codegen unit.
+# amd64 first and by itself; for a release (or a branch `work/arm…`, to try it) the arm64 image is then built on an ARM
+# machine and joined to the same tags. When that fails, the tags stay amd64 only.
 # The clients (TUI, desktop, Android) and chorusd binaries are released by release.yml on the same tag.
 name: Image
 
@@ -58,7 +60,6 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          # amd64 only for now (ARM later, on a native runner, when someone needs it)
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -73,6 +74,62 @@ jobs:
     outputs:
       # By digest: the tag may name a newer push's image by the time the flows run.
       image: ghcr.io/${{ steps.lc.outputs.repo }}@${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
+      repo: ghcr.io/${{ steps.lc.outputs.repo }}
+      lto: ${{ steps.lc.outputs.lto }}
+      units: ${{ steps.lc.outputs.units }}
+
+  # The same image for ARM (a Raspberry Pi 4 or later, ARM servers) [G-136].
+  arm:
+    needs: image
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/work/arm') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # No layer cache: the image is built for releases only, all of it anew.
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          labels: ${{ needs.image.outputs.labels }}
+          build-args: |
+            LTO=${{ needs.image.outputs.lto }}
+            CODEGEN_UNITS=${{ needs.image.outputs.units }}
+          outputs: type=image,name=${{ needs.image.outputs.repo }},push-by-digest=true,name-canonical=true,push=true
+      - name: It starts, and the programs beside it do
+        env:
+          IMAGE: ${{ needs.image.outputs.repo }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker run --rm "$IMAGE" --version
+          for p in deno qjs ffmpeg uv bwrap; do docker run --rm --entrypoint sh "$IMAGE" -c "command -v $p"; done
+          docker run --rm --entrypoint sh "$IMAGE" -c 'deno --version && echo "console.log(6*7)" > /tmp/a.js && qjs /tmp/a.js && /usr/lib/chorus/extract/env/bin/python -c "import yt_dlp"'
+          docker run -d --name chorus -p 4533:4533 "$IMAGE"
+          for _ in $(seq 30); do curl -fsS -o /dev/null http://localhost:4533/ && exit 0; sleep 1; done
+          docker logs chorus; exit 1
+      - name: One name for both
+        env:
+          TAGS: ${{ needs.image.outputs.tags }}
+          AMD64: ${{ needs.image.outputs.image }}
+          ARM64: ${{ needs.image.outputs.repo }}@${{ steps.build.outputs.digest }}
+        run: |
+          args=()
+          while read -r tag; do [ -z "$tag" ] || args+=(-t "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$AMD64" "$ARM64"
+          docker buildx imagetools inspect "${args[1]}"
 
   # The web's main flows in a real browser against the image just built (web/e2e/run.sh) [G-452].
   flows:

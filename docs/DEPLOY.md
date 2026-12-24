@@ -23,8 +23,8 @@ needs around it: the web pages, `ffmpeg`, and the extractor that plays songs fro
 ## Requirements
 | | |
 |---|---|
-| System | Linux on x86-64 |
-| Processor | For the published image, one with AVX2 (x86-64-v3: Intel since 2013, AMD since 2015). For an older one, build the image yourself with `docker build --build-arg TARGET_CPU=x86-64 -t chorus .` |
+| System | Linux on x86-64 or 64-bit ARM |
+| Processor | On ARM, any 64-bit one, such as a Raspberry Pi 4. On x86, for the published image, one with AVX2 (x86-64-v3: Intel since 2013, AMD since 2015). For an older one, build the image yourself with `docker build --build-arg TARGET_CPU=x86-64 -t chorus .` |
 | Disk | Room for the caches: by default up to 25 GB of played streams, 2 GiB of converted songs and 512 MiB of pictures. All three can be made smaller |
 | Address | An HTTPS address for browsers on other computers, see [HTTPS and a reverse proxy](#https-and-a-reverse-proxy) |
 
@@ -537,8 +537,8 @@ has updated**: it stops with a message about a missing migration. To go back, se
 restore the backup you made before the update, and start. What happened since that backup is lost.
 
 ## Without Docker
-Each [release](https://github.com/alneb/chorus/releases) has `chorusd-X.Y.Z-x86_64-linux.tar.gz`, which runs on any x86-64
-processor, and `SHA256SUMS` to check it with. It holds the server only. You need besides:
+Each [release](https://github.com/alneb/chorus/releases) has `chorusd-X.Y.Z-x86_64-linux.tar.gz` and `chorusd-X.Y.Z-aarch64-linux.tar.gz`,
+which run on any x86-64 or 64-bit ARM processor, and `SHA256SUMS` to check it with. It holds the server only. You need besides:
 
 - **`ffmpeg`**, installed on the system.
 - **The web app**, built from the source of the same version with Node.js: `npm ci && npm run build` in `web/` makes
@@ -604,6 +604,7 @@ To update, install the next release's file the same way. `flatpak uninstall --us
 `~/.var/app/org.chorus.app/data/org.chorus.app/`.
 
 ## Limitations
-- There is no image for ARM and no desktop app for Windows or macOS [G-136].
+- The `edge` image is for x86-64 only; the releases are for ARM too.
+- There is no desktop app for Windows or macOS [G-136].
 - `flatpak update` doesn't find new releases of the desktop app [G-402].
 - The Flatpak doesn't take over the data of an installed `.deb` or `.rpm`: you sign in and download again [G-405].

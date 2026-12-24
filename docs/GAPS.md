@@ -145,7 +145,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-123 | missing | — | F | Internet radio stations are not supported. | [ROADMAP](ROADMAP.md) |
 | G-124 | missing | — | F | Podcasts are not supported. | [ROADMAP](ROADMAP.md) |
-| G-136 | partial | — | F | There are no Windows or macOS builds, and no ARM build of the container image. | [APP](design/APP.md) |
+| G-136 | partial | — | F | There are no Windows or macOS builds. | [APP](design/APP.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
@@ -153,7 +153,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
-| G-404 | missing | M12 | F | There is no aarch64 build of the desktop app. | [APP](design/APP.md) |
+| G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
