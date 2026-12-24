@@ -100,6 +100,7 @@ mod settings;
 mod settle;
 mod sink;
 mod smart;
+mod spare;
 mod stream_length;
 mod suggestion;
 mod sync;
@@ -199,6 +200,7 @@ pub use scrobble::{
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};
+pub use spare::{SpareFile, SpareFolder, Spares};
 pub use suggestion::{Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use taste::{MixCandidate, Years, one_each};

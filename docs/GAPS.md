@@ -137,7 +137,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-072 | missing | M5 | E | How reliably remasters are told apart from original releases has not been measured. | [IDENTITY](design/IDENTITY.md) |
 | G-097 | missing | M4 | E | LRCLIB is the only online lyrics source; Musixmatch, Genius, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers and loudness into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-135 | partial | M5 | E | The library can be reorganised by rules, but nothing suggests which old copies could be removed. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and credit roles, loudness and covers are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | partial | M5 | E | A tag write can be undone as a whole, but not for some of its files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -313,6 +312,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-182 | done | M10 | B | A release radar lists new releases of the artists a user follows. | [DISCOVERY](design/DISCOVERY.md) |
 | G-187 | done | M6 | D | The web app has Discover, the merged search, missing songs of an album and downloads. | [WEB](design/WEB.md) |
 | G-189 | done | M8 | B | The health of the stream providers and the extractor is visible to clients. | [DISCOVERY](design/DISCOVERY.md) |
+| G-135 | done | M5 | E | The library can be reorganised by rules, and lossy files whose song is here in a lossless file too are listed, so that they can be deleted. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | done | M5 | E | A scan recognises files that were moved outside chorus and keeps their history. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | done | M1 | A | Writing playlist files can be switched off, and a changed playlist is written at once. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-200 | done | M6 | D | The web app browses albums, editions, artists and songs, and searches the library. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -458,9 +458,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 35 | 16 | 11 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 31 | 18 | 13 | 62 |
+| E: library quality | 32 | 17 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 244 | 65 | 57 | 366 |
+| **all** | 245 | 64 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 9 | 6 | 46 |
-| M5 | 6 | 9 | 6 | 21 |
+| M5 | 7 | 8 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 36 | 16 | 10 | 62 |

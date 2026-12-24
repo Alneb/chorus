@@ -10,6 +10,7 @@
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
+  import Spare from "../lib/ui/tidy/Spare.svelte";
   import Holes from "../lib/ui/tidy/Holes.svelte";
   import Lossy from "../lib/ui/tidy/Lossy.svelte";
   import ManyTags from "../lib/ui/tidy/ManyTags.svelte";
@@ -40,6 +41,11 @@
       <legend>Albums in lossy files only</legend>
       <p>Worth having again in better quality. Those you play most come first.</p>
       <Lossy />
+    </fieldset>
+    <fieldset>
+      <legend>Files you no longer need</legend>
+      <p>Lossy files of songs that are here in a lossless file too.</p>
+      <Spare />
     </fieldset>
   {:else if tab === "names"}
     <fieldset>

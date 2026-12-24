@@ -118,6 +118,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("album_years", "clients with a mirror count the years of its albums"),
     ("holed_albums", "a tool for tidying the server's files: online-only"),
     ("lossy_albums", "see holed_albums"),
+    ("spare_files", "see holed_albums"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
     ("track_ids", "the library in the server's order, for a long queue: online-only"),

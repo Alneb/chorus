@@ -212,6 +212,13 @@ Names that Windows reserves and names ending in a dot are changed too.
 Downloads are named by one pattern of the same kind, set in the server settings ([Settings](SETTINGS.md)). They always use
 safe characters. The rule `as downloads` gives other files the same names.
 
+## Files that could go
+
+`GET /api/library/spare` lists the lossy files whose song is here in a lossless file too, folder by folder, with the
+room they take. A file is left out when its length differs from the lossless one by more than three seconds, or when
+somebody pinned it for a song or in a playlist. chorus deletes none of them: whoever does it deletes them on disk, and
+the next scan finds them gone; loves, playlists and listens belong to the song and stay.
+
 ## API
 
 | Route | Does |
@@ -238,4 +245,3 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
 - The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].
-- chorus does not suggest removing older copies of a song [G-135].

@@ -238,6 +238,7 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.album_years().await);
     seen.note(&api.holed_albums().await);
     seen.note(&api.lossy_albums(5).await);
+    seen.note(&api.spare_files(5).await);
 }
 
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or

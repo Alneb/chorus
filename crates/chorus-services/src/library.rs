@@ -17,7 +17,7 @@ use chorus_domain::user::Standing;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, LossyAlbum, Materialised,
-    MixCandidate, PlaySource, TrackOrder, TrackRow, YearRow, Years, one_each,
+    MixCandidate, PlaySource, Spares, TrackOrder, TrackRow, YearRow, Years, one_each,
 };
 use tracing::warn;
 
@@ -62,6 +62,7 @@ impl Library<'_> {
         fn album_years() -> Vec<YearRow>;
         fn holed_albums() -> Vec<HoledAlbum>;
         fn lossy_albums(user: UserId, limit: u32) -> Vec<LossyAlbum>;
+        fn spare_files(limit: u32) -> Spares;
         fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
         /// Everyone who wrote a song here, by name.
         fn composers() -> Vec<ComposerRow>;

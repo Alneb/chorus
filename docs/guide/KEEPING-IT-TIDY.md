@@ -14,7 +14,7 @@ Open **Tidy up** at the foot of the side bar. If it isn't there, ask an administ
 |---|---|
 | **To decide** | Questions chorus can't answer alone |
 | **Changes** | What was changed, by people and by chorus, with **Undo** |
-| **Albums** | Albums you have in part, and those you have in lossy files only |
+| **Albums** | Albums you have in part, those you have in lossy files only, and lossy files you no longer need because the same song is there in a lossless one |
 | **Artist names** | Names that stand for several artists |
 | **Files** | Tags of many songs, and moving files |
 | **Sources** | What the outside sources know of the library |

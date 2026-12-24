@@ -437,6 +437,7 @@ document must be in it exactly once, so a new route needs a row.
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
+| `spare_files` | `GET /api/library/spare` | online | `spare_files` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

@@ -192,6 +192,45 @@ pub struct Page<T> {
     pub next: Option<i64>,
 }
 
+/// `GET /api/library/spare`: the lossy files whose song is here in a lossless file too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SparesDto {
+    /// How many there are, in the folders not told too.
+    pub files: u32,
+    /// The room they take.
+    pub bytes: u64,
+    /// Those that could go whole first, then by the room their files take.
+    pub folders: Vec<SpareFolderDto>,
+}
+
+/// A folder with files that could go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SpareFolderDto {
+    /// Relative to its library folder; empty for that folder itself.
+    pub folder: String,
+    pub bytes: u64,
+    /// Every sound file in it could go.
+    pub whole: bool,
+    pub files: Vec<SpareFileDto>,
+}
+
+/// A lossy file, and the lossless one of the same song.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SpareFileDto {
+    /// Its name in the folder.
+    pub name: String,
+    pub codec: String,
+    #[serde(default)]
+    pub kbps: Option<u32>,
+    pub bytes: u64,
+    /// The better file, relative to its library folder.
+    pub kept: String,
+    pub kept_codec: String,
+}
+
 /// `GET /api/library/lossy`: an album that is here in lossy files alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
