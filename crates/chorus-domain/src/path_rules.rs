@@ -21,8 +21,10 @@
 //! `characters keep` (the default) leaves a name alone that differs only in capitals or in characters not
 //! every disk takes ([`crate::name::says_the_same`]); `characters change` makes every name safe on them.
 
+use std::collections::HashSet;
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization as _;
 
 use crate::naming::{Facts, Field, NamePattern, PatternError, Placed};
@@ -453,9 +455,79 @@ impl Words {
     }
 }
 
+/// The most sets of rules kept, and the longest name of one, in characters.
+const MOST_SETS: usize = 20;
+const MOST_NAME: usize = 60;
+
+/// Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PathRuleSet {
+    pub name: String,
+    pub rules: String,
+}
+
+/// Why sets of rules can't be kept.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RuleSetError {
+    #[error("at most {MOST_SETS} sets of rules are kept")]
+    TooMany,
+    #[error("a set of rules needs a name of 1 to {MOST_NAME} characters")]
+    Name,
+    #[error("two sets of rules are called \"{0}\"")]
+    Twice(String),
+    #[error("\"{name}\", {why}")]
+    Rules { name: String, why: RuleError },
+}
+
+impl PathRuleSet {
+    /// Check sets to keep. Names lose the space around them; case doesn't tell two apart.
+    ///
+    /// # Errors
+    /// Too many, a name missing, too long or used twice, or rules that can't be read.
+    pub fn checked(sets: Vec<Self>) -> Result<Vec<Self>, RuleSetError> {
+        if sets.len() > MOST_SETS {
+            return Err(RuleSetError::TooMany);
+        }
+        let mut names = HashSet::new();
+        sets.into_iter()
+            .map(|set| {
+                let name = set.name.trim().to_owned();
+                if !(1..=MOST_NAME).contains(&name.chars().count()) {
+                    return Err(RuleSetError::Name);
+                }
+                if !names.insert(name.to_lowercase()) {
+                    return Err(RuleSetError::Twice(name));
+                }
+                match PathRules::parse(&set.rules) {
+                    Ok(_) => Ok(Self { name, rules: set.rules }),
+                    Err(why) => Err(RuleSetError::Rules { name, why }),
+                }
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sets_of_rules_have_a_name_each_and_can_be_read() {
+        let set = |name: &str, rules: &str| PathRuleSet { name: name.into(), rules: rules.into() };
+        let kept = PathRuleSet::checked(vec![set(" Rips ", DEFAULT_RULES), set("By year", DEFAULT_RULES)]).unwrap();
+        assert_eq!(kept.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Rips", "By year"]);
+        let refused = |sets| PathRuleSet::checked(sets).unwrap_err();
+        assert_eq!(refused(vec![set("  ", DEFAULT_RULES)]), RuleSetError::Name);
+        assert_eq!(refused(vec![set(&"a".repeat(61), DEFAULT_RULES)]), RuleSetError::Name);
+        assert_eq!(
+            refused(vec![set("Rips", DEFAULT_RULES), set("rips", DEFAULT_RULES)]),
+            RuleSetError::Twice("rips".into())
+        );
+        let broken = refused(vec![set("Rips", "when always:\n  nowhere")]);
+        assert!(matches!(&broken, RuleSetError::Rules { name, .. } if name == "Rips"), "{broken}");
+        assert_eq!(refused((0..21).map(|n| set(&n.to_string(), DEFAULT_RULES)).collect()), RuleSetError::TooMany);
+    }
 
     fn goes(rules: &str, facts: &Facts<'_>, traits: &Traits<'_>) -> String {
         match PathRules::parse(rules).unwrap().verdict(facts, traits) {

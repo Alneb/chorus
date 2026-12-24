@@ -11,7 +11,7 @@ use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{Beside, ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::naming::{Facts, Field};
 use chorus_domain::path::LibPath;
-use chorus_domain::path_rules::{ByPath, PathRules, Traits, Verdict, folded};
+use chorus_domain::path_rules::{ByPath, PathRuleSet, PathRules, Traits, Verdict, folded};
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_store::{FileScope, FileSeen, IndexedFile, KnownPath, NewItem, OpItem, OpRow, Outcome, Store, printed};
 use tracing::{info, warn};
@@ -732,6 +732,14 @@ impl Moves<'_> {
     /// The settings can't be read.
     pub async fn rules(&self) -> crate::error::Result<PathRules> {
         Ok(self.store.server_settings().await?.path_rules.unwrap_or_default())
+    }
+
+    /// The rules kept under a name.
+    ///
+    /// # Errors
+    /// The settings can't be read.
+    pub async fn rule_sets(&self) -> crate::error::Result<Vec<PathRuleSet>> {
+        Ok(self.store.server_settings().await?.path_rule_sets)
     }
 
     /// [`plan`].

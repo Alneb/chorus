@@ -183,6 +183,9 @@ These are the default rules. `keep` leaves the file where it is.
 
 Conditions combine with `not`, `and`, `or` and parentheses. The rules are 8,000 characters at most.
 
+Up to 20 sets of rules can be kept under a name, in the server setting `path_rule_sets`. `GET /api/moves/rules` lists them
+to whoever may move files. A set does nothing until its rules are previewed, or made the ones in force.
+
 ## Name patterns
 
 | Field | Value |
@@ -243,7 +246,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - APE tags, roles in credits, loudness and pictures are not written [G-190].
 - The undo of a move can't be limited to some of its files.
-- Patterns have no filters besides padding numbers, and only one set of rules can be saved [G-193].
+- Patterns have no filters besides padding numbers [G-193].
 - There is no `chorusd` command for tags [G-197].
 - The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].

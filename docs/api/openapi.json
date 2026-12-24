@@ -12340,7 +12340,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "The rules that say where files belong, and the ones chorus comes with.",
+        "summary": "The rules that say where files belong, the ones chorus comes with, and those kept under a name.",
         "operationId": "move_rules",
         "responses": {
           "200": {
@@ -26020,6 +26020,13 @@
           },
           "rules": {
             "type": "string"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "The ones kept under a name, to try or to take up again."
           }
         }
       },
@@ -26993,6 +27000,22 @@
               "$ref": "#/components/schemas/TrackUid"
             },
             "description": "In the order they played."
+          }
+        }
+      },
+      "PathRuleSet": {
+        "type": "object",
+        "description": "Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`.",
+        "required": [
+          "name",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
           }
         }
       },
@@ -30942,7 +30965,8 @@
           "download_pattern",
           "download_format",
           "lyrics_lookup",
-          "path_rules"
+          "path_rules",
+          "path_rule_sets"
         ]
       },
       "ServerSettingsDto": {
@@ -31003,6 +31027,13 @@
             "format": "int32",
             "description": "Seconds between outbox passes (1–3600); a new listen also starts a pass at once.",
             "minimum": 0
+          },
+          "path_rule_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "Rules kept under a name; also in `GET /api/moves/rules`."
           },
           "path_rules": {
             "type": [
@@ -31128,6 +31159,16 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "path_rule_sets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "All of them: one left out is forgotten. At most 20; each is checked (400 with the reason)."
           },
           "path_rules": {
             "type": [
@@ -31330,7 +31371,7 @@
           },
           "before": {
             "$ref": "#/components/schemas/SettingValue",
-            "description": "A flag, a number, a path or `null`, by key."
+            "description": "A flag, a number, a path or `null`, or named rules, by key."
           },
           "key": {
             "$ref": "#/components/schemas/ServerSettingKey"
@@ -31400,9 +31441,15 @@
               "string",
               "null"
             ]
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            }
           }
         ],
-        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,\nby key."
+        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, an optional text (`null` = unset): a path, a name pattern or a choice, or\nnamed sets of rules, by key."
       },
       "Shelf": {
         "oneOf": [

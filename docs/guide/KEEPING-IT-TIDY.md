@@ -105,7 +105,8 @@ when always:
 | `[…]` | Left out when a field inside is unknown |
 
 **What the rules can say** on that page lists every condition and field. Mistakes are shown while you type.
-**See what would move** tries your rules out; an administrator can keep them with **Save these rules**.
+**See what would move** tries your rules out; an administrator can keep them with **Use these from now on**.
+An administrator can also save rules under a name. Press the name to put them back in the editor.
 **Start from chorus's own** goes back to the built-in ones.
 
 ## When files are deleted or moved by hand

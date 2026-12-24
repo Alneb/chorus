@@ -22,7 +22,7 @@ pub enum SettingsCmd {
         /// outbox_interval_secs | playlist_files | playlist_sync_secs | playlist_dir | library_read_only |
         /// playlist_import_at_scan | stream_cache_gb | transcode_cache_mib | art_cache_mib |
         /// scan_every_hours | download_dir | download_pattern |
-        /// download_format | lyrics_lookup | path_rules
+        /// download_format | lyrics_lookup | path_rules (path_rule_sets is changed in the web app)
         key: String,
         /// A number, a flag, for playlist_dir and download_dir an existing absolute folder, a
         /// name pattern, or a format (`none` unsets it).

@@ -3049,7 +3049,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rules that say where files belong, and the ones chorus comes with. */
+        /** The rules that say where files belong, the ones chorus comes with, and those kept under a name. */
         get: operations["move_rules"];
         put?: never;
         post?: never;
@@ -6926,6 +6926,8 @@ export interface components {
             /** @description The ones chorus comes with. */
             default: string;
             rules: string;
+            /** @description The ones kept under a name, to try or to take up again. */
+            sets?: components["schemas"]["PathRuleSet"][];
         };
         /** @description What is wrong with some rules; nothing: they can be used. */
         MoveRulesChecked: {
@@ -7222,6 +7224,11 @@ export interface components {
             start: number;
             /** @description In the order they played. */
             tracks: components["schemas"]["TrackUid"][];
+        };
+        /** @description Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`. */
+        PathRuleSet: {
+            name: string;
+            rules: string;
         };
         PatternPreview: {
             /**
@@ -8338,7 +8345,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -8381,6 +8388,8 @@ export interface components {
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
              */
             outbox_interval_secs: number;
+            /** @description Rules kept under a name; also in `GET /api/moves/rules`. */
+            path_rule_sets?: components["schemas"]["PathRuleSet"][];
             /**
              * @description Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
              *     `null` is the rules chorus comes with (`GET /api/moves/rules`).
@@ -8446,6 +8455,8 @@ export interface components {
             lyrics_lookup?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
+            /** @description All of them: one left out is forgotten. At most 20; each is checked (400 with the reason). */
+            path_rule_sets?: components["schemas"]["PathRuleSet"][] | null;
             /** @description Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with. */
             path_rules?: string | null;
             /** @description Must be an existing directory on the server. */
@@ -8503,7 +8514,7 @@ export interface components {
         };
         SettingChangeDto: {
             after: components["schemas"]["SettingValue"];
-            /** @description A flag, a number, a path or `null`, by key. */
+            /** @description A flag, a number, a path or `null`, or named rules, by key. */
             before: components["schemas"]["SettingValue"];
             key: components["schemas"]["ServerSettingKey"];
         };
@@ -8527,10 +8538,10 @@ export interface components {
         SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-         *     a flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,
-         *     by key.
+         *     a flag, a number, an optional text (`null` = unset): a path, a name pattern or a choice, or
+         *     named sets of rules, by key.
          */
-        SettingValue: boolean | number | (string | null);
+        SettingValue: boolean | number | (string | null) | components["schemas"]["PathRuleSet"][];
         /** @description One shelf of the Discover home. */
         Shelf: {
             artists: components["schemas"]["SuggestedArtistDto"][];
@@ -9995,6 +10006,7 @@ export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
 export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
+export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];

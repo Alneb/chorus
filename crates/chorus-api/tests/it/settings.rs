@@ -202,6 +202,7 @@ fn defaults() -> Value {
         "download_format": "original",
         "lyrics_lookup": true,
         "path_rules": null,
+        "path_rule_sets": [],
         "locked": []
     })
 }

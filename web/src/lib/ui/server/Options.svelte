@@ -14,7 +14,7 @@
     library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "Room for streamed songs, in GB (0: keep none)",
     transcode_cache_mib: "Room for converted songs, in MB", art_cache_mib: "Room for covers, in MB", scan_every_hours: "Scan the library every … hours (0: only when files change)",
     playlist_sync_secs: "Look at the playlist files every … seconds", outbox_interval_secs: "Send scrobbles every … seconds",
-    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", path_rules: "Rules for where files belong",
+    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", path_rules: "Rules for where files belong", path_rule_sets: "Rules saved under a name",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
 
@@ -35,7 +35,7 @@
   }
 
   const lock = (o: Options, key: Key): string | undefined => o.locked?.find((l) => l.key === key)?.flag;
-  const say = (v: Value): string => (v === true ? "on" : v === false ? "off" : v === null ? "unset" : String(v));
+  const say = (v: Value): string => (v === true ? "on" : v === false ? "off" : v === null ? "unset" : Array.isArray(v) ? v.map((s) => s.name).join(", ") || "none" : String(v));
   const whole = (text: string): number => Math.max(0, Math.round(Number(text)));
 </script>
 

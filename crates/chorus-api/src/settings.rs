@@ -93,6 +93,7 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         download_format: s.download_format,
         lyrics_lookup: s.lyrics_lookup,
         path_rules: s.path_rules.map(|r| r.as_str().to_owned()),
+        path_rule_sets: s.path_rule_sets,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
     }
 }
@@ -182,6 +183,7 @@ pub async fn server_patch(
         download_format: body.download_format,
         lyrics_lookup: body.lyrics_lookup,
         path_rules: body.path_rules,
+        path_rule_sets: body.path_rule_sets,
     };
     state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;

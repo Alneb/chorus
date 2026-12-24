@@ -795,6 +795,19 @@ async fn moves_are_previewed_before_they_are_done() {
     assert_eq!(checked["line"], 1, "{checked}");
     assert_eq!(w.call("POST", "/api/moves", Some(bad)).await.0, StatusCode::BAD_REQUEST);
 
+    // Rules kept under a name are there for whoever may move files, and don't change the ones in force.
+    assert_eq!(rules["sets"], json!([]));
+    let kept = json!([{"name": "Rips", "rules": "when always:\n  keep\n"}]);
+    let at = "/api/admin/settings";
+    let page = w.ok("PATCH", at, Some(json!({"path_rule_sets": kept}))).await;
+    let now = w.ok("GET", "/api/moves/rules", None).await;
+    assert_eq!((&now["sets"], &now["rules"]), (&kept, &rules["default"]));
+    let unreadable = json!({"path_rule_sets": [{"name": "Rips", "rules": "when never:"}]});
+    assert_eq!(w.call("PATCH", at, Some(unreadable)).await.0, StatusCode::BAD_REQUEST);
+    let change = page["history"][0]["id"].as_str().unwrap();
+    w.ok("POST", &format!("{at}/history/{change}/undo"), None).await;
+    assert_eq!(w.ok("GET", "/api/moves/rules", None).await["sets"], json!([]), "taken back");
+
     let (status, plan) = w.call("POST", "/api/moves", Some(of)).await;
     assert_eq!((status, plan["state"].as_str()), (StatusCode::CREATED, Some("planned")), "{plan}");
     let id = plan["id"].as_str().unwrap();

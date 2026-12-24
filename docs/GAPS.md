@@ -141,8 +141,8 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-135 | partial | M5 | E | The library can be reorganised by rules, but nothing suggests which old copies could be removed. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and credit roles, loudness and covers are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-193 | partial | M5 | E | Naming rules have no filters besides padding, and only one set of rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-197 | partial | M5 | E | There are no saved templates, and `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-193 | partial | M5 | E | Naming rules have no filters besides padding. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-197 | partial | M5 | E | `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-199 | partial | M6 | E | The web app writes one set of values to many files, but has no table to edit the tags of each file individually. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
