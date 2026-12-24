@@ -76,6 +76,16 @@ pub async fn disc_songs(
     Ok(())
 }
 
+/// `disc` is in the drive now. Nothing plays from it until the server has named its songs.
+#[cfg(target_os = "linux")]
+async fn put(drive: &InTheDrive, shared: &Shared, disc: Option<Disc>) {
+    tracing::info!(tracks = disc.as_ref().map(|d| d.contents.tracks.len()), "the CD in the drive changed");
+    if let Some(core) = shared.core.read().await.as_ref() {
+        core.session.in_drive.put([]);
+    }
+    drive.0.send_replace(disc);
+}
+
 /// Look what is in the drive for as long as the app runs.
 #[cfg(target_os = "linux")]
 pub async fn watch_drive(drive: Arc<InTheDrive>, shared: Arc<Shared>) {
@@ -85,17 +95,10 @@ pub async fn watch_drive(drive: Arc<InTheDrive>, shared: Arc<Shared>) {
         let looked = tauri::async_runtime::spawn_blocking(move || linux::look(&before)).await;
         if let Ok((seen, change)) = looked {
             last = seen;
-            let disc = match change {
-                linux::Change::None => None,
-                linux::Change::Out => Some(None),
-                linux::Change::In(disc) => Some(Some(disc)),
-            };
-            if let Some(disc) = disc {
-                tracing::info!(songs = disc.as_ref().map(|d| d.contents.tracks.len()), "the CD in the drive changed");
-                if let Some(core) = shared.core.read().await.as_ref() {
-                    core.session.in_drive.put([]);
-                }
-                drive.0.send_replace(disc);
+            match change {
+                linux::Change::None => {}
+                linux::Change::Out => put(&drive, &shared, None).await,
+                linux::Change::In(disc) => put(&drive, &shared, Some(disc)).await,
             }
         }
         tokio::time::sleep(linux::EVERY).await;
