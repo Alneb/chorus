@@ -10,6 +10,19 @@ use chorus_domain::time::DurationMs;
 use crate::{Result, Store, WriteTx};
 
 impl Store {
+    /// The length of the stream itself, as its service told it.
+    pub async fn stream_length(&self, stream: &StreamRef) -> Result<Option<DurationMs>> {
+        let ms: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT duration_ms FROM copy
+              WHERE provider = ? AND provider_ref = ? AND ifnull(segment_start_ms, -1) = -1 AND file_id IS NULL",
+        )
+        .bind(stream.provider().as_str())
+        .bind(stream.key())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(ms.flatten().and_then(|ms| u64::try_from(ms).ok()).filter(|ms| *ms > 0).map(DurationMs))
+    }
+
     /// Streams of songs without a length, behind the copy `after`, oldest first. YouTube's searches tell
     /// lengths, and it is asked as little as can be: its streams are left out.
     pub async fn streams_without_length(&self, after: i64, limit: u32) -> Result<Vec<(Id<Copy>, StreamRef)>> {
@@ -105,5 +118,9 @@ mod tests {
         assert_eq!(store.recording_duration(song).await.unwrap(), Some(DurationMs(240_000)));
         assert_eq!(store.recording_duration(timed).await.unwrap(), Some(DurationMs(100_000)));
         assert_eq!(store.streams_without_length(0, 10).await.unwrap().len(), 0);
+        let own = async |stream: &str| store.stream_length(&stream.parse().unwrap()).await.unwrap();
+        assert_eq!(own("bandcamp:https://burial.bandcamp.com/track/raver").await, Some(DurationMs(240_000)));
+        assert_eq!(own("ytmusic:4IJI6soiQhI").await, None, "nobody told it");
+        assert_eq!(own("ytmusic:tIOBLlehkpA").await, None, "no such stream");
     }
 }

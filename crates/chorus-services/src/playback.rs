@@ -29,6 +29,7 @@ use crate::discover::identify::add_library_names;
 use crate::discover::{
     ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
 };
+use crate::downloads::is_as_long;
 use crate::song_file::SongFile;
 use crate::stream_status::Watch;
 use crate::transcode::{
@@ -509,6 +510,14 @@ async fn deliver_stream(
         w.fetching(None);
     }
     let sent = audio.resolved();
+    if let (Some(site), Some(is)) = (&sent.mirror, sent.duration_ms)
+        && let Some(said) = store.stream_length(stream).await?.filter(|said| !is_as_long(is, said.0))
+    {
+        warn!(%stream, %site, is, said = said.0, "an Invidious site gave audio of another length");
+        audio.forget();
+        let why = format!("the audio is {} s long instead of {} s", is / 1000, said.0 / 1000);
+        return Err(StreamError::Unavailable(stream.provider(), why).into());
+    }
     crate::metadata::words::song_page_says_soon(store, stream, sent);
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;

@@ -34,11 +34,12 @@ use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagExt};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
 use crate::art::{self, ArtCache};
-use crate::discover::{Discover, StreamCache};
+use crate::discover::{ByteRange, Discover, StreamAudio, StreamCache};
 use crate::disk_cache::Part;
 use crate::library_files::disk::has_room;
 use crate::library_writes::{LibraryWrite, permit};
@@ -272,7 +273,7 @@ fn service_plainly(r: &str) -> Option<(&'static str, &'static str)> {
     const OTHER: &str = "Look for another version of it.";
     const WORDS: [(&[&str], &str, &str); 6] = [
         (
-            &["asked it too often"],
+            &["asked it too often", "refuses this server"],
             "The service refuses this server for now: it was asked too often.",
             "It is tried again later. Nothing to do.",
         ),
@@ -679,6 +680,12 @@ impl Fetcher {
         audio.wait_available().await;
         let r = audio.resolved();
         let kind = kind_of(r.container.as_deref());
+        if r.mirror.is_some() {
+            // Only chorus's own client keeps to public addresses.
+            let whole = Part(folder.join(format!(".{name}.whole.part")));
+            save(audio, &whole.0).await?;
+            return self.make(Source::File(&whole.0), kind, folder, name, format).await;
+        }
         self.make(Source::Url { url: &r.url, headers: &r.headers }, kind, folder, name, format).await
     }
 
@@ -703,6 +710,32 @@ impl Fetcher {
     }
 }
 
+/// Write the whole stream to `to`.
+async fn save(audio: StreamAudio, to: &Path) -> Result<(), Trouble> {
+    let size = audio.resolved().size;
+    let mut from = audio.open(ByteRange::WHOLE).await.map_err(later)?;
+    let mut file = tokio::fs::File::create(to).await.map_err(later)?;
+    let mut written = 0;
+    while let Some(piece) = from.body.recv().await {
+        let piece = piece.map_err(later)?;
+        written += piece.len() as u64;
+        if size.is_some_and(|size| written > size) {
+            break;
+        }
+        file.write_all(&piece).await.map_err(later)?;
+    }
+    file.flush().await.map_err(later)?;
+    match size {
+        Some(size) if size != written => Err(later(format!("{written} bytes came instead of {size}"))),
+        _ => Ok(()),
+    }
+}
+
+/// Whether audio of `is` ms can be the song said to have `said` ms, and not a part of it or another recording.
+pub(crate) fn is_as_long(is: u64, said: u64) -> bool {
+    said.abs_diff(is) <= NEAR_MS.max(said / 40)
+}
+
 /// Read a file by what is in it: while it is made, its name ends in `.part`.
 fn read(path: &Path) -> Result<TaggedFile, Trouble> {
     Probe::open(path).map_err(later)?.guess_file_type().map_err(later)?.read().map_err(later)
@@ -718,7 +751,7 @@ fn check_length(path: &Path, said: Option<u64>) -> Result<(), Trouble> {
     let file = read(path)?;
     let is = u64::try_from(file.properties().duration().as_millis()).unwrap_or(u64::MAX);
     match said {
-        Some(said) if said.abs_diff(is) > NEAR_MS.max(said / 40) => {
+        Some(said) if !is_as_long(is, said) => {
             Err(later(format!("the audio is {} s long instead of {} s", is / 1000, said / 1000)))
         }
         _ => Ok(()),

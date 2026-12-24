@@ -77,7 +77,8 @@ Every provider reads its answers through `chorus_providers::http`, which records
 | `unused` | not asked since the server started |
 | `off` | not set up on this server |
 
-A service appears once it has been asked, so there is no fixed list to maintain. YouTube has an entry of its own with
+A service appears once it has been asked, so there is no fixed list to maintain; only the Invidious sites an operator
+listed ([DISCOVERY §4](DISCOVERY.md#4-providers-and-the-extractor-sidecar)) are there from the start. YouTube has an entry of its own with
 the number of calls in the last hour and day against its budget.
 
 The record is in memory only. **Why:** a "failing" kept over a restart would still be shown after the cause was fixed.

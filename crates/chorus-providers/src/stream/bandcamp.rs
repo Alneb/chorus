@@ -512,6 +512,7 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
         duration_ms: secs_ms(ti.duration),
         skips: Vec::new(),
         tags: t.tags.clone(),
+        mirror: None,
     })
 }
 

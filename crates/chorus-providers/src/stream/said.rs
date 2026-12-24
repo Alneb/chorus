@@ -12,6 +12,8 @@ use super::{StreamError, budget};
 pub enum Cause {
     /// The service refuses this server: a bot check, a 429.
     Limited,
+    /// The same, and no Invidious site ([`super::invidious`]) helps either.
+    NoSiteEither,
     /// chorus itself waits, so that the service doesn't refuse it.
     HoldsBack,
     Country,
@@ -31,6 +33,9 @@ pub enum Cause {
     Changed,
     Unknown,
 }
+
+/// In the message of every error of [`Cause::NoSiteEither`].
+pub(super) const NO_SITE: &str = "no Invidious site gave the song";
 
 impl Cause {
     /// Of an error's text: yt-dlp's (`handlers.py` sorts by the same words), a client's, or our own.
@@ -68,6 +73,9 @@ impl Cause {
                 ],
             ),
         ];
+        if message.contains(NO_SITE) {
+            return Self::NoSiteEither;
+        }
         if budget::refuses(message) {
             return Self::Limited;
         }
@@ -85,6 +93,7 @@ impl Cause {
         let service = provider.display_name();
         match self {
             Self::Limited => format!("{service} refuses this server, which asked it too often"),
+            Self::NoSiteEither => format!("{service} refuses this server, which asked it too often, and {NO_SITE}"),
             Self::HoldsBack => format!("chorus is holding back so that {service} doesn't block this server"),
             Self::Country => format!("{service} doesn't offer this song in the server's country"),
             Self::Account => format!("{service} only plays this song to people who are signed in there"),
@@ -171,6 +180,18 @@ mod tests {
             StreamError::Unavailable(P, "down".into()).said(),
             "YouTube gives this server nothing right now: down"
         );
+    }
+
+    #[test]
+    fn when_no_site_helps_both_refusals_are_told() {
+        let until = UnixMs(crate::http::now().0 + 90_000);
+        let both = "YouTube refuses this server, which asked it too often, and no Invidious site gave the song";
+        let e = StreamError::CircuitOpen(P, until, Cause::NoSiteEither);
+        assert_eq!(e.said(), format!("{both}; try again in 2 min"));
+        assert!(budget::keeps_out(&e));
+        let e = StreamError::Unavailable(P, format!("YouTube refuses this server, and {NO_SITE}: HTTP 429"));
+        assert_eq!(e.said(), both);
+        assert!(budget::keeps_out(&e));
     }
 
     /// yt-dlp says these as "not found"; the song is there, only not for us.

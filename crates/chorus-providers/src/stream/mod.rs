@@ -10,12 +10,14 @@
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
 pub mod bandcamp;
+pub mod breaker;
 pub mod budget;
 pub mod canned;
 pub mod cover;
 pub mod fetch;
 pub mod guard;
 pub mod innertube;
+pub mod invidious;
 pub mod resolve_cache;
 pub mod said;
 pub mod sidecar;
@@ -183,6 +185,8 @@ pub struct Resolved {
     pub skips: Vec<chorus_domain::skip::SkipSegment>,
     /// The words its page is tagged with (Bandcamp's; any word, not only genres).
     pub tags: Vec<String>,
+    /// The Invidious site it comes through ([`invidious`]), when YouTube refused this server.
+    pub mirror: Option<String>,
 }
 
 /// How a stream's URL is read.
@@ -368,6 +372,10 @@ pub trait StreamProvider: Send + Sync + Debug {
     /// `url`, which [`Self::resolve`] gave for `r`, stopped working: don't answer it again. Only a
     /// provider that remembers URLs has anything to forget.
     fn forget(&self, _r: &StreamRef, _url: &str) {}
+    /// The HTTP client `r` has to be read with, when not any will do ([`invidious`]).
+    fn client_for(&self, _r: &Resolved) -> Option<fetch::Client> {
+        None
+    }
     /// The parts of `r` to skip, without resolving it.
     fn skips<'a>(&'a self, _r: &'a StreamRef) -> BoxFuture<'a, Vec<chorus_domain::skip::SkipSegment>> {
         Box::pin(async { Vec::new() })

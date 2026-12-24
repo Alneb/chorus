@@ -15,13 +15,14 @@
 //!
 //! * **Budget:** YouTube's two providers also share a [`Budget`](super::budget): how much is asked in an hour, and
 //!   the long pauses after a bot check.
+//! * **Mirrors:** with [`Guarded::with_mirrors`], what a person plays or downloads while YouTube refuses this server
+//!   comes through an Invidious site ([`invidious`]), before the uploaded cookies are used.
 //! * **Skips:** with [`Guarded::with_skips`], a YouTube resolve also asks for the video's skip
 //!   segments (G-256), at the same time, and both are cached together.
 //!
 //! The two state machines are pure (time is passed in) and tested as such; [`Guarded`] wires
 //! them to a provider with the real clock.
 
-use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -29,196 +30,16 @@ use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
+use super::breaker::ProbeTicket;
+pub use super::breaker::{Admit, Breaker, BreakerPolicy, Outcome, ProbeId};
 use super::budget::{self, Budget, Session, What};
+use super::invidious::{self, Mirrors};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
     BoxFuture, Cause, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
     SearchQuery, StreamError, StreamProvider,
 };
-
-/// When a breaker opens and for how long.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BreakerPolicy {
-    pub failures: usize,
-    pub window: Duration,
-    pub open_for: Duration,
-}
-
-impl Default for BreakerPolicy {
-    fn default() -> Self {
-        Self { failures: 3, window: Duration::from_secs(60), open_for: Duration::from_secs(5 * 60) }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum BreakerState {
-    Closed {
-        recent: VecDeque<Instant>,
-    },
-    Open {
-        until: Instant,
-    },
-    /// This probe is out; `None`: the next call probes.
-    HalfOpen {
-        probe: Option<ProbeId>,
-    },
-}
-
-/// Which probe: a late ticket of an earlier half-open spell must not settle a newer one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ProbeId(u64);
-
-/// What the breaker says about a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Admit {
-    Go,
-    /// The half-open probe: its outcome decides the breaker.
-    Probe(ProbeId),
-    Refuse {
-        until: Instant,
-    },
-}
-
-/// A call's outcome as the breaker sees it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    Success,
-    Failure,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Breaker {
-    policy: BreakerPolicy,
-    state: BreakerState,
-    last_failure: Option<String>,
-    /// Probes let out so far; names the next one.
-    probes: u64,
-}
-
-impl Breaker {
-    pub const fn new(policy: BreakerPolicy) -> Self {
-        Self { policy, state: BreakerState::Closed { recent: VecDeque::new() }, last_failure: None, probes: 0 }
-    }
-
-    pub fn admit(&mut self, now: Instant) -> Admit {
-        match &mut self.state {
-            BreakerState::Closed { .. } => Admit::Go,
-            BreakerState::Open { until } if now < *until => Admit::Refuse { until: *until },
-            BreakerState::Open { .. } | BreakerState::HalfOpen { probe: None } => {
-                self.probes += 1;
-                let id = ProbeId(self.probes);
-                self.state = BreakerState::HalfOpen { probe: Some(id) };
-                Admit::Probe(id)
-            }
-            // A probe is out: everyone else waits for its answer.
-            BreakerState::HalfOpen { probe: Some(_) } => Admit::Refuse { until: now + Duration::from_secs(1) },
-        }
-    }
-
-    pub fn record(&mut self, now: Instant, outcome: Outcome, why: Option<&str>) {
-        if let Some(w) = why {
-            self.last_failure = Some(w.to_owned());
-        }
-        let policy = self.policy;
-        self.state = match (std::mem::replace(&mut self.state, BreakerState::HalfOpen { probe: None }), outcome) {
-            (BreakerState::Closed { mut recent }, Outcome::Failure) => {
-                recent.push_back(now);
-                while recent.front().is_some_and(|t| now.saturating_duration_since(*t) > policy.window) {
-                    recent.pop_front();
-                }
-                if recent.len() >= policy.failures {
-                    BreakerState::Open { until: now + policy.open_for }
-                } else {
-                    BreakerState::Closed { recent }
-                }
-            }
-            (BreakerState::Closed { recent }, Outcome::Success) => BreakerState::Closed { recent },
-            (BreakerState::HalfOpen { .. }, Outcome::Success) => BreakerState::Closed { recent: VecDeque::new() },
-            (BreakerState::HalfOpen { .. }, Outcome::Failure) => BreakerState::Open { until: now + policy.open_for },
-            // A late answer from before the breaker opened changes nothing.
-            (open @ BreakerState::Open { .. }, _) => open,
-        };
-    }
-
-    /// `Some(until)` while the breaker refuses calls.
-    pub fn open_until(&self, now: Instant) -> Option<Instant> {
-        match self.state {
-            BreakerState::Open { until } if now < until => Some(until),
-            _ => None,
-        }
-    }
-
-    /// The probe `id` never left (the rate limit sent it back): the next call probes instead.
-    /// Without this the breaker waited for it forever. A probe that isn't out any more is ignored.
-    pub fn return_probe(&mut self, id: ProbeId) {
-        if self.state == (BreakerState::HalfOpen { probe: Some(id) }) {
-            self.state = BreakerState::HalfOpen { probe: None };
-        }
-    }
-
-    /// The probe `id` was asked and its caller gave up waiting: the provider still doesn't answer,
-    /// so the breaker opens again. Given back, a provider that hangs would let one call through
-    /// after another, each waiting its whole deadline.
-    pub fn lose_probe(&mut self, now: Instant, id: ProbeId) {
-        if self.state == (BreakerState::HalfOpen { probe: Some(id) }) {
-            self.record(now, Outcome::Failure, Some("no answer before its caller gave up"));
-        }
-    }
-
-    pub fn last_failure(&self) -> Option<&str> {
-        self.last_failure.as_deref()
-    }
-}
-
-/// How far a half-open probe got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProbeStage {
-    /// Waiting for a rate token: the provider wasn't asked.
-    Waiting,
-    Asked,
-}
-
-/// The half-open probe's ticket. Dropped before its outcome is booked, it settles the probe:
-/// given back when the provider wasn't asked ([`Breaker::return_probe`]), a failure when it was
-/// ([`Breaker::lose_probe`]).
-struct ProbeTicket<'a> {
-    breaker: &'a Mutex<Breaker>,
-    /// `None`: an ordinary call, or booked.
-    probe: Option<(ProbeId, ProbeStage)>,
-}
-
-impl<'a> ProbeTicket<'a> {
-    fn new(breaker: &'a Mutex<Breaker>, admitted: Admit) -> Self {
-        let probe = match admitted {
-            Admit::Probe(id) => Some((id, ProbeStage::Waiting)),
-            Admit::Go | Admit::Refuse { .. } => None,
-        };
-        Self { breaker, probe }
-    }
-
-    /// The provider is asked from here on.
-    fn asked(&mut self) {
-        if let Some((_, stage)) = &mut self.probe {
-            *stage = ProbeStage::Asked;
-        }
-    }
-
-    /// The outcome is booked: nothing to give back.
-    fn booked(mut self) {
-        self.probe = None;
-    }
-}
-
-impl Drop for ProbeTicket<'_> {
-    fn drop(&mut self) {
-        match self.probe {
-            None => {}
-            Some((id, ProbeStage::Waiting)) => lock(self.breaker).return_probe(id),
-            Some((id, ProbeStage::Asked)) => lock(self.breaker).lose_probe(Instant::now(), id),
-        }
-    }
-}
 
 /// Who is asking: a person waiting, or a background job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,6 +122,8 @@ pub struct Guarded<P> {
     skips: Option<Arc<dyn SkipSource>>,
     /// What may be asked of YouTube, shared by its two providers.
     budget: Option<Arc<Budget>>,
+    /// The Invidious sites to ask when YouTube refuses.
+    mirrors: Option<Arc<Mirrors>>,
 }
 
 impl<P> Clone for Guarded<P> {
@@ -310,11 +133,12 @@ impl<P> Clone for Guarded<P> {
             priority: self.priority,
             skips: self.skips.clone(),
             budget: self.budget.clone(),
+            mirrors: self.mirrors.clone(),
         }
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -346,7 +170,15 @@ impl<P: StreamProvider> Guarded<P> {
             priority: Priority::Interactive,
             skips: None,
             budget: None,
+            mirrors: None,
         }
+    }
+
+    /// Ask `mirrors` for the audio of a video when YouTube refuses this server.
+    #[must_use]
+    pub fn with_mirrors(mut self, mirrors: Option<Arc<Mirrors>>) -> Self {
+        self.mirrors = mirrors;
+        self
     }
 
     /// Ask only within `budget` (YouTube's two providers share one).
@@ -426,11 +258,7 @@ impl<P: StreamProvider> Guarded<P> {
         if let Some(b) = &self.budget {
             // Not a provider failure: the breaker isn't told.
             let cause = || {
-                if b.spent().paused_until.or(b.spent().plays_until).is_some() {
-                    Cause::Limited
-                } else {
-                    Cause::HoldsBack
-                }
+                if b.is_refused(what, session) { Cause::Limited } else { Cause::HoldsBack }
             };
             b.turn(budget::who(), what, session).await.map_err(|until| StreamError::CircuitOpen(id, until, cause()))?;
         }
@@ -448,6 +276,38 @@ impl<P: StreamProvider> Guarded<P> {
             tracing::warn!(provider = %id, reason = why.as_deref().unwrap_or(""), "circuit open: calls to this provider pause");
         }
         out
+    }
+
+    /// Ask the provider where `r` is.
+    async fn ask(&self, r: &StreamRef) -> Result<Resolved, StreamError> {
+        self.through(&self.shared.playing, What::Play, self.shared.inner.resolve(r)).await
+    }
+
+    /// Where `r` is, for whoever asks. When YouTube refuses this server and there are mirrors, a person's song is asked
+    /// of YouTube as a stranger, then of the mirrors, then of YouTube with the uploaded cookies. A song from a mirror
+    /// says nothing about YouTube: its pause goes on.
+    async fn find(&self, r: &StreamRef) -> Result<Resolved, StreamError> {
+        let persons = r.video().is_some() && budget::for_a_person();
+        let Some(mirrors) = self.mirrors.as_ref().filter(|_| persons) else { return self.ask(r).await };
+        let refused = match budget::as_stranger(self.ask(r)).await {
+            Err(e) if budget::keeps_out(&e) => e,
+            done => return done,
+        };
+        if invidious::is_ahead() {
+            return Err(refused);
+        }
+        let none = match mirrors.resolve(r).await {
+            Ok(there) => return Ok(there),
+            Err(none) => none,
+        };
+        let cookies = |b: &Arc<Budget>| b.session(budget::who(), What::Play) == Session::Account;
+        if self.budget.as_ref().is_some_and(cookies) {
+            match self.ask(r).await {
+                Err(e) if budget::keeps_out(&e) => {}
+                done => return done,
+            }
+        }
+        Err(none.after(self.shared.inner.id(), &refused))
     }
 }
 
@@ -477,10 +337,7 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                 if let Some(hit) = urls.get(r, crate::http::now()) {
                     Ok(hit)
                 } else {
-                    let (out, skips) = tokio::join!(
-                        self.through(&self.shared.playing, What::Play, self.shared.inner.resolve(r)),
-                        self.skips_of(r)
-                    );
+                    let (out, skips) = tokio::join!(self.find(r), self.skips_of(r));
                     let out = out.map(|res| Resolved { skips, ..res });
                     if let Ok(res) = &out {
                         urls.put(res.clone(), crate::http::now());
@@ -496,6 +353,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 
     fn forget(&self, r: &StreamRef, url: &str) {
         self.shared.urls.forget(r, url);
+    }
+
+    fn client_for(&self, r: &Resolved) -> Option<super::fetch::Client> {
+        self.mirrors.as_ref().filter(|_| r.mirror.is_some()).map(|m| m.audio_client().clone())
     }
 
     /// With the stream when it is resolved, or is being; else the skips' own source is all that is asked.
@@ -551,81 +412,6 @@ mod tests {
     use super::*;
     use crate::stream::Transport;
 
-    /// A breaker that opened, and a time when it lets a probe out.
-    fn half_open() -> (Mutex<Breaker>, Instant) {
-        let (t0, policy) = (Instant::now(), BreakerPolicy::default());
-        let mut b = Breaker::new(policy);
-        for _ in 0..policy.failures {
-            b.record(t0, Outcome::Failure, Some("down"));
-        }
-        (Mutex::new(b), t0 + policy.open_for + Duration::from_secs(1))
-    }
-
-    /// A probe the rate limit sent back never asked the provider: the next call probes, instead of
-    /// every call being refused for good.
-    #[test]
-    fn a_probe_that_never_left_lets_the_next_call_probe() {
-        let (breaker, later) = half_open();
-        let first = lock(&breaker).admit(later);
-        assert!(matches!(first, Admit::Probe(_)));
-        assert!(matches!(lock(&breaker).admit(later), Admit::Refuse { .. }), "one probe at a time");
-        drop(ProbeTicket::new(&breaker, first));
-        assert!(matches!(lock(&breaker).admit(later), Admit::Probe(_)));
-    }
-
-    /// Review of 2026-12-15, R2: a provider that hangs has each probe dropped by its caller's own
-    /// deadline. Given back, the breaker stayed half-open for good, one hung call after another.
-    #[test]
-    fn a_probe_dropped_while_the_provider_hangs_opens_the_breaker_again() {
-        let (breaker, later) = half_open();
-        let mut ticket = ProbeTicket::new(&breaker, lock(&breaker).admit(later));
-        ticket.asked();
-        drop(ticket);
-        assert!(lock(&breaker).open_until(Instant::now()).is_some());
-    }
-
-    /// Review of 2026-12-15, R2: a probe left over from an earlier half-open spell settles
-    /// nothing: the newer one stays the only one out.
-    #[test]
-    fn a_stale_ticket_does_not_release_a_newer_probe() {
-        let (breaker, later) = half_open();
-        let mut stale = ProbeTicket::new(&breaker, lock(&breaker).admit(later));
-        stale.asked();
-        // A late failure of an ordinary call opens it again; then a new probe goes out.
-        lock(&breaker).record(later, Outcome::Failure, Some("late"));
-        let much_later = later + BreakerPolicy::default().open_for + Duration::from_secs(1);
-        assert!(matches!(lock(&breaker).admit(much_later), Admit::Probe(_)));
-        drop(stale);
-        assert!(matches!(lock(&breaker).admit(much_later), Admit::Refuse { .. }), "the new probe is still out");
-        assert_eq!(lock(&breaker).open_until(much_later), None, "and the breaker did not open");
-    }
-
-    #[test]
-    fn three_failures_in_a_minute_open_the_breaker_then_one_probe_decides() {
-        let t0 = Instant::now();
-        let s = Duration::from_secs;
-        let mut b = Breaker::new(BreakerPolicy::default());
-        for i in 0..2 {
-            assert_eq!(b.admit(t0 + s(i)), Admit::Go);
-            b.record(t0 + s(i), Outcome::Failure, Some("down"));
-        }
-        // A failure that has left the window doesn't count.
-        b.record(t0 + s(70), Outcome::Failure, Some("down"));
-        assert_eq!(b.admit(t0 + s(70)), Admit::Go);
-        b.record(t0 + s(71), Outcome::Failure, Some("down"));
-        b.record(t0 + s(72), Outcome::Failure, Some("down"));
-        assert_eq!(b.admit(t0 + s(73)), Admit::Refuse { until: t0 + s(72) + s(300) });
-        assert_eq!(b.last_failure(), Some("down"));
-        // After five minutes: one probe; others wait for it.
-        assert!(matches!(b.admit(t0 + s(373)), Admit::Probe(_)));
-        assert!(matches!(b.admit(t0 + s(373)), Admit::Refuse { .. }));
-        b.record(t0 + s(374), Outcome::Failure, None);
-        assert!(b.open_until(t0 + s(375)).is_some(), "a failed probe opens it again");
-        assert!(matches!(b.admit(t0 + s(700)), Admit::Probe(_)));
-        b.record(t0 + s(701), Outcome::Success, None);
-        assert_eq!(b.admit(t0 + s(702)), Admit::Go);
-    }
-
     #[test]
     fn the_bucket_keeps_a_token_for_interactive_calls() {
         let t0 = Instant::now();
@@ -676,6 +462,7 @@ mod tests {
                     duration_ms: None,
                     skips: Vec::new(),
                     tags: Vec::new(),
+                    mirror: None,
                 })
             })
         }
@@ -822,5 +609,111 @@ mod tests {
             assert!(matches!(g.resolve(&video).await, Err(StreamError::CircuitOpen(..))), "refused: it waits");
             budget.other_cookies();
         }
+    }
+
+    /// An Invidious site on this machine that has every video, and how often it was asked.
+    async fn a_mirror() -> (Arc<Mirrors>, Arc<std::sync::atomic::AtomicUsize>) {
+        use axum::http::{StatusCode, header};
+        use axum::routing::get;
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = asked.clone();
+        let video = move || {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let opus = serde_json::json!({ "itag": "251", "type": "audio/webm; codecs=\"opus\"", "clen": "3" });
+            async move { axum::Json(serde_json::json!({ "lengthSeconds": 1, "adaptiveFormats": [opus] })) }
+        };
+        let sound = || async {
+            let headers = [(header::CONTENT_TYPE, "audio/webm"), (header::CONTENT_RANGE, "bytes 0-0/3")];
+            (StatusCode::PARTIAL_CONTENT, headers, "a")
+        };
+        let app = axum::Router::new().route("/api/v1/videos/{id}", get(video)).route("/latest_version", get(sound));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        (Arc::new(Mirrors::at(&[base])), asked)
+    }
+
+    #[tokio::test]
+    async fn a_refused_song_comes_through_a_mirror_and_youtubes_pause_goes_on() {
+        let (mirrors, asked) = a_mirror().await;
+        let budget = Arc::new(Budget::open(None));
+        let g = Guarded::new(Refuses).with_budget(budget.clone()).with_mirrors(Some(mirrors));
+        let count = || asked.load(std::sync::atomic::Ordering::SeqCst);
+        let song = |id: &str| StreamRef::parse(ProviderId::YouTube, id).unwrap();
+
+        // Nobody plays these: the site isn't asked.
+        let first = song("4IJI6soiQhI");
+        assert!(invidious::ahead(g.resolve(&first)).await.is_err());
+        assert!(budget::asked_by(budget::Who::Itself, g.resolve(&first)).await.is_err());
+        assert!(crate::extract::background(g.resolve(&first)).await.is_err());
+        assert_eq!(count(), 0);
+
+        // Played, and downloaded, while YouTube isn't asked at all.
+        let there = g.resolve(&first).await.unwrap();
+        assert_eq!(there.mirror.as_deref(), Some("127.0.0.1"));
+        assert!(g.client_for(&there).is_some());
+        let later = budget::asked_by(budget::Who::Later, g.resolve(&song("tIOBLlehkpA"))).await;
+        assert!(later.is_ok(), "{later:?}");
+        assert_eq!(count(), 2);
+        assert!(budget.spent().plays_until.is_some(), "that says nothing about YouTube");
+        assert_eq!(budget.spent().hour, 1);
+    }
+
+    /// YouTube as a stranger, the sites, and only then the uploaded cookies.
+    #[tokio::test]
+    async fn the_cookies_are_used_when_no_mirror_helps() {
+        /// YouTube, which knows the account and no stranger.
+        #[derive(Debug, Default)]
+        struct KnowsTheAccount(Slow);
+        impl StreamProvider for KnowsTheAccount {
+            fn id(&self) -> ProviderId {
+                ProviderId::YouTube
+            }
+            fn search<'a>(
+                &'a self,
+                q: &'a SearchQuery,
+                kinds: Kinds,
+            ) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+                self.0.search(q, kinds)
+            }
+            fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+                Box::pin(async move {
+                    if budget::may_use_cookies() { self.0.resolve(r).await } else { Refuses.resolve(r).await }
+                })
+            }
+            fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+                self.0.album(r)
+            }
+            fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+                self.0.artist(r)
+            }
+            fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+                self.0.health()
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let cookies = crate::extract::cookies::CookieFolder::in_cache(dir.path());
+        let line = ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tmade-up\n";
+        cookies.put(&chorus_domain::secret::Secret::new(line.to_owned())).unwrap();
+        let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
+        let with = |mirrors, cookies: Option<&crate::extract::cookies::CookieFolder>| {
+            let budget = Budget::open(None);
+            let budget = Arc::new(match cookies {
+                Some(c) => budget.with_cookies(c.clone()),
+                None => budget,
+            });
+            Guarded::new(KnowsTheAccount::default()).with_budget(budget).with_mirrors(Some(mirrors))
+        };
+
+        let (works, _) = a_mirror().await;
+        assert!(with(works, Some(&cookies)).resolve(&video).await.unwrap().mirror.is_some());
+
+        // Nobody listens there.
+        let away = || Arc::new(Mirrors::at(&["http://127.0.0.1:9/".to_owned()]));
+        let there = with(away(), Some(&cookies)).resolve(&video).await.unwrap();
+        assert_eq!(there.mirror, None);
+        let e = with(away(), None).resolve(&video).await.unwrap_err();
+        assert!(matches!(e, StreamError::CircuitOpen(_, _, Cause::NoSiteEither)), "{e:?}");
     }
 }

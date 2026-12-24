@@ -8,7 +8,9 @@
 //! * YouTube slows one long download: the body is asked for in ranges of [`PART`] bytes;
 //! * a connection cut half-way goes on from the byte it stopped at, and a server that is away for a moment is asked
 //!   again with growing pauses ([`MAX_FRUITLESS`]);
-//! * a file whose length nobody says is read part after part until nothing comes after it.
+//! * a file whose length nobody says is read part after part until nothing comes after it;
+//! * an Invidious site's proxy ([`invidious`]) that fails is given up for another address, and a page it sends in
+//!   place of the audio is none.
 //!
 //! Nothing is stored here (the cache is B4's).
 
@@ -22,7 +24,7 @@ use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, HeaderName, HeaderValue, RANG
 use reqwest::{Response, StatusCode};
 use tokio::sync::mpsc;
 
-use super::{Resolved, StreamError, StreamProvider, budget};
+use super::{Resolved, StreamError, StreamProvider, budget, invidious};
 use crate::http::{CONNECT_TIMEOUT, ProviderError, USER_AGENT, now};
 
 /// The most bytes asked for in one request (what yt-dlp uses; more is throttled).
@@ -83,11 +85,6 @@ fn pause_before(fruitless: u32) -> Duration {
     if fruitless == 0 { Duration::ZERO } else { Duration::from_millis(250) * 2u32.saturating_pow(fruitless) }
 }
 
-/// The address itself is refused: another one may work.
-const fn is_stale(status: StatusCode) -> bool {
-    matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE)
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
     #[error(transparent)]
@@ -100,6 +97,9 @@ pub enum FetchError {
     /// A fresh address led to another file (another format): its bytes don't go on where the first one's stopped.
     #[error("the provider gives another file now")]
     AnotherFile,
+    /// A page or a message came in place of the audio (an Invidious site's).
+    #[error("a page came instead of the audio")]
+    NotAudio,
     #[error(transparent)]
     Transport(ProviderError),
 }
@@ -112,7 +112,7 @@ impl FetchError {
             Self::Refused(s) => {
                 s.is_server_error() || matches!(*s, StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT)
             }
-            Self::Resolve(_) | Self::PastEnd { .. } | Self::AnotherFile => false,
+            Self::Resolve(_) | Self::PastEnd { .. } | Self::AnotherFile | Self::NotAudio => false,
         }
     }
 }
@@ -179,6 +179,11 @@ impl Place {
     }
 }
 
+/// The length of the whole file `r` is of, when it says so.
+pub(super) fn total_of(r: &Response) -> Option<u64> {
+    Place::of(r).total
+}
+
 impl RemoteAudio {
     /// `stream`, resolved at `provider` (from its cache when it was resolved before).
     pub async fn resolve(
@@ -204,10 +209,15 @@ impl RemoteAudio {
 
     /// This address stopped working: another one from the provider, or the one somebody else got meanwhile.
     pub async fn renew(&mut self) -> Result<(), StreamError> {
-        self.provider.forget(&self.resolved.stream, &self.resolved.url);
+        self.forget();
         self.resolved = self.provider.resolve(&self.resolved.stream).await?;
         self.renewed = true;
         Ok(())
+    }
+
+    /// This address is no good: it isn't given to anybody else.
+    pub fn forget(&self) {
+        self.provider.forget(&self.resolved.stream, &self.resolved.url);
     }
 
     /// Start reading `range` (see the module docs). Answers once the provider has.
@@ -309,10 +319,7 @@ impl RemoteAudio {
     /// One request, with a fresh URL when this one has stopped working.
     async fn ask(&mut self, range: &str) -> Result<Response, FetchError> {
         let first = self.send(range).await;
-        let stale = match &first {
-            Ok(r) => is_stale(r.status()),
-            Err(_) => false,
-        };
+        let stale = first.as_ref().is_ok_and(|r| self.is_stale(r));
         let answer = match first {
             Ok(r) if stale && self.renewed => Ok(r),
             Ok(_) if stale => {
@@ -322,14 +329,11 @@ impl RemoteAudio {
             }
             Ok(r) if !r.status().is_server_error() => Ok(r),
             // A hiccup (a refused connection, a 5xx): once more.
-            _ => {
-                tokio::time::sleep(Duration::from_millis(300)).await;
-                self.send(range).await
-            }
+            _ => self.send_again(range).await,
         }
         .map_err(|e| FetchError::Transport(ProviderError::from_transport(&e, "the audio server")))?;
         match answer.status() {
-            s if s.is_success() => Ok(answer),
+            s if s.is_success() => self.as_resolved(answer),
             StatusCode::RANGE_NOT_SATISFIABLE => {
                 let total =
                     answer.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok());
@@ -339,9 +343,45 @@ impl RemoteAudio {
         }
     }
 
+    /// The same request a moment later. An Invidious site's proxy is one of many: when it still fails, the next
+    /// address leads to another. Without one, this one may still come back.
+    async fn send_again(&mut self, range: &str) -> Result<Response, reqwest::Error> {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let again = self.send(range).await;
+        let works = again.as_ref().is_ok_and(|r| !r.status().is_server_error());
+        if works || self.resolved.mirror.is_none() || self.renewed {
+            return again;
+        }
+        self.renewed = true;
+        if self.renew().await.is_ok() { self.send(range).await } else { again }
+    }
+
+    /// `answer`, unless an Invidious site sent something else than the file it was asked for.
+    fn as_resolved(&self, answer: Response) -> Result<Response, FetchError> {
+        if self.is_no_audio(&answer) {
+            return Err(FetchError::NotAudio);
+        }
+        let said = self.resolved.size.filter(|_| self.resolved.mirror.is_some());
+        if said.zip(total_of(&answer)).is_some_and(|(said, is)| said != is) {
+            return Err(FetchError::AnotherFile);
+        }
+        Ok(answer)
+    }
+
+    /// The address itself is refused: another one may work.
+    fn is_stale(&self, r: &Response) -> bool {
+        matches!(r.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE) || self.is_no_audio(r)
+    }
+
+    /// Whether an Invidious site answered with something else, a bot check say.
+    fn is_no_audio(&self, r: &Response) -> bool {
+        self.resolved.mirror.is_some() && r.status().is_success() && !invidious::is_audio(r.headers())
+    }
+
     async fn send(&self, range: &str) -> Result<Response, reqwest::Error> {
         self.wait_available().await;
-        let mut req = self.client.get(&self.resolved.url);
+        let own = self.provider.client_for(&self.resolved);
+        let mut req = own.as_ref().unwrap_or(&self.client).get(&self.resolved.url);
         for (k, v) in &self.resolved.headers {
             // Ours are the range and the encoding: a compressed body would have other offsets.
             if let (Ok(k), Ok(v)) = (HeaderName::try_from(k.as_str()), HeaderValue::try_from(v.as_str()))
