@@ -203,5 +203,9 @@
     .tops {
       padding-inline: 18px;
     }
+    dl {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
   }
 </style>

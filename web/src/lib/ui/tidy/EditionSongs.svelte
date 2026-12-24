@@ -50,6 +50,10 @@
 {#if choosing && picked.size > 0}<Choose kind="release" start="" not={release} choose={(ref, name) => { if (ref.kind === "release") notices.attempt(away(ref.id, name)); }} />{/if}
 
 <style>
+  /* On a phone a long name goes on below itself, its length stays beside it. */
+  ul li {
+    flex-wrap: nowrap;
+  }
   h3 {
     flex-basis: 100%;
     font-weight: 600;

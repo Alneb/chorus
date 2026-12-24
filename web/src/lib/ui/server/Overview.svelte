@@ -5,13 +5,15 @@
   import { count, since, size } from "../../format";
   import { href } from "../../router.svelte";
   import Load from "../Load.svelte";
+  /** `aside`: beside a tab about something else, where a phone shows only what is wrong. */
+  const { aside }: { aside: boolean } = $props();
   let it: Schemas["ServerOverview"] | undefined = $state.raw();
   const load = async (): Promise<void> => { it = must(await api.GET("/api/admin/overview")); };
 </script>
 
 <Load {load}>
   {#if it !== undefined}
-    <section class="overview" aria-label="Overview">
+    <section class="overview" class:aside aria-label="Overview">
       <dl>
         <div><dt>Library</dt><dd>{count(it.library.albums, "album")} · {count(it.library.songs, "song")}</dd></div>
         {#each it.disks as d (d.label)}
@@ -72,6 +74,11 @@
     }
     dl {
       grid-template-columns: 1fr 1fr;
+    }
+    .aside dl,
+    .aside .well,
+    .aside:not(:has(.problems)) {
+      display: none;
     }
   }
   .problems {

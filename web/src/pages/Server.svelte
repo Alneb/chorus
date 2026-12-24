@@ -22,7 +22,7 @@
 </script>
 
 <PageHead title="Server" />
-<Overview />
+<Overview aside={tab !== "library"} />
 <Sections label="Server" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "server", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "library"}
     <Folders />

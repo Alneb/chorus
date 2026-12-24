@@ -135,8 +135,6 @@
         {/each}
         {#if g.items.length > most}<button type="button" class="quiet" onclick={() => { shown[g.key] = most + SHOWN * 2; }}>Show more like this</button>{/if}
       </section>
-    {:else}
-      <p>Nothing to decide.</p>
     {/each}
     {#if items.length > now.length}<p>{count(items.length - now.length, "question")} left for later. <button type="button" class="quiet small" onclick={() => { curation.later = []; }}>Show them</button></p>{/if}
     {#if total > items.length}<p>{count(total - items.length, "more question")} after these.</p>{/if}

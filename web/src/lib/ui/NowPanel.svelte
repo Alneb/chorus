@@ -36,7 +36,7 @@
   </div>{/if}
   <div class="content" role={tabs ? "tabpanel" : undefined} data-view>
     {#if prefs.panel === "next"}
-      <UpNext />
+      <UpNext titled={!tabs} />
     {:else if t === undefined}
       <p><small>Play something first.</small></p>
     {:else if prefs.panel === "lyrics"}
