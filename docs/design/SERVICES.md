@@ -15,7 +15,7 @@ works.
 | [LRCLIB](https://lrclib.net) | [Lyrics](LYRICS.md) of songs whose files have no synced ones | Artist, title, album, length | yes (`--lrclib`) | none | 1 a second | yes |
 | [Genius](https://genius.com) | [Lyrics](LYRICS.md) of songs that have none anywhere else, when somebody looks at them | Artist and title, in the page's address; to its search with your access token | yes (`--genius`) | none | 1 every 2 seconds | yes |
 | [Wikidata, Wikipedia, Commons](https://www.wikidata.org) | [Texts](ARTIST-INFO.md) about artists and albums, portraits | Item ids; for an artist MusicBrainz doesn't identify, the name and up to three albums | yes (`--wikidata`) | none | 4 a second | yes, with author and licence |
-| [ListenBrainz](https://labs.api.listenbrainz.org) | Similar artists, new releases, genres | MusicBrainz ids; nothing for new releases | yes (`--similar-artists`) | none | 1 a second | yes |
+| [ListenBrainz](https://labs.api.listenbrainz.org) | Similar artists, new releases, genres, an artist's best-known songs | MusicBrainz ids; nothing for new releases | yes (`--similar-artists`) | none | 1 a second | yes |
 | [Cover Art Archive](https://coverartarchive.org) | [Covers](COVER-ART.md) of albums without one | MusicBrainz album ids | no (`--cover-art-archive`) | none | 4 a second | yes |
 | [fanart.tv](https://fanart.tv) | Portraits of artists | MusicBrainz artist ids | with a key | `--fanart-key-file` | 4 a second | yes |
 | [AcoustID](https://acoustid.org) | Which recording a song [sounds like](FINGERPRINTS.md), when a person asks | The fingerprint and the length | with a key and `--fpcalc` | `--acoustid-key-file`; from 2027 also `--acoustid-user-key-file` | 3 a second | only a link that a person makes |

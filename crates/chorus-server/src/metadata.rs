@@ -7,6 +7,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 use chorus_api::ports::DiscogsPages;
+use chorus_domain::entity::Artist;
+use chorus_domain::id::Mbid;
+use chorus_domain::retry::RetryClass;
+use chorus_domain::secret::Secret;
 use chorus_metadata::model::Source;
 use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::{Catalogue, CataloguePictures};
@@ -18,12 +22,17 @@ use chorus_metadata_sources::music_map::MapFile;
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
+use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz};
+use chorus_providers::stream::BoxFuture;
+use chorus_services::Services;
+use chorus_services::around::PopularSongs;
 use chorus_services::art::ArtCache;
-use chorus_services::background::Job;
+use chorus_services::background::{Failure, Job};
 use chorus_services::hearing::Ears;
 use chorus_services::metadata::pictures::AnyPictures;
 use chorus_services::metadata::{AnySource, Metadata};
 use chorus_store::Store;
+use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::musicbrainz::MusicBrainzArgs;
@@ -90,7 +99,8 @@ pub struct SourceArgs {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub wikidata: bool,
-    /// Ask ListenBrainz which artists are similar, for related artists and suggestions, and once a day for
+    /// Ask ListenBrainz which artists are similar, for related artists and suggestions, for the best-known songs
+    /// of an artist a Subsonic app asks about, and once a day for
     /// the list of everything that came out, for the new releases of artists people here like. On by default
     /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz
     /// ids of the library's artists and of artists played here at least five times, one id a request: no
@@ -276,6 +286,40 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
         }
     })
     .when_due()
+}
+
+/// Ask ListenBrainz for the best-known songs of artists that apps ask about and the map doesn't know [G-248].
+/// None while ListenBrainz isn't asked about artists.
+pub fn best_known(args: &SourceArgs, store: &Store, asked: &Arc<Notify>) -> anyhow::Result<Option<Job>> {
+    if !args.similar_artists {
+        return Ok(None);
+    }
+    let store = store.clone();
+    let listenbrainz = Arc::new(TopSongs(ListenBrainz::new(DEFAULT_BASE_URL, Secret::new(String::new()))?));
+    let pass = move || {
+        let (store, listenbrainz) = (store.clone(), listenbrainz.clone());
+        async move { Services::new(&store).recommend().answer_tops(&*listenbrainz, PER_PASS).await }
+    };
+    Ok(Some(Job::new("best-known songs", TOPS_EVERY, pass).woken_by(asked.clone())))
+}
+
+/// How soon a failed question about best-known songs is asked again.
+const TOPS_EVERY: Duration = Duration::from_secs(3 * 3600);
+/// More songs than an app shows of an artist: some aren't in the library.
+const TOP_SONGS: usize = 200;
+
+struct TopSongs(ListenBrainz);
+
+impl PopularSongs for TopSongs {
+    fn of_artist(&self, artist: Mbid<Artist>) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        Box::pin(async move {
+            match self.0.top_recordings(&artist.to_string(), TOP_SONGS).await {
+                Ok(songs) => Ok(songs.into_iter().map(|s| s.title).collect()),
+                Err(e) if e.class == RetryClass::Permanent => Ok(Vec::new()),
+                Err(e) => Err(e.into()),
+            }
+        })
+    }
 }
 
 /// Read band members, covers, remixes and works from MusicBrainz in the background [G-018] [G-019].

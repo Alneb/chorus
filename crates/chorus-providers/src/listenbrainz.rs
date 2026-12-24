@@ -470,7 +470,11 @@ impl ListenBrainz {
         {
             return Err(ProviderError::rate_limited(until, format!("{SERVICE}: rate limit window used up")));
         }
-        let req = req.header(reqwest::header::AUTHORIZATION, format!("Token {}", self.token.expose()));
+        // What is public needs no account, and an empty token would be refused.
+        let req = match self.token.expose().as_str() {
+            "" => req,
+            token => req.header(reqwest::header::AUTHORIZATION, format!("Token {token}")),
+        };
         let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
         let status = resp.status().as_u16();
         let headers = resp.headers().clone();

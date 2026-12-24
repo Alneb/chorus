@@ -4,19 +4,22 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use chorus_domain::entity::Genre;
-use chorus_domain::id::{ArtistId, Id, UserId};
+use chorus_domain::entity::{Artist, Genre};
+use chorus_domain::id::{ArtistId, Id, Mbid, UserId};
 use chorus_domain::radio::Song;
 use chorus_domain::shuffle::{self, Algorithm, Entry, Seed, Weight};
 use chorus_metadata::map::MapName;
-use chorus_store::{Editions, MixCandidate, Named, TrackRow, Years, one_each};
+use chorus_providers::stream::BoxFuture;
+use chorus_store::{ArtistTop, Editions, MixCandidate, Named, TrackRow, Years, one_each};
 use tracing::warn;
 
+use crate::background::Failure;
 use crate::error::Result;
 use crate::library::fresh_seed;
 use crate::radio::Map;
 use crate::recommend::Recommend;
-use crate::services::Services;
+use crate::scrobble::now;
+use crate::services::{Services, write};
 
 /// What a mix draws from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,7 +138,7 @@ impl Recommend<'_> {
     }
 
     /// The artist's songs `user` played most, the most played first, then those of the library that most people
-    /// play, as the map of music knows them. Without a map only what the user played.
+    /// play, as the map of music knows them, or as ListenBrainz told last ([`Self::answer_tops`]).
     pub async fn top_songs(
         &self,
         map: Option<&Map>,
@@ -166,22 +169,52 @@ impl Recommend<'_> {
         Ok(top)
     }
 
-    /// The titles most people play of the artist, by the map; none when it doesn't know them.
+    /// The titles most people play of the artist. When the map doesn't know them, those ListenBrainz told last;
+    /// if it was never asked, or long ago, it is to be asked.
     async fn best_known(&self, map: Option<&Map>, artist: ArtistId) -> Result<Vec<String>> {
-        let Some(map) = map else { return Ok(Vec::new()) };
         let own = self.store.main_artists(Named::Artist(artist), 1).await?;
-        let names: Vec<MapName> = own.into_iter().map(|a| MapName { mbid: a.mbid, key: a.key }).collect();
-        let found = match map.around(&names, 1).await {
-            Ok(found) => found,
-            Err(e) => {
-                warn!(error = %e, "the music map could not be read");
-                return Ok(Vec::new());
+        let mbid = own.first().and_then(|a| Mbid::<Artist>::parse(a.mbid.as_deref()?).ok());
+        if let Some(map) = map {
+            let names: Vec<MapName> = own.into_iter().map(|a| MapName { mbid: a.mbid, key: a.key }).collect();
+            match map.around(&names, 1).await {
+                Ok(found) => {
+                    let place = found.start.first().and_then(|at| found.artists.get(*at));
+                    if let Some(a) = place.filter(|a| !a.songs.is_empty()) {
+                        return Ok(a.songs.iter().map(|s| s.title.clone()).collect());
+                    }
+                }
+                Err(e) => warn!(error = %e, "the music map could not be read"),
             }
-        };
-        let place = found.start.first().and_then(|at| found.artists.get(*at));
-        Ok(place.map(|a| a.songs.iter().map(|s| s.title.clone()).collect()).unwrap_or_default())
+        }
+        let Some(mbid) = mbid else { return Ok(Vec::new()) };
+        let (told, now) = (self.store.artist_top(mbid).await?, now());
+        let is_fresh = |t: &ArtistTop| t.is_wanted || t.answered_at.is_some_and(|at| now.0 - at.0 < TOP_FRESH_MS);
+        if !told.as_ref().is_some_and(is_fresh) {
+            write(self.store, async |tx| tx.want_artist_top(mbid, now).await).await?;
+        }
+        Ok(told.map(|t| t.titles).unwrap_or_default())
+    }
+
+    /// Ask `popular` for the songs most people play of up to `most` artists that are wanted. Whether more may wait.
+    /// A failure that may pass ends it, and they stay wanted; an artist it refuses for good has no songs.
+    pub async fn answer_tops(&self, popular: &dyn PopularSongs, most: u32) -> std::result::Result<bool, Failure> {
+        let wanted = self.store.artist_tops_wanted(most).await?;
+        for artist in &wanted {
+            let titles = popular.of_artist(*artist).await?;
+            write(self.store, async |tx| tx.put_artist_top(*artist, &titles, now()).await).await?;
+        }
+        Ok(u32::try_from(wanted.len()).is_ok_and(|n| n == most))
     }
 }
+
+/// Who knows which songs of an artist most people play.
+pub trait PopularSongs: Send + Sync {
+    /// Their titles, the most played first; none when it doesn't know the artist.
+    fn of_artist(&self, artist: Mbid<Artist>) -> BoxFuture<'_, std::result::Result<Vec<String>, Failure>>;
+}
+
+/// What most people play of an artist changes slowly.
+const TOP_FRESH_MS: i64 = 90 * 86_400_000;
 
 impl Services<'_> {
     /// The visible artist of this name, in any spelling the library knows.
@@ -327,5 +360,47 @@ mod tests {
         assert!(top(None, 10).await.is_empty(), "never played, and nobody to ask");
         assert_eq!(top(Some(&charts), 10).await, ["Third (Remastered)", "First"], "in the map's order, those here");
         assert_eq!(top(Some(&charts), 1).await.len(), 1);
+    }
+
+    /// ListenBrainz, which knows one artist and is away for the others.
+    struct Told(Mbid<Artist>);
+    impl PopularSongs for Told {
+        fn of_artist(&self, artist: Mbid<Artist>) -> BoxFuture<'_, std::result::Result<Vec<String>, Failure>> {
+            Box::pin(async move {
+                if artist == self.0 { Ok(vec!["Elsewhere".into(), "Second".into()]) } else { Err("away".into()) }
+            })
+        }
+    }
+
+    /// Without a map ListenBrainz is asked once about an artist an app wants, and its answer stands [G-248].
+    #[tokio::test]
+    async fn without_a_map_what_was_told_once_stands() {
+        use chorus_domain::audio::Codec;
+        use chorus_store::TagArtist;
+        use chorus_store::testutil::{add_file, artist, file, store};
+        const LARCH: &str = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+        let (store, _dir) = store().await;
+        for (n, title) in [(1, "First"), (2, "Second")] {
+            let mut f = file(&format!("Sync/Larch/{n}.opus"), title, n, Codec::Opus);
+            f.tags.artists = vec![TagArtist { mbid: Mbid::parse(LARCH).ok(), ..artist("Larch") }];
+            f.tags.album_artists.clone_from(&f.tags.artists);
+            add_file(&store, &f).await;
+        }
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let svc = Services::new(&store);
+        let larch = svc.artist_of_name("Larch").await.unwrap().unwrap();
+        let top = async || -> Vec<String> {
+            let rows = svc.recommend().top_songs(None, me, larch, 10).await.unwrap();
+            rows.into_iter().map(|t| t.title).collect()
+        };
+        let (id, other) = (Mbid::parse(LARCH).unwrap(), Mbid::parse("5b11f4ce-a62d-471e-81fc-a69a8278c7da").unwrap());
+        assert!(top().await.is_empty(), "nobody was asked yet");
+        assert_eq!(store.artist_tops_wanted(9).await.unwrap(), [id]);
+        assert!(svc.recommend().answer_tops(&Told(other), 9).await.is_err());
+        assert_eq!(store.artist_tops_wanted(9).await.unwrap(), [id], "it is asked again later");
+        assert!(!svc.recommend().answer_tops(&Told(id), 9).await.unwrap());
+        assert_eq!(top().await, ["Second"], "those that are here");
+        assert!(store.artist_tops_wanted(9).await.unwrap().is_empty(), "not asked again");
     }
 }

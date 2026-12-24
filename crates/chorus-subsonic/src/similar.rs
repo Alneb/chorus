@@ -33,7 +33,7 @@ pub(crate) async fn songs(
 }
 
 /// `getTopSongs`: `artist` by name, `count` (default 50, at most 500). An artist the library doesn't have,
-/// or whom neither the user nor the map of music knows, has none.
+/// or whom neither the user nor the map of music nor ListenBrainz knows, has none.
 pub(crate) async fn top(
     app: &SubsonicState,
     p: &Params,
@@ -48,6 +48,7 @@ pub(crate) async fn top(
             .recommend()
             .top_songs(app.map.as_ref(), device.user.id, a, most)
             .await
+            .inspect(|_| app.tops_asked.notify_one())
             .map_err(|e| internal(&e))?,
         None => Vec::new(),
     };

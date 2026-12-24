@@ -162,7 +162,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-136 | partial | — | F | There are no Windows or macOS builds, and no ARM build of the container image. | [APP](design/APP.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
-| G-248 | partial | M9 | F | Without a map of music, an artist nobody has played yet has no top songs in Subsonic apps: ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
 | G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
@@ -341,6 +340,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-245 | done | M4 | E | The library can be browsed by genre, also in Subsonic apps. | [GENRES](design/GENRES.md) |
 | G-246 | done | M1 | A | Subsonic's `getRandomSongs` and a native random mix are supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-247 | done | M4 | E | Artists and albums have a description, pictures, links and similar artists. | [ARTIST-INFO](design/ARTIST-INFO.md) |
+| G-248 | done | M9 | F | An artist nobody has played yet has top songs in Subsonic apps: from the map of music, or from ListenBrainz, which is asked once in the background. | [SUBSONIC](design/SUBSONIC.md) |
 | G-249 | done | M1 | F | Subsonic's `getNowPlaying` and playback reports are supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-250 | done | M1 | A | Subsonic's user methods are supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-251 | done | M1 | F | The OpenSubsonic extensions for transcode offset and transcoding decisions are supported. | [SUBSONIC](design/SUBSONIC.md) |
@@ -458,8 +458,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 42 | 9 | 11 | 62 |
-| F: later | 18 | 10 | 20 | 48 |
-| **all** | 276 | 47 | 42 | 365 |
+| F: later | 19 | 9 | 20 | 48 |
+| **all** | 277 | 46 | 42 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -471,7 +471,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 47 | 9 | 5 | 61 |
-| M9 | 1 | 2 | 3 | 6 |
+| M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
