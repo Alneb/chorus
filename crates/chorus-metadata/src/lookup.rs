@@ -123,6 +123,13 @@ pub struct SourceError {
 /// A genre as a source names it, and how strongly.
 pub type GenreShare = (String, Share);
 
+/// The album an audio CD is, and which of its discs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscFound {
+    pub release: RecordRef,
+    pub disc: u32,
+}
+
 /// Many questions, some at a time, for a service that answers several in one request but tells only so many
 /// things at once. A part whose answers don't fit is halved; a question left alone is asked the ordinary way.
 #[derive(Debug, Clone)]
@@ -192,6 +199,15 @@ pub trait MetadataSource: Send + Sync {
         _limit: usize,
     ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
         std::future::ready(Ok(Vec::new()))
+    }
+    /// The album this audio CD is, by its MusicBrainz disc id; of several, the one with the disc's own `barcode`.
+    /// Nothing by default: the source doesn't know discs.
+    fn of_disc(
+        &self,
+        _disc_id: &str,
+        _barcode: Option<&str>,
+    ) -> impl Future<Output = Result<Option<DiscFound>, SourceError>> + Send {
+        std::future::ready(Ok(None))
     }
     /// Which of the source's artists these web pages are (the page as asked, the artist's id).
     /// Pages it doesn't know are left out; nothing by default: the source has no such links.

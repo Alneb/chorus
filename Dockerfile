@@ -63,8 +63,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip \
 
 FROM debian:trixie-slim
 # python3: the extractor sidecar (docs/design/DISCOVERY.md §2); bubblewrap: its sandbox.
+# cyanrip: copies audio CDs from the server's drives (§"Audio CDs" there).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap cyanrip \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data chorus \
  && mkdir -p /data /music \

@@ -121,7 +121,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
-| G-483 | missing | M13 | E | Audio CDs cannot be copied to the library. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
@@ -448,6 +447,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-190 | done | M5 | E | Tags and covers are written to files with an APE tag too: Monkey's Audio, WavPack and Musepack (`crates/chorus-services/src/library_files/ape.rs`). | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-015 | done | M3 | C | The queue is shuffled by several algorithms, on the server and in the apps, with and without a connection. | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | done | M3 | C | A shuffle made offline knows whose the songs are, what was said of them, and what was heard and skipped (`GET /api/listens/counts`, asked twice a day). | [SHUFFLE](design/SHUFFLE.md) |
+| G-483 | done | M5 | E | An audio CD put into a drive of the server is copied into the library by itself: checked against other people's copies, named by MusicBrainz, and shown on the Server page. | [DISCOVERY](design/DISCOVERY.md) |
 
 ## Totals
 
@@ -459,9 +459,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 49 | 10 | 3 | 62 |
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 52 | 6 | 5 | 63 |
+| E: library quality | 53 | 6 | 4 | 63 |
 | F: later | 20 | 9 | 19 | 48 |
-| **all** | 297 | 39 | 31 | 367 |
+| **all** | 298 | 39 | 30 | 367 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -469,7 +469,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 52 | 7 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
-| M5 | 18 | 1 | 2 | 21 |
+| M5 | 19 | 1 | 2 | 22 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |
@@ -477,7 +477,6 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 1 | 5 | 10 |
-| M13 | 0 | 0 | 1 | 1 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

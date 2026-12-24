@@ -196,6 +196,8 @@ struct ServeArgs {
     #[command(flatten)]
     hearing: chorus_server::hearing::HearingArgs,
     #[command(flatten)]
+    discs: chorus_server::discs::DiscArgs,
+    #[command(flatten)]
     web: chorus_server::web_ui::WebArgs,
     #[command(flatten)]
     oidc: OidcArgs,
@@ -332,6 +334,7 @@ async fn serve(
         ffmpeg,
         loudness,
         hearing,
+        discs,
         web,
         oidc,
         insecure_cookies,
@@ -407,6 +410,7 @@ async fn serve(
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
             .with_metadata(metadata.clone())
+            .with_discs(discs.copier(store, &metadata, &scans))
             .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
             .with_map(map.clone()),
         server_settings: settings.clone(),
@@ -573,6 +577,8 @@ struct Beside {
     scans: chorus_services::scans::Scans,
     /// Which picture each album shows, followed as it changes.
     covers: tokio::task::JoinHandle<()>,
+    /// Copies the audio CDs put into a drive; `None`: off.
+    discs: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Beside {
@@ -593,6 +599,9 @@ impl Beside {
         let covers = tokio::spawn(chorus_services::background::kept_alive("covers", move || {
             chorus_services::art::marks::keep(of.clone(), art.clone())
         }));
+        let discs = api.ports.discs.clone().map(|copier| {
+            tokio::spawn(chorus_services::background::kept_alive("audio CDs", move || copier.clone().run()))
+        });
         let settings = api.server_settings.subscribe();
         api.background.start(chorus_server::housekeeping::erasing(store.clone()));
         api.background.start(chorus_server::housekeeping::journals(store.clone()));
@@ -612,6 +621,7 @@ impl Beside {
             watcher: watch.then(|| chorus_server::watcher::Watcher::start(store, api.scans.clone())),
             scans: api.scans.clone(),
             covers,
+            discs,
         }
     }
 
@@ -621,6 +631,9 @@ impl Beside {
             w.stop().await;
         }
         self.covers.abort();
+        if let Some(d) = self.discs {
+            d.abort();
+        }
         self.scans.stop().await;
         self.forwarding.stop().await;
         self.jobs.stop().await;

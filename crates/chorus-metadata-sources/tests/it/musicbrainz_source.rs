@@ -168,3 +168,24 @@ async fn an_artists_albums_are_read_page_by_page() {
     assert_eq!(m.seen().len(), 2);
     assert_eq!((m.seen()[1].path.as_str(), m.seen()[1].param("artist").as_deref()), ("/ws/2/release-group", Some(ID)));
 }
+
+/// G-483: a disc id is on several releases; the disc's own barcode decides, else the official one with a cover.
+#[tokio::test]
+async fn an_audio_cd_is_found_by_its_disc_id() {
+    const DISC: &str = "eewvabDPo.6eQ1Eu7_MlBKi21ww-";
+    let body = format!(
+        r#"{{"id":"{DISC}","releases":[
+        {{"id":"22222222-2222-4222-8222-222222222222","status":"Bootleg","date":"1990","media":[]}},
+        {{"id":"{ID}","status":"Official","date":"2001","cover-art-archive":{{"front":true}},
+          "media":[{{"position":1,"discs":[{{"id":"other"}}]}},{{"position":2,"discs":[{{"id":"{DISC}"}}]}}]}},
+        {{"id":"33333333-3333-4333-8333-333333333333","status":"Official","date":"1999","barcode":"602537854158","media":[]}}]}}"#
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let mb = source(&m);
+    let found = mb.of_disc(DISC, None).await.unwrap().unwrap();
+    assert_eq!((found.release, found.disc), (reference(RecordKind::Release), 2));
+    let found = mb.of_disc(DISC, Some("0602537854158")).await.unwrap().unwrap();
+    assert_eq!(found.release.external_id(), "33333333-3333-4333-8333-333333333333");
+    assert!(mb.of_disc("../artist/x", None).await.unwrap().is_none());
+    assert_eq!(m.seen().len(), 2, "what isn't a disc id never reaches a URL");
+}

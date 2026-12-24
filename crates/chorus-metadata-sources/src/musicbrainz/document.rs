@@ -87,6 +87,44 @@ pub(super) struct Named {
     pub(super) name: String,
 }
 
+/// What a disc id is on.
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscPage {
+    #[serde(default)]
+    pub(super) releases: Vec<DiscRelease>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) struct DiscRelease {
+    pub(super) id: String,
+    pub(super) status: Option<String>,
+    pub(super) date: Option<String>,
+    pub(super) barcode: Option<String>,
+    #[serde(default)]
+    pub(super) cover_art_archive: CoverArt,
+    #[serde(default)]
+    pub(super) media: Vec<DiscMedium>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct CoverArt {
+    #[serde(default)]
+    pub(super) front: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscMedium {
+    pub(super) position: Option<u32>,
+    #[serde(default)]
+    pub(super) discs: Vec<DiscId>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscId {
+    pub(super) id: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) struct Medium {

@@ -61,7 +61,7 @@ impl Folder {
 
     /// `folders` in it, made where they are missing. Each step is looked at before the next is
     /// made, so a link on the way can't lead the download out of the library.
-    pub(super) fn make(&self, folders: &Path) -> Result<Made, Trouble> {
+    pub(crate) fn make(&self, folders: &Path) -> Result<Made, Trouble> {
         let mut made = Made { new: Vec::new(), at: self.path.clone() };
         for part in folders.components() {
             let next = made.at.join(part);
@@ -79,10 +79,14 @@ impl Folder {
         Ok(made)
     }
 
-    /// `file`, written in this folder, as a scan will name it.
+    /// How a scan will name `file`, written in this folder.
+    pub(crate) fn named(&self, file: &Path) -> Result<LibPath, Trouble> {
+        LibPath::existing(file.strip_prefix(&self.root).map_err(later)?).map_err(later)
+    }
+
+    /// `file`, written in this folder, as a scan will name it, and where its sound is from.
     pub(super) fn filed(&self, file: &Path, service: Service) -> Result<FiledAt, Trouble> {
-        let inside = file.strip_prefix(&self.root).map_err(later)?;
-        let file = LibPath::existing(inside).map_err(later)?;
+        let file = self.named(file)?;
         let path = self.library.join(&file).to_string_lossy().into_owned();
         Ok(FiledAt { dir: self.dir, file, path, service })
     }
@@ -122,13 +126,13 @@ pub fn folder(dirs: &[LibraryDirRow], setting: Option<&str>) -> Result<Folder, N
 /// The folder a file is made in. When this goes away, the folders made for it go too if they are empty,
 /// as nothing came of the file.
 #[derive(Debug)]
-pub(super) struct Made {
+pub(crate) struct Made {
     new: Vec<PathBuf>,
     at: PathBuf,
 }
 
 impl Made {
-    pub(super) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.at
     }
 }
@@ -145,7 +149,7 @@ impl Drop for Made {
 }
 
 /// A disk that takes no file of any song now: this one waits, and it was no try of it.
-pub(super) fn of_disk(e: &std::io::Error) -> Trouble {
+pub(crate) fn of_disk(e: &std::io::Error) -> Trouble {
     match e.kind() {
         ErrorKind::StorageFull
         | ErrorKind::QuotaExceeded
@@ -163,7 +167,7 @@ pub(super) fn put_off(why: impl std::fmt::Display) -> Trouble {
 /// Give `part`, a finished file, the first free name `placed` gives in `into`. Nothing that is there is
 /// ever written over. A file `is_same` knows as this very download is taken instead: a server that was
 /// stopped had put it there and not written that down.
-pub(super) fn settle(
+pub(crate) fn settle(
     part: &Path,
     into: &Path,
     placed: &Placed,

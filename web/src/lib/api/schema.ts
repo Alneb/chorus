@@ -90,6 +90,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/discs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's CD drives with the disc being copied, and the discs copied so far. */
+        get: operations["admin_discs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/discs/{id}/again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a disc once more, into the same files: at once when it is in a drive, else when it is next put in. */
+        post: operations["admin_copy_disc_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/extractor": {
         parameters: {
             query?: never;
@@ -5731,6 +5765,52 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        DiscCopy: {
+            album?: components["schemas"]["ReleaseUid"] | null;
+            artist: string;
+            at: components["schemas"]["UnixMs"];
+            /** @description The numbers of the songs that may have a fault in them. */
+            damaged: number[];
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["DiscCopyState"];
+            /** @description MusicBrainz doesn't know the disc: the page to tell it there. */
+            tell_url?: string | null;
+            title: string;
+            /** Format: int32 */
+            tracks: number;
+            trouble?: string | null;
+            /**
+             * Format: int32
+             * @description Its songs that came out exactly as other people's copies did (AccurateRip).
+             */
+            verified: number;
+        };
+        /** @enum {string} */
+        DiscCopyState: "waiting" | "copying" | "done" | "failed";
+        DiscDrive: {
+            artist?: string | null;
+            model: string;
+            /** @description `sr0`. */
+            name: string;
+            /**
+             * Format: int32
+             * @description How much of the disc is copied.
+             */
+            percent?: number | null;
+            state: components["schemas"]["DriveState"];
+            /** @description The disc in it, where that is known. */
+            title?: string | null;
+            /**
+             * Format: int32
+             * @description The song being copied, of how many.
+             */
+            track?: number | null;
+            /** Format: int32 */
+            tracks?: number | null;
+            /** @description Why the disc isn't copied. */
+            trouble?: string | null;
+        };
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
             values: components["schemas"]["DiscogsRef"][];
@@ -5815,6 +5895,13 @@ export interface components {
             /** @description Every configured provider, answered or not. */
             providers: components["schemas"]["ProviderSearchStatus"][];
             query: string;
+        };
+        /** @description `GET /api/admin/discs`. */
+        Discs: {
+            /** @description The last one copied first. */
+            discs: components["schemas"]["DiscCopy"][];
+            /** @description The CD drives of the server; none where it copies no CDs. */
+            drives: components["schemas"]["DiscDrive"][];
         };
         DiskSpace: {
             /** Format: int64 */
@@ -5945,6 +6032,8 @@ export interface components {
             /** @description The library is read-only, so nothing is fetched until an admin changes that. */
             read_only: boolean;
         };
+        /** @enum {string} */
+        DriveState: "empty" | "other" | "looking" | "copying" | "filing" | "copied" | "failed";
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -10724,6 +10813,9 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscCopy = components['schemas']['DiscCopy'];
+export type SchemaDiscCopyState = components['schemas']['DiscCopyState'];
+export type SchemaDiscDrive = components['schemas']['DiscDrive'];
 export type SchemaDiscogsFact = components['schemas']['DiscogsFact'];
 export type SchemaDiscogsList = components['schemas']['DiscogsList'];
 export type SchemaDiscogsPage = components['schemas']['DiscogsPage'];
@@ -10733,6 +10825,7 @@ export type SchemaDiscogsTrack = components['schemas']['DiscogsTrack'];
 export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
 export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
+export type SchemaDiscs = components['schemas']['Discs'];
 export type SchemaDiskSpace = components['schemas']['DiskSpace'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
 export type SchemaDocSum = components['schemas']['DocSum'];
@@ -10745,6 +10838,7 @@ export type SchemaDownloadStepDto = components['schemas']['DownloadStepDto'];
 export type SchemaDownloadTroubleDto = components['schemas']['DownloadTroubleDto'];
 export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
 export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
+export type SchemaDriveState = components['schemas']['DriveState'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -11380,6 +11474,87 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_discs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discs"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_copy_disc_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discs"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such disc, or it is being copied now */
             404: {
                 headers: {
                     [name: string]: unknown;

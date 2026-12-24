@@ -88,6 +88,8 @@ fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
         ("GET", "/api/admin/devices", None),
         ("DELETE", "/api/admin/devices/{device}", None),
         ("GET", "/api/admin/sinks", None),
+        ("GET", "/api/admin/discs", None),
+        ("POST", "/api/admin/discs/1/again", None),
         ("POST", "/api/admin/playlist-files/sync", None),
         ("POST", "/api/admin/playlists/imports", Some(json!({"dir": ""}))),
     ]
@@ -405,4 +407,36 @@ async fn a_disabled_user_signs_in_nowhere_and_keeps_their_data() {
     assert!(!w.store.user_by_name("guest").await.unwrap().unwrap().disabled);
     let mine = w.store.playlists(guest.id).await.unwrap();
     assert_eq!(mine.len(), 1, "the playlist survived");
+}
+
+/// The CDs the server copied, and one of them asked for again [G-483].
+#[tokio::test]
+async fn an_admin_sees_the_copied_discs_and_has_one_copied_again() {
+    let w = World::new().await;
+    let disc = chorus_store::NewDisc {
+        disc_id: "disc".to_owned(),
+        title: "Untrue".to_owned(),
+        artist: "Burial".to_owned(),
+        release_mbid: None,
+        link: Some("https://musicbrainz.org/cdtoc/attach".to_owned()),
+        tracks: 2,
+    };
+    let mut tx = w.store.write().await.unwrap();
+    let id = tx.disc_begun(&disc).await.unwrap();
+    tx.commit().await.unwrap();
+    let again = format!("/api/admin/discs/{id}/again");
+    assert_eq!(w.web("POST", &again, &w.admin, None).await.0, StatusCode::NOT_FOUND, "it is being copied now");
+
+    let mut tx = w.store.write().await.unwrap();
+    tx.disc_ended(id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    let (status, seen) = w.web("GET", "/api/admin/discs", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((&seen["drives"], &seen["discs"][0]["title"]), (&json!([]), &json!("Untrue")));
+    assert_eq!(seen["discs"][0]["state"], "done");
+    assert_eq!(seen["discs"][0]["tell_url"], "https://musicbrainz.org/cdtoc/attach", "MusicBrainz doesn't know it");
+
+    let (status, seen) = w.web("POST", &again, &w.admin, None).await;
+    assert_eq!((status, &seen["discs"][0]["state"]), (StatusCode::OK, &json!("waiting")));
+    assert_eq!(w.web("POST", "/api/admin/discs/99/again", &w.admin, None).await.0, StatusCode::NOT_FOUND);
 }

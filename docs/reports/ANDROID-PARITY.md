@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 67 done, 0 partial, 0 missing, of 67; and 36 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 67 done, 0 partial, 0 missing, of 67; and 37 left to the web on purpose.
 
 ## Missing (0)
 
@@ -81,7 +81,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (36)
+## Left to the web (37)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -116,6 +116,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - YouTube cookies for when YouTube refuses the server: upload, remove (admin) (administration stays on the web)
 - The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) (administration stays on the web)
 - Background jobs and every user's scrobble accounts (admin) (administration stays on the web)
+- The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) (administration stays on the web)
 - What the server does by itself: each job, how it last went, run it now, stop it (admin) (administration stays on the web)
 - Server settings, with undo (admin) (administration stays on the web)
 - Library folders (admin) (administration stays on the web)

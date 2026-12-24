@@ -51,6 +51,16 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/admin/storage/{name}/empty"), None).await
     }
 
+    /// The server's CD drives and the audio CDs it copied (admins) [G-483].
+    pub async fn admin_discs(&self) -> Result<chorus_wire::discs::Discs, Failure> {
+        self.get("api/admin/discs").await
+    }
+
+    /// Copy a disc once more, now or when it is next put in (admins).
+    pub async fn admin_copy_disc_again(&self, id: i64) -> Result<chorus_wire::discs::Discs, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/admin/discs/{id}/again"), None).await
+    }
+
     /// The outside services' health since the server started (admins).
     pub async fn admin_sources(&self) -> Result<Vec<chorus_wire::status::SourceHealth>, Failure> {
         self.get("api/admin/sources").await

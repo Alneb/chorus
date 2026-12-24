@@ -16,6 +16,7 @@ pub mod connect;
 pub mod copies;
 pub mod curation;
 pub mod discover;
+pub mod discs;
 pub mod disk_cache;
 pub mod downloads;
 pub mod edits;

@@ -90,6 +90,18 @@ page. Nothing of it is kept, so it needs a connection.
 
 An album moves to **Here now** by itself once the library has it as you wanted it. **Clear** empties that part.
 
+## Audio CDs
+
+Put an audio CD into the server's drive. chorus copies it in lossless quality, names it and adds it to the library, then
+the disc comes out. **Server → Library → Audio CDs** shows how far it is.
+
+- **checked** means that the copy is exactly the same as other people's.
+- When a song may have a fault, the disc stays in. Clean it, press **Copy again** and put it in once more.
+- A disc nobody knows is called "Audio CD" with the day. **Name it at MusicBrainz**, then **Copy again**, or change its
+  names yourself.
+
+Whoever runs the server has to [give chorus the drive](../DEPLOY.md#cd-drives) once.
+
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.

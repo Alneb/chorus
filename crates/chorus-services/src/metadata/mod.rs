@@ -24,7 +24,7 @@ pub mod albums;
 pub mod by_map;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
-pub use chorus_metadata::lookup::{Query, Record, Related};
+pub use chorus_metadata::lookup::{DiscFound, Query, Record, Related};
 pub use chorus_metadata::model::Facts;
 pub use chorus_metadata::rules::release::Judged;
 pub use matching::LookedUp;
@@ -90,6 +90,7 @@ pub trait AnySource: Send + Sync {
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
+    fn album_of_disc<'a>(&'a self, disc_id: &'a str, barcode: Option<&'a str>) -> Answer<'a, Option<DiscFound>>;
     fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>>;
     fn relations_of<'a>(&'a self, of: &'a RecordRef, kept: Option<&'a str>) -> Answer<'a, Option<Relations>>;
 }
@@ -106,6 +107,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
         self.decode(reference, payload)
+    }
+    fn album_of_disc<'a>(&'a self, disc_id: &'a str, barcode: Option<&'a str>) -> Answer<'a, Option<DiscFound>> {
+        Box::pin(self.of_disc(disc_id, barcode))
     }
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.candidates(query, limit))
@@ -195,6 +199,18 @@ impl Metadata {
     /// The source, if it is on.
     fn source(&self, source: Source) -> Result<&dyn AnySource, MetadataError> {
         self.sources.iter().find(|s| s.name() == source).map(AsRef::as_ref).ok_or(MetadataError::Off(source))
+    }
+
+    /// The album an audio CD is, with all its songs, and which of its discs. `None`: MusicBrainz doesn't know it.
+    pub async fn album_of_disc(
+        &self,
+        disc_id: &str,
+        barcode: Option<&str>,
+    ) -> Result<Option<(Record, u32)>, MetadataError> {
+        let Some(found) = self.source(Source::MusicBrainz)?.album_of_disc(disc_id, barcode).await? else {
+            return Ok(None);
+        };
+        Ok(self.record(&found.release).await?.map(|album| (album, found.disc)))
     }
 
     /// A source's record: the kept one while it is fresh, else asked for and kept. MusicBrainz

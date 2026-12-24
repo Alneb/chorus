@@ -547,6 +547,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&granted.admin_overview().await);
     seen.note(&granted.admin_storage().await);
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
+    seen.note(&granted.admin_discs().await);
+    seen.note(&granted.admin_copy_disc_again(1).await);
     seen.note(&granted.admin_sources().await);
     seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
     seen.note(&granted.admin_background().await);
@@ -861,6 +863,8 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     // Nor an extractor (409).
     ("admin_extractor_set_cookies", "admin_extractor"),
     ("admin_extractor_remove_cookies", "admin_extractor"),
+    // Nor a CD drive: no disc was ever copied (404).
+    ("admin_copy_disc_again", "admin_discs"),
     // Needs an identity provider.
     ("oidc_device_exchange", "token"),
     // The fixture's songs are only rows: nothing is written, so nothing is taken back.

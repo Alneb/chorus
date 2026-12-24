@@ -6,6 +6,7 @@
   import PageHead from "../lib/ui/PageHead.svelte";
   import Sections from "../lib/ui/Sections.svelte";
   import Apps from "../lib/ui/server/Apps.svelte";
+  import Discs from "../lib/ui/server/Discs.svelte";
   import Folders from "../lib/ui/server/Folders.svelte";
   import Health from "../lib/ui/server/Health.svelte";
   import Jobs from "../lib/ui/server/Jobs.svelte";
@@ -26,6 +27,7 @@
 <Sections label="Server" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "server", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "library"}
     <Folders />
+    <Discs />
     <Storage />
   {:else if tab === "people"}
     <Users me={user} />

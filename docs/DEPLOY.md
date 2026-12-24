@@ -92,7 +92,7 @@ chorus's address and sign in. [People](guide/PEOPLE.md) describes how to add eve
 ### Letting chorus write to the music folder
 chorus writes to your music folders only for these:
 
-- downloads to the server;
+- downloads to the server, and copies of audio CDs;
 - tags you write into files, and files you move with **Tidy up**;
 - playlist files: every playlist as `.m3u8` and `.xspf`, in `Playlists/` in the first music folder.
 
@@ -111,6 +111,20 @@ To keep playlist files with a read-only music folder, leave the mode off and put
 Mount the folder into the container, for example `-v /mnt/more:/music2`, then add `/music2` under
 **Server → Library → Music folders**. A folder that can't be reached during a scan, such as an unmounted disk, is skipped
 and its songs are kept.
+
+<a id="cd-drives"></a>
+### CD drives
+An audio CD put into a drive of the server is copied into the music folder by itself. In a container, chorus needs the
+drive, what udev says about it, and the group that may read it:
+
+```yaml
+    devices: ["/dev/sr0:/dev/sr0"]
+    volumes: ["/run/udev:/run/udev:ro"]
+    group_add: ["11"] # the number in `stat -c %g /dev/sr0`
+```
+
+The music folder must be writable. A drive plugged in later needs a restart of the container. `CHORUS_COPY_CDS=false`
+switches it off. Without Docker, install `cyanrip`.
 
 ### Noticing new files
 chorus watches the music folders and scans a few seconds after the last change. Two cases need attention:
@@ -302,6 +316,8 @@ secret, keep it to yourself with `chmod 600`.
 | `--scan` | | off | Scan the music folders at the start; the server answers meanwhile, unless the library is still empty |
 | `--watch` | `CHORUS_WATCH` | `true` | Scan when files change |
 | `--read-only-library` | `CHORUS_READ_ONLY_LIBRARY` | off | Never write to a music folder |
+| `--copy-cds` | `CHORUS_COPY_CDS` | `true` | Copy audio CDs put into a [drive of the server](#cd-drives) |
+| `--cyanrip` | `CHORUS_CYANRIP` | `cyanrip` | The program that reads them |
 | `--playlist-sync-secs` | `CHORUS_PLAYLIST_SYNC_SECS` | `60` | Seconds between looks at the playlist files; 0 starts without them. First start only |
 | `--jellyfin-discovery` | `CHORUS_JELLYFIN_DISCOVERY` | `false` | Let Jellyfin apps on the network find chorus (UDP port 7359). A container needs the host's network for it |
 | | `RUST_LOG` | `info` | How much is logged, for example `debug` |
@@ -475,6 +491,7 @@ No service is sent your listens unless somebody connects an account for that.
 | Service | What it is sent | When |
 |---|---|---|
 | MusicBrainz | Artists, titles and recording codes of albums and of listens chorus can't place | By default |
+| MusicBrainz, AccurateRip | Where the songs of an audio CD begin, which tells the disc | When a CD is copied |
 | ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request. Once a day, a request for the list of new releases | By default |
 | Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |

@@ -314,6 +314,123 @@
         ]
       }
     },
+    "/api/admin/discs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The server's CD drives with the disc being copied, and the discs copied so far.",
+        "operationId": "admin_discs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discs"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/discs/{id}/again": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Copy a disc once more, into the same files: at once when it is in a drive, else when it is next put in.",
+        "operationId": "admin_copy_disc_again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discs"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such disc, or it is being copied now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/extractor": {
       "get": {
         "tags": [
@@ -22723,6 +22840,156 @@
           }
         }
       },
+      "DiscCopy": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "state",
+          "tracks",
+          "verified",
+          "damaged",
+          "at"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "Its album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "damaged": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The numbers of the songs that may have a fault in them."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DiscCopyState"
+          },
+          "tell_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MusicBrainz doesn't know the disc: the page to tell it there."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "trouble": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its songs that came out exactly as other people's copies did (AccurateRip).",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscCopyState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "copying",
+          "done",
+          "failed"
+        ]
+      },
+      "DiscDrive": {
+        "type": "object",
+        "required": [
+          "name",
+          "model",
+          "state"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "`sr0`."
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How much of the disc is copied.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/DriveState"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The disc in it, where that is known."
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The song being copied, of how many.",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "trouble": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the disc isn't copied."
+          }
+        }
+      },
       "DiscogsFact": {
         "type": "object",
         "description": "\"Label\": Quay, QUAY 01.",
@@ -22987,6 +23254,30 @@
           },
           "query": {
             "type": "string"
+          }
+        }
+      },
+      "Discs": {
+        "type": "object",
+        "description": "`GET /api/admin/discs`.",
+        "required": [
+          "drives",
+          "discs"
+        ],
+        "properties": {
+          "discs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscCopy"
+            },
+            "description": "The last one copied first."
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscDrive"
+            },
+            "description": "The CD drives of the server; none where it copies no CDs."
           }
         }
       },
@@ -23353,6 +23644,18 @@
             "description": "The library is read-only, so nothing is fetched until an admin changes that."
           }
         }
+      },
+      "DriveState": {
+        "type": "string",
+        "enum": [
+          "empty",
+          "other",
+          "looking",
+          "copying",
+          "filing",
+          "copied",
+          "failed"
+        ]
       },
       "Edit": {
         "type": "object",

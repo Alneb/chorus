@@ -22,6 +22,7 @@ mod copy_rules;
 pub mod curation;
 mod discogs;
 pub mod discover;
+mod discs;
 mod downloads;
 pub mod edits;
 pub mod extract;
@@ -424,6 +425,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(status::overview))
         .routes(routes!(status::storage))
         .routes(routes!(status::empty_cache))
+        .routes(routes!(discs::discs))
+        .routes(routes!(discs::copy_disc_again))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
         .routes(routes!(status::background))

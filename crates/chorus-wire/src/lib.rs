@@ -19,6 +19,7 @@ pub mod connect;
 pub mod curation;
 pub mod discogs;
 pub mod discover;
+pub mod discs;
 pub mod downloads;
 pub mod edits;
 pub mod error;

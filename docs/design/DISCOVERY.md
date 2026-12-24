@@ -671,6 +671,36 @@ Each user has a list of music to get (`GET /api/wanted`) [G-035].
 
 A guest account has no such list in the apps.
 
+<a id="audio-cds"></a>
+### Audio CDs
+
+An audio CD put into a drive of the server is copied into the library by itself [G-483]. Nobody presses anything.
+
+1. **Noticing.** Every 5 s the server reads what udev wrote about each drive. It never opens a drive for this. A disc
+   counts once two looks agree. Drives that a remote console pretends to have are left out.
+2. **Which disc.** `cyanrip` reads the table of contents, which gives MusicBrainz's disc id. Of several releases with
+   that id, the one with the disc's own barcode is taken, else an official one, with a cover, the earliest. A disc that
+   is in the library already is left alone.
+3. **The drive's offset.** Every kind of drive reads a fixed number of samples too early or too late. It is found out
+   once per model, with the first disc other people have copied too, and kept.
+4. **Copying.** Every part is read until two readings agree. Each song is then compared with other people's copies
+   (AccurateRip): *checked* means the very same sound.
+5. **Filing.** The songs become FLAC files with MusicBrainz's names, numbers and ids, placed by the download pattern in
+   the top folder `CDs`. A scan adds them, and the cover comes as for any other album. Their origin is `rip_verified` or `rip`.
+6. **The disc comes out** when all of it was read without errors.
+
+| Case | What happens |
+|---|---|
+| MusicBrainz doesn't know the disc | It is copied as "Audio CD" with the day. The Server page links to where MusicBrainz can be told |
+| MusicBrainz doesn't answer | It is asked again after the copying |
+| Songs beside files on one disc | Copied when MusicBrainz knows the disc, else left alone: games have such discs |
+| Places that can't be read | The songs are kept and named on the Server page, and the disc stays in |
+| Copied again | The same files are replaced and keep their tags. A checked song is never replaced by an unchecked one |
+| The server is stopped | The disc is begun again at the next start |
+| No room, no music folder, read-only mode | It waits and tries again every minute |
+
+[Deployment](../DEPLOY.md#cd-drives) says how a container gets the drive.
+
 ## 14. Playlist files with streams
 
 A playlist file can hold streams. In M3U8 the location is the service's address, which other players can open too, and
@@ -710,6 +740,7 @@ Exact fields are in the [OpenAPI document](OPENAPI.md).
 | `POST /api/downloads/preview` | `admin` | tries a pattern (§7) |
 | `GET`, `POST /api/wanted`; `DELETE /api/wanted/{id}` | `playlists` | the music to get (§13); adds an album; takes one off |
 | `POST /api/wanted/artists`; `DELETE /api/wanted/artists/{id}` | `playlists` | follows an artist; no longer |
+| `GET /api/admin/discs`; `POST /api/admin/discs/{id}/again` | `admin` | the CD drives and the discs copied (§13); copies one again |
 
 `at` in the album and artist routes is an address that the server gave: a thing of the library, of a service or of a metadata
 source. Lists mark a service with a short badge, such as `YT`, `SC` or `BC`. Pictures always come from chorusd, so clients
@@ -775,6 +806,7 @@ can't be had ends with the last such reason.
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
+| Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes

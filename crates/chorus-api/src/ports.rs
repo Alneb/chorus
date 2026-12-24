@@ -197,6 +197,8 @@ pub struct Ports {
     pub radio: crate::radio::Desk,
     /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
     pub log: crate::status::LogRing,
+    /// What copies the audio CDs put into the server's drives.
+    pub discs: Option<chorus_services::discs::Copier>,
     /// Last.fm web-auths started, by request token.
     lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
 }
@@ -217,6 +219,7 @@ impl Ports {
             discogs: None,
             radio: crate::radio::Desk::default(),
             log: crate::status::LogRing::default(),
+            discs: None,
             lastfm_pending: Mutex::default(),
         }
     }
@@ -253,6 +256,13 @@ impl Ports {
     #[must_use]
     pub fn with_log(mut self, log: crate::status::LogRing) -> Self {
         self.log = log;
+        self
+    }
+
+    /// Show what `discs` copies, and copy one again.
+    #[must_use]
+    pub fn with_discs(mut self, discs: Option<chorus_services::discs::Copier>) -> Self {
+        self.discs = discs;
         self
     }
 
