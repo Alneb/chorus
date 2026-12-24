@@ -27685,6 +27685,17 @@
                 "album_id": {
                   "$ref": "#/components/schemas/ReleaseUid"
                 },
+                "also_streams": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderId",
+                      "description": "The provider that has it too, when a file here plays [G-396]."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "artist": {
                   "type": "string"
                 },
@@ -36462,13 +36473,13 @@
             "$ref": "#/components/schemas/Algorithm",
             "description": "The shuffler a client turns on when the user turns shuffle on (spread by default)."
           },
-          "stream_quality": {
-            "$ref": "#/components/schemas/StreamQuality",
-            "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
-          },
           "songs_to_try": {
             "$ref": "#/components/schemas/WhoseSongs",
             "description": "Whose songs come first among the songs to try."
+          },
+          "stream_quality": {
+            "$ref": "#/components/schemas/StreamQuality",
+            "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
           }
         }
       },
@@ -36510,6 +36521,16 @@
               }
             ]
           },
+          "songs_to_try": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WhoseSongs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "stream_quality": {
             "oneOf": [
               {
@@ -36518,16 +36539,6 @@
               },
               {
                 "type": "null"
-              }
-            ]
-          },
-          "songs_to_try": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/WhoseSongs"
               }
             ]
           }

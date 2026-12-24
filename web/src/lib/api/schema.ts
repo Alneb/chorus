@@ -7397,6 +7397,7 @@ export interface components {
             items: {
                 album: string;
                 album_id: components["schemas"]["ReleaseUid"];
+                also_streams?: components["schemas"]["ProviderId"] | null;
                 artist: string;
                 artist_id?: components["schemas"]["ArtistUid"] | null;
                 /** Format: int32 */
@@ -10086,14 +10087,14 @@ export interface components {
             show_hidden: boolean;
             /** @description The shuffler a client turns on when the user turns shuffle on (spread by default). */
             shuffle_algorithm?: components["schemas"]["Algorithm"];
+            /** @description Whose songs come first among the songs to try. */
+            songs_to_try?: components["schemas"]["WhoseSongs"];
             /**
              * @description How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
              *     request names its own format or bitrate. Subsonic apps get the mobile preset; a native
              *     request that doesn't say its network gets Wi-Fi's.
              */
             stream_quality?: components["schemas"]["StreamQuality"];
-            /** @description Whose songs come first among the songs to try. */
-            songs_to_try?: components["schemas"]["WhoseSongs"];
         };
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
@@ -10102,8 +10103,8 @@ export interface components {
             like_owns?: boolean | null;
             show_hidden?: boolean | null;
             shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
+            songs_to_try?: components["schemas"]["WhoseSongs"] | null;
             stream_quality?: components["schemas"]["StreamQuality"] | null;
-            songs_to_try?: null | components["schemas"]["WhoseSongs"];
         };
         /**
          * Format: uuid

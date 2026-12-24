@@ -117,9 +117,18 @@ impl Server {
         answer
     }
 
+    /// As an app does: the radio may have added songs since the queue was read, so a stale edit is made again.
     async fn edit(&self, op: Value) -> Value {
-        let version = self.ok("GET", "/api/queue", None).await["version"].clone();
-        self.ok("POST", "/api/queue", Some(json!({"expect": version, "op": op}))).await
+        for _ in 0..20 {
+            let version = self.ok("GET", "/api/queue", None).await["version"].clone();
+            let edit = json!({"expect": version, "op": op});
+            let (status, answer) = self.ask("POST", "/api/queue", Some(edit)).await;
+            if status != StatusCode::CONFLICT {
+                assert!(status.is_success(), "{op}: {status} {answer}");
+                return answer;
+            }
+        }
+        panic!("the queue never stood still for {op}");
     }
 
     /// Start a radio around the first song of the library, as an app does.
