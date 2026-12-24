@@ -36,6 +36,7 @@ use tokio::sync::Semaphore;
 use tracing::{debug, warn};
 
 use crate::disk_cache;
+use crate::rawtags::ape_pictures;
 
 pub mod marks;
 pub mod portraits;
@@ -551,8 +552,14 @@ struct Extracted {
 fn extract(file: &Path, want: &str) -> Result<Option<Extracted>, String> {
     let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
     let tagged = Probe::open(file).and_then(|p| p.options(opts).read()).map_err(|e| e.to_string())?;
-    let pictures: Vec<(&Picture, &'static str)> =
-        tagged.tags().iter().flat_map(lofty::tag::Tag::pictures).filter_map(|p| Some((p, picture_ext(p)?))).collect();
+    let in_ape = ape_pictures(file, tagged.file_type(), opts)?;
+    let pictures: Vec<(&Picture, &'static str)> = tagged
+        .tags()
+        .iter()
+        .flat_map(lofty::tag::Tag::pictures)
+        .chain(&in_ape)
+        .filter_map(|p| Some((p, picture_ext(p)?)))
+        .collect();
     let hash_of = |p: &Picture| blake3::hash(p.data()).to_hex().to_string();
     let chosen = pictures
         .iter()
