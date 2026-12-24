@@ -16,6 +16,7 @@
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
 //! * [`listed`]: playing a list whose songs may not be here;
 //! * [`car`]: what a car or the lock screen looks through and starts;
+//! * [`past`]: the queues left before, to go back to;
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
 //! * [`words`]: a song's words, line by line;
@@ -41,6 +42,7 @@ mod live;
 mod marks;
 mod mine;
 mod orders;
+mod past;
 mod playlists;
 mod rest;
 mod shelf;

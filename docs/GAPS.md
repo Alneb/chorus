@@ -439,7 +439,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-473 | done | M1 | A | A change that the server keeps failing on does not block the changes after it. | [MIRROR](design/MIRROR.md) |
 | G-474 | done | M1 | A | A remote seek that arrives late does not affect the next song. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-477 | done | M1 | A | Replaced queues can be opened again, through the API. | [CONNECT](design/CONNECT.md) |
+| G-477 | done | M1 | A | Replaced queues can be opened again, from the queue's menu. | [CONNECT](design/CONNECT.md) |
 | G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |

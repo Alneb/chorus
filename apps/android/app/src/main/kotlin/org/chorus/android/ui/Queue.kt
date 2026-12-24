@@ -36,9 +36,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.chorus.android.Model
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
+import uniffi.chorus.PastQueue
 import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Setting
@@ -136,10 +138,17 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, sheet: Sheet) {
       menus.open("Queue", songs(now.size), null, listOfNotNull(
         Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
         Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
+        Choice(Glyph.HISTORY, "Earlier queues…") { model.slowly { menus.earlier(core.pastQueues(), model) } },
       ))
     })
   }
 }
+
+/** The queues left by starting something else: one goes on with the song it was at. */
+private fun MenuHost.earlier(all: List<PastQueue>, model: Model) = open("Earlier queues", if (all.isEmpty()) "None yet" else "", null, all.map { q ->
+  val under = listOf(songs(q.songs.toInt()), ago(System.currentTimeMillis() - q.leftMs)).joinToString(", ")
+  Choice(Glyph.QUEUE, "${q.name} · $under") { model.slowly { model.core.goBackTo(q.id) } }
+})
 
 /** One song of the queue. `still`: no row is being dragged. `up` and `down`: a step that way, for who can't drag;
  *  `modifier`: what makes the handle one. */

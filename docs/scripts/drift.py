@@ -57,7 +57,6 @@ NOT_WEB = {
     "random_tracks": "the web shuffles the whole library itself",
     "track_look_up": "YouTube's answers are closed to other sites' pages; the server streams to the browser",
     "discover_providers": "the Server page reads it inside the admins' status",
-    **dict.fromkeys(["past_queues", "past_queue"], "for other clients: the web has the history"),
     "events": "the event socket", "batch": "api/patient.ts sends it by its path",
 }
 # Operations the web should call and doesn't, with their gap.

@@ -106,6 +106,7 @@ so a queue that changed meanwhile isn't scrambled.
 | Lists | orders that a second tap turns round, a heart filter, albums as covers or lines, letters along the edge of long lists |
 | Discs | an album of several discs says so, and one disc can be played |
 | Playing on | when the queue ends, the server adds 25 similar songs; the switch is in the queue and in Settings |
+| Earlier queues | the server remembers your last 20 queues; the queue's menu has the way back to one |
 | Home page | you choose its shelves and their order; the choice stays on the phone |
 | Sound | speed from 0.5× to 2× at the same pitch, crossfade, loudness and equaliser |
 | Look | the themes of [STYLE](STYLE.md); the player and album pages take colour from the cover; Mono in dark is black |
@@ -204,6 +205,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Another app's player (what it plays now; pause, next, volume from here) | `steer_app` |  |  |
+| The queues left before, to go back to | `past_queues`, `go_back_to` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
