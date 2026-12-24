@@ -198,7 +198,6 @@ pub fn review_line(r: &ReviewDto) -> String {
         ReviewKind::GroupEditions => "editions of one album?",
         ReviewKind::MergeArtists => "same artist?",
         ReviewKind::MatchMb => "this MusicBrainz release?",
-        other => return format!("{} · {}", other.as_str().replace('_', " "), sides(&r.sides)),
     };
     let proposed = r.candidates.first().map(|c| {
         let by = c.artist.as_deref().map(|a| format!(" \u{2014} {a}")).unwrap_or_default();

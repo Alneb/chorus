@@ -8556,7 +8556,7 @@ export interface components {
             state: components["schemas"]["ReviewState"];
         };
         /** @enum {string} */
-        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "split_credit" | "link_listen" | "match_mb" | "tag_write" | "tag_conflict" | "identify_file" | "acquire_match" | "move_file" | "retire_copy" | "relate_artists" | "map_genre" | "link_playlist_entry";
+        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "match_mb";
         /** @enum {string} */
         ReviewOutcome: "merged" | "already_one" | "linked" | "kept_apart" | "confirmed" | "undone" | "expired";
         /** @description `GET /api/reviews`. */

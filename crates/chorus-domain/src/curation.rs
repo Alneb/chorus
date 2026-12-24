@@ -12,29 +12,12 @@ crate::wire_enum! {
         /// Two release groups that may be editions of one album.
         GroupEditions = "group_editions",
         MergeArtists = "merge_artists",
-        SplitCredit = "split_credit",
-        LinkListen = "link_listen",
         MatchMb = "match_mb",
-        TagWrite = "tag_write",
-        /// The files and the database disagree (owner: handle contradictions explicitly).
-        TagConflict = "tag_conflict",
-        /// A file without usable tags: which song is it?
-        IdentifyFile = "identify_file",
-        /// Is this download the song that was asked for (M5)?
-        AcquireMatch = "acquire_match",
-        /// Move a file to where the library layout says (the reorganise job).
-        MoveFile = "move_file",
-        /// An old copy that could go (a cleanup suggestion).
-        RetireCopy = "retire_copy",
-        RelateArtists = "relate_artists",
-        /// Map a raw tag onto the curated genre tree.
-        MapGenre = "map_genre",
-        LinkPlaylistEntry = "link_playlist_entry",
     }
 }
 
 impl ReviewKind {
-    /// The library entity an item's subjects are; `None` for kinds no rule opens yet.
+    /// The library entity an item's subjects are.
     pub const fn subject(self) -> Option<LibraryEntity> {
         match self {
             Self::MatchMb => Some(LibraryEntity::Release),
@@ -42,25 +25,14 @@ impl ReviewKind {
         }
     }
 
-    /// The library entity a merge-style item is about; `None` for kinds no rule opens yet.
+    /// The library entity a merge-style item is about; `None` for one that asks something else.
     pub const fn merges(self) -> Option<LibraryEntity> {
         match self {
             Self::MergeRecordings => Some(LibraryEntity::Recording),
             Self::MergeReleases => Some(LibraryEntity::Release),
             Self::GroupEditions => Some(LibraryEntity::ReleaseGroup),
             Self::MergeArtists => Some(LibraryEntity::Artist),
-            Self::SplitCredit
-            | Self::LinkListen
-            | Self::MatchMb
-            | Self::TagWrite
-            | Self::TagConflict
-            | Self::IdentifyFile
-            | Self::AcquireMatch
-            | Self::MoveFile
-            | Self::RetireCopy
-            | Self::RelateArtists
-            | Self::MapGenre
-            | Self::LinkPlaylistEntry => None,
+            Self::MatchMb => None,
         }
     }
 }

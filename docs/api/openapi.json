@@ -31707,18 +31707,7 @@
           "merge_releases",
           "group_editions",
           "merge_artists",
-          "split_credit",
-          "link_listen",
-          "match_mb",
-          "tag_write",
-          "tag_conflict",
-          "identify_file",
-          "acquire_match",
-          "move_file",
-          "retire_copy",
-          "relate_artists",
-          "map_genre",
-          "link_playlist_entry"
+          "match_mb"
         ]
       },
       "ReviewOutcome": {

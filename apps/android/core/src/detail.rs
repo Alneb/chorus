@@ -142,9 +142,8 @@ impl Chorus {
 }
 
 fn told_of(p: &SongPage) -> String {
-    let link = p.copies.iter().find_map(|c| c.web_url.as_deref());
     let words = format!("{} – {}", p.title, p.credit);
-    link.map_or_else(|| words.clone(), |at| format!("{words}\n{at}"))
+    p.link.as_ref().map_or_else(|| words.clone(), |at| format!("{words}\n{at}"))
 }
 
 /// What each copy is called: several are told apart by the album each is from.
@@ -252,7 +251,6 @@ mod tests {
         let copy = |n: u128, edition: Option<u128>| CopyDetail {
             id: Uid::from_u128(n),
             track: None,
-            web_url: None,
             pinned: false,
             edition: edition.map(Uid::from_u128),
             pinned_on_edition: false,
@@ -272,6 +270,7 @@ mod tests {
             credits: Vec::new(),
             people: Vec::new(),
             copies: vec![copy(1, Some(1)), copy(2, Some(2)), copy(3, None)],
+            link: None,
             appearances: vec![on(1, "Days · track 1"), on(2, "Best of · track 9")],
             version: None,
             versions: Vec::new(),
@@ -281,7 +280,7 @@ mod tests {
         page.copies.truncate(1);
         assert_eq!(copy_names(&page), ["FLAC"], "alone it needs no album");
         assert_eq!(told_of(&page), "Morning – Someone", "a file has no address for others");
-        page.copies.push(CopyDetail { web_url: Some("https://a.bandcamp.com/track/b".into()), ..copy(4, None) });
+        page.link = Some("https://a.bandcamp.com/track/b".into());
         assert_eq!(told_of(&page), "Morning – Someone\nhttps://a.bandcamp.com/track/b");
     }
 }
