@@ -22,6 +22,22 @@ crate::wire_enum! {
         LikeOwns = "like_owns",
         /// When the last song of the queue starts, more like it follow (CONNECT.md).
         KeepPlaying = "keep_playing",
+        /// Whose songs come first among the songs to try ([`WhoseSongs`], a string).
+        SongsToTry = "songs_to_try",
+    }
+}
+
+crate::wire_enum! {
+    /// Whose songs come first among the songs to try (DISCOVERY.md §11): the control between familiar and new.
+    #[derive(Default)]
+    pub enum WhoseSongs {
+        /// As they were proposed.
+        #[default]
+        Both = "both",
+        /// By artists the user plays, then the others.
+        Familiar = "familiar",
+        /// By artists they don't know yet, then the others.
+        New = "new",
     }
 }
 
@@ -39,6 +55,7 @@ pub struct UserSettings {
     pub like_owns: bool,
     /// Similar songs are added when the queue reaches its last one.
     pub keep_playing: bool,
+    pub songs_to_try: WhoseSongs,
 }
 
 impl UserSettings {
@@ -57,6 +74,7 @@ pub struct SettingsPatch {
     pub lb_weeklies: Option<bool>,
     pub like_owns: Option<bool>,
     pub keep_playing: Option<bool>,
+    pub songs_to_try: Option<WhoseSongs>,
 }
 
 crate::wire_enum! {

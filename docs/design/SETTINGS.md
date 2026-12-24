@@ -18,6 +18,7 @@ others through [Sync](SYNC.md).
 | `stream_quality` | Wi-Fi `original`, mobile `normal` | How songs are sent; see [Playback quality](#playback-quality) |
 | `shuffle_algorithm` | `spread` | How a queue is shuffled: `pure`, `spread` or `weighted` ([Shuffle](SHUFFLE.md)) |
 | `keep_playing` | `false` | When the last song of the queue starts, go on as a [radio](RADIO.md) |
+| `songs_to_try` | `both` | Whose songs come first among the [songs to try](DISCOVERY.md): `familiar` artists', `new` ones', or `both` as they were found |
 | `lb_weeklies` | `false` | Bring in the playlists ListenBrainz makes for the person |
 | `like_owns` | `false` | Loving a streamed song also downloads it. Only for people who may curate |
 

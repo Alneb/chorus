@@ -69,7 +69,7 @@ impl ArtistTaste {
     }
 
     /// Whether suggesting them would be no news.
-    fn is_known(&self) -> bool {
+    pub fn is_known(&self) -> bool {
         self.listens >= KNOWN_AFTER || self.loved_songs > 0 || self.starred || self.stars.is_some()
     }
 

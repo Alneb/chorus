@@ -1,6 +1,6 @@
 # Taste model
 
-This page describes a planned design [G-183]. Of it, the [radio](RADIO.md) and its map of artists are built. The model would learn what a person likes and
+This page describes a design of which the [radio](RADIO.md) and its map of artists are built [G-183]. The rest is an idea. The model would learn what a person likes and
 propose artists and songs they don't know. It would join today's blend of outside sources
 ([DISCOVERY](DISCOVERY.md) §11) as one more source. The page is for developers.
 

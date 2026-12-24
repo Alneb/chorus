@@ -10024,6 +10024,8 @@ export interface components {
              *     request that doesn't say its network gets Wi-Fi's.
              */
             stream_quality?: components["schemas"]["StreamQuality"];
+            /** @description Whose songs come first among the songs to try. */
+            songs_to_try?: components["schemas"]["WhoseSongs"];
         };
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
@@ -10033,6 +10035,7 @@ export interface components {
             show_hidden?: boolean | null;
             shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
             stream_quality?: components["schemas"]["StreamQuality"] | null;
+            songs_to_try?: null | components["schemas"]["WhoseSongs"];
         };
         /**
          * Format: uuid
@@ -10068,6 +10071,8 @@ export interface components {
             kind: string;
             url: string;
         };
+        /** @enum {string} */
+        WhoseSongs: "both" | "familiar" | "new";
         /** @description A year some albums of the library are from. */
         YearDto: {
             /** Format: int32 */
@@ -10615,6 +10620,7 @@ export type SchemaVersionList = components['schemas']['VersionList'];
 export type SchemaVia = components['schemas']['Via'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
+export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaYearDto = components['schemas']['YearDto'];
 export type $defs = Record<string, never>;
 export interface operations {

@@ -8,6 +8,7 @@ use chorus_client_core::format::capital;
 use chorus_client_core::journal::{keys, mark_line, names_for};
 use chorus_domain::copy_rule::Network;
 use chorus_domain::quality::{Quality, StreamQuality};
+use chorus_domain::settings::WhoseSongs;
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::UserSettingsPatch;
 use chorus_wire::sinks::SinkDto;
@@ -28,6 +29,9 @@ pub struct Settings {
     pub here: Option<u32>,
     pub shufflers: Vec<String>,
     pub shuffler: u32,
+    pub whose_songs: Vec<String>,
+    /// Whose come first among the songs to try.
+    pub songs_to_try: u32,
     /// Hidden songs, albums and artists are shown all the same.
     pub show_hidden: bool,
     /// ListenBrainz's weekly playlists are brought here.
@@ -48,6 +52,7 @@ pub enum Setting {
     Weeklies { on: bool },
     LoveOwns { on: bool },
     GoOn { on: bool },
+    SongsToTry { which: u32 },
 }
 
 /// An account listens are sent to.
@@ -74,6 +79,12 @@ pub struct Linking {
     pub url: String,
     pub token: String,
 }
+
+const WHOSE_SONGS: [(WhoseSongs, &str); 3] = [
+    (WhoseSongs::Both, "As they come"),
+    (WhoseSongs::Familiar, "Artists I play first"),
+    (WhoseSongs::New, "New artists first"),
+];
 
 const SHUFFLERS: [(Algorithm, &str); 5] = [
     (Algorithm::Spread, "Balanced"),
@@ -232,6 +243,7 @@ async fn settings(live: &Live) -> Result<Settings, Trouble> {
     let device = account_settings::device_quality(client, live.session.device_id);
     let (mine, here) = tokio::try_join!(client.api().my_settings(), device).map_err(Trouble::of)?;
     let shuffler = SHUFFLERS.iter().position(|(a, _)| *a == mine.shuffle_algorithm);
+    let whose = WHOSE_SONGS.iter().position(|(w, _)| *w == mine.songs_to_try);
     Ok(Settings {
         qualities: Quality::ALL.iter().map(|q| quality_label(*q)).collect(),
         wifi: place(mine.stream_quality.wifi),
@@ -239,6 +251,8 @@ async fn settings(live: &Live) -> Result<Settings, Trouble> {
         here: here.map(|q| place(q.wifi)),
         shufflers: SHUFFLERS.iter().map(|(_, says)| (*says).to_owned()).collect(),
         shuffler: number(shuffler.unwrap_or(0)),
+        whose_songs: WHOSE_SONGS.iter().map(|(_, says)| (*says).to_owned()).collect(),
+        songs_to_try: number(whose.unwrap_or(0)),
         show_hidden: mine.show_hidden,
         weeklies: mine.lb_weeklies,
         love_owns: mine.like_owns,
@@ -263,6 +277,11 @@ fn patch(now: StreamQuality, to: Setting) -> Result<UserSettingsPatch, Trouble> 
         Setting::ShowHidden { on } => UserSettingsPatch { show_hidden: Some(on), ..none },
         Setting::Weeklies { on } => UserSettingsPatch { lb_weeklies: Some(on), ..none },
         Setting::LoveOwns { on } => UserSettingsPatch { like_owns: Some(on), ..none },
+        Setting::SongsToTry { which } => {
+            let one = usize::try_from(which).ok().and_then(|w| WHOSE_SONGS.get(w));
+            let one = one.ok_or_else(|| Trouble::of("There is no such choice."))?;
+            UserSettingsPatch { songs_to_try: Some(one.0), ..none }
+        }
         Setting::GoOn { on } => UserSettingsPatch { keep_playing: Some(on), ..none },
         Setting::Here { .. } => none,
     })

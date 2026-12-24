@@ -21,6 +21,7 @@ fn fill(settings: &mut UserSettings, key: &str, value: &str) -> Result<()> {
         SettingKey::ShuffleAlgorithm => {
             settings.shuffle_algorithm = serde_json::from_value(parsed).map_err(|_| bad())?;
         }
+        SettingKey::SongsToTry => settings.songs_to_try = serde_json::from_value(parsed).map_err(|_| bad())?,
     }
     Ok(())
 }
@@ -77,6 +78,10 @@ impl WriteTx {
                 SettingKey::ShuffleAlgorithm,
                 serde_json::to_value(v).map_err(|e| sqlx::Error::Encode(Box::new(e)))?,
             ));
+        }
+        if let Some(v) = patch.songs_to_try.filter(|v| *v != current.songs_to_try) {
+            current.songs_to_try = v;
+            writes.push((SettingKey::SongsToTry, Value::from(v.as_str())));
         }
         for (key, value) in &writes {
             let (key, value) = (key.as_str(), value.to_string());

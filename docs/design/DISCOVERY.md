@@ -431,6 +431,10 @@ least one while it has some left. At most 3 suggestions rest mainly on the same 
 user heard in any recording isn't there, nor one they don't want played. An artist who is turned away leaves every shelf
 at once.
 
+**Familiar or new.** The setting `songs_to_try` says whose songs come first: those by artists the user plays, by ones they
+don't know, or both as they were found. A day's list has at most 20 of its 30 songs of one kind while there are both, and
+the choice only orders it, so it holds at once.
+
 **Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
 song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
 
@@ -638,7 +642,6 @@ Rules:
 - There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
-- Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].

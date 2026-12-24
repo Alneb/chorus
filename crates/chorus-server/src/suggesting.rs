@@ -265,6 +265,7 @@ fn to_try(r: TopRecording) -> SongToTry {
         duration_ms: r.duration_ms,
         thumbnail: None,
         row: String::new(),
+        familiar: false,
     }
 }
 

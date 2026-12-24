@@ -13,7 +13,8 @@ use std::collections::HashSet;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::key::NameKey;
-use chorus_domain::recommend::{Voice, blend, favourites, spread};
+use chorus_domain::recommend::{ArtistTaste, Voice, blend, favourites, spread};
+use chorus_domain::settings::WhoseSongs;
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::Title;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
@@ -37,6 +38,9 @@ const RESTED: i64 = 14;
 const ARTISTS_READ: usize = 40;
 const ALBUMS_PER_ARTIST: usize = 12;
 const SONGS_PER_ARTIST: usize = 2;
+/// Of a day's songs, so many at most by artists the user knows, and by others, while there are both kinds: whoever
+/// wants one kind first ([`WhoseSongs`]) then has some.
+const OF_ONE_KIND: usize = 20;
 /// A lean of an artist whose songs are mostly skipped.
 const SKIPPED: f64 = -0.9;
 
@@ -71,6 +75,9 @@ pub struct SongToTry {
     /// empty when none is sure: it is looked for when somebody plays it.
     #[serde(default)]
     pub row: String,
+    /// By an artist the user knew when the list was made.
+    #[serde(default)]
+    pub familiar: bool,
 }
 
 /// Who proposes songs.
@@ -98,6 +105,27 @@ const fn day_of(now: UnixMs) -> i64 {
 /// What wasn't shown lately first, else in the same order.
 fn rested_first<T>(list: &mut [T], lately: &HashSet<String>, item: impl Fn(&T) -> &str) {
     list.sort_by_key(|t| lately.contains(item(t)));
+}
+
+/// Those the user wants first, each kind in its order.
+fn first_of(songs: &mut [SongToTry], whose: WhoseSongs) {
+    match whose {
+        WhoseSongs::Both => {}
+        WhoseSongs::Familiar => songs.sort_by_key(|s| !s.familiar),
+        WhoseSongs::New => songs.sort_by_key(|s| s.familiar),
+    }
+}
+
+/// The list with what is over [`OF_ONE_KIND`] of a kind behind the rest.
+fn both_kinds<T>(list: Vec<T>, familiar: impl Fn(&T) -> bool) -> Vec<T> {
+    let mut there = [0_usize; 2];
+    let (mut first, over): (Vec<T>, Vec<T>) = list.into_iter().partition(|t| {
+        let n = &mut there[usize::from(familiar(t))];
+        *n += 1;
+        *n <= OF_ONE_KIND
+    });
+    first.extend(over);
+    first
 }
 
 /// The first of each list, then the second of each, and so on.
@@ -235,6 +263,8 @@ impl Recommend<'_> {
             .collect();
         let mut picked = blend(&voices, A_DAY * 3);
         spread(&mut picked, SONGS_PER_ARTIST, |p| song(p.item)?.artist_mbid);
+        let familiar = |s: &SongToTry| s.artist_mbid.and_then(|a| taste.get(&a)).is_some_and(ArtistTaste::is_known);
+        let picked = both_kinds(picked, |p| song(p.item).is_some_and(familiar));
         let mut list = Vec::with_capacity(A_DAY);
         // One version of a song: a source proposes a concert's take beside the song itself.
         let mut there = HashSet::new();
@@ -246,6 +276,7 @@ impl Recommend<'_> {
             if !there.insert((NameKey::artist(&s.artist), Title::parse(&s.title).core_key())) {
                 continue;
             }
+            s.familiar = familiar(&s);
             // A provider is asked once per song here, never at the page's request.
             if let Some(whole) = whole {
                 (s.row, s.thumbnail) = whole.ready(&s).await;
@@ -285,7 +316,10 @@ impl Recommend<'_> {
 
     /// The songs last found for the user, the first `most`.
     pub async fn songs_to_try(&self, user: UserId, most: usize) -> Result<Vec<SongToTry>> {
-        self.kept(user, SuggestionKind::Song, most).await
+        let mut all: Vec<SongToTry> = self.kept(user, SuggestionKind::Song, A_DAY).await?;
+        first_of(&mut all, self.store.user_settings(user).await?.songs_to_try);
+        all.truncate(most);
+        Ok(all)
     }
 
     /// Those kept by an older version that don't read any more are left out until the next day's.
@@ -318,6 +352,35 @@ mod tests {
         assert_eq!(all, ["b1", "a2", "c2", "a3", "a1", "c1"]);
     }
 
+    #[test]
+    fn a_day_has_both_kinds_and_shows_the_wanted_one_first() {
+        let kinds = both_kinds((0..60).collect(), |n| *n < 40);
+        assert_eq!(kinds[..A_DAY].iter().filter(|n| **n < 40).count(), 20);
+        assert_eq!(kinds.len(), 60);
+        assert_eq!(both_kinds((0..40).collect(), |_| true), (0..40).collect::<Vec<_>>(), "one kind alone fills it");
+
+        let song = |title: &str, familiar| SongToTry {
+            mbid: title.into(),
+            title: title.into(),
+            artist: String::new(),
+            artist_mbid: None,
+            album: None,
+            duration_ms: None,
+            thumbnail: None,
+            row: String::new(),
+            familiar,
+        };
+        let songs = [song("new 1", false), song("old 1", true), song("new 2", false), song("old 2", true)];
+        let order = |whose| {
+            let mut s = songs.to_vec();
+            first_of(&mut s, whose);
+            s.into_iter().map(|s| s.title).collect::<Vec<_>>()
+        };
+        assert_eq!(order(WhoseSongs::Both), ["new 1", "old 1", "new 2", "old 2"]);
+        assert_eq!(order(WhoseSongs::Familiar), ["old 1", "old 2", "new 1", "new 2"]);
+        assert_eq!(order(WhoseSongs::New), ["new 1", "new 2", "old 1", "old 2"]);
+    }
+
     #[tokio::test]
     async fn songs_of_two_sources_make_one_list_that_moves_on() {
         let (store, _dir) = store().await;
@@ -335,6 +398,7 @@ mod tests {
             duration_ms: None,
             thumbnail: None,
             row: String::new(),
+            familiar: false,
         };
         let one = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
         let proposed = vec![
@@ -386,6 +450,7 @@ mod tests {
             duration_ms: None,
             thumbnail: None,
             row: String::new(),
+            familiar: false,
         };
         let songs = vec![song("a", "Paper Moon (Remastered)"), song(recording, "Renamed"), song("c", "Never Heard")];
         let svc = Services::new(&store).recommend();
@@ -419,6 +484,7 @@ mod tests {
             duration_ms: Some(200_000),
             thumbnail: None,
             row: String::new(),
+            familiar: false,
         };
         let now = UnixMs(20_000 * DAY_MS);
         let proposed = vec![(SongVoice::Recommended, vec![song("First"), song("Nowhere")])];

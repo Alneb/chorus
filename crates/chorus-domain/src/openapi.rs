@@ -79,6 +79,7 @@ wire_enum_schema!(
     crate::stream::UpdateStage,
     crate::stream::WarningClass,
     crate::queue::Repeat,
+    crate::settings::WhoseSongs,
     crate::audio::Codec,
     crate::quality::Quality,
     crate::device::DeviceKind,

@@ -36220,6 +36220,10 @@
           "stream_quality": {
             "$ref": "#/components/schemas/StreamQuality",
             "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
+          },
+          "songs_to_try": {
+            "$ref": "#/components/schemas/WhoseSongs",
+            "description": "Whose songs come first among the songs to try."
           }
         }
       },
@@ -36269,6 +36273,16 @@
               },
               {
                 "type": "null"
+              }
+            ]
+          },
+          "songs_to_try": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WhoseSongs"
               }
             ]
           }
@@ -36372,6 +36386,14 @@
             "type": "string"
           }
         }
+      },
+      "WhoseSongs": {
+        "type": "string",
+        "enum": [
+          "both",
+          "familiar",
+          "new"
+        ]
       },
       "YearDto": {
         "type": "object",

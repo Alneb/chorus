@@ -17,9 +17,22 @@
 
   type Suggested = Schemas["SuggestedArtistDto"];
   let shelves: Schemas["DiscoverHome"]["shelves"] = $state.raw([]);
+  type Whose = Schemas["UserSettingsDto"]["songs_to_try"];
+  const WHOSE: readonly [NonNullable<Whose>, string][] = [["both", "As they come"], ["familiar", "Artists you play first"], ["new", "New artists first"]];
+  let whose: Whose = $state();
   let dismissed: readonly string[] = $state.raw([]);
 
   async function load(): Promise<void> {
+    const [home, settings] = await Promise.all([api.GET("/api/discover/home"), api.GET("/api/me/settings")]);
+    shelves = must(home).shelves;
+    whose = settings.data?.songs_to_try;
+  }
+
+  /** The control between familiar and new: the day's list is put in another order at once. */
+  async function first(to: string): Promise<void> {
+    const it = WHOSE.find(([w]) => w === to)?.[0];
+    if (it === undefined) return;
+    whose = must(await api.PATCH("/api/me/settings", { body: { songs_to_try: it } })).songs_to_try;
     shelves = must(await api.GET("/api/discover/home")).shelves;
   }
 
@@ -60,7 +73,13 @@
     {:else if s.kind === "albums_for_you"}
       <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map((a) => albumCard(a))} row />
     {:else if s.kind === "songs_for_you"}
-      <h2>Songs to try <small>you never played these</small></h2>
+      <h2>Songs to try <small>you never played these</small>
+        {#if whose !== undefined}
+          <select class="field" aria-label="Whose songs come first" value={whose} onchange={(e) => { notices.attempt(first(e.currentTarget.value)); }}>
+            {#each WHOSE as [is, says] (is)}<option value={is}>{says}</option>{/each}
+          </select>
+        {/if}
+      </h2>
       <ListedSongs tracks={s.songs} cover={undefined} loose />
     {:else if s.kind === "rediscover" && s.songs.length > 0}
       {@const tracks = s.songs.map((x) => x.track)}
@@ -79,6 +98,11 @@
   }
   h2 small {
     margin-inline-start: 10px;
+    font-weight: 450;
+  }
+  h2 select {
+    margin-inline-start: 10px;
+    font-size: 0.8rem;
     font-weight: 450;
   }
   .no {

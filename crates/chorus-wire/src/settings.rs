@@ -2,7 +2,7 @@
 //! every device of the user, so they all agree.
 
 use chorus_domain::id::EventUid;
-use chorus_domain::settings::{ServerSettingKey, SettingValue};
+use chorus_domain::settings::{ServerSettingKey, SettingValue, WhoseSongs};
 
 use crate::present;
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,9 @@ pub struct UserSettingsDto {
     /// When the last song of the queue starts, the server adds more like it.
     #[serde(default)]
     pub keep_playing: bool,
+    /// Whose songs come first among the songs to try.
+    #[serde(default)]
+    pub songs_to_try: WhoseSongs,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -49,6 +52,8 @@ pub struct UserSettingsPatch {
     pub like_owns: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_playing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub songs_to_try: Option<WhoseSongs>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
