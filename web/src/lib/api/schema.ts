@@ -3455,7 +3455,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Follow */
+        /**
+         * Follow a public ListenBrainz playlist: a playlist of the caller's with its songs, which nobody changes here
+         *     and which is read again now and then.
+         */
         post: operations["follow_playlist"];
         delete?: never;
         options?: never;
@@ -3698,10 +3701,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put */
+        /**
+         * Put a playlist on ListenBrainz with the owner's account there, and keep it up to date from then on; again, to
+         *     change whether it is public (owner only). Songs unknown to MusicBrainz are left out.
+         */
         put: operations["put_on_listenbrainz"];
         post?: never;
-        /** Off */
+        /** Stop keeping a playlist at ListenBrainz (owner only). When it can't be deleted there, nothing changes. */
         delete: operations["take_off_listenbrainz"];
         options?: never;
         head?: never;
@@ -6281,12 +6287,18 @@ export interface components {
             name?: string | null;
             parent?: components["schemas"]["PlaylistFolderUid"] | null;
         };
+        /** @description `POST /api/playlists/follow`. */
         FollowPlaylist: {
+            /** @description The address of its page at ListenBrainz. */
             address: string;
         };
+        /** @description Where a followed playlist comes from. */
         Followed: {
+            /** @description Its page. */
             address: string;
+            /** @description Who made it there. */
             by?: string | null;
+            /** @description It is no longer there, or no longer public: the songs stay as they were. */
             gone: boolean;
         };
         /** @description `GET /api/discover/album`. */
@@ -7466,11 +7478,18 @@ export interface components {
         NowOut: {
             playing?: components["schemas"]["PlayingNow"] | null;
         };
+        /** @description A playlist as it stands at ListenBrainz, where chorus keeps it up to date. */
         OnListenBrainz: {
+            /** @description Its page. */
             address: string;
+            /** @description Why what changed since isn't there yet; it is tried again. */
             failure?: string | null;
+            /** @description It was deleted there: nothing is sent until it is put there again. */
             gone: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Songs ListenBrainz can't hold: they have no MusicBrainz recording id.
+             */
             left_out: number;
             public: boolean;
             sent_at: components["schemas"]["UnixMs"];
@@ -7872,9 +7891,9 @@ export interface components {
         PlaylistDetail: {
             entries: components["schemas"]["EntryDto"][];
             members: components["schemas"]["MemberDto"][];
+            on_listenbrainz?: components["schemas"]["OnListenBrainz"] | null;
             playlist: components["schemas"]["PlaylistDto"];
             rules?: components["schemas"]["SmartRules"] | null;
-            on_listenbrainz?: components["schemas"]["OnListenBrainz"] | null;
         };
         /** @description Import the playlist files under a folder of the library as one user's playlists (admin). */
         PlaylistDirImport: {
@@ -7933,6 +7952,7 @@ export interface components {
             /** Format: int32 */
             entries: number;
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
+            follows?: components["schemas"]["Followed"] | null;
             id: components["schemas"]["PlaylistUid"];
             kind: components["schemas"]["PlaylistKind"];
             last_added_at?: components["schemas"]["UnixMs"] | null;
@@ -7950,7 +7970,6 @@ export interface components {
              */
             unresolved: number;
             updated_at: components["schemas"]["UnixMs"];
-            follows?: components["schemas"]["Followed"] | null;
         };
         /** @description One edit in a playlist's history: who changed what, and whether it was taken back. */
         PlaylistEditDto: {
@@ -8143,7 +8162,9 @@ export interface components {
          *     `type` (an untagged *variant* would be mis-described by the OpenAPI derive).
          */
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
+        /** @description `PUT /api/playlists/{id}/listenbrainz`. */
         PutOnListenBrainz: {
+            /** @description Anybody may see it there; else only the owner's account. */
             public?: boolean;
         };
         /** @enum {string} */
@@ -19850,6 +19871,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlaylistDto"];
                 };
             };
+            /** @description no public playlist there */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19866,6 +19888,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description you have it already */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19874,6 +19897,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description ListenBrainz didn't answer */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -20460,6 +20484,7 @@ export interface operations {
                     "application/json": components["schemas"]["OnListenBrainz"];
                 };
             };
+            /** @description none of its songs can go there, or it comes from there */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20484,6 +20509,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description no ListenBrainz account of yours to do it with */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20492,6 +20518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description ListenBrainz refused or didn't answer */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -20505,6 +20532,7 @@ export interface operations {
     take_off_listenbrainz: {
         parameters: {
             query?: {
+                /** @description Delete it at ListenBrainz too; else it stays there as it is. */
                 delete?: boolean;
             };
             header?: never;
@@ -20537,6 +20565,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description no ListenBrainz account of yours to delete it with */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20545,6 +20574,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description ListenBrainz refused or didn't answer */
             502: {
                 headers: {
                     [name: string]: unknown;
