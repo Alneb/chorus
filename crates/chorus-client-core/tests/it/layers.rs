@@ -22,11 +22,13 @@ use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, Relea
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::outbox::Sink;
+use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::sink_test_support::add_account;
 use chorus_store::testutil::{add_file, artist, file};
+use chorus_store::{NewEntry, Place};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
 use chorus_wire::sinks::AccountTarget;
@@ -760,8 +762,19 @@ async fn call_with_playlists_at_listenbrainz(server: &support::Server) {
     let api = server.api();
     api.set_listenbrainz_token("good", AccountTarget::default()).await.unwrap();
     let list = api.create_playlist("For everybody", None).await.unwrap().id;
+    let id = server.store.playlists(server.user).await.unwrap().into_iter().find(|p| p.uid == list).unwrap().id;
+    // ListenBrainz takes only songs MusicBrainz knows.
+    let hints = EntryHints {
+        title: Some("Closer".into()),
+        recording_mbid: Some("13dd61c7-ce73-4e97-9f0c-9f0e53144411".into()),
+        ..EntryHints::default()
+    };
+    let song = NewEntry { matched: EntryMatch::Unresolved, hints };
+    let mut tx = server.store.write().await.unwrap();
+    tx.add_playlist_entries(server.user, id, Place::End, &[song]).await.unwrap();
+    tx.commit().await.unwrap();
     let on = api.put_on_listenbrainz(list, true).await.unwrap();
-    assert!(on.public);
+    assert!(on.public && on.songs == 1);
     api.take_off_listenbrainz(list, true).await.unwrap();
     let address = "https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c";
     assert_eq!(api.follow_playlist(address).await.unwrap().name, "Rain");
