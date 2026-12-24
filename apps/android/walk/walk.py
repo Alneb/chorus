@@ -506,7 +506,7 @@ def a_smart_playlist(p: Phone) -> None:
     p.see("Year: 1900 or more")
     p.tap("any of these")
     look(p, "rules")
-    p.scroll_tap("Save")
+    p.tap("Save")
     p.see("More about By year")
     p.reach("Morning")
     look(p, "smart-playlist")

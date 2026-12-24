@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -62,20 +63,25 @@ private fun Rules(playlist: String, start: RuleDraft, changes: (Boolean) -> Unit
   val found = found(draft)
   LaunchedEffect(draft) { changes(draft != start) }
   fun rows(to: List<RuleRow>) { draft = draft.copy(rows = to) }
-  Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-    Column(Modifier.padding(horizontal = GUTTER)) {
-      Pick("Songs that meet", listOf("all of these", "any of these"), if (draft.any) 1 else 0) { draft = draft.copy(any = it == 1) }
+  Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+      Column(Modifier.padding(horizontal = GUTTER)) {
+        Pick("Songs that meet", listOf("all of these", "any of these"), if (draft.any) 1 else 0) { draft = draft.copy(any = it == 1) }
+      }
+      draft.rows.forEachIndexed { i, row ->
+        Line(ruleLine(row).orEmpty(), "", { open = i to row }, whole = true, end = {
+          if (draft.rows.size > 1) Press(Glyph.CLOSE, "Remove this rule", { rows(draft.rows.filterIndexed { at, _ -> at != i }) })
+        })
+      }
+      Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
+        Quiet("Add a rule") { menus.about(words) { open = draft.rows.size to blankRule(it.toUInt()) } }
+        Pick("Sorted by", words.orders, draft.order.toInt()) { draft = draft.copy(order = it.toUInt()) }
+        Number("At most this many songs", draft.limit, "all") { draft = draft.copy(limit = it) }
+      }
     }
-    draft.rows.forEachIndexed { i, row ->
-      Line(ruleLine(row).orEmpty(), "", { open = i to row }, whole = true, end = {
-        if (draft.rows.size > 1) Press(Glyph.CLOSE, "Remove this rule", { rows(draft.rows.filterIndexed { at, _ -> at != i }) })
-      })
-    }
-    Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
-      Quiet("Add a rule") { menus.about(words) { open = draft.rows.size to blankRule(it.toUInt()) } }
-      Pick("Sorted by", words.orders, draft.order.toInt()) { draft = draft.copy(order = it.toUInt()) }
-      Number("At most this many songs", draft.limit, "all") { draft = draft.copy(limit = it) }
-      Text(found ?: "Looking…", color = LocalColours.current.soft)
+    // Always in sight, however many rules there are.
+    Row(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+      Text(found ?: "Looking…", Modifier.weight(1f), color = LocalColours.current.soft)
       Fill("Save") { model.then({ model.core.changeRules(playlist, draft) }) { nav.back() } }
     }
   }
