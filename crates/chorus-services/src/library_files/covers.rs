@@ -72,7 +72,7 @@ pub(super) struct Covers(Option<(Id<Release>, Option<Arc<Cover>>)>);
 
 impl Covers {
     /// The cover `album` shows of its own; another edition's is not written into its files.
-    pub(super) async fn of(&mut self, at: Shelf<'_'>, album: Id<Release>) -> Result<Option<Arc<Cover>>, StoreError> {
+    pub(super) async fn of(&mut self, at: Shelf<'_>, album: Id<Release>) -> Result<Option<Arc<Cover>>, StoreError> {
         if let Some((of, cover)) = &self.0
             && *of == album
         {
