@@ -66,6 +66,8 @@ pub struct EmbeddedLyrics {
 pub struct RawRead {
     pub tags: RawTagsJson,
     pub lyrics: Vec<EmbeddedLyrics>,
+    /// The CUE sheet in a `CUESHEET` field: the songs of a file that is a whole album.
+    pub cue_sheet: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -319,7 +321,8 @@ impl RawTags {
         let json = serde_json::to_string(&self)?;
         let hash = *blake3::hash(json.as_bytes()).as_bytes();
         let lyrics = lyrics_of(&mut self);
-        Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics })
+        let cue_sheet = self.named("CUESHEET").next().cloned();
+        Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics, cue_sheet })
     }
 }
 

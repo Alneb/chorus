@@ -23,11 +23,12 @@ pub(super) struct Found {
     pub(super) fp: FileFingerprint,
 }
 
-/// What the walk lists: audio files and lyrics sidecars, apart.
+/// What the walk lists: audio files, lyrics sidecars and CUE sheets, apart.
 #[derive(Debug, Default)]
 pub(super) struct Walked {
     pub(super) audio: Vec<Found>,
     pub(super) sidecars: Vec<Found>,
+    pub(super) sheets: Vec<Found>,
     /// The folders and files it couldn't look at, as library paths: what is known in them stays.
     pub(super) unread: Vec<String>,
     /// It missed something and can't say where: no file may be called gone.
@@ -71,6 +72,7 @@ impl Scanner {
             stage = "walk",
             files = counts.seen,
             sidecars = walked.sidecars.len(),
+            sheets = walked.sheets.len(),
             errors = walked.errors.len(),
             "walk finished"
         );
@@ -102,7 +104,7 @@ fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
     UnixMs(ms)
 }
 
-/// List audio files and lyrics sidecars with their fingerprints, and what could not be read. Cut
+/// List audio files, lyrics sidecars and CUE sheets with their fingerprints, and what could not be read. Cut
 /// short once `stop` is cancelled.
 pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
     let mut out = Walked::default();
@@ -122,9 +124,10 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
                 continue;
             }
         };
-        let is_audio = match LibraryFile::of_path(entry.path()) {
-            Some(LibraryFile::Audio) => true,
-            Some(LibraryFile::Lyrics(_)) => false,
+        let list = match LibraryFile::of_path(entry.path()) {
+            Some(LibraryFile::Audio) => &mut out.audio,
+            Some(LibraryFile::Lyrics(_)) => &mut out.sidecars,
+            Some(LibraryFile::Cue) => &mut out.sheets,
             // Playlist files are imported after the scans.
             Some(LibraryFile::Playlist(_)) | None => continue,
         };
@@ -146,14 +149,14 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
         match entry.metadata() {
             Ok(m) => {
                 let key = path_key(&rel);
-                let found = Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } };
-                if is_audio { out.audio.push(found) } else { out.sidecars.push(found) }
+                list.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
             }
             Err(e) => out.miss(root, Some(entry.path()), format!("{}: {e}", entry.path().display())),
         }
     }
-    out.audio.sort_by(|a, b| a.key.cmp(&b.key));
-    out.sidecars.sort_by(|a, b| a.key.cmp(&b.key));
+    for list in [&mut out.audio, &mut out.sidecars, &mut out.sheets] {
+        list.sort_by(|a, b| a.key.cmp(&b.key));
+    }
     out
 }
 
