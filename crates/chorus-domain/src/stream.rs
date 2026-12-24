@@ -518,6 +518,38 @@ pub enum RemoteRef {
 }
 
 impl RemoteRef {
+    /// The song, album or artist a provider's web address names, by its shape; `None` as for [`StreamRef::from_url`],
+    /// and for lists that are no album.
+    pub fn from_url(url: &str) -> Option<Self> {
+        let url = url.trim();
+        if let Some(stream) = StreamRef::from_url(url) {
+            let kind = match stream {
+                StreamRef::YtMusic(_) => TrackKind::Song,
+                StreamRef::YouTube(_) => TrackKind::Video,
+                StreamRef::SoundCloud(_) | StreamRef::Bandcamp(_) => TrackKind::Upload,
+            };
+            return Some(Self::Track { stream, kind });
+        }
+        let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let (host, path) = (host.to_ascii_lowercase(), path.trim_end_matches('/'));
+        if host == "music.youtube.com" {
+            return match path.split_once('/')? {
+                ("browse", id) => AlbumRef::parse(ProviderId::YtMusic, id).ok().map(Self::Album),
+                ("channel", id) => ArtistRef::parse(ProviderId::YtMusic, id).ok().map(Self::Artist),
+                _ => None,
+            };
+        }
+        if !host.ends_with(".bandcamp.com") {
+            return None;
+        }
+        if path.is_empty() || path == "music" {
+            return ArtistRef::parse(ProviderId::Bandcamp, &format!("https://{host}")).ok().map(Self::Artist);
+        }
+        BandcampItemUrl::parse_album(&format!("https://{host}/{path}")).ok().map(|u| Self::Album(AlbumRef::Bandcamp(u)))
+    }
+
     pub fn kind(&self) -> RemoteKind {
         match self {
             Self::Track { kind, .. } => (*kind).into(),
@@ -757,6 +789,27 @@ mod tests {
             assert_eq!(StreamRef::from_url(url), None, "{url}");
         }
         assert!("mixcloud:x".parse::<StreamRef>().is_err() && "tIOBLlehkpA".parse::<StreamRef>().is_err());
+    }
+
+    #[test]
+    fn a_link_names_a_song_an_album_or_an_artist() {
+        let of = |url: &str| RemoteRef::from_url(url).map(|r| (r.provider(), r.kind()));
+        let (ytm, yt, bc) = (ProviderId::YtMusic, ProviderId::YouTube, ProviderId::Bandcamp);
+        for (url, want) in [
+            (" https://music.youtube.com/watch?v=4IJI6soiQhI&si=x\n", Some((ytm, RemoteKind::Song))),
+            ("https://youtu.be/tIOBLlehkpA?si=abc", Some((yt, RemoteKind::Video))),
+            ("https://music.youtube.com/browse/MPREb_yXhSI4FCUo6", Some((ytm, RemoteKind::Album))),
+            ("https://a.bandcamp.com/track/b?from=x", Some((bc, RemoteKind::Upload))),
+            ("https://a.bandcamp.com/album/b?from=x", Some((bc, RemoteKind::Album))),
+            ("https://a.bandcamp.com/", Some((bc, RemoteKind::Artist))),
+            ("https://a.bandcamp.com/merch", None),
+            ("https://music.youtube.com/playlist?list=PL1", None),
+            ("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", None),
+            ("https://evil.example/watch?v=tIOBLlehkpA", None),
+            ("karma police", None),
+        ] {
+            assert_eq!(of(url), want, "{url}");
+        }
     }
 
     #[test]

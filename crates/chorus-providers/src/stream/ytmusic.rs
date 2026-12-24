@@ -19,7 +19,7 @@ use super::{
     StreamProvider, hits_from_items,
 };
 use crate::extract::Extractor;
-use crate::extract::protocol::{self as p, SearchScope, SidecarProvider};
+use crate::extract::protocol::{SearchScope, SidecarProvider};
 
 const ID: ProviderId = ProviderId::YtMusic;
 
@@ -67,9 +67,7 @@ impl YtMusic {
 
     /// A song's radio: YouTube Music's watch playlist (G-036's `Radio` source uses it).
     pub async fn watch(&self, video: &VideoId, limit: u8) -> Result<Vec<RemoteHit>, StreamError> {
-        let req = p::Watch { video_id: video.clone(), limit: limit.clamp(1, p::MAX_LIMIT) };
-        let a = self.x.ask(&req).await.map_err(|e| StreamError::from_extract(ID, e))?;
-        Ok(hits_from_items(ID, &a.value.tracks))
+        super::sidecar::watch_page(&self.x, ID, video, limit).await
     }
 }
 
@@ -129,6 +127,10 @@ impl StreamProvider for YtMusic {
 
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
         Box::pin(search_pages(ID, kinds, SearchScope::Songs, move |scope| self.page(q, scope)))
+    }
+
+    fn song<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
+        Box::pin(super::sidecar::video(&self.x, ID, r))
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {

@@ -202,6 +202,48 @@ pub struct RemoteAlbum {
     pub tags: Vec<String>,
 }
 
+/// A row that is no song.
+fn page_row(target: RemoteRef, title: &str, thumbnail: Option<String>) -> RemoteHit {
+    RemoteHit {
+        target,
+        title: title.to_owned(),
+        version: Title::parse(title).version(),
+        artists: Vec::new(),
+        album: None,
+        duration_ms: None,
+        year: None,
+        thumbnail,
+        explicit: false,
+        album_type: None,
+        plays: None,
+    }
+}
+
+impl RemoteAlbum {
+    /// As a search shows it.
+    pub fn as_hit(&self) -> RemoteHit {
+        RemoteHit {
+            artists: self.artists.clone(),
+            year: self.year,
+            album_type: self.album_type.clone(),
+            ..page_row(RemoteRef::Album(self.target.clone()), &self.title, self.thumbnail.clone())
+        }
+    }
+}
+
+impl RemoteArtist {
+    /// As a search shows them.
+    pub fn as_hit(&self) -> RemoteHit {
+        page_row(RemoteRef::Artist(self.target.clone()), &self.name, self.thumbnail.clone())
+    }
+}
+
+/// The row of `stream` among `rows`.
+pub(crate) fn of_stream(rows: Vec<RemoteHit>, stream: &StreamRef) -> Result<RemoteHit, StreamError> {
+    let is = |h: &RemoteHit| matches!(&h.target, RemoteRef::Track { stream: s, .. } if s == stream);
+    rows.into_iter().find(is).ok_or(StreamError::NotFound)
+}
+
 /// An artist page: top songs, releases and related artists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteArtist {
@@ -309,6 +351,11 @@ pub struct ProviderHealth {
 pub trait StreamProvider: Send + Sync + Debug {
     fn id(&self) -> ProviderId;
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>>;
+    /// What a stream's own page says of it, as a search would: a person has its address and nothing else.
+    fn song<'a>(&'a self, _r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
+        let id = self.id();
+        Box::pin(async move { Err(StreamError::Unsupported(id, "links to a song")) })
+    }
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>>;
     /// `url`, which [`Self::resolve`] gave for `r`, stopped working: don't answer it again. Only a
     /// provider that remembers URLs has anything to forget.

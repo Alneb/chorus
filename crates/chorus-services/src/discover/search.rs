@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::budget::{self, Who};
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
@@ -125,11 +125,29 @@ fn query(text: &str, limit: u8) -> Result<SearchQuery> {
     SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))
 }
 
+/// What a link typed in place of words leads to; words are `None`.
+fn link(text: &str) -> Result<Option<RemoteRef>> {
+    let text = text.trim();
+    if !text.starts_with("https://") && !text.starts_with("http://") {
+        return Ok(None);
+    }
+    RemoteRef::from_url(text).map(Some).ok_or_else(|| {
+        ServiceError::Refused(
+            "chorus can’t read this link. It knows songs, albums and artists of YouTube Music and Bandcamp, and \
+             videos of YouTube."
+                .into(),
+        )
+    })
+}
+
 impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
-    /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
+    /// [`MAX_DEADLINE`]). `limit` rows per provider and kind. A link is asked for at the provider it leads to.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
-        self.search_at(|_| true, text, kinds, limit, deadline).await
+        match link(text)? {
+            Some(at) => self.search_at(|p| p == at.provider(), text.trim(), kinds, limit, deadline).await,
+            None => self.search_at(|_| true, text, kinds, limit, deadline).await,
+        }
     }
 
     /// [`Self::search`] at some of the providers.
@@ -194,6 +212,23 @@ impl Discover {
         Ok(SearchAnswer { query: q.text().to_owned(), hits, providers })
     }
 
+    /// What `p` has for the words, or what the link in their place leads to.
+    async fn found_by(
+        &self,
+        p: &Arc<dyn StreamProvider>,
+        q: &SearchQuery,
+        kinds: Kinds,
+    ) -> std::result::Result<Vec<RemoteHit>, StreamError> {
+        let one = match RemoteRef::from_url(q.text()) {
+            None => return p.search(q, kinds).await,
+            Some(RemoteRef::Track { stream, .. }) if kinds.tracks => p.song(&stream).await?,
+            Some(RemoteRef::Album(at)) if kinds.albums => self.album(&at).await?.as_hit(),
+            Some(RemoteRef::Artist(at)) if kinds.artists => self.artist(&at).await?.as_hit(),
+            Some(_) => return Ok(Vec::new()),
+        };
+        Ok(vec![one])
+    }
+
     /// Ask one provider, unless its answer is here or on its way.
     fn start(&self, p: &Arc<dyn StreamProvider>, q: &SearchQuery, kinds: Kinds) -> Started {
         let question = (Key::new(p.id(), q, kinds), budget::who());
@@ -215,7 +250,7 @@ impl Discover {
         tokio::spawn(async move {
             let t = Instant::now();
             let (key, who) = &under_way.question;
-            let out = budget::asked_by(*who, p.search(&q, kinds)).await;
+            let out = budget::asked_by(*who, under_way.of.found_by(&p, &q, kinds)).await;
             if let Ok(hits) = &out {
                 under_way.of.inner.cache.put(key.clone(), hits.clone());
             }
@@ -229,7 +264,7 @@ impl Discover {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::stream::{AlbumRef, ArtistRef, RemoteRef, StreamRef, TrackKind, VideoId};
+    use chorus_domain::stream::{AlbumRef, ArtistRef, StreamRef, TrackKind, VideoId};
     use chorus_domain::title::RecordingVersion;
     use chorus_providers::stream::guard::Priority;
     use chorus_providers::stream::{BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved};
@@ -340,6 +375,21 @@ mod tests {
         assert!(matches!(a.providers[2].status, SearchStatus::Ok { cached: true, .. }));
         assert_eq!(a.hits.len(), 2);
         assert!(matches!(d.search("  ", Kinds::ALL, 5, ms(10)).await, Err(ServiceError::Refused(_))));
+    }
+
+    #[tokio::test]
+    async fn a_link_is_looked_up_at_its_own_provider() {
+        use chorus_providers::stream::canned::Canned;
+        let songs = [("4IJI6soiQhI", "Karma Police", "Radiohead", 264), ("4IJI6soiQhJ", "Lucky", "Radiohead", 259)];
+        let other = Canned { id: ProviderId::YouTube, ..Canned::ytmusic(&[]) };
+        let d = Discover::new(vec![Arc::new(Canned::ytmusic(&songs)), Arc::new(other)], None);
+        let ask = |text: &'static str| d.search(text, Kinds::ALL, 5, Duration::from_secs(5));
+        let a = ask(" https://music.youtube.com/watch?v=4IJI6soiQhJ&si=x ").await.unwrap();
+        assert_eq!(a.providers.iter().map(|p| p.provider).collect::<Vec<_>>(), [ProviderId::YtMusic]);
+        assert_eq!(a.hits.iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["Lucky"]);
+        let gone = ask("https://music.youtube.com/watch?v=4IJI6soiQhK").await.unwrap();
+        assert!(gone.hits.is_empty() && matches!(gone.providers[0].status, SearchStatus::Failed { .. }));
+        assert!(matches!(ask("https://example.org/a").await, Err(ServiceError::Refused(_))));
     }
 
     /// The page asks again while a provider is late: that provider isn't sent the same question twice.
