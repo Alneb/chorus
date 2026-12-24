@@ -313,14 +313,6 @@ pub struct Context {
 }
 
 impl Context {
-    /// The play order as slots into `entries`.
-    fn play_order(&self) -> Vec<usize> {
-        match &self.order {
-            Some(o) => o.slots.iter().map(|s| *s as usize).collect(),
-            None => (0..self.entries.len()).collect(),
-        }
-    }
-
     fn slot_of(&self, id: EntryId) -> Option<usize> {
         self.entries.iter().position(|e| e.id == id)
     }

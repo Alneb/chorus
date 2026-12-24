@@ -71,3 +71,13 @@ export class Pages<T> {
     }
   }
 }
+
+/** Tells whether the end of a list is near what one sees, until the returned function is called. */
+export function watchEnd(end: HTMLElement, near: (is: boolean) => void): () => void {
+  const seen = new IntersectionObserver(
+    (entries) => { near(entries.at(-1)?.isIntersecting === true); },
+    { root: end.closest("[data-view]"), rootMargin: "600px" },
+  );
+  seen.observe(end);
+  return () => { seen.disconnect(); };
+}

@@ -16,6 +16,14 @@ pub const DEAL_BELOW: usize = 100;
 const PLAYED_KEPT: usize = MAX_HISTORY;
 
 impl Context {
+    /// The play order as slots into `entries`.
+    pub(super) fn play_order(&self) -> Vec<usize> {
+        match &self.order {
+            Some(o) => o.slots.iter().map(|s| *s as usize).collect(),
+            None => (0..self.entries.len()).collect(),
+        }
+    }
+
     /// The place in the play order of what comes next.
     pub(super) fn next_place(&self) -> usize {
         self.position.map_or(0, |p| p as usize + 1)
