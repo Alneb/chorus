@@ -448,7 +448,7 @@ song is kept with it, and its cover too; one that isn't sure is looked for when 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 
 **Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library
-who share people with them, then artists that the same people play.
+who share people with them, then artists near them: played by the same people (ListenBrainz) or credited on the same songs (the catalogue).
 
 `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS`) turns off the questions to ListenBrainz about artists and new releases.
 
@@ -646,7 +646,7 @@ Rules:
 - The matcher doesn't use an album's whole track list [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - Subsonic's `search3` gives no songs from the services [G-179].
-- Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
+- Related artists don't come from YouTube Music or Last.fm [G-181].
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
