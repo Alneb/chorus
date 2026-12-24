@@ -6,6 +6,7 @@
 //! Run one file's tests with `cargo test -p chorus-lb --test it <module>::`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod charts;
 mod http;
 mod pano;
 // The adapters reach the store only through chorus-services: the same check as chorus-api's

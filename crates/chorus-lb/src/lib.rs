@@ -3,6 +3,7 @@
 //! * [`listenbrainz`]: the ListenBrainz API under `/1/`: `submit-listens` (`single`,
 //!   `playing_now`, `import`), `validate-token`, `user/{u}/playing-now`, `user/{u}/listens`.
 //!   Pano Scrobbler, Web Scrobbler and multi-scrobbler point their "custom ListenBrainz" at chorus.
+//! * `charts`: ListenBrainz's statistics of one's own listens, `stats/user/{u}/…`.
 //! * [`audioscrobbler`]: the Last.fm 2.0 scrobble API under `/2.0/` (`auth.getMobileSession`,
 //!   `track.scrobble`, `track.updateNowPlaying`) for clients that only speak Last.fm/GNU FM.
 //!   Audioscrobbler 1.2 is not served (SCROBBLES.md says why).
@@ -15,6 +16,7 @@
 //! the services handle (`LbState::svc`) for reads; it never touches the store itself.
 
 pub mod audioscrobbler;
+mod charts;
 pub mod listenbrainz;
 
 use std::sync::Arc;
@@ -43,7 +45,7 @@ impl LbState {
 
 /// Both APIs' routes.
 pub fn router(state: Arc<LbState>) -> Router {
-    listenbrainz::router().merge(audioscrobbler::router()).with_state(state)
+    listenbrainz::router().merge(charts::router()).merge(audioscrobbler::router()).with_state(state)
 }
 
 /// Why a credential was not accepted.
