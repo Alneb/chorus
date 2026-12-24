@@ -41,7 +41,7 @@ pub(super) fn writer(store: Arc<dyn PendingStore>) -> Writer {
     tokio::spawn(async move {
         let mut saved: Option<Arc<Known>> = None;
         while rx.changed().await.is_ok() {
-            let latest = rx.borrow_and_update().clone();
+            let latest: Option<PendingQueue> = rx.borrow_and_update().clone();
             let known = latest.as_ref().map(|p| p.known.clone());
             let other = !matches!((&known, &saved), (Some(k), Some(s)) if Arc::ptr_eq(k, s));
             saved = known;
