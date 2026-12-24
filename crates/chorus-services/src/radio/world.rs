@@ -114,7 +114,7 @@ impl Radio<'_> {
         let place: HashMap<i64, usize> = ours.iter().map(|(at, a)| (a.id.raw(), *at)).collect();
         let ids: Vec<Id<Artist>> = ours.values().map(|a| a.id).collect();
         let candidates = one_each(self.store.radio_candidates(user, &ids).await?);
-        let plays = self.store.play_counts(user, false).await?;
+        let plays = self.store.play_counts(user).await?;
         let mut of_artist: HashMap<usize, u32> = HashMap::new();
         for c in &candidates {
             if let (Some(at), Some((n, _))) = (c.artist.and_then(|a| place.get(&a)), plays.get(&c.track)) {

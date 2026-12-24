@@ -143,7 +143,7 @@ impl Recommend<'_> {
         artist: ArtistId,
         most: usize,
     ) -> Result<Vec<TrackRow>> {
-        let plays = self.store.play_counts(user, false).await?;
+        let plays = self.store.play_counts(user).await?;
         let all = self.store.mix_candidates(user, Years::default(), None).await?;
         let theirs: Vec<MixCandidate> = all.into_iter().filter(|c| c.artist == Some(artist.raw())).collect();
         let mut of: Vec<(i64, u32)> = theirs.iter().filter_map(|c| Some((c.track, plays.get(&c.track)?.0))).collect();

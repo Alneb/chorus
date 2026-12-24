@@ -76,8 +76,8 @@ pub struct ListWish {
 #[derive(Debug, Default)]
 pub struct Marks {
     pub personal: Personal,
-    pub song_plays: PlayCounts,
-    pub album_plays: PlayCounts,
+    pub song_plays: Arc<PlayCounts>,
+    pub album_plays: Arc<PlayCounts>,
 }
 
 impl Marks {
@@ -115,10 +115,24 @@ type Kept<K, V> = Mutex<HashMap<K, (Stamp, Arc<V>)>>;
 /// Orders kept at most; past it they are all dropped (they are cheap to work out again).
 const KEPT: usize = 64;
 
+/// How long play counts are good while only the library changed: a scan or a lookup writes all the time, and
+/// counting a hundred thousand listens again took every opened album 1.5 s (live server, 2026-12-24).
+const COUNTS_GOOD: Duration = Duration::from_secs(10 * 60);
+
+/// A user's plays of each song and of each album, and what they were counted at: their newest change, and when.
+#[derive(Debug, Clone)]
+struct Counts {
+    seq: i64,
+    at: Instant,
+    songs: Arc<PlayCounts>,
+    albums: Arc<PlayCounts>,
+}
+
 /// The lists' caches, one per adapter.
 #[derive(Debug, Default)]
 pub struct Lists {
     marks: Kept<UserId, Marks>,
+    counts: Mutex<HashMap<UserId, Counts>>,
     orders: Kept<(UserId, ListKind, ListWish), Vec<i64>>,
     decks: Mutex<HashMap<(DeviceId, ListKind, ListWish), Deck>>,
 }
@@ -210,14 +224,24 @@ impl Lists {
         if let Some(m) = kept(&self.marks, &user, at) {
             return Ok(m);
         }
-        let (personal, songs, albums) = tokio::try_join!(
-            svc.store.personal(user),
-            svc.store.play_counts(user, false),
-            svc.store.play_counts(user, true)
-        )?;
+        let personal = svc.store.personal(user).await?;
+        let Counts { songs, albums, .. } = self.counts(svc, user, at.0).await?;
         let marks = Arc::new(Marks { personal, song_plays: songs, album_plays: albums });
         keep(&self.marks, user, at, &marks);
         Ok(marks)
+    }
+
+    async fn counts(&self, svc: Services<'_>, user: UserId, seq: i64) -> Result<Counts> {
+        let before = self.counts.lock().unwrap_or_else(PoisonError::into_inner).get(&user).cloned();
+        if let Some(c) = before.filter(|c| c.seq == seq && c.at.elapsed() < COUNTS_GOOD) {
+            return Ok(c);
+        }
+        let at = Instant::now();
+        let songs = svc.store.play_counts(user).await?;
+        let albums = svc.store.album_play_counts(&songs).await?;
+        let fresh = Counts { seq, at, songs: Arc::new(songs), albums: Arc::new(albums) };
+        self.counts.lock().unwrap_or_else(PoisonError::into_inner).insert(user, fresh.clone());
+        Ok(fresh)
     }
 
     /// The whole list `wish` asks for, as row ids in its order.
@@ -382,7 +406,7 @@ mod tests {
 
     #[test]
     fn sorts_combine_and_turn_round() {
-        let marks = Marks { song_plays: [(3, (5, UnixMs(9)))].into(), ..Marks::default() };
+        let marks = Marks { song_plays: Arc::new([(3, (5, UnixMs(9)))].into()), ..Marks::default() };
         let of = |w: &ListWish| ordered(some(), ListKind::Songs, w, &marks);
         assert_eq!(of(&wish(&[(ListSort::Name, false)])), [2, 3, 1], "accents and case don't count");
         assert_eq!(of(&wish(&[(ListSort::Name, true)])), [1, 3, 2]);
@@ -393,7 +417,7 @@ mod tests {
 
     #[test]
     fn filters_leave_out_what_they_say() {
-        let marks = Marks { song_plays: [(3, (5, UnixMs(9)))].into(), ..Marks::default() };
+        let marks = Marks { song_plays: Arc::new([(3, (5, UnixMs(9)))].into()), ..Marks::default() };
         let of = |w: ListWish| ordered(some(), ListKind::Songs, &w, &marks);
         assert_eq!(of(ListWish { played: Some(true), ..ListWish::default() }), [3]);
         assert_eq!(of(ListWish { played: Some(false), without: vec![1], ..ListWish::default() }), [2]);
