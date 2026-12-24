@@ -31550,6 +31550,28 @@
           },
           {
             "type": "object",
+            "description": "What artists the user likes announced for the next three months, the soonest first.",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "coming_releases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Albums the library doesn't have, by artists the user plays; others every day.",
             "required": [
               "albums",

@@ -8565,6 +8565,10 @@ export interface components {
         } | {
             albums: components["schemas"]["SuggestedAlbumDto"][];
             /** @enum {string} */
+            kind: "coming_releases";
+        } | {
+            albums: components["schemas"]["SuggestedAlbumDto"][];
+            /** @enum {string} */
             kind: "albums_for_you";
         } | {
             /** @enum {string} */
