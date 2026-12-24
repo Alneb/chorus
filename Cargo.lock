@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-api"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-auth",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-auth"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -791,7 +791,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-client-core"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-api",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-domain"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "blake3",
  "caseless",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-jellyfin"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-auth",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-lb"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-auth",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-metadata"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "chorus-domain",
  "serde",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-metadata-sources"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-domain",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-perf"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "anyhow",
  "axum",
@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-providers"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "bytes",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-search"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "any_ascii",
  "kakasi",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-server"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "anyhow",
  "axum",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-services"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "blake3",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-store"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "chorus-domain",
  "chorus-metadata",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-subsonic"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "axum",
  "chorus-auth",
@@ -1079,7 +1079,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-tui"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "anyhow",
  "axum",
@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-wire"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "chorus-domain",
  "serde",
