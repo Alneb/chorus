@@ -81,6 +81,7 @@ export function parse(path: string): Route {
     if (second === "release" && isUid<Schemas["ReleaseUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
     if (second === "release_group" && isUid<Schemas["ReleaseGroupUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
     if (second === "artist" && isUid<Schemas["ArtistUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "genre" && isUid<Schemas["GenreUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
   }
   return { page: "lost" };
 }

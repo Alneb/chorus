@@ -151,6 +151,9 @@ const OTHER_MOVES: &[Ref] = &[r("track", "medium_id"), r("release", "release_gro
 /// Everything that points at a track (two tracks of one release merge with their recordings).
 pub(crate) const TRACK_REFS: &[Ref] = &[r("claim", "track_id"), r("copy", "track_id"), r("credit_role", "track_id")];
 
+/// Everything that points at a genre, beside the genres below it (no source gives a tree yet).
+pub(crate) const GENRE_REFS: &[Ref] = &[r("tag_genre", "genre_id")];
+
 chorus_domain::wire_enum! {
     /// What can be merged (`redirect.entity`).
     pub enum MergeKind {
@@ -159,6 +162,7 @@ chorus_domain::wire_enum! {
         Release = "release",
         Track = "track",
         Artist = "artist",
+        Genre = "genre",
     }
 }
 
@@ -170,17 +174,19 @@ impl MergeKind {
             Self::Release => "release",
             Self::Track => "track",
             Self::Artist => "artist",
+            Self::Genre => "genre",
         }
     }
 
-    /// The entity whose claims a merge of this kind moves.
-    const fn claimed(self) -> EntityKind {
+    /// The entity whose claims a merge of this kind moves; no source claims anything of a genre.
+    const fn claimed(self) -> Option<EntityKind> {
         match self {
-            Self::Recording => EntityKind::Recording,
-            Self::ReleaseGroup => EntityKind::ReleaseGroup,
-            Self::Release => EntityKind::Release,
-            Self::Track => EntityKind::Track,
-            Self::Artist => EntityKind::Artist,
+            Self::Recording => Some(EntityKind::Recording),
+            Self::ReleaseGroup => Some(EntityKind::ReleaseGroup),
+            Self::Release => Some(EntityKind::Release),
+            Self::Track => Some(EntityKind::Track),
+            Self::Artist => Some(EntityKind::Artist),
+            Self::Genre => None,
         }
     }
 
@@ -191,6 +197,7 @@ impl MergeKind {
             Self::Release => RELEASE_REFS,
             Self::Track => TRACK_REFS,
             Self::Artist => ARTIST_REFS,
+            Self::Genre => GENRE_REFS,
         }
     }
 }
@@ -268,13 +275,11 @@ impl Decision {
     }
 }
 
+const LATER: &str = "a later change stands in its place: undo that one first";
+
 /// A row an undo puts back may meet one a later change made: that is an answer, not a fault.
 fn in_its_place(e: StoreError) -> StoreError {
-    if e.is_unique_violation() {
-        StoreError::Refused("a later change stands in its place: undo that one first".into())
-    } else {
-        e
-    }
+    if e.is_unique_violation() { StoreError::Refused(LATER.into()) } else { e }
 }
 
 #[path = "edit.rs"]
@@ -293,6 +298,8 @@ pub use playlist_journal::{EntryEdit, PlaylistEditRow};
 #[path = "credit_rule.rs"]
 mod credit_rule;
 pub use credit_rule::CreditRuleRow;
+#[path = "genre_edit.rs"]
+mod genre_edit;
 #[path = "mark.rs"]
 mod mark;
 #[path = "server_settings.rs"]
@@ -322,6 +329,8 @@ pub(crate) enum Step {
     /// A manual edit changed this row (found by `key`); `before` holds the old values of the
     /// columns it changed (MANUAL-EDITS.md).
     Updated { table: String, key: Map<String, Value>, before: Map<String, Value> },
+    /// The genres somebody set for this artist name another one since a merge. Set again later, they stay.
+    Respelled { artist: i64, before: String, after: String },
 }
 
 /// A table's columns, as `pragma_table_info` sees them (generated columns are not listed, which
@@ -378,8 +387,8 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
 
 /// The table names a merge may touch, so names read back from an undo log are never trusted as SQL.
 /// Every list of columns a merge may write.
-const ALL_REFS: [&[Ref]; 7] =
-    [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
+const ALL_REFS: [&[Ref]; 8] =
+    [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, GENRE_REFS, CREDIT_REFS, OTHER_MOVES];
 
 /// Tables a merge deletes rows of without moving them (a folded credit).
 const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting", "match_label", "review_item"];
@@ -551,10 +560,15 @@ impl WriteTx {
             if kind == MergeKind::Release {
                 self.prepare_release_merge(from, into, event, steps).await?;
             }
+            if kind == MergeKind::Genre {
+                self.move_genre_by_hand(from, into, steps).await?;
+            }
             for rf in kind.refs() {
                 self.move_refs(rf, from, into, steps).await?;
             }
-            self.touch_claimed(kind.claimed(), into).await?;
+            if let Some(claimed) = kind.claimed() {
+                self.touch_claimed(claimed, into).await?;
+            }
             self.keep_owned(kind, from, into, steps).await?;
             if kind == MergeKind::Artist {
                 self.rekey_credits(into, steps).await?;
@@ -636,7 +650,8 @@ impl WriteTx {
                 self.record(Change::Release { id: Id::from_raw(from), op: Op::Delete });
                 self.record(Change::Release { id: Id::from_raw(into), op: Op::Upsert });
             }
-            MergeKind::Track => {}
+            // No device keeps a genre; it asks for the index again (`GenreIndex`).
+            MergeKind::Track | MergeKind::Genre => {}
             MergeKind::Artist => {
                 self.record(Change::Artist { id: Id::from_raw(from), op: Op::Delete });
                 self.record_credited(into).await?;
@@ -874,6 +889,9 @@ impl WriteTx {
         if row.kind == "merge" {
             self.refuse_if_survivor_moved(&payload).await?;
         }
+        if edit::is_edit(&row.kind) {
+            self.refuse_if_genre_changed(&payload).await?;
+        }
         let split_off = row.kind == "separate" && payload["review"].is_null();
         for (i, step) in steps.iter().enumerate().rev() {
             if i == 0 && split_off {
@@ -901,15 +919,7 @@ impl WriteTx {
             .await?;
         sqlx::query!("UPDATE event SET undone_by = ? WHERE id = ?", split, event).execute(self.conn()).await?;
         if row.kind == "merge" {
-            self.label_pair(&payload, &row.evidence, row.features.as_deref()).await?;
-            if let Some(kind) = payload["entity"].as_str().and_then(MergeKind::parse) {
-                for id in ["from", "into"].into_iter().filter_map(|side| payload[side].as_i64()) {
-                    self.touch_claimed(kind.claimed(), id).await?;
-                }
-            }
-            self.record_unmerge(&payload).await?;
-            self.record_artist_unmerge(&payload).await?;
-            self.record_split(&steps).await?;
+            self.after_unmerge(&payload, &steps, &row.evidence, row.features.as_deref()).await?;
         }
         if row.kind == "link_source" {
             self.after_link_undo(&payload).await?;
@@ -921,6 +931,29 @@ impl WriteTx {
             self.after_separate_undo(&payload).await?;
         }
         Ok(split)
+    }
+
+    async fn after_unmerge(
+        &mut self,
+        payload: &Value,
+        steps: &[Step],
+        evidence: &str,
+        features: Option<&str>,
+    ) -> Result<()> {
+        let kind = payload["entity"].as_str().and_then(MergeKind::parse);
+        if kind == Some(MergeKind::Genre) {
+            // Only people merge genres: there is no rule to teach, and no claim to weigh again.
+            return self.refuse_if_genre_name_taken(payload).await;
+        }
+        self.label_pair(payload, evidence, features).await?;
+        if let Some(claimed) = kind.and_then(MergeKind::claimed) {
+            for id in ["from", "into"].into_iter().filter_map(|side| payload[side].as_i64()) {
+                self.touch_claimed(claimed, id).await?;
+            }
+        }
+        self.record_unmerge(payload).await?;
+        self.record_artist_unmerge(payload).await?;
+        self.record_split(steps).await
     }
 
     /// A merge's survivor that was merged away since (an undone later merge leaves no redirect).
@@ -1172,23 +1205,13 @@ impl WriteTx {
                 }
                 q.execute(self.conn()).await?;
             }
+            Step::Respelled { artist, before, after } => self.put_artist_genres(*artist, after, before).await?,
             Step::Deleted { table, row } => {
                 let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
                 let shape = self.shape(t).await?;
                 self.insert_row(&shape, row).await?;
             }
-            Step::Inserted { table, keys } => {
-                let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
-                let shape = self.shape(t).await?;
-                let sql = format!("DELETE FROM \"{t}\" WHERE {}", shape.key_where());
-                for k in keys {
-                    let mut q = sqlx::query(audited(sql.clone()));
-                    for col in &shape.key {
-                        q = bind_value(q, k.get(col).unwrap_or(&Value::Null), shape.is_blob(col));
-                    }
-                    q.execute(self.conn()).await?;
-                }
-            }
+            Step::Inserted { table, keys } => self.delete_rows(table, keys).await?,
             Step::Repointed { entity, old_ids, from } => {
                 let list = serde_json::to_string(old_ids).unwrap_or_default();
                 sqlx::query!(
@@ -1209,6 +1232,20 @@ impl WriteTx {
                     .execute(self.conn())
                     .await?;
             }
+        }
+        Ok(())
+    }
+
+    async fn delete_rows(&mut self, table: &str, keys: &[Map<String, Value>]) -> Result<()> {
+        let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
+        let shape = self.shape(t).await?;
+        let sql = format!("DELETE FROM \"{t}\" WHERE {}", shape.key_where());
+        for k in keys {
+            let mut q = sqlx::query(audited(sql.clone()));
+            for col in &shape.key {
+                q = bind_value(q, k.get(col).unwrap_or(&Value::Null), shape.is_blob(col));
+            }
+            q.execute(self.conn()).await?;
         }
         Ok(())
     }

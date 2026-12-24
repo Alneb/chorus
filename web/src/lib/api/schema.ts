@@ -1484,6 +1484,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genres/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The genres somebody hid, by name, with how many songs and albums have them. */
+        get: operations["hidden_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres/index": {
         parameters: {
             query?: never;
@@ -1502,6 +1519,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a genre, hide it from everybody or show it again. Answers the event each change made, to undo it by.
+         *     Two genres are made one like anything else (`POST /api/merges`).
+         */
+        patch: operations["edit_genre"];
         trace?: never;
     };
     "/api/genres/{id}/albums": {
@@ -2833,7 +2870,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s
+         * Merge two recordings, release groups, releases, artists or genres by hand (`from` goes into `into`; `from`'s
          *     uuid keeps resolving to `into`). An undoable event like any other.
          */
         post: operations["merge_entities"];
@@ -5923,10 +5960,16 @@ export interface components {
             /** @description The cover of one of them, signed: always the same one while they stay. Not in the index. */
             cover_url?: string | null;
             id: components["schemas"]["GenreUid"];
-            /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
+            /** @description The name somebody gave it; else MusicBrainz's spelling when it names the genre, else the first one a file used. */
             name: string;
             /** Format: int32 */
             songs: number;
+        };
+        /** @description What to correct of a genre; what is absent stays as it is. */
+        GenreEdit: {
+            /** @description `true`: in no list, and no song shows it. */
+            hidden?: boolean | null;
+            name?: string | null;
         };
         /** @description Every genre with its songs, for a device that browses them without the server. */
         GenreIndex: {
@@ -6246,7 +6289,7 @@ export interface components {
          */
         LibraryDirUid: Brand<string, "LibraryDirUid">;
         /** @enum {string} */
-        LibraryEntity: "artist" | "release_group" | "release" | "recording";
+        LibraryEntity: "artist" | "release_group" | "release" | "recording" | "genre";
         /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
         LibraryRef: {
             id: components["schemas"]["ArtistUid"];
@@ -6264,6 +6307,10 @@ export interface components {
             id: components["schemas"]["RecordingUid"];
             /** @enum {string} */
             kind: "recording";
+        } | {
+            id: components["schemas"]["GenreUid"];
+            /** @enum {string} */
+            kind: "genre";
         };
         LibrarySize: {
             /** Format: int64 */
@@ -9824,6 +9871,7 @@ export type SchemaFullAlbumDto = components['schemas']['FullAlbumDto'];
 export type SchemaFullArtistDto = components['schemas']['FullArtistDto'];
 export type SchemaFullTrackDto = components['schemas']['FullTrackDto'];
 export type SchemaGenreDto = components['schemas']['GenreDto'];
+export type SchemaGenreEdit = components['schemas']['GenreEdit'];
 export type SchemaGenreIndex = components['schemas']['GenreIndex'];
 export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
@@ -14090,6 +14138,33 @@ export interface operations {
             };
         };
     };
+    hidden_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     genre_index: {
         parameters: {
             query?: {
@@ -14107,6 +14182,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenreIndex"];
+                };
+            };
+        };
+    };
+    edit_genre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["GenreUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenreEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDto"][];
+                };
+            };
+            /** @description nothing to change, or the name of another genre that something is of */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

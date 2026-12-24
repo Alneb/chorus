@@ -34,8 +34,8 @@ songs from the streaming services. On Android, the list is under **Downloads →
 When a tag says "A & B" and chorus takes it for one artist, open **Artist names**. Enter the name as it is in the tags,
 then the artists it stands for, one on each line, and press **Add**.
 
-## Correct an album, artist or song
-Choose **Correct it…** in its menu. Which parts the page has depends on what you opened:
+## Correct an album, artist, song or genre
+Choose **Correct it…** in its menu, or on a genre's page. Which parts the page has depends on what you opened:
 
 | Part | What you can do |
 |---|---|
@@ -43,7 +43,7 @@ Choose **Correct it…** in its menu. Which parts the page has depends on what y
 | **Picture** | **Choose a picture** of your own, or **Take it back** |
 | **Editions** | Press **Another album** beside one that doesn't belong |
 | **Songs** | Press **That is another recording** when a song isn't the one on the other albums |
-| **Hide it from everybody** | Take it out of the lists without deleting the file |
+| **Hide it from everybody** | Take a song or a genre out of the lists without deleting a file. Hidden genres are at the end of **Genres**, with **Show again** |
 | **Files and streams** | See what it plays from. Press **That is another song** beside a file or stream that plays the wrong one, and say what it is |
 | **What the sources say** | Take a fact from an outside source with **Use this**, or choose the right entry with **Look it up…** |
 | **Tags in the files** | See [below](#write-tags-into-the-files) |
@@ -53,7 +53,7 @@ Your corrections win over the files' tags and the outside sources, and stay afte
 
 ### Merge two that are the same
 1. Open **Correct it…** for one of them.
-2. Under **The same album twice?** (or artist, or song), find the other one.
+2. Under **The same album twice?** (or artist, song or genre), find the other one.
 3. Press **Make them one**, and confirm.
 
 Plays, loves and playlist entries come together. To separate them again, undo it under **Changes**.

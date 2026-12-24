@@ -32,13 +32,14 @@ impl Edits<'_> {
         fn separate_copies(what: &SeparateCopies, actor: &Actor) -> (i64, i64);
     }
 
-    /// Apply several edits as `actor` in one transaction: all of them or none.
-    pub async fn apply(&self, edits: &[Edit], actor: &Actor) -> Result<()> {
+    /// Apply several edits as `actor` in one transaction: all of them or none. Each one's journal event.
+    pub async fn apply(&self, edits: &[Edit], actor: &Actor) -> Result<Vec<i64>> {
         write(self.store, async |tx| {
+            let mut events = Vec::with_capacity(edits.len());
             for e in edits {
-                tx.edit(e, actor).await?;
+                events.push(tx.edit(e, actor).await?);
             }
-            Ok(())
+            Ok(events)
         })
         .await
     }

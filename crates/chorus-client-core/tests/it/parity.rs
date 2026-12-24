@@ -113,6 +113,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("genre_tracks", "see genres"),
     ("genre_albums", "see genres"),
     ("genre_index", "what the sync keeps for the three above"),
+    ("hidden_genres", "curation: to show one again, online-only"),
     ("composers", "the server's list; offline `flat` derives it"),
     ("composer_tracks", "the server's order of albums; offline `flat` derives it"),
     ("album_years", "clients with a mirror count the years of its albums"),

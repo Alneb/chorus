@@ -165,14 +165,25 @@ impl WriteTx {
 
     /// The tag with this key, made (with its genre) the first time anyone says it. MusicBrainz's
     /// spelling names it once known; until then, the first one heard.
-    async fn tag_of(&mut self, key: &GenreKey, name: &str, source: TagSource) -> Result<i64> {
+    pub(crate) async fn tag_of(&mut self, key: &GenreKey, name: &str, source: TagSource) -> Result<i64> {
         let (key, name) = (key.as_str(), name.trim());
         let known = sqlx::query!(r#"SELECT id AS "id!: i64", name AS "name!: String" FROM tag WHERE key = ?"#, key)
             .fetch_optional(self.conn())
             .await?;
         if let Some(tag) = known {
             if source == TagSource::MusicBrainz && tag.name != name {
-                sqlx::query!("UPDATE genre SET name = ? WHERE name = ?", name, tag.name).execute(self.conn()).await?;
+                // A name somebody gave it stays.
+                let spelled = sqlx::query(
+                    "UPDATE genre SET name = ?1 WHERE name = ?2 AND NOT EXISTS
+                       (SELECT 1 FROM user_override o WHERE o.entity = 'genre' AND o.id = genre.id AND o.field = 'name')",
+                )
+                .bind(name)
+                .bind(&tag.name)
+                .execute(self.conn())
+                .await?;
+                if spelled.rows_affected() > 0 {
+                    self.respell_by_hand(&tag.name, name).await?;
+                }
                 sqlx::query!("UPDATE tag SET name = ? WHERE id = ?", name, tag.id).execute(self.conn()).await?;
             }
             return Ok(tag.id);
@@ -189,6 +200,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let genre = self.own_id("genre", genre).await?;
         sqlx::query!("INSERT INTO tag_genre (tag_id, genre_id) VALUES (?, ?)", tag, genre).execute(self.conn()).await?;
         Ok(tag)
     }
@@ -229,29 +241,33 @@ impl Store {
 
     /// Every genre some song here has, by name. Hidden genres and hidden songs are left out.
     pub async fn genres(&self) -> Result<Vec<GenreRow>> {
-        let rows = sqlx::query!(
-            r#"SELECT g.id AS "id!: i64", g.uuid AS "uid!: String", g.name AS "name!: String",
-                      COUNT(DISTINCT t.id) AS "songs!: i64", COUNT(DISTINCT t.release_id) AS "albums!: i64"
+        self.genres_that(false).await
+    }
+
+    /// The genres somebody hid, that some song here has.
+    pub async fn hidden_genres(&self) -> Result<Vec<GenreRow>> {
+        self.genres_that(true).await
+    }
+
+    async fn genres_that(&self, hidden: bool) -> Result<Vec<GenreRow>> {
+        let rows: Vec<(i64, String, String, i64, i64)> = sqlx::query_as(
+            "SELECT g.id, g.uuid, g.name, COUNT(DISTINCT t.id), COUNT(DISTINCT t.release_id)
                FROM genre g
                JOIN track_genre tg ON tg.genre_id = g.id
                JOIN track t ON t.id = tg.track_id
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               WHERE g.hidden = 0
+               WHERE g.hidden = ?
                  AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)
-               GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"#
+               GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id",
         )
+        .bind(hidden)
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
-            .map(|r| {
-                Ok(GenreRow {
-                    id: Id::from_raw(r.id),
-                    uid: uid_of("genre", r.uid)?,
-                    name: r.name,
-                    songs: u32_of(r.songs),
-                    albums: u32_of(r.albums),
-                })
+            .map(|(id, uid, name, songs, albums)| {
+                let (id, uid) = (Id::from_raw(id), uid_of("genre", uid)?);
+                Ok(GenreRow { id, uid, name, songs: u32_of(songs), albums: u32_of(albums) })
             })
             .collect()
     }

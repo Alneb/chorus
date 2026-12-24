@@ -441,6 +441,8 @@ document must be in it exactly once, so a new route needs a row.
 | `genre_index` | `GET /api/genres/index` | online | `genre_index` |
 | `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
 | `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `hidden_genres` | `GET /api/genres/hidden` | online | `hidden_genres` |
+| `edit_genre` | `PATCH /api/genres/{id}` | online | `edit_genre` (two are made one with `merge`) |
 | `composers` | `GET /api/composers` | online | `composers` |
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |

@@ -146,7 +146,7 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 |---|---|
 | `GET /api/reviews`, `GET /api/reviews/{id}` | Open questions |
 | `POST /api/reviews/{id}`, `POST /api/reviews/batch` | Accept or reject |
-| `POST /api/merges` | Merge two artists, albums, editions or recordings by hand |
+| `POST /api/merges` | Merge two artists, albums, editions, recordings or genres by hand |
 | `GET /api/history`, `GET /api/library/{kind}/{id}/history` | What was changed, and why |
 | `POST /api/history/{id}/undo` | Take one change back |
 

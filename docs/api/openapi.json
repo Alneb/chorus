@@ -5641,6 +5641,48 @@
         ]
       }
     },
+    "/api/genres/hidden": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The genres somebody hid, by name, with how many songs and albums have them.",
+        "operationId": "hidden_genres",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GenreDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres/index": {
       "get": {
         "tags": [
@@ -5673,6 +5715,87 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/genres/{id}": {
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Rename a genre, hide it from everybody or show it again. Answers the event each change made, to undo it by.\nTwo genres are made one like anything else (`POST /api/merges`).",
+        "operationId": "edit_genre",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenreEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "nothing to change, or the name of another genre that something is of",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -11441,7 +11564,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
+        "summary": "Merge two recordings, release groups, releases, artists or genres by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
         "operationId": "merge_entities",
         "requestBody": {
           "content": {
@@ -23075,12 +23198,31 @@
           },
           "name": {
             "type": "string",
-            "description": "MusicBrainz's spelling when it names the genre, else the first one a file used."
+            "description": "The name somebody gave it; else MusicBrainz's spelling when it names the genre, else the first one a file used."
           },
           "songs": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "GenreEdit": {
+        "type": "object",
+        "description": "What to correct of a genre; what is absent stays as it is.",
+        "properties": {
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: in no list, and no song shows it."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -23905,7 +24047,8 @@
           "artist",
           "release_group",
           "release",
-          "recording"
+          "recording",
+          "genre"
         ]
       },
       "LibraryRef": {
@@ -23978,6 +24121,24 @@
                 "type": "string",
                 "enum": [
                   "recording"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/GenreUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "genre"
                 ]
               }
             }

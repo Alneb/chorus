@@ -1,7 +1,7 @@
-// Correcting one song, album, edition or artist: what can be set of it, and setting it.
+// Correcting one song, album, edition, artist or genre: what can be set of it, and setting it.
 import { api, type Schemas } from "./api/client";
 import { copies, edition, group, must, profile, recording } from "./data";
-import { credits, type Ref } from "./tidy";
+import { credits, genreOf, type Ref } from "./tidy";
 
 export interface Field {
   key: string;
@@ -39,6 +39,10 @@ export async function editing(it: Ref): Promise<Editing> {
       const g = await group(it.id);
       return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }] };
     }
+    case "genre": {
+      const g = await genreOf(it.id);
+      return { ...none, title: g.name, artist: "", hidden: g.hidden, fields: [{ key: "name", label: "Name", now: g.name }] };
+    }
     case "artist": {
       const a = await profile(it.id);
       return { ...none, title: a.name, artist: a.name, albums: a.groups.filter((g) => g.credit.some((c) => c.artist === it.id)), fields: [
@@ -48,11 +52,22 @@ export async function editing(it: Ref): Promise<Editing> {
   }
 }
 
-export async function saveEdit(of: Ref, body: Record<string, unknown>): Promise<void> {
+/** Take changes back, the last one first. */
+async function undoAll(events: readonly Schemas["EventDto"][]): Promise<void> {
+  for (const { id } of [...events].reverse()) must(await api.POST("/api/history/{id}/undo", { params: { path: { id } } }));
+}
+
+/** Answers how to take it back at once, where the server tells which changes it made. */
+export async function saveEdit(of: Ref, body: Record<string, unknown>): Promise<(() => Promise<void>) | undefined> {
   switch (of.kind) {
     case "recording": must(await api.PATCH("/api/library/recordings/{id}", { params: { path: { id: of.id } }, body })); break;
     case "release": must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: of.id } }, body })); break;
     case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body: typeof body["artists"] === "string" ? { ...body, artists: credits(body["artists"]) } : body })); break;
     case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body })); break;
+    case "genre": {
+      const events = must(await api.PATCH("/api/genres/{id}", { params: { path: { id: of.id } }, body }));
+      return () => undoAll(events);
+    }
   }
+  return undefined;
 }

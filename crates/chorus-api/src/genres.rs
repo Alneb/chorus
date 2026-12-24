@@ -1,5 +1,5 @@
 //! Genre browsing over the native API [G-245] (docs/design/GENRES.md): the list, and one genre's
-//! songs and albums. A random mix of one genre is `GET /api/library/random-tracks?genre=`.
+//! songs and albums; and the hidden ones, for whoever may show them again. A random mix of one genre is `GET /api/library/random-tracks?genre=`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{GenreUid, Id, ReleaseUid};
-use chorus_domain::scope::LibraryScope;
+use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_services::genres::GenreContents;
 use chorus_services::model::GenreRow;
 use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs, shown_album};
@@ -19,6 +19,7 @@ use crate::extract::{Json, Query};
 use crate::found::Found;
 use crate::library::{album_dto, store_err, track_dto};
 use crate::media::{SignedKind, Urls};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// One page of a genre's or a composer's songs or albums.
@@ -60,6 +61,18 @@ pub async fn genres(
         GenreDto { cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)), ..genre_dto(g) }
     };
     Ok(Json(rows.into_iter().map(dto).collect()))
+}
+
+/// The genres somebody hid, by name, with how many songs and albums have them.
+#[utoipa::path(get, path = "/api/genres/hidden", tag = "curation", operation_id = "hidden_genres",
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = Vec<GenreDto>), (status = 403, body = ErrorBody)))]
+pub async fn hidden_genres(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<GenreDto>>, ApiError> {
+    let rows = state.svc().genres().hidden_genres().await.map_err(service_err)?;
+    Ok(Json(rows.into_iter().map(genre_dto).collect()))
 }
 
 fn genre_dto(g: GenreRow) -> GenreDto {

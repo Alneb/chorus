@@ -1,25 +1,27 @@
 //! Manual library edits (docs/design/MANUAL-EDITS.md): `PATCH` on an artist, an edition, an
-//! album, a recording or a copy. Scope `curate`. Each field present is one journal event (undo
+//! album, a recording, a copy or a genre. Scope `curate`. Each field present is one journal event (undo
 //! with `POST /api/history/{event}/undo`), all in one transaction; the answer is the entity's
-//! page as its `GET` returns it.
+//! page as its `GET` returns it (a genre has none: its events).
 
 use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::catalog::HiddenRows;
-use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Track};
+use chorus_domain::entity::{Artist, Copy, Genre, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Uid;
-use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
 use chorus_services::model::{Actor, Edit, HasUid, Separate, SeparateCopies};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
+use chorus_wire::curation::EventDto;
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
     SplitAlbums, SplitCopies, SplitEditions, SplitTracks, TrackMove,
 };
+use chorus_wire::genres::GenreEdit;
 
 use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
 use crate::extract::Json;
@@ -31,8 +33,8 @@ fn actor(auth: &Authed<CurateScope>) -> Actor {
     Actor::User(auth.principal.user().id)
 }
 
-/// Apply the edits in one transaction; refuse an empty body.
-async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -> Result<(), ApiError> {
+/// Apply the edits in one transaction; refuse an empty body. The event each one made.
+async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -> Result<Vec<i64>, ApiError> {
     if edits.is_empty() {
         return Err(ApiError::BadRequest("nothing to change: name at least one field"));
     }
@@ -97,6 +99,29 @@ pub async fn edit_artist(
     }
     apply(&state, &auth, edits).await?;
     Ok(Json(artist_profile_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
+}
+
+/// Rename a genre, hide it from everybody or show it again. Answers the event each change made, to undo it by.
+/// Two genres are made one like anything else (`POST /api/merges`).
+#[utoipa::path(patch, path = "/api/genres/{id}", tag = "curation", operation_id = "edit_genre",
+    params(("id" = GenreUid, Path)), request_body = GenreEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = Vec<EventDto>),
+        (status = 400, body = ErrorBody, description = "nothing to change, or the name of another genre that something is of"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_genre(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Genre>,
+    Json(body): Json<GenreEdit>,
+) -> Result<Json<Vec<EventDto>>, ApiError> {
+    let name = body.name.map(|n| Edit::RenameGenre(id, n));
+    let hidden = body.hidden.map(|h| Edit::HideGenre(id, h));
+    let mut events = Vec::new();
+    for event in apply(&state, &auth, name.into_iter().chain(hidden).collect()).await? {
+        events.push(crate::curation::event_by_id(&state, event).await?);
+    }
+    Ok(Json(events))
 }
 
 /// Rename an edition, or correct its date, status, country or barcode.

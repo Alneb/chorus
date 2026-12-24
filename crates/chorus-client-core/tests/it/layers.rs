@@ -313,6 +313,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.genre_index(None).await);
     seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
     seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
+    seen.note(&api.hidden_genres().await);
+    seen.note(&api.edit_genre(fake.cast(), &de(json!({}))).await);
     seen.note(&api.composers().await);
     seen.note(&api.composer_tracks(artist, 0, 10).await);
     seen.note(&api.album_years().await);
@@ -652,6 +654,11 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     let genre = api.genres().await.unwrap()[0].id;
     api.genre_tracks(genre, 0, 10).await.unwrap();
     api.genre_albums(genre, 0, 10).await.unwrap();
+    let renamed = api.edit_genre(genre, &de(json!({"name": "Bass Music", "hidden": true}))).await.unwrap();
+    assert_eq!(api.hidden_genres().await.unwrap()[0].name, "Bass Music");
+    for event in renamed.iter().rev() {
+        api.undo_event(event.id).await.unwrap();
+    }
 
     let key = api.unlinked(None, None).await.unwrap().items.remove(0).key;
     api.find_listen(&key).await.unwrap();

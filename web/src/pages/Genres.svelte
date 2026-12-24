@@ -1,11 +1,13 @@
 <script lang="ts">
   // Every genre, or everyone who wrote a song: the same page with other rows.
   import { composers, genres } from "../lib/data";
+  import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { href, type Route } from "../lib/router.svelte";
   import { says } from "../lib/search";
   import Cover from "../lib/ui/Cover.svelte";
+  import HiddenGenres from "../lib/ui/tidy/HiddenGenres.svelte";
   import FindBox from "../lib/ui/FindBox.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -39,6 +41,7 @@
     </ul>
   {/snippet}
 </Load>
+{#if what === "genres" && curation.allowed}<HiddenGenres />{/if}
 
 <style>
   .over {

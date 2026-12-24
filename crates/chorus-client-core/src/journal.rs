@@ -20,13 +20,14 @@ use crate::mirror::{DocKey, Mirror, MirrorError};
 /// Display names by mirror key ("“Untrue”", "Burial").
 pub type Names = HashMap<DocKey, String>;
 
-/// The mirror key of a library thing.
-pub const fn key_of(r: LibraryRef) -> DocKey {
+/// The mirror key of a library thing; `None` for a genre, which has no document of its own.
+pub const fn key_of(r: LibraryRef) -> Option<DocKey> {
     match r {
-        LibraryRef::Artist(id) => DocKey::Artist(id),
-        LibraryRef::ReleaseGroup(id) => DocKey::Group(id),
-        LibraryRef::Release(id) => DocKey::Edition(id),
-        LibraryRef::Recording(id) => DocKey::Recording(id),
+        LibraryRef::Artist(id) => Some(DocKey::Artist(id)),
+        LibraryRef::ReleaseGroup(id) => Some(DocKey::Group(id)),
+        LibraryRef::Release(id) => Some(DocKey::Edition(id)),
+        LibraryRef::Recording(id) => Some(DocKey::Recording(id)),
+        LibraryRef::Genre(_) => None,
     }
 }
 
@@ -52,7 +53,7 @@ pub fn keys(marks: &[MarkEventDto], events: &[EventDto]) -> Vec<DocKey> {
         }
     }
     for e in events {
-        out.extend(e.from.into_iter().chain(e.into).map(key_of));
+        out.extend(e.from.into_iter().chain(e.into).filter_map(key_of));
     }
     out
 }
@@ -129,11 +130,12 @@ pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
 /// One line per event: "merged “Untrue (Deluxe)” into “Untrue” · the scan · 97 %", "changed a
 /// field of “Untrue” · ana (undone)"; an undo names what it undid when that is on the page too.
 pub fn event_lines(events: &[EventDto], names: &Names) -> Vec<String> {
+    let called = |r: LibraryRef| key_of(r).map_or_else(|| "a genre".to_owned(), |key| name(names, key));
     let what = |e: &EventDto| match (e.kind, e.from, e.into) {
         (EventKind::Merge, Some(f), Some(i)) => {
-            format!("merged {} into {}", name(names, key_of(f)), name(names, key_of(i)))
+            format!("merged {} into {}", called(f), called(i))
         }
-        (kind, _, Some(t)) | (kind, Some(t), None) => format!("{} {}", kind_phrase(kind), name(names, key_of(t))),
+        (kind, _, Some(t)) | (kind, Some(t), None) => format!("{} {}", kind_phrase(kind), called(t)),
         (kind, None, None) => kind_phrase(kind).to_owned(),
     };
     events
@@ -322,6 +324,10 @@ mod tests {
                 "linked or unlinked a source of \u{201c}Untrue\u{201d} · ana (undone)"
             ]
         );
+        let genre = LibraryRef::Genre(uid(6));
+        let named = EventDto { from: Some(genre), ..event(3, EventKind::Rename, None, None) };
+        assert!(keys(&[], std::slice::from_ref(&named)).is_empty(), "no document to look up");
+        assert_eq!(event_lines(&[named], &names), ["renamed a genre · ana"]);
         let doc = serde_json::json!({"edition": {"title": "Untrue"}, "tracks": []});
         assert_eq!(text_in(&doc, "title"), Some("Untrue"), "a page wraps its entity");
     }

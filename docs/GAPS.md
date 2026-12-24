@@ -152,7 +152,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
-| G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
+| G-331 | partial | M4 | E | People cannot add genres of their own to a song or an album. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -458,16 +458,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 36 | 16 | 10 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 33 | 17 | 12 | 62 |
+| E: library quality | 33 | 18 | 11 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 246 | 65 | 55 | 366 |
+| **all** | 246 | 66 | 54 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
-| M4 | 31 | 10 | 5 | 46 |
+| M4 | 31 | 11 | 4 | 46 |
 | M5 | 8 | 7 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

@@ -1,6 +1,6 @@
 // Words and small rules for the pages that correct the library.
 import { api, type Schemas } from "./api/client";
-import { album, group, must, profile, recording } from "./data";
+import { album, genres, group, hiddenGenres, must, profile, recording } from "./data";
 import { clock, count, provider, spelt } from "./format";
 import type { Known } from "./questions";
 import { href } from "./router.svelte";
@@ -8,7 +8,7 @@ import { href } from "./router.svelte";
 export type Ref = Schemas["LibraryRef"];
 export type Kind = Ref["kind"];
 
-export const KINDS: Record<Kind, string> = { recording: "song", release: "edition", release_group: "album", artist: "artist" };
+export const KINDS: Record<Kind, string> = { recording: "song", release: "edition", release_group: "album", artist: "artist", genre: "genre" };
 
 /** "free_lossless" as "Free lossless". */
 export function words(id: string): string {
@@ -62,12 +62,25 @@ export const event = (k: Schemas["EventKind"]): string => EVENTS[k] ?? words(k);
 export const recordOf = async ({ source: from, kind, external_id }: Schemas["RecordRefDto"]): Promise<Schemas["RecordDto"]> =>
   must(await api.GET("/api/metadata/records/{source}/{kind}/{external_id}", { params: { path: { source: from, kind, external_id } } }));
 
+/** A genre as a curator sees it, hidden or not. */
+export async function genreOf(id: Schemas["GenreUid"]): Promise<Schemas["GenreDto"] & { hidden: boolean }> {
+  const shown = (await genres()).find((g) => g.id === id);
+  if (shown !== undefined) return { ...shown, hidden: false };
+  const hidden = (await hiddenGenres()).find((g) => g.id === id);
+  if (hidden === undefined) throw new Error("No song has this genre any more.");
+  return { ...hidden, hidden: true };
+}
+
 /** What a reference is called and where it is shown. One merged into another is gone. */
 export async function named(ref: Ref): Promise<{ name: string; to: string }> {
   switch (ref.kind) {
     case "recording": return { name: (await recording(ref.id)).title, to: href({ page: "song", id: ref.id }) };
     case "release": return { name: (await album(ref.id)).album.name, to: href({ page: "album", id: ref.id }) };
     case "artist": return { name: (await profile(ref.id)).name, to: href({ page: "artist", id: ref.id }) };
+    case "genre": {
+      const g = await genreOf(ref.id);
+      return { name: g.name, to: g.hidden ? "/genres" : href({ page: "genre", id: ref.id }) };
+    }
     case "release_group": {
       const { group: g } = await group(ref.id);
       const to = g.default_edition;

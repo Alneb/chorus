@@ -88,6 +88,7 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | `GET /api/library/track-ids` | The library's songs in one order, ids only, for a queue longer than the page on screen |
 | `GET /api/library/years`, `/holes`, `/stats` | The years there are albums from; albums with only a few songs missing; totals and files per codec |
 | `GET /api/genres`, `/api/genres/{id}/albums`, `/tracks` | [Genres](GENRES.md) and what is in them |
+| `PATCH /api/genres/{id}`, `GET /api/genres/hidden` | Rename or hide a genre, and the hidden ones. For curators |
 | `GET /api/genres/index?version` | Every genre with its song and album ids, for browsing offline; `genres` is `null` while `version` is current |
 | `GET /api/composers`, `/api/composers/{id}/tracks` | Who wrote the library's songs, and those songs |
 | `GET /api/search?q&limit` | Artists, albums and tracks together ([Search](SEARCH.md)) |
