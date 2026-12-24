@@ -84,3 +84,30 @@ fn band_members_make_camels_own_album_comparable() {
     }
     assert!(of(&after, "FR6V80444766").is_some());
 }
+
+/// The same recording on a better known compilation comes first there; ours is on the album.
+#[test]
+fn the_copy_on_our_album_is_taken_before_a_better_known_one() {
+    let on = |id: &str, album: &str| Record {
+        reference: RecordRef::new(Source::Catalogue, RecordKind::Track, id).unwrap(),
+        facts: Facts {
+            title: Some("Dixie Chicken".into()),
+            artists: vec!["Little Feat".into()],
+            length: Some(Length::millis(235_600)),
+            release_title: Some(album.into()),
+            ..Facts::default()
+        },
+        tracks: vec![],
+        stated: vec![],
+        related: vec![],
+        payload: String::new(),
+    };
+    let records = [on("1", "The Best of Little Feat"), on("2", "Dixie Chicken (Deluxe Edition)")];
+    let taken = |album: &str| {
+        let ours = on("ours", album).facts;
+        best_recording(&ours, &records, &AliasBook::default()).map(|(i, ..)| i)
+    };
+    assert_eq!(taken("Dixie Chicken"), Some(1));
+    // On neither: the best known.
+    assert_eq!(taken("Sailin' Shoes"), Some(0));
+}

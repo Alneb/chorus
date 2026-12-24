@@ -118,6 +118,8 @@ async fn a_streamed_song_is_asked_about_by_the_catalogues_isrc() {
 
     let source = Arc::new(ByIsrc::default());
     let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+    // Their albums first; songs by themselves once none is waiting.
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert_eq!((r.songs_asked, r.songs), (2, 1), "{r:?}");
     // By name only the one no ISRC found.

@@ -75,7 +75,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
 | G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
-| G-385 | missing | M8 | B | Lookups in the catalogue file prefer popular entries when several fit. | [CATALOGUE](design/CATALOGUE.md) |
+| G-385 | done | M8 | B | Of several entries of the catalogue file that fit a song, the one on our album is taken, not the most popular. | [CATALOGUE](design/CATALOGUE.md) |
 | G-387 | missing | M8 | B | Suggestions do not use the catalogue's audio features. | [DISCOVERY](design/DISCOVERY.md) |
 | G-420 | missing | M8 | B | The terminal app has no Downloads screen. | [TUI](design/TUI.md) |
 
@@ -452,12 +452,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 64 | 8 | 0 | 72 |
-| B: discovery and streaming | 34 | 17 | 11 | 62 |
+| B: discovery and streaming | 35 | 17 | 10 | 62 |
 | C: terminal app and shared client | 51 | 12 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 33 | 16 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 242 | 67 | 57 | 366 |
+| **all** | 243 | 67 | 56 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 8 | 7 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 35 | 17 | 10 | 62 |
+| M8 | 36 | 17 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

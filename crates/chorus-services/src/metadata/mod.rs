@@ -51,10 +51,11 @@ use std::sync::Arc;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::{AliasBook, Relation};
-use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError};
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError, Together};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_metadata::relations::Relations;
 use chorus_store::{Store, StoreError};
+use tracing::warn;
 
 use crate::discover::cache::AnswerCache;
 use crate::hearing::HearingError;
