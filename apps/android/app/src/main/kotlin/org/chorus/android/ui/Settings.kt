@@ -67,7 +67,7 @@ fun SettingsScreen() {
       }
       Subject("Account", "${account.user} on ${account.server}") {
         Goes("Your devices", "Opens in the browser", account.device) { model.webPage(pages, "settings/apps") }
-        Goes("Login page", "For one in front of your server, or custom headers") { nav.go(Screen.Aside(Side.GATE)) }
+        Goes("Server access", "The login page in front of it, custom headers") { nav.go(Screen.Aside(Side.GATE)) }
         Goes("Sign out") {
           menus.ask(Question.Sure("Sign out?", "The server forgets this phone, and you sign in again the next time.", "Sign out") { model.signOut() })
         }

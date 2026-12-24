@@ -132,6 +132,21 @@ impl Chorus {
         .await
     }
 
+    /// Send nothing for a login page any more, though the server may be out of reach from then on.
+    pub async fn drop_gate(self: Arc<Self>) -> Result<(), Trouble> {
+        let me = self.clone();
+        self.on_core(async move {
+            let starting = me.starting.clone();
+            let _one = starting.lock().await;
+            sign_in::drop_gate(&me.credentials())?;
+            if let Some(live) = me.live() {
+                live.session.client.api().line().regate(None);
+            }
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn log_in(
         self: Arc<Self>,
         server: String,

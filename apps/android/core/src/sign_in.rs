@@ -59,7 +59,7 @@ fn refused(status: u16, message: &str) -> String {
         404 => "There is no chorus at this address. Check it, with everything after the slash.".to_owned(),
         429 => format!("{}.", sentence(message, "Too many tries; wait a minute, then try again")),
         500..=599 => "The server has a problem of its own just now. Try again in a moment.".to_owned(),
-        _ => format!("The server said no: {}.", if message.is_empty() { "it gave no reason" } else { message }),
+        _ => format!("{}.", sentence(message, "The server said no, without a reason")),
     }
 }
 
@@ -87,6 +87,13 @@ pub async fn pass_gate(path: &Path, gate: Option<String>) -> Result<Option<Gate>
     account.stored.gate.clone_from(&gate);
     credentials::save(path, &account.server, account.stored).map_err(Trouble::of)?;
     Ok(gate)
+}
+
+/// Out at the login page in front of the server: what let this phone by is forgotten, whatever answers without it.
+pub fn drop_gate(path: &Path) -> Result<(), Trouble> {
+    let Some(mut account) = stored(path).map_err(Trouble::of)? else { return Err(Trouble::of("nobody is signed in")) };
+    account.stored.gate = None;
+    credentials::save(path, &account.server, account.stored).map_err(Trouble::of)
 }
 
 /// `typed` as the address a browser opens, with the slash after it.
@@ -159,6 +166,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("none.json");
         assert!(pass_gate(&path, None).await.is_err());
+        assert!(drop_gate(&path).is_err());
         assert!(pass_gate(&path, Some("no colon".to_owned())).await.is_err());
     }
 
@@ -174,7 +182,7 @@ mod tests {
         );
         assert_eq!(refused(429, ""), "Too many tries; wait a minute, then try again.");
         assert!(refused(502, "<html>").starts_with("The server has a problem"));
-        assert_eq!(refused(403, "no new devices"), "The server said no: no new devices.");
+        assert_eq!(refused(403, "no new devices"), "No new devices.");
     }
 
     #[test]

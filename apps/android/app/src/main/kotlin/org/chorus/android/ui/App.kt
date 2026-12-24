@@ -168,7 +168,7 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
     Column(Modifier.weight(1f).clip(shape).background(theme.panel)) {
       Box(Modifier.fillMaxWidth().ground(above).statusBarsPadding())
       CompositionLocalProvider(LocalTop provides above) {
-        Word(status) { nav.go(Screen.Aside(Side.GATE)) }
+        Word(status, atGate = (nav.here as? Screen.Aside)?.what == Side.GATE) { nav.go(Screen.Aside(Side.GATE)) }
         Pages(nav)
       }
     }
@@ -182,12 +182,14 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
 
 /** What stands in the way, above every page. */
 @Composable
-private fun Word(status: Status, gate: () -> Unit) {
+private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
   val colours = LocalColours.current
   val text = when {
     status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
     status.reached == Reached.NO_NETWORK -> "No network. Songs on this phone play; changes are sent later."
     status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
+    // The page it leads to says it itself.
+    status.reached == Reached.LOGIN_PAGE && atGate -> null
     status.reached == Reached.LOGIN_PAGE -> "A login page is in the way, of your server or of this Wi-Fi. Tap to sign in."
     else -> null
   }
