@@ -233,6 +233,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |
 | Put the files where the naming rules say (rules, preview, move, take back) | web only: curating the library stays on the web |  |  |
 | Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
+| What genres a song or an album has, to correct them | web only: curating the library stays on the web |  |  |
 | Rename a genre, hide it, show it again | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums, artists; genres are only merged) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
