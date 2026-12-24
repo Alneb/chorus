@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT path, size, mtime_ms FROM file WHERE dir_id = ?",
+  "query": "SELECT path, size, iif(reread, -1, mtime_ms) AS \"mtime!: i64\" FROM file WHERE dir_id = ?",
   "describe": {
     "columns": [
       {
@@ -26,15 +26,10 @@
         }
       },
       {
-        "name": "mtime_ms",
+        "name": "mtime!: i64",
         "ordinal": 2,
         "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "file",
-            "name": "mtime_ms"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -46,5 +41,5 @@
       false
     ]
   },
-  "hash": "d84670011e280f565eee1c4725ad824ae3bcc45c483f8ad8d62b0e67d2d28ce0"
+  "hash": "1f5c288bae85f2dd21c49f25bb854975417b26c085ad039fd147fc3d57404055"
 }

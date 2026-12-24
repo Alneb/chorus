@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{Beside, ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::naming::{Facts, Field};
@@ -162,7 +163,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
     let Some(t) = said(store, f.file).await? else {
         return Ok(draft(None, Some("the library has no song for it".into())));
     };
-    let composer = t.composers.first().cloned();
+    let composer = t.named(CreditRole::Composer).next().map(str::to_owned);
     let soundtrack = t.secondary_types.contains(&SecondaryType::Soundtrack);
     let filed_under = composer
         .as_deref()

@@ -1,5 +1,8 @@
-//! Who wrote a song, as its files' tags say (`credit_role`), and the library by composer [G-119].
+//! Who wrote a song and worked on it, as its files' tags say (`credit_role`), and the library by composer [G-119].
 
+use std::collections::BTreeSet;
+
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::Artist;
@@ -18,41 +21,44 @@ pub struct ComposerRow {
 }
 
 impl WriteTx {
-    /// The composers a file names for `recording`. A file that names none only clears them when no
-    /// other copy of the song could have named them.
-    pub(crate) async fn set_composers(&mut self, recording: i64, composers: &[TagArtist]) -> Result<()> {
-        if composers.is_empty() {
-            let copies =
-                sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM copy WHERE recording_id = ?"#, recording)
-                    .fetch_one(self.conn())
-                    .await?;
-            if copies > 1 {
-                return Ok(());
-            }
-        }
-        let mut before: Vec<i64> = sqlx::query_scalar(
-            "DELETE FROM credit_role WHERE recording_id = ? AND role = 'composer' AND source = 'file_tag'
-             RETURNING artist_id",
+    /// The people a file names for `recording`, by what they did. What it says nothing of is only cleared
+    /// when no other copy of the song could have said it.
+    pub(crate) async fn set_people(&mut self, recording: i64, people: &[(CreditRole, TagArtist)]) -> Result<()> {
+        let copies: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM copy WHERE recording_id = ?")
+            .bind(recording)
+            .fetch_one(self.conn())
+            .await?;
+        let said: BTreeSet<&str> = people.iter().map(|(role, _)| role.as_str()).collect();
+        let said = serde_json::Value::from_iter(said).to_string();
+        let before: Vec<(String, i64)> = sqlx::query_as(
+            "DELETE FROM credit_role WHERE recording_id = ?1 AND source = 'file_tag'
+               AND (?2 <= 1 OR role IN (SELECT value FROM json_each(?3)))
+             RETURNING role, artist_id",
         )
         .bind(recording)
+        .bind(copies)
+        .bind(said)
         .fetch_all(self.conn())
         .await?;
-        before.sort_unstable();
-        let mut named = self.resolve_artists(composers, AliasSource::FileTag).await?;
-        named.sort_unstable_by_key(|a| a.raw());
-        named.dedup();
-        if !named.iter().map(|a| a.raw()).eq(before) {
+        let mut named: Vec<(&str, i64)> = Vec::with_capacity(people.len());
+        for (role, who) in people {
+            let artist = self.resolve_artists(std::slice::from_ref(who), AliasSource::FileTag).await?[0].raw();
+            // In the tag's own order, each once.
+            if !named.contains(&(role.as_str(), artist)) {
+                named.push((role.as_str(), artist));
+            }
+        }
+        let before: BTreeSet<(&str, i64)> = before.iter().map(|(role, artist)| (role.as_str(), *artist)).collect();
+        if named.iter().copied().collect::<BTreeSet<_>>() != before {
             self.record(Change::Recording { id: Id::from_raw(recording), op: Op::Upsert });
         }
-        for artist in named {
-            let artist = artist.raw();
-            sqlx::query!(
-                "INSERT INTO credit_role (artist_id, role, source, recording_id) VALUES (?, 'composer', 'file_tag', ?)",
-                artist,
-                recording
-            )
-            .execute(self.conn())
-            .await?;
+        for (role, artist) in named {
+            sqlx::query("INSERT INTO credit_role (artist_id, role, source, recording_id) VALUES (?, ?, 'file_tag', ?)")
+                .bind(artist)
+                .bind(role)
+                .bind(recording)
+                .execute(self.conn())
+                .await?;
         }
         Ok(())
     }
@@ -100,6 +106,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
+    use chorus_domain::catalog::CreditRole;
 
     use crate::testutil::{add_file, artist, file, store};
 
@@ -109,7 +116,8 @@ mod tests {
         let mut f = file("Satie/1.opus", "Vexations", 1, Codec::Opus);
         f.tags.artists = vec![artist("Some Pianist")];
         f.tags.album_artists = f.tags.artists.clone();
-        f.tags.composers = vec![artist("Erik Satie"), artist("Erik Satie")];
+        let wrote = |name| (CreditRole::Composer, artist(name));
+        f.tags.people = vec![wrote("Erik Satie"), wrote("Erik Satie")];
         add_file(&store, &f).await;
         add_file(&store, &file("Other/1.opus", "Other", 1, Codec::Opus)).await;
         let all = store.composers().await.unwrap();
@@ -140,8 +148,53 @@ mod tests {
             .execute(&store.writer)
             .await
             .unwrap();
-        f.tags.composers.clear();
+        f.tags.people.clear();
         assert_eq!(told(&f).await, 1, "a song's page names who wrote it: devices hear of it");
         assert_eq!(store.composers().await.unwrap(), [], "the tag was taken out");
+    }
+
+    /// Another copy that says nothing of the producer leaves the one who is known.
+    #[tokio::test]
+    async fn everybody_a_file_names_is_kept_by_what_they_did() {
+        let (store, _dir) = store().await;
+        let mut f = file("Satie/1.opus", "Vexations", 1, Codec::Opus);
+        f.tags.people = vec![
+            (CreditRole::Composer, artist("Erik Satie")),
+            (CreditRole::Producer, artist("Zoe")),
+            (CreditRole::Producer, artist("Ann")),
+        ];
+        add_file(&store, &f).await;
+        let mut twin = f.clone();
+        twin.path = chorus_domain::path::LibPath::existing("Satie/again.opus").unwrap();
+        twin.tags.people = vec![(CreditRole::Composer, artist("E. Satie"))];
+        add_file(&store, &twin).await;
+        let file: i64 = sqlx::query_scalar("SELECT min(id) FROM file").fetch_one(store.reader()).await.unwrap();
+        let tags = store.library_tags(file).await.unwrap().unwrap();
+        assert_eq!(tags.named(CreditRole::Producer).collect::<Vec<_>>(), ["Zoe", "Ann"], "in the file's order");
+        assert_eq!(tags.named(CreditRole::Composer).collect::<Vec<_>>(), ["E. Satie"]);
+        let composers = store.composers().await.unwrap();
+        assert_eq!(
+            composers.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            ["E. Satie"],
+            "no producer among them"
+        );
+    }
+
+    /// A file marked for it is read again by the next scan, once.
+    #[tokio::test]
+    async fn a_file_can_be_asked_to_be_read_again() {
+        let (store, _dir) = store().await;
+        let f = file("Satie/1.opus", "Vexations", 1, Codec::Opus);
+        add_file(&store, &f).await;
+        let known = async || {
+            let dir = sqlx::query_scalar::<_, i64>("SELECT dir_id FROM file").fetch_one(store.reader()).await.unwrap();
+            let all = store.fingerprints(chorus_domain::id::Id::from_raw(dir)).await.unwrap();
+            all.into_values().next().unwrap().mtime
+        };
+        assert_eq!(known().await, f.mtime);
+        sqlx::query("UPDATE file SET reread = 1").execute(&store.writer).await.unwrap();
+        assert_ne!(known().await, f.mtime);
+        add_file(&store, &f).await;
+        assert_eq!(known().await, f.mtime);
     }
 }
