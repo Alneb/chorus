@@ -167,11 +167,11 @@ rather than sign with another key.
 
 - **Media keys** and the desktop's player controls work through MPRIS, with the cover.
 - **Data** (the login, the mirror, covers and kept music) is in the app's data folder, `~/.local/share/org.chorus.app/`.
-- **Packages.** Each release has a `.deb`, an `.rpm`, an AppImage and a Flatpak, for x86_64.
+- **Packages.** Each release has a `.deb`, an `.rpm`, an AppImage and a Flatpak, for x86_64 and aarch64.
 
 ## 8. The desktop app as a Flatpak
 
-Each release has `chorus-X.Y.Z-x86_64.flatpak`, a bundle in one file. The runtime comes from Flathub.
+Each release has `chorus-X.Y.Z-x86_64.flatpak` and `chorus-X.Y.Z-aarch64.flatpak`, each a bundle in one file. The runtime comes from Flathub.
 
 ```sh
 flatpak install --user chorus-X.Y.Z-x86_64.flatpak
@@ -221,7 +221,7 @@ The app has no access to your files. Links open in your browser through a portal
 - The desktop app can't use a passkey in place of the name and password.
 - The Flatpak doesn't update itself: there is no repository, so you install each release's bundle [G-402]. It isn't on
   Flathub [G-403].
-- The desktop app is built for x86_64 only [G-404].
+- The aarch64 packages are built and started by nobody but GitHub so far: they have not been tried on an ARM computer.
 - The Flatpak has its own data folder. Moving to it from the `.deb` or `.rpm` means signing in and downloading kept
   music again [G-405].
 - On a phone's connection, covers appear shortly after their page [G-449].

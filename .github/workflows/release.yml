@@ -4,8 +4,8 @@
 # built and kept as the run's artifacts, and nothing is published: a dry run before tagging.
 #   - chorusd (server) and chorus (terminal client): Linux x86_64 (required) and aarch64 (optional),
 #     one .tar.gz each with README and LICENSE, plus SHA256SUMS
-#   - the desktop app (apps/chorus): Linux .deb, .rpm and .AppImage (required), and a Flatpak bundle repackaged
-#     from that .deb (optional while it is new: apps/chorus/flatpak, docs/design/APP.md §8)
+#   - the desktop app (apps/chorus): Linux .deb, .rpm and .AppImage, x86_64 (required) and aarch64 (optional), and
+#     Flatpak bundles repackaged from those .debs (optional: apps/chorus/flatpak, docs/design/APP.md §8)
 #   - the phone app: android.yml's signed APK (optional: no key secret, no APK)
 #   - the Kotlin app: android-kotlin.yml's signed APK, as chorus-kotlin.apk (optional, as above)
 # The release's text is the annotated tag's message less its first line; with none, GitHub's list of
@@ -89,7 +89,14 @@ jobs:
   desktop:
     needs: version
     # 22.04: an AppImage runs on systems at least as new as the one it was built on
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, required: true }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, required: false }
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ !matrix.required }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -104,7 +111,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/rust-cache
         with:
-          image: ubuntu-22.04
+          image: ${{ matrix.runner }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -132,7 +139,7 @@ jobs:
           for ext in deb rpm AppImage; do ls "$out"/*."$ext" > /dev/null || { echo "::error::no .$ext was built"; exit 1; }; done
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-linux
+          name: desktop-${{ matrix.arch }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
 
@@ -142,7 +149,13 @@ jobs:
   # Node.js 20 is being retired, and the script is what a desktop runs too.
   flatpak:
     needs: [version, desktop]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
@@ -154,7 +167,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: desktop-linux
+          name: desktop-${{ matrix.arch }}
           path: dist
       - name: The Flatpak
         env:
@@ -167,11 +180,11 @@ jobs:
           # In the user's own installation: updating the image's SDK fails across its layers
           # ("Invalid cross-device link", v0.0.2).
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          bash apps/chorus/flatpak/bundle.sh "${debs[0]}" "$VERSION" "$RUNNER_TEMP/out/chorus-$VERSION-x86_64.flatpak" \
+          bash apps/chorus/flatpak/bundle.sh "${debs[0]}" "$VERSION" "$RUNNER_TEMP/out/chorus-$VERSION-${{ matrix.arch }}.flatpak" \
             --user --install-deps-from=flathub --disable-rofiles-fuse
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-flatpak
+          name: flatpak-${{ matrix.arch }}
           path: ${{ runner.temp }}/out/*.flatpak
           if-no-files-found: error
 
@@ -221,8 +234,9 @@ jobs:
         run: |
           shopt -s globstar nullglob
           required=('artifacts/binaries-x86_64/chorusd-*.tar.gz' 'artifacts/binaries-x86_64/chorus-*.tar.gz'
-            'artifacts/desktop-linux/*.deb' 'artifacts/desktop-linux/*.rpm' 'artifacts/desktop-linux/*.AppImage')
-          optional=('artifacts/binaries-aarch64/*.tar.gz' 'artifacts/chorus-apk/*.apk' 'artifacts/chorus-kotlin-apk/*.apk' 'artifacts/desktop-flatpak/*.flatpak')
+            'artifacts/desktop-x86_64/*.deb' 'artifacts/desktop-x86_64/*.rpm' 'artifacts/desktop-x86_64/*.AppImage')
+          optional=('artifacts/binaries-aarch64/*.tar.gz' 'artifacts/chorus-apk/*.apk' 'artifacts/chorus-kotlin-apk/*.apk'
+            'artifacts/flatpak-x86_64/*.flatpak' 'artifacts/desktop-aarch64/*' 'artifacts/flatpak-aarch64/*.flatpak')
           list=() missing=()
           for pat in "${required[@]}"; do
             # shellcheck disable=SC2086 # meant to glob
