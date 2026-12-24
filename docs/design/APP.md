@@ -88,7 +88,8 @@ goes there.
 
 The Kotlin app can also open the login page itself. Once chorus answers behind it, the app sends the page's cookies as a
 `Cookie` header, so no token is needed. When the page forgets the phone, a line over every page leads back to it. Both ways
-can be changed after signing in, under **Settings → Login page** (`Gate.kt`, `App::pass_gate`); what plays goes on.
+can be changed after signing in, under **Settings → Server access** (`Gate.kt`, `App::pass_gate`); what plays goes on. That page says how the phone reaches
+its server. **Sign out** there forgets the page's cookies on this phone (`App::drop_gate`); the login page itself isn't told.
 
 In front of an Authelia the app needs no page: it asks for the name, the password and the second step itself
 (`AutheliaLogin.kt`), by the library in `apps/android/authelia`, which other apps can use too (its README). It finds Authelia

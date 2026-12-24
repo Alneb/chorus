@@ -213,7 +213,7 @@ fun SignIn() {
           Field("Server address", server, { server = it; gated = false; pass = null }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
           if (gated || headers.isNotEmpty()) {
             Text(
-              if (gated) "A web page answers here, not chorus. Sign in there if it is your server’s login page, or add its token as a custom header."
+              if (gated) "A web page answers here, not chorus. Sign in there, or add its token as a custom header."
               else "Sent with every request, for a login page that takes a token.",
               style = Type.small,
               color = LocalColours.current.soft,
@@ -222,7 +222,7 @@ fun SignIn() {
           HeaderFields(headers, ::look)
           Problem(problem)
           if (gated && headers.isEmpty()) {
-            Fill("Open the login page", Modifier.fillMaxWidth(), Glyph.GLOBE, enabled = !busy) { atGate = true }
+            Fill("Open the login page", Modifier.fillMaxWidth(), Glyph.KEY, enabled = !busy) { atGate = true }
           } else {
             Fill(if (busy) "Looking…" else "Continue", Modifier.fillMaxWidth(), enabled = !busy && server.isNotBlank(), onClick = ::look)
           }
@@ -331,17 +331,27 @@ internal fun Problem(text: String?) {
   if (text != null) Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = LocalColours.current.accent)
 }
 
+/** `wrong`: what is wrong with it, said under it. `peek`: a secret can be looked at. */
 @Composable
-internal fun Field(label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit, modifier: Modifier = Modifier, secret: Boolean = false) {
+internal fun Field(
+  label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit,
+  modifier: Modifier = Modifier, secret: Boolean = false, peek: Boolean = secret, wrong: String? = null,
+) {
+  var shown by remember { mutableStateOf(false) }
   OutlinedTextField(
     value, change,
     modifier.fillMaxWidth(),
     label = { Text(label, maxLines = 1) },
     placeholder = { Text(hint, color = LocalColours.current.rest) },
+    trailingIcon = if (!peek) null else ({
+      Text(if (shown) "Hide" else "Show", Modifier.presses(if (shown) "Hide what is typed" else "Show what is typed") { shown = !shown }.padding(horizontal = 14.dp), style = Type.small, color = LocalColours.current.soft)
+    }),
+    supportingText = if (wrong == null) null else ({ Problem(wrong) }),
+    isError = wrong != null,
     singleLine = true,
     shape = RoundedCornerShape(10.dp),
-    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+    visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = type, imeAction = ime),
-    keyboardActions = KeyboardActions(onGo = { go() }),
+    keyboardActions = KeyboardActions(onGo = { go() }, onDone = { defaultKeyboardAction(ImeAction.Done); go() }),
   )
 }

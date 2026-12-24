@@ -968,9 +968,13 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.see("A login page is in the way", 40)
         look(p, "gate-in-the-way")
         p.tap("A login page is in the way")
+        p.see("Sign in to reach it")
+        p.gone("A login page is in the way")
         look(p, "gate-settings")
-        p.tap("Open the login page")
+        p.tap("Sign in")
         p.tap("Open the gate", 40)
+        # Home again.
+        p.see("Settings", 40)
         p.gone("A login page is in the way", 30)
         look(p, "gate-passed")
         # The same at an Authelia, whose login the app does itself.
@@ -980,15 +984,25 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.start()
         p.see("A login page is in the way", 40)
         p.tap("A login page is in the way")
-        p.tap("Open the login page")
+        p.tap("Sign in")
         p.see("Stay signed in", 40)
         look(p, "authelia")
         p.type("User name", "owner")
-        p.type("Password", "gate-password")
+        p.type("Password", "wrong")
+        p.tap("Sign in", last=True)
+        p.see("Wrong name or password", 20)
+        look(p, "authelia-wrong")
+        # To its end, and all of it away; the words go with it.
+        p.tap("Password")
+        p.shell("input keyevent 123 67 67 67 67 67")
+        p.gone("Wrong name or password")
+        p.shell("input text gate-password")
         p.tap("Sign in", last=True)
         p.type("One-time code", "123456")
         look(p, "authelia-code")
         p.tap("Send the code")
+        # Home again.
+        p.see("Settings", 40)
         p.gone("A login page is in the way", 30)
 
 
