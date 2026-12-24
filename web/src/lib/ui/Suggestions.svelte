@@ -60,6 +60,9 @@
 </script>
 
 <Load on={changes.history} {load}>
+  {#if shelves.every((s) => ("artists" in s ? s.artists : "albums" in s ? s.albums : "songs" in s ? s.songs : []).length === 0)}
+    <p class="none">No suggestions yet. They are made once a day from what you play.</p>
+  {/if}
   {#each shelves as s (s.kind)}
     {#if s.kind === "artists_for_you"}
       {@const artists = s.artists.filter((a) => !dismissed.includes(a.artist.mbid))}
@@ -109,6 +112,10 @@
     margin-inline-start: 10px;
     font-size: 0.8rem;
     font-weight: 450;
+  }
+  .none {
+    padding: 14px 28px;
+    color: var(--ink-soft);
   }
   .no {
     position: absolute;
