@@ -68,6 +68,21 @@ pub fn unposted(title: &str) -> String {
     without_noise(title.strip_prefix("Topic - ").filter(|t| !t.trim().is_empty()).unwrap_or(title))
 }
 
+/// `title` as a song is called: without the number of the track before it where a zero shows that it is one
+/// ("02 Paper Moon", "04. Wake Up"; "4. Sinfonie" and "99 Balloons" stay), and with one space where several stood.
+pub fn tidied(title: &str) -> String {
+    let title = one_spaced(title);
+    let song = if title.starts_with('0') { unnumbered(&title) } else { &title };
+    if song.starts_with(char::is_alphabetic) { song.to_owned() } else { title }
+}
+
+/// `text` with the first of the spaces that follow each other.
+pub fn one_spaced(text: &str) -> String {
+    let mut before = false;
+    let mut again = |c: char| std::mem::replace(&mut before, c.is_whitespace()) && c.is_whitespace();
+    text.trim().chars().filter(|c| !again(*c)).collect()
+}
+
 /// "04", "128": digits and nothing else.
 pub fn is_number(part: &str) -> bool {
     (1..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
@@ -485,6 +500,26 @@ mod tests {
             Some(("Moth Choir".to_owned(), "Too Late".to_owned()))
         );
         assert_eq!(wanted("04 - Too Late", "Too Late", "04"), None);
+    }
+
+    #[test]
+    fn a_track_number_with_a_zero_and_spare_spaces_go() {
+        for (text, want) in [
+            ("02 Paper Moon", "Paper Moon"),
+            ("04. Wake  Up, Get Up", "Wake Up, Get Up"),
+            ("02 目覚め", "目覚め"),
+            ("  Paper   Moon  -  1969 ", "Paper Moon - 1969"),
+            ("4. Sinfonie", "4. Sinfonie"),
+            ("99 Balloons", "99 Balloons"),
+            ("007 Theme", "007 Theme"),
+            ("02 09", "02 09"),
+            ("05th Avenue", "05th Avenue"),
+            ("02", "02"),
+            ("", ""),
+        ] {
+            assert_eq!(tidied(text), want, "{text}");
+        }
+        assert_eq!(one_spaced("風\u{3000}の歌"), "風\u{3000}の歌", "one space stays the one it is");
     }
 
     #[test]
