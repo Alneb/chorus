@@ -138,6 +138,7 @@ pub struct PlayingNow {
 
 /// An app of another API (Jellyfin's, Subsonic's) that plays now. It plays its own queue, so it is no device to
 /// move the music to.
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of an app, as the API names them")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AppPlaying {

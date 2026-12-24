@@ -364,7 +364,7 @@ async fn a_queue_moves_between_an_app_and_chorus() {
     let scrobbles = state.scrobbles.clone();
     let app = router(Arc::new(state));
     let call = async |uri: &str, body: Option<Value>| {
-        let (s, b) = common::call(&app, common::req("POST", uri, phone.api_key.expose(), body)).await;
+        let (s, b) = common::call(&app, common::req("POST", uri, phone.api_key.expose(), body.as_ref())).await;
         (s, serde_json::from_str::<Value>(&b).unwrap_or_default())
     };
     let (hand, take) = (format!("/api/apps/{}/hand", finamp.uid), format!("/api/apps/{}/take", finamp.uid));

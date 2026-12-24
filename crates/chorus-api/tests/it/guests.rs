@@ -23,7 +23,7 @@ use crate::scopes::{self, Cred};
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs, albums and artists at the providers and playing them, their own
 /// playlists, loves, queue, history and players, and what changed in those.
-const OPEN: [&str; 64] = [
+const OPEN: [&str; 66] = [
     "DELETE /api/exclusions/recording/00000000-0000-4000-8000-000000000001",
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
