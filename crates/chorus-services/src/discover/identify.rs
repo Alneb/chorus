@@ -96,9 +96,15 @@ fn said(t: Option<&str>) -> Option<&str> {
     t.map(str::trim).filter(|t| !t.is_empty())
 }
 
+/// The title and the artist, when they say something. A program that knew neither may write "undefined" for both.
+fn named(hints: &EntryHints) -> Option<(&str, &str)> {
+    let (title, artist) = (said(hints.title.as_deref())?, said(hints.artist.as_deref())?);
+    (title != artist || !["undefined", "null"].contains(&title)).then_some((title, artist))
+}
+
 /// [`judge`] for the song `hints` name.
 pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
-    let (Some(title), Some(artist)) = (said(hints.title.as_deref()), said(hints.artist.as_deref())) else {
+    let Some((title, artist)) = named(hints) else {
         return Identified::NotFound(NotFound::NoName);
     };
     let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
@@ -168,7 +174,7 @@ impl Discover {
 
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
-        let (Some(title), Some(artist)) = (said(hints.title.as_deref()), said(hints.artist.as_deref())) else {
+        let Some((title, artist)) = named(hints) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -295,6 +301,20 @@ mod tests {
         assert!(!is(Some(200_000), on("Yoshimasa Terui", album)), "another length");
         assert!(!is(None, on("Yoshimasa Terui", "Another Album")), "another album");
         assert!(!is(None, on("別の人", album)), "another name in the same script");
+    }
+
+    #[test]
+    fn undefined_by_undefined_names_no_song() {
+        let song = |title: &str, artist: &str| EntryHints {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            ..EntryHints::default()
+        };
+        let rows = [row("Undefined", "Somebody", 200_000, RecordingVersion::Original)];
+        let found = |hints| judge_hints(&hints, &Aliases::default(), &rows);
+        assert_eq!(found(song("undefined", "undefined")), Identified::NotFound(NotFound::NoName));
+        assert_ne!(found(song("Undefined", "Somebody")), Identified::NotFound(NotFound::NoName));
+        assert_eq!(named(&song("Weezer", "Weezer")), Some(("Weezer", "Weezer")));
     }
 
     /// A search answers with something for any words: another song is no guess for one no service has.

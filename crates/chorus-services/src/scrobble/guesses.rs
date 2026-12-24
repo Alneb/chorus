@@ -10,9 +10,9 @@ use crate::discover::hits::kept_hits;
 use crate::discover::identify::{Identified, NotFound, add_library_names, judge_hints};
 use crate::error::Result;
 
-/// Whether the verdict is that none of the rows can be the song.
+/// Whether the verdict is that none of the rows can be the song, or that no song was named.
 const fn none_fits(found: &Identified) -> bool {
-    matches!(found, Identified::NotFound(NotFound::NoResult))
+    matches!(found, Identified::NotFound(NotFound::NoResult | NotFound::NoName))
 }
 
 impl Scrobbles {
