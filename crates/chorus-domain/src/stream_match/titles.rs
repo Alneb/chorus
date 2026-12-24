@@ -14,6 +14,12 @@ pub(super) fn sim(a: &str, b: &str) -> f64 {
     strsim::normalized_levenshtein(a, b)
 }
 
+/// One name is the other, or a whole-word run of it.
+pub(super) fn contained(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    !short.is_empty() && format!(" {long} ").contains(&format!(" {short} "))
+}
+
 /// A title's core (decorations off) as a [`text_key`], without a leading "Composer: " that
 /// names one of `artists` (classical rows: "Composer: Suite…").
 fn core(t: &str, artists: &[String]) -> String {

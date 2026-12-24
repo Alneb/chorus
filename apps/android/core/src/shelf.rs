@@ -124,7 +124,7 @@ impl Shelf {
                 artist: t.credit.clone(),
                 album: t.album_title.clone(),
                 album_id: t.album.map(|a| a.to_string()),
-                cover: album.filter(|a| a.has_cover).and_then(|a| a.edition).map(|e| e.to_string()),
+                cover: album.filter(|a| a.has_cover).and_then(|a| a.edition).or(t.edition).map(|e| e.to_string()),
                 number: t.number.clone(),
                 disc: t.disc.clone(),
                 duration_ms: t.duration_ms.unwrap_or(0),
@@ -541,6 +541,7 @@ pub mod tests {
                     disc: None,
                     duration_ms: Some(60_000),
                     streamed: None,
+                    edition: None,
                 },
             );
             library.by_recording.entry(n(recording)).or_insert(n(track));
@@ -683,7 +684,15 @@ pub mod tests {
             tracks: vec![n(1), n(9), n(2), n(1)],
             places: vec![n(21), n(22), n(23), n(24)],
             added: Vec::new(),
-            gaps: vec![library::Gap { entry: n(25), title: "Lost".into(), artist: String::new(), after: 2 }],
+            guesses: HashSet::from([n(23)]),
+            gaps: vec![library::Gap {
+                entry: n(25),
+                title: "Lost".into(),
+                artist: String::new(),
+                after: 2,
+                lookup: Some(chorus_domain::link::StreamLookup::NoResult),
+                gone: false,
+            }],
             entries: 5,
             editable,
             mine: editable,
@@ -700,6 +709,7 @@ pub mod tests {
         assert_eq!(own.songs.len(), 3);
         assert_eq!(own.entries, [21, 23, 24].map(|e| n::<()>(e).to_string()));
         assert!(own.mine && !shared.mine && shared.entries.is_empty());
+        assert_eq!((&own.guesses[..], &shared.guesses[..]), (&[1][..], &[1][..]), "its place among the songs shown");
         let lost = |p: &Page| p.gaps.iter().map(|g| (g.entry.is_some(), g.at)).collect::<Vec<_>>();
         assert_eq!(
             (lost(&own), lost(&shared)),
@@ -707,6 +717,16 @@ pub mod tests {
             "after the one song shown before it"
         );
         assert!(own.facts.starts_with("4 songs · 1 not found · "), "{}", own.facts);
+        assert_eq!(own.gaps[0].why, "No service has it");
+        // A best guess the mirror has no album of still has its cover.
+        let mut library = (*s.library).clone();
+        library.outside.insert(
+            n(9),
+            library::Track { id: n(9), album: None, edition: Some(n(77)), ..library.tracks[&n(1)].clone() },
+        );
+        s.put(library);
+        let own = s.page(&Place::Playlist { id: n::<()>(1).to_string() }).unwrap();
+        assert_eq!((own.songs.len(), own.songs[1].cover.clone()), (4, Some(n::<()>(77).to_string())));
     }
 
     #[test]
@@ -719,6 +739,7 @@ pub mod tests {
             tracks: vec![n(2)],
             places: vec![n(21)],
             added: Vec::new(),
+            guesses: HashSet::new(),
             gaps: Vec::new(),
             entries: 1,
             editable: true,

@@ -653,7 +653,8 @@ impl App {
         // What was noted besides the mirror stays, unless the mirror has it now.
         let mut outside = self.library.outside.clone();
         outside.retain(|id, _| !l.tracks.contains_key(id));
-        Arc::make_mut(&mut l).outside = outside;
+        // The list comes with some of its own: best guesses of playlists.
+        Arc::make_mut(&mut l).outside.extend(outside);
         self.library = l;
         self.loaded = Some(Instant::now());
         self.tree.rebuild(&self.library);

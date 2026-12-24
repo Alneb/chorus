@@ -74,7 +74,7 @@ type Kind = Schemas["ReviewKind"];
 
 /** What a yes does, before it is given. */
 const DOES: Partial<Record<Kind, string>> = {
-  merge_recordings: "They become one song: plays, likes and playlists are added up, both files are kept and the better one plays.",
+  merge_recordings: "They become one song: plays, hearts and playlists are added up, both files are kept and the better one plays.",
   merge_releases: "They become one edition: each song keeps both files and the better one plays.",
   group_editions: "They are shown as one album with two editions. No song changes.",
   merge_artists: "They become one artist, with the albums and plays of both.",

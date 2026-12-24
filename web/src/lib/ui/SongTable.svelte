@@ -13,6 +13,7 @@
   import { actionsFor, keyAction, type Place, type Subject } from "../actions/model";
   import { all, movedTo, NONE, pick, target, within, type Selection } from "../actions/selection";
   import { can, openMenu, runHere } from "./actions";
+  import DiscHead from "./DiscHead.svelte";
   import { drag } from "./drag.svelte";
   import { isGap, type Gap } from "./gap";
   import Icon from "./Icon.svelte";
@@ -30,6 +31,9 @@
     /** The album's own numbers instead of the place in this list. */
     numbered?: boolean;
     play: (index: number) => void;
+    /** The rows an album's discs begin at (lib/discs.ts), and what plays one of them. */
+    discs?: ReadonlyMap<number, number>;
+    playDisc?: (disc: number) => void;
     /** Near the end of the rows: load more. */
     more?: () => void;
     foot?: Snippet;
@@ -44,7 +48,7 @@
     /** A row that is only the best guess: its “?” opens what else it could be. */
     doubt?: (index: number) => ((e: MouseEvent) => void) | undefined;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, goesOn = false, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, discs, playDisc, more, foot, goesOn = false, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
 
   const songs = $derived(tracks.filter((t): t is Track => !isGap(t)));
   function start(i: number): void {
@@ -57,6 +61,11 @@
   const mouse = new MediaQuery("pointer: fine");
   const narrow = $derived(isNarrow(width));
   const height = $derived(narrow ? 56 : columns.includes("cover") ? 52 : 44);
+  /** How tall the heading of a disc is. */
+  const HEAD = 48;
+  const heads = $derived([...(discs ?? [])]);
+  /** Where a row stands, below the headings before it. */
+  const topOf = (i: number): number => i * height + heads.filter(([at]) => at <= i).length * HEAD;
   const shown = $derived(shownIn(width, columns));
   const playing = $derived(playingRows<string>(tracks, player.track?.id, player.played.at(-1)?.track, player.following[0]?.track));
   /** The format every song here has: said once, at the head, instead of on each row. */
@@ -147,6 +156,8 @@
   });
   /** The rows drawn: those in sight, and the one held, whose handle has the finger. */
   const drawn = $derived.by(() => {
+    // An album of several discs is short enough to be there whole.
+    if (heads.length > 0) return tracks.map((t, i) => ({ t, i }));
     const seen = tracks.slice(sight.first, sight.last).map((t, k) => ({ t, i: sight.first + k }));
     const t = order.from === undefined ? undefined : tracks[order.from];
     return t === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { t, i: order.from }];
@@ -200,7 +211,7 @@
     active = i;
     const view = table?.closest("[data-view]");
     if (table === undefined || view === null || view === undefined) return;
-    const top = table.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop + i * height;
+    const top = table.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop + topOf(i);
     if (top < view.scrollTop + 40) view.scrollTop = top - 40;
     else if (top + height > view.scrollTop + view.clientHeight) view.scrollTop = top + height - view.clientHeight;
     requestAnimationFrame(() => { table?.querySelector<HTMLElement>(`[data-row="${String(i)}"]`)?.focus({ preventScroll: true }); });
@@ -261,8 +272,11 @@
   {#if !narrow}
     <SongHead {template} {has} {same} {grips} />
   {/if}
-  <div bind:this={table} class="rows" role="grid" aria-label="Songs" aria-rowcount={tracks.length} aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
+  <div bind:this={table} class="rows" role="grid" aria-label="Songs" aria-rowcount={tracks.length} aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{topOf(tracks.length)}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
     {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
+    {#each heads as [at, disc] (at)}
+      <div class="disc" role="row" style:top="{topOf(at) - HEAD}px" style:height="{HEAD}px"><span role="gridcell"><DiscHead {disc} play={playDisc === undefined ? undefined : () => { playDisc(disc); }} /></span></div>
+    {/each}
     {#each drawn as { t, i } (i)}
       {@const now = playing.has(i)}
       <div
@@ -280,7 +294,7 @@
         draggable={mouse.current && order.from === undefined}
         ondragstart={(e) => { dragStart(e, i); }}
         ondragend={letGo}
-        style:top="{order.from === i ? order.top : i * height}px"
+        style:top="{order.from === i ? order.top : topOf(i)}px"
         style:translate={order.from === undefined ? undefined : `0 ${String(order.aside(i))}px`}
         onclick={(e) => { rowClick(e, i); }}
         oncontextmenu={(e) => { menuAt(e, i); }}
@@ -328,6 +342,17 @@
     height: var(--row);
     touch-action: pan-y;
     border-radius: var(--radius-control);
+  }
+  .disc {
+    position: absolute;
+    inset-inline: 0;
+    padding: 0 10px;
+  }
+  .disc span {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    height: 100%;
   }
   /* Not on this device, and the server can't be reached. */
   .away {

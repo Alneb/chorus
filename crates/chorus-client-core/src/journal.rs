@@ -100,11 +100,12 @@ fn stars(s: Option<Stars>) -> String {
 /// "loved “Archangel”", "rated “Untrue” ★★★★", "hid Burial from shuffle"; "(undone)" when it was.
 pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
     let what = match &m.mark {
-        Some(MarkDto::Like { recording, after, .. }) => {
-            let verb = match after {
-                Some(Feeling::Love) => "loved",
-                Some(Feeling::Hate) => "hated",
-                None => "cleared the like of",
+        Some(MarkDto::Like { recording, before, after }) => {
+            let verb = match (after, before) {
+                (Some(Feeling::Love), _) => "loved",
+                (Some(Feeling::Hate), _) => "hated",
+                (None, Some(Feeling::Hate)) => "no longer hated:",
+                (None, _) => "no longer loved:",
             };
             format!("{verb} {}", name(names, DocKey::Recording(*recording)))
         }
@@ -274,6 +275,10 @@ mod tests {
         .collect();
         let love = mark(MarkDto::Like { recording: song, before: None, after: Some(Feeling::Love) });
         assert_eq!(mark_line(&love, &names), "loved \u{201c}Archangel\u{201d}");
+        for (before, says) in [(Feeling::Love, "loved"), (Feeling::Hate, "hated")] {
+            let back = mark(MarkDto::Like { recording: song, before: Some(before), after: None });
+            assert_eq!(mark_line(&back, &names), format!("no longer {says}: \u{201c}Archangel\u{201d}"));
+        }
         let rate = mark(MarkDto::Rating { target: TargetRef::ReleaseGroup(album), before: None, after: Stars::new(4) });
         assert_eq!(
             mark_line(&rate, &names),

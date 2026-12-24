@@ -372,6 +372,32 @@ async fn relinking_looks_past_the_first_page() {
     assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 2).await.unwrap(), 1);
 }
 
+/// A song that was downloaded between two scans: neither of them brings it, and the listens of it that were
+/// imported long before find it all the same [G-137].
+#[tokio::test]
+async fn a_song_that_came_between_scans_gets_its_old_listens() {
+    let w = world().await;
+    let store = w.s.store();
+    let dir = tempfile::tempdir().unwrap();
+    crate::testutil::wav(&dir.path().join("Artist/Album/01 Alpha.wav"));
+    let mut tx = store.write().await.unwrap();
+    tx.add_library_dir(&dir.path().to_string_lossy(), "Music").await.unwrap();
+    tx.commit().await.unwrap();
+    let scan = async || {
+        let (ears, stop) = (crate::hearing::Ears::default(), tokio_util::sync::CancellationToken::new());
+        crate::scans::scan_dirs_and_relink(store, None, &ears, &stop).await.unwrap().1
+    };
+    let heard = external(&w, 1_000_000_000_000, "Kode9", "Black Sun");
+    w.s.submit(std::slice::from_ref(&heard)).await.unwrap();
+    assert_eq!(scan().await, 0, "it isn't in the library");
+    let mut f = file("Sync/black.opus", "Black Sun", 3, Codec::Opus);
+    f.tags.artists = vec![chorus_store::testutil::artist("Kode9")];
+    let (black, _) = add_file(store, &f).await;
+    assert_eq!(scan().await, 1);
+    assert_eq!(store.link_of(w.user, &heard.text.key()).await.unwrap().unwrap().recording, black);
+    assert_eq!(scan().await, 0);
+}
+
 #[tokio::test]
 async fn imports_are_stored_but_never_forwarded() {
     let w = world().await;

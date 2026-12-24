@@ -3,6 +3,7 @@ package org.chorus.android.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -27,11 +29,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -114,9 +120,10 @@ fun foreign(text: String): Boolean = text.codePoints().anyMatch {
   Character.isLetter(it) && Character.UnicodeScript.of(it) !in setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.COMMON, Character.UnicodeScript.INHERITED)
 }
 
-/** A song in a list. `number`: with its number on the album instead of its cover; `said`: what stands at its end. */
+/** A song in a list. `number`: with its number on the album instead of its cover; `said`: what stands at its end;
+ *  `doubt`: it is only the best guess, and what its “?” does. */
 @Composable
-fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, said: String = clock(song.durationMs.toLong()), more: List<Choice> = emptyList()) {
+fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, said: String = clock(song.durationMs.toLong()), more: List<Choice> = emptyList(), doubt: (() -> Unit)? = null) {
   val colours = LocalColours.current
   val menus = LocalMenus.current
   val away = LocalAway.current
@@ -148,7 +155,11 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
   ) {
     if (song.loved) Drawn(Glyph.HEART, "Loved", fill = true, size = 15.dp, tint = colours.accent)
     From(song)
-    Text(said, style = Type.number, color = colours.soft)
+    if (doubt == null) Text(said, style = Type.number, color = colours.soft)
+    else Box(
+      Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Is this the song?", role = Role.Button, onClick = doubt),
+      Alignment.Center,
+    ) { Text("?", Modifier.clearAndSetSemantics { contentDescription = "${song.title} is the best guess" }, style = Type.strong, color = colours.accent) }
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song, more) }, size = 20.dp, tint = colours.soft)
   } }
 }

@@ -439,3 +439,31 @@ async fn the_server_is_told_what_is_kept_here() {
     assert_eq!(told().await, 2);
     assert_eq!(told().await, 2);
 }
+
+/// A best guess goes the whole way to an app's playlist: 622 of them were left out without a word (2026-12-23).
+#[tokio::test]
+async fn a_playlists_best_guess_reaches_the_library_of_an_app() {
+    use chorus_domain::playlist::{EntryHints, EntryMatch};
+    use chorus_store::{KeptGuess, NewEntry, Place};
+    let server = support::start().await;
+    let guess = server.store.resolve_uid(server.tracks[0].1).await.unwrap().id().unwrap();
+    let named = |title: &str| NewEntry {
+        matched: EntryMatch::Unresolved,
+        hints: EntryHints { title: Some(title.into()), artist: Some("Burial".into()), ..EntryHints::default() },
+    };
+    let mut tx = server.store.write().await.unwrap();
+    let list = tx.create_playlist(server.user, None, "From elsewhere").await.unwrap();
+    let songs = [named("Archangel (Live)"), named("Nobody has it")];
+    let entries = tx.add_playlist_entries(server.user, list, Place::End, &songs).await.unwrap();
+    tx.keep_entry_guess(entries[0], &KeptGuess { recording: guess, others: "[]".into() }).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
+    let library = chorus_client_core::library::Library::load(&mirror).await.unwrap();
+    let shown = &library.playlists[0];
+    assert_eq!(shown.tracks, [server.tracks[0].0], "it plays");
+    assert!(shown.guesses.contains(&shown.places[0]), "and is said to be a guess");
+    assert_eq!(shown.gaps.iter().map(|g| (g.title.as_str(), g.after)).collect::<Vec<_>>(), [("Nobody has it", 1)]);
+}

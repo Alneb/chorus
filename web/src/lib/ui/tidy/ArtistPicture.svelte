@@ -58,7 +58,8 @@
 
 <style>
   .picture {
-    display: flex;
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
     gap: 1rem;
     align-items: center;
   }

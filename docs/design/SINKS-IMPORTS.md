@@ -145,7 +145,3 @@ Where only the first entries of a long list are needed, reading stops after them
 
 A parser gives raw facts and decides nothing. In particular it says whether a time is the start, the end or unknown, and
 the server judges the listen. Tests run against local mock servers and small made-up files, never against the services.
-
-## Limitations
-
-- Listens imported before their song was in the library are not judged again when it arrives [G-137].

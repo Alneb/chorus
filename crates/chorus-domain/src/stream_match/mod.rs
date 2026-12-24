@@ -32,9 +32,10 @@ use crate::key::NameKey;
 use crate::stream_evidence::Reading;
 use crate::title::{RecordingVersion, Title, mentions_live};
 
-use titles::{sim, title_score, work_key};
+use titles::{contained, sim, title_score, work_key};
 
 mod aliases;
+mod guess;
 mod pick;
 mod text;
 mod titles;
@@ -42,6 +43,7 @@ mod titles;
 pub use text::text_key;
 
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
+pub use guess::{could_be, same_but_for_script};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
 pub use titles::{credit_parts, only_ends_alike, same_title};
 
@@ -235,12 +237,6 @@ pub fn upload_names(want_artist: &str, want_album: Option<&str>, offer_title: &s
     let t = text_key(offer_title);
     let album = want_album.map(work_key).filter(|a| a.contains(' '));
     credit_parts(want_artist).iter().chain(album.iter()).any(|n| contained(n, &t) && n.len() < t.len())
-}
-
-/// One name is the other, or a whole-word run of it.
-fn contained(a: &str, b: &str) -> bool {
-    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    !short.is_empty() && format!(" {long} ").contains(&format!(" {short} "))
 }
 
 /// The artists agree by the strict rule (one part equal, or contained word-aligned), with alias

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM text_guess WHERE user_id = ?1 AND messy_key = ?2 AND ?3 = 'no_result'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "cf8cd1ce0574b41bb6e5efc2b230ff87fb31214882d25a7ca674b72001407068"
+}

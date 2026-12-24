@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -604,9 +605,19 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache
 /// Find the songs of listens the library doesn't have, the most listened first (SCROBBLES.md
 /// §"Texts not in the library"), at the pace of [`looking_up_playlist_songs`].
 pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    let judged = Arc::new(AtomicBool::new(false));
     Job::new("listened songs", ENTRIES_EVERY, move || {
         let (scrobbles, discover, art, key) = (scrobbles.clone(), discover.clone(), art.clone(), key.clone());
+        let judged = judged.clone();
         async move {
+            // Once a start: a new version may judge the old guesses otherwise.
+            if !judged.load(Ordering::Relaxed) {
+                let gone = scrobbles.judge_guesses_again().await?;
+                judged.store(true, Ordering::Relaxed);
+                if gone > 0 {
+                    info!(gone, "best guesses that couldn't be the song went");
+                }
+            }
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = retry_before(now);
