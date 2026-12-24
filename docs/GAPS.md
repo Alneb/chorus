@@ -65,7 +65,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
-| G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
+| G-307 | partial | M8 | B | The ISRC a stream tells, and the ids of matched playlist entries and listens, only choose between MusicBrainz records that fit alike; nothing is asked by them. Explicit marks and titles in a second language are lost, and metadata gives the stream search no list of a song's versions. | [METADATA](design/METADATA.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album goes onto the album its listens or playlists name (`crates/chorus-store/src/heard_album.rs`). One that nothing stored names an album for is a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 47 | 8 | 6 | 61 |
+| B: discovery and streaming | 47 | 9 | 5 | 61 |
 | C: terminal app and shared client | 56 | 10 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 290 | 38 | 37 | 365 |
+| **all** | 290 | 39 | 36 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 48 | 8 | 5 | 61 |
+| M8 | 48 | 9 | 4 | 61 |
 | M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
