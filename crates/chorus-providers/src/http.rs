@@ -146,7 +146,7 @@ pub enum Answer {
     /// request, and sending it again is harmless (both services treat an identical scrobble as
     /// the same one), while a permanent class would fail listens that were perhaps accepted.
     Ack,
-    /// A page of data: LB's listens (100 per page), Last.fm's recent tracks (200, extended),
+    /// A page of data: LB's listens (100 per page), Last.fm's tags,
     /// LB `validate-token`. Limit 4 MiB, about 10× the largest real page. Over it is
     /// **permanent**: asking again gets the same answer.
     Page,

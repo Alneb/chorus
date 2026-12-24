@@ -55,7 +55,7 @@ Pages of artists and albums that aren't in the library show the same texts and l
 | Where | What |
 |---|---|
 | `GET /api/library/artists/{id}/info` | `mbid`, `text`, `links` and `picture` |
-| `GET /api/library/release-groups/{id}/info` | The same for an album, without a picture |
+| `GET /api/library/release-groups/{id}/info` | The same for an album, without a picture; and `labels`, those of its edition in front or of the first other one that names any |
 | `GET /api/discover/artist/info?at=`, `GET /api/discover/album/info?at=` | The same for a page outside the library |
 | OpenSubsonic `getArtistInfo`, `getArtistInfo2` | `biography`, `musicBrainzId`, three picture sizes, and similar artists that the library has |
 | OpenSubsonic `getAlbumInfo`, `getAlbumInfo2` | `notes`, `musicBrainzId`, three picture sizes |

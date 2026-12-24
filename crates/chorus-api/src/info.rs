@@ -46,6 +46,7 @@ pub(crate) fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
             credit: p.credit,
             licence: p.licence,
         }),
+        labels: a.labels,
         members: artists(a.members),
         member_of: artists(a.member_of),
     }

@@ -1,4 +1,4 @@
-//! Last.fm as a scrobble sink, plus the history fetch, over the 2.0 web service
+//! Last.fm as a scrobble sink, plus the tags people give, over the 2.0 web service
 //! (<https://www.last.fm/api/scrobbling>, <https://www.last.fm/api/show/track.scrobble>,
 //! <https://www.last.fm/api/mobileauth> §4, checked 2026-12-08).
 //!
@@ -41,8 +41,6 @@ pub const DEFAULT_BASE_URL: &str = "https://ws.audioscrobbler.com/2.0/";
 pub const DEFAULT_AUTH_URL: &str = "https://www.last.fm/api/auth/";
 /// `track.scrobble` takes at most 50 per request.
 pub const MAX_SCROBBLES_PER_REQUEST: usize = 50;
-/// `user.getRecentTracks` pages hold at most 200.
-pub const MAX_RECENT_PER_PAGE: u32 = 200;
 const SERVICE: &str = "Last.fm";
 const DAY_MS: i64 = 86_400_000;
 
@@ -211,37 +209,6 @@ impl LastFm {
         match self.call_coded("auth.getSession", params, Signed::Yes, Method::Get).await {
             Ok(v) => session_of(&v).map(Some),
             Err((Some(TOKEN_NOT_AUTHORISED), _)) => Ok(None),
-            Err((_, e)) => Err(e),
-        }
-    }
-
-    /// One page of `user.getRecentTracks` (`extended=1`, oldest-first paging is the caller's),
-    /// as the raw JSON text, for [`crate::import::lastfm`] to parse. `from`/`to` in seconds.
-    pub async fn recent_tracks_page(
-        &self,
-        user: &str,
-        page: u32,
-        from: Option<i64>,
-        to: Option<i64>,
-    ) -> Result<String, ProviderError> {
-        let mut p = BTreeMap::from([
-            ("user".to_owned(), user.to_owned()),
-            ("page".to_owned(), page.max(1).to_string()),
-            ("limit".to_owned(), MAX_RECENT_PER_PAGE.to_string()),
-            ("extended".to_owned(), "1".to_owned()),
-        ]);
-        if let Some(f) = from {
-            p.insert("from".into(), f.to_string());
-        }
-        if let Some(t) = to {
-            p.insert("to".into(), t.to_string());
-        }
-        match self.call_coded("user.getRecentTracks", p, Signed::No, Method::Get).await {
-            Ok(v) => Ok(v.to_string()),
-            Err((Some(PRO_REQUIRED), _)) => Err(ProviderError::permanent(format!(
-                "{SERVICE} gives a history only to an API key whose owner has Last.fm Pro (error 33): \
-                 import an export file instead"
-            ))),
             Err((_, e)) => Err(e),
         }
     }

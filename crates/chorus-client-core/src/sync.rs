@@ -360,6 +360,7 @@ impl SyncEngine {
 
     /// Smaller pages of the library's lists and of the likes, for tests of edits in the middle of a copy
     /// and of lists longer than one answer.
+    #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_pages(mut self, lists: u32, likes: u32) -> Self {
         self.list_page = lists.clamp(1, LIST_PAGE);

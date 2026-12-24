@@ -105,6 +105,11 @@ name there, so on the page of an artist, SoundCloud's part is used only when no 
 and Bandcamp, and videos of YouTube. A YouTube link costs one light request, not a resolve. Links of other sites are
 refused with a sentence that says which ones work.
 
+A link to a Spotify song (`open.spotify.com/track/…` or `spotify:track:…`) is looked up in the catalogue file
+([CATALOGUE](CATALOGUE.md)); Spotify isn't asked. The services are then searched for that song, and the answer is the song
+alone, or the rows that may be it when none is sure. A song the file doesn't have, or a server without the file, gets a
+refusal that says so.
+
 **Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
 keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
 

@@ -101,6 +101,21 @@ async fn an_undated_edition_shows_the_albums_first_year() {
     assert_eq!(text(&store, "SELECT first_date FROM release_group").await, "2007-11-05");
 }
 
+#[tokio::test]
+async fn an_album_names_its_labels_once_a_source_does() {
+    let (store, _dir) = store().await;
+    let a = album(&store).await;
+    let group = Id::from_raw(text(&store, "SELECT release_group_id FROM release").await.parse().unwrap());
+    link(&store, &a, &auto()).await;
+    assert_eq!(store.album_labels(group).await.unwrap(), [""; 0]);
+    let label =
+        |value: &str| Stated { field: FieldId::Release(ReleaseField::Label), value: value.into(), share: Share::FULL };
+    let mut tx = store.write().await.unwrap();
+    tx.put_record_claims(&Record { stated: vec![label("Quay Records"), label("Harbour")], ..record() }).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(store.album_labels(group).await.unwrap(), ["Quay Records", "Harbour"]);
+}
+
 const COUNTRY: &str = "SELECT country FROM release";
 const MBID: &str = "SELECT mbid FROM recording";
 

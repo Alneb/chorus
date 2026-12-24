@@ -78,7 +78,7 @@ mod tests {
 
     fn import() -> ImportStatus {
         ImportStatus {
-            id: chorus_domain::id::ImportJobUid::new_v7(),
+            id: chorus_domain::id::ImportJobUid::from_u128(1),
             format: ImportFormat::LastFm,
             state: ImportState::Done,
             files: 1,
@@ -96,7 +96,8 @@ mod tests {
         i.arrived(Ok(Vec::new()));
         assert_eq!(i.rows(), [ImportRow::Start]);
         assert_eq!(i.selected(), Some(ImportRow::Start), "nothing yet: start on import");
-        i.arrived(Ok(vec![import(), import()]));
+        let second = ImportStatus { id: chorus_domain::id::ImportJobUid::from_u128(2), ..import() };
+        i.arrived(Ok(vec![import(), second]));
         assert_eq!(i.rows(), [ImportRow::Import(0), ImportRow::Import(1), ImportRow::Start]);
         i.rows.select(Some(1));
         assert_eq!(i.selected_import().map(|s| s.id), Some(i.imports()[1].id));

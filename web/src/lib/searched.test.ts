@@ -7,6 +7,7 @@ void test("the last search is first, once however it is written, and only a few 
   assert.deepEqual(remembered(["muse"], "  "), ["muse"]);
   assert.deepEqual(remembered(["muse"], "https://youtu.be/tIOBLlehkpA"), ["muse"]);
   assert.ok(isLink(" https://a.bandcamp.com/track/b") && !isLink("http") && !isLink("say https://"));
+  assert.ok(isLink("spotify:track:4uLU6hMCjMI75M1A2tKUQC") && !isLink("spotify: a session: live"));
   const many = "abcdefghij".split("").reduce<string[]>((all, w) => remembered(all, w), []);
   assert.deepEqual(many, ["j", "i", "h", "g", "f", "e", "d", "c"]);
 });
