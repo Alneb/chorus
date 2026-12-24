@@ -21,7 +21,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 10 | 10 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
-| Tables and columns the code doesn't use | 14 | 14 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
+| Tables and columns the code doesn't use | 8 | 8 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov),
@@ -155,7 +155,7 @@ None.
 - `crates/chorus-client-core/tests/it/lookup.rs:227`
 - `crates/chorus-client-core/tests/it/parity_random.rs:290`
 - `crates/chorus-metadata-sources/tests/it/discogs.rs:115`
-- `crates/chorus-services/src/art/tests.rs:409`
+- `crates/chorus-services/src/art/tests.rs:410`
 - `crates/chorus-services/src/scanner/tests.rs:112`
 
 ### unwrap()/expect() in production code (0)
@@ -349,7 +349,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
-- `crates/chorus-services/src/library_files/moves.rs:723-728 = crates/chorus-services/src/library_files/ops.rs:489-494 (6 lines)`
+- `crates/chorus-services/src/library_files/moves.rs:723-728 = crates/chorus-services/src/library_files/ops.rs:494-499 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
@@ -458,22 +458,16 @@ None.
 
 </details>
 
-### Tables and columns the code doesn't use (14)
+### Tables and columns the code doesn't use (8)
 
 - `copy.stream_index`
 - `external_id.label_id`
 - `external_id.series_id`
-- `file.content_hash`
 - `label`
-- `library_root.scan_rules`
-- `mb_redirect`
-- `medium.disc_id`
 - `release_group_series`
 - `release_label`
 - `release_video`
 - `series`
-- `work`
-- `work_alias.locale`
 
 ### API operations no test reaches with a good answer (0)
 

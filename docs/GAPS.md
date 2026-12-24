@@ -131,7 +131,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
-| G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`, and nothing reads the table `work`. | [STATUS](reports/STATUS.md) |
 
 ### F: Later
 
@@ -415,6 +414,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-431 | done | M4 | E | A disk mounted inside a library directory is noticed. | [API-CURATION](design/API-CURATION.md) |
 | G-440 | done | M4 | E | A picture that could not be fetched for a moment is not remembered as missing. | [COVER-ART](design/COVER-ART.md) |
 | G-441 | done | M4 | E | A rejected review question can be undone. | [API-CURATION](design/API-CURATION.md) |
+| G-443 | done | M4 | E | Columns and a table that nothing ever wrote are gone from the schema (`crates/chorus-store/migrations/0064_unused_columns.sql`). | [STORE](design/STORE.md) |
 | G-444 | done | M6 | D | The browser's player skips the segments of a video that are not music. | [DISCOVERY](design/DISCOVERY.md) |
 | G-445 | done | M4 | E | The artist of an album can be changed. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-446 | done | M6 | D | The artist page shows popular songs, the discography and related artists. | [WEB](design/WEB.md) |
@@ -457,16 +457,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 47 | 6 | 9 | 62 |
+| E: library quality | 48 | 6 | 8 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 284 | 41 | 40 | 365 |
+| **all** | 285 | 41 | 39 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
-| M4 | 39 | 4 | 3 | 46 |
+| M4 | 40 | 4 | 2 | 46 |
 | M5 | 14 | 2 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

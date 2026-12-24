@@ -9,13 +9,15 @@ the writer and the change log. Its methods take and return types of `chorus-doma
 
 ## Migrations
 
-The schema is in `crates/chorus-store/migrations`: `0001_schema.sql` and numbered changes up to
-`0055_sorts_as.sql`. The server applies missing ones when it starts.
+The schema is in `crates/chorus-store/migrations`: `0001_schema.sql` and the numbered changes after
+it. The server applies missing ones when it starts.
 
 - **A released migration never changes.** sqlx compares checksums and refuses a database whose migration was edited. Add a
   new file with the next number instead.
 - Prefer changes SQLite can make in place: new tables, indexes, triggers, and columns that are nullable or have a default.
   A changed key, `CHECK` or foreign key needs the table to be rebuilt.
+- Renaming a table or dropping a column makes SQLite read every view again, and it can't read `album_front` then. For a
+  rename set `PRAGMA legacy_alter_table` as `0007` does; to drop a column drop the view first and make it again (`0064`).
 - A uniqueness rule that may change is a named `CREATE UNIQUE INDEX`, which can be dropped in one line.
 
 After changing a query or the schema, run `bash docs/scripts/sqlx-prepare.sh` and commit `.sqlx/`. The compiler checks
