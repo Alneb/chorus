@@ -1,6 +1,6 @@
 //! The API's state as a test needs it, for every crate that starts a server in its tests. A test that needs
 //! another part names only that one: `ApiState { discover, ..testutil::state(store, dir) }`.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::missing_panics_doc)]
 
 use std::path::Path;
 
