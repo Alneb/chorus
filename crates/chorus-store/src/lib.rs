@@ -52,6 +52,7 @@ mod heard_album;
 mod holes;
 mod identify;
 mod identify_artists;
+mod identify_beside;
 mod identify_pairs;
 mod import_job;
 mod jobs;
