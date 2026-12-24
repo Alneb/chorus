@@ -37,6 +37,9 @@ use serde_json::{Value, json};
 /// Operations no client-core method calls, and why. Kept short: each is a decision.
 const EXEMPT: &[(&str, &str)] = &[
     ("mix_around", "the radio took its place; apps of 0.0.17 and before still ask it"),
+    ("discogs_page", "needs a Discogs token, which the test server has none of (409)"),
+    ("discogs_list", "needs a Discogs token, which the test server has none of (409)"),
+    ("discogs_search", "needs a Discogs token, which the test server has none of (409)"),
     // Admin is browser-only (owner, session 007); the server refuses device keys.
     ("admin_devices", "admin is browser-only"),
     ("admin_revoke_device", "admin is browser-only"),
