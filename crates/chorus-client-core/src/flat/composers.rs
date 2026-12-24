@@ -5,13 +5,15 @@ use std::collections::{HashMap, HashSet};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
 use chorus_domain::key::{KeyKind, sort_key};
+use chorus_search::romanise;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, RecordingPage};
 use chorus_wire::genres::ComposerDto;
 use chorus_wire::library::{Page, TrackDto};
 
 use super::{holds_hidden, tracks};
-use crate::mirror::{DocKind, Mirror, MirrorError};
+use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, ReadResult, page_size};
+use crate::sorting::sorts_as;
 
 /// The songs that can play, of the editions the library lists, edition by edition as the server has them
 /// (the ids are in the order they were made), in the order each prints them.
@@ -63,7 +65,14 @@ pub async fn composers(mirror: &Mirror) -> ReadResult<Vec<ComposerDto>> {
         picture_url: None,
     };
     let mut list: Vec<ComposerDto> = all.into_iter().map(one).collect();
-    list.sort_by_cached_key(|c| (sort_key(&c.name, KeyKind::Artist), c.id));
+    // Of a name in another script the artist's page knows what it is sorted by.
+    let mut by: HashMap<ArtistUid, String> = HashMap::new();
+    for c in list.iter().filter(|c| romanise(&c.name).is_some()) {
+        if let Some(artist) = mirror.get::<ArtistProfile>(DocKey::Artist(c.id)).await? {
+            by.insert(c.id, sorts_as(&artist).into_owned());
+        }
+    }
+    list.sort_by_cached_key(|c| (sort_key(by.get(&c.id).unwrap_or(&c.name), KeyKind::Artist), c.id));
     Ok(list)
 }
 

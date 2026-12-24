@@ -5,6 +5,9 @@ use crate::error::{Result, ServiceError};
 use crate::services::area;
 use chorus_domain::key::NameKey;
 
+/// What a name is sorted by, for an adapter that says so itself.
+pub use chorus_search::reading;
+
 area! {
     /// Readings of texts in other scripts.
     Romanise, romanise

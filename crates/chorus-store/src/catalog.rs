@@ -324,16 +324,16 @@ impl Store {
     /// One page of release groups, by title (offset paging; hidden ones as `hidden` says).
     pub async fn release_groups_page(&self, limit: u32, offset: u32, hidden: HiddenRows) -> Result<Vec<GroupRow>> {
         let (limit, offset, all) = (i64::from(limit), i64::from(offset), hidden.include());
-        let ids = sqlx::query_scalar!(
-            r#"SELECT g.id AS "id!: i64" FROM release_group g
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT g.id FROM release_group g
                JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (v.hidden = 0 OR (?3 AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))))
-               ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"#,
-            limit,
-            offset,
-            all
+               ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2",
         )
+        .bind(limit)
+        .bind(offset)
+        .bind(all)
         .fetch_all(self.reader())
         .await?;
         self.group_rows(&ids, hidden).await

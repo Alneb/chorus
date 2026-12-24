@@ -17,7 +17,7 @@ mod text;
 
 pub use index::{Doc, Index, Page};
 pub use model::{Field, Signals, Weights};
-pub use romanise::romanise;
+pub use romanise::{reading, romanise};
 pub use text::{fold, tokens};
 
 /// The documents of a whole library, one list per kind, each in a stable order (by id).

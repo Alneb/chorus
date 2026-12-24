@@ -99,6 +99,7 @@ mod settings;
 mod settle;
 mod sink;
 mod smart;
+mod sorts_as;
 mod stream_length;
 mod suggestion;
 mod sync;
@@ -309,6 +310,7 @@ impl Store {
             .await?;
         MIGRATOR.run(&writer).await?;
         title_key::fill(&writer).await?;
+        sorts_as::fill(&writer).await?;
 
         // Readers are opened up front (min = max): a lazily opened connection made the first API
         // request after start-up take ~1 s on the real library (measured 2026-12-08).

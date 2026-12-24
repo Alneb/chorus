@@ -396,7 +396,12 @@ A name in another script can be shown in Latin letters beside the original.
 - An artist's own romanised alias is used where a source gives one. Otherwise chorus generates a reading, from a
   dictionary for Japanese and by letter for other scripts.
 - Text written only in Han characters is read as Japanese unless that is impossible.
-- A generated reading is never stored and never used to decide identity. Search also finds names by it.
+- A generated reading is never used to decide identity. Search also finds names by it.
+- Lists place a name in another script by its Latin form: of an artist the sort name if that is Latin, else the
+  romanised alias, else the reading; of titles and printed credits the reading. "Волна" stands under V. The server keeps
+  the form in `sorts_as` beside the name, so that a list still comes from an index; it is read when a change is committed,
+  and again when the title, the sort name or the romanised alias changes. The clients' own lists follow the same rule
+  (`sorting` in `chorus-client-core`).
 - `POST /api/romanise` answers readings for up to 1,000 texts, 100,000 bytes together.
 
 ## Limitations
@@ -407,4 +412,4 @@ A name in another script can be shown in Latin letters beside the original.
 - Agreement between several services does not make a proposal by itself [G-134], and the scorer is not learned from
   decisions [G-229].
 - The tables for labels and series are not filled [G-057].
-- Lists are not sorted by a generated reading where no source gives a sort name [G-368].
+- An album list of one genre places names in other scripts after the Latin ones, not by their readings.

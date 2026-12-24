@@ -352,7 +352,7 @@ impl Shelf {
 
     pub fn artists(&self, how: &Sorting, at: Where) -> Vec<Artist> {
         let keys = |a: &library::Artist| Keys {
-            artist: Some(a.name.clone()),
+            artist: Some(a.sorts_as.clone()),
             songs: i64::try_from(a.albums.len()).ok(),
             ..Keys::default()
         };

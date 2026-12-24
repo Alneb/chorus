@@ -21,12 +21,26 @@ use chorus_domain::stream::{ProviderId, StreamRef};
 
 use crate::{Result, Store, StoreError};
 
+/// One row of [`Store::artist_rows`].
+#[derive(sqlx::FromRow)]
+struct ArtistLine {
+    id: i64,
+    uid: String,
+    name: String,
+    sorts_as: Option<String>,
+    albums: i64,
+    pictured: Option<String>,
+}
+
 /// An artist with how many releases credit them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistRow {
     pub id: Id<Artist>,
     pub uid: Uid<Artist>,
     pub name: String,
+    /// Of a name in another script: the key of what it is sorted by (`sorts_as.rs`). Lists sort by it, and show the
+    /// name under its letter.
+    pub sorts_as: Option<String>,
     pub album_count: u32,
     /// A fetched portrait is kept for them.
     pub has_image: bool,
@@ -218,7 +232,7 @@ impl Store {
     }
 
     /// Every artist credited on a release, alphabetically by primary name's sort key (case,
-    /// accents and a leading "The" ignored).
+    /// accents and a leading "The" ignored); a name in another script by its reading.
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {
         self.artists_page(u32::MAX, 0).await
     }
@@ -226,14 +240,14 @@ impl Store {
     /// One page of the artists credited on a release, alphabetically by primary name.
     pub async fn artists_page(&self, limit: u32, offset: u32) -> Result<Vec<ArtistRow>> {
         let (limit, offset) = (i64::from(limit), i64::from(offset));
-        let ids = sqlx::query_scalar!(
-            r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT a.id FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0 AND r.owned = 1)
-               ORDER BY al.sort_key, a.id
-               LIMIT ?1 OFFSET ?2"#,
-            limit,
-            offset
+               ORDER BY ifnull(al.sorts_as, al.sort_key), a.id
+               LIMIT ?1 OFFSET ?2",
         )
+        .bind(limit)
+        .bind(offset)
         .fetch_all(self.reader())
         .await?;
         self.artist_rows(&ids).await
@@ -245,14 +259,14 @@ impl Store {
             return Ok(Vec::new());
         }
         let list = id_list(ids)?;
-        let rows = sqlx::query!(
-            r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
-                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8) || substr(i.source, 1, 2), '') FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured: String"
+        let rows: Vec<ArtistLine> = sqlx::query_as(
+            "SELECT al.artist_id AS id, a.uuid AS uid, al.text AS name, al.sorts_as,
+                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS albums,
+                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8) || substr(i.source, 1, 2), '') FROM artist_image i WHERE i.artist_id = al.artist_id) AS pictured
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
-               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
-            list
+               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
         )
+        .bind(list)
         .fetch_all(self.reader())
         .await?;
         let bare: Vec<i64> = rows.iter().filter(|r| r.pictured.is_none()).map(|r| r.id).collect();
@@ -266,6 +280,7 @@ impl Store {
                     id: Id::from_raw(r.id),
                     uid,
                     name: r.name,
+                    sorts_as: r.sorts_as,
                     album_count: u32_of(r.albums),
                     has_image: r.pictured.is_some(),
                     image_mark: r.pictured,

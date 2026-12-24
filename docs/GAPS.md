@@ -105,7 +105,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-225 | missing | M3 | C | Some logic that every client needs still lives in the terminal app instead of the shared client library. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
 | G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
@@ -447,6 +446,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
 | G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
+| G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
 
 ## Totals
 
@@ -456,11 +456,11 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
 | B: discovery and streaming | 36 | 16 | 10 | 62 |
-| C: terminal app and shared client | 52 | 11 | 6 | 69 |
+| C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 33 | 17 | 12 | 62 |
 | F: later | 14 | 10 | 24 | 48 |
-| **all** | 247 | 65 | 54 | 366 |
+| **all** | 248 | 65 | 53 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -469,7 +469,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
 | M5 | 8 | 7 | 6 | 21 |
-| M6 | 42 | 3 | 3 | 48 |
+| M6 | 43 | 3 | 2 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 37 | 16 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
