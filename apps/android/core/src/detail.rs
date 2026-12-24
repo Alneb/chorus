@@ -244,6 +244,7 @@ mod tests {
             appearances: vec![on(1, "Days · track 1"), on(2, "Best of · track 9")],
             version: None,
             versions: Vec::new(),
+            related: Vec::new(),
         };
         assert_eq!(copy_names(&page), ["FLAC · Days · track 1", "FLAC · Best of · track 9", "FLAC"]);
         page.copies.truncate(1);

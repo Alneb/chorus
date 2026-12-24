@@ -106,6 +106,6 @@ mod tests {
         let told = store.lossy_albums(me, 10).await.unwrap();
         let told: Vec<_> = told.iter().map(|a| (a.album.name.as_str(), a.songs, a.plays)).collect();
         assert_eq!(told, [("All lossy", 3, 0)]);
-        assert!(store.lossy_albums(me, 0).await.unwrap().is_empty());
+        assert_eq!(store.lossy_albums(me, 0).await.unwrap(), []);
     }
 }

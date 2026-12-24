@@ -225,6 +225,20 @@ async fn call_what_was_heard(api: &chorus_client_core::api::Api, seen: &mut Seen
     seen.note(&api.listen_recap(2026, Some(12), 60, true).await);
 }
 
+/// The library's lists; apart for the same reason.
+async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist: ArtistUid) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    seen.note(&api.genres().await);
+    seen.note(&api.genre_index(None).await);
+    seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
+    seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
+    seen.note(&api.composers().await);
+    seen.note(&api.composer_tracks(artist, 0, 10).await);
+    seen.note(&api.album_years().await);
+    seen.note(&api.holed_albums().await);
+    seen.note(&api.lossy_albums(5).await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -307,15 +321,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.mix_around(&server.tracks[0].0.to_string(), 5).await);
     seen.note(&api.shuffled(None).await);
     seen.note(&api.track_ids("name", 0).await);
-    seen.note(&api.genres().await);
-    seen.note(&api.genre_index(None).await);
-    seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
-    seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
-    seen.note(&api.composers().await);
-    seen.note(&api.composer_tracks(artist, 0, 10).await);
-    seen.note(&api.album_years().await);
-    seen.note(&api.holed_albums().await);
-    seen.note(&api.lossy_albums(5).await);
+    Box::pin(call_lists(&api, &mut seen, artist)).await;
     seen.note(&api.artist_info(fake.cast()).await);
     seen.note(&api.release_group_info(fake.cast()).await);
     seen.note(&api.search("archangel", Some(5)).await);

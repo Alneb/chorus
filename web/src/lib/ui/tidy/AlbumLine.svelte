@@ -20,14 +20,14 @@
 
 <style>
   li {
-    display: flex;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
     padding-block: 8px;
   }
   span {
     display: grid;
-    flex: 1;
     min-width: 0;
   }
   small {
