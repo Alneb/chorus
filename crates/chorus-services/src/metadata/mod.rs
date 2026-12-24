@@ -4,6 +4,7 @@
 //! * [`Metadata`] holds the sources chorus-server wired (shared clients, so the background sweep
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
+//! * [`by_map`]: who an artist is, by the map of music.
 //! * [`catalogue`]: which catalogue track a song is.
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`numbers`]: which place each song has on its album.
@@ -19,6 +20,7 @@ pub mod about;
 #[cfg(test)]
 mod about_tests;
 pub mod albums;
+pub mod by_map;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
 pub use chorus_metadata::lookup::{Query, Record, Related};

@@ -288,6 +288,19 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
+/// Tell who the artists without a MusicBrainz id are, by the map of music (local reads). None without a map.
+pub fn naming(store: Store, map: Option<chorus_services::radio::Map>, every: Duration) -> Option<Job> {
+    let map = map?;
+    let job = Job::new("artists by the map of music", every, move || {
+        let (store, map) = (store.clone(), map.clone());
+        async move {
+            chorus_services::metadata::by_map::identify_artists(&store, &*map).await?;
+            Ok(false)
+        }
+    });
+    Some(job)
+}
+
 /// Ask ListenBrainz for the best-known songs of artists that apps ask about and the map doesn't know [G-248].
 /// None while ListenBrainz isn't asked about artists.
 pub fn best_known(args: &SourceArgs, store: &Store, asked: &Arc<Notify>) -> anyhow::Result<Option<Job>> {
@@ -461,4 +474,15 @@ async fn stats(store: &Store) -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn without_a_map_nobody_is_named_by_one() {
+        let (store, _dir) = chorus_store::testutil::store().await;
+        assert!(naming(store, None, Duration::from_secs(1)).is_none());
+    }
 }

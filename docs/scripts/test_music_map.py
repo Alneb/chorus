@@ -73,6 +73,41 @@ class Styles(unittest.TestCase):
             known = music_map.known_artists(work, {"a": 0, "b": 1, "old": 2})
         self.assertEqual(known, {0: (["ska", "punk"], ["en"]), 1: (["techno"], []), 2: (["rock"], ["es"])})
 
+    def test_another_name_means_one_artist_or_nobody(self) -> None:
+        alias = lambda name, kind: {"name": name, "type": kind}
+        said = {"name": "宇多田ヒカル", "aliases": [alias("Hikaru Utada", "Artist name"), alias("Utada Hikari", "Search hint")]}
+        self.assertEqual(music_map.names_of(said), [("main", "宇多田ヒカル"), ("other", "Hikaru Utada")])
+        rows = [("u", "main", "宇多田ヒカル"), ("u", "other", "Hikaru Utada"), ("u", "other", "Cubic U"), ("u", "other", "Kato"),
+                ("k", "other", "Kato"), ("u", "other", "Ayaka"), ("outside", "main", "Ayaka"), ("outside", "other", "Nobody")]  # fmt: skip
+        key = (lambda name: name.lower(), None)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(music_map, "name_keys", lambda: key):
+            Path(folder, "names.tsv").write_text("".join("\t".join(r) + "\n" for r in rows))
+            found = music_map.other_names(Path(folder), {"u": 1, "k": 2}, {"宇多田ヒカル", "cubic u"})
+        self.assertEqual(found, {"hikaru utada": 1}, "not one two have, nor one that is another's own name")
+
+    def test_a_joint_credit_gives_way_to_the_artists_own_name(self) -> None:
+        rows = [("o", "main", "The Orchestra"), ("u", "main", "宇多田ヒカル"), ("u", "other", "Hikaru Utada"), ("x", "main", "X")]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(music_map, "name_keys", lambda: (str.lower, None)):
+            Path(folder, "names.tsv").write_text("".join("\t".join(r) + "\n" for r in rows))
+            has = {"o": (1, "the orchestra, a conductor"), "u": (2, "hikaru utada")}
+            self.assertEqual(music_map.right_names(Path(folder), has), [("The Orchestra", "the orchestra", 1)])
+
+    def test_the_joint_credit_still_finds_the_artist(self) -> None:
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE artist (id INTEGER PRIMARY KEY, mbid TEXT, key TEXT, name TEXT)")
+        db.executemany("INSERT INTO artist VALUES (?, ?, ?, ?)", [(1, "l", "lyn", "Lyn"), (2, "d", "a & b", "A & B"), (3, "b", "b", "B")])
+        rows = [("l", "main", "稲泉りん"), ("d", "main", "A"), ("d", "other", "Aa"), ("b", "main", "B")]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(music_map, "name_keys", lambda: (str.lower, None)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            Path(folder, "names.tsv").write_text("".join("\t".join(r) + "\n" for r in rows))
+            for _again in range(2):
+                music_map.put_other_names(db, Path(folder))
+        self.assertEqual(db.execute("SELECT name FROM artist ORDER BY id").fetchall(), [("稲泉りん",), ("A",), ("B",)])
+        self.assertEqual(db.execute("SELECT * FROM other_name ORDER BY key").fetchall(), [("a & b", 2, 1), ("aa", 2, 0), ("lyn", 1, 1)])
+
     def test_two_pages_at_discogs_are_none(self) -> None:
         page = lambda *ids: {"relations": [{"type": "discogs", "url": {"resource": f"https://www.discogs.com/artist/{i}"}} for i in ids]}
         self.assertEqual([music_map.discogs_page(a) for a in (page(3), page(3, 4), {})], ["3", "", ""])

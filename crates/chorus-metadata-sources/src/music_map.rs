@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::SourceError;
-use chorus_metadata::map::{MapArtist, MapFuture, MapName, MapSong, MusicMap, Surroundings};
+use chorus_metadata::map::{MapArtist, MapFuture, MapName, MapSong, MusicMap, NamesFuture, Surroundings};
 use chorus_metadata::model::Source;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
@@ -91,6 +91,7 @@ impl MapFile {
     }
 
     async fn ids(db: &SqlitePool, names: &[MapName]) -> Result<Vec<i64>, sqlx::Error> {
+        let others = Self::has_other_names(db).await?;
         let mut out = Vec::new();
         for n in names {
             // By name only without an id: two bands can share one.
@@ -103,9 +104,50 @@ impl MapFile {
             .bind(&n.key)
             .fetch_optional(db)
             .await?;
+            // "Hikaru Utada" is there as 宇多田ヒカル.
+            let id = match id {
+                None if others => {
+                    sqlx::query_scalar("SELECT artist FROM other_name WHERE key = ?")
+                        .bind(&n.key)
+                        .fetch_optional(db)
+                        .await?
+                }
+                id => id,
+            };
             out.extend(id.filter(|i| !out.contains(i)));
         }
         Ok(out)
+    }
+
+    /// Whether a map tells an artist's names from the credits they share: those made since 2026-12-24.
+    async fn has_other_names(db: &SqlitePool) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'other_name')").fetch_one(db).await
+    }
+
+    async fn named(&self, key: &str) -> Result<Vec<MapArtist>, sqlx::Error> {
+        let db = &self.db().await;
+        // In an older map a joint credit stands for one of its artists.
+        if !Self::has_other_names(db).await? {
+            return Ok(Vec::new());
+        }
+        let rows: Vec<(i64, Option<String>, String, Option<String>)> = sqlx::query_as(
+            "SELECT a.id, a.mbid, a.name, s.title FROM artist a LEFT JOIN song s ON s.artist = a.id
+              WHERE a.key = ?1 OR a.id IN (SELECT artist FROM other_name WHERE key = ?1 AND credit = 0)
+              ORDER BY a.id, s.place",
+        )
+        .bind(key)
+        .fetch_all(db)
+        .await?;
+        let mut out: Vec<(i64, MapArtist)> = Vec::new();
+        for (id, mbid, name, title) in rows {
+            if out.last().is_none_or(|(last, _)| *last != id) {
+                out.push((id, MapArtist { mbid, key: key.to_owned(), name, ..MapArtist::default() }));
+            }
+            if let (Some((_, a)), Some(title)) = (out.last_mut(), title) {
+                a.songs.push(MapSong { title });
+            }
+        }
+        Ok(out.into_iter().map(|(_, a)| a).collect())
     }
 
     async fn look(&self, names: &[MapName], most: usize) -> Result<Surroundings, sqlx::Error> {
@@ -183,6 +225,10 @@ impl MusicMap for MapFile {
     fn around<'a>(&'a self, start: &'a [MapName], most: usize) -> MapFuture<'a> {
         Box::pin(async move { self.look(start, most).await.map_err(|e| failed(&e)) })
     }
+
+    fn called<'a>(&'a self, key: &'a str) -> NamesFuture<'a> {
+        Box::pin(async move { self.named(key).await.map_err(|e| failed(&e)) })
+    }
 }
 
 #[cfg(test)]
@@ -231,6 +277,34 @@ mod tests {
         // An id the map doesn't have: the best known one of the name.
         assert_eq!(map.around(&[name(Some("other"), "a")], 9).await.unwrap().artists[0].mbid.as_deref(), Some("m4"));
         assert_eq!(map.around(&[name(None, "nobody")], 9).await.unwrap(), Surroundings::default());
+    }
+
+    #[tokio::test]
+    async fn an_artist_is_found_by_another_of_their_names() {
+        let (_dir, map) = file(&format!(
+            "{FILE} CREATE TABLE other_name (key TEXT PRIMARY KEY, artist INTEGER NOT NULL, credit INTEGER NOT NULL) WITHOUT ROWID;
+             INSERT INTO other_name VALUES ('bee', 2, 0), ('b and somebody', 2, 1);"
+        ))
+        .await;
+        let map = map.unwrap();
+        let first = async |key: &str| {
+            let found = map.around(&[MapName { mbid: None, key: key.to_owned() }], 1).await.unwrap();
+            found.artists.first().map(|a| a.name.clone())
+        };
+        assert_eq!(first("bee").await.as_deref(), Some("B"));
+        assert_eq!(first("b and somebody").await.as_deref(), Some("B"));
+        assert_eq!(first("nobody").await, None);
+
+        // Who somebody is: never by a joint credit, and not from a map that doesn't tell them apart.
+        let called = async |map: &MapFile, key: &str| {
+            let found = map.called(key).await.unwrap();
+            found.into_iter().map(|a| (a.name, a.songs.len())).collect::<Vec<_>>()
+        };
+        assert_eq!(called(&map, "bee").await, [("B".to_owned(), 2)]);
+        assert_eq!(called(&map, "a").await, [("A".to_owned(), 0), ("A".to_owned(), 0)]);
+        assert_eq!(called(&map, "b and somebody").await, []);
+        let (_dir, old) = file(FILE).await;
+        assert_eq!(called(&old.unwrap(), "b").await, []);
     }
 
     #[tokio::test]
