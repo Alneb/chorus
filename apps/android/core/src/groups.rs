@@ -146,7 +146,7 @@ impl Chorus {
 
 async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
     let api = live.session.client.api();
-    let gone = || Trouble::of("No song here has it any more.");
+    let gone = || Trouble::Refused { why: "No song here has it any more.".to_owned() };
     let (name, tracks) = match &place {
         Place::Genre { id } => {
             let id = id.parse().map_err(Trouble::of)?;
@@ -163,7 +163,7 @@ async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
             (composer.name, every(|from| client.composer_tracks(id, from, PAGE)).await)
         }
         Place::Edition { id, .. } => {
-            let edition = api.album(id.parse().map_err(Trouble::of)?).await.map_err(Trouble::of)?;
+            let edition = api.album(id.parse().map_err(Trouble::of)?).await.map_err(|e| Trouble::asking(&e))?;
             (edition.album.name, Ok(edition.tracks))
         }
         _ => return Ok(()),

@@ -198,7 +198,7 @@ impl Chorus {
     /// An album in full: every song of it, wherever it is.
     pub async fn far_album(self: Arc<Self>, at: String) -> Result<Far, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { far_album(&live, &at).await.map_err(Trouble::of) }).await
+        self.on_core(async move { far_album(&live, &at).await.map_err(|e| Trouble::asking(&e)) }).await
     }
 
     /// The songs people know an artist of [`Self::far_artist`] by; none when nobody can tell or answers.
@@ -210,7 +210,7 @@ impl Chorus {
     /// An artist with every album. [`Self::far_songs`] has their songs: slower, so they come after.
     pub async fn far_artist(self: Arc<Self>, at: String) -> Result<Far, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { far_artist(&live, &at).await.map_err(Trouble::of) }).await
+        self.on_core(async move { far_artist(&live, &at).await.map_err(|e| Trouble::asking(&e)) }).await
     }
 
     /// What is known of an album of the library as a whole; nothing when its list can't be asked for.

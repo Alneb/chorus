@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.chorus.android.said
 import uniffi.chorus.About
 import uniffi.chorus.Far
 import uniffi.chorus.Listed
@@ -44,7 +43,7 @@ fun FarScreen(screen: Screen.Far) {
   val turn by model.turn.collectAsStateWithLifecycle()
   val keep = screen.text()
   var far by remember { mutableStateOf<Far?>(model.answers.of<Far>(keep)) }
-  var problem by remember { mutableStateOf<String?>(null) }
+  var problem by remember { mutableStateOf<Trouble?>(null) }
   var again by remember { mutableIntStateOf(0) }
   LaunchedEffect(turn, again) {
     try {
@@ -57,7 +56,7 @@ fun FarScreen(screen: Screen.Far) {
         model.answers.keep(keep, got)
       }
     } catch (e: Trouble) {
-      problem = e.said()
+      problem = e
     }
   }
   val list = rememberPlace()
@@ -69,7 +68,7 @@ fun FarScreen(screen: Screen.Far) {
     val why = problem
     when {
       shown != null -> Opened(screen, shown, list) { again++ }
-      why != null -> Message(if (screen.album) "This album can’t be shown" else "This artist can’t be shown", why, "Try again") { again++ }
+      why != null -> Unopened(if (screen.album) "This album can’t be shown" else "This artist can’t be shown", why) { again++ }
       else -> Coming(screen)
     }
   }

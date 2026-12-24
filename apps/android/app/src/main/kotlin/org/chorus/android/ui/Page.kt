@@ -38,7 +38,6 @@ import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
-import org.chorus.android.said
 import uniffi.chorus.About
 import uniffi.chorus.Album
 import uniffi.chorus.At
@@ -65,7 +64,7 @@ fun PageScreen(place: Place) {
   var first by remember(place) { mutableStateOf(true) }
   var page by remember(place) { mutableStateOf(model.core.page(place)) }
   var arranging by remember(place) { mutableStateOf(false) }
-  var why by remember(place) { mutableStateOf<String?>(null) }
+  var why by remember(place) { mutableStateOf<Trouble?>(null) }
   val asks = place is Place.Genre || place is Place.Composer || place is Place.Edition
   var tries by remember(place) { mutableIntStateOf(0) }
   LaunchedEffect(place, tries) {
@@ -74,7 +73,7 @@ fun PageScreen(place: Place) {
       model.core.gather(place)
       page = withContext(Dispatchers.Default) { model.core.page(place) }
     } catch (e: Trouble) {
-      why = e.said()
+      why = e
     }
   }
   LaunchedEffect(place, turn) {
@@ -92,7 +91,7 @@ fun PageScreen(place: Place) {
         val nav = LocalNav.current
         val problem = why
         when {
-          problem != null -> Message("This page can’t be opened now", problem, "Try again") { tries++ }
+          problem != null -> Unopened("This page can’t be opened now", problem) { tries++ }
           asks -> Soft("Opening it…")
           else -> Message("No longer in the library", "It may have been moved or removed.", "Go back") { nav.back() }
         }

@@ -55,9 +55,11 @@ import kotlinx.coroutines.delay
 import org.chorus.android.Entry
 import org.chorus.android.Heard
 import org.chorus.android.Model
+import org.chorus.android.said
 import uniffi.chorus.Copying
 import uniffi.chorus.Reached
 import uniffi.chorus.Status
+import uniffi.chorus.Trouble
 
 val LocalModel = staticCompositionLocalOf<Model> { error("no Model") }
 /** The server has been out of reach for a while: what isn't on this phone is dimmed. */
@@ -104,6 +106,13 @@ fun Message(title: String, text: String, does: String?, act: () -> Unit) {
     Text(text, color = LocalColours.current.soft, textAlign = TextAlign.Center)
     if (does != null) Fill(does, onClick = act)
   }
+}
+
+/** A page that couldn't be opened: asked for again, unless the server would refuse it again. */
+@Composable
+fun Unopened(title: String, why: Trouble, again: () -> Unit) {
+  val nav = LocalNav.current
+  if (why is Trouble.Refused) Message(title, why.said(), "Go back", nav::back) else Message(title, why.said(), "Try again", again)
 }
 
 @Composable
