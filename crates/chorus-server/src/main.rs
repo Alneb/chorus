@@ -273,9 +273,14 @@ fn forwarded_for(
     Ok(forwarded_for)
 }
 
+/// What seals the accounts' secrets for the services songs are reported to.
+fn sealer(key_file: &std::path::Path) -> anyhow::Result<chorus_auth::seal::Sealer> {
+    Ok(chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?))
+}
+
 /// The server's scan handle, once what a stopped server was writing into files is settled: a scan
 /// reads that log. `scan`: the folders are read at once. The server waits for that only while the library is empty;
-/// songs that are known already play meanwhile.
+/// songs that are known already play meanwhile. The store is warm then.
 async fn open_scans(
     store: &Store,
     ears: &chorus_services::hearing::Ears,
@@ -288,6 +293,7 @@ async fn open_scans(
     } else if scan {
         scans.start()?;
     }
+    tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     Ok(scans)
 }
 
@@ -363,7 +369,6 @@ async fn serve(
     check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
     let ears = hearing.ears(&ffmpeg);
     let scans = open_scans(store, &ears, scan).await?;
-    tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let (transcoder, art) = open_caches(ffmpeg.clone(), &cache, &art_dir, settings.subscribe())?;
     // Builds its first index in the background: serving does not wait for it.
@@ -390,7 +395,6 @@ async fn serve(
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
-    let sealer = || ServerKey::load_or_create(&key_file).map(|k| chorus_auth::seal::Sealer::for_sinks(&k));
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
@@ -407,12 +411,17 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
-            .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
-            .with_metadata(metadata.clone())
-            .with_discs(discs.copier(store, &metadata, &scans))
-            .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
-            .with_map(map.clone()),
+        ports: chorus_server::api_ports::ports(
+            &sink_config,
+            sealer(&key_file)?,
+            &scrobbles,
+            beside_db(db, "import-spool"),
+        )
+        .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
+        .with_metadata(metadata.clone())
+        .with_discs(discs.copier(store, &metadata, &scans))
+        .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
+        .with_map(map.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
@@ -426,7 +435,7 @@ async fn serve(
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
     sweeps.extend(chorus_server::metadata::best_known(sources, store, &state.tops_asked)?);
     sweeps.extend(sign_in_again.map(|(after, issuer)| idp::signing_in_again(api.clone(), after, issuer)));
-    let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
+    let beside = Beside::start(&api, sealer(&key_file)?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let app = chorus_server::smaller::over(web.over(every_door(state, api))?);

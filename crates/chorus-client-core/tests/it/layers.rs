@@ -730,7 +730,7 @@ async fn call_with_more_in_the_library(server: &support::Server) {
 
     let at = format!("chorus:{}", api.release_group(album).await.unwrap().default.rule_pick);
     let wanted = api.want_album(&at).await.unwrap();
-    assert_eq!(api.wanted().await.unwrap().albums, [wanted.clone()]);
+    assert_eq!(api.wanted().await.unwrap().albums, std::slice::from_ref(&wanted));
     api.forget_wanted(wanted.id).await.unwrap();
     let followed = api.follow_artist("name:Burial", "Burial").await.unwrap();
     api.unfollow_artist(followed.id).await.unwrap();
