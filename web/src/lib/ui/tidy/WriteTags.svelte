@@ -7,7 +7,7 @@
   import { must } from "../../data";
   import { count } from "../../format";
   import { notices } from "../../notices.svelte";
-  import { words, type Ref } from "../../tidy";
+  import { tagName, type Ref } from "../../tidy";
   import { Plan } from "./plan.svelte";
   import PlanActs from "./PlanActs.svelte";
   type File = Schemas["TagWriteFileDto"];
@@ -27,8 +27,6 @@
   const USUAL: readonly Tag[] = ["title", "artist", "album", "album_artist", "track_number", "disc_number", "date"];
   /** What the library may know besides. */
   const MORE: readonly Tag[] = ["genre", "cover", "original_date", "artists", "disc_subtitle", "label", "catalog_number", "media", "release_type", "release_status", "release_country", "barcode", "isrc", "composer", "lyricist", "producer", "arranger", "engineer", "mixer", "dj_mixer", "remixer", "conductor", "track_gain", "track_peak", "album_gain", "album_peak", "recording_mbid", "release_mbid", "release_group_mbid", "artist_mbids", "album_artist_mbids", "chorus_recording"];
-  const NAMES: Partial<Record<Tag, string>> = { cover: "The album’s cover", artists: "Each artist", catalog_number: "Catalogue number", isrc: "ISRC", mixer: "Mixing engineer", dj_mixer: "DJ who mixed it", track_gain: "Loudness of the song", track_peak: "Loudest moment of the song", album_gain: "Loudness of the album", album_peak: "Loudest moment of the album", recording_mbid: "MusicBrainz song", release_mbid: "MusicBrainz edition", release_group_mbid: "MusicBrainz album", artist_mbids: "MusicBrainz artists", album_artist_mbids: "MusicBrainz album artists", chorus_recording: "chorus’s own id" };
-  const tag = (t: Tag): string => NAMES[t] ?? words(t);
   const chosen = new SvelteSet<Tag>(USUAL);
   /** The album's cover goes over a picture that a file has, too. */
   let replacing = $state(false);
@@ -66,7 +64,7 @@
     <summary>Which tags</summary>
     <div class="tags">
       {#each [...USUAL, ...MORE] as t (t)}
-        <label class="choice"><input type="checkbox" checked={chosen.has(t)} onchange={(e) => { if (e.currentTarget.checked) chosen.add(t); else chosen.delete(t); }} />{tag(t)}</label>
+        <label class="choice"><input type="checkbox" checked={chosen.has(t)} onchange={(e) => { if (e.currentTarget.checked) chosen.add(t); else chosen.delete(t); }} />{tagName(t)}</label>
         {#if t === "cover" && chosen.has(t)}<label class="choice"><input type="checkbox" bind:checked={replacing} />Also over a picture the file has</label>{/if}
       {/each}
     </div>
