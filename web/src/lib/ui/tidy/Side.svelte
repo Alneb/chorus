@@ -30,7 +30,8 @@
         const to = (await group(ref.id)).group.default_edition;
         return to === null || to === undefined ? { songs: [] } : await shown({ kind: "release", id: to });
       }
-      case "artist": return { songs: [] };
+      case "artist":
+      case "genre": return { songs: [] };
     }
   }
 

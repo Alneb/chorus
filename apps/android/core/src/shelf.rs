@@ -567,7 +567,12 @@ pub mod tests {
                 },
             );
         }
-        library.artists.push(library::Artist { id: n(1), name: "Someone".into(), albums: vec![n(2), n(1)] });
+        library.artists.push(library::Artist {
+            id: n(1),
+            name: "Someone".into(),
+            sorts_as: "Someone".into(),
+            albums: vec![n(2), n(1)],
+        });
         library.likes.insert(n(2), Feeling::Love);
         library.likes.insert(n(1), Feeling::Hate);
         let mut shelf = Shelf::default();

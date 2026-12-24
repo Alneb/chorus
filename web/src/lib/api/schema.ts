@@ -1504,6 +1504,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genres/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The genres somebody hid, by name, with how many songs and albums have them. */
+        get: operations["hidden_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres/index": {
         parameters: {
             query?: never;
@@ -1522,6 +1539,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a genre, hide it from everybody or show it again. Answers the event each change made, to undo it by.
+         *     Two genres are made one like anything else (`POST /api/merges`).
+         */
+        patch: operations["edit_genre"];
         trace?: never;
     };
     "/api/genres/{id}/albums": {
@@ -2893,7 +2930,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s
+         * Merge two recordings, release groups, releases, artists or genres by hand (`from` goes into `into`; `from`'s
          *     uuid keeps resolving to `into`). An undoable event like any other.
          */
         post: operations["merge_entities"];
@@ -3072,7 +3109,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rules that say where files belong, and the ones chorus comes with. */
+        /** The rules that say where files belong, the ones chorus comes with, and those kept under a name. */
         get: operations["move_rules"];
         put?: never;
         post?: never;
@@ -6122,10 +6159,16 @@ export interface components {
             /** @description The cover of one of them, signed: always the same one while they stay. Not in the index. */
             cover_url?: string | null;
             id: components["schemas"]["GenreUid"];
-            /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
+            /** @description The name somebody gave it; else MusicBrainz's spelling when it names the genre, else the first one a file used. */
             name: string;
             /** Format: int32 */
             songs: number;
+        };
+        /** @description What to correct of a genre; what is absent stays as it is. */
+        GenreEdit: {
+            /** @description `true`: in no list, and no song shows it. */
+            hidden?: boolean | null;
+            name?: string | null;
         };
         /** @description Every genre with its songs, for a device that browses them without the server. */
         GenreIndex: {
@@ -6471,7 +6514,7 @@ export interface components {
          */
         LibraryDirUid: Brand<string, "LibraryDirUid">;
         /** @enum {string} */
-        LibraryEntity: "artist" | "release_group" | "release" | "recording";
+        LibraryEntity: "artist" | "release_group" | "release" | "recording" | "genre";
         /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
         LibraryRef: {
             id: components["schemas"]["ArtistUid"];
@@ -6489,6 +6532,10 @@ export interface components {
             id: components["schemas"]["RecordingUid"];
             /** @enum {string} */
             kind: "recording";
+        } | {
+            id: components["schemas"]["GenreUid"];
+            /** @enum {string} */
+            kind: "genre";
         };
         LibrarySize: {
             /** Format: int64 */
@@ -7124,6 +7171,8 @@ export interface components {
             /** @description The ones chorus comes with. */
             default: string;
             rules: string;
+            /** @description The ones kept under a name, to try or to take up again. */
+            sets?: components["schemas"]["PathRuleSet"][];
         };
         /** @description What is wrong with some rules; nothing: they can be used. */
         MoveRulesChecked: {
@@ -7420,6 +7469,11 @@ export interface components {
             start: number;
             /** @description In the order they played. */
             tracks: components["schemas"]["TrackUid"][];
+        };
+        /** @description Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`. */
+        PathRuleSet: {
+            name: string;
+            rules: string;
         };
         PatternPreview: {
             /**
@@ -8605,7 +8659,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -8648,6 +8702,8 @@ export interface components {
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
              */
             outbox_interval_secs: number;
+            /** @description Rules kept under a name; also in `GET /api/moves/rules`. */
+            path_rule_sets?: components["schemas"]["PathRuleSet"][];
             /**
              * @description Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
              *     `null` is the rules chorus comes with (`GET /api/moves/rules`).
@@ -8713,6 +8769,8 @@ export interface components {
             lyrics_lookup?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
+            /** @description All of them: one left out is forgotten. At most 20; each is checked (400 with the reason). */
+            path_rule_sets?: components["schemas"]["PathRuleSet"][] | null;
             /** @description Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with. */
             path_rules?: string | null;
             /** @description Must be an existing directory on the server. */
@@ -8770,7 +8828,7 @@ export interface components {
         };
         SettingChangeDto: {
             after: components["schemas"]["SettingValue"];
-            /** @description A flag, a number, a path or `null`, by key. */
+            /** @description A flag, a number, a path or `null`, or named rules, by key. */
             before: components["schemas"]["SettingValue"];
             key: components["schemas"]["ServerSettingKey"];
         };
@@ -8794,10 +8852,10 @@ export interface components {
         SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-         *     a flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,
-         *     by key.
+         *     a flag, a number, an optional text (`null` = unset): a path, a name pattern or a choice, or
+         *     named sets of rules, by key.
          */
-        SettingValue: boolean | number | (string | null);
+        SettingValue: boolean | number | (string | null) | components["schemas"]["PathRuleSet"][];
         /** @description One shelf of the Discover home. */
         Shelf: {
             artists: components["schemas"]["SuggestedArtistDto"][];
@@ -10253,6 +10311,7 @@ export type SchemaFullAlbumDto = components['schemas']['FullAlbumDto'];
 export type SchemaFullArtistDto = components['schemas']['FullArtistDto'];
 export type SchemaFullTrackDto = components['schemas']['FullTrackDto'];
 export type SchemaGenreDto = components['schemas']['GenreDto'];
+export type SchemaGenreEdit = components['schemas']['GenreEdit'];
 export type SchemaGenreIndex = components['schemas']['GenreIndex'];
 export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
@@ -10380,6 +10439,7 @@ export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
 export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
+export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];
@@ -14600,6 +14660,33 @@ export interface operations {
             };
         };
     };
+    hidden_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     genre_index: {
         parameters: {
             query?: {
@@ -14617,6 +14704,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenreIndex"];
+                };
+            };
+        };
+    };
+    edit_genre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["GenreUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenreEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDto"][];
+                };
+            };
+            /** @description nothing to change, or the name of another genre that something is of */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

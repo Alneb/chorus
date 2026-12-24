@@ -2,6 +2,7 @@
 //! every device of the user, so they all agree.
 
 use chorus_domain::id::EventUid;
+use chorus_domain::path_rules::PathRuleSet;
 use chorus_domain::settings::{ServerSettingKey, SettingValue, WhoseSongs};
 
 use crate::present;
@@ -114,6 +115,9 @@ pub struct ServerSettingsDto {
     /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
     #[serde(default)]
     pub path_rules: Option<String>,
+    /// Rules kept under a name; also in `GET /api/moves/rules`.
+    #[serde(default)]
+    pub path_rule_sets: Vec<PathRuleSet>,
     /// Settings a start flag holds: a change away from their value answers 409 until the
     /// server restarts without the flag. Show them disabled, naming the flag.
     #[serde(default)]
@@ -176,6 +180,9 @@ pub struct ServerSettingsPatch {
     /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub path_rules: Option<Option<String>>,
+    /// All of them: one left out is forgotten. At most 20; each is checked (400 with the reason).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_rule_sets: Option<Vec<PathRuleSet>>,
 }
 
 /// One change to the server settings.
@@ -199,7 +206,7 @@ pub struct SettingEventDto {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingChangeDto {
     pub key: ServerSettingKey,
-    /// A flag, a number, a path or `null`, by key.
+    /// A flag, a number, a path or `null`, or named rules, by key.
     pub before: SettingValue,
     pub after: SettingValue,
 }

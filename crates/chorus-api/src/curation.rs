@@ -14,7 +14,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_auth::ServerKey;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState};
-use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Review};
+use chorus_domain::entity::{Artist, Event, Genre, Recording, Release, ReleaseGroup, Review};
 use chorus_domain::id::{EventUid, Id, ReviewUid, Uid, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::scope::{AdminScope, CurateScope, LibraryScope};
@@ -45,6 +45,7 @@ fn library_ref(entity: LibraryEntity, uuid: &str) -> Option<LibraryRef> {
         LibraryEntity::ReleaseGroup => LibraryRef::ReleaseGroup(Uid::parse(uuid).ok()?),
         LibraryEntity::Release => LibraryRef::Release(Uid::parse(uuid).ok()?),
         LibraryEntity::Recording => LibraryRef::Recording(Uid::parse(uuid).ok()?),
+        LibraryEntity::Genre => LibraryRef::Genre(Uid::parse(uuid).ok()?),
     })
 }
 
@@ -58,6 +59,7 @@ async fn merge_target(state: &ApiState, r: LibraryRef) -> Result<(MergeKind, i64
         LibraryRef::Release(u) => (MergeKind::Release, row::<Release>(state, u).await?),
         LibraryRef::ReleaseGroup(u) => (MergeKind::ReleaseGroup, row::<ReleaseGroup>(state, u).await?),
         LibraryRef::Artist(u) => (MergeKind::Artist, row::<Artist>(state, u).await?),
+        LibraryRef::Genre(u) => (MergeKind::Genre, row::<Genre>(state, u).await?),
     })
 }
 
@@ -331,6 +333,7 @@ pub async fn entity_history(
         LibraryRef::ReleaseGroup(u) => u.to_string(),
         LibraryRef::Release(u) => u.to_string(),
         LibraryRef::Recording(u) => u.to_string(),
+        LibraryRef::Genre(u) => u.to_string(),
     };
     let rows = state.svc().curation().entity_events(kind, &text, &filter).await.map_err(service_err)?;
     Ok(Json(event_page(rows, filter.limit)))
@@ -365,7 +368,7 @@ pub async fn undo(
     Ok(Json(event_by_id(&state, split).await?))
 }
 
-/// Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s
+/// Merge two recordings, release groups, releases, artists or genres by hand (`from` goes into `into`; `from`'s
 /// uuid keeps resolving to `into`). An undoable event like any other.
 #[utoipa::path(post, path = "/api/merges", tag = "curation", operation_id = "merge_entities",
     request_body = MergeRequest, security(("device_key" = ["curate"]), ("session" = [])),

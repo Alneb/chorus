@@ -45,6 +45,8 @@ the other fields are written only with values you type.
 | `release_status` | `TXXX:MusicBrainz Album Status` | `RELEASESTATUS` | `MusicBrainz Album Status` | yes |
 | `release_country` | `TXXX:MusicBrainz Album Release Country` | `RELEASECOUNTRY` | `MusicBrainz Album Release Country` | yes |
 | `media` | `TMED` | `MEDIA` | `MEDIA` | yes |
+| `label` | `TPUB` | `LABEL` | `LABEL` | yes |
+| `catalog_number` | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER` | `CATALOGNUMBER` | yes |
 | `barcode` | `TXXX:BARCODE` | `BARCODE` | `BARCODE` | yes |
 | `isrc` | `TSRC` | `ISRC` | `ISRC` | yes |
 | `genre` | `TCON` | `GENRE` | `©gen` | yes |
@@ -58,7 +60,7 @@ the other fields are written only with values you type.
 | `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
-These can be typed but are not filled from the library: the sort names, `label`, `catalog_number`, `script`, `language`,
+These can be typed but are not filled from the library: the sort names, `script`, `language`,
 `lyricist`, `conductor`, `remixer`, `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
 `encoded_by`, `track_mbid` and `work_mbids`. `TagField` in `chorus-domain` is the complete list.
 
@@ -184,6 +186,9 @@ These are the default rules. `keep` leaves the file where it is.
 
 Conditions combine with `not`, `and`, `or` and parentheses. The rules are 8,000 characters at most.
 
+Up to 20 sets of rules can be kept under a name, in the server setting `path_rule_sets`. `GET /api/moves/rules` lists them
+to whoever may move files. A set does nothing until its rules are previewed, or made the ones in force.
+
 ## Name patterns
 
 | Field | Value |
@@ -255,6 +260,5 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - APE tags, pictures and the credits besides the composer are not written [G-190].
 - The undo of a move can't be limited to some of its files.
-- Only one set of rules can be saved [G-193].
-- Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
+- There is no `chorusd` command for tags [G-197].
 - The terminal app has no screens for tags or moves [G-198].

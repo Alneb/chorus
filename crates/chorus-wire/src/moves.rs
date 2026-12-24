@@ -2,6 +2,7 @@
 //! (docs/design/TAGS-AND-RENAMER.md §Moves).
 
 use chorus_domain::library_op::{Beside, ItemState, OpState};
+use chorus_domain::path_rules::PathRuleSet;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +35,9 @@ pub struct MoveRules {
     pub rules: String,
     /// The ones chorus comes with.
     pub default: String,
+    /// The ones kept under a name, to try or to take up again.
+    #[serde(default)]
+    pub sets: Vec<PathRuleSet>,
 }
 
 /// `POST /api/moves/rules/check`.

@@ -213,13 +213,18 @@ impl Store {
     }
 
     async fn add_genres(&self, songs: &mut [SongFacts]) -> Result<()> {
-        let rows = sqlx::query!(
-            r#"SELECT DISTINCT t.recording_id AS "id!: i64", g.name AS "name!: String" FROM track_genre tg
-               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id"#
+        // By what its tags say too: a rule written before a genre was renamed or made one with another goes on.
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "WITH called (genre_id, name) AS (
+               SELECT id, name FROM genre
+               UNION SELECT m.genre_id, w.name FROM tag_genre m JOIN tag w ON w.id = m.tag_id)
+             SELECT DISTINCT t.recording_id, c.name FROM track_genre tg
+               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN called c ON c.genre_id = g.id
+               JOIN track t ON t.id = tg.track_id",
         )
         .fetch_all(self.reader())
         .await?;
-        mark(songs, rows.into_iter().map(|r| (r.id, r.name)), |s, name| s.genres.push(name));
+        mark(songs, rows.into_iter(), |s, name| s.genres.push(name));
         Ok(())
     }
 

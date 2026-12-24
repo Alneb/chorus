@@ -3,8 +3,10 @@
 //! genres from the index the sync asks for now and then ([`Api::genre_index`]) [G-332].
 
 use chorus_domain::id::{ArtistUid, GenreUid};
-use chorus_wire::genres::{ComposerDto, GenreDto, GenreIndex, YearDto};
+use chorus_wire::curation::EventDto;
+use chorus_wire::genres::{ComposerDto, GenreDto, GenreEdit, GenreIndex, YearDto};
 use chorus_wire::library::{AlbumDto, HoledAlbumDto, LossyAlbumDto, Page, SparesDto, TrackDto};
+use reqwest::Method;
 
 use crate::api::{Api, Failure};
 use crate::client::Client;
@@ -33,6 +35,17 @@ impl Api {
     pub async fn genre_index(&self, version: Option<&str>) -> Result<GenreIndex, Failure> {
         let held = version.map(|v| format!("?version={v}")).unwrap_or_default();
         self.get(&format!("api/genres/index{held}")).await
+    }
+
+    /// The genres somebody hid (curators), to show one again.
+    pub async fn hidden_genres(&self) -> Result<Vec<GenreDto>, Failure> {
+        self.get("api/genres/hidden").await
+    }
+
+    /// Rename a genre, hide it or show it again (curators). The event of each change, to undo it by
+    /// ([`Api::undo_event`]); two genres are made one with [`Api::merge`].
+    pub async fn edit_genre(&self, genre: GenreUid, edit: &GenreEdit) -> Result<Vec<EventDto>, Failure> {
+        self.send(Method::PATCH, &format!("api/genres/{genre}"), Some(edit)).await
     }
 
     /// Everyone who wrote a song of the library, by name.

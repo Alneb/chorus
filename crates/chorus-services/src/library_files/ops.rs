@@ -151,6 +151,8 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
         TagField::DiscNumber => number(t.disc.filter(|d| *d > 1 || t.disc_total.is_some_and(|n| n > 1))),
         TagField::DiscSubtitle => maybe(&t.disc_title),
         TagField::Media => t.media.map(|m| m.as_str().to_owned()).into_iter().collect(),
+        TagField::Label => t.labels.clone(),
+        TagField::CatalogNumber => t.catalog_numbers.clone(),
         TagField::Date => t.date.map(|d| d.to_string()).into_iter().collect(),
         TagField::OriginalDate => t.original_date.map(|d| d.to_string()).into_iter().collect(),
         TagField::ReleaseType => t

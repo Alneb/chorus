@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 32 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 33 left to the web on purpose.
 
 ## Missing (0)
 
@@ -77,7 +77,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (32)
+## Left to the web (33)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -100,7 +100,8 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Write the library's values into the files' tags (preview, write, take back) (curating the library stays on the web)
 - Put the files where the naming rules say (rules, preview, move, take back) (curating the library stays on the web)
 - Edit the library (artist, album, edition, song, copy; move a track) (curating the library stays on the web)
-- Merge and split (songs, editions, albums, artists) (curating the library stays on the web)
+- Rename a genre, hide it, show it again (curating the library stays on the web)
+- Merge and split (songs, editions, albums, artists; genres are only merged) (curating the library stays on the web)
 - Credit rules (how artist credits are split) (curating the library stays on the web)
 - Library scans (start one, see its progress, end it) (administration stays on the web)
 - Users (create, admin, curator, guest, disable, delete, bring back, password, log out) (administration stays on the web)

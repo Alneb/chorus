@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Correct one song, album, edition or artist. Every change is kept and can be taken back.
+  // Correct one song, album, edition, artist or genre. Every change is kept and can be taken back.
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { forget, must } from "../lib/data";
@@ -32,14 +32,15 @@
   }
 
   async function save(body: Record<string, unknown>): Promise<void> {
-    await saveEdit(of, body);
-    notices.say("Saved");
+    const undo = await saveEdit(of, body);
+    notices.say("Saved", undo === undefined ? undefined : { label: "Undo", act: async () => { await undo(); reread(); } });
     reread();
   }
 
   /** The one shown stays, and takes over what the other has. */
   async function merge(from: Ref, name: string, title: string): Promise<void> {
-    const text = `“${name}” becomes part of “${title}”: its files, loves, ratings and listens go along. You can take it back under Changes.`;
+    const along = of.kind === "genre" ? "all its songs" : "its files, loves, ratings and listens";
+    const text = `“${name}” becomes part of “${title}”: ${along} go along. You can take it back under Changes.`;
     if (!(await ask.sure({ title: `Make these one ${KINDS[of.kind]}?`, text, action: "Make them one" }))) return;
     must(await api.POST("/api/merges", { body: { from, into: of } }));
     reread();
@@ -87,6 +88,9 @@
       <div class="settings">
         {#if of.kind === "recording"}<Left song={of.id} />{/if}
         <fieldset><legend>Details</legend><Fields fields={e.fields} {save} /></fieldset>
+        {#if of.kind === "genre"}<fieldset><legend>In the lists</legend>
+          <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.attempt(save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
+        </fieldset>{/if}
         {#if of.kind === "artist"}<fieldset><legend>Picture</legend><ArtistPicture id={of.id} name={e.title} done={reread} /></fieldset>{/if}
 
         {#if of.kind === "release_group"}
@@ -132,8 +136,8 @@
           <p>Find the other one. It becomes part of this one.</p>
           <Choose kind={of.kind} start={e.title} not={of.id} choose={(ref, name) => { notices.attempt(merge(ref, name, e.title)); }} />
         </fieldset>
-        {#if of.kind !== "artist"}<fieldset><legend>Tags in the files</legend><WriteTags {of} /></fieldset>{/if}
-        <fieldset><legend>What the sources say</legend><Claims {of} start={{ title: e.title, artist: e.artist }} /></fieldset>
+        {#if of.kind !== "artist" && of.kind !== "genre"}<fieldset><legend>Tags in the files</legend><WriteTags {of} /></fieldset>{/if}
+        {#if of.kind !== "genre"}<fieldset><legend>What the sources say</legend><Claims {of} start={{ title: e.title, artist: e.artist }} /></fieldset>{/if}
         <fieldset><legend>Changes</legend><Changes {of} /></fieldset>
       </div>
     {/snippet}

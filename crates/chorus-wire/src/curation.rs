@@ -2,7 +2,7 @@
 //! changes, scope `curate` (design/API-CURATION.md).
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewOutcome, ReviewState, ScanStage};
-use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid};
+use chorus_domain::id::{ArtistUid, EventUid, GenreUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid};
 use chorus_domain::identity::Evidence;
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
@@ -19,6 +19,7 @@ pub enum LibraryRef {
     ReleaseGroup(ReleaseGroupUid),
     Release(ReleaseUid),
     Recording(RecordingUid),
+    Genre(GenreUid),
 }
 
 impl LibraryRef {
@@ -28,6 +29,7 @@ impl LibraryRef {
             Self::ReleaseGroup(_) => LibraryEntity::ReleaseGroup,
             Self::Release(_) => LibraryEntity::Release,
             Self::Recording(_) => LibraryEntity::Recording,
+            Self::Genre(_) => LibraryEntity::Genre,
         }
     }
 }
