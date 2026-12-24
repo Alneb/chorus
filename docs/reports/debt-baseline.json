@@ -9,7 +9,7 @@
   "layer_exemptions": 54,
   "long_files": 4,
   "long_functions": 7,
-  "split_candidates": 6,
+  "split_candidates": 5,
   "test_binaries": 12,
   "test_only_pub_fns": 10,
   "todos": 0,
