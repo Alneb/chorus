@@ -4,7 +4,18 @@ import type { Device, Freshness } from "../player/types";
 
 /** This one first, as Spotify's "Connect to a device" sheet does, then the others by name. */
 export function deviceOrder(devices: readonly Device[]): Device[] {
-  return devices.toSorted((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name));
+  return apart(devices.toSorted((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name) || a.id - b.id));
+}
+
+/** Devices of one name told apart by a number: two browsers on Linux are "Chrome on Linux" and "Chrome on Linux 2". */
+function apart(devices: readonly Device[]): Device[] {
+  const used = new Set<string>();
+  return devices.map((d) => {
+    let name = d.name;
+    for (let n = 2; used.has(name); n++) name = `${d.name} ${String(n)}`;
+    used.add(name);
+    return { ...d, name };
+  });
 }
 
 /** The device the controls act on, named for a button. */

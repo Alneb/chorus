@@ -71,7 +71,7 @@
             <h2>Artists</h2>
             <div class="artists">
               {#each here.artists.slice(0, 8) as a (a.id)}<ArtistCard artist={a} />{/each}
-              {#each more(q).artists.slice(0, 8) as a (a.title)}<div class="else"><FoundOne card={a} round /></div>{/each}
+              {#each more(q).artists.slice(0, 8) as a, i (i)}<div class="else"><FoundOne card={a} round /></div>{/each}
             </div>
           </section>
         {/if}

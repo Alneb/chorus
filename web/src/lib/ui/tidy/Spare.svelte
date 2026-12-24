@@ -25,7 +25,7 @@
             <details>
               <summary><span class="folder">{f.folder === "" ? "The library’s own folder" : f.folder}</span><small>{said(f)}</small></summary>
               <ul>
-                {#each f.files as x (x.name)}
+                {#each f.files as x, i (i)}
                   <li><span class="folder">{x.name}</span><small>{x.codec.toUpperCase()}{x.kbps === null || x.kbps === undefined ? "" : ` ${x.kbps}`} · {x.kept_codec.toUpperCase()} is in {x.kept}</small></li>
                 {/each}
               </ul>
