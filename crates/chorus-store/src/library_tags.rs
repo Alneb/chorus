@@ -129,7 +129,7 @@ fn number(n: Option<i64>) -> Option<u32> {
 
 /// What the source shown for `field` says of an edition, all of it: one edition may come out on two
 /// labels, each with its number.
-fn all_said(field: ReleaseField, claims: &[Claim]) -> Vec<String> {
+pub(crate) fn all_said(field: ReleaseField, claims: &[Claim]) -> Vec<String> {
     let field = FieldId::Release(field);
     let Some(best) = consensus(field, claims).shown.into_iter().next() else { return Vec::new() };
     let mut said: Vec<String> = Vec::new();
@@ -144,24 +144,6 @@ fn all_said(field: ReleaseField, claims: &[Claim]) -> Vec<String> {
 }
 
 impl Store {
-    /// The labels an album came out on: those of its edition in front, or of the first other one that names any.
-    pub async fn album_labels(&self, album: Id<ReleaseGroup>) -> Result<Vec<String>> {
-        let editions: Vec<i64> = sqlx::query_scalar(
-            "SELECT r.id FROM release_group g JOIN release r ON r.release_group_id = g.id AND r.hidden = 0
-             WHERE g.id = ? ORDER BY (r.id IS g.default_release_id) DESC, r.owned DESC, r.id LIMIT 12",
-        )
-        .bind(album.raw())
-        .fetch_all(self.reader())
-        .await?;
-        for edition in editions {
-            let labels = all_said(ReleaseField::Label, &self.claims(EntityKind::Release, edition).await?);
-            if !labels.is_empty() {
-                return Ok(labels);
-            }
-        }
-        Ok(Vec::new())
-    }
-
     /// Every path the index holds, files gone missing included: their names are taken.
     pub async fn known_paths(&self) -> Result<Vec<KnownPath>> {
         Ok(sqlx::query_as("SELECT id AS file, dir_id AS dir, path FROM file").fetch_all(self.reader()).await?)

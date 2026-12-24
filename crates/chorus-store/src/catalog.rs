@@ -74,6 +74,8 @@ pub struct GroupRow {
     pub owned: bool,
     /// When the library first held it (its row was made: the first scan that found it).
     pub added: chorus_domain::time::UnixMs,
+    /// The labels it came out on ([`Store::album_labels`]).
+    pub labels: Vec<String>,
 }
 
 /// One edition (release) of a group.
@@ -357,6 +359,7 @@ impl Store {
         .await?;
         let rows: Vec<_> = rows.into_iter().filter(|r| hidden.shows(r.hidden)).collect();
         let credits = self.credits(&rows.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
+        let mut labels = self.labels_of(ids).await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let row = GroupRow {
@@ -375,6 +378,7 @@ impl Store {
                 hidden: r.hidden,
                 owned: r.owned,
                 added: chorus_domain::time::UnixMs(r.added),
+                labels: labels.remove(&r.id).unwrap_or_default(),
             };
             out.push((r.id, row));
         }
