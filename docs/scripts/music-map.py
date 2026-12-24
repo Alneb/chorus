@@ -400,28 +400,31 @@ def nearest(x):
     ones.data[:] = 1
     yt, ones_t = y.T.tocsr(), ones.T.tocsr()
 
-    def of_best(z):
-        z = np.maximum(z, 0)
-        best = np.partition(z, -15, axis=0)[-15]
-        return z / np.maximum(best, 1e-6)
+    def fifteenth(z):
+        """What a very near one has."""
+        return max(np.partition(z, -15)[-15], 1e-6) if len(z) >= 15 else 1e-6
 
+    # Only pairs with listeners in common are looked at: of all pairs they are few.
     for at in range(0, artists, 200):
         these = np.arange(at, min(at + 200, artists))
         if at % 10_000 == 0:
             say(f"{at} of {artists} artists")
-        songs = (yt @ y[:, these]).toarray()
-        both = (ones_t @ ones[:, these]).toarray()
-        chance = np.outer(listeners, listeners[these] / np.float32(people))
-        sure = (both >= IN_COMMON) & ((both - 1.3 * np.sqrt(both)) / (chance + 0.3) >= ABOVE_CHANCE)
-        near = of_best(songs) * np.float32(BY_SONGS) + of_best(v @ v[these].T) * np.float32(BY_PATTERN)
-        near[~sure] = 0
-        near[these, np.arange(len(these))] = 0
+        songs, both = (yt @ y[:, these]).tocsc(), (ones_t @ ones[:, these]).tocsc()
+        songs.sort_indices()
+        both.sort_indices()
+        alike = np.maximum(v[these] @ v.T, 0)
+        by_pattern = np.partition(alike, -15, axis=1)[:, -15] if artists >= 15 else np.zeros(len(these))
         for i, a in enumerate(these.tolist()):
-            row = near[:, i]
-            top = np.argpartition(-row, NEAR_KEPT)[:NEAR_KEPT] if artists > NEAR_KEPT else np.arange(artists)
-            top = top[np.argsort(-row[top])]
-            top = top[row[top] > 0.05]
-            yield a, top.astype(np.int32), row[top]
+            own = slice(both.indptr[i], both.indptr[i + 1])
+            other, n, z = both.indices[own], both.data[own], songs.data[own]
+            chance = listeners[other] * (listeners[a] / np.float32(people))
+            sure = (n >= IN_COMMON) & ((n - 1.3 * np.sqrt(n)) / (chance + 0.3) >= ABOVE_CHANCE) & (other != a)
+            near = z[sure] / fifteenth(z) * BY_SONGS
+            other = other[sure]
+            near += alike[i, other] / max(by_pattern[i], 1e-6) * BY_PATTERN
+            top = np.argsort(-near, kind="stable")[:NEAR_KEPT]
+            top = top[near[top] > 0.05]
+            yield a, other[top].astype(np.int32), near[top]
 
 
 def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> None:
