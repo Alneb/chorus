@@ -450,9 +450,12 @@ third. This weight orders the shelves and says where suggestions start.
 
 - **Followed:** the user loves a song of theirs, starred them or rated them above 3. Otherwise they were heard on at least
   2 days, with 2 plays' worth left after fading. A rating below 3 prevents it.
-- **Where they start:** the 60 artists with the most weight. **Why:** on 23 dates of one listener's history, 60 found 34 of
-  the 459 artists they took up later among the first 100 suggestions, and 300 found 27. The map of music as one more
-  source pushed good ones out of the first 25, so only radios use it.
+- **Where they start:** the 120 artists with the most weight.
+- **How a neighbour counts:** the weight times the nearness cubed, so one close neighbour beats several distant ones.
+  **Why:** 360 listeners of the public data had some of their artists hidden. Of the first 50 suggestions 35 in 100 were
+  hidden ones; without the cube, and from 60 artists, 30. On 24 dates of one listener's history it was no worse.
+- **What was tried and left out:** genres, MusicBrainz's and Discogs', made the suggestions no better or worse. The map of
+  music as one more source pushed good ones out of the first 25, so only radios use it.
 - **Known:** 10 plays, or any love, star or rating. A known artist isn't suggested as a discovery.
 - **Refused:** excluded, dismissed or rated 1. Nothing of theirs is suggested.
 
@@ -631,7 +634,6 @@ Rules:
 - YouTube Music's moods, charts and new releases aren't used [G-162].
 - SoundCloud's playlists and user pages can't be opened [G-164].
 - The matcher doesn't use an album's whole track list [G-170].
-- No public test set checks the quality of the stream search [G-171].
 - Missing songs aren't requested by themselves [G-175].
 - There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].

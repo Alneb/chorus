@@ -7,8 +7,9 @@
 
     music-map.py listens WORK --files 60     # ListenBrainz's public dump: what people play (0.5 GB each, two at a time)
     music-map.py artists WORK                # MusicBrainz's public dump: genres and countries (streamed, ~2 GB)
+    music-map.py styles WORK                 # Discogs' public dump: what the albums of an artist are (streamed, ~0.6 GB)
     music-map.py build WORK map.db           # the map: about 100 MB
-    music-map.py update WORK map.db          # all three, when the public data are newer than the map
+    music-map.py update WORK map.db          # all four, when the public data are newer than the map
     chorusd serve --music-map map.db
 
 Each step can be stopped and started again. Nothing of this server or its users goes in: the map holds counts
@@ -17,9 +18,13 @@ nearness 4 in common).
 
 Needs python3 with numpy, scipy and pyarrow; about 4 GB of memory for 60 files.
 Data: ListenBrainz (CC0) and MusicBrainz (CC0; tags CC BY-NC-SA 3.0), https://metabrainz.org/datasets
+      Discogs' monthly files (CC0), https://data.discogs.com
 """
 
 import argparse
+import gzip
+import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -41,6 +46,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "3")
 SCHEMA_VERSION = "1"
 AGENT = "chorus-music-map/1 (a public dataset reader)"
 DUMPS = "https://data.metabrainz.org/pub/musicbrainz"
+DISCOGS = "https://data.discogs.com/"
 # A song counts for somebody who played it twice: once is an accident.
 PLAYED = 2
 # People with fewer artists than this say nothing about who belongs together.
@@ -52,6 +58,10 @@ FACTORS = 96
 # people share). Chosen on people who were left out.
 BY_SONGS, BY_PATTERN = 0.65, 0.35
 NEAR_KEPT, SONGS_KEPT = 80, 12
+# A style counts when this share of an artist's albums has it; so many of them join MusicBrainz's genres.
+STYLE_SHARE, STYLES_KEPT = 0.2, 5
+# Discogs' names that MusicBrainz writes in another way.
+STYLE_NAMES = {"synth-pop": "synthpop", "prog rock": "progressive rock", "rnb/swing": "r&b", "contemporary r&b": "r&b", "dnb": "drum and bass", "drum n bass": "drum and bass"}
 
 LANGUAGE_OF_COUNTRY = {
     "es": "ES MX AR CL CO PE VE UY CU DO EC GT BO PY CR PA PR NI HN SV", "it": "IT SM", "fr": "FR", "de": "DE AT",
@@ -245,14 +255,99 @@ def artists(work: Path) -> None:
             tags = [t["name"] for t in a.get("tags") or [] if t["count"] > 0]
             area = a.get("area") or {}
             where = area.get("iso-3166-1-codes") or [c[:2] for c in area.get("iso-3166-2-codes") or []] or [a.get("country") or ""]
-            genres, languages = strongest(votes), language(tags, where[0])
-            if genres or languages:
+            genres, languages, page = strongest(votes), language(tags, where[0]), discogs_page(a)
+            if genres or languages or page:
                 kept += 1
-                print(a["id"], "|".join(genres), "|".join(languages), sep="\t", file=out)
+                print(a["id"], "|".join(genres), "|".join(languages), page, sep="\t", file=out)
     if lines.wait() or fetch.wait():
         raise SystemExit("the artists did not arrive whole")
     (work / "artists.tmp").rename(work / "artists.tsv")
-    say(kept, "artists with a genre or a language")
+    say(kept, "artists with a genre, a language or a page at Discogs")
+
+
+def discogs_page(artist: dict) -> str:
+    """The artist's number at Discogs, as MusicBrainz's people linked it; none when they name two."""
+    links = (r["url"]["resource"] for r in artist.get("relations") or [] if r.get("type") == "discogs" and r.get("url"))
+    pages = {m[1] for link in links if (m := re.search(r"discogs\.com/(?:[a-z]{2}/)?artist/(\d+)", link))}
+    return pages.pop() if len(pages) == 1 else ""
+
+
+# ── styles: what an artist's albums are, by Discogs' people ────────────────────────────────────────
+
+
+def newest_masters() -> tuple[str, str]:
+    """The newest month's file of albums that is there whole: its address and its SHA-256."""
+    for year in range(time.gmtime().tm_year, time.gmtime().tm_year - 2, -1):
+        page = ask(f"{DISCOGS}?prefix=data/{year}/").decode()
+        for month in sorted(set(re.findall(r"discogs_(\d{8})_masters\.xml\.gz", page)), reverse=True):
+            at = f"{DISCOGS}?download=data%2F{year}%2Fdiscogs_{month}_"
+            sums = re.search(r"([0-9a-f]{64})\s+\S*masters\.xml\.gz", ask(f"{at}CHECKSUM.txt").decode())
+            if sums:
+                return f"{at}masters.xml.gz", sums[1]
+    raise SystemExit("no file of Discogs' albums found")
+
+
+def albums_of(lines, wanted: set[str]) -> dict[str, tuple[int, dict[str, int]]]:
+    """How many albums each wanted artist has, and in how many of them each style is said."""
+    of: dict[str, tuple[int, dict[str, int]]] = {}
+    for line in lines:
+        # One album a line, whatever its videos' texts break over more lines: what is read stands before them.
+        if not line.startswith("<master "):
+            continue
+        styles = [html.unescape(s) for s in re.findall(r"<style>(.*?)</style>", line)]
+        credited = line[line.find("<artists>") : line.find("</artists>")]
+        for artist in set(re.findall(r"<artist><id>(\d+)</id>", credited)) & wanted:
+            albums, said = of.get(artist, (0, {}))
+            for style in styles:
+                said[style] = said.get(style, 0) + 1
+            of[artist] = (albums + 1, said)
+    return of
+
+
+def own_styles(albums: int, said: dict[str, int]) -> list[str]:
+    strong = [s for s, n in sorted(said.items(), key=lambda s: (-s[1], s[0])) if n >= albums * STYLE_SHARE][:STYLES_KEPT]
+    return [STYLE_NAMES.get(s.lower(), s.lower()) for s in strong]
+
+
+def styles(work: Path) -> None:
+    if not (work / "artists.tsv").exists():
+        raise SystemExit("the artists come first: music-map.py artists")
+    pages = (line.rstrip("\n").split("\t")[3:4] for line in (work / "artists.tsv").open())
+    wanted = {p[0] for p in pages if p and p[0]}
+    url, whole = newest_masters()
+    raw = work / "masters.xml.gz"
+    subprocess.run(["curl", "-sfL", "--retry", "5", "-A", AGENT, "-o", str(raw), url], check=True)
+    with raw.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != whole:
+            raise SystemExit("Discogs' albums did not arrive whole")
+    with gzip.open(raw, "rt", encoding="utf-8", errors="replace") as lines:
+        of = albums_of(lines, wanted)
+    raw.unlink()
+    with (work / "styles.tmp").open("w") as out:
+        for artist, (albums, said) in of.items():
+            if own := own_styles(albums, said):
+                print(artist, "|".join(own), sep="\t", file=out)
+    (work / "styles.tmp").rename(work / "styles.tsv")
+    say(len(of), "of", len(wanted), "artists have albums at Discogs")
+
+
+def known_artists(work: Path, place: dict[str, int]) -> dict[int, tuple[list[str], list[str]]]:
+    """Genres and languages by place: what MusicBrainz's people say, then the styles of the albums at Discogs."""
+    at_discogs: dict[str, list[str]] = {}
+    if (work / "styles.tsv").exists():
+        for line in (work / "styles.tsv").read_text().splitlines():
+            page, own = line.rstrip("\n").split("\t")
+            at_discogs[page] = own.split("|")
+    known = {}
+    if (work / "artists.tsv").exists():
+        for line in (work / "artists.tsv").read_text().splitlines():
+            # One made by an older version has no page.
+            a, genres, languages, page = [*line.rstrip("\n").split("\t"), ""][:4]
+            if a in place:
+                said = [g for g in genres.split("|") if g]
+                said += [s for s in at_discogs.get(page, []) if s not in said]
+                known[place[a]] = (said, [w for w in languages.split("|") if w])
+    return known
 
 
 # ── update: all of it, when there is something new ─────────────────────────────────────────────────
@@ -284,6 +379,11 @@ def update(work: Path, out: Path, files: int, room: float, at_once: int, least: 
     listens(here, files, room, at_once, url)
     if not (here / "artists.tsv").exists():
         artists(here)
+    if not (here / "styles.tsv").exists():
+        try:
+            styles(here)
+        except (OSError, SystemExit, subprocess.CalledProcessError) as e:
+            say("without Discogs' styles this time:", e)
     new = here / "map.db"
     build(here, new, None, least)
     made = told(new)
@@ -445,13 +545,8 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
     say(len(stems), "files:", x.shape[0], "people,", x.shape[1], "artists")
     mbids = [by_place[i] for i in kept.tolist()]
     place = {a: i for i, a in enumerate(mbids)}
-    known = {}
-    if (work / "artists.tsv").exists():
-        for line in (work / "artists.tsv").open():
-            a, genres, languages = line.rstrip("\n").split("\t")
-            if a in place:
-                known[place[a]] = ([g for g in genres.split("|") if g], [w for w in languages.split("|") if w])
-    say(len(known), "of them with a genre or a language")
+    known = known_artists(work, place)
+    say(sum(bool(genres) for genres, _ in known.values()), "of them with a genre")
     near = {a: (others, shares) for a, others, shares in nearest(x)}
     people, listeners = x.shape[0], listeners[kept]
     del x
@@ -492,7 +587,7 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
     index = work / "files.json"
     dump = json.loads(index.read_text())["url"].split("/")[-2] if index.exists() else ""
     meta = {"schema_version": SCHEMA_VERSION, "dump": dump, "artists": len(mbids), "listeners": people, "files": len(stems),
-            "made": time.strftime("%Y-%m-%d"), "from": "ListenBrainz, MusicBrainz"}  # fmt: skip
+            "made": time.strftime("%Y-%m-%d"), "from": "ListenBrainz, MusicBrainz, Discogs"}  # fmt: skip
     db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
     db.executescript("CREATE UNIQUE INDEX artist_by_mbid ON artist(mbid); CREATE INDEX artist_by_key ON artist(key); ANALYZE;")
     db.commit()
@@ -512,6 +607,8 @@ def main() -> None:
     one.add_argument("--at-once", type=int, default=2, help="files to fetch at the same time (default 2)")
     two = step.add_parser("artists", help="fetch genres and countries")
     two.add_argument("work", type=Path)
+    also = step.add_parser("styles", help="fetch what the albums of the artists are, from Discogs")
+    also.add_argument("work", type=Path)
     three = step.add_parser("build", help="make the map")
     three.add_argument("work", type=Path)
     three.add_argument("out", type=Path)
@@ -535,6 +632,8 @@ def main() -> None:
             count(a.work, a.stem)
         case "artists":
             artists(a.work)
+        case "styles":
+            styles(a.work)
         case "update":
             update(a.work, a.out, a.files, a.room, a.at_once, a.listeners)
         case "build":

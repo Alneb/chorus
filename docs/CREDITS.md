@@ -128,7 +128,7 @@ and which ones need a key, is in [SERVICES](design/SERVICES.md).
 | [Genius](https://genius.com) | Its own terms; pages read one at a time, on request | Lyrics nobody else has |
 | [SponsorBlock](https://sponsor.ajay.app) | CC BY-NC-SA 4.0; asked only when an administrator turns it on | Segments of videos that are not music |
 | Spotify catalogue file, prepared from a public Parquet mirror of a metadata scrape | No licence assigned; a local file supplied by the administrator, never redistributed | Optional lookups ([CATALOGUE](design/CATALOGUE.md)) |
-| Map of music, made from [ListenBrainz's and MusicBrainz's public datasets](https://metabrainz.org/datasets) by `music-map.py` | CC0; tags CC BY-NC-SA 3.0. A local file made by the administrator, never redistributed | Optional: who is near whom in a radio |
+| Map of music, made from [ListenBrainz's and MusicBrainz's public datasets](https://metabrainz.org/datasets) and [Discogs' monthly files](https://data.discogs.com) by `music-map.py` | CC0; MusicBrainz's tags CC BY-NC-SA 3.0. A local file made by the administrator, never redistributed | Optional: who is near whom in a radio |
 
 ## Protocols and formats
 

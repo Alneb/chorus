@@ -97,17 +97,22 @@ The map says who is played by the same people. It is one SQLite file made outsid
 |---|---|---|
 | `listens` | ListenBrainz's public dump of listens | 0.5 GB of download a file, one kept at a time |
 | `artists` | MusicBrainz's public dump of artists: genres by votes, languages by tags and country | 2 GB, streamed |
-| `build` | Both | About 4 GB of memory for 60 files, and about two hours; `--listeners 40` leaves out little-known artists and takes minutes |
+| `styles` | Discogs' public file of albums: the styles that at least a fifth of an artist's albums have, for the artists MusicBrainz links to one page there | 0.6 GB of download, deleted after reading |
+| `build` | All of them | About 4 GB of memory for 60 files, and about two hours; `--listeners 40` leaves out little-known artists and takes minutes |
 
 | Table | Holds |
 |---|---|
-| `artist` | Name, MusicBrainz id, genres, languages |
+| `artist` | Name, MusicBrainz id, genres (MusicBrainz's first, then up to five styles of Discogs), languages |
 | `near` | Up to 80 neighbours of each artist and how near they are |
 | `song` | Each artist's 12 best known songs. Subsonic's `getTopSongs` uses them too |
 
 Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern
 behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
 the server or its users goes in, and nothing about them leaves it.
+
+**Why Discogs' styles are added:** the rule that says whether two artists' genres go together told near artists from strangers
+in 73 of 100 pairs with them and in 67 without. An artist without a genre at MusicBrainz went from 50, a guess, to 74.
+If Discogs doesn't answer, the map is made without them.
 
 **Without the map** the radio uses the similar artists ListenBrainz names for the library's artists
 ([Discovery](DISCOVERY.md) §11). It then finds no new songs by itself.

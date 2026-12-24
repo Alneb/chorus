@@ -34,7 +34,7 @@ class Update(unittest.TestCase):
         steps = mock.Mock()
         steps.build.side_effect = lambda work, out, most, least: write(out, dump, artists)
         with (
-            mock.patch.multiple(music_map, listens=steps.listens, artists=steps.artists, build=steps.build),
+            mock.patch.multiple(music_map, listens=steps.listens, artists=steps.artists, styles=steps.styles, build=steps.build),
             mock.patch.object(music_map, "dump_url", lambda: f"https://x/{dump}/a.tar"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -53,6 +53,29 @@ class Update(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.update("listenbrainz-dump-2-full", 20)
         self.assertEqual(music_map.told(self.out)["artists"], "100")
+
+
+class Styles(unittest.TestCase):
+    def test_an_artist_has_the_styles_many_of_their_albums_have(self) -> None:
+        album = "<master id=\"1\"><artists><artist><id>{}</id><name>X</name></artist></artists><styles>{}</styles>\n"
+        said = lambda *names: "".join(f"<style>{n}</style>" for n in names)
+        lines = [album.format(7, said("Prog Rock", "Folk &amp; Country"))] * 5 + [album.format(7, said("Prog Rock", "Polka"))]
+        lines += ["<style>a video's text</style>\n", album.format(8, said("Techno"))]
+        of = music_map.albums_of(lines, {"7"})
+        self.assertEqual(list(of), ["7"])
+        self.assertEqual(music_map.own_styles(*of["7"]), ["progressive rock", "folk & country"])
+
+    def test_the_styles_come_behind_the_genres_of_musicbrainz(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            (work / "artists.tsv").write_text("a\tska\ten\t7\nb\t\t\t8\nold\trock\tes\n")
+            (work / "styles.tsv").write_text("7\tpunk|ska\n8\ttechno\n")
+            known = music_map.known_artists(work, {"a": 0, "b": 1, "old": 2})
+        self.assertEqual(known, {0: (["ska", "punk"], ["en"]), 1: (["techno"], []), 2: (["rock"], ["es"])})
+
+    def test_two_pages_at_discogs_are_none(self) -> None:
+        page = lambda *ids: {"relations": [{"type": "discogs", "url": {"resource": f"https://www.discogs.com/artist/{i}"}} for i in ids]}
+        self.assertEqual([music_map.discogs_page(a) for a in (page(3), page(3, 4), {})], ["3", "", ""])
 
 
 if __name__ == "__main__":
