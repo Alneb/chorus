@@ -34,7 +34,7 @@ async fn divide(store: &Store, parts: &[FilePart]) -> Result<(), StoreError> {
     let scan = store.begin_scan(DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();
     tx.upsert_file_parts(&image(), parts, scan).await?;
-    tx.commit().await
+    tx.commit().await.map(drop)
 }
 
 /// Copy uuid, title, start, end, length, in the order they are in.
