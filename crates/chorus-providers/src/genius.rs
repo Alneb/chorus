@@ -414,7 +414,7 @@ mod tests {
             ["don-mclean harbour-tide-hall-sessions-volume-1", "don-mclean harbour"]
         );
         assert_eq!(tried("Simon & Garfunkel", "The Boxer", ""), ["simon-and-garfunkel the-boxer", "simon the-boxer"]);
-        assert!(tried("椎名林檎", "丸の内", "").is_empty());
+        assert_eq!(tried("椎名林檎", "丸の内", ""), Vec::<String>::new());
     }
 
     #[test]

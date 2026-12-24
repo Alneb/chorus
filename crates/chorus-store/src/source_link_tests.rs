@@ -311,7 +311,7 @@ async fn a_record_kept_before_the_link_is_still_heard() {
     let mut tx = store.write().await.unwrap();
     tx.link_unjournaled(&link).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(unheard().await.unwrap(), [kept.reference.clone()]);
+    assert_eq!(unheard().await.unwrap(), std::slice::from_ref(&kept.reference));
     let mut tx = store.write().await.unwrap();
     tx.put_record_claims(&kept).await.unwrap();
     tx.commit().await.unwrap();
