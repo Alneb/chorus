@@ -181,7 +181,7 @@ async fn an_artist_nothing_is_linked_to_is_found_by_name_once_and_gives_way_to_m
     // MusicBrainz names another item later: the guess and its face go.
     let artist = Id::from_raw(1);
     let mut tx = store.write().await.unwrap();
-    tx.drop_item_found_by_name(artist).await.unwrap();
+    tx.drop_artist_guess(artist, Source::Wikidata).await.unwrap();
     let record = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q5").unwrap();
     let link = SourceLink { entity: EntityKind::Artist, id: 1, record, method: LinkMethod::Record, confidence: 1.0 };
     tx.link_unjournaled(&link).await.unwrap();

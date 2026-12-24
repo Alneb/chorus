@@ -77,6 +77,9 @@ impl WriteTx {
         let mut done = Linked::default();
         let mut new: Vec<&SourceLink> = Vec::new();
         for l in links {
+            if l.entity == EntityKind::Artist && l.method != LinkMethod::Text {
+                self.drop_artist_guess(Id::from_raw(l.id), l.record.source).await?;
+            }
             // One decision may name a pair twice (a release listing a recording on two tracks).
             if new.iter().any(|n| n.entity == l.entity && n.id == l.id && n.record == l.record) {
                 continue;
