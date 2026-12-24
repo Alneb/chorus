@@ -68,7 +68,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
-| G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
+| G-362 | partial | M8 | B | A streamed song whose provider names no album goes onto the album its listens or playlists name (`crates/chorus-store/src/heard_album.rs`). One that nothing stored names an album for is a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
 | G-378 | done | M8 | B | Suggested songs are looked up when the day's list is made, so they start without a search (`Whole::ready` in `crates/chorus-services/src/whole/pictures.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | done | M8 | B | A song's page lists its streams by what they are: the same recording, other versions by the artist, covers by others. | [DISCOVERY](design/DISCOVERY.md) |
 | G-384 | done | M8 | B | Looking up a song of an artist with very many tracks in the catalogue file asks the word index first. | [CATALOGUE](design/CATALOGUE.md) |

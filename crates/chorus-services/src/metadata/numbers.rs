@@ -121,6 +121,10 @@ impl Metadata {
                 Err(e) => return Err(e),
             }
         }
+        let heard = self.store.place_heard_albums().await?;
+        if heard > 0 {
+            info!(songs = heard, "streamed songs went onto the album their listens name");
+        }
         // Also what an upload, a download or an edit since the last pass changed.
         let placed = self.store.place_listed_songs().await?;
         if placed > 0 {

@@ -46,6 +46,7 @@ mod genre_words;
 mod guess;
 mod guest;
 mod heard;
+mod heard_album;
 mod holes;
 mod identify;
 mod identify_artists;

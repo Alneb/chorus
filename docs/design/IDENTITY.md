@@ -36,6 +36,21 @@ is made when the first artist, title and version are the same and the lengths di
 numbered song of the edition stands where the list has it. It goes when nothing plays the song any more, or when a file
 takes its place.
 
+### Streamed songs without an album
+
+YouTube and SoundCloud name no album, so such a song is filed as a single of its own. When the listens linked to it, or
+the playlists it is in, name one, it goes there (`crates/chorus-store/src/heard_album.rs`), without a question to any
+service:
+
+- Only listens that a person, an id or a provider's sure answer linked count, and only when their text has the song's
+  artist, title and version. Plays from chorus itself don't count: they repeat its own name for the album.
+- Most of them must name one album: at least two, or one and a playlist entry. Without listens, most of the entries.
+- It is never a collection, a concert, a single or an album called like the song.
+- An album of that artist that is here is used, unless it has the song already or its kept list lacks it. A new album is
+  made only for a name that no other artist's songs are said to be on.
+- The move is one event in the journal and can be undone. A song somebody moved, or whose move they undid, is left
+  alone. When its provider names an album afterwards, the song goes there.
+
 ## 2. Versions and related recordings
 
 A recording's version is one of `original`, `live`, `edit`, `remix`, `demo`, `re_recording`, `acoustic`, `instrumental`,

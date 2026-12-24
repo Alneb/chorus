@@ -290,8 +290,14 @@ impl WriteTx {
         .await?;
         let (stands_on, name) = self.release_of_track(track).await?;
         let alone = |album: &str| NameKey::text(album) == NameKey::text(&t.title);
-        let wanted =
-            if alone(&name) { !t.owned && !alone(listed) } else { is_new && s.place.number.is_some() && alone(listed) };
+        let wanted = if alone(&name) {
+            !t.owned && !alone(listed)
+        } else if alone(listed) {
+            is_new && s.place.number.is_some()
+        } else {
+            // Its listens named that album; its provider knows better.
+            NameKey::text(&name) != NameKey::text(listed) && self.was_put_by_listens(track).await?
+        };
         if !wanted {
             return Ok(track);
         }
