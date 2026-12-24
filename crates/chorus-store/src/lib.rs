@@ -77,6 +77,7 @@ mod origin;
 mod packed;
 mod past_queue;
 mod picture;
+mod picture_wanted;
 mod playlist;
 mod playlist_access;
 mod playlist_create;
@@ -180,9 +181,8 @@ pub use merge::{
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
-pub use picture::{
-    ArtistToPicture, FacelessArtist, KeptPicture, NewPicture, PictureOf, ReleaseToPicture, StreamToPicture, face_key,
-};
+pub use picture::{KeptPicture, NewPicture, PictureOf};
+pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};
 pub use playlist::{DeletedImport, PlaylistRow};
 pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;
