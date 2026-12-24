@@ -53,8 +53,8 @@ impl Store {
                SELECT c.id, c.recording_id AS song, c.lossless, c.codec, c.bitrate_kbps, c.duration_ms, c.pick_rank,
                       f.dir_id AS dir, f.path, f.size
                FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.kind = 'local' AND c.status = 'present' AND c.media = 'audio' AND c.segment_start_ms IS NULL
-                 AND c.stream_index IS NULL AND d.role = 'library'),
+               WHERE c.kind = 'local' AND c.status = 'present' AND c.media = 'audio'
+                 AND c.segment_start_ms IS NULL AND d.role = 'library'),
              kept AS (
                SELECT *, row_number() OVER (PARTITION BY song ORDER BY pick_rank DESC, id) AS n
                FROM filed WHERE lossless = 1)
