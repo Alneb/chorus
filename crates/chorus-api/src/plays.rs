@@ -131,6 +131,9 @@ pub async fn post_events(
             new_events: r.new_events,
         });
     }
+    if out.iter().any(|p| p.ended && p.new_events > 0) {
+        crate::radio::follow(&state, user);
+    }
     Ok(Json(PlayEventsOut { plays: out }))
 }
 
@@ -151,7 +154,7 @@ pub enum ListenSort {
 #[into_params(parameter_in = Query)]
 pub struct ListensQuery {
     /// Only those whose title, artist or album has every one of these words, whatever their case and
-    /// accents; excludes `order`.
+    /// accents; words in "quotes" stand together. Excludes `order`.
     pub q: Option<String>,
     /// Only listens strictly before this time (Unix ms); the next page starts at the last `at`.
     pub before: Option<i64>,

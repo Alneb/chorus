@@ -14,9 +14,38 @@ fn folded(text: &str) -> String {
     if plain.is_empty() { text.trim().to_lowercase() } else { plain }
 }
 
+/// What is looked for: words anywhere, and what was typed in quotes, which stands so in one of the names.
+struct Sought {
+    words: Vec<String>,
+    whole: Vec<String>,
+}
+
+impl Sought {
+    fn of(typed: &str) -> Self {
+        let (mut words, mut whole) = (Vec::new(), Vec::new());
+        // Every other part is inside quotes; a quote nobody closed is only a word's.
+        let parts: Vec<&str> = typed.split('"').collect();
+        let closed = parts.len() % 2 == 1;
+        for (i, part) in parts.iter().enumerate().filter(|(_, p)| !p.trim().is_empty()) {
+            if i % 2 == 1 && (closed || i + 1 < parts.len()) {
+                whole.push(format!(" {} ", folded(part)));
+            } else {
+                words.extend(folded(part).split_whitespace().map(str::to_owned));
+            }
+        }
+        Self { words, whole }
+    }
+
+    fn are_in(&self, names: [&str; 3]) -> bool {
+        let names = names.map(|n| format!(" {} ", folded(n)));
+        self.words.iter().all(|w| names.iter().any(|n| n.contains(w.as_str())))
+            && self.whole.iter().all(|w| names.iter().any(|n| n.contains(w.as_str())))
+    }
+}
+
 impl Store {
     /// The user's listens whose title, artist or album has every one of `words`, the newest first, before
-    /// `before`. Each text is compared once, however often it was played: its key is a hash, and SQLite
+    /// `before`; words in quotes stand together. Each text is compared once, however often it was played: its key is a hash, and SQLite
     /// knows no accents.
     pub async fn listens_found(
         &self,
@@ -25,8 +54,7 @@ impl Store {
         before: Option<UnixMs>,
         count: u32,
     ) -> Result<Vec<StoredListen>> {
-        let words = folded(words);
-        let words: Vec<&str> = words.split_whitespace().collect();
+        let sought = Sought::of(words);
         let (user, before, count) = (user.raw(), before.map_or(i64::MAX, |b| b.0), i64::from(count));
         let texts = sqlx::query!(
             r#"SELECT messy_key AS "key!: String", artist AS "artist!: String", title AS "title!: String",
@@ -36,13 +64,9 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let has = |artist: &str, title: &str, album: &str| {
-            let said = [folded(title), folded(artist), folded(album)].join(" ");
-            words.iter().all(|w| said.contains(w))
-        };
         let keys: Vec<String> = texts
             .into_iter()
-            .filter(|t| has(&t.artist, &t.title, t.album.as_deref().unwrap_or_default()))
+            .filter(|t| sought.are_in([&t.title, &t.artist, t.album.as_deref().unwrap_or_default()]))
             .map(|t| t.key)
             .collect();
         let keys = serde_json::Value::from(keys).to_string();
@@ -77,6 +101,8 @@ mod tests {
             (2_000_000, "Alcalá Norte", "La vida cañón", None),
             (3_000_000, "ZUCCHERO", "Baila (sexy thing)", Some("Shake")),
             (4_000_000, "!!!", "Must Be the Moon", None),
+            (5_000_000, "Folkstone Lamps", "Bella mare", Some("Clandestine harbour")),
+            (6_000_000, "M-Clan", "Carolina", None),
         ];
         for (at, artist, title, album) in heard {
             let text = ListenText::new(artist, title, album).unwrap();
@@ -94,6 +120,10 @@ mod tests {
         assert_eq!(found("SHAKE", None, 1).await, [3_000_000]);
         assert_eq!(found("canon alcala", None, 9).await, [2_000_000], "without accents");
         assert_eq!(found("!!!", None, 9).await, [4_000_000]);
+        assert_eq!(found("m-clan", None, 9).await, [6_000_000, 5_000_000], "words are found inside others");
+        assert_eq!(found("\"M-Clan\"", None, 9).await, [6_000_000], "in quotes they stand together, whole");
+        assert_eq!(found("\"m-clan\" caro", None, 9).await, [6_000_000]);
+        assert_eq!(found("\"must be", None, 9).await, [4_000_000], "a quote left open says nothing");
         assert_eq!(found("baila norte", None, 9).await, [0; 0], "every word");
     }
 }

@@ -43,6 +43,7 @@ use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteHit, StreamError};
 use chorus_store::{AlbumList, KnownArtist, ListedSong, MixedAlbum, ReleaseFacts, RowSource, Store, TrackRow};
 use serde::{Deserialize, Serialize};
+use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
 use crate::art::ArtCache;
@@ -67,6 +68,9 @@ const PART_AT_ONCE: usize = 5;
 /// How long a page of ours waits for a metadata source. The question goes on after that, and its
 /// answer is there the next time.
 const SOURCE_WAIT: Duration = Duration::from_secs(3);
+/// How much longer a page that has its list waits for what came out since: MusicBrainz is slow or down often
+/// enough that every artist's page took three seconds (owner, 2026-12-24). Later the answer is there.
+const NEWER_WAIT: Duration = Duration::from_millis(300);
 /// Albums of an artist of ours read to learn who they are in the catalogue.
 const ALBUMS_READ: usize = 3;
 /// Artists of one name looked at on a provider.
@@ -309,10 +313,10 @@ impl Whole<'_> {
         };
         let found = self.discover.versions(&wanted).await?;
         let mut hits = Vec::with_capacity(found.hits.len());
-        for hit in found.hits {
-            let RemoteRef::Track { stream, .. } = &hit.target else { continue };
+        for version in found.hits {
+            let RemoteRef::Track { stream, .. } = &version.hit.target else { continue };
             if self.store.recording_of_stream(stream).await? != Some(recording) {
-                hits.push(hit);
+                hits.push(version);
             }
         }
         Ok(Versions { hits, silent: found.silent })
@@ -810,7 +814,12 @@ impl Listed {
 async fn in_time<T: Send + 'static>(
     asked: impl Future<Output = Result<T, MetadataError>> + Send + 'static,
 ) -> Result<Option<T>> {
-    match tokio::time::timeout(SOURCE_WAIT, tokio::spawn(asked)).await {
+    within(SOURCE_WAIT, tokio::spawn(asked)).await
+}
+
+/// The answer to a question that is asked already; it goes on when this no longer waits for it.
+async fn within<T>(wait: Duration, asked: JoinHandle<Result<T, MetadataError>>) -> Result<Option<T>> {
+    match tokio::time::timeout(wait, asked).await {
         Ok(Ok(answer)) => quietly(answer),
         Ok(Err(e)) => {
             warn!(error = %e, "asking for a full list broke off");

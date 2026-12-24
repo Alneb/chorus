@@ -20,6 +20,7 @@ mod composers;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+mod discogs;
 pub mod discover;
 mod downloads;
 pub mod edits;
@@ -49,6 +50,7 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+pub mod radio;
 pub mod recommend;
 mod romanise;
 mod service_call;
@@ -189,6 +191,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .merge(library_routes())
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(queue::past))
+        .routes(routes!(radio::get, radio::start, radio::control, radio::stop))
+        .routes(routes!(radio::taste))
+        .routes(routes!(radio::say_artist, radio::forget_artist))
+        .routes(routes!(radio::say_genre))
         .routes(routes!(queue::past_songs))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
@@ -303,6 +309,9 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(metadata::metadata_sources))
         .routes(routes!(metadata::metadata_record))
         .routes(routes!(metadata::metadata_lookup))
+        .routes(routes!(discogs::discogs_search))
+        .routes(routes!(discogs::discogs_page))
+        .routes(routes!(discogs::discogs_list))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

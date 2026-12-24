@@ -71,7 +71,7 @@ Apps that only report what you play elsewhere are described in
 [OpenSubsonic](../design/SUBSONIC.md) and [Jellyfin](../design/JELLYFIN.md) list what each API supports.
 
 ## Limitations
-- OpenSubsonic: no search in the streaming services [G-179], no bookmarks [G-030], no public shares [G-031], no jukebox
+- OpenSubsonic: no search in the streaming services [G-179], no public shares [G-031], no jukebox
   [G-122], no radio stations [G-123] and no podcasts [G-124].
 - Jellyfin: jumping in a converted song may wait until the whole song is ready [G-460]. The queue can't be moved between
   these apps and chorus [G-461].

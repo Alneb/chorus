@@ -17,7 +17,7 @@ use crate::app::{Chorus, recording};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
-use crate::views::{At, Own, Place, Song, Trouble};
+use crate::views::{Own, Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -136,6 +136,8 @@ pub struct About {
     pub from: String,
     pub page: Option<String>,
     pub links: Vec<Link>,
+    /// Its page for [`Chorus::discogs`]; `search`: nobody says which it is. `None`: the server doesn't show Discogs.
+    pub discogs: Option<String>,
     /// Of a band the library doesn't have.
     pub members: Vec<Credited>,
     /// The bands of an artist the library doesn't have.
@@ -327,20 +329,6 @@ impl Chorus {
         .await
     }
 
-    /// Play a mix around a song, an album or an artist; `false`: nothing in the library is like it.
-    pub async fn mix(self: Arc<Self>, place: Place) -> Result<bool, Trouble> {
-        let live = self.signed_in()?;
-        let (Place::Song { id } | Place::Album { id } | Place::Artist { id }) = place else { return Ok(false) };
-        let around = self
-            .on_core(async move { live.session.client.api().mix_around(&id, 100).await.map_err(Trouble::of) })
-            .await?;
-        let ids: Vec<String> = around.items.iter().map(|t| t.id.to_string()).collect();
-        // From its first, a song's own mix begins with that song, also while shuffle is on.
-        let Some(first) = ids.first().map(|song| At { index: 0, song: song.clone() }) else { return Ok(false) };
-        self.play(Place::Picked { ids }, Some(first), false);
-        Ok(true)
-    }
-
     /// Own the songs of `place` that only stream: the server fetches their files. How many it will.
     pub async fn own(self: Arc<Self>, place: Place) -> Result<u32, Trouble> {
         let live = self.signed_in()?;
@@ -446,6 +434,10 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
         Offered::NewReleases { albums } => {
             let card = |a| album_to_try(a, |d| day_and_month(d).unwrap_or_else(|| d.to_owned()));
             things("New releases", albums.into_iter().map(card).collect(), false)
+        }
+        Offered::ComingReleases { albums } => {
+            let card = |a| album_to_try(a, |d| day_and_month(d).unwrap_or_else(|| d.to_owned()));
+            things("Coming soon", albums.into_iter().map(card).collect(), false)
         }
         Offered::AlbumsForYou { albums } => {
             let card = |a| album_to_try(a, |d| year(Some(d)).unwrap_or(d).to_owned());
@@ -618,7 +610,12 @@ fn credited(shelf: &Shelf, c: CreditedArtistDto) -> Credited {
 fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
     let people = |all: Vec<CreditedArtistDto>| all.into_iter().map(|c| credited(shelf, c)).collect::<Vec<_>>();
     let (members, bands) = (people(info.members), people(info.member_of));
-    let links: Vec<Link> = info.links.into_iter().map(|l| Link { name: link_name(&l.kind), url: l.url }).collect();
+    let links: Vec<Link> = info
+        .links
+        .into_iter()
+        .filter(|l| info.discogs.is_none() || l.kind != "discogs")
+        .map(|l| Link { name: link_name(&l.kind), url: l.url })
+        .collect();
     let (text, from, page) = match info.text {
         Some(t) => {
             let from = [Some(link_name(t.source.as_str())), t.licence].into_iter().flatten().collect::<Vec<_>>();
@@ -626,8 +623,9 @@ fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
         }
         None => (String::new(), String::new(), None),
     };
-    let any = !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty();
-    any.then_some(About { text, from, page, links, members, bands })
+    let any =
+        !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty() || info.discogs.is_some();
+    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands })
 }
 
 /// "official homepage" as a person says it.

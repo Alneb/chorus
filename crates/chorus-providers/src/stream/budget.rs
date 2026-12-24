@@ -388,7 +388,7 @@ impl Budget {
         match out {
             Err(e) if is_refusal(e) => self.told_off(what, &e.to_string()),
             Ok(_) | Err(StreamError::NotFound | StreamError::Withheld(..)) => {
-                self.with(|s, now| ((), s.answered(now, what)))
+                self.with(|s, now| ((), s.answered(now, what)));
             }
             Err(_) => {}
         }

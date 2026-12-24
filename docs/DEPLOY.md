@@ -367,6 +367,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--lrclib-interval-ms` | `CHORUS_LRCLIB_INTERVAL_MS` | `1000` | Time between requests; at least 1000 for lrclib.net |
 | `--lrclib-sweep-secs` | `CHORUS_LRCLIB_SWEEP_SECS` | `600` | Seconds between background passes |
 | `--genius` | `CHORUS_GENIUS` | `true` | Read lyrics nobody else has from the song's page at Genius, when somebody looks at the song |
+| `--genius-token-file` | `CHORUS_GENIUS_TOKEN_FILE` | none | File with an access token for Genius's search, which finds more songs. Make one free at genius.com/api-clients |
 
 ### Information and pictures
 | Flag | Variable | Default | What it does |
@@ -386,6 +387,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--acoustid-key-file` | `CHORUS_ACOUSTID_KEY_FILE` | none | File with an AcoustID application key, to ask which song a file sounds like. Needs `--fpcalc` |
 | `--acoustid-user-key-file` | `CHORUS_ACOUSTID_USER_KEY_FILE` | none | File with an AcoustID user key; the service requires it from 2027-01-01 |
 | `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
+| `--music-map` | `CHORUS_MUSIC_MAP` | none | A map of who is played by the same people, for [radios](design/RADIO.md#the-map-of-music). Without it a radio knows fewer artists |
 
 chorus uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink
 Media, LLC.

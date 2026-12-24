@@ -200,6 +200,7 @@ impl WriteTx {
             "SELECT (SELECT COUNT(*) FROM artist_credit_part WHERE artist_id = ?1) + (SELECT COUNT(*) FROM star WHERE artist_id = ?1)
                   + (SELECT COUNT(*) FROM rating WHERE artist_id = ?1) + (SELECT COUNT(*) FROM exclusion WHERE artist_id = ?1)
                   + (SELECT COUNT(*) FROM copy_rule WHERE artist_id = ?1) + (SELECT COUNT(*) FROM credit_role WHERE artist_id = ?1)
+                  + (SELECT COUNT(*) FROM artist_say WHERE artist_id = ?1)
                   + (SELECT COUNT(*) FROM track t WHERE NOT EXISTS (SELECT 1 FROM artist_credit c WHERE c.id = t.credit_id))
                   + (SELECT COUNT(*) FROM recording t WHERE NOT EXISTS (SELECT 1 FROM artist_credit c WHERE c.id = t.credit_id))
                   + (SELECT COUNT(*) FROM release t WHERE NOT EXISTS (SELECT 1 FROM artist_credit c WHERE c.id = t.credit_id))",

@@ -308,6 +308,26 @@ async fn music_the_other_device_can_not_play_comes_back() {
     assert_ne!(b.snaps.borrow().transport, Transport::Playing);
 }
 
+/// Of a list too: the device that can't play it doesn't run ahead in it first.
+#[tokio::test]
+async fn a_list_comes_back_at_the_song_it_left_with() {
+    let server = support::start().await;
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    let a = client(&server, server.key.clone(), "phone").await;
+    let b = client_with(&server, server.device_key("desk").await, "desk", Works::NotTheSongs).await;
+    let ea = until(&a.view, "a connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    let eb = until(&b.view, "b connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    until(&a.view, "both devices", |v| v.devices.len() == 2).await;
+    let list = QueueOp::Replace { tracks: vec![t1, t2, t1, t2], start: 1 };
+    a.player.send(Command::Edit(list)).await.unwrap();
+    until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
+    let left = a.snaps.borrow().queue.current();
+    a.connect.transfer(eb, true).await;
+    until(&a.view, "the reason", |v| v.error.is_some()).await;
+    let back = until(&a.snaps, "a sounds", |s| s.transport == Transport::Playing && s.pending_edits == 0).await;
+    assert_eq!(back.queue.current(), left);
+}
+
 /// Taking playback back at once, before the other device's song loaded (2026-12-14, item 11).
 #[tokio::test]
 async fn handing_over_and_straight_back_ends_where_the_user_said() {

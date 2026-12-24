@@ -50,15 +50,21 @@ impl Queue<'_> {
         Ok(outcome)
     }
 
-    /// Songs like the last one follow it, when it plays and the user has the queue go on by itself. Never
+    /// Whether something is to follow the queue's last song: always one played by itself (owner, 2026-12-24), a
+    /// list for those who asked for it.
+    pub(crate) async fn is_to_go_on(&self, user: Id<User>, queue: &chorus_domain::queue::Queue) -> Result<bool> {
+        Ok(queue.at_the_end() && (queue.is_loose() || self.store.user_settings(user).await?.keep_playing))
+    }
+
+    /// Songs like the last one follow it, when it plays and [the queue is to go on](Self::is_to_go_on). Never
     /// one the queue has had. `None`: nothing was added (switched off, not at the end, nothing alike, or
     /// the queue changed meanwhile, whose own edit asks again).
     pub async fn go_on(&self, user: Id<User>) -> Result<Option<StoredQueue>> {
-        if !self.store.user_settings(user).await?.keep_playing {
+        let queue = self.store.queue(user).await?.queue;
+        if !self.is_to_go_on(user, &queue).await? {
             return Ok(None);
         }
-        let queue = self.store.queue(user).await?.queue;
-        let Some(last) = queue.current_track().filter(|_| queue.at_the_end()) else { return Ok(None) };
+        let Some(last) = queue.current_track() else { return Ok(None) };
         let Some(last) = self.store.named(&[last.uuid()]).await?.remove(&last.uuid()) else { return Ok(None) };
         let had: HashSet<_> = queue.entries().into_iter().chain(queue.history()).map(|e| e.track).collect();
         let mix = Recommend { store: self.store }.mix_around(user, last, LOOKED_AT, None).await?;

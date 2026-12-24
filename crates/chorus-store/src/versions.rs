@@ -3,6 +3,9 @@
 //! one of them, and an upload shows the song's own cover (owner, 2026-12-22: a live upload stood in a
 //! list beside the song it is, with nothing between them).
 //!
+//! A title that ends in its album's name ("Harbour - Tide Hall Sessions Volume 1") is read without it, and of
+//! two recordings of one work (MusicBrainz) the longer title that begins with the other's is that song too.
+//!
 //! Worked out from titles, artists and albums whenever the library is identified, and at once for a
 //! stream that gets its place. Only rows chorus made (`source = 'auto'`) are ever changed.
 
@@ -12,13 +15,14 @@ use chorus_domain::catalog::SongTie;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Recording, Release, Track};
 use chorus_domain::id::{Id, Uid};
-use chorus_domain::identity::HeardOn;
+use chorus_domain::identity::{HeardOn, RecordingFacts};
 use chorus_domain::title::{RecordingVersion, Title};
 use sqlx::sqlite::SqliteConnection;
 
 use crate::browse::uid_of;
 use crate::catalog::{opt_wire, wire};
 use crate::identify::recording_candidates;
+use crate::identify_pairs::Candidate;
 use crate::{Result, Store, WriteTx};
 
 /// How sure a same title by the same artist makes us that it is one song.
@@ -82,7 +86,10 @@ pub(crate) async fn kinship(conn: &mut SqliteConnection, only: Option<String>) -
     let mut rows: HashMap<i64, _> = rows.into_iter().map(|r| (r.id, r)).collect();
     let mut out = Kinship::default();
     let mut songs: HashMap<(i64, String), Vec<One>> = HashMap::new();
-    for c in recording_candidates(conn, only).await? {
+    let performances = performances(conn, only.as_deref()).await?;
+    let cands = recording_candidates(conn, only).await?;
+    let shorter = names_by_work(&cands, &performances);
+    for c in cands {
         let Some(row) = rows.remove(&c.id) else { continue };
         out.of.push(c.id);
         let stored = opt_wire("recording", "version", row.version, RecordingVersion::parse)?;
@@ -94,12 +101,14 @@ pub(crate) async fn kinship(conn: &mut SqliteConnection, only: Option<String>) -
         if stored != Some(is) {
             out.kinds.push((c.id, is));
         }
-        let core = c.facts.title.core_key();
-        if core.is_empty() || NO_NAME.contains(&core.as_str()) {
-            continue;
-        }
+        let core = song_name(&c.facts);
         for artist in &c.facts.artists {
-            songs.entry((*artist, core.as_str().to_owned())).or_default().push(One {
+            let key = (*artist, core.clone());
+            let core = shorter.get(&key).unwrap_or(&core);
+            if core.is_empty() || NO_NAME.contains(&core.as_str()) {
+                continue;
+            }
+            songs.entry((*artist, core.clone())).or_default().push(One {
                 id: c.id,
                 version: is,
                 owned: row.owned,
@@ -113,6 +122,59 @@ pub(crate) async fn kinship(conn: &mut SqliteConnection, only: Option<String>) -
         out.pairs.extend(versions_of(&alike));
     }
     Ok(out)
+}
+
+/// What a recording's title calls the song: without its version, and without its album's name.
+fn song_name(facts: &RecordingFacts) -> String {
+    facts.less_album.clone().unwrap_or_else(|| facts.title.core_key()).into_string()
+}
+
+/// The works each recording performs whole.
+async fn performances(conn: &mut SqliteConnection, only: Option<&str>) -> Result<HashMap<i64, Vec<i64>>> {
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT recording_id, work_id FROM recording_work
+         WHERE kind = 'performance' AND (?1 IS NULL OR recording_id IN (SELECT value FROM json_each(?1)))",
+    )
+    .bind(only)
+    .fetch_all(conn)
+    .await?;
+    let mut works: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (recording, work) in rows {
+        works.entry(recording).or_default().push(work);
+    }
+    Ok(works)
+}
+
+/// For an artist's title that begins with the title of another recording of the same work: that shorter one.
+/// Two parts of a work have neither's title in the other, and stay apart.
+fn names_by_work(
+    cands: &[Candidate<RecordingFacts>],
+    performances: &HashMap<i64, Vec<i64>>,
+) -> HashMap<(i64, String), String> {
+    let mut of_work: BTreeMap<(i64, i64), BTreeSet<String>> = BTreeMap::new();
+    for c in cands {
+        let name = song_name(&c.facts);
+        for work in performances.get(&c.id).into_iter().flatten().filter(|_| !name.is_empty()) {
+            for artist in &c.facts.artists {
+                of_work.entry((*work, *artist)).or_default().insert(name.clone());
+            }
+        }
+    }
+    let mut shorter = HashMap::new();
+    for ((_, artist), names) in of_work {
+        for name in &names {
+            // In a sorted set the shortest beginning of a name comes first.
+            if let Some(start) = names.iter().find(|n| *n != name && begins(name, n)) {
+                shorter.insert((artist, name.clone()), start.clone());
+            }
+        }
+    }
+    shorter
+}
+
+/// Whether `name` is `start`, or goes on with another word.
+fn begins(name: &str, start: &str) -> bool {
+    name.strip_prefix(start).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
 /// Each version among recordings of one name, with the one it is a version of: the song itself, or
@@ -366,11 +428,13 @@ impl WriteTx {
     pub(crate) async fn relate_recording(&mut self, recording: Id<Recording>, artist: i64) -> Result<()> {
         let id = recording.raw();
         let rows = titles_of(self.conn(), artist).await?;
-        let Some(core) = rows.iter().find(|(r, _)| *r == id).map(|(_, title)| Title::parse(title).core_key()) else {
-            return Ok(());
-        };
-        let alike: Vec<i64> =
-            rows.iter().filter(|(_, title)| Title::parse(title).core_key() == core).map(|(r, _)| *r).collect();
+        let names: Vec<(i64, String)> =
+            rows.iter().map(|(r, title)| (*r, Title::parse(title).core_key().into_string())).collect();
+        let Some((_, name)) = names.iter().find(|(r, name)| *r == id && !name.is_empty()) else { return Ok(()) };
+        // Its album or its work may tell that it is a shorter title's song: all that begin alike are looked at.
+        let shorter = names.iter().map(|(_, n)| n).filter(|n| !n.is_empty() && begins(name, n));
+        let start = shorter.min_by_key(|n| n.len()).unwrap_or(name);
+        let alike: Vec<i64> = names.iter().filter(|(_, n)| begins(n, start)).map(|(r, _)| *r).collect();
         let found = kinship(self.conn(), Some(crate::browse::id_list(&alike)?)).await?;
         self.put_kinship(&found).await?;
         Ok(())
@@ -469,6 +533,42 @@ mod tests {
         let of = |a: &str| (a.to_owned(), "Harlem".to_owned());
         assert_eq!(relations(&store).await, [of("Harlem (Demo)"), of("Harlem (Live)")]);
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 3, "songs are related, albums aren't");
+        assert_eq!(store.relate_versions().await.unwrap(), 0, "nothing new the second time");
+    }
+
+    /// "Cry for Judas" (owner, 2026-12-24): the album's name behind the title hid that it is that song.
+    #[tokio::test]
+    async fn a_title_with_its_albums_name_or_the_same_work_is_the_song() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("A/1.flac", "Youth", "Harlem", 200_000)).await;
+        add_file(
+            &store,
+            &kate(
+                "B/1.flac",
+                "The Lake Hall Sessions: Volumes 1 and 2",
+                "Harlem - Lake Hall Sessions Volume 1",
+                240_000,
+            ),
+        )
+        .await;
+        add_file(&store, &kate("C/1.flac", "Again", "Harlem - Versión 2004", 210_000)).await;
+        add_file(&store, &kate("D/1.flac", "Again", "Harlem Nights", 180_000)).await;
+        store.relate_versions().await.unwrap();
+        let of = |a: &str| (a.to_owned(), "Harlem".to_owned());
+        assert_eq!(relations(&store).await, [of("Harlem - Lake Hall Sessions Volume 1")]);
+        sqlx::query("INSERT INTO work (id, uuid, created_at) VALUES (1, '00000000-0000-7000-8000-000000000001', 0)")
+            .execute(&store.writer)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO recording_work (recording_id, work_id, kind)
+             SELECT DISTINCT recording_id, 1, 'performance' FROM recording_alias WHERE text IN ('Harlem', 'Harlem - Versión 2004')",
+        )
+        .execute(&store.writer)
+        .await
+        .unwrap();
+        store.relate_versions().await.unwrap();
+        assert_eq!(relations(&store).await, [of("Harlem - Lake Hall Sessions Volume 1"), of("Harlem - Versión 2004")]);
         assert_eq!(store.relate_versions().await.unwrap(), 0, "nothing new the second time");
     }
 

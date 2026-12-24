@@ -61,9 +61,9 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
-| G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
+| G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
-| G-183 | partial | M9 | B | Suggestions do not learn from their outcome, and there is no control between familiar and adventurous. | [TASTE-MODEL](design/TASTE-MODEL.md) |
+| G-183 | partial | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. They have no control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-184 | missing | M9 | B | Suggestions do not use listeners with similar taste, Bandcamp, music blogs or radio stations. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
@@ -72,10 +72,9 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
-| G-377 | missing | M8 | B | History and playlists in the terminal app show streamed songs as plain text. | [TUI](design/TUI.md) |
-| G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
+| G-378 | done | M8 | B | Suggested songs are looked up when the day's list is made, so they start without a search (`Whole::ready` in `crates/chorus-services/src/whole/pictures.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
-| G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
+| G-384 | done | M8 | B | Looking up a song of an artist with very many tracks in the catalogue file asks the word index first. | [CATALOGUE](design/CATALOGUE.md) |
 | G-385 | done | M8 | B | Of several entries of the catalogue file that fit a song, the one on our album is taken, not the most popular. | [CATALOGUE](design/CATALOGUE.md) |
 | G-387 | missing | M8 | B | Suggestions do not use the catalogue's audio features. | [DISCOVERY](design/DISCOVERY.md) |
 | G-420 | missing | M8 | B | The terminal app has no Downloads screen. | [TUI](design/TUI.md) |
@@ -103,7 +102,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-225 | missing | M3 | C | Some logic that every client needs still lives in the terminal app instead of the shared client library. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
 | G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
@@ -125,7 +123,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
-| G-018 | partial | M4 | E | There is no radio for an artist family (relations come from MusicBrainz and by hand). | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits and samples; medleys are not shown there. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
@@ -142,11 +139,10 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
-| G-302 | partial | M4 | E | The volume of stored source values has not been measured at 100,000 tracks. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
-| G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
+| G-331 | partial | M4 | E | An artist's genres can be set by hand. Genres cannot be renamed, hidden or merged, and a song's or album's cannot be set. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -158,16 +154,15 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-030 | missing | M1 | F | OpenSubsonic bookmarks are not supported. | [SUBSONIC](design/SUBSONIC.md) |
+| G-030 | done | M1 | F | Subsonic apps can keep a place in a song (`crates/chorus-subsonic/src/bookmarks.rs`). | [SUBSONIC](design/SUBSONIC.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) are not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-036 | missing | M9 | F | Mixes do not use audio analysis or embeddings of the songs' sound. | [DISCOVERY](design/DISCOVERY.md) |
-| G-037 | missing | M10 | F | The release radar lists recent releases only, not upcoming ones. | [DISCOVERY](design/DISCOVERY.md) |
+| G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
-| G-042 | missing | M1 | F | Old listening-mark events in the journal are kept without a retention limit. | [STORE](design/STORE.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
-| G-047 | missing | M2 | F | Audioscrobbler 1.2, browser sign-in for Last.fm clients and ListenBrainz's `listen-count` are not served. | [SCROBBLES](design/SCROBBLES.md) |
+| G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-071 | missing | M12 | F | The desktop app does not implement the MPRIS `TrackList` and `Playlists` interfaces. | [APP](design/APP.md) |
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
@@ -177,7 +172,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-139 | missing | M2 | F | A confirmed link between a listen and a song applies to one user and is not shared with the others. | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
-| G-248 | partial | M9 | F | Top songs of an artist nobody has played yet are missing, because ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
+| G-248 | partial | M9 | F | Without a map of music, an artist nobody has played yet has no top songs in Subsonic apps: ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
 | G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
@@ -201,6 +196,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
+| G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | The summary of the last scan's identification step is stored with the scan. | [API-CURATION](design/API-CURATION.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries are matched again after scans and merges, and expired sessions are purged. | [API](design/API.md) |
@@ -442,11 +438,14 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-473 | done | M1 | A | A change that the server keeps failing on does not block the changes after it. | [MIRROR](design/MIRROR.md) |
 | G-474 | done | M1 | A | A remote seek that arrives late does not affect the next song. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-477 | done | M1 | A | Replaced queues can be opened again, through the API. | [CONNECT](design/CONNECT.md) |
+| G-477 | done | M1 | A | Replaced queues can be opened again, from the queue's menu. | [CONNECT](design/CONNECT.md) |
 | G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
+| G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
+| G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
+| G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 
 ## Totals
 
@@ -455,25 +454,25 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 37 | 15 | 10 | 62 |
-| C: terminal app and shared client | 52 | 11 | 6 | 69 |
+| B: discovery and streaming | 40 | 14 | 7 | 61 |
+| C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 35 | 15 | 12 | 62 |
-| F: later | 13 | 10 | 25 | 48 |
-| **all** | 252 | 60 | 54 | 366 |
+| E: library quality | 37 | 14 | 11 | 62 |
+| F: later | 16 | 10 | 22 | 48 |
+| **all** | 261 | 58 | 46 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 44 | 5 | 6 | 55 |
+| M1 | 46 | 5 | 4 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
-| M4 | 31 | 10 | 5 | 46 |
+| M4 | 33 | 9 | 4 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
-| M6 | 45 | 1 | 2 | 48 |
+| M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 38 | 15 | 9 | 62 |
+| M8 | 41 | 14 | 6 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
-| M10 | 1 | 0 | 1 | 2 |
+| M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
 | M14 | 3 | 1 | 6 | 10 |

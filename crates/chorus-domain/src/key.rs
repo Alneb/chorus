@@ -77,7 +77,7 @@ impl fmt::Display for NameKey {
 
 /// A sort key: the name key with accents dropped, so "Ólafur" sorts among the O's. Artists sort
 /// without their article ("The Cure" under C). Scripts without case or accents sort as written;
-/// sorting by a romanised alias is the caller's choice (pass the alias).
+/// sorting by a reading is the caller's choice (pass `chorus_search::reading`).
 pub fn sort_key(s: &str, kind: KeyKind) -> String {
     NameKey::new(s, kind).0.nfd().filter(|c| !is_combining_mark(*c)).collect()
 }

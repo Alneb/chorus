@@ -37,6 +37,8 @@ const RESTED: i64 = 14;
 const ARTISTS_READ: usize = 40;
 const ALBUMS_PER_ARTIST: usize = 12;
 const SONGS_PER_ARTIST: usize = 2;
+/// A lean of an artist whose songs are mostly skipped.
+const SKIPPED: f64 = -0.9;
 
 /// An album to try, as it was found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +67,10 @@ pub struct SongToTry {
     /// Its cover, looked for when the day's list is made.
     #[serde(default)]
     pub thumbnail: Option<Picture>,
+    /// The provider's row that surely is it, found with the day's list ([`crate::discover::hits::keep_hits`]);
+    /// empty when none is sure: it is looked for when somebody plays it.
+    #[serde(default)]
+    pub row: String,
 }
 
 /// Who proposes songs.
@@ -210,16 +216,23 @@ impl Recommend<'_> {
     ) -> Result<usize> {
         let taste = self.artist_taste(user, now).await?;
         let lately = self.store.suggested_since(user, SuggestionKind::Song, day_of(now) - RESTED).await?;
-        let welcome = |s: &SongToTry| s.artist_mbid.and_then(|a| taste.get(&a)).is_none_or(|t| !t.is_no());
+        let known = self.known_among(user, proposed.iter().flat_map(|p| &p.1)).await?;
+        let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
+        let welcome = |s: &SongToTry| {
+            !known.contains(&s.mbid) && s.artist_mbid.and_then(|a| taste.get(&a)).is_none_or(|t| !t.is_no())
+        };
         let voices: Vec<_> = proposed
             .iter()
             .map(|(source, songs)| {
                 let mut ranked: Vec<&str> = songs.iter().filter(|s| welcome(s)).map(|s| s.mbid.as_str()).collect();
+                // Whom they keep skipping comes after the others, and what was shown lately last.
+                ranked.sort_by_key(|m| {
+                    song(m).and_then(|s| taste.get(&s.artist_mbid?)).is_some_and(|t| t.lean <= SKIPPED)
+                });
                 rested_first(&mut ranked, &lately, |s| s);
                 Voice { source: *source, weight: 1.0, ranked }
             })
             .collect();
-        let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
         let mut picked = blend(&voices, A_DAY * 3);
         spread(&mut picked, SONGS_PER_ARTIST, |p| song(p.item)?.artist_mbid);
         let mut list = Vec::with_capacity(A_DAY);
@@ -235,7 +248,7 @@ impl Recommend<'_> {
             }
             // A provider is asked once per song here, never at the page's request.
             if let Some(whole) = whole {
-                s.thumbnail = whole.provider_picture(&s.artist, s.album.as_deref().unwrap_or(&s.title)).await;
+                (s.row, s.thumbnail) = whole.ready(&s).await;
             }
             let Ok(shown) = serde_json::to_string(&s) else { continue };
             let sources = p.sources.iter().map(|v| v.as_str().to_owned()).collect();
@@ -244,6 +257,25 @@ impl Recommend<'_> {
         let n = self.keep(user, SuggestionKind::Song, now, &list).await?;
         info!(user = user.raw(), songs = n, "songs to try");
         Ok(n)
+    }
+
+    /// Those of `songs` that are nothing to try: the user heard them, whichever recording, or turned them away.
+    async fn known_among<'s>(
+        &self,
+        user: UserId,
+        songs: impl Iterator<Item = &'s SongToTry> + Clone,
+    ) -> Result<HashSet<String>> {
+        let ids: Vec<&str> = songs.clone().map(|s| s.mbid.as_str()).collect();
+        let artists: Vec<Mbid<Artist>> = songs.clone().filter_map(|s| s.artist_mbid).collect();
+        let met = self.store.already_met(user, &ids, &artists).await?;
+        let recordings: HashSet<&str> = met.iter().filter_map(|m| m.recording.as_deref()).collect();
+        let key = |title: &str| Title::parse(title).core_key();
+        let titles: HashSet<_> =
+            met.iter().filter_map(|m| Some((m.artist?, key(&m.title)))).filter(|(_, t)| !t.is_empty()).collect();
+        let known = |s: &&SongToTry| {
+            recordings.contains(s.mbid.as_str()) || s.artist_mbid.is_some_and(|a| titles.contains(&(a, key(&s.title))))
+        };
+        Ok(songs.filter(known).map(|s| s.mbid.clone()).collect())
     }
 
     /// The albums last found for the user, the first `most`.
@@ -275,6 +307,8 @@ mod tests {
 
     use super::*;
     use crate::Services;
+    use crate::discover::hits::open_hit;
+    use crate::whole::PlayWith;
 
     #[test]
     fn artists_take_turns_and_what_was_shown_goes_last() {
@@ -300,6 +334,7 @@ mod tests {
             album: None,
             duration_ms: None,
             thumbnail: None,
+            row: String::new(),
         };
         let one = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
         let proposed = vec![
@@ -322,5 +357,79 @@ mod tests {
         // A day without an answer leaves the last good one.
         assert_eq!(svc.prepare_songs(None, me, UnixMs(tomorrow.0 + DAY_MS), Vec::new()).await.unwrap(), 0);
         assert_eq!(titles().await.len(), 3);
+    }
+
+    /// The shelf says "you never played these".
+    #[tokio::test]
+    async fn a_song_that_was_heard_is_nothing_to_try() {
+        use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+        let (store, _dir) = store().await;
+        let artist: Mbid<Artist> = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
+        let recording = "44444444-4444-4444-8444-444444444444";
+        let mut tx = store.write().await.unwrap();
+        let (me, client) = chorus_store::testutil::scrobbler(&mut tx).await;
+        for (n, title, id) in [(1, "Paper Moon", None), (2, "As it was once called", Some(recording))] {
+            let mut text = ListenText::new("Moth Choir", title, None).unwrap();
+            text.artist_mbids = vec![artist];
+            text.recording_mbid = id.map(|i| Mbid::parse(i).unwrap());
+            let at = UnixMs(1_700_000_000_000 + n * 3_600_000);
+            let l = NewListen { user: me, at, text, origin: ListenOrigin::External { client }, recording: None };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let song = |mbid: &str, title: &str| SongToTry {
+            mbid: mbid.into(),
+            title: title.into(),
+            artist: "Moth Choir".into(),
+            artist_mbid: Some(artist),
+            album: None,
+            duration_ms: None,
+            thumbnail: None,
+            row: String::new(),
+        };
+        let songs = vec![song("a", "Paper Moon (Remastered)"), song(recording, "Renamed"), song("c", "Never Heard")];
+        let svc = Services::new(&store).recommend();
+        let now = UnixMs(20_000 * DAY_MS);
+        svc.prepare_songs(None, me, now, vec![(SongVoice::OfArtists, songs)]).await.unwrap();
+        let left: Vec<String> = svc.songs_to_try(me, 10).await.unwrap().into_iter().map(|s| s.title).collect();
+        assert_eq!(left, ["Never Heard"]);
+    }
+
+    /// Looking for a song when it is played makes its start wait [G-378].
+    #[tokio::test]
+    async fn a_song_a_service_surely_has_plays_without_being_looked_for() {
+        use chorus_providers::stream::canned::Canned;
+        let (store, dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let me = tx.create_user(&UserName::parse("me").unwrap(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let mut canned = Canned::ytmusic(&[("4IJI6soiQhI", "First", "Somebody", 200)]);
+        canned.rows[0].thumbnail = Some("https://lh3.googleusercontent.com/first".into());
+        let discover = crate::discover::Discover::new(vec![std::sync::Arc::new(canned)], None);
+        let svc = Services::new(&store);
+        let whole = svc.whole(&discover, None, &art, &key);
+        let song = |title: &str| SongToTry {
+            mbid: title.into(),
+            title: title.into(),
+            artist: "Somebody".into(),
+            artist_mbid: None,
+            album: None,
+            duration_ms: Some(200_000),
+            thumbnail: None,
+            row: String::new(),
+        };
+        let now = UnixMs(20_000 * DAY_MS);
+        let proposed = vec![(SongVoice::Recommended, vec![song("First"), song("Nowhere")])];
+        svc.recommend().prepare_songs(Some(&whole), me, now, proposed).await.unwrap();
+        let songs = svc.recommend().songs_to_try(me, 10).await.unwrap();
+        let find = |title: &str| songs.iter().find(|s| s.title == title).unwrap();
+        // Signed when it is shown: a day's list is older than an id lives.
+        let later = UnixMs(now.0 + 3 * DAY_MS);
+        let PlayWith::Hit(id) = whole.play_to_try(find("First"), later) else { panic!("{:?}", find("First")) };
+        assert_eq!(open_hit(&key, &id, later).unwrap().title, "First");
+        assert!(find("First").thumbnail.is_some(), "its cover came with it");
+        assert!(matches!(whole.play_to_try(find("Nowhere"), later), PlayWith::Find(_)));
     }
 }

@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 /// Operations no client-core method calls, and why. Kept short: each is a decision.
 const EXEMPT: &[(&str, &str)] = &[
+    ("mix_around", "the radio took its place; apps of 0.0.17 and before still ask it"),
     // Admin is browser-only (owner, session 007); the server refuses device keys.
     ("admin_devices", "admin is browser-only"),
     ("admin_revoke_device", "admin is browser-only"),
@@ -241,6 +242,23 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.spare_files(5).await);
 }
 
+/// The radio and what it learned; apart for the same reason.
+async fn call_the_radio(
+    api: &chorus_client_core::api::Api,
+    seen: &mut Seen,
+    item: uuid::Uuid,
+    artist: chorus_domain::id::ArtistUid,
+) {
+    seen.note(&api.start_radio(item).await);
+    seen.note(&api.radio().await);
+    seen.note(&api.turn_radio(chorus_domain::radio::Controls::default()).await);
+    seen.note(&api.taste().await);
+    seen.note(&api.say_artist(artist, 1).await);
+    seen.note(&api.forget_artist(artist).await);
+    seen.note(&api.say_genre("rock", 0).await);
+    seen.note(&api.stop_radio().await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -275,6 +293,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
         external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
     };
     seen.note(&api.metadata_record(&mb).await);
+    seen.note(&api.discogs_page("master/7").await);
+    seen.note(&api.discogs_list("master/7", 1).await);
+    seen.note(&api.discogs_search("Low Water", 1).await);
     let ask = chorus_wire::metadata::LookupIn {
         source: chorus_domain::source::Source::MusicBrainz,
         release: Some(release),
@@ -320,7 +341,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.track_waveform(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, None, Some(1)).await);
-    seen.note(&api.mix_around(&server.tracks[0].0.to_string(), 5).await);
+    Box::pin(call_the_radio(&api, &mut seen, track.uuid(), artist)).await;
     seen.note(&api.shuffled(None).await);
     seen.note(&api.track_ids("name", 0).await);
     Box::pin(call_lists(&api, &mut seen, artist)).await;

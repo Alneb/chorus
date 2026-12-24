@@ -1,7 +1,10 @@
 //! Artists no source knows yet, with what could tell them from their namesakes [G-102].
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Id;
+use chorus_domain::key::NameKey;
 use chorus_metadata::model::{EntityKind, Source};
 
 use crate::{Result, Store, WriteTx};
@@ -15,35 +18,87 @@ pub struct ArtistToFind {
     pub albums: Vec<String>,
 }
 
+/// An artist's name and the one MusicBrainz id a listen of theirs came with.
+type HeardAs = (i64, String, String, String);
+
 impl WriteTx {
-    /// MusicBrainz names the artist's item: one found by name was a guess, and goes with what it said
-    /// and showed. (`Store::wikidata_named` offers only an item that differs from the guess.)
-    pub async fn drop_item_found_by_name(&mut self, artist: Id<Artist>) -> Result<()> {
+    /// A firm link names the artist at `source`: one that was a guess (by name, or from the listens) goes with
+    /// what it said and showed.
+    pub async fn drop_artist_guess(&mut self, artist: Id<Artist>, source: Source) -> Result<()> {
         let (id, now) = (artist.raw(), self.now().0);
-        let guesses = sqlx::query!(
-            "DELETE FROM source_link WHERE artist_id = ? AND source = 'wikidata' AND method = 'text' AND state = 'linked'",
-            id
+        let guesses = sqlx::query(
+            "DELETE FROM source_link WHERE artist_id = ? AND source = ? AND method = 'text' AND state = 'linked'",
         )
+        .bind(id)
+        .bind(source.as_str())
         .execute(self.conn())
         .await?
         .rows_affected();
         if guesses == 0 {
             return Ok(());
         }
-        sqlx::query!(
-            "UPDATE claim SET superseded_at = ? WHERE artist_id = ? AND source = 'wikidata' AND record_id IS NOT NULL
+        sqlx::query(
+            "UPDATE claim SET superseded_at = ? WHERE artist_id = ? AND source = ? AND record_id IS NOT NULL
                AND superseded_at IS NULL",
-            now,
-            id
         )
+        .bind(now)
+        .bind(id)
+        .bind(source.as_str())
         .execute(self.conn())
         .await?;
-        self.drop_derived(EntityKind::Artist, id, Source::Wikidata).await?;
+        self.drop_derived(EntityKind::Artist, id, source).await?;
         self.touch_claimed(EntityKind::Artist, id).await
     }
 }
 
 impl Store {
+    /// Artists MusicBrainz isn't linked to, with the id their listens came with: the listens name them alone,
+    /// by the name they have here, all with one id, and no other artist here has it. (Of 1,132 artists known
+    /// anyway, that id was right for 1,123; the others were namesakes. So it is a guess: it brings what
+    /// MusicBrainz says of them, and joins nobody.)
+    pub async fn artists_heard_as(&self) -> Result<Vec<(Id<Artist>, String)>> {
+        let rows: Vec<HeardAs> = sqlx::query_as(
+            "SELECT DISTINCT a.id, n.text, l.artist, json_extract(l.artist_mbids, '$[0]')
+             FROM listen_link k
+             JOIN listen l ON l.messy_key = k.messy_key AND l.user_id = k.user_id
+             JOIN recording c ON c.id = k.recording_id
+             JOIN artist_credit_part p ON p.credit_id = c.credit_id
+             JOIN artist a ON a.id = p.artist_id AND a.hidden = 0
+             JOIN artist_alias n ON n.artist_id = a.id AND n.kind IN ('name', 'credited_as')
+             WHERE json_array_length(l.artist_mbids) = 1
+               AND (SELECT count(*) FROM artist_credit_part q WHERE q.credit_id = c.credit_id) = 1
+               AND NOT EXISTS (SELECT 1 FROM source_link s WHERE s.artist_id = a.id AND s.source = 'musicbrainz')",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut ids: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();
+        for (artist, name, heard, id) in rows {
+            if NameKey::artist(&name) == NameKey::artist(&heard) {
+                ids.entry(artist).or_default().insert(id);
+            }
+        }
+        let mut whose: HashMap<String, Vec<i64>> = HashMap::new();
+        for (artist, ids) in ids {
+            if let (Some(id), 1) = (ids.first(), ids.len()) {
+                whose.entry(id.clone()).or_default().push(artist);
+            }
+        }
+        let taken: Vec<String> = sqlx::query_scalar(
+            "SELECT external_id FROM source_link WHERE source = 'musicbrainz' AND kind = 'artist' AND state = 'linked'",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        for id in taken {
+            whose.remove(&id);
+        }
+        let mut out: Vec<(Id<Artist>, String)> = whose
+            .into_iter()
+            .filter_map(|(id, artists)| (artists.len() == 1).then(|| (Id::from_raw(artists[0]), id)))
+            .collect();
+        out.sort_unstable_by_key(|(a, _)| a.raw());
+        Ok(out)
+    }
+
     /// Visible artists with an album of their own, no picture, and no link to MusicBrainz or Wikidata;
     /// nor an item a person refused for them. Without an album nothing could tell them from a
     /// namesake, so they aren't asked about.
@@ -73,5 +128,46 @@ impl Store {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::id::Mbid;
+    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+    use chorus_domain::time::UnixMs;
+
+    use crate::testutil::{add_file, file, scrobbler, store};
+
+    const ONE: &str = "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6";
+    const OTHER: &str = "22222222-2222-4222-8222-222222222222";
+
+    #[tokio::test]
+    async fn an_artist_is_who_their_listens_say_only_when_all_agree() {
+        let (store, _dir) = store().await;
+        let (song, _) = add_file(&store, &file("Burial/Untrue/1.opus", "Archangel", 1, Codec::Opus)).await;
+        let mut tx = store.write().await.unwrap();
+        let (me, client) = scrobbler(&mut tx).await;
+        tx.commit().await.unwrap();
+        let hear = async |at: i64, artist: &str, ids: &[&str]| {
+            let mut text = ListenText::new(artist, &format!("Archangel {at}"), None).unwrap();
+            text.artist_mbids = ids.iter().map(|i| Mbid::parse(i).unwrap()).collect();
+            let at = UnixMs(1_700_000_000_000 + at * 600_000);
+            let listen =
+                NewListen { user: me, at, text, origin: ListenOrigin::External { client }, recording: Some(song) };
+            let mut tx = store.write().await.unwrap();
+            tx.insert_listen(&listen, None, None).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        hear(1, "Burial", &[]).await;
+        hear(2, "Burial & Four Tet", &[OTHER]).await;
+        hear(3, "Burial", &[OTHER, ONE]).await;
+        assert_eq!(store.artists_heard_as().await.unwrap(), [], "no id, another name, two of them");
+        hear(4, "BURIAL", &[ONE]).await;
+        let found = store.artists_heard_as().await.unwrap();
+        assert_eq!(found.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>(), [ONE]);
+        hear(5, "Burial", &[OTHER]).await;
+        assert_eq!(store.artists_heard_as().await.unwrap(), [], "two namesakes");
     }
 }

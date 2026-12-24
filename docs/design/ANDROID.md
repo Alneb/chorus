@@ -106,6 +106,7 @@ so a queue that changed meanwhile isn't scrambled.
 | Lists | orders that a second tap turns round, a heart filter, albums as covers or lines, letters along the edge of long lists |
 | Discs | an album of several discs says so, and one disc can be played |
 | Playing on | when the queue ends, the server adds 25 similar songs; the switch is in the queue and in Settings |
+| Earlier queues | the server remembers your last 20 queues; the queue's menu has the way back to one |
 | Home page | you choose its shelves and their order; the choice stays on the phone |
 | Sound | speed from 0.5× to 2× at the same pitch, crossfade, loudness and equaliser |
 | Look | the themes of [STYLE](STYLE.md); the player and album pages take colour from the cover; Mono in dark is black |
@@ -158,9 +159,9 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | A song's details, its copies and its other versions at the providers | `details`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
-| A mix around a song, album or artist | `mix` |  |  |
+| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `radio`, `turn_radio`, `stop_radio` |  |  |
+| What the radio learned, and changing it | `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
-| A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
@@ -183,6 +184,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play one chosen copy of a song | `choose_copy` |  |  |
 | Cover art | `cover` |  |  |
 | Artist and album information | `about` |  |  |
+| Discogs' pages of an album, an edition, an artist or a label | `discogs`, `discogs_list` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
 | Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
@@ -206,6 +208,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Another app's player (what it plays now; pause, next, volume from here) | `steer_app` |  |  |
+| The queues left before, to go back to | `past_queues`, `go_back_to` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |

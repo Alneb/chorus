@@ -7,8 +7,10 @@
 //! only; the library is never written.
 //!
 //! **Genius** is asked last, for a song somebody looks at that has no words at all and that LRCLIB has none of; never
-//! for the library in the background. `--genius false` (`CHORUS_GENIUS=false`) turns it off.
+//! for the library in the background. `--genius false` (`CHORUS_GENIUS=false`) turns it off; with an access token
+//! (`--genius-token-file`) its search is asked too.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +18,7 @@ use chorus_api::ports::{BoxFuture, LyricsFetch};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::lyrics::LyricsSource;
+use chorus_domain::secret::Secret;
 use chorus_providers::genius::{self, Genius};
 use chorus_providers::lrclib::{self, Found, Lrclib, Query};
 use chorus_services::background::Job;
@@ -63,6 +66,10 @@ pub struct LrclibArgs {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub genius: bool,
+    /// File with an access token for Genius's search (free, at genius.com/api-clients), asked for what an address
+    /// made of artist and title doesn't find.
+    #[arg(long, env = "CHORUS_GENIUS_TOKEN_FILE")]
+    pub genius_token_file: Option<PathBuf>,
 }
 
 impl LrclibArgs {
@@ -85,8 +92,15 @@ impl LrclibArgs {
 impl LrclibArgs {
     /// The one asked last, unless `--genius false`.
     pub fn last(&self) -> anyhow::Result<Option<GeniusLookup>> {
-        let client = || Genius::new(genius::DEFAULT_BASE_URL, genius::MIN_INTERVAL);
-        Ok(self.genius.then(client).transpose()?.map(GeniusLookup))
+        if !self.genius {
+            return Ok(None);
+        }
+        let client = Genius::new(genius::DEFAULT_BASE_URL, genius::MIN_INTERVAL)?;
+        let token = self.genius_token_file.as_deref().map(crate::read_secret).transpose()?;
+        Ok(Some(GeniusLookup(match token {
+            Some(token) => client.searching(genius::API_URL, Secret::new(token)),
+            None => client,
+        })))
     }
 }
 
@@ -100,7 +114,7 @@ impl LyricsLookup for GeniusLookup {
     }
 
     async fn get(&self, s: &SongFacts) -> Result<Fetched, LookupError> {
-        match self.0.words(&s.artist, &s.title).await {
+        match self.0.words(&s.artist, &s.title, &s.album).await {
             Ok(genius::Found::Words(words)) => Ok(Fetched::Lyrics { synced: None, plain: Some(words) }),
             Ok(genius::Found::Instrumental) => Ok(Fetched::Instrumental),
             Ok(genius::Found::NotFound) => Ok(Fetched::NotFound),

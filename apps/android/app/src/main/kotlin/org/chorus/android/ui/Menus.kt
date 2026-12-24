@@ -89,15 +89,16 @@ val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
 /** What can be done with a song, wherever it stands. */
 private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit): List<Choice> {
   val place = Place.Song(song.id)
-  // A guest has no library to go to, and marks nothing in it but what they love or hate. Nor do they keep songs on the phone.
+  // A guest has no library to go to, and marks nothing in it but what they love, hate or turn away. Nor do they keep songs on the phone.
   val member = !model.guest.value
   return listOfNotNull(
     Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
     Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
     Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
-    Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) }.takeIf { member },
-    Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) }.takeIf { member },
+    Choice(Glyph.MIX, "Start radio", group = Group.PLAY) { model.radio(place) },
+    Choice(Glyph.MINUS, if (song.hidden) "Play this again" else "Don’t play this again", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) },
+    model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.CLOSE, "No more of this artist", group = Group.PLAY) { model.refuse(id, song.artist, true) } },
     ownChoice(listOf(song)) { model.own(place) },
     keepChoice(song, model).takeIf { member },
     Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) }.takeIf { member },

@@ -39,9 +39,9 @@ class Marks {
   #refused = new SvelteMap<string, true>();
   readonly #turns = new InTurn();
 
-  /** Read these kinds from the server (all of them at the start). A guest has loves only. */
+  /** Read these kinds from the server (all of them at the start). A guest has loves, and what they turned away. */
   async load(which: readonly Mark[] = MARKS): Promise<void> {
-    await Promise.all(which.filter((m) => m === "like" || !standing.guest).map((m) => this.#read(m)));
+    await Promise.all(which.filter((m) => m === "like" || m === "exclusion" || !standing.guest).map((m) => this.#read(m)));
   }
 
   async #read(mark: Mark): Promise<void> {
@@ -117,6 +117,9 @@ class Marks {
     );
     this.hide(t, on);
   }
+
+  /** Once the server has answered every change of it. */
+  told = (t: Target): Promise<void> => this.#turns.over(keyOf(t));
 
   #feel(t: Song, feeling: Feeling | undefined): void {
     const params = { path: { recording: t.id } };

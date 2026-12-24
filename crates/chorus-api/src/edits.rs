@@ -100,6 +100,9 @@ pub async fn edit_artist(
         let (from, to) = if r.outgoing { (id, other) } else { (other, id) };
         edits.push(Edit::Relate { about: id, relation: Relation { from, kind: r.kind, to }, holds: r.holds });
     }
+    if let Some(g) = body.genres {
+        edits.push(Edit::ArtistGenres(id, g));
+    }
     apply(&state, &auth, edits).await?;
     Ok(Json(artist_profile_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
 }

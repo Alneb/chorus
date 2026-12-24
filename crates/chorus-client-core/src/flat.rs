@@ -14,6 +14,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::stream::ProviderId;
+use chorus_search::reading;
 use chorus_wire::catalog::{
     ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupDto, ReleaseGroupPage,
 };
@@ -23,6 +24,7 @@ use chorus_wire::settings::UserSettingsDto;
 use crate::format::credit;
 use crate::mirror::{DocKey, DocKind, Mirror};
 use crate::reads::{Answer, Query, ReadError, ReadResult, Reads, json, page_size};
+use crate::sorting::sorts_as;
 
 mod composers;
 mod genres;
@@ -191,7 +193,7 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
             albums.extend(front(mirror, &page).await?);
         }
     }
-    albums.sort_by_key(|a| (a.year, a.name.to_lowercase(), a.id));
+    albums.sort_by_cached_key(|a| (a.year, reading(&a.name, []).to_lowercase(), a.id));
     Ok(ArtistPage { artist: artist_dto(mirror, &profile).await?, albums })
 }
 
@@ -201,9 +203,11 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
     groups.retain(|g| listed(&g.group));
     match order {
         // The mirror breaks a tie by the album, the server by the edition it shows.
-        Order::Name => groups.sort_by_cached_key(|g| (g.group.title.to_ascii_lowercase(), shown(g))),
+        Order::Name => groups.sort_by_cached_key(|g| (reading(&g.group.title, []).to_ascii_lowercase(), shown(g))),
         Order::Newest => groups.sort_by_key(|g| std::cmp::Reverse(g.group.added_at)),
-        Order::Artist => groups.sort_by_cached_key(|g| (credit(&g.group.credit).to_lowercase(), g.group.first_year)),
+        Order::Artist => {
+            groups.sort_by_cached_key(|g| (reading(&credit(&g.group.credit), []).to_lowercase(), g.group.first_year));
+        }
     }
     let limit = page_size(limit);
     let mut items = Vec::new();
@@ -216,7 +220,7 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
 async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult<Page<ArtistDto>> {
     let mut all: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
     all.retain(|a| a.owned && !a.hidden && a.groups.iter().any(listed));
-    all.sort_by_cached_key(|a| (sort_key(&a.name, KeyKind::Artist), a.id));
+    all.sort_by_cached_key(|a| (sort_key(&sorts_as(a), KeyKind::Artist), a.id));
     let limit = page_size(limit);
     let mut items = Vec::new();
     for artist in all.iter().skip(offset as usize).take(limit as usize) {

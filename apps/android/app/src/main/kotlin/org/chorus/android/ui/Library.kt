@@ -277,6 +277,8 @@ private fun Songs(songs: List<Song>, at: Where) {
       else -> Place.Songs
     }
   }
+  // One of all songs is from no list: the server goes on from it as a radio. Without the server the others follow.
+  val alone = !loved && at != Where.PHONE && !LocalAway.current
   val rows = rememberLazyListState()
   ToTop { rows.animateScrollToItem(0) }
   val jumps = remember(songs) { jumps(songs.map { it.letter }) }
@@ -286,7 +288,7 @@ private fun Songs(songs: List<Song>, at: Where) {
       item("tools") { Tools(Browsed.SONGS, Modifier.padding(start = GUTTER, end = 4.dp)) }
       if (songs.isEmpty()) item("none") { NoHearts() }
       itemsIndexed(songs, { _, s -> s.id }) { i, song ->
-        SongLine(song, song.id == playing, { model.play(place, At(i.toUInt(), song.id), false) })
+        SongLine(song, song.id == playing, { if (alone) model.play(Place.Song(song.id)) else model.play(place, At(i.toUInt(), song.id), false) })
       }
     }
   }

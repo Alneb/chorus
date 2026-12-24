@@ -113,8 +113,13 @@ pub enum TargetUid {
 /// field added by an upgrade is missing from every page nobody has edited since: when one of these numbers
 /// changes, on either side, the client copies that kind once more, where it is, and the rest stays.
 /// chorus-api's `openapi::` tests work them out from the schema and say the new ones.
-pub const MIRROR_SHAPES: MirrorShapes =
-    MirrorShapes { editions: 0x72bc_040a, recordings: 0x68dd_d99c, own: 0x0886_b2ab, ..SHAPES_OF_0_0_14 };
+pub const MIRROR_SHAPES: MirrorShapes = MirrorShapes {
+    editions: 0x72bc_040a,
+    artists: 0x8de2_ee02,
+    recordings: 0x68dd_d99c,
+    own: 0xcf85_1bbf,
+    ..SHAPES_OF_0_0_14
+};
 
 /// What the answers of 0.0.14 could hold, by the same reckoning.
 pub const SHAPES_OF_0_0_14: MirrorShapes = MirrorShapes {

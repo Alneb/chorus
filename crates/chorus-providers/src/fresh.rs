@@ -9,6 +9,8 @@ use crate::http::{self, Answer, ProviderError};
 
 /// How far back is asked.
 pub const DAYS: u32 = 30;
+/// How far ahead: far fewer are announced (825 in 90 days, 360 KB, read 2026-12-24).
+pub const DAYS_AHEAD: u32 = 90;
 const SERVICE: &str = "ListenBrainz";
 
 /// A release of these days.
@@ -49,10 +51,23 @@ fn decode(body: &str) -> Result<Vec<FreshRelease>, ProviderError> {
 
 /// The releases of the last [`DAYS`] days, the newest first. `base`: [`crate::listenbrainz::DEFAULT_BASE_URL`].
 pub async fn fresh_releases(base: &str) -> Result<Vec<FreshRelease>, ProviderError> {
+    let mut found = ask(base, DAYS, false).await?;
+    found.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+    Ok(found)
+}
+
+/// The releases announced for the next [`DAYS_AHEAD`] days, the soonest first; today's may be among them.
+pub async fn coming_releases(base: &str) -> Result<Vec<FreshRelease>, ProviderError> {
+    let mut found = ask(base, DAYS_AHEAD, true).await?;
+    found.sort_by(|a, b| a.release_date.cmp(&b.release_date));
+    Ok(found)
+}
+
+async fn ask(base: &str, days: u32, ahead: bool) -> Result<Vec<FreshRelease>, ProviderError> {
     let http = http::client_with_agent(&http::with_contact(None))?;
     let url = format!("{}/1/explore/fresh-releases/", base.trim_end_matches('/'));
-    let days = DAYS.to_string();
-    let asked = [("days", days.as_str()), ("past", "true"), ("future", "false"), ("sort", "release_date")];
+    let (days, past, future) = (days.to_string(), (!ahead).to_string(), ahead.to_string());
+    let asked = [("days", days.as_str()), ("past", &past), ("future", &future), ("sort", "release_date")];
     let resp = http.get(url).query(&asked).send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
     let status = resp.status().as_u16();
     if (300..400).contains(&status) {
@@ -64,9 +79,7 @@ pub async fn fresh_releases(base: &str) -> Result<Vec<FreshRelease>, ProviderErr
         let class = chorus_domain::retry::classify_http(status, http::now(), None);
         return Err(ProviderError::new(class, format!("{SERVICE} answered {status} for the new releases")));
     }
-    let mut found = decode(&body)?;
-    found.sort_by(|a, b| b.release_date.cmp(&a.release_date));
-    Ok(found)
+    decode(&body)
 }
 
 #[cfg(test)]

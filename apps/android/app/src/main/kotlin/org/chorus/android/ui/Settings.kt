@@ -55,7 +55,7 @@ fun SettingsScreen() {
       }
       Subject("Playing") {
         Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
-        if (!guest) Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
+        Toggle("Go on as a radio when the queue ends", "Songs near the last ones follow, and what you hear and skip steers them.", s.goOn) { set(Setting.GoOn(it)) }
       }
     }
     if (account != null) {
@@ -108,13 +108,18 @@ private fun LookSettings() {
 
 /** The settings the server keeps, the same on every device but for this phone's own quality. */
 @Composable
-private fun ServerSettings(rows: @Composable (Settings, set: (Setting) -> Unit) -> Unit) {
+fun ServerSettings(rows: @Composable (Settings, set: (Setting) -> Unit) -> Unit) {
   val model = LocalModel.current
   Answered({ model.core.settings() }, "Reading your settings…", "settings") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
     Column { rows(now) { to -> model.slowly { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } } }
   }
 }
+
+/** Here and on the page of the playlists made for the person. */
+@Composable
+fun Weeklies(s: Settings, set: (Setting) -> Unit) =
+  Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
 
 /** How this phone sounds; it needs no server. */
 @Composable
@@ -140,7 +145,7 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
   ServerSettings { s, set ->
     if (!guest) Subject("Your library") {
       Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
-      Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
+      Weeklies(s, set)
       Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
     }
     Subject("Streaming quality") {

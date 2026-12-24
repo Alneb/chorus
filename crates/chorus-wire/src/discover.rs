@@ -7,6 +7,7 @@
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{ArtistUid, Mbid};
 use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
+use chorus_domain::stream_match::Kin;
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -59,12 +60,22 @@ pub struct AlsoAt {
     pub web_url: Option<String>,
 }
 
+/// A row of a song's other versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct VersionDto {
+    #[serde(flatten)]
+    pub hit: RemoteHitDto,
+    /// What it is to the song asked about.
+    pub kin: Kin,
+}
+
 /// `GET /api/library/recordings/{id}/versions`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct VersionList {
-    /// The likeliest first. Play one through `POST /api/discover/materialise`.
-    pub versions: Vec<RemoteHitDto>,
+    /// The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`.
+    pub versions: Vec<VersionDto>,
     /// Providers that didn't answer: the list may lack theirs.
     pub silent: Vec<ProviderId>,
 }
@@ -337,6 +348,8 @@ pub enum Shelf {
     /// What came out in the last month by artists the user likes, the newest first. The same songs
     /// are in the playlist "Release Radar".
     NewReleases { albums: Vec<SuggestedAlbumDto> },
+    /// What artists the user likes announced for the next three months, the soonest first.
+    ComingReleases { albums: Vec<SuggestedAlbumDto> },
     /// Albums the library doesn't have, by artists the user plays; others every day.
     AlbumsForYou { albums: Vec<SuggestedAlbumDto> },
     /// Songs the user never played; others every day. They play like an album page's

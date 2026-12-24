@@ -6,11 +6,15 @@ use std::hash::Hash;
 
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{ArtistId, Id, UserId};
+use chorus_domain::radio::Song;
 use chorus_domain::shuffle::{self, Algorithm, Entry, Seed, Weight};
+use chorus_metadata::map::MapName;
 use chorus_store::{Editions, MixCandidate, Named, TrackRow, Years, one_each};
+use tracing::warn;
 
 use crate::error::Result;
 use crate::library::fresh_seed;
+use crate::radio::Map;
 use crate::recommend::Recommend;
 use crate::services::Services;
 
@@ -130,20 +134,52 @@ impl Recommend<'_> {
         Ok(self.middle(item).await?.genre)
     }
 
-    /// The artist's songs `user` played most, the most played first; none they never played.
-    pub async fn top_songs(&self, user: UserId, artist: ArtistId, most: usize) -> Result<Vec<TrackRow>> {
-        let plays = self.store.play_counts(user, false).await?;
-        let mut of: Vec<(i64, u32)> = self
-            .store
-            .mix_candidates(user, Years::default(), None)
-            .await?
-            .iter()
-            .filter(|c| c.artist == Some(artist.raw()))
-            .filter_map(|c| Some((c.track, plays.get(&c.track)?.0)))
-            .collect();
+    /// The artist's songs `user` played most, the most played first, then those of the library that most people
+    /// play, as the map of music knows them. Without a map only what the user played.
+    pub async fn top_songs(
+        &self,
+        map: Option<&Map>,
+        user: UserId,
+        artist: ArtistId,
+        most: usize,
+    ) -> Result<Vec<TrackRow>> {
+        let plays = self.store.play_counts(user).await?;
+        let all = self.store.mix_candidates(user, Years::default(), None).await?;
+        let theirs: Vec<MixCandidate> = all.into_iter().filter(|c| c.artist == Some(artist.raw())).collect();
+        let mut of: Vec<(i64, u32)> = theirs.iter().filter_map(|c| Some((c.track, plays.get(&c.track)?.0))).collect();
         of.sort_by_key(|(id, n)| (std::cmp::Reverse(*n), *id));
         of.truncate(most);
-        Ok(self.store.track_rows(&of.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?)
+        let mut top = self.store.track_rows(&of.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
+        if top.len() == most {
+            return Ok(top);
+        }
+        let titles = self.best_known(map, artist).await?;
+        if titles.is_empty() {
+            return Ok(top);
+        }
+        let called = |t: &TrackRow| Song::called(&t.title, &t.artist);
+        let mut there: HashSet<u64> = top.iter().map(called).collect();
+        let rows = self.store.track_rows(&one_each(theirs).iter().map(|c| c.track).collect::<Vec<_>>()).await?;
+        let mut rows: HashMap<u64, TrackRow> = rows.into_iter().map(|t| (called(&t), t)).collect();
+        let known = titles.iter().map(|title| Song::called(title, "")).filter(|name| there.insert(*name));
+        top.extend(known.filter_map(|name| rows.remove(&name)).take(most - of.len()));
+        Ok(top)
+    }
+
+    /// The titles most people play of the artist, by the map; none when it doesn't know them.
+    async fn best_known(&self, map: Option<&Map>, artist: ArtistId) -> Result<Vec<String>> {
+        let Some(map) = map else { return Ok(Vec::new()) };
+        let own = self.store.main_artists(Named::Artist(artist), 1).await?;
+        let names: Vec<MapName> = own.into_iter().map(|a| MapName { mbid: a.mbid, key: a.key }).collect();
+        let found = match map.around(&names, 1).await {
+            Ok(found) => found,
+            Err(e) => {
+                warn!(error = %e, "the music map could not be read");
+                return Ok(Vec::new());
+            }
+        };
+        let place = found.start.first().and_then(|at| found.artists.get(*at));
+        Ok(place.map(|a| a.songs.iter().map(|s| s.title.clone()).collect()).unwrap_or_default())
     }
 }
 
@@ -171,7 +207,10 @@ fn draw(candidates: &[(&MixCandidate, (Pool, f64))], size: usize, seed: Seed) ->
         Entry { id: c.track, artist: by(c), album: c.album, weight }
     };
     let entries: Vec<Entry<i64, i64>> = candidates.iter().map(entry).collect();
-    shuffle::mix(&shuffle::pick(&entries, size, seed), size, Algorithm::Spread, seed)
+    // The taste drew them; it has no say in how they are laid out.
+    let drawn: Vec<_> =
+        shuffle::pick(&entries, size, seed).into_iter().map(|e| Entry { weight: Weight::NEUTRAL, ..e }).collect();
+    shuffle::mix(&drawn, size, Algorithm::Spread, seed)
 }
 
 fn sums<K: Eq + Hash>(of: impl Iterator<Item = (K, f64)>) -> HashMap<K, f64> {
@@ -188,7 +227,15 @@ mod tests {
     use chorus_domain::shuffle::Taste;
 
     fn song(track: i64, artist: i64) -> MixCandidate {
-        MixCandidate { track, artist: Some(artist), album: artist, song: track, plain: true, taste: Taste::default() }
+        MixCandidate {
+            track,
+            artist: Some(artist),
+            album: artist,
+            recording: track,
+            song: track,
+            plain: true,
+            taste: Taste::default(),
+        }
     }
 
     #[test]
@@ -235,5 +282,50 @@ mod tests {
         assert_eq!(ids(vec![live, song(1, 1), other]), [1, 3]);
         let hated = MixCandidate { taste: Taste { hated: true, ..Taste::default() }, ..song(1, 1) };
         assert_eq!(ids(vec![hated, live, other]), [2, 3], "the live one, when the song is disliked");
+    }
+
+    /// Knows one band's best known songs.
+    #[derive(Debug)]
+    struct Charts;
+
+    impl chorus_metadata::map::MusicMap for Charts {
+        fn around<'a>(&'a self, start: &'a [MapName], _most: usize) -> chorus_metadata::map::MapFuture<'a> {
+            use chorus_metadata::map::{MapArtist, MapSong, Surroundings};
+            Box::pin(async move {
+                if start.first().is_none_or(|a| a.key != "larch") {
+                    return Ok(Surroundings::default());
+                }
+                let songs = ["Not Here", "Third", "First"].map(|t| MapSong { title: t.into() }).to_vec();
+                let larch = MapArtist { key: "larch".into(), name: "Larch".into(), songs, ..MapArtist::default() };
+                Ok(Surroundings { artists: vec![larch], near: Vec::new(), start: vec![0] })
+            })
+        }
+    }
+
+    /// An artist nobody has played yet has top songs too [G-248].
+    #[tokio::test]
+    async fn what_most_people_play_follows_what_the_user_plays() {
+        use chorus_domain::audio::Codec;
+        use chorus_store::testutil::{add_file, artist, file, store};
+        let (store, _dir) = store().await;
+        for (n, title) in ["First", "Second", "Third (Remastered)"].into_iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            let mut f = file(&format!("Sync/Larch/{n}.opus"), title, n, Codec::Opus);
+            f.tags.artists = vec![artist("Larch")];
+            f.tags.album_artists = vec![artist("Larch")];
+            add_file(&store, &f).await;
+        }
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = crate::services::write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let svc = Services::new(&store);
+        let larch = svc.artist_of_name("Larch").await.unwrap().unwrap();
+        let top = async |map: Option<&Map>, most| -> Vec<String> {
+            let rows = svc.recommend().top_songs(map, me, larch, most).await.unwrap();
+            rows.into_iter().map(|t| t.title).collect()
+        };
+        let charts: Map = std::sync::Arc::new(Charts);
+        assert!(top(None, 10).await.is_empty(), "never played, and nobody to ask");
+        assert_eq!(top(Some(&charts), 10).await, ["Third (Remastered)", "First"], "in the map's order, those here");
+        assert_eq!(top(Some(&charts), 1).await.len(), 1);
     }
 }

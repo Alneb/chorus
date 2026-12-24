@@ -15,6 +15,11 @@ export class InTurn {
     return answer;
   }
 
+  /** Once everything asked about `key` so far is answered, however that went. */
+  async over(key: string): Promise<void> {
+    await this.#last.get(key);
+  }
+
   #done(key: string, settled: Promise<unknown>): void {
     if (this.#last.get(key) === settled) this.#last.delete(key);
   }

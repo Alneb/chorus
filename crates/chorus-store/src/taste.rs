@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::{Genre, Track, User};
+use chorus_domain::entity::{Artist, Genre, Track, User};
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueOp, TrackFacts};
 use chorus_domain::shuffle::{self, Taste};
@@ -12,9 +12,9 @@ use crate::{Result, Store, WriteTx};
 
 /// The user's taste for a track row, as SQL columns: feeling, the track's, album's and main
 /// artist's stars, an inherited star, the shuffle/radio exclusion, then the play statistics:
-/// the last counted listen's start, plays heard to the end and early skips since the window's
-/// start. The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
-/// as `?5` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
+/// the last counted listen's start, early skips since the window's start, all counted listens, and
+/// the same fading ([`shuffle::FOND_HALF_DAYS`]). The query binds the user as `?2`, the window's start as `?4`
+/// and the early-skip bound as `?5`, the fading as `?8` to `?10` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
 /// `p`. A macro, so every query that reads taste stays one checked-at-a-glance literal
 /// ([`taste_at`] decodes it).
 macro_rules! taste_columns {
@@ -32,9 +32,12 @@ macro_rules! taste_columns {
             JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
            WHERE k.user_id = ?2 AND k.recording_id = t.recording_id),
          (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
-             AND y.started_at >= ?4 AND y.ended = 'completed'),
-         (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
-             AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5)"
+             AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5),
+         (SELECT COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+           WHERE k.user_id = ?2 AND k.recording_id = t.recording_id),
+         (SELECT ifnull(SUM(?8 >> min(30, max(0, ?9 - l.listened_at) / ?10)), 0) FROM listen_link k
+            JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+           WHERE k.user_id = ?2 AND k.recording_id = t.recording_id)"
     };
 }
 
@@ -43,10 +46,12 @@ macro_rules! taste_columns {
 #[derive(Debug, Clone, Copy)]
 struct TasteBinds {
     now: i64,
-    /// `?4`: plays from here on count for P.
+    /// `?4`: skips from here on count for P.
     window_start: i64,
     /// `?5`: a skip with less heard than this is early.
     early_ms: i64,
+    /// `?8` to `?10`: what a fresh listen counts, now, and how long until it counts half.
+    fading: (i64, i64, i64),
 }
 
 impl TasteBinds {
@@ -56,6 +61,7 @@ impl TasteBinds {
             now: now.0,
             window_start: now.0.saturating_sub(ms(shuffle::P_WINDOW_MS)),
             early_ms: ms(shuffle::P_EARLY_MS),
+            fading: (i64::from(shuffle::FOND_ONE), now.0, i64::from(shuffle::FOND_HALF_DAYS) * 86_400_000),
         }
     }
 }
@@ -76,8 +82,9 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
         starred: r.try_get(at + 4)?,
         // A listen stamped after now (a clock ahead elsewhere) counts as just heard.
         heard_ago_ms: heard.map(|h| u64::try_from(binds.now.saturating_sub(h)).unwrap_or(0)),
-        done: count(r.try_get(at + 7)?),
-        skips: count(r.try_get(at + 8)?),
+        skips: count(r.try_get(at + 7)?),
+        heard: count(r.try_get(at + 8)?),
+        fond: count(r.try_get(at + 9)?),
     };
     Ok((taste, r.try_get(at + 5)?))
 }
@@ -90,6 +97,7 @@ pub struct MixCandidate {
     pub artist: Option<i64>,
     /// The release group (two editions are one album).
     pub album: i64,
+    pub recording: i64,
     /// The recording it is a version of, or its own: a list has one of each ([`one_each`]).
     pub song: i64,
     /// It is the song itself, not a version of it.
@@ -133,6 +141,23 @@ impl Store {
         years: Years,
         genre: Option<Id<Genre>>,
     ) -> Result<Vec<MixCandidate>> {
+        self.songs_to_pick(user, years, genre, None).await
+    }
+
+    /// [`Self::mix_candidates`] of these main artists, the songs that only stream too: what a radio draws from. A
+    /// guest's are those they reached (design/GUESTS.md).
+    pub async fn radio_candidates(&self, user: Id<User>, artists: &[Id<Artist>]) -> Result<Vec<MixCandidate>> {
+        let ids: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
+        self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
+    }
+
+    async fn songs_to_pick(
+        &self,
+        user: Id<User>,
+        years: Years,
+        genre: Option<Id<Genre>>,
+        of: Option<&[i64]>,
+    ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
@@ -142,10 +167,14 @@ impl Store {
              JOIN recording rec ON rec.id = t.recording_id
              JOIN release rel ON rel.id = t.release_id
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
-             WHERE rec.hidden = 0 AND rec.owned = 1 AND rel.hidden = 0
+             WHERE rec.hidden = 0 AND (rec.owned = 1 OR ?7 IS NOT NULL) AND rel.hidden = 0
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
                AND (?6 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id = ?6))
+               AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
+                    WHERE o.position = 0 AND o.artist_id IN (SELECT value FROM json_each(?7))))
                AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
+               AND (?7 IS NULL OR NOT EXISTS (SELECT 1 FROM user u WHERE u.id = ?2 AND u.guest = 1)
+                    OR t.recording_id IN (SELECT g.recording_id FROM guest_song g WHERE g.user_id = ?2))
              ORDER BY t.id"
         ))
         .bind(years.from)
@@ -154,6 +183,10 @@ impl Store {
         .bind(binds.window_start)
         .bind(binds.early_ms)
         .bind(genre.map(Id::raw))
+        .bind(of.map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())))
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -166,6 +199,7 @@ impl Store {
                     track: r.try_get(0)?,
                     artist: r.try_get(1)?,
                     album: r.try_get(2)?,
+                    recording: own,
                     song: of.unwrap_or(own),
                     plain: of.is_none(),
                     taste,
@@ -202,6 +236,11 @@ impl WriteTx {
         .bind(None::<i64>) // ?3: unused here (the mix's upper year)
         .bind(binds.window_start)
         .bind(binds.early_ms)
+        .bind(None::<i64>) // ?6, ?7: the mix's genre and artists
+        .bind(None::<i64>)
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
         .fetch_all(self.conn())
         .await?;
         let mut out = std::collections::HashMap::with_capacity(rows.len());
@@ -211,7 +250,7 @@ impl WriteTx {
             let artist = r.try_get::<Option<String>, _>(1)?.map(|u| crate::browse::uid_of("artist", u)).transpose()?;
             let album = crate::browse::uid_of("release_group", r.try_get::<String, _>(2)?)?;
             let (taste, excluded) = taste_at(&r, 3, binds)?;
-            out.insert(track, TrackFacts { artist, album: Some(album), weight: taste.weight(), excluded });
+            out.insert(track, TrackFacts { artist, album: Some(album), taste, excluded });
         }
         Ok(ShuffleFacts(out))
     }

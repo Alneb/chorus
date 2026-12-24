@@ -3,7 +3,7 @@
 //! renders the actor's state the same way and none keeps its own queue arithmetic.
 
 use chorus_domain::id::TrackUid;
-use chorus_domain::queue::{ContextRef, MAX_ENTRIES, Queue, QueueOp};
+use chorus_domain::queue::{ContextRef, MAX_ENTRIES, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 
@@ -75,6 +75,16 @@ pub fn play_mix(tracks: Vec<TrackUid>, seed: u64) -> Vec<QueueOp> {
     vec![
         QueueOp::SetShuffle { shuffle: None, seed },
         QueueOp::PlayContext { source: ContextRef::Mix, tracks, start: None, seed },
+    ]
+}
+
+/// Play a radio's songs from the first (docs/design/RADIO.md). It has its own order, from near to far, and
+/// never ends: shuffle and repeat go off.
+pub fn play_radio(tracks: Vec<TrackUid>) -> Vec<QueueOp> {
+    vec![
+        QueueOp::SetShuffle { shuffle: None, seed: 0 },
+        QueueOp::SetRepeat { repeat: Repeat::Off },
+        QueueOp::PlayContext { source: ContextRef::Mix, tracks, start: Some(0), seed: 0 },
     ]
 }
 
@@ -184,6 +194,19 @@ mod tests {
         on.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 1 }).unwrap();
         let QueueOp::SetShuffle { shuffle, .. } = toggle_shuffle(&on, Algorithm::Weighted) else { panic!() };
         assert_eq!(shuffle, None);
+    }
+
+    #[test]
+    fn a_radio_plays_in_its_own_order_and_not_again() {
+        let ids: Vec<TrackUid> = (1..=9).map(TrackUid::from_u128).collect();
+        let mut q = Queue::default();
+        q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 9 }).unwrap();
+        q.apply(QueueOp::SetRepeat { repeat: Repeat::All }).unwrap();
+        for op in play_radio(ids.clone()) {
+            q.apply(op).unwrap();
+        }
+        assert_eq!(q.entries().iter().map(|e| e.track).collect::<Vec<_>>(), ids);
+        assert_eq!((q.current_track(), q.shuffle(), q.repeat()), (Some(ids[0]), None, Repeat::Off));
     }
 
     #[test]

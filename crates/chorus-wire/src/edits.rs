@@ -27,6 +27,9 @@ pub struct ArtistEdit {
     /// How it belongs with another artist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relation: Option<RelationEdit>,
+    /// What they play, the main genre first; `null`: what the sources say.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Option<Vec<String>>>,
 }
 
 /// One relation between two artists, stated by hand.

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "../lib/api/client";
-  import { around, everything, messageOf, must, type Order, type Track } from "../lib/data";
+  import { everything, messageOf, must, type Order, type Track } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
+  import { playLoose } from "../lib/loose";
   import { notices } from "../lib/notices.svelte";
   import { offline } from "../lib/offline.svelte";
   import { player } from "../lib/player";
@@ -61,22 +62,15 @@
     retry();
   }
 
-  /** The whole list from this song on, not only the rows on the page. */
-  async function play(i: number): Promise<void> {
-    const song = shown[i];
-    if (song === undefined) return;
-    if (where === "device") {
-      player.play({ kind: "tracks" }, shown.map((t) => t.id), i);
-      return;
-    }
-    const all = done || order === "random" ? undefined : await around(song.id, i, order, where === "all");
-    if (all !== undefined) player.play({ kind: "library" }, all.tracks, all.at);
-    else player.play({ kind: "library" }, tracks.map((t) => t.id), i);
+  /** What is on this device is a list; a song of the whole library is one by itself. */
+  function play(i: number): void {
+    if (where === "device") player.play({ kind: "tracks" }, shown.map((t) => t.id), i);
+    else playLoose(shown.map((t) => t.id), i, { kind: "library" });
   }
 
   async function shuffle(): Promise<void> {
     const all = where === "device" ? shown.map((t) => t.id) : await everything();
-    player.play({ kind: "mix" }, where === "device" ? shuffled(all) : all);
+    player.play({ kind: "library" }, where === "device" ? shuffled(all) : all);
   }
   function shuffled<T>(of: readonly T[]): T[] {
     return of.map((v) => ({ v, at: Math.random() })).toSorted((a, b) => a.at - b.at).map(({ v }) => v);
@@ -93,7 +87,7 @@
   <button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} />Shuffle</button>
   <Sort {order} change={sortBy} />
 </LibraryHead>
-<SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { notices.attempt(play(i)); }} />
+<SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { play(i); }} />
 {#if where === "device" && here.length === 0}<p>Nothing is on this device yet. Open an album, an artist or a playlist and press the arrow: its songs then play without a connection.</p>{/if}
 {#if where !== "device"}<ListEnd waiting={!done && tracks.length === 0} {trouble} again={retry} nothing={!done || tracks.length > 0 ? undefined : where === "server" ? "No song is on the server as a file. “All” also shows what streams." : "Your library is empty. Add a music folder on the server and scan it."} />{/if}
 

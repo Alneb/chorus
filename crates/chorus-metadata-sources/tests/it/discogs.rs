@@ -129,3 +129,84 @@ async fn the_real_discogs_is_read() {
     let artists = d.candidates(&query(RecordKind::Artist, artist), 5).await.unwrap();
     assert!(!artists.is_empty(), "the artist is found");
 }
+
+const EDITION: &str = r#"{"id":42,"title":"Low Water","released":"1994-03-00","year":1994,"country":"UK","master_id":7,
+ "artists":[{"id":1,"name":"Harbour (2)"}],"labels":[{"id":3,"name":"Quay","catno":"QUAY 01"}],
+ "companies":[{"id":5,"name":"The Works","catno":"","entity_type_name":"Pressed By"}],
+ "formats":[{"name":"Vinyl","qty":"2","text":"Blue","descriptions":["LP","Album"]}],
+ "identifiers":[{"type":"Matrix / Runout","value":"X-1","description":"Side A"}],"genres":["Electronic"],"styles":[],
+ "extraartists":[{"id":2,"name":"Ada Moor","anv":"A. Moor","role":"Mixed By","tracks":"A1"},{"id":8,"name":"Lee","role":"Mixed By","tracks":""}],
+ "notes":"By [a=Ada Moor (3)].","community":{"have":12,"want":3,"rating":{"average":4.5,"count":2}},
+ "tracklist":[{"position":"","type_":"heading","title":"Side one"},{"position":"A1","type_":"track","title":"Ebb","duration":"4:05",
+  "extraartists":[{"id":9,"name":"Guest","role":"Voice"}]}]}"#;
+
+#[tokio::test]
+async fn a_page_leads_to_the_others_and_is_asked_for_once() {
+    let m = Mock::start(|_| ok(EDITION)).await;
+    let d = source(&m);
+    let p = d.page("release", 42).await.unwrap().unwrap();
+    assert_eq!(d.page("release", 42).await.unwrap().as_ref(), Some(&p));
+    assert_eq!(m.seen().len(), 1, "a page gone back to asks nothing");
+    assert_eq!((p.at.as_str(), p.url.as_str()), ("release/42", "https://www.discogs.com/release/42"));
+    assert_eq!((p.by[0].name.as_str(), p.by[0].at.as_deref()), ("Harbour", Some("artist/1")));
+    let facts: Vec<String> = p
+        .facts
+        .iter()
+        .map(|f| {
+            let values: Vec<String> = f
+                .values
+                .iter()
+                .map(|v| {
+                    [Some(v.name.clone()), v.at.clone(), v.note.clone()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join("|")
+                })
+                .collect();
+            format!("{}: {}", f.what, values.join("; "))
+        })
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            "Released: 1994-03",
+            "Country: UK",
+            "Format: 2 × Vinyl, LP, Album, Blue",
+            "Label: Quay|label/3|QUAY 01",
+            "Genre: Electronic",
+            "Album: All editions|master/7",
+            "Pressed By: The Works|label/5",
+            "Matrix / Runout: X-1|Side A",
+            "Rating: 4.50 of 5, by 2",
+            "Collectors: 12 have it, 3 want it",
+        ]
+    );
+    assert_eq!(p.text.as_deref(), Some("By Ada Moor."));
+    let mixed: Vec<_> = p.credits[0].values.iter().map(|v| (v.name.as_str(), v.note.as_deref())).collect();
+    assert_eq!((p.credits[0].what.as_str(), mixed), ("Mixed By", vec![("A. Moor", Some("A1")), ("Lee", None)]));
+    assert!(p.tracks[0].heading && !p.tracks[1].heading);
+    assert_eq!((p.tracks[1].length.as_deref(), p.tracks[1].credits[0].what.as_str()), (Some("4:05"), "Voice"));
+    assert_eq!(p.list, None);
+    assert_eq!(d.page("user", 1).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_list_says_what_each_is_and_whether_more_comes() {
+    let m = Mock::start(|_| {
+        ok(r#"{"pagination":{"page":1,"pages":2},"releases":[
+            {"id":7,"type":"master","title":"Low Water","year":1994,"role":"Main","artist":"Harbour (2)"},
+            {"id":43,"type":"release","title":"Tide","year":0,"role":"TrackAppearance","format":"CD, Comp","label":"Quay"}]}"#)
+    })
+    .await;
+    let d = source(&m);
+    let l = d.list("artist", 1, 1).await.unwrap().unwrap();
+    let rows: Vec<_> = l.items.iter().map(|r| (r.at.as_str(), r.title.as_str(), r.note.as_str())).collect();
+    assert_eq!(
+        rows,
+        [("master/7", "Low Water", "1994 · Harbour"), ("release/43", "Tide", "CD, Comp · Quay · Track appearance")]
+    );
+    assert_eq!(l.next, Some(2));
+    assert_eq!(m.seen()[0].path, "/artists/1/releases");
+    assert_eq!(d.list("release", 42, 1).await.unwrap(), None, "an edition has no list");
+}

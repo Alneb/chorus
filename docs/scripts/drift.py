@@ -55,9 +55,10 @@ NOT_WEB = {
     **dict.fromkeys(["get_review", "decide_review"], "Tidy up reads the list and decides in batches"),
     "copy_pins": "a song's page carries its own pin", "list_release_groups": "the grids read the albums list",
     "random_tracks": "the web shuffles the whole library itself",
+    "mix_around": "apps from before the radio ask for it",
+    "track_ids": "a song played by itself goes on as a radio; pages from before that ask for it",
     "track_look_up": "YouTube's answers are closed to other sites' pages; the server streams to the browser",
     "discover_providers": "the Server page reads it inside the admins' status",
-    **dict.fromkeys(["past_queues", "past_queue"], "for other clients: the web has the history"),
     "events": "the event socket", "batch": "api/patient.ts sends it by its path",
 }
 # Operations the web should call and doesn't, with their gap.

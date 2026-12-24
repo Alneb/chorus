@@ -115,7 +115,7 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
         Soft("Nobody has songs or albums of theirs right now.")
       }
       items(far.shelves, { "shelf ${it.title}" }) { CardShelf(it, tile) }
-      about?.let { item("about") { AboutIt(it) } }
+      about?.let { item("about") { AboutIt(it, (far.by.map { w -> w.name } + far.title).joinToString(" ")) } }
       if (far.foot != "") item("foot") { Text(far.foot, Modifier.padding(GUTTER), style = Type.small, color = LocalColours.current.soft) }
     }
   }

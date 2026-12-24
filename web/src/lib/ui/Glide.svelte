@@ -8,18 +8,22 @@
   /** It rests this long at each end, and goes so many pixels a second. */
   const RESTS = 2000;
   const PACE = 42;
+  /** How much of the line fades where the text goes on. */
+  const FADE = 22;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const glide: Attachment<HTMLElement> = (line) => {
     const text = line.firstElementChild;
     if (!(text instanceof HTMLElement)) return;
     let going: Animation | undefined;
+    let edges: Animation | undefined;
     let was = 0;
     const seen = new ResizeObserver(() => {
       const over = Math.max(0, Math.ceil(text.offsetWidth - line.clientWidth));
       if (over === was) return;
       was = over;
       going?.cancel();
+      edges?.cancel();
       long = over > 2;
       if (!long || still) return;
       const ms = RESTS * 2 + (over / PACE) * 1000;
@@ -28,12 +32,27 @@
         [{ transform: here }, { transform: here, offset: RESTS / ms }, { transform: there, offset: 1 - RESTS / ms }, { transform: there }],
         { duration: ms, iterations: Infinity, direction: "alternate" },
       );
+      // Only an end with more behind it fades: neither the first letter at rest nor the last one.
+      const fades = Math.min(0.5, FADE / over) * (1 - (2 * RESTS) / ms);
+      const [off, on] = ["0px", `${String(FADE)}px`];
+      edges = line.animate(
+        [
+          { "--fade-left": off, "--fade-right": on },
+          { "--fade-left": off, offset: RESTS / ms },
+          { "--fade-left": on, offset: RESTS / ms + fades },
+          { "--fade-right": on, offset: 1 - RESTS / ms - fades },
+          { "--fade-right": off, offset: 1 - RESTS / ms },
+          { "--fade-left": on, "--fade-right": off },
+        ],
+        { duration: ms, iterations: Infinity, direction: "alternate" },
+      );
     });
     seen.observe(line);
     seen.observe(text);
     return () => {
       seen.disconnect();
       going?.cancel();
+      edges?.cancel();
     };
   };
 </script>
@@ -55,6 +74,6 @@
   }
   .long {
     text-overflow: clip;
-    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
   }
 </style>

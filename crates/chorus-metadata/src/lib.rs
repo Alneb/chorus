@@ -25,6 +25,7 @@ pub mod aliases;
 pub mod consensus;
 pub mod hearing;
 pub mod lookup;
+pub mod map;
 pub mod model;
 pub mod neighbours;
 pub mod normal;

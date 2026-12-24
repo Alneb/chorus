@@ -1,7 +1,7 @@
 <script lang="ts">
-  // One question: both sides, why chorus isn't sure, and the answers.
+  // One question: both sides, what chorus would answer, and the answers; how the two differ is a press away.
   import type { Schemas } from "../../api/client";
-  import { asks, does, type Known } from "../../questions";
+  import { advice, asks, does, type Known } from "../../questions";
   import { evidence, knownOf, knownRecord } from "../../tidy";
   import Compared from "./Compared.svelte";
   import Proposal from "./Proposal.svelte";
@@ -15,6 +15,7 @@
   }
   const { it, decide, take, later }: Props = $props();
   const words = $derived(asks(it.kind));
+  const hint = $derived(it.decidable ? advice(it) : undefined);
   const [first, ...others] = $derived(it.candidates ?? []);
   const ours = $derived(it.sides.flatMap((s) => (s.now === null || s.now === undefined ? [] : [s.now])));
   /** Both sides in words; none while one of them is gone. */
@@ -31,16 +32,22 @@
     {#each it.sides as s, i (i)}<Side it={s} />{/each}
     {#if first !== undefined}<Proposal it={first} />{/if}
   </div>
-  {#if both !== undefined}<Compared {...both} />{/if}
-  <small class="why">Why it is asked: {it.evidence.map(evidence).join(" · ")}</small>
-  {#if it.decidable && does(it.kind) !== ""}<small class="why">{words.yes}: {does(it.kind)}</small>{/if}
+  {#if hint !== undefined}<p><b>Suggested: {hint.verdict === "accept" ? words.yes : words.no}.</b> {hint.why}</p>{/if}
   <div class="acts">
     {#if it.decidable}
-      <button type="button" class="go" data-yes onclick={() => { decide("accept"); }}>{words.yes}</button>
-      <button type="button" class="quiet" data-no onclick={() => { decide("reject"); }}>{words.no}</button>
+      <button type="button" class={hint?.verdict === "accept" ? "go" : "quiet"} data-yes onclick={() => { decide("accept"); }}>{words.yes}</button>
+      <button type="button" class={hint?.verdict === "reject" ? "go" : "quiet"} data-no onclick={() => { decide("reject"); }}>{words.no}</button>
     {/if}
     <button type="button" class="quiet soft" data-later onclick={later}>Not now</button>
   </div>
+  <details>
+    <summary class="soft">More about it</summary>
+    <div class="more">
+      {#if both !== undefined}<Compared {...both} />{/if}
+      <small class="soft">chorus sees: {it.evidence.map(evidence).join(" · ")}</small>
+      {#if it.decidable && does(it.kind) !== ""}<small class="soft">{words.yes}: {does(it.kind)}</small>{/if}
+    </div>
+  </details>
   {#if others.length > 0}
     <details>
       <summary>{others.length === 1 ? "Or this one" : `Or one of these ${String(others.length)}`}</summary>
@@ -68,7 +75,11 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: 16px 24px;
   }
-  .why,
+  .more {
+    display: grid;
+    gap: 12px;
+    padding-top: 12px;
+  }
   .soft {
     color: var(--ink-soft);
   }

@@ -16,6 +16,7 @@ use chorus_services::whole::ArtistAt;
 use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
 use chorus_wire::whole::CreditedArtistDto;
 
+use crate::discogs::led_to_discogs;
 use crate::extract::{Json, Path, Query};
 use crate::found::{Found, live};
 use crate::library::{portrait_url, store_err};
@@ -37,6 +38,7 @@ pub(crate) fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
             licence: t.licence.map(str::to_owned),
         }),
         links: a.links.into_iter().map(|l| WebLinkDto { kind: l.kind, url: l.url }).collect(),
+        discogs: None,
         picture: a.picture.map(|p| PictureDto {
             url: portrait,
             source: p.source,
@@ -62,7 +64,7 @@ pub async fn artist_info(
     let about = state.svc().info().artist(id).await.map_err(|e| store_err(&e))?;
     let row = state.svc().library().artist(id).await.map_err(|e| store_err(&e))?;
     let portrait = row.and_then(|a| portrait_url(&state, &Urls::for_principal(&auth.principal), &a));
-    Ok(Json(info_dto(about, portrait)))
+    Ok(Json(led_to_discogs(&state, info_dto(about, portrait))))
 }
 
 /// An album's description and links, each with its source.
@@ -74,7 +76,8 @@ pub async fn release_group_info(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<InfoDto>, ApiError> {
-    Ok(Json(info_dto(state.svc().info().album(id).await.map_err(|e| store_err(&e))?, None)))
+    let about = state.svc().info().album(id).await.map_err(|e| store_err(&e))?;
+    Ok(Json(led_to_discogs(&state, info_dto(about, None))))
 }
 
 /// Choose an artist's picture: the body is the image. It is shown before any other.

@@ -24,9 +24,10 @@ use crate::weeklies;
 
 /// A day's suggestions stay for the day; this is how soon a failed try is made up for.
 const EVERY: Duration = Duration::from_secs(2 * 3600);
-/// Suggested artists whose best-known songs are asked for, and how many songs of each.
+/// Suggested artists whose best-known songs are asked for, and how many songs of each: more than are shown, as
+/// some were heard.
 const ARTISTS_ASKED: usize = 12;
-const SONGS_EACH: usize = 5;
+const SONGS_EACH: usize = 12;
 /// How long ListenBrainz may be out of reach before it is a warning: a few passes. Until then each
 /// failed pass is noted quietly and made up for by the next (LB has short outages).
 const GRACE_MS: i64 = 12 * 3600 * 1000;
@@ -78,7 +79,23 @@ fn releasing(api: Arc<ApiState>) -> Job {
     .when_due()
 }
 
-async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Vec<FreshRelease>)>>) -> anyhow::Result<()> {
+/// The day's lists for everybody.
+struct Lists {
+    out: Vec<FreshRelease>,
+    to_come: Vec<FreshRelease>,
+}
+
+async fn both_ways() -> Result<Lists, chorus_providers::http::ProviderError> {
+    let out = fresh::fresh_releases(DEFAULT_BASE_URL).await?;
+    // Without what is to come the day still has its new releases.
+    let to_come = fresh::coming_releases(DEFAULT_BASE_URL).await.unwrap_or_else(|e| {
+        info!(error = %e, "no list of releases to come today");
+        Vec::new()
+    });
+    Ok(Lists { out, to_come })
+}
+
+async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Lists)>>) -> anyhow::Result<()> {
     let now = chorus_services::scrobble::now();
     let (recommend, day) = (api.svc().recommend(), now.0.div_euclid(DAY_MS));
     let mut kept = kept.lock().await;
@@ -88,8 +105,8 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Vec<Fre
         }
         let fresh = match &mut *kept {
             Some((of, list)) if *of == day => &*list,
-            stale => match fresh::fresh_releases(DEFAULT_BASE_URL).await {
-                Ok(list) => &stale.insert((day, list)).1,
+            stale => match both_ways().await {
+                Ok(lists) => &stale.insert((day, lists)).1,
                 Err(e) => {
                     info!(error = %e, "no list of new releases yet; trying again later");
                     return Ok(());
@@ -97,7 +114,9 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Vec<Fre
             },
         };
         let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
-        recommend.prepare_releases(&whole, u.user.id, now, fresh).await?;
+        // First, as the day counts as done once the new ones are kept.
+        recommend.prepare_coming(&whole, u.user.id, now, &fresh.to_come).await?;
+        recommend.prepare_releases(&whole, u.user.id, now, &fresh.out).await?;
     }
     Ok(())
 }
@@ -117,7 +136,8 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
     let now = chorus_services::scrobble::now();
     let recommend = api.svc().recommend();
-    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
+    // A guest has no Discover page.
+    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
         let user = u.user.id;
         if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
@@ -244,6 +264,7 @@ fn to_try(r: TopRecording) -> SongToTry {
         album: r.album,
         duration_ms: r.duration_ms,
         thumbnail: None,
+        row: String::new(),
     }
 }
 

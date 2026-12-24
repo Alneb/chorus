@@ -77,6 +77,9 @@ impl WriteTx {
         let mut done = Linked::default();
         let mut new: Vec<&SourceLink> = Vec::new();
         for l in links {
+            if l.entity == EntityKind::Artist && l.method != LinkMethod::Text {
+                self.drop_artist_guess(Id::from_raw(l.id), l.record.source).await?;
+            }
             // One decision may name a pair twice (a release listing a recording on two tracks).
             if new.iter().any(|n| n.entity == l.entity && n.id == l.id && n.record == l.record) {
                 continue;
@@ -762,18 +765,20 @@ impl Store {
             .collect()
     }
 
-    /// Records things are linked to, but that were never fetched.
-    pub async fn links_without_record(&self, source: Source, kind: RecordKind, limit: u32) -> Result<Vec<RecordRef>> {
+    /// Records things are linked to that never told them anything: never fetched, or kept since before the link.
+    pub async fn links_unheard(&self, source: Source, kind: RecordKind, limit: u32) -> Result<Vec<RecordRef>> {
         let (src, k, limit) = (source.as_str(), kind.as_str(), i64::from(limit));
-        let ids = sqlx::query_scalar!(
+        let ids: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT l.external_id FROM source_link l
+             LEFT JOIN source_record r ON r.source = ?1 AND r.kind = ?2 AND r.external_id = l.external_id
              WHERE l.source = ?1 AND l.kind = ?2 AND l.state = 'linked' AND NOT EXISTS (
-               SELECT 1 FROM source_record r WHERE r.source = ?1 AND r.kind = ?2 AND r.external_id = l.external_id)
+               SELECT 1 FROM claim c WHERE c.record_id = r.id
+                 AND c.artist_id IS l.artist_id AND c.release_group_id IS l.release_group_id)
              ORDER BY l.external_id LIMIT ?3",
-            src,
-            k,
-            limit
         )
+        .bind(src)
+        .bind(k)
+        .bind(limit)
         .fetch_all(self.reader())
         .await?;
         ids.into_iter().map(|id| record_ref(src, k, id)).collect()

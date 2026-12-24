@@ -12,7 +12,7 @@ use chorus_domain::matching::fold;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream_match::{AliasRelation, AliasSource, Aliases};
 use chorus_providers::stream::RemoteHit;
-use chorus_store::{MbCached, RetryBefore};
+use chorus_store::{MbCached, RetryBefore, StoreError};
 use tracing::warn;
 
 use super::Scrobbles;
@@ -67,7 +67,7 @@ pub(super) fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<Entry
 impl Scrobbles {
     /// What the text's artist is called elsewhere: MusicBrainz's names for whom it credits, and the
     /// library's for an artist of that name.
-    pub(super) async fn names_for(&self, text: &ListenText, known: Option<&MbCached>) -> Result<Aliases> {
+    pub(super) async fn names_for(&self, text: &ListenText, known: Option<&MbCached>) -> Result<Aliases, StoreError> {
         let mut names = Aliases::default();
         if let Some(MbCached::Matched { hit, .. }) = known {
             for group in &hit.known_as {

@@ -280,3 +280,40 @@ async fn old_linked_records_are_named_until_looked_at() {
     tx.commit().await.unwrap();
     assert_eq!(old(1).await, vec![], "not again until it is old once more");
 }
+
+/// 832 of 1,792 linked artists had nothing of their record, which was kept before they were linked (2026-12-24).
+#[tokio::test]
+async fn a_record_kept_before_the_link_is_still_heard() {
+    let (store, _dir) = store().await;
+    album(&store).await;
+    let group = text(&store, "SELECT release_group_id FROM release").await.parse().unwrap();
+    let stated =
+        Stated { field: FieldId::ReleaseGroup(ReleaseGroupField::FirstDate), value: "2007".into(), share: Share::FULL };
+    let kept = Record {
+        reference: mb(RecordKind::ReleaseGroup, GROUP),
+        tracks: vec![],
+        stated: vec![stated],
+        related: vec![],
+        ..record()
+    };
+    let unheard = || store.links_unheard(Source::MusicBrainz, RecordKind::ReleaseGroup, 9);
+    let mut tx = store.write().await.unwrap();
+    tx.put_record_claims(&kept).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(unheard().await.unwrap(), [], "nothing is linked to it");
+    let link = SourceLink {
+        entity: EntityKind::ReleaseGroup,
+        id: group,
+        record: kept.reference.clone(),
+        method: LinkMethod::Text,
+        confidence: 0.9,
+    };
+    let mut tx = store.write().await.unwrap();
+    tx.link_unjournaled(&link).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(unheard().await.unwrap(), std::slice::from_ref(&kept.reference));
+    let mut tx = store.write().await.unwrap();
+    tx.put_record_claims(&kept).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(unheard().await.unwrap(), []);
+}

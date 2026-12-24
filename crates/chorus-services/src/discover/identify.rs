@@ -9,11 +9,11 @@ use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
-    AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
-    VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
+    AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
+    StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
-use chorus_store::Store;
+use chorus_store::{Store, StoreError};
 
 use super::{Discover, SearchStatus};
 use crate::error::Result;
@@ -26,7 +26,7 @@ const OFFERED: usize = 6;
 
 /// Tell `names` what else the library calls the artist of this name: a service may write them in another
 /// script, or by a name of before.
-pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut Aliases) -> Result<()> {
+pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut Aliases) -> Result<(), StoreError> {
     for other in store.artist_names(artist).await? {
         names.add(artist, &other, AliasRelation::Same, AliasSource::Library);
     }
@@ -69,6 +69,17 @@ fn offer(h: &RemoteHit) -> Offer<'_> {
         version: h.version,
         kind: if song { OfferKind::Song } else { OfferKind::Video },
     }
+}
+
+/// An upload called "Artist - Song" as the song it is, by its artist; a cover stays with who uploaded it.
+fn cleaned(kin: Kin, hit: RemoteHit, wanted: &Wanted<'_>) -> VersionHit {
+    let read = chorus_domain::upload::as_wanted(&hit.title, wanted.title, wanted.artist);
+    let (title, artists) = match read {
+        Some(read) if kin == Kin::Cover => (read.title, hit.artists.clone()),
+        Some(read) => (read.title, vec![read.artist]),
+        None => (hit.title.clone(), hit.artists.clone()),
+    };
+    VersionHit { kin, title, artists, hit }
 }
 
 /// Which row to take for a song whose length nobody told: its title and artist as asked for, a song and
@@ -137,12 +148,22 @@ pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) ->
     }
 }
 
+/// One of a song's versions at a provider, called as the song is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VersionHit {
+    pub kin: Kin,
+    pub title: String,
+    pub artists: Vec<String>,
+    /// As the provider lists it.
+    pub hit: RemoteHit,
+}
+
 /// What the providers have of a song, for its page.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Versions {
     /// The same title by the same artist (an upload counts when its title names them): studio, live,
-    /// remix, whoever uploaded it. The wanted version first, then by length; covers last.
-    pub hits: Vec<RemoteHit>,
+    /// remix, whoever uploaded it. The same recording first, then by length; covers last.
+    pub hits: Vec<VersionHit>,
     /// Providers that gave no answer: the list may lack theirs.
     pub silent: Vec<chorus_domain::stream::ProviderId>,
 }
@@ -159,7 +180,10 @@ impl Discover {
         let silent = answer.providers.iter().filter(|p| !matches!(p.status, SearchStatus::Ok { .. }));
         let silent = silent.map(|p| p.provider).collect();
         let offers: Vec<Offer<'_>> = answer.hits.iter().map(offer).collect();
-        let hits = rank_versions(wanted, &offers).iter().map(|(i, _)| answer.hits[*i].clone()).collect();
+        let hits = rank_versions(wanted, &offers)
+            .iter()
+            .map(|(i, kin)| cleaned(*kin, answer.hits[*i].clone(), wanted))
+            .collect();
         Ok(Versions { hits, silent })
     }
 
@@ -248,7 +272,9 @@ mod tests {
         let found = d.versions(&wanted).await.unwrap();
         let titles: Vec<&str> = found.hits.iter().map(|h| h.title.as_str()).collect();
         assert_eq!(titles.len(), 2, "{titles:?}");
-        assert!(titles[0].ends_with("East Hastings") && titles[1].ends_with("(Live)"), "{titles:?}");
+        assert_eq!(titles, ["East Hastings", "East Hastings (Live)"], "without the artist an upload writes before it");
+        assert_eq!(found.hits[0].artists, ["Godspeed You! Black Emperor"]);
+        assert_eq!(found.hits.iter().map(|h| h.kin).collect::<Vec<_>>(), [Kin::Same, Kin::Version]);
     }
 
     #[test]

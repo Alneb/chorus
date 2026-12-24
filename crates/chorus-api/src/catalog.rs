@@ -26,7 +26,7 @@ use chorus_wire::catalog::{
     EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelatedSong, RelationDto,
     ReleaseGroupDto, ReleaseGroupPage, RoleDto,
 };
-use chorus_wire::discover::VersionList;
+use chorus_wire::discover::{RemoteHitDto, VersionDto, VersionList};
 use chorus_wire::library::Page;
 
 use crate::found::Found;
@@ -449,7 +449,14 @@ pub async fn recording_versions(
 ) -> Result<Json<VersionList>, ApiError> {
     let found = crate::whole::whole(&state).versions(id).await.map_err(crate::service_call::service_err)?;
     let now = chorus_domain::time::UnixMs(crate::now_ms());
-    let versions = found.hits.iter().map(|hit| crate::discover::hit_dto(hit, &state.key, now)).collect();
+    let versions = found
+        .hits
+        .into_iter()
+        .map(|v| {
+            let hit = crate::discover::hit_dto(&v.hit, &state.key, now);
+            VersionDto { hit: RemoteHitDto { title: v.title, artists: v.artists, ..hit }, kin: v.kin }
+        })
+        .collect();
     Ok(Json(VersionList { versions, silent: found.silent }))
 }
 
@@ -515,6 +522,7 @@ fn profile_of(state: &ApiState, view: &View, a: ArtistProfileRow) -> ArtistProfi
         kind: a.kind,
         disambiguation: a.disambiguation,
         mbid: a.mbid,
+        genres: a.genres,
         aliases: a
             .aliases
             .into_iter()

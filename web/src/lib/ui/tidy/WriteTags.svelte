@@ -51,7 +51,7 @@
   {@render form()}
   <button type="button" class="go" disabled={plan.looking || typed === undefined} onclick={() => { notices.attempt(look()); }}>{plan.looking ? "Reading the files…" : "See what would change"}</button>
 {:else if plan.work === undefined}
-  <p>Your files keep the tags they have until you write these into them. You see every change first, and can take it back.</p>
+  <p>You see every change first, and can take it back.</p>
   <details>
     <summary>Which tags</summary>
     <div class="tags">

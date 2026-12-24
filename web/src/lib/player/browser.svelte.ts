@@ -178,6 +178,16 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
+  /** A radio's songs from the first. It has its own order, from near to far, and never ends: shuffle and repeat go off. */
+  radio(tracks: readonly TrackId[]): void {
+    if (tracks.length === 0) return;
+    this.#do(async () => {
+      if (this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: null, seed: seed() });
+      if (this.repeat !== "off") await this.#edit({ op: "set_repeat", repeat: "off" });
+      await this.#pick({ op: "play_context", source: { kind: "mix" }, tracks: [...tracks], start: 0, seed: seed() });
+    });
+  }
+
   shuffle(from: Source, tracks: readonly TrackId[]): void {
     if (tracks.length === 0) return;
     this.#do(async () => {

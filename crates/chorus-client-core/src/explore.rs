@@ -11,6 +11,7 @@ use chorus_domain::id::{
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_wire::catalog::{CopyDto, EditionDto, ReleaseGroupDto};
 use chorus_wire::playlists::{EntryDto, MemberDto, PlaylistEditDto, PlaylistEditOp};
+use chorus_wire::song::SongIs;
 
 use crate::details::{self, Fact};
 use crate::format::{clock, credit};
@@ -321,7 +322,7 @@ pub struct EntryRow {
     pub duration: String,
     /// `None`: unmatched, or matched with nothing that plays.
     pub track: Option<TrackUid>,
-    /// Matched to a library recording (by the import, the server's resolver or a person).
+    /// Matched to a recording (by the import, the server's resolver or a person). Not so with a `track`: a guess.
     pub matched: bool,
 }
 
@@ -405,14 +406,15 @@ pub fn playlist_edit_line(e: &PlaylistEditDto) -> String {
 }
 
 pub fn entry_row(e: &EntryDto) -> EntryRow {
-    match &e.track {
+    // The best guess plays too, and stays to be matched.
+    match e.track.as_ref().or_else(|| e.song.track()) {
         Some(t) => EntryRow {
             entry: e.id,
             title: t.title.clone(),
             credit: t.artist.clone(),
             duration: t.duration_ms.map(clock).unwrap_or_default(),
             track: Some(t.id),
-            matched: true,
+            matched: !matches!(e.song, SongIs::Guess { .. }),
         },
         None => EntryRow {
             entry: e.id,

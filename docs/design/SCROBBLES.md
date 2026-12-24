@@ -66,7 +66,7 @@ again.
 | `GET /api/listens` | One's listens, newest first; `q` searches them |
 | `POST /1/submit-listens` | ListenBrainz clients: `single`, `import`, `playing_now` |
 | `GET /1/validate-token` | The same |
-| `GET /1/user/{user}/listens`, `/playing-now` | The same; only with a key of that user. A listening history is private in chorus |
+| `GET /1/user/{user}/listens`, `/listen-count`, `/playing-now` | The same; only with a key of that user. A listening history is private in chorus |
 | `POST /1/feedback/recording-feedback`, `GET /1/feedback/user/{user}/get-feedback` | Loves and hates |
 | `POST /1/delete-listen` | Deletes a listen |
 | `/2.0/` | Last.fm clients: `auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, `track.love`, `track.unlove` |
@@ -182,7 +182,7 @@ most played first, 40 in a pass.
 | Route (scope `scrobble`) | `chorusd` | What it does |
 |---|---|---|
 | `GET /api/listens/unlinked` | `listens unlinked` | Texts without a song, most played first, and how far the search is |
-| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first |
+| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first. Left out are those that only write the same names otherwise: a guest, a remaster, a composer before the title, an artist known by both names |
 | `PUT /api/listens/links/{key}` | `listens link` | Links a text by hand. Linking it to the song it has confirms the link |
 | `DELETE /api/listens/links/{key}?keep` | `listens unlink` | Removes a link. Unless `keep=false`, no automatic method links the text again |
 | `POST /api/listens/resolve` | `listens resolve` | Tries all unlinked texts now |
@@ -284,5 +284,4 @@ Loves reach every account that is on.
 ## Limitations
 
 - Links by MusicBrainz id or ISRC are not shared between users [G-139].
-- The old Audioscrobbler 1.2 protocol, Last.fm's browser sign-in for clients, and ListenBrainz's `listen-count` are not
-  served [G-047].
+- The old Audioscrobbler 1.2 protocol and Last.fm's browser sign-in for clients are not served [G-047].

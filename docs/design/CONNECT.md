@@ -49,11 +49,10 @@ Edits need the `playlists` scope:
 
 **Earlier queues.** `GET /api/queue/past` lists the last 20 queues, one for each album, playlist or artist, without
 queues of a single song. `GET /api/queue/past/{id}` gives `source`, `tracks` and `start`, ready for `play_context`.
-The apps don't show them: what was played is in the history.
+The apps have them in the queue's own menu, out of the way.
 
-**Keep playing.** With the user setting `keep_playing`, the server adds up to 25 similar songs when the last song of the
-queue starts and repeat is off. None of them was in the queue already. See
-[a mix around something](SHUFFLE.md#a-mix-around-something).
+**Keep playing.** With the user setting `keep_playing`, the queue goes on as a [radio](RADIO.md) around its last songs when
+the last one starts and repeat is off. None of its songs was in the queue already.
 
 ## The live session
 

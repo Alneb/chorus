@@ -20,7 +20,7 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 
 | Route | Fields |
 |---|---|
-| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation`, `relation` |
+| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation`, `genres`, `relation` |
 | `PATCH /api/library/release-groups/{id}` | `primary_type`, `artists`, `default_edition` |
 | `PATCH /api/library/releases/{id}` | `title`, `date`, `status`, `country` (two capital letters), `barcode` |
 | `PATCH /api/library/recordings/{id}` | `title`, `version`, `hidden` |
@@ -28,6 +28,8 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 
 - **`artists`** says who an album is by, on all of its editions: `[{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]`.
   Its songs keep their own artists.
+- **`genres`** says what an artist plays, the main genre first: `["ska", "punk rock"]`. `null` goes back to what the
+  sources say. A song or an album that has genres of its own keeps them ([Genres](GENRES.md)).
 - **`default_edition`** is the edition that the album shows first. It must be one of the album's; `null` lets chorus
   choose again ([Identity](IDENTITY.md)).
 - **`relation`** says how two artists belong together: `{"kind": "member_of", "outgoing": true, "artist": "<uuid>",
@@ -113,6 +115,7 @@ A person's likes, stars, ratings and exclusions have a journal of their own.
 - Changes made through any interface are in it, OpenSubsonic included.
 - Undoing a like also takes it back at Last.fm and ListenBrainz.
 - An undo is refused when the mark has changed since. It is an entry itself, so it can be undone.
+- An entry that can't be undone any more is kept for a year.
 - Nobody else sees it, and the library's history doesn't list it.
 
 ## A playlist's history

@@ -110,7 +110,7 @@ mod tests {
             gaps: vec![],
             entries: 0,
             editable: true,
-            smart: false,
+            kind: chorus_domain::playlist::PlaylistKind::Static,
             mine: true,
             created_at: None,
             last_added_at: None,
@@ -138,8 +138,8 @@ mod tests {
         let t: TrackUid = id(30);
         let mut lib = Library {
             artists: vec![
-                Artist { id: a1, name: "B".into(), albums: vec![g] },
-                Artist { id: a2, name: "A".into(), albums: vec![] },
+                Artist { id: a1, name: "B".into(), sorts_as: "B".into(), albums: vec![g] },
+                Artist { id: a2, name: "A".into(), sorts_as: "A".into(), albums: vec![] },
             ],
             ..Library::default()
         };

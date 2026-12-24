@@ -49,7 +49,7 @@
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
                       {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if rest.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
-                      <span class="says">{item.label}</span>
+                      <span class="says">{item.label}{#if item.note !== undefined}<small>{item.note}</small>{/if}</span>
                     </div>
                   {/snippet}
                 </DropdownMenu.Item>
@@ -120,6 +120,10 @@
     padding-block: 7px;
     line-height: 1.3;
     overflow-wrap: anywhere;
+  }
+  .says small {
+    display: block;
+    color: var(--ink-soft);
   }
   .item:global([data-highlighted]) {
     background: var(--hover);

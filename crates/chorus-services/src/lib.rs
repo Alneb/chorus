@@ -42,6 +42,7 @@ pub mod playback;
 pub mod playlist_files;
 pub mod playlists;
 pub mod queue;
+pub mod radio;
 pub mod rawtags;
 pub mod recommend;
 pub mod releases;

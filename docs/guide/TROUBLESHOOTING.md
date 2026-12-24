@@ -30,7 +30,7 @@ What to check when something doesn't work. Most of it needs an administrator.
    without Docker until [the extractor is set up](../DEPLOY.md#without-docker).
 5. Check that the server itself has internet access, and that an ad blocker for the whole network isn't blocking YouTube.
 
-If only one song fails, open **About this song** and choose another version under **Also on the streaming services**. A
+If only one song fails, open **About this song** and choose one under **Also on the streaming services** or **Other versions to stream**. A
 guest who played 60 new songs within an hour has to wait.
 
 ## Songs don't play in one browser or app

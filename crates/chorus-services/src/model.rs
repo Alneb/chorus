@@ -48,6 +48,8 @@ pub use chorus_store::{
     MbCached, NewAccount, PlayedOf, Recap, RecapQuery, Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike,
     StoredListen,
 };
+// what a radio learned
+pub use chorus_store::HiddenThing;
 // queue and sync
 pub use chorus_store::{ChangeEntry, PastQueue, QueueRefusal, StoredQueue, Waiting};
 // lyrics

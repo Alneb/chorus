@@ -11,6 +11,10 @@ interfaces return them. For administrators and developers. Portraits and covers 
    language that has one.
 3. The text is kept as the artist's biography or the album's description, with a link to the article.
 
+An artist without a match may be named by the listens: a scrobbler or ListenBrainz sends an artist's MusicBrainz id along.
+When every listen under exactly that name gives one id, and no other artist here has it, the artist gets what MusicBrainz
+says of it. It stays a guess: it never joins two artists, and a real match replaces it.
+
 An artist that MusicBrainz doesn't identify is looked for on Wikidata by exact name, and taken only when one of up to
 three of their album titles in your library is by that artist and by no other of the name.
 

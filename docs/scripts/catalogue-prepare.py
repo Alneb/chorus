@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["duckdb>=1.1", "pyarrow>=18", "regex"]
+# ///
 """Prepare chorus's catalogue.db from the Spotify metadata Parquet mirror (G-172, B6 first half).
 
 A one-off, admin-run script (docs/design/DISCOVERY.md §8). It reads the Hugging Face mirror

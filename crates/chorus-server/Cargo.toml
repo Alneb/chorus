@@ -35,7 +35,7 @@ chorus-providers = { path = "../chorus-providers" }
 chorus-metadata.workspace = true
 notify.workspace = true
 rustix.workspace = true
-chorus-metadata-sources = { workspace = true, features = ["musicbrainz", "catalogue", "acoustid", "coverart", "discogs", "fanart", "listenbrainz", "wikidata"] }
+chorus-metadata-sources = { workspace = true, features = ["musicbrainz", "catalogue", "acoustid", "coverart", "discogs", "fanart", "listenbrainz", "map", "wikidata"] }
 # Dates in `chorusd listens` output (already in the tree through chorus-providers).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 

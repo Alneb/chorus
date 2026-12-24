@@ -413,6 +413,7 @@ A score of 0.92 without a conflict is a sure match and is taken. Anything less i
 | Shelf | Holds |
 |---|---|
 | `new_releases` | new albums, EPs and singles of artists the user follows |
+| `coming_releases` | what those artists announced for the next three months |
 | `artists_for_you` | artists near those the user likes |
 | `albums_for_you` | albums the library lacks, by artists the user plays |
 | `songs_for_you` | ListenBrainz's recommendations, and the best-known songs of suggested artists |
@@ -422,7 +423,12 @@ A score of 0.92 without a conflict is a sure match and is taken. Anything less i
 `weight / (60 + rank)` for each source that names it, so what several propose rises. Of any 10 in a row, each source has at
 least one while it has some left. At most 3 suggestions rest mainly on the same artist.
 
-**Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days.
+**Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days. A song the
+user heard in any recording isn't there, nor one they don't want played. An artist who is turned away leaves every shelf
+at once.
+
+**Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
+song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 
@@ -435,10 +441,14 @@ who share people with them, then artists that the same people play.
 ### Who one likes
 
 Plays count, 3 of one day at most, and half as much after half a year. **Why:** coming back to somebody says more than one
-long evening. Loves, stars and ratings add to it. This weight orders the shelves and says where suggestions start.
+long evening. Loves, stars and ratings add to it. What the [radio learned](RADIO.md#outside-the-radio) moves it by up to a
+third. This weight orders the shelves and says where suggestions start.
 
 - **Followed:** the user loves a song of theirs, starred them or rated them above 3. Otherwise they were heard on at least
   2 days, with 2 plays' worth left after fading. A rating below 3 prevents it.
+- **Where they start:** the 60 artists with the most weight. **Why:** on 23 dates of one listener's history, 60 found 34 of
+  the 459 artists they took up later among the first 100 suggestions, and 300 found 27. The map of music as one more
+  source pushed good ones out of the first 25, so only radios use it.
 - **Known:** 10 plays, or any love, star or rating. A known artist isn't suggested as a discovery.
 - **Refused:** excluded, dismissed or rated 1. Nothing of theirs is suggested.
 
@@ -450,15 +460,20 @@ and it names nobody. The comparison with the followed artists happens on the ser
 
 - At most 30 releases are kept, 3 of one artist, the best-liked artists first.
 - Compilations, DJ mixes and spoken word are left out, and so is what the library has.
+- A release leaves the shelf after 35 days, also when nothing newer took its place.
 - They are the first shelf and the playlist "Release Radar", with the first two songs of each. A user who deletes the
   playlist doesn't get it back by itself; the Playlists page of the web brings it back.
+
+**What is to come.** A second request asks for what is announced for the next 90 days. The same rules choose from it, and it
+is the shelf "Coming soon", the soonest first. A release leaves the shelf the day it is out.
 
 ## 12. ListenBrainz's playlists
 
 With the user setting `lb_weeklies`, off by default, chorus brings the playlists that ListenBrainz makes for the user. It
 needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
-- They are looked for every 6 hours and put into the playlist folder `ListenBrainz`, each once.
+- They are looked for when they are turned on and every 6 hours, and put into the playlist folder `ListenBrainz`, each once.
+- The switch is on the web's playlists page, over "Made for you", and in the settings.
 - Weekly lists leave after 12 weeks. Yearly ones stay. Daily ones aren't taken.
 - A deleted one doesn't come back.
 - Songs that the library lacks are looked up like those of any playlist (§6).
@@ -616,9 +631,8 @@ Rules:
 - Missing songs aren't requested by themselves [G-175].
 - There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
-- ListenBrainz's playlists can't be fetched on demand and don't influence suggestions [G-180].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
-- Suggestions don't learn from what the user does with them [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
+- Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].

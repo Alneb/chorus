@@ -70,7 +70,7 @@ const TABLE: &[(Says, Words)] = &[
     (Says::Version(Is::Other), &["mono", "stereo"]),
     (Says::Version(Is::Remix), &[
         "remix*", "rmx", "mix", "dub", "remezcla", "ремикс", "リミックス", "리믹스",
-        "bootleg", "mashup", "mash up", "rework", "reworked", "reedit", "re edit",
+        "bootleg", "mashup", "mash up", "rework", "reworked", "reedit", "re edit", "flip",
         "slowed", "reverb", "reverbed", "sped up", "speed up", "nightcore", "daycore", "pitched", "raised pitch",
         "8d audio", "bass boosted",
     ]),
@@ -157,6 +157,10 @@ impl Text {
             return self.marked.contains(word);
         }
         if word == "bootleg" && self.words().iter().any(|w| TAPED.contains(w)) {
+            return false;
+        }
+        // "(DJ Kite Flip)" is a remix; "Flip" and "(Flip the Page)" are names.
+        if word == "flip" && (self.words().len() < 2 || self.words().last() != Some(&"flip")) {
             return false;
         }
         let sought = match word.strip_suffix('*') {
@@ -290,12 +294,21 @@ mod tests {
 
     #[test]
     fn what_uploaders_make_of_a_song_is_no_longer_the_song() {
-        for t in
-            ["Slowed + Reverb", "Slowed & Reverbed", "Sped Up", "Nightcore", "DJ Kite Bootleg", "Kite Mashup", "Rework"]
-        {
+        for t in [
+            "Slowed + Reverb",
+            "Slowed & Reverbed",
+            "Sped Up",
+            "Nightcore",
+            "DJ Kite Bootleg",
+            "Kite Mashup",
+            "Rework",
+            "KITE flip",
+        ] {
             assert_eq!(Text::of(t).says(), Some(Says::Version(Is::Remix)), "{t}");
         }
-        for t in ["Official Bootleg", "The Bootleg Series Vol. 5", "Reverberation", "Slow", "Speed"] {
+        for t in
+            ["Official Bootleg", "The Bootleg Series Vol. 5", "Reverberation", "Slow", "Speed", "Flip", "Flip the Page"]
+        {
             assert_eq!(Text::of(t).says(), None, "{t}");
         }
         assert_eq!(Text::of("Live Bootleg").says(), Some(Says::Version(Is::Live)));

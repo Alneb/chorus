@@ -40,7 +40,6 @@
   }
 </script>
 
-<p>When chorus takes one artist for two, or two for one, say here who the line names.</p>
 <Load {load}>
   <ul>{#each rules as r (r.text)}<li><span class="what"><b>{r.text}</b><small>{r.parts.map((p) => p.name).join(" and ")}</small></span></li>{/each}</ul>
   <form onsubmit={(e) => { notices.attempt(add(e)); }}>

@@ -108,7 +108,7 @@ impl Shelf {
             gaps,
             order: Some(orders::sorting(self.sorts.get(&p.id).copied())),
             mine: p.mine,
-            smart: p.smart,
+            smart: p.smart(),
             ..page
         })
     }

@@ -17,7 +17,7 @@ others through [Sync](SYNC.md).
 | `show_hidden` | `false` | Show songs, albums and artists that a curator hid |
 | `stream_quality` | Wi-Fi `original`, mobile `normal` | How songs are sent; see [Playback quality](#playback-quality) |
 | `shuffle_algorithm` | `spread` | How a queue is shuffled: `pure`, `spread` or `weighted` ([Shuffle](SHUFFLE.md)) |
-| `keep_playing` | `false` | When the last song of the queue starts, add more like it |
+| `keep_playing` | `false` | When the last song of the queue starts, go on as a [radio](RADIO.md) |
 | `lb_weeklies` | `false` | Bring in the playlists ListenBrainz makes for the person |
 | `like_owns` | `false` | Loving a streamed song also downloads it. Only for people who may curate |
 

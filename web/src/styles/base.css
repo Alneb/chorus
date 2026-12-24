@@ -103,6 +103,18 @@ dt {
   color: var(--ink-soft);
 }
 
+/* How far a gliding line fades at each end (Glide.svelte); registered, so that they can move. */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* One line, cut with an ellipsis. */
 .cut {
   display: block;

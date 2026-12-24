@@ -14,6 +14,7 @@ use chorus_domain::settings::ServerSettings;
 use chorus_domain::time::UnixMs;
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
+use chorus_services::discover::Discover;
 use chorus_services::playlist_files::erase::erase_accounts;
 use chorus_services::playlist_files::sync::{Tried, rematch_unmatched};
 use chorus_services::scans::Scans;
@@ -74,10 +75,10 @@ async fn lighten(art: &ArtCache) {
     }
 }
 
-pub fn job(store: Store, art: ArtCache) -> Job {
+pub fn job(store: Store, art: ArtCache, discover: Discover) -> Job {
     let tried = Arc::new(Mutex::new(Tried::default()));
     Job::new("housekeeping", EVERY, move || {
-        let (store, art, tried) = (store.clone(), art.clone(), tried.clone());
+        let (store, art, discover, tried) = (store.clone(), art.clone(), discover.clone(), tried.clone());
         async move {
             match pass(&store, &mut *tried.lock().await).await? {
                 s if s == Swept::default() => debug!("housekeeping: nothing to do"),
@@ -97,6 +98,10 @@ pub fn job(store: Store, art: ArtCache) -> Job {
             if pictured > 0 {
                 info!(pictured, "housekeeping: streamed songs without a picture got their provider's");
             }
+            let faces = chorus_services::discover::portraits::fill(&store, &art, &discover).await?;
+            if faces > 0 {
+                info!(faces, "housekeeping: artists without a picture got the one their page has");
+            }
             Ok(false)
         }
     })
@@ -113,6 +118,24 @@ pub fn erasing(store: Store) -> Job {
     })
     .when_due()
     .whole()
+}
+
+/// How long an entry of a person's own journal stays once it can't be undone any more.
+const MARKS_KEPT_FOR: Duration = Duration::from_secs(365 * 24 * 3600);
+
+/// Drop the old entries of people's own journals that nothing can be undone with, once a day [G-042].
+pub fn journals(store: Store) -> Job {
+    Job::new("old journal entries", Duration::from_secs(24 * 3600), move || {
+        let store = store.clone();
+        async move {
+            let dropped = store.drop_spent_marks(MARKS_KEPT_FOR).await?;
+            if dropped > 0 {
+                info!(dropped, "old entries of people's own journals dropped");
+            }
+            Ok(false)
+        }
+    })
+    .when_due()
 }
 
 /// The transcode and art caches' limits, in bytes.

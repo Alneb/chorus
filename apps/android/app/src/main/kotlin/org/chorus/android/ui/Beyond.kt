@@ -116,10 +116,10 @@ fun LazyListScope.popular(songs: List<Listed>, all: Boolean, playing: String?, m
 
 private const val FEW = 5
 
-/** What others wrote, and where else they are. */
+/** What others wrote, and where else they are. `name`: what to look for at Discogs when nobody says which page it is. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutIt(about: About) {
+fun AboutIt(about: About, name: String) {
   val pages = LocalUriHandler.current
   val nav = LocalNav.current
   val colours = LocalColours.current
@@ -138,6 +138,7 @@ fun AboutIt(about: About) {
       for (one in who) Text(withLatin(one.name), Modifier.presses { nav.follow(one.to) }, style = Type.strong)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      about.discogs?.let { at -> if (at == "search") Quiet("Look on Discogs") { nav.go(Screen.Discogs("search/$name")) } else Quiet("Discogs") { nav.go(Screen.Discogs(at)) } }
       for (link in about.links) Quiet(link.name) { open(link.url) }
     }
   }

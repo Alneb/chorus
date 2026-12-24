@@ -28,6 +28,7 @@
 //! **What it knows about names** comes through one port, [`NameEvidence`], so the metadata crate
 //! can feed it later (DISCOVERY.md §21); [`Aliases`] is today's in-memory book.
 
+use crate::key::NameKey;
 use crate::stream_evidence::Reading;
 use crate::title::{RecordingVersion, Title, mentions_live};
 
@@ -386,24 +387,50 @@ fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
     })
 }
 
+crate::wire_enum! {
+    /// What a row of the same song is to the recording asked about.
+    #[derive(PartialOrd, Ord)]
+    pub enum Kin {
+        /// The same recording, at a service.
+        Same = "same",
+        /// The song by its artist, sung or mixed another time.
+        Version = "version",
+        /// Somebody else's.
+        Cover = "cover",
+    }
+}
+
+/// Longer than this beside the song asked for, a row is a whole concert or album that names it.
+const WHOLE_CONCERT_MS: u64 = 10 * 60 * 1000;
+
+fn kin(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> Kin {
+    if offer_version(o) == RecordingVersion::Cover {
+        return Kin::Cover;
+    }
+    // Without a length only the whole title tells: "(Lake Hall Sessions)" is not the album's take.
+    let alike = s.length_ok(MatchProfile::Stream).unwrap_or_else(|| NameKey::text(w.title) == NameKey::text(o.title));
+    if alike && s.version != VersionAgreement::Conflicting { Kin::Same } else { Kin::Version }
+}
+
 /// The rows of the same song (same title, the artist's), for a song's "other versions" list: the
-/// wanted version first, then rows that don't say, then other versions, covers last; within each, the
-/// closest length first. The total alone put a studio take above the live one asked for when its
+/// same recording first, then other versions, covers last; within each, the wanted version, then rows
+/// that don't say, then the closest length first. The total alone put a studio take above the live one asked for when its
 /// album weighed more than the version (owner, 2026-12-14: Radical Action's "The Court of
 /// the Crimson King", 6:57, listed after the 1969 studio takes, 7:14 and 10:03).
-pub fn rank_versions(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
-    let mut same: Vec<(usize, StreamScore)> = rank(w, offers).into_iter().filter(|(_, s)| s.exact).collect();
+pub fn rank_versions(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, Kin)> {
+    let concert = |s: &StreamScore| {
+        s.length_delta_ms.zip(s.wanted_ms).is_some_and(|(by, wanted)| by > WHOLE_CONCERT_MS.max(wanted))
+    };
+    let mut same: Vec<(usize, StreamScore)> =
+        rank(w, offers).into_iter().filter(|(_, s)| s.exact && !concert(s)).collect();
     let fit = |v: VersionAgreement| match v {
         VersionAgreement::Same => 0,
         VersionAgreement::Neutral => 1,
         VersionAgreement::Conflicting => 2,
     };
     // A stable sort: equal keys keep the score's order.
-    same.sort_by_key(|(i, s)| {
-        let cover = offer_version(&offers[*i]) == RecordingVersion::Cover;
-        (cover, fit(s.version), s.length_delta_ms.unwrap_or(u64::MAX))
-    });
-    same
+    same.sort_by_key(|(i, s)| (kin(w, &offers[*i], s), fit(s.version), s.length_delta_ms.unwrap_or(u64::MAX)));
+    same.into_iter().map(|(i, s)| (i, kin(w, &offers[i], &s))).collect()
 }
 
 /// The rows' indices, best first; equal scores keep the provider's order.

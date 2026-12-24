@@ -8,9 +8,13 @@
 //!
 //! The token is the server owner's own. It travels in a header, which the client drops when a redirect leaves
 //! the host.
+//!
+//! [`pages`] has whole pages to read. An answer is kept in memory for an hour at most, so that going back to a page
+//! asks nothing.
 
 use std::fmt;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use chorus_domain::release::{PartialDate, parse_medium_format};
 use chorus_domain::retry::RetryClass;
@@ -27,9 +31,16 @@ use serde::Deserialize;
 
 use crate::web::Web;
 
+mod pages;
+
 pub const DEFAULT_BASE_URL: &str = "https://api.discogs.com";
 /// Sixty requests a minute with a token.
 pub const INTERVAL: Duration = Duration::from_millis(1_050);
+
+/// How long an answer may be shown again; its terms allow six hours.
+const AGAIN: Duration = Duration::from_secs(3_600);
+/// Answers at hand; the oldest makes room.
+const AT_HAND: usize = 40;
 
 const KINDS: &[RecordKind] = &[RecordKind::Release, RecordKind::ReleaseGroup, RecordKind::Artist];
 
@@ -37,6 +48,8 @@ pub struct Discogs {
     web: Web,
     base: String,
     token: HeaderValue,
+    /// Lately answered: when, the question, the answer.
+    lately: Mutex<Vec<(Instant, String, String)>>,
 }
 
 /// Without the token.
@@ -53,12 +66,30 @@ impl Discogs {
             ProviderError::new(RetryClass::Permanent, "the Discogs token holds characters no token has".to_owned())
         })?;
         token.set_sensitive(true);
-        Ok(Self { web, base: base.trim_end_matches('/').to_owned(), token })
+        Ok(Self { web, base: base.trim_end_matches('/').to_owned(), token, lately: Mutex::default() })
     }
 
     async fn ask(&self, path: &str, params: &[(&str, String)]) -> Result<Option<String>, SourceError> {
+        let question = format!("{path} {params:?}");
+        if let Some(told) = self.told(&question) {
+            return Ok(Some(told));
+        }
         let req = self.web.http.get(format!("{}{path}", self.base)).query(params);
-        self.web.text(req.header(AUTHORIZATION, self.token.clone())).await
+        let told = self.web.text(req.header(AUTHORIZATION, self.token.clone())).await?;
+        if let Some(body) = &told {
+            let mut lately = self.lately.lock().unwrap_or_else(PoisonError::into_inner);
+            if lately.len() >= AT_HAND {
+                lately.remove(0);
+            }
+            lately.push((Instant::now(), question, body.clone()));
+        }
+        Ok(told)
+    }
+
+    fn told(&self, question: &str) -> Option<String> {
+        let mut lately = self.lately.lock().unwrap_or_else(PoisonError::into_inner);
+        lately.retain(|(at, ..)| at.elapsed() < AGAIN);
+        lately.iter().find(|(_, q, _)| q == question).map(|(.., body)| body.clone())
     }
 }
 

@@ -134,6 +134,7 @@ text is asked about too. The fetched timed version is then shown first, and the 
 | `--lrclib-interval-ms` | 1000 | Between requests |
 | `--lrclib-sweep-secs` | 600 | Between background passes |
 | `--genius` | on | Ask Genius last, on demand |
+| `--genius-token-file` | none | Search Genius too, with this access token |
 
 The server setting `lyrics_lookup` turns new lookups off without a restart.
 
@@ -149,12 +150,16 @@ has none or can't answer.
 
 - Its robots rules leave the song pages open and close its search and its API, so chorus uses neither. The address
   follows from the artist and the title. When the whole title has no page, the title without a note such as "(Live)" or
-  "Remastered" is tried.
+  "Remastered" is tried, then without its album's name, then the first of several artists.
+- With an access token of your own (`--genius-token-file`, free at genius.com/api-clients), what the address didn't find is
+  searched for at api.genius.com, Genius's interface for programs. That finds names in other scripts too.
+- Web search engines are not used: Google, Bing, Brave, Mojeek and Qwant forbid programs in their robots rules, and
+  DuckDuckGo asked for proof of a person at the second question (2026-12-24).
 - The page must name the same artist and title, or it isn't read.
 - One page every two seconds at most, under chorus's own name. When Genius refuses, it is left alone for an hour.
 - The words have no times. Names of parts such as "[Chorus]" are left out. LRCLIB is still asked again after 30 days, and
   a timed version it then has comes first.
-- Names without Latin letters aren't found, as Genius writes those addresses in its own way.
+- Without a token, names without Latin letters aren't found, as Genius writes those addresses in its own way.
 
 The fetch route answers `outcome` and `lyrics`, the list after the call:
 

@@ -798,6 +798,7 @@ dependencies = [
  "chorus-auth",
  "chorus-client-core",
  "chorus-domain",
+ "chorus-search",
  "chorus-services",
  "chorus-store",
  "chorus-wire",
@@ -902,6 +903,7 @@ dependencies = [
  "chorus-domain",
  "chorus-metadata",
  "chorus-providers",
+ "chorus-wire",
  "reqwest",
  "serde",
  "serde_json",
@@ -1100,6 +1102,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -1110,6 +1113,7 @@ dependencies = [
  "serde",
  "serde_json",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]

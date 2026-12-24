@@ -339,10 +339,10 @@ pub(crate) mod tests {
         // Candidates come in track order: a, then b.
         let tastes = store.mix_candidates(user, Years::default(), None).await.unwrap();
         let (ta, tb) = (tastes[0].taste, tastes[1].taste);
-        assert_eq!((ta.done, ta.skips, ta.heard_ago_ms), (3, 1, None), "the year-old play is out of the window");
-        assert_eq!((tb.done, tb.skips), (0, 0));
+        assert_eq!((ta.skips, ta.heard_ago_ms), (1, None));
+        assert_eq!((tb.skips, tb.heard), (0, 1));
         assert!(tb.heard_ago_ms.is_some_and(|h| (59_000..120_000).contains(&h)), "{tb:?}");
-        assert!(ta.weight().get() > 1.0 && tb.weight().get() < 0.1, "{ta:?} {tb:?}");
+        assert!(ta.weight().get() > 0.9 && tb.weight().get() < 0.2, "{ta:?} {tb:?}");
     }
 
     #[tokio::test]

@@ -38,6 +38,7 @@ mod password;
 mod per_user;
 mod playlists;
 mod plays;
+mod radio;
 mod recommend;
 mod scopes;
 mod settings;

@@ -221,6 +221,7 @@ private fun Pages(nav: Nav) {
         Screen.Settings -> SettingsScreen()
         Screen.History -> HistoryScreen()
         is Screen.Far -> FarScreen(here)
+        is Screen.Discogs -> DiscogsScreen(here.at)
         is Screen.Open -> PageScreen(here.place)
         is Screen.Aside -> when (here.what) {
           Side.DETAILS -> DetailsScreen(here.id)

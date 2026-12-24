@@ -216,8 +216,8 @@ mod tests {
         };
         let (a1, a2, b1) = (album(1, 1990, 400, true), album(2, 2020, 1, false), album(3, 2000, 10, false));
         lib.artists = vec![
-            Artist { id: ArtistUid::from_u128(10), name: "A".into(), albums: vec![a2, a1] },
-            Artist { id: ArtistUid::from_u128(20), name: "B".into(), albums: vec![b1] },
+            Artist { id: ArtistUid::from_u128(10), name: "A".into(), sorts_as: "A".into(), albums: vec![a2, a1] },
+            Artist { id: ArtistUid::from_u128(20), name: "B".into(), sorts_as: "B".into(), albums: vec![b1] },
         ];
         lib
     }

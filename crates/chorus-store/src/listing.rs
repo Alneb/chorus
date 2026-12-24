@@ -13,7 +13,8 @@ use uuid::Uuid;
 use crate::browse::{id_list, u32_of, uid_of};
 use crate::{Result, Store};
 
-/// What a list is ordered and filtered by. Fields a kind lacks are empty.
+/// What a list is ordered and filtered by. Fields a kind lacks are empty; a name in another script is its reading
+/// (`sorts_as.rs`).
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct ListFacts {
     pub id: i64,
@@ -90,8 +91,8 @@ impl Store {
     pub async fn song_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r"SELECT t.id AS id, t.title AS name, ifnull(c.credited_as, '') AS artist,
-                      ra.text AS album, m.position AS disc, ifnull(t.position, 1000000) AS number,
+            r"SELECT t.id AS id, ifnull(t.sorts_as, t.title) AS name, coalesce(c.sorts_as, c.credited_as, '') AS artist,
+                      ifnull(ra.sorts_as, ra.text) AS album, m.position AS disc, ifnull(t.position, 1000000) AS number,
                       y.year AS year, rec.created_at AS added, ifnull(rec.duration_ms, 0) AS duration_ms
                FROM track t
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND (?5 OR ?6 IS NOT NULL OR rec.owned = 1)
@@ -124,8 +125,8 @@ impl Store {
     pub async fn album_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r"SELECT r.id AS id, ra.text AS name, ifnull(c.credited_as, '') AS artist,
-                      ra.text AS album, 0 AS disc, 0 AS number,
+            r"SELECT r.id AS id, ifnull(ra.sorts_as, ra.text) AS name, coalesce(c.sorts_as, c.credited_as, '') AS artist,
+                      ifnull(ra.sorts_as, ra.text) AS album, 0 AS disc, 0 AS number,
                       y.year AS year, r.created_at AS added,
                       ifnull((SELECT sum(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
                               WHERE t.release_id = r.id), 0) AS duration_ms
@@ -159,7 +160,7 @@ impl Store {
     pub async fn artist_facts(&self, leads: bool, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let genres = list(scope.genres.as_ref())?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r"SELECT a.id AS id, al.text AS name, al.text AS artist, '' AS album,
+            r"SELECT a.id AS id, ifnull(al.sorts_as, al.text) AS name, ifnull(al.sorts_as, al.text) AS artist, '' AS album,
                       0 AS disc, 0 AS number, NULL AS year, a.created_at AS added, 0 AS duration_ms
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE a.hidden = 0

@@ -265,6 +265,9 @@ document must be in it exactly once, so a new route needs a row.
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) |
+| `discogs_page` | `GET /api/discogs/{kind}/{id}` | online | `discogs_page` (never kept: Discogs' terms) |
+| `discogs_list` | `GET /api/discogs/{kind}/{id}/list` | online | `discogs_list` (editions or records, page by page) |
+| `discogs_search` | `GET /api/discogs/search` | online | `discogs_search` |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) |
@@ -434,7 +437,15 @@ document must be in it exactly once, so a new route needs a row.
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
-| `mix_around` | `GET /api/library/mix-around` | online | `mix_around` |
+| `radio` | `GET /api/radio` | online | `radio` |
+| `mix_around` | `GET /api/library/mix-around` | online | — (apps of 0.0.17 and before; now `start_radio`) |
+| `start_radio` | `POST /api/radio` | online | `start_radio` |
+| `turn_radio` | `PUT /api/radio` | online | `turn_radio` |
+| `stop_radio` | `DELETE /api/radio` | online | `stop_radio` |
+| `taste` | `GET /api/taste` | online | `taste` |
+| `say_artist` | `PUT /api/taste/artists/{id}` | online | `say_artist` |
+| `forget_artist` | `DELETE /api/taste/artists/{id}` | online | `forget_artist` |
+| `say_genre` | `PUT /api/taste/genres` | online | `say_genre` |
 | `genres` | `GET /api/genres` | online | `genres` |
 | `genre_index` | `GET /api/genres/index` | online | `genre_index` |
 | `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |

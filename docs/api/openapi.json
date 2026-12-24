@@ -4021,6 +4021,260 @@
         ]
       }
     },
+    "/api/discogs/search": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Albums, editions, artists and labels at Discogs that these words find.",
+        "operationId": "discogs_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The words to search for (1–300 characters).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album, an edition, an artist or a label at Discogs, asked for now.",
+        "operationId": "discogs_page",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master` (an album), `release` (an edition), `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}/list": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album's editions, or the records of an artist or a label, the oldest first.",
+        "operationId": "discogs_list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master`, `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/album": {
       "get": {
         "tags": [
@@ -9713,7 +9967,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Only those whose title, artist or album has every one of these words, whatever their case and\naccents; excludes `order`.",
+            "description": "Only those whose title, artist or album has every one of these words, whatever their case and\naccents; words in \"quotes\" stand together. Excludes `order`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -14252,6 +14506,185 @@
         ]
       }
     },
+    "/api/radio": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The radio the caller's queue is playing, and why each of its songs comes.",
+        "operationId": "radio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "Turn the radio's controls. The songs after the next three follow at once.",
+        "operationId": "turn_radio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Controls"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
+        "operationId": "start_radio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RadioStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioPlan"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "End the radio: this song is its last.",
+        "operationId": "stop_radio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/ratings": {
       "get": {
         "tags": [
@@ -16724,6 +17157,203 @@
         ]
       }
     },
+    "/api/taste": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "What the caller's plays say of their taste, what they set by hand, and what they hid.",
+        "operationId": "taste",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/taste/artists/{id}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Hear more or less of an artist. Nobody is hidden by this: `PUT /api/exclusions/artist/…` does that.",
+        "operationId": "say_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Start again with an artist: what the plays said of them so far no longer counts. The history stays.",
+        "operationId": "forget_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/taste/genres": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Hear more or less of a genre, in every radio.",
+        "operationId": "say_genre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayGenreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/artist-image/{id}": {
       "get": {
         "tags": [
@@ -18080,7 +18710,9 @@
         "enum": [
           "pure",
           "spread",
-          "weighted"
+          "weighted",
+          "forgotten",
+          "unplayed"
         ]
       },
       "AliasDto": {
@@ -18331,6 +18963,16 @@
               "null"
             ]
           },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What they play, the main genre first; `null`: what the sources say."
+          },
           "kind": {
             "oneOf": [
               {
@@ -18420,6 +19062,13 @@
               "null"
             ],
             "description": "Tells two artists of one name apart."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What they play, the strongest first (GENRES.md)."
           },
           "groups": {
             "type": "array",
@@ -19728,6 +20377,35 @@
         ],
         "description": "What a context was started from: \"Next from: <name>\" in a client, and Subsonic's view."
       },
+      "Controls": {
+        "type": "object",
+        "description": "The three controls, 0 to 100.",
+        "required": [
+          "wander",
+          "fresh",
+          "language"
+        ],
+        "properties": {
+          "fresh": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 plays what the user knows, 100 what they never met.",
+            "minimum": 0
+          },
+          "language": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0: any language. 100: the start's.",
+            "minimum": 0
+          },
+          "wander": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 stays close to the start, 100 is a journey.",
+            "minimum": 0
+          }
+        }
+      },
       "CopyDto": {
         "type": "object",
         "description": "One copy of a recording: a row of the format selector.",
@@ -20699,6 +21377,196 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "DiscogsFact": {
+        "type": "object",
+        "description": "\"Label\": Quay, QUAY 01.",
+        "required": [
+          "what",
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            }
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRow"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The next page's number, if there is more.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscogsPage": {
+        "type": "object",
+        "description": "An album (`master`), an edition of one (`release`), an artist or a label, as Discogs has it.",
+        "required": [
+          "at",
+          "title",
+          "by",
+          "url",
+          "facts",
+          "tracks",
+          "credits"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Its address here: `master/7`, `release/42`, `artist/1`, `label/3`."
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            },
+            "description": "Whose it is; empty for an artist or a label."
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Who did what, by role."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "What is known, each kind once, in the order to show it."
+          },
+          "list": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the list under it holds (`GET /api/discogs/{kind}/{id}/list`), if it has one: \"Editions\", \"Records\"."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes or a profile, as plain text."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsTrack"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page at discogs.com: what is shown must link to it."
+          }
+        }
+      },
+      "DiscogsRef": {
+        "type": "object",
+        "description": "A value, with the page it leads to when it has one.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`artist/1`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A catalogue number, or the songs a credit is for."
+          }
+        }
+      },
+      "DiscogsRow": {
+        "type": "object",
+        "required": [
+          "at",
+          "title",
+          "note"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "\"1994 · UK · CD, Album · Quay QUAY 01\"."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsTrack": {
+        "type": "object",
+        "required": [
+          "position",
+          "title",
+          "credits",
+          "heading"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Its own artists and credits."
+          },
+          "heading": {
+            "type": "boolean"
+          },
+          "length": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As printed: \"4:05\"."
+          },
+          "position": {
+            "type": "string",
+            "description": "As printed: \"A1\", \"2-7\". Empty for a heading."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -23159,6 +24027,59 @@
           }
         }
       },
+      "HiddenDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "artist",
+              "kind"
+            ],
+            "properties": {
+              "artist": {
+                "type": "string"
+              },
+              "id": {
+                "$ref": "#/components/schemas/RecordingUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "song"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Something the user never wants to hear unasked."
+      },
       "HoleDto": {
         "type": "object",
         "required": [
@@ -23456,6 +24377,13 @@
           "links"
         ],
         "properties": {
+          "discogs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it\nis, so its name can be searched for there. Missing: this server doesn't show Discogs."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -23637,6 +24565,24 @@
             "description": "The songs that are on the device."
           }
         }
+      },
+      "Kin": {
+        "type": "string",
+        "enum": [
+          "same",
+          "version",
+          "cover"
+        ]
+      },
+      "Known": {
+        "type": "string",
+        "enum": [
+          "often",
+          "once",
+          "little",
+          "artist",
+          "new"
+        ]
       },
       "LastFmAppIn": {
         "type": "object",
@@ -28816,6 +29762,149 @@
         "description": "The queue's edit counter.",
         "minimum": 0
       },
+      "RadioDto": {
+        "type": "object",
+        "required": [
+          "of",
+          "controls",
+          "songs"
+        ],
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "of": {
+            "$ref": "#/components/schemas/RadioOfDto"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RadioSongDto"
+            }
+          }
+        }
+      },
+      "RadioFrom": {
+        "type": "string",
+        "enum": [
+          "song",
+          "album",
+          "artist",
+          "playlist",
+          "genre",
+          "queue"
+        ]
+      },
+      "RadioOfDto": {
+        "type": "object",
+        "description": "What a radio is around.",
+        "required": [
+          "kind",
+          "item",
+          "name"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The song, album, artist, playlist or genre; of a queue that went on, the song it went on from."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RadioFrom"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name as shown; of a queue that went on, the artist's."
+          }
+        }
+      },
+      "RadioPlan": {
+        "type": "object",
+        "description": "A radio to play: queue its songs like any mix's, and the server keeps it going.",
+        "required": [
+          "of",
+          "controls",
+          "tracks"
+        ],
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "of": {
+            "$ref": "#/components/schemas/RadioOfDto"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "The first songs."
+          }
+        }
+      },
+      "RadioSongDto": {
+        "type": "object",
+        "description": "One of its songs that are still to come.",
+        "required": [
+          "entry",
+          "why",
+          "known",
+          "fixed"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/EntryId"
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "It stays, whatever is skipped before it."
+          },
+          "known": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "why": {
+            "$ref": "#/components/schemas/Reason"
+          }
+        }
+      },
+      "RadioStart": {
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "controls": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Controls",
+                "description": "Absent: as the last radio had them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item": {
+            "type": "string",
+            "description": "A song, album, artist, playlist or genre."
+          }
+        }
+      },
+      "RadioState": {
+        "type": "object",
+        "description": "What the queue is: a radio, or not.",
+        "properties": {
+          "radio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RadioDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RandomTracks": {
         "type": "object",
         "description": "A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and\nseed that picked them (send the seed back to get the same mix while the library is unchanged).",
@@ -28899,6 +29988,56 @@
             "$ref": "#/components/schemas/TargetRef"
           }
         }
+      },
+      "Reason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Back to where the radio began.",
+            "required": [
+              "to",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "back"
+                ]
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "People who play `from` play this artist too.",
+            "required": [
+              "from",
+              "both",
+              "kind"
+            ],
+            "properties": {
+              "both": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "near"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a song is next."
       },
       "RecordDto": {
         "type": "object",
@@ -30487,6 +31626,35 @@
           }
         }
       },
+      "SayGenreIn": {
+        "type": "object",
+        "required": [
+          "genre",
+          "say"
+        ],
+        "properties": {
+          "genre": {
+            "type": "string"
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SayIn": {
+        "type": "object",
+        "description": "More (1), less (-1), or as the plays say (0).",
+        "required": [
+          "say"
+        ],
+        "properties": {
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ScanProgress": {
         "type": "object",
         "description": "Where a scan is.",
@@ -31292,6 +32460,28 @@
           },
           {
             "type": "object",
+            "description": "What artists the user likes announced for the next three months, the soonest first.",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "coming_releases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Albums the library doesn't have, by artists the user plays; others every day.",
             "required": [
               "albums",
@@ -31828,6 +33018,13 @@
                     "null"
                   ],
                   "description": "Tells two artists of one name apart."
+                },
+                "genres": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What they play, the strongest first (GENRES.md)."
                 },
                 "groups": {
                   "type": "array",
@@ -34326,6 +35523,116 @@
         ],
         "description": "What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire)."
       },
+      "TasteArtist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lean",
+          "heard",
+          "skipped",
+          "say"
+        ],
+        "properties": {
+          "heard": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs of theirs heard and skipped, of late.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArtistUid"
+          },
+          "lean": {
+            "type": "number",
+            "format": "double",
+            "description": "-3 (much less) to 2 (more)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Set by hand: 1 more, -1 less, 0 as the plays say."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TasteDto": {
+        "type": "object",
+        "description": "What the plays say of the user's taste, and what they set themselves. `DELETE /api/exclusions/…` brings back\nwhat is hidden.",
+        "required": [
+          "artists",
+          "genres",
+          "hidden"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TasteArtist"
+            },
+            "description": "The most liked first."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TasteGenre"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenDto"
+            }
+          }
+        }
+      },
+      "TasteGenre": {
+        "type": "object",
+        "required": [
+          "name",
+          "lean",
+          "heard",
+          "skipped",
+          "say"
+        ],
+        "properties": {
+          "heard": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lean": {
+            "type": "number",
+            "format": "double",
+            "description": "-1 (less) to 1 (more), in the radio that plays."
+          },
+          "name": {
+            "type": "string"
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Text": {
         "type": "string",
         "description": "How a name is compared; case, accents and punctuation don't count.",
@@ -35016,6 +36323,26 @@
           "reject"
         ]
       },
+      "VersionDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RemoteHitDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kin"
+            ],
+            "properties": {
+              "kin": {
+                "$ref": "#/components/schemas/Kin",
+                "description": "What it is to the song asked about."
+              }
+            }
+          }
+        ],
+        "description": "A row of a song's other versions."
+      },
       "VersionList": {
         "type": "object",
         "description": "`GET /api/library/recordings/{id}/versions`.",
@@ -35034,9 +36361,9 @@
           "versions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RemoteHitDto"
+              "$ref": "#/components/schemas/VersionDto"
             },
-            "description": "The likeliest first. Play one through `POST /api/discover/materialise`."
+            "description": "The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`."
           }
         }
       },

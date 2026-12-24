@@ -6,6 +6,7 @@
   import { clip } from "../clip.svelte";
   import { count, span } from "../format";
   import { notices } from "../notices.svelte";
+  import { earlier } from "../pastQueues";
   import { player, type EntryId, type QueueEntry } from "../player";
   import type { Place, Subject } from "../actions/model";
   import { newPlaylist, openMenu } from "./actions";
@@ -21,6 +22,7 @@
   import { QueuePicks } from "./queuePicks.svelte";
   import QueueSong from "./QueueSong.svelte";
   import { Reorder } from "./reorder.svelte";
+  import RadioBar from "./RadioBar.svelte";
   import { swipe } from "./swipe";
 
   const ROW = 56;
@@ -92,6 +94,19 @@
   async function save(): Promise<void> {
     const songs = await names.whole(entries);
     await newPlaylist([...(player.track === undefined ? [] : [player.track]), ...songs], "Save the queue as a playlist");
+  }
+
+  /** The queue as a whole; the earlier ones are out of the way here. */
+  function whole(e: MouseEvent): void {
+    const at = menu.place(e);
+    menu.show(at, [
+      ...(entries.length === 0 ? [] : [{ label: "Save as a playlist", icon: "playlists" as const, act: () => { notices.attempt(save()); } }]),
+      { label: "Earlier queues…", icon: "history", act: () => { notices.attempt(past(at)); } },
+    ], "Queue");
+  }
+  async function past(at: ReturnType<typeof menu.place>): Promise<void> {
+    const all = await earlier();
+    menu.show(at, all.length === 0 ? [{ label: "No earlier queue yet", act: () => undefined }] : all, "Earlier queues");
   }
 
   /** These entries as one subject; a single one also knows its neighbours. */
@@ -176,6 +191,10 @@
   }
 </script>
 
+{#snippet ofAll()}
+  <button type="button" class="small" aria-label="More about the queue" title="More" aria-haspopup="menu" onclick={whole}><Icon name="more" size={17} /></button>
+{/snippet}
+
 <!-- Songs of the list that aren't next: a tap plays one. -->
 {#snippet beside(list: readonly QueueEntry[])}
   <ol>
@@ -192,9 +211,11 @@
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if entries.length === 0}
-  <div class="head"><h3 aria-level="2">Next</h3></div>
+  <RadioBar />
+  <div class="head"><h3 aria-level="2">Next</h3><span></span>{@render ofAll()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
+  <RadioBar />
   <div
     class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="grid" aria-label="Next songs" aria-rowcount={rows.length} aria-multiselectable="true" tabindex="0"
     aria-activedescendant={picks.at !== undefined && picks.picked.has(picks.at) ? rowId(picks.at) : undefined}
@@ -208,7 +229,7 @@
           <h3 aria-level="2">{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}
-            <button type="button" class="small" aria-label="Save as a playlist" title="Save as a playlist" onclick={() => { notices.attempt(save()); }}><Icon name="playlists" size={17} /></button>
+            {@render ofAll()}
           {/if}
           </div>
         </div>

@@ -4,7 +4,7 @@
 use chorus_domain::id::{ArtistId, RecordingId, RecordingUid, UserId};
 use chorus_domain::time::UnixMs;
 
-use crate::browse::u32_of;
+use crate::browse::{id_list, u32_of};
 use crate::{AlbumRow, ArtistRow, Result, Store, TrackRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,8 +115,8 @@ impl Store {
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
-    /// How often and when last `user` played each song (`albums`: each album), by row id.
-    pub async fn play_counts(&self, user: UserId, albums: bool) -> Result<crate::PlayCounts> {
+    /// How often and when last `user` played each song, by row id.
+    pub async fn play_counts(&self, user: UserId) -> Result<crate::PlayCounts> {
         let every = HeardQuery {
             order: HeardOrder::Recent,
             since: UnixMs(0),
@@ -125,8 +125,26 @@ impl Store {
             limit: u32::MAX,
             offset: 0,
         };
-        let counted = self.counted(user, albums, every).await?;
+        let counted = self.counted(user, false, every).await?;
         Ok(counted.into_iter().map(|c| (c.id, (u32_of(c.plays), UnixMs(c.last)))).collect())
+    }
+
+    /// The same of each album, added up from its songs' `plays`: the listens aren't read again.
+    pub async fn album_play_counts(&self, plays: &crate::PlayCounts) -> Result<crate::PlayCounts> {
+        let songs = id_list(&plays.keys().copied().collect::<Vec<_>>())?;
+        let rows: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT t.id, t.release_id FROM json_each(?) j JOIN track t ON t.id = j.value")
+                .bind(songs)
+                .fetch_all(self.reader())
+                .await?;
+        let mut albums = crate::PlayCounts::new();
+        for (song, album) in rows {
+            if let Some((n, last)) = plays.get(&song) {
+                let of = albums.entry(album).or_insert((0, *last));
+                *of = (of.0.saturating_add(*n), of.1.max(*last));
+            }
+        }
+        Ok(albums)
     }
 
     /// How often `user` played this song, or (`artist`) any song that credits this artist; `None`: never.
@@ -441,5 +459,7 @@ mod tests {
         let albums = store.heard_albums(user, q).await.unwrap();
         assert_eq!(albums.len(), 1, "both songs are on one album");
         assert_eq!((albums[0].plays, albums[0].last), (3, UnixMs(1_700_000_000_000 + 100 * DAY)));
+        let counts = store.album_play_counts(&store.play_counts(user).await.unwrap()).await.unwrap();
+        assert_eq!(counts.get(&albums[0].item.id.raw()), Some(&(3, albums[0].last)), "added up from its songs");
     }
 }

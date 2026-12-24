@@ -277,6 +277,7 @@ impl Shelf {
             covers: self.covers(&p.tracks),
             editable: p.editable,
             folder: p.folder.filter(|_| p.mine).map(|f| f.to_string()),
+            made: p.made(),
             files: count(self.shown().files(&p.tracks)),
             here: self.how_many_here(&p.tracks),
             letter: String::new(),
@@ -354,7 +355,7 @@ impl Shelf {
 
     pub fn artists(&self, how: &Sorting, at: Where) -> Vec<Artist> {
         let keys = |a: &library::Artist| Keys {
-            artist: Some(a.name.clone()),
+            artist: Some(a.sorts_as.clone()),
             songs: i64::try_from(a.albums.len()).ok(),
             ..Keys::default()
         };
@@ -699,7 +700,7 @@ pub mod tests {
             entries: 5,
             editable,
             mine: editable,
-            smart: false,
+            kind: chorus_domain::playlist::PlaylistKind::Static,
             created_at: None,
             last_added_at: None,
             folder: None,
@@ -747,7 +748,7 @@ pub mod tests {
             entries: 1,
             editable: true,
             mine: true,
-            smart: false,
+            kind: chorus_domain::playlist::PlaylistKind::Static,
             created_at: None,
             last_added_at: None,
             folder: None,

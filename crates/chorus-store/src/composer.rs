@@ -61,9 +61,9 @@ impl WriteTx {
 impl Store {
     /// Everyone who wrote a song here, by name.
     pub async fn composers(&self) -> Result<Vec<ComposerRow>> {
-        let rows = sqlx::query!(
-            r#"SELECT a.uuid AS "uid!: String", al.text AS "name!: String",
-                      COUNT(DISTINCT t.id) AS "songs!: i64", COUNT(DISTINCT t.release_id) AS "albums!: i64"
+        let rows: Vec<(String, String, i64, i64)> = sqlx::query_as(
+            "SELECT a.uuid, al.text,
+                      COUNT(DISTINCT t.id), COUNT(DISTINCT t.release_id)
                FROM credit_role c
                JOIN artist a ON a.id = c.artist_id AND a.hidden = 0
                JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
@@ -72,18 +72,13 @@ impl Store {
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE c.role = 'composer'
                  AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)
-               GROUP BY a.id ORDER BY al.sort_key COLLATE NOCASE, a.id"#
+               GROUP BY a.id ORDER BY ifnull(al.sorts_as, al.sort_key), a.id",
         )
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
-            .map(|r| {
-                Ok(ComposerRow {
-                    uid: uid_of("artist", r.uid)?,
-                    name: r.name,
-                    songs: u32_of(r.songs),
-                    albums: u32_of(r.albums),
-                })
+            .map(|(uid, name, songs, albums)| {
+                Ok(ComposerRow { uid: uid_of("artist", uid)?, name, songs: u32_of(songs), albums: u32_of(albums) })
             })
             .collect()
     }

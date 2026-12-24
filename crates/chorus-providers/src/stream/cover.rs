@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{ProviderId, SoundCloudTrackId};
 use reqwest::Url;
 
 use crate::http::{self, Answer, ProviderError};
@@ -14,6 +14,9 @@ const HOSTS: [&str; 5] = ["googleusercontent.com", "ggpht.com", "ytimg.com", "sn
 /// Parts of the addresses of pictures that show nothing: SoundCloud's grey head, for a song without a picture
 /// by somebody without one.
 pub const PLACEHOLDERS: [&str; 1] = ["sndcdn.com/images/default_avatar"];
+
+/// Where SoundCloud says what a song's page shows, its picture too. Without an account.
+pub const SOUNDCLOUD: &str = "https://soundcloud.com";
 
 /// A picture a provider named, at the size of a cover.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +73,29 @@ impl CoverUrl {
         let best = self.url.as_str().rsplit_once("=w1000-h1000").map(|(of, _)| format!("{of}=w3000-h3000-l98-rj"));
         let url = best.and_then(|u| Url::parse(&u).ok()).unwrap_or_else(|| self.url.clone());
         Self { url, from: self.from }
+    }
+
+    /// The picture of a SoundCloud song, asked by its number at `base` ([`SOUNDCLOUD`]); `None`: it has none.
+    pub async fn of_soundcloud(base: &str, song: SoundCloudTrackId) -> Result<Option<Self>, ProviderError> {
+        #[derive(serde::Deserialize)]
+        struct Page {
+            thumbnail_url: Option<String>,
+        }
+        const WHAT: &str = "SoundCloud's page of a song";
+        let page = format!("https://api.soundcloud.com/tracks/{}", song.get());
+        let asked = pictures_client()?.get(format!("{base}/oembed")).query(&[("format", "json"), ("url", &page)]);
+        let answer = asked.send().await.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
+        let status = answer.status();
+        if !status.is_success() {
+            let message = format!("{WHAT}: its server answered {status}");
+            // Gone, or not to be shown elsewhere: tomorrow is soon enough to ask again.
+            let no = matches!(status.as_u16(), 401 | 403 | 404 | 410);
+            return Err(if no { ProviderError::permanent(message) } else { ProviderError::transient(message) });
+        }
+        let body = http::read_body(answer, Answer::Page, WHAT).await?;
+        let page: Page =
+            serde_json::from_str(&body).map_err(|e| ProviderError::transient(format!("{WHAT} doesn't read: {e}")))?;
+        Ok(page.thumbnail_url.and_then(|u| Self::parse(&u, ProviderId::SoundCloud)))
     }
 
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {

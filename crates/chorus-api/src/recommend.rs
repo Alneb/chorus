@@ -17,7 +17,7 @@ use chorus_wire::discover::{
     SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
-use chorus_wire::whole::{FullTrackDto, PlayWithDto};
+use chorus_wire::whole::FullTrackDto;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -26,7 +26,7 @@ use crate::found::Found;
 use crate::library::track_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
-use crate::whole::whole;
+use crate::whole::{play_dto, whole};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Things on one shelf.
@@ -101,9 +101,9 @@ fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
     }
 }
 
-fn song_to_try_dto(state: &ApiState, whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
+fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
     let cover_url = s.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture));
-    let play = PlayWithDto::Find { id: whole.to_find(&s.title, &s.artist, s.album.as_deref(), s.duration_ms) };
+    let play = play_dto(state, urls, whole.play_to_try(&s, UnixMs(crate::now_ms())));
     FullTrackDto {
         disc: None,
         number: None,
@@ -146,9 +146,14 @@ pub async fn home(
     let (user, now) = (auth.principal.user().id, UnixMs(crate::now_ms()));
     let svc = state.svc().recommend();
     let mut shelves = Vec::new();
-    let albums = svc.new_releases(user, SHELF).await.map_err(service_err)?;
+    let albums = svc.new_releases(user, now, SHELF).await.map_err(service_err)?;
     if !albums.is_empty() {
         shelves.push(Shelf::NewReleases { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
+    }
+    let albums = svc.coming_releases(user, now, SHELF).await.map_err(service_err)?;
+    if !albums.is_empty() {
+        let albums = albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect();
+        shelves.push(Shelf::ComingReleases { albums });
     }
     let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
@@ -161,9 +166,9 @@ pub async fn home(
     }
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
     if !songs.is_empty() {
-        let whole = whole(&state);
+        let (whole, urls) = (whole(&state), Urls::for_principal(&auth.principal));
         shelves.push(Shelf::SongsForYou {
-            songs: songs.into_iter().map(|s| song_to_try_dto(&state, &whole, s)).collect(),
+            songs: songs.into_iter().map(|s| song_to_try_dto(&state, &urls, &whole, s)).collect(),
         });
     }
     let songs = svc.songs_to_rediscover(user, now, SHELF).await.map_err(service_err)?;

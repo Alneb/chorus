@@ -139,6 +139,11 @@ const MB_OWNER: &str = "http://musicbrainz.org";
 
 struct Spec(TagKind, NativeKey, &'static str, NativeKey);
 
+/// A loudness, by the names every player reads.
+const fn level(name: &'static str, mp4: &'static str) -> Spec {
+    Spec(TagKind::Text, NativeKey::UserText(name), name, NativeKey::Freeform(ITUNES, mp4))
+}
+
 impl TagField {
     /// (values, ID3, Vorbis comment, MP4). A position has no Vorbis name here: see [`Place`].
     const fn spec(self) -> Spec {
@@ -200,18 +205,10 @@ impl TagField {
             Self::Comment => Spec(Text, CommentFrame, "COMMENT", Atom(*b"\xa9cmt")),
             Self::Copyright => Spec(Text, Frame("TCOP"), "COPYRIGHT", Atom(*b"cprt")),
             Self::EncodedBy => Spec(Text, Frame("TENC"), "ENCODEDBY", Atom(*b"\xa9too")),
-            Self::TrackGain => {
-                Spec(Text, UserText("REPLAYGAIN_TRACK_GAIN"), "REPLAYGAIN_TRACK_GAIN", free("replaygain_track_gain"))
-            }
-            Self::TrackPeak => {
-                Spec(Text, UserText("REPLAYGAIN_TRACK_PEAK"), "REPLAYGAIN_TRACK_PEAK", free("replaygain_track_peak"))
-            }
-            Self::AlbumGain => {
-                Spec(Text, UserText("REPLAYGAIN_ALBUM_GAIN"), "REPLAYGAIN_ALBUM_GAIN", free("replaygain_album_gain"))
-            }
-            Self::AlbumPeak => {
-                Spec(Text, UserText("REPLAYGAIN_ALBUM_PEAK"), "REPLAYGAIN_ALBUM_PEAK", free("replaygain_album_peak"))
-            }
+            Self::TrackGain => level("REPLAYGAIN_TRACK_GAIN", "replaygain_track_gain"),
+            Self::TrackPeak => level("REPLAYGAIN_TRACK_PEAK", "replaygain_track_peak"),
+            Self::AlbumGain => level("REPLAYGAIN_ALBUM_GAIN", "replaygain_album_gain"),
+            Self::AlbumPeak => level("REPLAYGAIN_ALBUM_PEAK", "replaygain_album_peak"),
             Self::RecordingMbid => Spec(Uuid, FileId(MB_OWNER), "MUSICBRAINZ_TRACKID", free("MusicBrainz Track Id")),
             Self::TrackMbid => Spec(
                 Uuid,

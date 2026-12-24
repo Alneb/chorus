@@ -33,11 +33,12 @@ Right-click it, or press the button with three dots. On a phone, use that button
 
 | Action | What it does |
 |---|---|
-| **Love** | Puts a song in **Loved songs** and makes mixes prefer it |
-| **Hate this song**, **Hate this artist** | Keeps it out of mixes and smart playlists |
+| **Love** | Puts a song in **Loved songs** and makes shuffles and radios prefer it |
+| **Hate this song** | Keeps it out of shuffles, radios and smart playlists |
+| **Don't play this again**, **No more of this artist** | Plays it only when you choose it yourself. Take it back in the same menu, or under **History → What it learned** |
 | **Rate…** | Gives it up to five stars (web only). Five stars also love a song, and one star hates it |
-| **Keep out of shuffle** | Plays it only when you choose it yourself |
-| **Start a mix** | See [Mixes](PLAYING.md#mixes) |
+| **Keep out of shuffle** | The same for a whole album or artist |
+| **Start radio** | See [Radio](PLAYING.md#radio) |
 | **Download to the server** | See [Downloads](DOWNLOADS-AND-OFFLINE.md). Only for people who may tidy the library |
 | **Correct it…** | See [Keeping it tidy](KEEPING-IT-TIDY.md) (web only) |
 
@@ -66,6 +67,12 @@ you have only the single's file, the album plays it too. **On these albums** on 
 
 If chorus put two different recordings together, such as a live version and the studio one, open **Correct it…** and
 choose **That is another recording**.
+
+## Look further on Discogs
+
+If your server has a Discogs token, an artist's or album's page has a link to Discogs under **About**. It opens inside
+chorus: an album's editions, their labels, pressings and credits, an artist's other records. Every name leads to its own
+page. Nothing of it is kept, so it needs a connection.
 
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose

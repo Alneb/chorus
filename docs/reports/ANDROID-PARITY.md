@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 61 done, 0 partial, 0 missing, of 61; and 32 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 32 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (61)
+## Done (63)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -23,9 +23,9 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A song's details, its copies and its other versions at the providers — `details`, `choose_copy`, `versions`
 - Library totals (files per codec) — `totals`
 - A random mix (the user's shuffler over the library) — `play`
-- A mix around a song, album or artist — `mix`
+- A radio around a song, album, artist or playlist, its controls and its end — `start_radio`, `radio`, `turn_radio`, `stop_radio`
+- What the radio learned, and changing it — `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back`
 - The whole library shuffled, as ids, for a queue as long as the library — `play`
-- A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
 - Browse by genre — `heaps`, `gather`
 - Browse by composer (the files' tags) — `heaps`, `gather`
 - Browse by year and decade — `heaps`, `sort`
@@ -44,6 +44,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Play one chosen copy of a song — `choose_copy`
 - Cover art — `cover`
 - Artist and album information — `about`
+- Discogs' pages of an album, an edition, an artist or a label — `discogs`, `discogs_list`
 - Lyrics (synced when the file has timings) — `words`
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
 - Move a song's lines sooner or later; pick a version of its words — `say_words`
@@ -56,6 +57,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Another app's player (what it plays now; pause, next, volume from here) — `steer_app`
+- The queues left before, to go back to — `past_queues`, `go_back_to`
 - Browse playlists — `playlists`
 - Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist`
 - Smart playlists: rules fill a playlist — `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules`

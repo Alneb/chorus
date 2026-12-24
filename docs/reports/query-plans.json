@@ -207,6 +207,12 @@
   ],
   "query": "UPDATE release SET hidden = 1 - hidden WHERE hidden = EXISTS (SELECT 1 FROM track t JOIN recording r ON r.id = t.recording_id WHERE t.release_id = release.id AND r.hidden = 0) RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\""
  },
+ "2a4888a94a59": {
+  "plan": [
+   "scan track_genre"
+  ],
+  "query": "SELECT track_id AS \"id!: i64\" FROM track_genre WHERE genre_id = ?"
+ },
  "2c7c1de1da87": {
   "plan": [
    "sort"
@@ -676,6 +682,12 @@
   ],
   "query": "WITH keyed AS MATERIALIZED ( SELECT messy_key, min(listened_at) AS first, max(listened_at) AS last, sum(listened_at >= ?2) AS plays FROM listen WHERE user_id = ?1 AND listened_at <= ?3 GROUP BY messy_key) SELECT p.artist_id AS \"id!: i64\", sum(l.plays) AS \"plays!: i64\", max(l.last) AS \"last!: i64\", count(*) OVER () AS \"all!: i64\" FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id JOIN artist a ON a.id = p.artist_id AND a.hidden = 0 GROUP BY 1 HAVING min(l.first) >= ?2 ORDER BY 2 DESC, 3 DESC, 1 LIMIT ?4"
  },
+ "851d734acb9b": {
+  "plan": [
+   "scan artist"
+  ],
+  "query": "DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM credit_role c WHERE c.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM artist_say y WHERE y.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM copy_rule q WHERE q.artist_id = artist.id) RETURNING id AS \"id!: i64\""
+ },
  "8859eb9eeb83": {
   "plan": [
    "sort"
@@ -820,6 +832,7 @@
  },
  "ab5e79e3387e": {
   "plan": [
+   "scan track_genre",
    "sort"
   ],
   "query": "SELECT r.id AS \"id!: i64\" FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.hidden = 0 AND r.owned = 1 AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id WHERE tg.genre_id = ?1) ORDER BY ra.text COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"
@@ -885,12 +898,6 @@
    "unreadable: no such column: g.default_release_id"
   ],
   "query": "SELECT r.id AS \"id!: i64\" FROM release r JOIN release_year y ON y.release_id = r.id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.hidden = 0 AND r.owned = 1 AND y.year BETWEEN ?1 AND ?2 AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id)) ORDER BY y.year * ?4, ra.text COLLATE NOCASE, r.id LIMIT ?5 OFFSET ?6"
- },
- "ba3fa25ef14f": {
-  "plan": [
-   "scan artist"
-  ],
-  "query": "DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM credit_role c WHERE c.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id) AND NOT EXISTS (SELECT 1 FROM copy_rule q WHERE q.artist_id = artist.id) RETURNING id AS \"id!: i64\""
  },
  "bac8b0a0a8e9": {
   "plan": [

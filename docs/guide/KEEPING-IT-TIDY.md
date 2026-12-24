@@ -21,8 +21,9 @@ Open **Tidy up** at the foot of the side bar. If it isn't there, ask an administ
 
 ### Answer the questions
 **To decide** asks, for example, whether two entries are one album, one artist or the same song, or whether an album is
-the one MusicBrainz knows. Compare the two sides and press the answer, such as **One album** or **Two albums**. **Not
-now** leaves it for later. The keys `Y`, `N` and `L` answer yes, no and later.
+the one MusicBrainz knows. Each side says where it comes from: your files, a streaming service or MusicBrainz. Where
+chorus has a good guess it suggests an answer and says why. **More about it** compares the two in detail. **Not now**
+leaves it for later. The keys `Y`, `N` and `L` answer yes, no and later.
 
 You can take back a yes under **Changes**. A no is final: chorus doesn't ask again.
 

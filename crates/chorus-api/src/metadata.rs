@@ -215,7 +215,7 @@ fn metadata(state: &ApiState) -> Result<&Metadata, ApiError> {
     state.ports.metadata.as_ref().ok_or_else(|| ApiError::Conflict("no metadata source is on on this server".into()))
 }
 
-fn metadata_err(e: MetadataError) -> ApiError {
+pub(crate) fn metadata_err(e: MetadataError) -> ApiError {
     match e {
         MetadataError::Off(source) => ApiError::Conflict(format!("the source {source} is off on this server")),
         MetadataError::NotFound(what) => ApiError::NotFound(what),

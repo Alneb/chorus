@@ -5,7 +5,7 @@ import { forGuest, guestLink } from "./guest.ts";
 import type { Route } from "./router.svelte";
 
 void test("a guest's own pages open, and everything of the library shows Search", () => {
-  const own: Route[] = [{ page: "search" }, { page: "loved" }, { page: "playlists" }, { page: "history" }, { page: "now" }, { page: "settings" }, { page: "lost" }];
+  const own: Route[] = [{ page: "search" }, { page: "loved" }, { page: "playlists" }, { page: "history" }, { page: "learned" }, { page: "now" }, { page: "settings" }, { page: "lost" }];
   for (const to of own) assert.equal(forGuest(to), to);
   const closed: Route[] = [
     { page: "home" }, { page: "albums" }, { page: "artists" }, { page: "songs" }, { page: "genres" }, { page: "composers" },

@@ -16,7 +16,7 @@ use chorus_domain::id::{PlaylistEntryId, PlaylistId, UserId};
 use chorus_services::model::{DeviceRow, NewEntry, Personal, TrackRow};
 use chorus_services::{ServiceError, Services};
 
-use crate::ids::SubsonicId;
+use crate::ids::{self, SubsonicId};
 use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
 use crate::{Method, Params, internal, payload};
 
@@ -115,9 +115,7 @@ async fn one(
 async fn songs(svc: Services<'_>, p: &Params, key: &str) -> Result<Vec<NewEntry>, SubsonicError> {
     let mut recordings = Vec::new();
     for raw in p.all(key) {
-        let Some(SubsonicId::Track(t)) = SubsonicId::find(svc, raw).await.map_err(|e| internal(&e))? else {
-            return Err(SubsonicError::not_found("song"));
-        };
+        let t = ids::song(svc, raw).await?;
         let track =
             svc.library().track(t).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
         recordings.push(track.recording);

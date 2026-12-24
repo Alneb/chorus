@@ -1,11 +1,12 @@
 # Playing music
 
-The queue, shuffle, mixes, lyrics, playing on several devices, and how chorus sounds and looks. For everybody who listens.
+The queue, shuffle, radio, lyrics, playing on several devices, and how chorus sounds and looks. For everybody who listens.
 
 ![The full-window player](../images/player.webp)
 
 ## The queue
-When you play a song from an album, playlist or list, the rest of it follows. Songs you add yourself come before that.
+When you play a song from an album, a playlist, an artist or your loved songs, the rest of it follows. A song from a
+search, all songs, the history or Discover goes on as a [radio](#radio) around it. Songs you add yourself come before that.
 
 | To | Do this |
 |---|---|
@@ -15,10 +16,11 @@ When you play a song from an album, playlist or list, the rest of it follows. So
 | Change the order | Drag a song by its handle |
 | Take a song out | Swipe it to the side, or use its menu |
 | Empty what you queued | **Clear** beside **In your queue**; on Android **Clear what I queued** in the queue's menu |
-| Keep the queue | **Save as a playlist** |
+| Keep the queue | **Save as a playlist** in the queue's menu |
+| Go back to an earlier queue | **Earlier queues…** in the queue's menu |
 
-To hear similar songs when the queue ends, switch on **Go on with similar songs when the queue ends** under
-**Settings → Playing**. On Android it is **Go on when the queue ends**.
+When the queue ends, chorus can go on as a [radio](#radio) around its last songs. The switch is at the end of the queue,
+and under **Settings → Playing**: **Go on as a radio when the queue ends**.
 
 ## Shuffle and repeat
 Press **Shuffle** in the player to mix the queue, or on an album, artist or playlist to start it mixed. **Shuffle
@@ -28,15 +30,43 @@ everything** on the home page plays the whole library.
 
 | Web | Android | What it does |
 |---|---|---|
-| **Keep an artist's songs apart** | **Artists and albums kept apart** | Spreads songs of one artist or album |
-| **Favourites more often** | **What you love and rate high, more often** | Prefers what you love and rate high |
-| **Plain chance** | **Plain chance** | Every order is equally likely |
+| **Balanced** | **Balanced** | Keeps songs of one artist or album apart, with a little of your taste |
+| **Favourites** | **Favourites** | What you love, rate high and play most |
+| **Not heard in a long time** | **Not heard in a long time** | What you once played often and haven't for months |
+| **Never played** | **Never played** | Songs you never heard first |
+| **Fully random** | **Fully random** | Every order is equally likely |
+
+Your taste comes from what you love, rate, play to the end and skip early. A skip counts little and never hides a song.
 
 **Repeat** goes from off to everything to this song. Songs you keep out of shuffle are left out.
 
-## Mixes
-**To hear music like something**, choose **Start a mix** in the menu of a song, album or artist. The page of a genre has
-**Play a mix**. A mix is made from your library.
+## Radio
+**To hear music like something**, choose **Start radio** in the menu of a song, album, artist or playlist. The radio fills
+your queue and keeps going. Most songs are ones you know, some are new to you, and the artist it began with comes back
+now and then.
+
+It listens to you: a song you skip makes its artist a little rarer, one you hear to the end brings more like it. The next
+three songs stay as they are, and the ones after them, in softer letters, follow. Each says why it is there: "near
+Reincidentes", "back again". You can move, add and take out songs as in any queue.
+
+**To change how it goes**, press **Radio controls** over the next songs:
+
+| Control | To the left | To the right |
+|---|---|---|
+| How far it goes | Stays close to the start | Wanders off, a step at a time |
+| How much is new | Music you know | Music that is new to you |
+| Language | Any language | The language it began with |
+
+**Stop the radio** ends it after the playing song.
+
+Two actions in a song's menu are final until you take them back: **Don't play this again** for the song, and **No more of
+this artist**. Everything the radio learned is listed under [History](HISTORY-AND-SCROBBLING.md#what-the-radio-learned),
+with a way to change each.
+
+**If a radio takes an artist for something else**, correct what they play: press the genres under the artist's name, on
+Android **Change genres** in the artist's menu. It counts for everybody on the server.
+
+The page of a genre has **Start radio** too, and **Shuffle** for that genre from your library.
 
 ## Lyrics
 Press **Lyrics** in the player. When the lyrics have times, the current line is marked, and pressing a line plays from
@@ -44,11 +74,12 @@ there. Words in other scripts can have a line in Latin letters below them.
 
 | To | Web | Android |
 |---|---|---|
-| Fix the timing | **Change the lyrics…**, then **The words come too early or too late** | **Timing…** in the lyrics' menu |
-| Choose another version | **Change the lyrics…** | **Other words…** in the lyrics' menu |
-| Write or correct the words | **Change the lyrics…**, or **Write them yourself** | Not available |
+| Fix the timing | **Fix the timing** in the lyrics' menu | **Timing…** in the lyrics' menu |
+| Choose another version | **Which words** in the lyrics' menu | **Other words…** in the lyrics' menu |
+| Write or correct the words | **Edit the words** in the lyrics' menu, or **Write them yourself** | Not available |
 
-What you write yourself only you see. To give a line a time, start it with `[mm:ss.xx]`, for example `[01:12.50]`.
+What you write yourself only you see. The lines keep their times, and a new line gets one between its neighbours. Press
+**Times** to see and change them: a line starts with `[mm:ss.xx]`, for example `[01:12.50]`.
 
 Lyrics come from your files first, then from lyrics files beside them, then from LRCLIB, and last from Genius, whose words have no times.
 
