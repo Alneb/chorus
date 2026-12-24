@@ -160,7 +160,7 @@ async fn only_words_somebody_stops_at_are_asked() {
     for nothing in ["", "  ", "\"\"", "*", "l", "\"lu\"", "...!"] {
         assert!(s.follows(1, nothing, 500).await.is_empty(), "{nothing:?}");
     }
-    assert!(s.fake.asked().is_empty());
+    assert_eq!(s.fake.asked(), [""; 0]);
     let typing = async |device: i64, words: &str, after: u64| {
         tokio::time::sleep(Duration::from_millis(after)).await;
         s.follows(device, words, 20).await

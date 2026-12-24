@@ -39,7 +39,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tracing::warn;
 
-use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, device, from_secs, to_secs};
+use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, device, from_secs, scrobbler, to_secs};
 
 /// LB's `MAX_LISTENS_PER_REQUEST`.
 pub const MAX_LISTENS_PER_REQUEST: usize = 1_000;

@@ -141,7 +141,7 @@ pub(crate) struct ActivityQuery {
 
 /// `GET /1/stats/user/{user}/listening-activity`: the time asked for and, as LB does, the one before
 /// it; for all time each year with a listen.
-async fn listening_activity(Ask { state, d, q }: Ask<ActivityQuery>) -> Result<Response, LbError> {
+async fn listening_activity(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let range = Range::parse(q.range.as_deref())?;
     let now = now();
     let (_, until) = times(range, now)?;
@@ -204,8 +204,8 @@ pub(crate) async fn told(
     until: UnixMs,
 ) -> Result<Vec<(NaiveDate, u32)>, LbError> {
     let q = StatsQuery { since, until, utc_offset_minutes: 0 };
-    let stats = state.svc().per_user().listen_stats(user, q).await.map_err(|e| failed(&e))?;
-    let points = stats.over_time.into_iter();
+    let counted = state.svc().per_user().listen_stats(user, q).await.map_err(|e| failed(&e))?;
+    let points = counted.over_time.into_iter();
     Ok(points.filter_map(|p| Some((p.start.parse().ok()?, p.listens))).collect())
 }
 
