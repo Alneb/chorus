@@ -165,7 +165,7 @@ struct ServeArgs {
     /// Address to listen on.
     #[arg(long, env = "CHORUS_LISTEN", default_value = "127.0.0.1:4533")]
     listen: std::net::SocketAddr,
-    /// Scan the library before serving.
+    /// Scan the library at the start: in the background, or before serving while the library is empty.
     #[arg(long)]
     scan: bool,
     #[command(flatten)]
@@ -269,7 +269,8 @@ fn forwarded_for(
 }
 
 /// The server's scan handle, once what a stopped server was writing into files is settled: a scan
-/// reads that log. `scan`: the folders are read once before the server answers.
+/// reads that log. `scan`: the folders are read at once. The server waits for that only while the library is empty;
+/// songs that are known already play meanwhile.
 async fn open_scans(
     store: &Store,
     ears: &chorus_services::hearing::Ears,
@@ -277,8 +278,10 @@ async fn open_scans(
 ) -> anyhow::Result<chorus_services::scans::Scans> {
     chorus_services::library_files::ops::recover(store).await.context("closing interrupted tag writes")?;
     let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
-    if scan {
+    if scan && store.counts().await?.files == 0 {
         scan_dirs_and_relink(store, ears).await?;
+    } else if scan {
+        scans.start()?;
     }
     Ok(scans)
 }
