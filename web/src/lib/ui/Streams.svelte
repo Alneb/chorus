@@ -15,6 +15,7 @@
   import { api, type Schemas } from "../api/client";
   import { must, type Track } from "../data";
   import { provider } from "../format";
+  import { isLink } from "../searched";
   import { placed } from "../found";
   import { serviceTrouble } from "../trouble";
   import { arranged, OWN, sameSong, trackKeys, type Choice, type Keys } from "../view";
@@ -101,7 +102,7 @@
         <StreamRow rank={mine.length + i + 1} title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={[h.provider, ...new Set((h.also ?? []).map((a) => a.provider))].filter((p, i, all) => all.indexOf(p) === i).map(provider).join(", ")} cover={h.cover_url} length={h.duration_ms}
           fetch={() => placed(h.hit ?? "")} />
       {:else}
-        {#if mine.length === 0}
+        {#if mine.length === 0 && !(isLink(q) && (r.hits.length > 0 || slow.length > 0 || failed(r).length > 0))}
           <li>{r.providers.length === 0 ? "No songs found. This server has no stream sources." : "No songs found."}</li>
         {/if}
       {/each}

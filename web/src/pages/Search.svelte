@@ -11,6 +11,7 @@
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
+  import { isLink } from "../lib/searched";
   import { searched } from "../lib/ui/searched.svelte";
   import SearchedLately from "../lib/ui/SearchedLately.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
@@ -31,12 +32,14 @@
   let elsewhere: { q: string; found: Shared } | undefined = $state.raw();
   /** Songs beside the top result; the rest follow further down. */
   const FIRST = 4;
+  /** A link leads out of the library, whatever is set. */
+  const owned = (q: string): boolean => prefs.ownedOnly && !isLink(q);
   /** What the services found for these words, unless only the library counts. */
-  const more = (q: string): Shared => (prefs.ownedOnly || elsewhere?.q !== q ? { albums: [], artists: [], songs: 0 } : elsewhere.found);
+  const more = (q: string): Shared => (owned(q) || elsewhere?.q !== q ? { albums: [], artists: [], songs: 0 } : elsewhere.found);
 </script>
 
-<SearchBox title="Search" hint="Songs, albums, artists" />
-{#if !standing.guest && words.settled !== ""}<p class="which"><OwnedOnly /></p>{/if}
+<SearchBox title="Search" hint="Songs, albums, artists, or a link" />
+{#if !standing.guest && words.settled !== "" && !isLink(words.settled)}<p class="which"><OwnedOnly /></p>{/if}
 
 {#if words.settled === ""}<SearchedLately />{/if}
 {#if words.settled === "" && !standing.guest && !offline.away}
@@ -88,7 +91,7 @@
           <h2 class="songs">{many ? "All songs" : tracks.length > 0 ? "More songs" : "Songs"} <SortBy view="search" /></h2>
           {#if many}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
         {/if}
-        {#if !prefs.ownedOnly && !offline.away}
+        {#if !owned(q) && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
         {:else if r.tracks.length + r.albums.length + r.artists.length + lists.length === 0}
           <p class="none">Nothing like that in your library.</p>

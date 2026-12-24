@@ -101,6 +101,10 @@ playlists aren't shown. A record is left out when none of its first songs can pl
 labels. An account counts as an artist when it has songs and is verified or has 100 followers. Anybody can take a band's
 name there, so on the page of an artist, SoundCloud's part is used only when no other service knows the name.
 
+**Links.** An address in place of words is asked for at its own service only: songs, albums and artists of YouTube Music
+and Bandcamp, and videos of YouTube. A YouTube link costs one light request, not a resolve. Links of other sites are
+refused with a sentence that says which ones work.
+
 **Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
 keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
 

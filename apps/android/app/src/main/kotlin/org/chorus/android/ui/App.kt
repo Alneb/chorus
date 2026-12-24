@@ -112,6 +112,12 @@ private fun Shell() {
   val guest by model.guest.collectAsStateWithLifecycle()
   val nav = rememberNav(if (guest) GUEST_PAGES else Nav.TABS)
   val sheet = rememberPlayerSheet()
+  val shared by model.shared.collectAsStateWithLifecycle()
+  LaunchedEffect(shared) {
+    if (shared == null) return@LaunchedEffect
+    for (s in listOf(sheet.words, sheet.queue, sheet.player)) if (s.open) s.go(false)
+    nav.first(Screen.Search)
+  }
   val heard by model.player.collectAsStateWithLifecycle()
   val status by model.status.collectAsStateWithLifecycle()
   val away = status.reached != Reached.HERE

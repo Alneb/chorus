@@ -590,7 +590,7 @@ def look_for(p: Phone, words: str) -> None:
     """Type into the search box: it is as an earlier step left it."""
     if p.find("Clear"):
         p.tap("Clear")
-    p.type("Songs, albums, artists", words)
+    p.type("Songs, albums, artists, or a link", words)
 
 
 @step

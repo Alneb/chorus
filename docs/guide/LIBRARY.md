@@ -133,6 +133,8 @@ services. **Only yours** leaves the services out.
 
 - The start of a word is enough, in any order: `dam alb` finds Damon Albarn.
 - Accents and capitals don't matter.
+- A link to a song, album or artist of YouTube Music or Bandcamp, or to a YouTube video, finds what it leads to. On the
+  phone, **Share** in another app and choose chorus.
 - Before you type, the page suggests artists, new releases, albums and songs you may like.
 
 In the web app, Ctrl+K opens a small window that finds music and pages from anywhere.

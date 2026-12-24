@@ -90,6 +90,15 @@ fun SearchScreen() {
   var tries by remember { mutableIntStateOf(0) }
   // The words Search was pressed for: those don't wait for the typing to rest.
   var pressed by remember { mutableStateOf("") }
+  val shared by model.shared.collectAsStateWithLifecycle()
+  LaunchedEffect(shared) {
+    shared?.let {
+      words = it
+      pressed = it
+      kind = Among.ALL
+      model.shared.value = null
+    }
+  }
   LaunchedEffect(words, away, tries, words == pressed) {
     val had = model.sought.of(words).streams
     streams = had
@@ -116,7 +125,7 @@ fun SearchScreen() {
     Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
     val box = remember { FocusRequester() }
     ToTop { box.requestFocus() }
-    Find(words, "Songs, albums, artists", Modifier.padding(top = 12.dp, bottom = 6.dp).focusRequester(box), { pressed = words }) { words = it }
+    Find(words, "Songs, albums, artists, or a link", Modifier.padding(top = 12.dp, bottom = 6.dp).focusRequester(box), { pressed = words }) { words = it }
     Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER).padding(bottom = 6.dp))
     problem?.let { Soft(it) }
     if (words.isBlank()) {
@@ -124,7 +133,7 @@ fun SearchScreen() {
       return if (LocalGuest.current) GuestStart() else Suggestions()
     }
     val f = found ?: return
-    Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
+    if (!isLink(words)) Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
     Results(words, kind, f, streams, asking, unheard, if (away) null else ({ tries++ })) { kind = Among.ALL }
   }
 }
@@ -149,7 +158,7 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   // Other words or another kind: from the top.
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-    if (none) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
+    if (none && !isLink(words)) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
     if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
     items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
     items(albums, { "g ${it.id}" }, { "album" }) { a ->
