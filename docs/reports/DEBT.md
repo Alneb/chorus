@@ -110,7 +110,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-tui/src/art.rs:269 deprecated`
 - `crates/chorus-tui/src/ui/mod.rs:349 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-wire/src/accounts.rs:93 clippy::struct_excessive_bools, reason = "four independent facts of an account, as the API names them"`
-- `crates/chorus-wire/src/catalog.rs:256 clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them"`
+- `crates/chorus-wire/src/catalog.rs:262 clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them"`
 - `crates/chorus-api/src/testutil.rs:3 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/edits.rs:105 clippy::too_many_lines`
@@ -329,7 +329,7 @@ None.
 - `crates/chorus-api/src/lyrics.rs:87-94 = crates/chorus-api/src/lyrics.rs:113-118 (8 lines)`
 - `crates/chorus-store/src/browse.rs:331-338 = crates/chorus-store/src/browse.rs:381-388 (8 lines)`
 - `crates/chorus-store/src/browse.rs:487-494 = crates/chorus-store/src/browse.rs:516-523 (8 lines)`
-- `crates/chorus-store/src/catalog/copies.rs:37-44 = crates/chorus-wire/src/catalog.rs:267-274 (8 lines)`
+- `crates/chorus-store/src/catalog/copies.rs:37-44 = crates/chorus-wire/src/catalog.rs:273-280 (8 lines)`
 - `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:717-724 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
@@ -338,7 +338,7 @@ None.
 - `crates/chorus-client-core/Cargo.toml:69-75 = crates/chorus-tui/Cargo.toml:36-42 (7 lines)`
 - `crates/chorus-lb/src/audioscrobbler.rs:279-285 = crates/chorus-subsonic/src/response.rs:149-155 (7 lines)`
 - `crates/chorus-store/src/catalog.rs:514-520 = crates/chorus-store/src/catalog/copies.rs:81-87 (7 lines)`
-- `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:68-74 (7 lines)`
+- `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:72-78 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`
 - `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
 - `crates/chorus-api/src/apps.rs:76-81 = crates/chorus-api/src/apps.rs:95-100 (6 lines)`

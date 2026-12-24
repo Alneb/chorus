@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(w.store.unmatched_entries(None, 10).await.unwrap().len(), 0);
     }
 
-    /// Migration 0058: songs that were only looked for by their English names are due once more.
+    /// Migration 0062: songs that were only looked for by their English names are due once more.
     #[tokio::test]
     async fn unsure_songs_in_japanese_or_korean_are_due_again() {
         let w = world().await;
@@ -592,7 +592,7 @@ mod tests {
         }
         w.store.note_entry_lookup(ids[3], UnixMs(1000), StreamLookup::Failed).await.unwrap();
         let mut tx = w.store.write().await.unwrap();
-        sqlx::raw_sql(include_str!("../migrations/0058_ask_in_their_language.sql")).execute(tx.conn()).await.unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0062_ask_in_their_language.sql")).execute(tx.conn()).await.unwrap();
         tx.commit().await.unwrap();
         let retry = RetryBefore { answered: UnixMs(500), failed: UnixMs(500) };
         let due: Vec<_> = w.store.entries_to_look_up(retry, 10).await.unwrap().iter().map(|e| e.entry).collect();
