@@ -289,13 +289,18 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
 }
 
 /// Ask ListenBrainz for the best-known songs of artists that apps ask about and the map doesn't know [G-248].
-pub fn best_known(store: Store, asked: Arc<Notify>) -> anyhow::Result<Job> {
+/// None while ListenBrainz isn't asked about artists.
+pub fn best_known(args: &SourceArgs, store: &Store, asked: &Arc<Notify>) -> anyhow::Result<Option<Job>> {
+    if !args.similar_artists {
+        return Ok(None);
+    }
+    let store = store.clone();
     let listenbrainz = Arc::new(TopSongs(ListenBrainz::new(DEFAULT_BASE_URL, Secret::new(String::new()))?));
     let pass = move || {
         let (store, listenbrainz) = (store.clone(), listenbrainz.clone());
         async move { Services::new(&store).recommend().answer_tops(&*listenbrainz, PER_PASS).await }
     };
-    Ok(Job::new("best-known songs", TOPS_EVERY, pass).woken_by(asked))
+    Ok(Some(Job::new("best-known songs", TOPS_EVERY, pass).woken_by(asked.clone())))
 }
 
 /// How soon a failed question about best-known songs is asked again.
