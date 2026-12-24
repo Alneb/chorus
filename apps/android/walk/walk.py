@@ -920,7 +920,7 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.tap("Sign out", last=True)
         p.type("Server address", f"http://10.0.2.2:{gate.port}")
         p.tap("Continue")
-        p.see("A web page answers at this address", 20)
+        p.see("A web page answers here", 20)
         look(p, "gate-found")
         p.tap("Open the login page")
         p.tap("Open the gate", 40)

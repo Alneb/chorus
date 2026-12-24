@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -192,7 +193,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
         Alignment.CenterVertically,
       ) {
         Drawn(Glyph.MOON, null, size = 18.dp, tint = colours.accent)
-        Text(left, Modifier.semantics { contentDescription = "Sleep timer: $left" }, style = Type.small, color = colours.accent, maxLines = 1)
+        Text(left, Modifier.clearAndSetSemantics { contentDescription = "Sleep timer: $left" }, style = Type.small, color = colours.accent, maxLines = 1)
       }
     }
     Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })
