@@ -357,7 +357,8 @@ async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -
     };
     let mut running = JoinSet::new();
     // Nobody waits for it: what it asks of YouTube gives way first (a pass may say it was asked for).
-    running.spawn(budget::asked_by(Who::Itself, made));
+    // Its reads have connections of their own.
+    running.spawn(chorus_store::behind(budget::asked_by(Who::Itself, made)));
     tokio::select! {
         done = running.join_next() => match done {
             Some(Ok(Ok(true))) => Ran::More,
