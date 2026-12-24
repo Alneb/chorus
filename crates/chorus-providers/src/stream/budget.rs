@@ -28,7 +28,7 @@ use super::guard::Priority;
 pub const STEADY: f64 = 1.0;
 pub const BURST: f64 = 5.0;
 /// Calls an hour that chorus makes by itself.
-pub const BY_ITSELF: u32 = 40;
+pub const BY_ITSELF: u32 = 12;
 /// Calls an hour nobody waits for, those included: downloads and next songs.
 pub const UNATTENDED: u32 = 100;
 /// After this many calls of any kind in an hour, only somebody waiting may ask.
@@ -44,8 +44,11 @@ pub const AGAIN_AFTER: [Duration; 5] = [
     Duration::from_secs(15 * 60),
     Duration::from_secs(30 * 60),
 ];
-/// Refusals this long after the last one start from the beginning.
+/// Pauses this long after the last refusal start from the beginning.
 const FORGIVEN: Duration = Duration::from_secs(24 * 3600);
+/// The same for the waits of somebody who pressed play: the bot check comes and goes, and two refusals hours apart
+/// aren't in a row. Counted over a day, one refusal kept every song silent for half an hour.
+const PLAYS_FORGIVEN: Duration = Duration::from_secs(3600);
 
 /// Calls are counted in steps of five minutes, kept for a day.
 const STEP_MS: i64 = 5 * 60 * 1000;
@@ -258,7 +261,10 @@ impl State {
     /// YouTube refused `what`: nobody asks for a while, and what nobody waits for pauses longer.
     pub fn told_off(&mut self, now: UnixMs, what: What, why: &str) {
         if self.refused_at.is_some_and(|t| after(t, FORGIVEN) < now) {
-            (self.pauses, self.play.times, self.look.times) = (0, 0, 0);
+            self.pauses = 0;
+        }
+        if self.refused_at.is_some_and(|t| after(t, PLAYS_FORGIVEN) < now) {
+            (self.play.times, self.look.times) = (0, 0);
         }
         self.refused_at = Some(now);
         self.why = Some(crate::http::clip(why));
@@ -442,6 +448,16 @@ mod tests {
         assert_eq!(s.ask(at(1), Who::Person, What::Play), Says::Go, "a minute, not half an hour");
         s.told_off(at(1), What::Play, "not a bot");
         assert_eq!(s.ask(at(2), Who::Person, What::Play), Says::No(at(3)), "the one that tried counts");
+    }
+
+    #[test]
+    fn a_refusal_hours_later_is_a_first_one_for_a_play() {
+        let mut s = State::default();
+        for hour in 0..6 {
+            s.told_off(at(hour * 120), What::Play, "not a bot");
+        }
+        assert_eq!(s.ask(at(601), Who::Person, What::Play), Says::Go, "a minute, not half an hour");
+        assert!(matches!(s.ask(at(601), Who::Itself, What::Look), Says::No(_)), "the rest pauses longer each time");
     }
 
     #[test]
