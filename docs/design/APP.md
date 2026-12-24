@@ -82,9 +82,14 @@ Both Android apps and the desktop app have the same steps: `AppSignIn.svelte` he
 You can change the device's name. An administrator can also let the device manage the server, and take that back in
 Settings.
 
-**A login page in front of the server.** If something else answers instead of chorus, the app says so and opens the
-field for custom headers. Write one `Name: value` to a line. They are sent with every request and stored with the key.
-`Authorization` is refused, because chorus's own key goes there.
+**A login page in front of the server.** If something else answers instead of chorus, the app says so and offers custom
+headers. They are sent with every request and stored with the key. `Authorization` is refused, because chorus's own key
+goes there.
+
+The Kotlin app can also open the login page itself. Once chorus answers behind it, the app sends the page's cookies as a
+`Cookie` header, so no token is needed. When the page forgets the phone, a line over every page leads back to it. Both ways
+can be changed after signing in, under **Settings → Login page** (`Gate.kt`, `App::pass_gate`); what plays goes on. Passkeys
+don't work on a login page inside the app.
 
 **The stored login.** A new login replaces the old one only once the server has accepted its key. Only a key the server
 refuses leads back to this screen; a server that can't be reached doesn't.

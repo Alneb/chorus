@@ -93,8 +93,9 @@ address, and the account must exist: `chorusd user add <name>`.
 [Forgotten passwords](PEOPLE.md#forgotten-passwords-lost-devices).
 
 ### A login page is in the way
-Apps can't fill in a gate's login page. Let the apps' paths through the gate, or give the app the gate's token under
-**Custom headers** when it signs in. [Apps behind a login gate](../DEPLOY.md#apps-behind-a-login-gate) has both.
+The Android app opens the gate's login page when you press **Open the login page**, also later under **Settings → Login page**.
+You sign in there again when the gate forgets you. For every other app, let the apps' paths through the gate, or give the
+app the gate's token under **Custom headers** when it signs in. [Apps behind a login gate](../DEPLOY.md#apps-behind-a-login-gate) has both.
 
 ## Another music app refuses the password
 OpenSubsonic apps need an [app password](OTHER-APPS.md#app-passwords), not your account's. Jellyfin apps need

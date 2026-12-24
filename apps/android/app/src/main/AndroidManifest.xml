@@ -18,6 +18,7 @@
     android:icon="@mipmap/ic_launcher"
     android:label="@string/app_name"
     android:theme="@style/Chorus"
+    android:usesCleartextTraffic="true"
     tools:ignore="UnusedAttribute">
 
     <!-- Turned or resized, it stays: a sign-in waiting for a yes in the browser would start over. -->

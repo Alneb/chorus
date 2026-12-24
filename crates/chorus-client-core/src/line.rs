@@ -93,7 +93,7 @@ pub fn stranger(status: StatusCode, content_type: Option<&str>, body: &[u8]) -> 
 
 #[derive(Debug)]
 struct Inner {
-    gate: Option<Gate>,
+    gate: RwLock<Option<Gate>>,
     /// With how many there were before it.
     client: RwLock<(Client, u64)>,
     reach: watch::Sender<Reach>,
@@ -128,7 +128,7 @@ impl Line {
     pub(crate) fn new(gate: Option<Gate>) -> Result<Self, reqwest::Error> {
         Ok(Self(Arc::new(Inner {
             client: RwLock::new((client(gate.as_ref())?, 0)),
-            gate,
+            gate: RwLock::new(gate),
             reach: watch::Sender::default(),
             answers: AtomicU64::new(0),
             heard: AtomicU64::new(now()),
@@ -139,8 +139,14 @@ impl Line {
         })))
     }
 
-    pub(crate) fn gate(&self) -> Option<&Gate> {
-        self.0.gate.as_ref()
+    pub(crate) fn gate(&self) -> Option<Gate> {
+        self.0.gate.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Another way past the login page in front of the server, from the next request on.
+    pub fn regate(&self, gate: Option<Gate>) {
+        *self.0.gate.write().unwrap_or_else(PoisonError::into_inner) = gate;
+        self.moved();
     }
 
     pub(crate) fn client(&self) -> Client {
@@ -220,7 +226,7 @@ impl Line {
         if kept.1 != old {
             return;
         }
-        match client(self.0.gate.as_ref()) {
+        match client(self.gate().as_ref()) {
             Ok(new) => *kept = (new, old + 1),
             Err(e) => debug!(error = %e, "the connections could not be renewed"),
         }
@@ -308,7 +314,6 @@ impl Line {
             // Each question over a connection of its own: a kept one may be the dead one.
             .pool_max_idle_per_host(0)
             .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
-            .default_headers(Gate::headers(self.gate()))
             .build()
             .map_err(Failure::Unreachable)?;
         let line = self.clone();
@@ -324,6 +329,22 @@ impl Line {
         }
     }
 
+    async fn ask(&self, asker: &Client, question: &Url) -> Found {
+        let req = asker.get(question.clone()).headers(Gate::headers(self.gate().as_ref()));
+        let got = async { exchange(asker.clone(), req.build()?, &AtomicU64::new(0)).await };
+        match got.await {
+            Ok((status, headers, body)) => {
+                let kind = headers.get(CONTENT_TYPE).and_then(|t| t.to_str().ok());
+                match stranger(status, kind, &body) {
+                    None => Found::Server,
+                    Some(Why::LoginPage) => Found::LoginPage,
+                    Some(Why::NoAnswer | Why::NoNetwork) => Found::Nothing { slow: false },
+                }
+            }
+            Err(e) => Found::Nothing { slow: e.is_timeout() },
+        }
+    }
+
     async fn settle(&self, asker: Client, question: Url) {
         let mut reach = self.reach();
         let mut pause = AGAIN_FIRST;
@@ -334,10 +355,10 @@ impl Line {
                 pause = AGAIN_FIRST;
             }
             let heard = self.0.answers.load(Ordering::Relaxed);
-            let mut found = ask(&asker, &question).await;
+            let mut found = self.ask(&asker, &question).await;
             if before == Reach::Here && matches!(found, Found::Nothing { slow: false }) {
                 tokio::time::sleep(SECOND_LOOK).await;
-                found = ask(&asker, &question).await;
+                found = self.ask(&asker, &question).await;
             }
             let here = matches!(found, Found::Server) || self.0.answers.load(Ordering::Relaxed) != heard;
             if here {
@@ -375,21 +396,6 @@ enum Found {
     Nothing {
         slow: bool,
     },
-}
-
-async fn ask(asker: &Client, question: &Url) -> Found {
-    let got = async { exchange(asker.clone(), asker.get(question.clone()).build()?, &AtomicU64::new(0)).await };
-    match got.await {
-        Ok((status, headers, body)) => {
-            let kind = headers.get(CONTENT_TYPE).and_then(|t| t.to_str().ok());
-            match stranger(status, kind, &body) {
-                None => Found::Server,
-                Some(Why::LoginPage) => Found::LoginPage,
-                Some(Why::NoAnswer | Why::NoNetwork) => Found::Nothing { slow: false },
-            }
-        }
-        Err(e) => Found::Nothing { slow: e.is_timeout() },
-    }
 }
 
 /// `begun` counts the answers whose head is here.

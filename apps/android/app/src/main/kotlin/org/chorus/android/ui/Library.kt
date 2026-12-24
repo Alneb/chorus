@@ -146,7 +146,7 @@ fun noMusic(copying: Copying, reached: Reached): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
   copying == Copying.DONE && reached == Reached.HERE -> NoMusic("No music here yet", "Add a music folder on your server, or look for something to stream.", "Search for music")
   reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library is copied to this phone as soon as there is a connection.", "Try again")
-  reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "This Wi-Fi may want you to sign in first. Then your library is copied to this phone.", "Try again")
+  reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first. Then your library is copied to this phone.", "Sign in")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Check that it is on, and whether you need your home Wi-Fi or VPN to reach it.", "Try again")
   else -> NoMusic("Getting your library", "It is copied once, and is here from then on, with or without a connection.", null)
 }
@@ -161,6 +161,7 @@ fun Empty() {
     when {
       status.copying == Copying.REFUSED -> model.signOut()
       status.copying == Copying.DONE && status.reached == Reached.HERE -> nav.tab(Screen.Search)
+      status.reached == Reached.LOGIN_PAGE -> nav.go(Screen.Aside(Side.GATE))
       else -> model.core.awake()
     }
   }
