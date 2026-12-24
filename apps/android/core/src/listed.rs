@@ -162,7 +162,9 @@ impl Playlisting {
         if begun.nothing {
             return Ok(begun.says);
         }
-        self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, begun.at, shuffle.then_some(shelf.shuffler))));
+        let wanted = shuffle.then_some(shelf.shuffler);
+        let at = begun.at.or_else(|| steer::opens(&self.live, &queue, &tracks, wanted));
+        self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, wanted)));
         for i in slow {
             self.find(i).await;
             if self.stopped() || !self.join(i).await {

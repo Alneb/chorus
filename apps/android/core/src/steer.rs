@@ -250,6 +250,30 @@ pub fn start(
     ops
 }
 
+/// The song a shuffled `tracks` opens with, picked here and kept: the server orders the rest by what it knows,
+/// and its own first song would take the place of one already on the screen. Never a hated one. `None`: the
+/// server's first song it is, for the shufflers that are about it.
+pub fn opener(
+    tracks: &[TrackUid],
+    how: Option<Algorithm>,
+    seed: u64,
+    hated: impl Fn(TrackUid) -> bool,
+) -> Option<usize> {
+    if !matches!(how?, Algorithm::Pure | Algorithm::Spread | Algorithm::Weighted) {
+        return None;
+    }
+    let may: Vec<usize> = (0..tracks.len()).filter(|i| !hated(tracks[*i])).collect();
+    let nth = usize::try_from(seed % u64::try_from(may.len()).ok()?.max(1)).ok()?;
+    may.get(nth).copied()
+}
+
+/// [`opener`] for a list about to play on `live`; a queue that is shuffled already keeps its shuffler.
+pub fn opens(live: &Live, queue: &Queue, tracks: &[TrackUid], wanted: Option<Algorithm>) -> Option<usize> {
+    let shelf = live.shelf();
+    let hated = |t| shelf.library.track(t).is_some_and(|t| shelf.hated.contains(&t.recording));
+    opener(tracks, queue.shuffle().or(wanted), new_seed(), hated)
+}
+
 pub fn shuffle_button(queue: &Queue, shuffler: Algorithm) -> QueueOp {
     toggle_shuffle(queue, shuffler)
 }
@@ -322,5 +346,19 @@ mod tests {
             Some(tracks[1]),
             "the tapped song, shuffled or not"
         );
+    }
+
+    #[test]
+    fn a_shuffled_list_opens_with_a_song_of_its_own_choice() {
+        let tracks: Vec<TrackUid> = (1..=3).map(Uid::from_u128).collect();
+        let opens = |how, seed| opener(&tracks, how, seed, |t| t == tracks[1]);
+        assert_eq!(
+            [opens(Some(Algorithm::Spread), 0), opens(Some(Algorithm::Pure), 1)],
+            [Some(0), Some(2)],
+            "never the hated one"
+        );
+        assert_eq!(opens(None, 0), None, "not shuffled");
+        assert_eq!(opens(Some(Algorithm::Forgotten), 0), None, "the server knows what was forgotten");
+        assert_eq!(opener(&tracks, Some(Algorithm::Pure), 5, |_| true), None);
     }
 }
