@@ -45,12 +45,12 @@ fn launch_with(dir: &std::path::Path, vars: &[(&str, &str)]) -> Launch {
     let mut l = launch(dir);
     let wrapper = dir.join("python-wrapper");
     let exports: String = vars.iter().map(|(k, v)| format!("export {k}='{v}'")).collect::<Vec<_>>().join("\n");
-    std::fs::write(&wrapper, format!("#!/bin/sh\n{exports}\nexec '{}' \"$@\"\n", l.python.display())).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let script = format!("#!/bin/sh\n{exports}\nexec '{}' \"$@\"\n", l.python.display());
+    // Written by another process: a program that a test beside this one starts just then would inherit the file open
+    // for writing, and it could not be run ("Text file busy").
+    let write = r#"printf %s "$1" > "$0" && chmod 755 "$0""#;
+    let written = std::process::Command::new("sh").args(["-c", write]).arg(&wrapper).arg(script).status().unwrap();
+    assert!(written.success());
     l.python = wrapper;
     l
 }
