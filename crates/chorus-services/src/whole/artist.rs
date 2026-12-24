@@ -512,6 +512,7 @@ mod tests {
             year: None,
             thumbnail: None,
             explicit: false,
+            isrc: None,
             album_type: None,
             plays: None,
             pages: Vec::new(),

@@ -4,7 +4,10 @@
 //! MusicBrainz then finds two of three songs its search by name didn't (120 of them, 2026-12-24).
 //!
 //! MusicBrainz lists many songs more than once, so one is only taken when a single record fits, or a single one of
-//! them is on our album. Anything else stays unlinked and opens no question: nobody can tell two such records apart.
+//! them is on our album, or a single one has an ISRC or the id that a match told of our song [G-307]: the stream's
+//! service, a playlist entry or a listen (`chorus_store::learnt_ids`). Such a link gives the song no MBID, links no
+//! artist, and goes when no match tells the id any more. Anything else stays unlinked and opens no question: nobody can
+//! tell two such records apart.
 
 use std::collections::HashMap;
 
@@ -16,6 +19,7 @@ use chorus_metadata::normal::Title;
 use chorus_metadata::rules::recording::best_recording;
 use chorus_metadata::rules::{Evidence, RULE_SET, Verdict};
 use chorus_store::{Actor, Decision, LookupAnswer, RecordingToAsk, SourceLink};
+use serde_json::json;
 use tracing::warn;
 
 use super::matching::{MatchReport, credited};
@@ -24,7 +28,7 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 /// Hits read per question (one request).
 const MAX_HITS: usize = 25;
 
-/// The most to trust an ISRC that only the catalogue told: no more than the match by text that led to it.
+/// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 const BY_CATALOGUE: f64 = 0.9;
 
 /// A song to ask about.
@@ -33,6 +37,8 @@ struct Song<'a> {
     facts: Facts,
     /// The ISRCs are the local catalogue's, not our files'.
     by_catalogue: bool,
+    /// What matches told, for a song whose files name no ISRC. Never asked by.
+    told: Vec<String>,
 }
 
 /// The hits of the questions asked together, by song and ISRC (none: the question by text).
@@ -43,6 +49,8 @@ struct Found {
     record: Record,
     confidence: f64,
     evidence: Vec<Evidence>,
+    /// The id that told it from others that fit as well.
+    by: Option<String>,
 }
 
 impl Metadata {
@@ -56,6 +64,7 @@ impl Metadata {
         if !self.source(source)?.can().kinds.contains(&RecordKind::Recording) {
             return Ok(());
         }
+        self.lift_unfounded(source).await?;
         let due = self.store.songs_to_match(source, crate::scrobble::now(), limit).await?;
         if due.is_empty() {
             return Ok(());
@@ -84,14 +93,26 @@ impl Metadata {
         Ok(())
     }
 
+    /// Take back the links whose reason was an id that no match tells of the song any more.
+    async fn lift_unfounded(&self, source: Source) -> Result<(), MetadataError> {
+        for (song, record) in self.store.links_without_reason(source).await? {
+            let mut tx = self.store.write().await?;
+            tx.lapse_song_link(song, &record).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
     /// What is known of a song. `None` when it is gone since the list was made.
     async fn song<'a>(&self, ask: &'a RecordingToAsk) -> Result<Option<Song<'a>>, MetadataError> {
         let Some(mut facts) = self.store.recording_facts_of(ask.recording).await? else { return Ok(None) };
         let by_catalogue = facts.isrcs.is_empty();
+        let mut told = Vec::new();
         if by_catalogue {
             facts.isrcs = self.store.catalogue_isrcs(ask.recording).await?;
+            told = self.store.ids_told(ask.recording).await?;
         }
-        Ok(Some(Song { ask, facts, by_catalogue }))
+        Ok(Some(Song { ask, facts, by_catalogue, told }))
     }
 
     /// The songs' questions, several in one request: by ISRC, then by text for those no ISRC found.
@@ -134,18 +155,21 @@ impl Metadata {
         let found = found.filter(|f| !refused.iter().any(|l| l.blocked && l.link.record == f.record.reference));
         let artists = self.store.credited_on(ask.recording).await?;
         let mut tx = self.store.write().await?;
-        let answer = if let Some(Found { record, confidence, evidence }) = &found {
+        let answer = if let Some(Found { record, confidence, evidence, by }) = &found {
             let exact = evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. }));
-            let method = if exact { LinkMethod::Isrc } else { LinkMethod::Text };
+            // Links by text merge no songs.
+            let method = if exact && by.is_none() { LinkMethod::Isrc } else { LinkMethod::Text };
             let link = |entity, id, record| SourceLink { entity, id, record, method, confidence: *confidence };
             let mut links = vec![link(EntityKind::Recording, ask.recording, record.reference.clone())];
-            links.extend(credited(record, &artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
+            // An id that a match told is too little to say who the artists are.
+            let artists = if by.is_some() { &[][..] } else { &artists };
+            links.extend(credited(record, artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
             let why = Decision {
                 actor: Actor::Auto,
                 evidence: evidence.clone(),
                 confidence: Some(*confidence),
                 scorer: Some(RULE_SET),
-                features: None,
+                features: by.as_ref().map(|id| json!({ "told": id })),
             };
             tx.link_source((EntityKind::Recording, ask.recording), &links, &why).await?;
             tx.put_record_claims(record).await?;
@@ -176,13 +200,16 @@ impl Metadata {
                 Some(told) => told.iter().filter(|h| !isrc || shares(&facts, h)).cloned().collect(),
                 None => source.find(&question(facts), MAX_HITS).await?,
             };
-            let Some((hit, mut confidence, evidence)) = the_one(judged, hits, book) else { continue };
-            if isrc && song.by_catalogue {
+            let Some(Found { record: hit, mut confidence, evidence, by }) = the_one(judged, hits, book, &song.told)
+            else {
+                continue;
+            };
+            if by.is_some() || isrc && song.by_catalogue {
                 confidence = confidence.min(BY_CATALOGUE);
             }
             // The hit is a digest; its own record has the genres and the relations.
             let Some(record) = self.record(&hit.reference).await? else { continue };
-            return Ok(Some(Found { record, confidence, evidence }));
+            return Ok(Some(Found { record, confidence, evidence, by }));
         }
         Ok(None)
     }
@@ -209,18 +236,31 @@ const fn question(facts: Facts) -> Query {
     Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false }
 }
 
-/// The only one of `hits` that is our song, or the only one of those on our album (module docs).
-fn the_one(ours: &Facts, hits: Vec<Record>, book: &AliasBook) -> Option<(Record, f64, Vec<Evidence>)> {
-    let mut fits: Vec<(Record, f64, Vec<Evidence>)> = hits
+/// The only one of `hits` that is our song, the only one of those on our album, or the only one with an id `told` of it
+/// (module docs).
+fn the_one(ours: &Facts, hits: Vec<Record>, book: &AliasBook, told: &[String]) -> Option<Found> {
+    let mut fits: Vec<Found> = hits
         .into_iter()
         .filter_map(|r| match best_recording(ours, std::slice::from_ref(&r), book)? {
-            (_, Verdict::Merge { confidence }, evidence) => Some((r, confidence, evidence)),
+            (_, Verdict::Merge { confidence }, evidence) => Some(Found { record: r, confidence, evidence, by: None }),
             _ => None,
         })
         .collect();
-    if fits.len() > 1 {
-        let album = Title::parse(ours.release_title.as_deref()?).core_key();
-        fits.retain(|(r, ..)| r.related(Related::Group).any(|g| Title::parse(&g.name).core_key() == album));
+    if fits.len() < 2 {
+        return fits.pop();
     }
-    if fits.len() == 1 { fits.pop() } else { None }
+    let only = |which: &dyn Fn(&Record) -> bool| {
+        let mut all = fits.iter().enumerate().filter(|(_, f)| which(&f.record)).map(|(i, _)| i);
+        all.next().filter(|_| all.next().is_none())
+    };
+    let album = ours.release_title.as_deref().map(|t| Title::parse(t).core_key());
+    let on_album = |r: &Record| r.related(Related::Group).any(|g| Some(Title::parse(&g.name).core_key()) == album);
+    if let Some(i) = only(&on_album) {
+        return Some(fits.swap_remove(i));
+    }
+    let named = |r: &Record| told.iter().find(|id| r.reference.external_id() == *id || r.facts.isrcs.contains(id));
+    let i = only(&|r| named(r).is_some())?;
+    let mut found = fits.swap_remove(i);
+    found.by = named(&found.record).cloned();
+    Some(found)
 }

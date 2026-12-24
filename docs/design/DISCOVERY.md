@@ -453,7 +453,8 @@ songs, listens, albums and replacement streams.
 
 **Other names of a song.** With an ISRC, the title and artist that the catalogue file has for it count as well as the ones
 asked for. When the song isn't found under its own name, the services are asked once more in those words. A reading
-of another length or version is another recording and is left out: one ISRC is now and then on two songs.
+of another length or version is another recording and is left out: one ISRC is now and then on two songs. For listens and
+for a stream that replaces a refused one the services aren't asked a second time; the names count for the rows that came.
 
 A score of 0.92 without a conflict is a sure match and is taken. Anything less is offered to a person, the likeliest first.
 A piece named only by its composer is offered too: when the rows credit the composer beside quite different players, only
@@ -739,6 +740,7 @@ Discovery finds and plays streams; [METADATA](METADATA.md) §8 decides what a re
 | Discovery gives | Type |
 |---|---|
 | what a service's row said, and how the matcher decided | `stream_evidence::StreamObservation`, through an `EvidenceSink` |
+| the ISRC a service tells of its stream | `RemoteHit::isrc`, kept as a claim when the hit gets its place |
 | permission to keep a file of a match | `stream_match::OwnPermit` |
 
 The server fills the names from the library, and the readings from the catalogue file (`discover/readings.rs`). The

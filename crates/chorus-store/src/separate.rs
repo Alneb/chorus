@@ -10,7 +10,8 @@
 //! * an artist: `separate_artist.rs`.
 //!
 //! Data that knows the file follows it (owner, session 010): plays of a moved copy, playlist
-//! entries and copy pins on a moved copy, and the words read from its file. Likes, ratings and the rest stay on the original.
+//! entries and copy pins on a moved copy, the words read from its file, and what a stream's
+//! service says of it. Likes, ratings and the rest stay on the original.
 //! Copies that share a track are split in `separate_copies.rs`.
 
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup, Track};
@@ -251,8 +252,8 @@ impl WriteTx {
         Ok(into)
     }
 
-    /// What knows `copies` goes with them to `into`: their plays, what is pinned to them, and the words read from
-    /// their files.
+    /// What knows `copies` goes with them to `into`: their plays, what is pinned to them, the words read from
+    /// their files, and what the services say of their streams.
     pub(crate) async fn with_copies(
         &mut self,
         copies: &[i64],
@@ -270,7 +271,8 @@ impl WriteTx {
         .bind(ids_json(copies))
         .fetch_all(self.conn())
         .await?;
-        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await
+        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await?;
+        self.move_stream_claims(copies, from, into, steps).await
     }
 
     /// A new edition of the same album, like `from` but without MBID, barcode or key; the tracks
@@ -376,7 +378,7 @@ impl WriteTx {
 
     /// Re-point `table.column` from `from` to `into` on the rows whose `by` is in `ids`, logged.
     #[allow(clippy::too_many_arguments)]
-    pub(super) async fn move_rows(
+    pub(crate) async fn move_rows(
         &mut self,
         table: &'static str,
         column: &'static str,

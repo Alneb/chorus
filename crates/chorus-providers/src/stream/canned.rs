@@ -55,6 +55,7 @@ impl Canned {
                     year: None,
                     thumbnail: None,
                     explicit: false,
+                    isrc: None,
                     version: Title::parse(title).version(),
                     album_type: None,
                     plays: None,

@@ -8,7 +8,7 @@ use super::Scrobbles;
 use super::streams::readings;
 use crate::discover::Discover;
 use crate::discover::hits::kept_hits;
-use crate::discover::identify::{Identified, NotFound, add_library_names, judge_hints};
+use crate::discover::identify::{Identified, NotFound, add_library_names};
 use crate::error::Result;
 
 /// Whether the verdict is that none of the rows can be the song, or that no song was named.
@@ -43,7 +43,11 @@ impl Scrobbles {
             }
             let known = self.store.mb_cached(&key).await?;
             let names = self.names_for(&text, known.as_ref()).await?;
-            if readings(&text, known.as_ref()).iter().all(|asked| none_fits(&judge_hints(asked, &names, &rows))) {
+            let mut fits = false;
+            for asked in readings(&text, known.as_ref()) {
+                fits = fits || !none_fits(&discover.judge_kept(&asked, &names, &rows).await);
+            }
+            if !fits {
                 self.note(user, &key, StreamLookup::NoResult).await?;
                 gone += 1;
             }

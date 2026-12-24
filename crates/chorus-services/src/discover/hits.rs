@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use chorus_auth::{ServerKey, open_token, sign_token};
+use chorus_domain::id::Isrc;
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::upload::{as_wanted, as_written, of_topic, one_spaced, tidied, unposted};
@@ -51,6 +52,9 @@ struct Claims {
     /// The artists' pages, one for each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     g: Vec<String>,
+    /// The ISRC the service tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    r: Option<Isrc>,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -107,6 +111,7 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         n: at.number,
         o: false,
         g: h.pages.clone(),
+        r: h.isrc.clone(),
         i: now.0,
     })
 }
@@ -135,6 +140,7 @@ pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
                 year: c.y,
                 thumbnail: c.p,
                 explicit: false,
+                isrc: c.r,
                 album_type: None,
                 plays: None,
                 pages: c.g,
@@ -180,6 +186,12 @@ fn artist_pages(key: &ServerKey, id: &str, now: UnixMs) -> Result<Vec<(String, S
     // A page is of an artist only beside a song, and only when it is clear whose it is.
     let clear = k == TrackKind::Song && a.len() == g.len();
     Ok(if clear { a.into_iter().zip(g).collect() } else { Vec::new() })
+}
+
+/// The stream of a hit and the ISRC its service tells of it.
+pub(crate) fn hit_isrc(key: &ServerKey, id: &str, now: UnixMs) -> Option<(StreamRef, Isrc)> {
+    let claims = claims(key, id, now).ok()?;
+    Some((stream_of(&claims).ok()?, claims.r?))
 }
 
 /// The picture a hit came with.
@@ -260,11 +272,15 @@ impl Discover {
             return Err(ServiceError::Refused("the search hit names no artist".into()));
         }
         let pages = artist_pages(key, hit, now)?;
+        let isrc = hit_isrc(key, hit, now);
         let done = crate::services::write(store, async |tx| {
             // Before, so that an artist known by another name is found; after, for one who is new.
             tx.know_artist_pages(&pages).await?;
             let done = tx.materialise_stream(&new).await?;
             tx.know_artist_pages(&pages).await?;
+            if let Some((stream, isrc)) = &isrc {
+                tx.keep_stream_isrc(stream, isrc).await?;
+            }
             Ok(done)
         })
         .await?;
@@ -290,6 +306,7 @@ mod tests {
             year: Some(1997),
             thumbnail: None,
             explicit: false,
+            isrc: None,
             album_type: None,
             plays: None,
             pages: Vec::new(),
@@ -326,6 +343,7 @@ mod tests {
         let mut live = hit(TrackKind::Song, "Karma Police (Live)", "Radiohead");
         live.version = RecordingVersion::Live;
         live.thumbnail = Some("https://i.ytimg.com/vi/x/hq.jpg".into());
+        live.isrc = Some(Isrc::parse("GBAYE9700096").unwrap());
         let album = RemoteHit {
             target: RemoteRef::Album(
                 chorus_domain::stream::AlbumRef::parse(chorus_domain::stream::ProviderId::YtMusic, "MPREb_x").unwrap(),
@@ -341,6 +359,7 @@ mod tests {
         let later = UnixMs(1_800_000_000_000);
         let id = sign_hit(&key, &back[1], later).unwrap();
         assert_eq!(open_hit(&key, &id, later).unwrap().title, "Karma Police (Live)");
+        assert_eq!(hit_isrc(&key, &id, later).map(|(_, isrc)| isrc), live.isrc);
         assert!(kept_hits("not json").is_empty() && kept_hits("[{\"s\":\"nowhere\"}]").is_empty());
     }
 

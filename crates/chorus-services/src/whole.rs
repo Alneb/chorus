@@ -771,6 +771,7 @@ impl Listed {
                     year: ours.date.map(PartialDate::year),
                     thumbnail: None,
                     explicit: false,
+                    isrc: None,
                     album_type: None,
                     plays: None,
                     pages: Vec::new(),
