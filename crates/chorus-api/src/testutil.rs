@@ -11,17 +11,17 @@ use chorus_services::transcode::Transcoder;
 use crate::ApiState;
 use crate::mode::Deployment;
 
-/// A local server over `store`, its library, caches and key in `dir`. No sinks, no metadata and no stream
+/// A local server over `db`, its library, caches and key in `dir`. No sinks, no metadata and no stream
 /// providers; the search index is empty.
-pub fn state(store: Store, dir: &Path) -> ApiState {
+pub fn state(db: Store, dir: &Path) -> ApiState {
     std::fs::create_dir_all(dir.join("lib")).unwrap();
     ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
+        search: chorus_services::search::Search::empty(db.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(db.clone()),
+        scans: chorus_services::scans::Scans::new(db.clone()),
         lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store,
+        background: chorus_services::background::Background::new(db.clone()),
+        store: db,
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
