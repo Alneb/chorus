@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **258**
-- called by client-core: **216 of 258 (84 %)**
-- reached from the TUI (through client-core): **108 of 258 (42 %)** certain, at most 128 counting ambiguous names
-- called by the web: **248 of 258 (96 %)**
-- client-core public functions the TUI reaches: **385 of 870 (44 %)** certain, at most 659
-- client code: client-core 29,699 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **259**
+- called by client-core: **217 of 259 (84 %)**
+- reached from the TUI (through client-core): **108 of 259 (42 %)** certain, at most 128 counting ambiguous names
+- called by the web: **249 of 259 (96 %)**
+- client-core public functions the TUI reaches: **385 of 871 (44 %)** certain, at most 659
+- client code: client-core 29,708 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -270,6 +270,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/tag-writes/{id}` | `tag_write` | `Api::tag_write` | — | yes |
 | `POST /api/tag-writes/{id}/apply` | `apply_tag_write` | `Api::apply_tag_write` | — | yes |
 | `POST /api/tag-writes/{id}/undo` | `undo_tag_write` | `Api::undo_tag_write` | — | yes |
+| `POST /api/tag-writes/{id}/undo-files` | `undo_tag_write_files` | `Api::undo_tag_write_files` | — | yes |
 | `GET /artist-image/{id}` | `artist_image` | — | — | — |
 | `POST /auth/login` | `password_login` | — | — | — |
 | `POST /auth/logout` | `logout` | — | — | — |

@@ -64,7 +64,7 @@ WEB_LATER: dict[str, str] = {}
 
 
 # Tested through an address put together in the test, which a search for the path doesn't see.
-TESTED = {"sink_enable", "sink_disable", "sink_retry", "undo_playlist_edit"}
+TESTED = {"sink_enable", "sink_disable", "sink_retry", "undo_playlist_edit", "undo_tag_write_files"}
 
 
 def read(*globs: str) -> str:

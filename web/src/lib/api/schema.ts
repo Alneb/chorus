@@ -4040,6 +4040,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tag-writes/{id}/undo-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a tag write back in some of its files, in the background: in all of these, or none when one was changed since.
+         *     The others keep what was written, and can be taken back later.
+         */
+        post: operations["undo_tag_write_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artist-image/{id}": {
         parameters: {
             query?: never;
@@ -9174,7 +9194,14 @@ export interface components {
             note?: string | null;
             /** @description In its library directory. */
             path: string;
+            /**
+             * Format: int32
+             * @description Its number in the write.
+             */
+            seq: number;
             state: components["schemas"]["ItemState"];
+            /** @description What was written into it was taken back since. */
+            taken_back: boolean;
         };
         /** @description `POST /api/tag-writes`: what to look at. */
         TagWriteIn: {
@@ -9196,6 +9223,11 @@ export interface components {
              */
             next?: number | null;
             write: components["schemas"]["TagWriteDto"];
+        };
+        /** @description `POST /api/tag-writes/{id}/undo-files`. */
+        TagWriteUndoFiles: {
+            /** @description The files to take back, by their `seq`. */
+            files: number[];
         };
         /** @enum {string} */
         TargetKind: "recording" | "release_group" | "release" | "artist";
@@ -9978,6 +10010,7 @@ export type SchemaTagWriteDto = components['schemas']['TagWriteDto'];
 export type SchemaTagWriteFileDto = components['schemas']['TagWriteFileDto'];
 export type SchemaTagWriteIn = components['schemas']['TagWriteIn'];
 export type SchemaTagWritePage = components['schemas']['TagWritePage'];
+export type SchemaTagWriteUndoFiles = components['schemas']['TagWriteUndoFiles'];
 export type SchemaTargetKind = components['schemas']['TargetKind'];
 export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
@@ -20442,6 +20475,57 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description the write that takes it back */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWriteDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description changed since, taken back already, or a read-only library */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_tag_write_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteUndoFiles"];
+            };
+        };
+        responses: {
+            /** @description the write that takes them back */
             202: {
                 headers: {
                     [name: string]: unknown;

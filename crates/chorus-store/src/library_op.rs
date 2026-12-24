@@ -169,12 +169,16 @@ impl Store {
         }))
     }
 
-    /// An undo that left files as they were hasn't undone the change: it can be asked for again.
+    /// An undo of some of the files, or one that left files as they were, hasn't undone the change: another can be asked for.
     async fn whole_undo(&self, undo: Option<String>) -> Result<Option<String>> {
         let Some(undo) = undo else { return Ok(None) };
         let left: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM library_op o JOIN library_op_item i ON i.op_id = o.id AND i.state = 'failed'
-             WHERE o.uuid = ?)",
+             WHERE o.uuid = ?1)
+             OR EXISTS (SELECT 1 FROM library_op o JOIN library_op_item i ON i.op_id = o.undoes AND i.state = 'done'
+             WHERE o.uuid = ?1 AND i.file_id NOT IN (
+               SELECT g.file_id FROM library_op b JOIN library_op_item g ON g.op_id = b.id
+               WHERE b.undoes = o.undoes AND (g.state = 'done' OR (g.state = 'planned' AND b.state = 'running'))))",
         )
         .bind(&undo)
         .fetch_one(self.reader())

@@ -382,6 +382,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.tag_write(&write, None).await);
     seen.note(&api.apply_tag_write(&write, &de(json!({"plan_hash": plan}))).await);
     seen.note(&api.undo_tag_write(&write).await);
+    seen.note(&api.undo_tag_write_files(&write, &de(json!({"files": [0]}))).await);
     seen.note(&api.copy_rules().await);
     let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
     seen.note(&rule);
@@ -736,6 +737,7 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
     ("oidc_device_exchange", "needs an identity provider"),
     ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so nothing is taken back"),
+    ("undo_tag_write_files", "as undo_tag_write"),
     // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
     ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),
     ("sink_lastfm_start", "needs the installation's Last.fm key"),

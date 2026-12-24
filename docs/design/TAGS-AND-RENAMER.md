@@ -102,6 +102,7 @@ A tag write or a move is an operation with one entry per file, kept in `library_
 - Applying needs the preview's `plan_hash`, so exactly what you saw is what happens.
 - The old values are stored with the operation. Undo writes them back or moves the files back.
 - Undo is all or nothing: it is refused when any of the files has changed since in what the operation wrote.
+- A tag write can also be taken back in some of its files. The others keep what was written, and can be taken back later.
 - Undo is an operation itself and shows in the list.
 - An operation that was running when the server stopped is closed as `stopped` at the next start. What it had done can be
   undone.
@@ -227,6 +228,7 @@ safe characters. The rule `as downloads` gives other files the same names.
 | `GET /api/tag-writes/{id}?after=` | One operation with its files, 200 a page |
 | `POST /api/tag-writes/{id}/apply` | Applies it: `{"plan_hash"}`. Answers 202 |
 | `POST /api/tag-writes/{id}/undo` | Takes it back. Answers 202 |
+| `POST /api/tag-writes/{id}/undo-files` | Takes it back in some files: `{"files": [seq, …]}`. Answers 202 |
 | `GET /api/moves`, `POST /api/moves` | The same for moves. `of` empty means the whole library; `rules` tries rules without saving them. Up to 200,000 files |
 | `GET /api/moves/{id}?state=&after=` | One move, by state |
 | `POST /api/moves/{id}/apply`, `…/undo` | As above |
@@ -238,7 +240,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 ## Limitations
 
 - APE tags, roles in credits, loudness and pictures are not written [G-190].
-- An undo can't be limited to some of the files [G-192].
+- The undo of a move can't be limited to some of its files.
 - Patterns have no filters besides padding numbers, and only one set of rules can be saved [G-193].
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
 - The web app writes one set of values to many files, and has no table for the tags of each file [G-199].

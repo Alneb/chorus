@@ -2,6 +2,7 @@
 //! preview first, always with a way back. Scope `curate`. The work is chorus-services'
 //! `library_files::ops`.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -11,7 +12,9 @@ use chorus_domain::scope::CurateScope;
 use chorus_services::library_files::ops::{Fill, OpError, USUAL};
 use chorus_services::model::{FileScope, OpItem, OpRow};
 use chorus_wire::curation::LibraryRef;
-use chorus_wire::tag_writes::{TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage};
+use chorus_wire::tag_writes::{
+    TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage, TagWriteUndoFiles,
+};
 use serde::Deserialize;
 use tracing::warn;
 
@@ -70,12 +73,15 @@ fn dto(op: OpRow) -> TagWriteDto {
     }
 }
 
-fn file(i: OpItem) -> TagWriteFileDto {
+fn file(i: OpItem, back: &HashSet<i64>) -> TagWriteFileDto {
+    let taken_back = back.contains(&i.item.file);
     let changes = match i.item.change {
         ItemChange::Tags { changes } => changes,
         ItemChange::Move { .. } => Vec::new(),
     };
     TagWriteFileDto {
+        seq: i.seq,
+        taken_back,
         path: i.item.path.as_path().to_string_lossy().into_owned(),
         state: i.item.state,
         note: i.item.note,
@@ -147,9 +153,10 @@ pub async fn get(
     let op = state.svc().tag_writes().library_op(&id).await.map_err(service_err)?;
     let op = op.filter(|o| o.kind == OpKind::TagWrite).ok_or(ApiError::NotFound("tag write"))?;
     let items = state.svc().tag_writes().library_op_items(op.id, None, q.after, PAGE).await.map_err(service_err)?;
+    let back = state.svc().tag_writes().library_op_given_back(op.id).await.map_err(service_err)?;
     let full = u32::try_from(items.len()).is_ok_and(|n| n == PAGE);
     let next = items.last().filter(|_| full).map(|i| i.seq);
-    Ok(Json(TagWritePage { write: dto(op), files: items.into_iter().map(file).collect(), next }))
+    Ok(Json(TagWritePage { write: dto(op), files: items.into_iter().map(|i| file(i, &back)).collect(), next }))
 }
 
 /// Write a preview into the files, in the background. Each file is changed in a copy, checked, and only
@@ -180,6 +187,24 @@ pub async fn undo(
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let op = state.scans.take_back_tags(auth.principal.user().id, &id).await.map_err(op_err)?;
+    let op = state.scans.take_back_tags(auth.principal.user().id, &id, None).await.map_err(op_err)?;
+    Ok((StatusCode::ACCEPTED, Json(dto(op))))
+}
+
+/// Take a tag write back in some of its files, in the background: in all of these, or none when one was changed since.
+/// The others keep what was written, and can be taken back later.
+#[utoipa::path(post, path = "/api/tag-writes/{id}/undo-files", tag = "curation", operation_id = "undo_tag_write_files",
+    params(("id" = String, Path)), request_body = TagWriteUndoFiles,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 202, body = TagWriteDto, description = "the write that takes them back"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "changed since, taken back already, or a read-only library")))]
+pub async fn undo_files(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Json(body): Json<TagWriteUndoFiles>,
+) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
+    let op = state.scans.take_back_tags(auth.principal.user().id, &id, Some(&body.files)).await.map_err(op_err)?;
     Ok((StatusCode::ACCEPTED, Json(dto(op))))
 }

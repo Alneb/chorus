@@ -33,6 +33,14 @@ pub struct TagWriteApply {
     pub plan_hash: String,
 }
 
+/// `POST /api/tag-writes/{id}/undo-files`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TagWriteUndoFiles {
+    /// The files to take back, by their `seq`.
+    pub files: Vec<u32>,
+}
+
 /// One write: a preview (`planned`), under way, or done.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -63,11 +71,15 @@ pub struct TagWriteDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TagWriteFileDto {
+    /// Its number in the write.
+    pub seq: u32,
     /// In its library directory.
     pub path: String,
     pub state: ItemState,
     /// Why it was refused, or failed.
     pub note: Option<String>,
+    /// What was written into it was taken back since.
+    pub taken_back: bool,
     pub changes: Vec<TagChange>,
 }
 

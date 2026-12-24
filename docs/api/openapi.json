@@ -16389,6 +16389,85 @@
         ]
       }
     },
+    "/api/tag-writes/{id}/undo-files": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a tag write back in some of its files, in the background: in all of these, or none when one was changed since.\nThe others keep what was written, and can be taken back later.",
+        "operationId": "undo_tag_write_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagWriteUndoFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "the write that takes them back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWriteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed since, taken back already, or a read-only library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/artist-image/{id}": {
       "get": {
         "tags": [
@@ -33378,8 +33457,10 @@
         "type": "object",
         "description": "One file of a write.",
         "required": [
+          "seq",
           "path",
           "state",
+          "taken_back",
           "changes"
         ],
         "properties": {
@@ -33400,8 +33481,18 @@
             "type": "string",
             "description": "In its library directory."
           },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number in the write.",
+            "minimum": 0
+          },
           "state": {
             "$ref": "#/components/schemas/ItemState"
+          },
+          "taken_back": {
+            "type": "boolean",
+            "description": "What was written into it was taken back since."
           }
         }
       },
@@ -33470,6 +33561,24 @@
           },
           "write": {
             "$ref": "#/components/schemas/TagWriteDto"
+          }
+        }
+      },
+      "TagWriteUndoFiles": {
+        "type": "object",
+        "description": "`POST /api/tag-writes/{id}/undo-files`.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The files to take back, by their `seq`."
           }
         }
       },

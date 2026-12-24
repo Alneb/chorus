@@ -348,6 +348,7 @@ document must be in it exactly once, so a new route needs a row.
 | `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
 | `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
 | `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |
+| `undo_tag_write_files` | `POST /api/tag-writes/{id}/undo-files` | online | `undo_tag_write_files` |
 | `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
 | `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
 | `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |
