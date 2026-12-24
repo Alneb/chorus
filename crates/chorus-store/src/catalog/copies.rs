@@ -200,3 +200,22 @@ impl Store {
         })))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::web_page;
+
+    #[test]
+    fn a_stream_has_the_public_page_its_id_tells() {
+        let page = |provider, key| web_page(Some(provider), Some(key));
+        for (provider, key, at) in [
+            ("youtube", "4IJI6soiQhI", "https://www.youtube.com/watch?v=4IJI6soiQhI"),
+            ("ytmusic", "4IJI6soiQhI", "https://music.youtube.com/watch?v=4IJI6soiQhI"),
+            ("bandcamp", "https://a.bandcamp.com/track/b", "https://a.bandcamp.com/track/b"),
+        ] {
+            assert_eq!(page(provider, key).as_deref(), Some(at));
+        }
+        assert_eq!(page("soundcloud", "123456"), None, "its id tells no page");
+        assert_eq!(web_page(None, None), None, "a file");
+    }
+}

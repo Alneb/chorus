@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn copies_of_one_format_are_told_apart_by_their_album() {
+    fn copies_are_told_apart_by_their_album_and_a_shared_song_has_its_link() {
         let copy = |n: u128, edition: Option<u128>| CopyDetail {
             id: Uid::from_u128(n),
             track: None,
@@ -280,5 +280,8 @@ mod tests {
         assert_eq!(copy_names(&page), ["FLAC · Days · track 1", "FLAC · Best of · track 9", "FLAC"]);
         page.copies.truncate(1);
         assert_eq!(copy_names(&page), ["FLAC"], "alone it needs no album");
+        assert_eq!(told_of(&page), "Morning – Someone", "a file has no address for others");
+        page.copies.push(CopyDetail { web_url: Some("https://a.bandcamp.com/track/b".into()), ..copy(4, None) });
+        assert_eq!(told_of(&page), "Morning – Someone\nhttps://a.bandcamp.com/track/b");
     }
 }
