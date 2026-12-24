@@ -598,12 +598,8 @@ async fn dispatch(
         Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2", &pictures).await?,
         Method::GetAlbumInfo => info::album(svc, p, f, &pictures).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
-        Method::Star | Method::Unstar => {
-            star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
-            ok(f, None, None)
-        }
-        Method::SetRating => {
-            set_rating(app, p, need_device(device, "setRating needs a device")?).await?;
+        Method::Star | Method::Unstar | Method::SetRating | Method::CreateBookmark | Method::DeleteBookmark => {
+            mark(app, method, p, need_device(device, "marks are a user's")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
@@ -631,15 +627,18 @@ async fn dispatch(
             queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
         }
         Method::GetBookmarks => bookmarks::list(svc, f, need_device(device, "bookmarks are a user's")?, &st).await?,
-        Method::CreateBookmark => {
-            bookmarks::put(svc, p, need_device(device, "bookmarks are a user's")?).await?;
-            ok(f, None, None)
-        }
-        Method::DeleteBookmark => {
-            bookmarks::remove(svc, p, need_device(device, "bookmarks are a user's")?).await?;
-            ok(f, None, None)
-        }
     })
+}
+
+/// A method that changes something of the user's own and answers nothing.
+async fn mark(app: &SubsonicState, method: Method, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    match method {
+        Method::Star | Method::Unstar => star(app, p, device, method == Method::Star).await,
+        Method::SetRating => set_rating(app, p, device).await,
+        Method::CreateBookmark => bookmarks::put(app.svc(), p, device).await,
+        Method::DeleteBookmark => bookmarks::remove(app.svc(), p, device).await,
+        _ => Err(SubsonicError::new(ErrorCode::Generic, "not a mark")),
+    }
 }
 
 /// An album with its songs.
