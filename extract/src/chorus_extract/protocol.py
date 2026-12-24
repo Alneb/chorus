@@ -87,6 +87,8 @@ class Search:
 class Resolve:
     provider: Provider
     video_id: str
+    # Whether YouTube may be asked with the uploaded cookies when it refuses a stranger: a person asked.
+    cookies: bool = False
 
 
 @dataclass(frozen=True)
@@ -202,7 +204,10 @@ def parse(obj: object) -> tuple[int, Request]:
             provider = _provider(obj)
             if provider in ITEM_SHAPES:
                 raise ProtocolError("bad_request", f"{provider} streams are resolved with `resolve_item`")
-            return rid, Resolve(provider, _id(obj, "video_id", VIDEO_ID))
+            cookies = obj.get("cookies", False)
+            if not isinstance(cookies, bool):
+                raise ProtocolError("bad_request", "`cookies` must be true or false")
+            return rid, Resolve(provider, _id(obj, "video_id", VIDEO_ID), cookies)
         if kind == "resolve_item":
             provider = _provider(obj)
             if provider not in ITEM_SHAPES:

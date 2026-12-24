@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::extract::launch::Launch;
 use crate::extract::protocol::{Resolve, ResolveItem, Resolved, Search, SearchScope, SidecarProvider};
 use crate::extract::{Answered, Extractor};
-use crate::stream::budget::{self, What, Who};
+use crate::stream::budget::{self, Session, What, Who};
 
 /// What the canary asks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -249,12 +249,12 @@ impl Verdict {
 /// A probe of YouTube, within its budget. The updater starts none while chorus itself may not ask.
 async fn counted(what: What, probe: impl Future<Output = Verdict>) -> Verdict {
     let Some(b) = budget::shared() else { return probe.await };
-    if b.turn(Who::Person, what).await.is_err() {
+    if b.turn(Who::Person, what, Session::Stranger).await.is_err() {
         return Verdict::new(false, "not asked: YouTube refused chorus just before".into(), Duration::ZERO);
     }
     let v = probe.await;
     if !v.passed && budget::refuses(&v.detail) {
-        b.told_off(what, &v.detail);
+        b.told_off(what, Session::Stranger, &v.detail);
     }
     v
 }
@@ -295,7 +295,7 @@ async fn resolve_probe(x: &Extractor, probes: &Probes, http: &reqwest::Client, w
         Err(e) => return Verdict::new(false, format!("canary.json: {e}"), Duration::ZERO),
     };
     let t = Instant::now();
-    let a = x.ask(&Resolve { provider: SidecarProvider::YouTube, video_id: id }).await;
+    let a = x.ask(&Resolve { provider: SidecarProvider::YouTube, video_id: id, cookies: false }).await;
     let took = t.elapsed();
     match a {
         Ok(a) => {
