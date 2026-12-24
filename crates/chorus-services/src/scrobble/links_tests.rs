@@ -547,6 +547,7 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
             version: RecordingVersion::Original,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         }]),
     };
     let nobody = crate::discover::Discover::new(Vec::new(), None);

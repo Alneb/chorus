@@ -297,6 +297,7 @@ mod tests {
             version: RecordingVersion::Original,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         }
     }
 

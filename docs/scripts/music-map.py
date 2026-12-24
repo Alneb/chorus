@@ -575,6 +575,8 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
     db = sqlite3.connect(new)
     db.executescript("""
         PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA temp_store = FILE;
+        -- Songs come in any order: with a small cache their table (some 300 MB) is written over and over.
+        PRAGMA temp.cache_size = -800000;
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE artist (id INTEGER PRIMARY KEY, mbid TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL,
             listeners INTEGER NOT NULL, genres TEXT NOT NULL, languages TEXT NOT NULL);

@@ -58,6 +58,7 @@ impl Canned {
                     version: Title::parse(title).version(),
                     album_type: None,
                     plays: None,
+                    pages: Vec::new(),
                 })
             })
             .collect();

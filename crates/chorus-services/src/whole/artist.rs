@@ -503,6 +503,7 @@ mod tests {
             explicit: false,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         };
         let key = NameKey::artist("Kai Moreno");
         let cloud = || vec![page(ProviderId::SoundCloud, "5"), page(ProviderId::SoundCloud, "6")];

@@ -48,6 +48,9 @@ struct Claims {
     /// The title and the artists are the song's own, not an upload's text and its channel.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     o: bool,
+    /// The artists' pages, one for each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    g: Vec<String>,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -103,6 +106,7 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         c: at.disc,
         n: at.number,
         o: false,
+        g: h.pages.clone(),
         i: now.0,
     })
 }
@@ -133,6 +137,7 @@ pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
                 explicit: false,
                 album_type: None,
                 plays: None,
+                pages: c.g,
             })
         })
         .collect()
@@ -167,6 +172,14 @@ pub fn guest_song(key: &ServerKey, id: &str, now: UnixMs) -> Result<GuestSong> {
         provider: new.stream.provider(),
         picture,
     })
+}
+
+/// The artists a hit names, each with its page.
+fn artist_pages(key: &ServerKey, id: &str, now: UnixMs) -> Result<Vec<(String, String)>> {
+    let Claims { k, a, g, .. } = claims(key, id, now)?;
+    // A page is of an artist only beside a song, and only when it is clear whose it is.
+    let clear = k == TrackKind::Song && a.len() == g.len();
+    Ok(if clear { a.into_iter().zip(g).collect() } else { Vec::new() })
 }
 
 /// The picture a hit came with.
@@ -246,7 +259,15 @@ impl Discover {
         if new.artists.is_empty() {
             return Err(ServiceError::Refused("the search hit names no artist".into()));
         }
-        let done = crate::services::write(store, async |tx| tx.materialise_stream(&new).await).await?;
+        let pages = artist_pages(key, hit, now)?;
+        let done = crate::services::write(store, async |tx| {
+            // Before, so that an artist known by another name is found; after, for one who is new.
+            tx.know_artist_pages(&pages).await?;
+            let done = tx.materialise_stream(&new).await?;
+            tx.know_artist_pages(&pages).await?;
+            Ok(done)
+        })
+        .await?;
         info!(stream = %new.stream, placed = ?done.placed, "search hit materialised");
         Ok(done)
     }
@@ -271,6 +292,7 @@ mod tests {
             explicit: false,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         }
     }
 
