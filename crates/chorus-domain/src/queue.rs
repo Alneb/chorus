@@ -455,6 +455,11 @@ impl Queue {
         self.history.iter().map(|p| p.entry)
     }
 
+    /// Whether an entry is one of the context, not of the user queue: only behind those can be [inserted](QueueOp::Insert).
+    pub fn in_context(&self, entry: EntryId) -> bool {
+        self.context.as_ref().is_some_and(|c| c.slot_of(entry).is_some())
+    }
+
     /// The entry that plays now.
     pub fn current(&self) -> Option<EntryId> {
         self.now_entry().map(|e| e.id)

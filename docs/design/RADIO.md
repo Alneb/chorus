@@ -38,10 +38,14 @@ The rules are pure code in `chorus-domain/src/radio.rs`. For every artist around
 
 The best song of each artist then counts by how well the user knows it, how it sounds next to the last one, and its own
 weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at random. The draw depends only on the radio's
-seed and the place in it, so choosing again changes nothing by itself.
+seed and the place in it, so choosing again changes nothing by itself. The radio keeps the artists it began around, so
+changing or deleting the playlist it came from doesn't move it.
 
 - **The start's artist comes back** after three to six other songs, at random; later when the radio may wander far.
 - **A song comes once**, whatever its recordings: a live take, a remaster or an upload named "Artist · Song" isn't another song.
+  Nor does one come that the listener added, or that the queue had before the radio went on from it.
+- Of an artist with more than 40 songs here, the 40 most played are looked at, and of those never played others in every
+  radio. The song it starts from is always among them.
 - An artist rests for nine songs, the start's excepted.
 - By default about two songs of three are known. *How much is new* moves that. After
   some songs of only one kind, the other is due.
@@ -49,7 +53,7 @@ seed and the place in it, so choosing again changes nothing by itself.
 
 ## What it learns
 
-A play heard to 80 % is a yes, one left before 35 % a no, and between them it says nothing.
+A play heard to 80 % is a yes, one left before 35 % a no, and between them half a no.
 
 | Of | From | Limits |
 |---|---|---|
@@ -77,7 +81,8 @@ suggests, gently:
 ## New music
 
 When few unknown songs are left, the server looks for the best known song of up to six artists near the radio that it has
-no song of. Only a sure match is taken. The song streams, like any song [found](DISCOVERY.md) at a service.
+no song of. Only a sure match is taken. It is done in the background: the controls and the stop button don't
+wait for it. The song streams, like any song [found](DISCOVERY.md) at a service.
 
 **A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit
 ([Guests](GUESTS.md)). It never plays or names what only the library has.
@@ -120,4 +125,5 @@ the server or its users goes in, and nothing about them leaves it.
 - Suggestions on Discover use what the radio learned (see [Outside the radio](#outside-the-radio)), but not the map: checked
   against what one listener later came to play, the map suggested no better than the similar artists of ListenBrainz.
 - How a song sounds is not known for most songs, so genres and listeners decide alone there.
+- A radio learns from plays by the app's clock. One up to a day behind the server's still counts; further back it doesn't.
 - Artists that few people of the public data play have few neighbours.

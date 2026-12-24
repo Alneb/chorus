@@ -2,15 +2,17 @@
 //! stands to each.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{Hash as _, Hasher as _};
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, Mbid, TrackUid, UserId};
 use chorus_domain::radio::{self, Around, Song, World};
+use chorus_domain::rating::{ExclusionScope, Target};
 use chorus_domain::shuffle::FOND_ONE;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Related;
 use chorus_metadata::map::{MapArtist, MapName, Surroundings};
-use chorus_store::{ArtistGenres, MixCandidate, RadioArtist, one_each};
+use chorus_store::{ArtistEdge, ArtistGenres, MixCandidate, RadioArtist, one_each};
 use tracing::warn;
 
 use super::{DAY_MS, Map, Radio, STOCKED, leans};
@@ -33,6 +35,16 @@ const EACH_SHARED: f64 = 0.35;
 const MORE_OF: f64 = 0.7;
 const LESS_OF: f64 = -0.9;
 
+/// What a world is made around.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Start {
+    pub(super) artists: Vec<RadioArtist>,
+    /// Recordings that are there however little they were played: the song it begins with, and those it placed.
+    pub(super) must: HashSet<i64>,
+    /// The radio's own number: it says which of an artist's many songs are looked at.
+    pub(super) seed: u64,
+}
+
 /// The music around a start, and what its places are in the library.
 pub(super) struct Here {
     /// A guest's: made of the songs they reached.
@@ -51,6 +63,17 @@ impl Here {
         artists.len() < if self.guest { ENOUGH_FOR_A_GUEST } else { ENOUGH }
     }
 
+    /// These tracks and recordings don't play, nor another recording of the same song: the queue has them.
+    pub(super) fn leave_out(&mut self, tracks: &HashSet<TrackUid>, recordings: &[i64]) {
+        let recordings: HashSet<i64> = recordings.iter().copied().collect();
+        let had = |(c, uid): &(MixCandidate, TrackUid)| tracks.contains(uid) || recordings.contains(&c.recording);
+        let songs = &mut self.world.songs;
+        let names: HashSet<u64> = songs.iter().zip(&self.songs).filter(|(_, c)| had(c)).map(|(s, _)| s.name).collect();
+        for song in songs.iter_mut().filter(|s| names.contains(&s.name)) {
+            song.weight = 0.0;
+        }
+    }
+
     pub(super) fn place_of(&self) -> HashMap<i64, usize> {
         self.songs.iter().enumerate().map(|(i, (c, _))| (c.recording, i)).collect()
     }
@@ -61,15 +84,15 @@ pub(super) fn days_ago(now: UnixMs, at: UnixMs) -> u32 {
 }
 
 impl Radio<'_> {
-    /// The world around `starts`; for somebody with little music there, some is found first.
+    /// The world around `start`; for somebody with little music there, some is found first.
     pub(super) async fn grown(
         &self,
         map: Option<&Map>,
         user: UserId,
-        starts: &[RadioArtist],
+        start: &Start,
         with: Finder<'_>,
     ) -> Result<Option<Here>> {
-        let Some(here) = self.around(map, user, starts, with.now).await? else { return Ok(None) };
+        let Some(here) = self.around(map, user, start, with.now).await? else { return Ok(None) };
         if !here.thin() {
             return Ok(Some(here));
         }
@@ -77,96 +100,62 @@ impl Radio<'_> {
         if !self.found(user, here.guest, &next, with).await? {
             return Ok(None);
         }
-        self.here(map, user, starts, with.now).await
+        self.here(map, user, start, with.now).await
     }
 
-    /// The world around `starts`. `None`: too little is known around them.
+    /// The world around `start`. `None`: too little is known around them.
     pub(super) async fn here(
         &self,
         map: Option<&Map>,
         user: UserId,
-        starts: &[RadioArtist],
+        start: &Start,
         now: UnixMs,
     ) -> Result<Option<Here>> {
-        Ok(self.around(map, user, starts, now).await?.filter(|h| !h.thin()))
+        Ok(self.around(map, user, start, now).await?.filter(|h| !h.thin()))
     }
 
-    /// The world around `starts`, however small.
-    async fn around(
+    /// The world around `start`, however small: what a radio that runs already goes on with.
+    pub(super) async fn around(
         &self,
         map: Option<&Map>,
         user: UserId,
-        starts: &[RadioArtist],
+        start: &Start,
         now: UnixMs,
     ) -> Result<Option<Here>> {
+        let starts = &start.artists[..];
         if starts.is_empty() {
             return Ok(None);
         }
         let guest = self.store.is_guest(user).await?;
         let mut around = self.surroundings(map, starts).await?;
         self.with_family(&mut around, starts).await?;
-        let on_map: Vec<(Option<String>, String)> =
-            around.artists.iter().map(|a| (a.mbid.clone(), a.key.clone())).collect();
-        let mut ours = self.store.artists_on_map(&on_map).await?;
-        // The start is itself, whatever the map calls it.
-        for (at, artist) in places_of(&around, starts) {
-            ours.entry(at).or_insert_with(|| artist.clone());
-        }
-        let place: HashMap<i64, usize> = ours.iter().map(|(at, a)| (a.id.raw(), *at)).collect();
+        let ours = self.ours(&around, starts).await?;
+        let place = place_each(&around.start, &ours);
         let ids: Vec<Id<Artist>> = ours.values().map(|a| a.id).collect();
-        let candidates = one_each(self.store.radio_candidates(user, &ids).await?);
-        let plays = self.store.play_counts(user).await?;
-        let mut of_artist: HashMap<usize, u32> = HashMap::new();
-        let mut lately: HashMap<usize, f64> = HashMap::new();
-        for c in &candidates {
-            if let (Some(at), Some((n, _))) = (c.artist.and_then(|a| place.get(&a)), plays.get(&c.track)) {
-                *of_artist.entry(*at).or_default() += n;
-                *lately.entry(*at).or_default() += f64::from(c.taste.fond) / f64::from(FOND_ONE);
-            }
-        }
+        let candidates = with_must(self.store.radio_candidates(user, &ids).await?, &start.must);
+        let (of_artist, lately) = plays_of(&candidates, &place);
         let mut each: BTreeMap<usize, Vec<(MixCandidate, Song)>> = BTreeMap::new();
         for c in candidates {
             let Some(at) = c.artist.and_then(|a| place.get(&a)).copied() else { continue };
-            let played = plays.get(&c.track);
             let known = radio::known(
-                played.map_or(0, |p| p.0),
-                played.map(|p| days_ago(now, p.1)),
+                c.taste.heard,
+                c.taste.heard_ago_ms.map(|ms| u32::try_from(ms / DAY_MS.unsigned_abs()).unwrap_or(u32::MAX)),
                 of_artist.get(&at).copied().unwrap_or(0),
             );
             let song = Song { artist: at, known, weight: c.taste.weight().get(), sound: None, name: 0 };
             each.entry(at).or_default().push((c, song));
         }
         for songs in each.values_mut() {
-            let rank =
-                |s: &(MixCandidate, Song)| (plays.get(&s.0.track).map_or(0, |p| p.0), std::cmp::Reverse(s.0.track));
-            songs.sort_by_key(|s| std::cmp::Reverse(rank(s)));
-            songs.truncate(SONGS_EACH);
+            looked_at(songs, start);
         }
-        let unmet =
-            around.artists.iter().enumerate().filter(|(i, _)| !each.contains_key(i)).map(|(_, a)| a.clone()).collect();
-        let (candidates, songs): (Vec<_>, Vec<_>) = each.into_values().flatten().unzip();
-        let rows = self.store.track_rows(&candidates.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
-        let mut uids: HashMap<i64, TrackUid> = rows.iter().map(|r| (r.id.raw(), r.uid)).collect();
-        let named: HashMap<i64, (u64, f64)> =
-            rows.iter().map(|r| (r.id.raw(), (Song::called(&r.title, &r.artist), Song::plain(&r.title)))).collect();
-        if guest {
-            // The track their stream is on, not the library's.
-            let theirs = candidates.iter().map(|c| Id::from_raw(c.recording)).collect::<Vec<_>>();
-            let theirs = self.store.guest_tracks(user, &theirs).await?;
-            uids = candidates
-                .iter()
-                .filter_map(|c| Some((c.track, theirs.get(&Id::from_raw(c.recording))?.track)))
-                .collect();
-        }
-        // A row that went meanwhile takes its song along.
-        let (songs, candidates): (Vec<Song>, Vec<(MixCandidate, TrackUid)>) = songs
-            .into_iter()
-            .zip(candidates)
-            .filter_map(|(s, c)| {
-                let (name, plain) = *named.get(&c.track)?;
-                Some((Song { name, weight: s.weight * plain, ..s }, (c, *uids.get(&c.track)?)))
-            })
-            .unzip();
+        // One the library has under another of the map's names is met; one the user turned away isn't looked for.
+        let refused = self.store.exclusions(user, ExclusionScope::ShuffleRadio).await?;
+        let known = |a: &RadioArtist| {
+            place.get(&a.id.raw()).is_some_and(|at| each.contains_key(at)) || refused.contains(&Target::Artist(a.id))
+        };
+        let unmet = around.artists.iter().enumerate().filter(|(i, _)| !ours.get(i).is_some_and(known));
+        let unmet = unmet.map(|(_, a)| a.clone()).collect();
+        let (songs, candidates) = self.named(user, guest, each).await?;
         let leans = leans(self.store, user, now).await?;
         let genres = self.store.artist_genres(&ids).await?;
         // Lately counts double: on twelve dates it told who was played next a little better than all plays.
@@ -193,12 +182,56 @@ impl Radio<'_> {
         let moved = self.store.genre_says(user).await?;
         let world = World {
             artists: artists.collect(),
-            near: around.near.iter().map(|(a, b, n)| ((*a, *b), *n)).collect(),
+            near: strongest(&around.near),
             songs,
             start: around.start.clone(),
             moved: moved.into_iter().map(|(g, s)| (g, if s > 0 { MORE_OF } else { LESS_OF })).collect(),
         };
         Ok(Some(Here { guest, world: both_ways(world), songs: candidates, unmet }))
+    }
+
+    /// The library's artists around a start, by their places. The start is itself, whatever the map calls it.
+    async fn ours(&self, around: &Surroundings, starts: &[RadioArtist]) -> Result<HashMap<usize, RadioArtist>> {
+        let on_map: Vec<(Option<String>, String)> =
+            around.artists.iter().map(|a| (a.mbid.clone(), a.key.clone())).collect();
+        let mut ours = self.store.artists_on_map(&on_map).await?;
+        for (at, artist) in places_of(around, starts) {
+            ours.entry(at).or_insert_with(|| artist.clone());
+        }
+        Ok(ours)
+    }
+
+    /// The songs with what they are called and the tracks they play as, by their artists.
+    async fn named(
+        &self,
+        user: UserId,
+        guest: bool,
+        each: BTreeMap<usize, Vec<(MixCandidate, Song)>>,
+    ) -> Result<(Vec<Song>, Vec<(MixCandidate, TrackUid)>)> {
+        let (candidates, songs): (Vec<_>, Vec<_>) = each.into_values().flatten().unzip();
+        let rows = self.store.track_rows(&candidates.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
+        let mut uids: HashMap<i64, TrackUid> = rows.iter().map(|r| (r.id.raw(), r.uid)).collect();
+        let called: HashMap<i64, (u64, f64)> =
+            rows.iter().map(|r| (r.id.raw(), (Song::called(&r.title, &r.artist), Song::plain(&r.title)))).collect();
+        if guest {
+            // The track their stream is on, not the library's.
+            let theirs = candidates.iter().map(|c| Id::from_raw(c.recording)).collect::<Vec<_>>();
+            let theirs = self.store.guest_tracks(user, &theirs).await?;
+            uids = candidates
+                .iter()
+                .filter_map(|c| Some((c.track, theirs.get(&Id::from_raw(c.recording))?.track)))
+                .collect();
+        }
+        // A row that went meanwhile takes its song along.
+        let named = songs
+            .into_iter()
+            .zip(candidates)
+            .filter_map(|(s, c)| {
+                let (name, plain) = *called.get(&c.track)?;
+                Some((Song { name, weight: s.weight * plain, ..s }, (c, *uids.get(&c.track)?)))
+            })
+            .unzip();
+        Ok(named)
     }
 
     /// Who is around the start: the map's word, or without one what the sources said of the library's artists.
@@ -224,20 +257,33 @@ impl Radio<'_> {
                 ..MapArtist::default()
             });
         }
-        // The start's neighbours, then theirs.
-        for round in 0..2 {
-            let from: Vec<Mbid<Artist>> =
-                s.artists.iter().filter_map(|a| Mbid::parse(a.mbid.as_deref()?).ok()).collect();
-            for e in self.store.artist_edges(&from).await? {
-                let (a, b) = (e.from.to_string(), e.to.to_string());
-                if !place.contains_key(&b) && s.artists.len() < AROUND && round == 0 {
-                    place.insert(b.clone(), s.artists.len());
-                    let key = chorus_domain::key::NameKey::artist(&e.name).as_str().to_owned();
-                    s.artists.push(MapArtist { mbid: Some(b.clone()), key, name: e.name, ..MapArtist::default() });
-                }
-                if let (Some(a), Some(b)) = (place.get(&a), place.get(&b)) {
-                    s.near.push((*a, *b, e.share));
-                }
+        // The start's neighbours: of several artists each has a turn, the nearest of each first.
+        let from: Vec<Mbid<Artist>> = s.artists.iter().filter_map(|a| Mbid::parse(a.mbid.as_deref()?).ok()).collect();
+        let mut of_each: BTreeMap<usize, Vec<ArtistEdge>> = BTreeMap::new();
+        for e in self.store.artist_edges(&from).await? {
+            if let Some(at) = place.get(&e.from.to_string()) {
+                of_each.entry(*at).or_default().push(e);
+            }
+        }
+        let mut turns: Vec<(usize, ArtistEdge)> = Vec::new();
+        for mut edges in of_each.into_values() {
+            edges.sort_by(|a, b| b.share.total_cmp(&a.share).then_with(|| a.to.to_string().cmp(&b.to.to_string())));
+            turns.extend(edges.into_iter().enumerate());
+        }
+        turns.sort_by_key(|t| t.0);
+        for (_, e) in turns {
+            let id = e.to.to_string();
+            if s.artists.len() < AROUND && !place.contains_key(&id) {
+                place.insert(id.clone(), s.artists.len());
+                let key = chorus_domain::key::NameKey::artist(&e.name).as_str().to_owned();
+                s.artists.push(MapArtist { mbid: Some(id), key, name: e.name, ..MapArtist::default() });
+            }
+        }
+        // And how near all of them are to each other.
+        let all: Vec<Mbid<Artist>> = s.artists.iter().filter_map(|a| Mbid::parse(a.mbid.as_deref()?).ok()).collect();
+        for e in self.store.artist_edges(&all).await? {
+            if let (Some(a), Some(b)) = (place.get(&e.from.to_string()), place.get(&e.to.to_string())) {
+                s.near.push((*a, *b, e.share));
             }
         }
         Ok(s)
@@ -278,6 +324,60 @@ fn around_of(name: &str, map: &MapArtist, own: ArtistGenres, lean: f64, liked: f
         lean,
         liked: liked.clamp(0.0, 1.0),
     }
+}
+
+/// Where each artist of the library is around: one the map has twice (two of its names lead to one artist) at the
+/// start if that is one of its places, else at the nearest.
+fn place_each(start: &[usize], ours: &HashMap<usize, RadioArtist>) -> HashMap<i64, usize> {
+    let mut at: Vec<usize> = ours.keys().copied().collect();
+    at.sort_unstable_by_key(|i| (!start.contains(i), *i));
+    let mut place = HashMap::with_capacity(at.len());
+    for i in at {
+        if let Some(a) = ours.get(&i) {
+            place.entry(a.id.raw()).or_insert(i);
+        }
+    }
+    place
+}
+
+/// One track of each song ([`one_each`]), where a song of `must` is there as that very recording.
+fn with_must(mut all: Vec<MixCandidate>, must: &HashSet<i64>) -> Vec<MixCandidate> {
+    let songs: HashSet<i64> = all.iter().filter(|c| must.contains(&c.recording)).map(|c| c.song).collect();
+    all.retain(|c| must.contains(&c.recording) || !songs.contains(&c.song));
+    one_each(all)
+}
+
+/// How often each artist's songs were heard, all in all and [lately](chorus_domain::shuffle::Taste::fond), by place.
+fn plays_of(all: &[MixCandidate], place: &HashMap<i64, usize>) -> (HashMap<usize, u32>, HashMap<usize, f64>) {
+    let (mut ever, mut lately) = (HashMap::<usize, u32>::new(), HashMap::<usize, f64>::new());
+    for c in all {
+        if let Some(at) = c.artist.and_then(|a| place.get(&a)) {
+            *ever.entry(*at).or_default() += c.taste.heard;
+            *lately.entry(*at).or_default() += f64::from(c.taste.fond) / f64::from(FOND_ONE);
+        }
+    }
+    (ever, lately)
+}
+
+/// Leave the songs of an artist that are looked at: those that must be there, then the most played; of those played
+/// alike, others in every radio.
+fn looked_at(songs: &mut Vec<(MixCandidate, Song)>, start: &Start) {
+    songs.sort_by_cached_key(|(c, _)| {
+        let mut lot = std::hash::DefaultHasher::new();
+        (start.seed, c.recording).hash(&mut lot);
+        (!start.must.contains(&c.recording), std::cmp::Reverse(c.taste.heard), lot.finish(), c.track)
+    });
+    songs.truncate(SONGS_EACH);
+}
+
+/// How near each pair is; of two words on it the stronger.
+fn strongest(near: &[(usize, usize, f64)]) -> HashMap<(usize, usize), f64> {
+    let mut out: HashMap<(usize, usize), f64> = HashMap::with_capacity(near.len());
+    for (a, b, n) in near {
+        let said = out.entry((*a, *b)).or_insert(*n);
+        *said = said.max(*n);
+    }
+    out
 }
 
 /// Where each of `starts` is around; one the map lacks is nowhere.
@@ -350,6 +450,51 @@ mod tests {
         let starts = [of(1, "a"), of(2, "b"), of(3, "c")];
         let places: Vec<_> = places_of(&around, &starts).into_iter().map(|(at, a)| (at, a.id.raw())).collect();
         assert_eq!(places, [(0, 2), (1, 3)]);
+    }
+
+    fn candidate(recording: i64, song: i64, heard: u32) -> MixCandidate {
+        let taste = chorus_domain::shuffle::Taste { heard, ..Default::default() };
+        MixCandidate { track: recording, artist: Some(1), album: 1, recording, song, plain: recording == song, taste }
+    }
+
+    #[test]
+    fn a_song_that_must_be_there_is_however_little_it_was_played() {
+        let song = Song { artist: 0, known: radio::Known::New, weight: 1.0, sound: None, name: 0 };
+        let left = |start: &Start| -> Vec<i64> {
+            // Ten are played, the others never.
+            let all = (1..=100).map(|i| candidate(i, i, if i <= 10 { 2 } else { 0 }));
+            let mut songs: Vec<_> = all.map(|c| (c, song.clone())).collect();
+            looked_at(&mut songs, start);
+            songs.iter().map(|s| s.0.recording).collect()
+        };
+        let one = left(&Start { must: HashSet::from([77]), seed: 1, ..Start::default() });
+        assert_eq!((one.len(), one[0]), (SONGS_EACH, 77));
+        assert!((1..=10).all(|i| one.contains(&i)), "then what is played");
+        let other = left(&Start { seed: 2, ..Start::default() });
+        assert_ne!(one[11..], other[10..], "of the rest others each time");
+    }
+
+    #[test]
+    fn a_radio_from_a_concerts_take_begins_with_that_take() {
+        let all = vec![candidate(1, 1, 5), candidate(2, 1, 0), candidate(3, 3, 0)];
+        let left = |must: &[i64]| -> Vec<i64> {
+            with_must(all.clone(), &must.iter().copied().collect()).iter().map(|c| c.recording).collect()
+        };
+        assert_eq!(left(&[]), [1, 3]);
+        assert_eq!(left(&[2]), [2, 3]);
+    }
+
+    #[test]
+    fn an_artist_the_map_has_twice_has_one_place() {
+        let of = |id: i64| RadioArtist { id: Id::from_raw(id), mbid: None, name: String::new(), key: String::new() };
+        let ours = HashMap::from([(2, of(1)), (5, of(1)), (3, of(2)), (4, of(2))]);
+        assert_eq!(place_each(&[5], &ours), HashMap::from([(1, 5), (2, 3)]));
+    }
+
+    #[test]
+    fn of_two_words_on_a_pair_the_stronger_counts() {
+        let near = strongest(&[(0, 1, 0.9), (0, 1, 0.2), (1, 0, 0.1)]);
+        assert_eq!(near, HashMap::from([((0, 1), 0.9), ((1, 0), 0.1)]));
     }
 
     #[test]

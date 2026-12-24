@@ -297,7 +297,7 @@ pub const fn known(plays: u32, last_days_ago: Option<u32>, of_artist: u32) -> Kn
     }
 }
 
-/// A song the radio played, by its place in [`World::songs`].
+/// A song the radio played, by its place in [`World::songs`]; one that is no longer there only counts as played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
     pub song: usize,
@@ -540,7 +540,12 @@ impl Radio<'_> {
     }
 
     fn step(&self, walk: &mut Walk, song: usize, back: bool, went: Went) {
-        let Some(s) = self.world.songs.get(song) else { return };
+        let Some(s) = self.world.songs.get(song) else {
+            // Gone from the world, but it had its place.
+            walk.len += 1;
+            walk.since += 1;
+            return;
+        };
         walk.used.insert(song);
         walk.names.insert(s.name);
         walk.last.insert(s.artist, walk.len);
@@ -596,7 +601,7 @@ impl Radio<'_> {
             let once = if s.known == Known::Once { 1.15 } else { 1.0 };
             let q = e * know * once * s.weight.sqrt() * (-0.35 * apart(s.sound.as_ref(), here)).exp();
             // Among songs that fit alike, another one each time: a radio started twice isn't the same.
-            let q = q * self.wobble(i);
+            let q = q * self.wobble(s.name);
             let b = best.entry(s.artist).or_insert((q, i));
             if q > b.0 {
                 *b = (q, i);
@@ -616,11 +621,9 @@ impl Radio<'_> {
         Some(Pick { song, back, why: self.why(walk, song, back) })
     }
 
-    /// 0.85 to 1.15 for a song in this radio.
-    fn wobble(&self, song: usize) -> f64 {
-        let mut r = Pcg64Mcg::new(
-            (u128::from(self.seed) << 64) ^ (u128::try_from(song).unwrap_or_default() << 17) ^ 0x2545_f491,
-        );
+    /// 0.85 to 1.15 for a song in this radio, by what it is called: its place in the world moves with every play.
+    fn wobble(&self, name: u64) -> f64 {
+        let mut r = Pcg64Mcg::new((u128::from(self.seed) << 64) ^ (u128::from(name) << 17) ^ 0x2545_f491);
         0.3_f64.mul_add(f64::from(u32::try_from(r.next_u64() >> 32).unwrap_or(0)) / f64::from(u32::MAX), 0.85)
     }
 

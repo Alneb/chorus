@@ -40,6 +40,8 @@ const EACH: usize = 3;
 /// Songs of a release in the playlist: a single's song, an album's first ones.
 const SONGS_EACH: usize = 2;
 pub const PLAYLIST: &str = "Release Radar";
+/// Days a release is new: a little more than the list goes back ([`chorus_providers::fresh::DAYS`]).
+const NEW_FOR_DAYS: i64 = 35;
 /// Second kinds that are old music again, or no music.
 const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
 
@@ -245,9 +247,12 @@ impl Recommend<'_> {
         }
     }
 
-    /// The new releases last found for the user, the first `most`.
-    pub async fn new_releases(&self, user: UserId, most: usize) -> Result<Vec<AlbumToTry>> {
-        self.kept(user, SuggestionKind::Release, most).await
+    /// The new releases last found for the user, the first `most`. A day without any keeps the last list, so what
+    /// grew old there since is left out.
+    pub async fn new_releases(&self, user: UserId, now: UnixMs, most: usize) -> Result<Vec<AlbumToTry>> {
+        let oldest = UnixMs(now.0 - NEW_FOR_DAYS * 86_400_000).date();
+        let all: Vec<AlbumToTry> = self.kept(user, SuggestionKind::Release, MOST).await?;
+        Ok(all.into_iter().filter(|a| a.date.as_ref().is_none_or(|d| *d >= oldest)).take(most).collect())
     }
 
     /// What the user's artists announced, the soonest first. The list may be some days old: what came out
@@ -398,5 +403,36 @@ mod tests {
         };
         assert_eq!(shelf(now).await, ["Tomorrow", "In a month"]);
         assert_eq!(shelf(day(1)).await, ["In a month"]);
+    }
+
+    /// Weeks without a new one keep the last list: it said "new" of records months old.
+    #[tokio::test]
+    async fn a_release_leaves_the_shelf_when_it_is_new_no_more() {
+        let (store, _dir) = chorus_store::testutil::store().await;
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = crate::services::write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let album = |date: Option<&str>| AlbumToTry {
+            at: date.unwrap_or("undated").to_owned(),
+            title: "New".into(),
+            artist: "Somebody".into(),
+            date: date.map(str::to_owned),
+            tracks: None,
+            thumbnail: None,
+        };
+        let kept = [Some("2026-12-21"), Some("2026-11-22"), None].map(|date| Suggestion {
+            item: album(date).at,
+            artist: None,
+            shown: serde_json::to_string(&album(date)).unwrap(),
+            sources: Vec::new(),
+        });
+        let now = UnixMs(1_798_070_400_000);
+        assert_eq!(now.date(), "2026-12-24");
+        let svc = crate::Services::new(&store).recommend();
+        svc.keep(me, SuggestionKind::Release, now, &kept).await.unwrap();
+        let shown = async |now: UnixMs| -> Vec<String> {
+            svc.new_releases(me, now, 9).await.unwrap().into_iter().map(|a| a.at).collect()
+        };
+        assert_eq!(shown(now).await, ["2026-12-21", "2026-11-22", "undated"]);
+        assert_eq!(shown(UnixMs(now.0 + 10 * 86_400_000)).await, ["2026-12-21", "undated"]);
     }
 }

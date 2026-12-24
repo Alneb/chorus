@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
+use chorus_domain::rating::ExclusionScope;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -31,6 +32,15 @@ pub struct Suggestion {
     pub shown: String,
     /// Who proposed it.
     pub sources: Vec<String>,
+}
+
+/// A song a user knows ([`Store::already_met`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Met {
+    /// As it was submitted; empty for one that was only turned away.
+    pub title: String,
+    pub recording: Option<String>,
+    pub artist: Option<Mbid<Artist>>,
 }
 
 impl WriteTx {
@@ -76,28 +86,65 @@ impl WriteTx {
 }
 
 impl Store {
-    /// The newest day's suggestions, without those by artists the user dismissed since.
+    /// The newest day's suggestions, without those by artists the user turned away since: dismissed, or "No more of
+    /// this artist".
     pub async fn suggestions(&self, user: UserId, kind: SuggestionKind) -> Result<Vec<Suggestion>> {
-        let (user, kind) = (user.raw(), kind.as_str());
-        sqlx::query!(
-            r#"SELECT item AS "item!: String", artist_mbid AS "artist: String", shown AS "shown!: String", sources AS "sources!: String"
+        let rows: Vec<(String, Option<String>, String, String)> = sqlx::query_as(
+            "SELECT item, artist_mbid, shown, sources
                FROM suggestion s WHERE user_id = ?1 AND kind = ?2
                  AND day = (SELECT max(day) FROM suggestion WHERE user_id = ?1 AND kind = ?2)
                  AND NOT EXISTS (SELECT 1 FROM dismissed_artist d WHERE d.user_id = ?1 AND d.mbid = s.artist_mbid)
-               ORDER BY place"#,
-            user,
-            kind
+                 AND NOT EXISTS (SELECT 1 FROM artist a JOIN exclusion x ON x.artist_id = a.id
+                                  WHERE a.mbid = s.artist_mbid AND x.user_id = ?1 AND x.scope = ?3)
+               ORDER BY place",
         )
+        .bind(user.raw())
+        .bind(kind.as_str())
+        .bind(ExclusionScope::Recommendations.as_str())
         .fetch_all(self.reader())
-        .await?
-        .into_iter()
-        .map(|r| {
-            let bad = |column, value: &str| StoreError::Corrupt { table: "suggestion", column, value: value.to_owned() };
-            let artist = r.artist.map(|a| Mbid::parse(&a).map_err(|_| bad("artist_mbid", &a))).transpose()?;
-            let sources = serde_json::from_str(&r.sources).map_err(|_| bad("sources", &r.sources))?;
-            Ok(Suggestion { item: r.item, artist, shown: r.shown, sources })
-        })
-        .collect()
+        .await?;
+        rows.into_iter()
+            .map(|(item, artist, shown, sources)| {
+                let bad =
+                    |column, value: &str| StoreError::Corrupt { table: "suggestion", column, value: value.to_owned() };
+                let artist = artist.map(|a| Mbid::parse(&a).map_err(|_| bad("artist_mbid", &a))).transpose()?;
+                let sources = serde_json::from_str(&sources).map_err(|_| bad("sources", &sources))?;
+                Ok(Suggestion { item, artist, shown, sources })
+            })
+            .collect()
+    }
+
+    /// What the user heard by these artists, or as one of these recordings, whether the library has it or not; and
+    /// the recordings among them they never want to hear.
+    pub async fn already_met(&self, user: UserId, recordings: &[&str], artists: &[Mbid<Artist>]) -> Result<Vec<Met>> {
+        let json = |e| sqlx::Error::Encode(Box::new(e));
+        let artists: Vec<String> = artists.iter().map(ToString::to_string).collect();
+        let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT DISTINCT title, recording_mbid, artist_mbids ->> 0 FROM listen WHERE user_id = ?1
+                AND (recording_mbid IN (SELECT value FROM json_each(?2))
+                     OR artist_mbids ->> 0 IN (SELECT value FROM json_each(?3)))
+             UNION
+             SELECT DISTINCT l.title, l.recording_mbid, a.mbid FROM artist a
+               JOIN artist_credit_part p ON p.artist_id = a.id AND p.position = 0 JOIN recording c ON c.credit_id = p.credit_id
+               JOIN listen_link k ON k.user_id = ?1 AND k.recording_id = c.id
+               JOIN listen l ON l.user_id = ?1 AND l.messy_key = k.messy_key
+              WHERE a.mbid IN (SELECT value FROM json_each(?3))
+             UNION
+             SELECT '', c.mbid, NULL FROM exclusion x JOIN recording c ON c.id = x.recording_id
+              WHERE x.user_id = ?1 AND c.mbid IN (SELECT value FROM json_each(?2))",
+        )
+        .bind(user.raw())
+        .bind(serde_json::to_string(recordings).map_err(json)?)
+        .bind(serde_json::to_string(&artists).map_err(json)?)
+        .fetch_all(self.reader())
+        .await?;
+        // What a client submitted is kept as it came: an id that isn't one is none.
+        let met = |(title, recording, artist): (String, Option<String>, Option<String>)| Met {
+            title,
+            recording,
+            artist: artist.and_then(|a| Mbid::parse(&a).ok()),
+        };
+        Ok(rows.into_iter().map(met).collect())
     }
 
     /// The last day the user got suggestions of this kind.
@@ -161,5 +208,35 @@ mod tests {
         tx.put_suggestions(me, SuggestionKind::Album, 101, &[of("album", None)]).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(items().await, ["b"]);
+    }
+
+    /// "No more of this artist" is an exclusion: it too counts before the next day's list.
+    #[tokio::test]
+    async fn an_artist_turned_away_leaves_the_days_list() {
+        const BURIAL: &str = "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6";
+        let (store, _dir) = store().await;
+        let burial = Mbid::parse(BURIAL).unwrap();
+        let mut f = crate::testutil::file("Sync/a.opus", "Archangel", 1, chorus_domain::audio::Codec::Opus);
+        for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
+            a.mbid = Some(burial);
+        }
+        crate::testutil::add_file(&store, &f).await;
+        let artist = crate::radio::tests::burial(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let me = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
+        let theirs = Suggestion {
+            item: "a".into(),
+            artist: Some(burial),
+            shown: "{}".into(),
+            sources: vec!["catalogue".into()],
+        };
+        tx.put_suggestions(me, SuggestionKind::Album, 101, std::slice::from_ref(&theirs)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.suggestions(me, SuggestionKind::Album).await.unwrap(), [theirs]);
+        let mut tx = store.write().await.unwrap();
+        let target = chorus_domain::rating::Target::Artist(artist);
+        tx.set_exclusion(me, ExclusionScope::Recommendations, target, true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.suggestions(me, SuggestionKind::Album).await.unwrap(), []);
     }
 }

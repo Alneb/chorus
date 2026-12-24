@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Artist, Recording};
-use chorus_domain::id::{Id, Mbid, UserId};
+use chorus_domain::id::{Id, Mbid, TrackUid, UserId};
 use chorus_domain::listen::EndReason;
 use chorus_domain::time::UnixMs;
 
@@ -53,6 +53,14 @@ pub struct RadioArtist {
 }
 
 impl WriteTx {
+    /// The user's radio as it is kept at this moment.
+    pub async fn radio(&mut self, user: UserId) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT body FROM radio WHERE user_id = ?")
+            .bind(user.raw())
+            .fetch_optional(self.conn())
+            .await?)
+    }
+
     /// Keep the user's running radio, as its own text.
     pub async fn put_radio(&mut self, user: UserId, body: &str) -> Result<()> {
         sqlx::query(
@@ -132,6 +140,18 @@ impl Store {
         Ok(rows.into_iter().map(radio_artist).collect())
     }
 
+    /// These artists in their order, those that are gone left out.
+    pub async fn radio_artists(&self, ids: &[i64]) -> Result<Vec<RadioArtist>> {
+        let rows = sqlx::query_as(
+            "SELECT a.id, a.mbid, l.text, l.key FROM json_each(?) j JOIN artist a ON a.id = j.value
+               JOIN artist_alias l ON l.artist_id = a.id AND l.is_primary = 1 ORDER BY j.key",
+        )
+        .bind(list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(radio_artist).collect())
+    }
+
     /// The library's artists among `(mbid, name key)`, by their places: by the id, else by a name nobody else has.
     pub async fn artists_on_map(&self, names: &[(Option<String>, String)]) -> Result<HashMap<usize, RadioArtist>> {
         type Row = (i64, i64, Option<String>, String, String);
@@ -166,13 +186,14 @@ impl Store {
             .await?)
     }
 
-    /// The user's playthroughs that ended since `since`, the oldest first. One that still plays says nothing.
+    /// The user's playthroughs that ended since `since`, the oldest first. One that still plays says nothing. When a
+    /// play began is the word of the app's clock: one up to a day behind the server's leaves out nothing it told since.
     pub async fn played_through(&self, user: UserId, since: UnixMs) -> Result<Vec<PlayedThrough>> {
         let rows: Vec<PlayedRow> = sqlx::query_as(
             "SELECT y.recording_id, p.artist_id, y.started_at, y.heard_ms, y.duration_ms, y.ended
                FROM play y JOIN recording c ON c.id = y.recording_id
                LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
-              WHERE y.user_id = ?1 AND y.started_at >= ?2 AND y.ended IS NOT NULL
+              WHERE y.user_id = ?1 AND y.started_at >= ?2 - 86400000 AND (y.started_at >= ?2 OR y.updated_at >= ?2) AND y.ended IS NOT NULL
               ORDER BY y.started_at, y.id",
         )
         .bind(user.raw())
@@ -192,6 +213,17 @@ impl Store {
                 })
             })
             .collect())
+    }
+
+    /// The recordings of tracks, those that are gone left out.
+    pub async fn recordings_of_tracks(&self, tracks: &[TrackUid]) -> Result<HashMap<TrackUid, Id<Recording>>> {
+        let asked = serde_json::to_string(tracks).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let rows: Vec<(String, i64)> =
+            sqlx::query_as("SELECT uuid, recording_id FROM track WHERE uuid IN (SELECT value FROM json_each(?))")
+                .bind(asked)
+                .fetch_all(self.reader())
+                .await?;
+        rows.into_iter().map(|(t, r)| Ok((crate::browse::uid_of("track", t)?, Id::from_raw(r)))).collect()
     }
 
     /// Artists' names, those that are gone left out.
@@ -327,5 +359,36 @@ pub(crate) mod tests {
         assert!(store.name_of(guest, named).await.is_err());
         assert!(!store.guest_met(guest, artist).await.unwrap());
         assert_eq!(store.radio_candidates(guest, &[artist]).await.unwrap(), []);
+    }
+
+    /// The start of a play is the app's word, and its clock may be behind.
+    #[tokio::test]
+    async fn plays_by_a_clock_that_is_behind_are_learned_from() {
+        const MINUTE: i64 = 60_000;
+        let (store, _dir) = store().await;
+        let (user, ..) = two_tracks(&store).await;
+        let since = 1_000 * 24 * 60 * MINUTE;
+        let mut tx = store.write().await.unwrap();
+        let phone = tx.ensure_browser_device(user).await.unwrap();
+        // Began by the app's clock, and was last told of by the server's.
+        let plays =
+            [(since - 5 * MINUTE, since + MINUTE), (since - 5 * MINUTE, since - MINUTE), (since + 1, since + 2)];
+        for (n, (at, told)) in plays.into_iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO play (id, user_id, device_id, recording_id, started_at, ended, updated_at)
+                 VALUES (?, ?, ?, (SELECT min(id) FROM recording), ?, 'completed', ?)",
+            )
+            .bind(format!("{n:036}"))
+            .bind(user.raw())
+            .bind(phone.raw())
+            .bind(at)
+            .bind(told)
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let heard = store.played_through(user, UnixMs(since)).await.unwrap();
+        assert_eq!(heard.iter().map(|p| p.at.0).collect::<Vec<_>>(), [since - 5 * MINUTE, since + 1]);
     }
 }

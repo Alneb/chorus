@@ -24,9 +24,10 @@ use crate::weeklies;
 
 /// A day's suggestions stay for the day; this is how soon a failed try is made up for.
 const EVERY: Duration = Duration::from_secs(2 * 3600);
-/// Suggested artists whose best-known songs are asked for, and how many songs of each.
+/// Suggested artists whose best-known songs are asked for, and how many songs of each: more than are shown, as
+/// some were heard.
 const ARTISTS_ASKED: usize = 12;
-const SONGS_EACH: usize = 5;
+const SONGS_EACH: usize = 12;
 /// How long ListenBrainz may be out of reach before it is a warning: a few passes. Until then each
 /// failed pass is noted quietly and made up for by the next (LB has short outages).
 const GRACE_MS: i64 = 12 * 3600 * 1000;
@@ -135,7 +136,8 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
     let now = chorus_services::scrobble::now();
     let recommend = api.svc().recommend();
-    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
+    // A guest has no Discover page.
+    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
         let user = u.user.id;
         if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);

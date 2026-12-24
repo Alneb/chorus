@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 16 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 15 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
@@ -160,34 +160,13 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (16)
-
-| File | Count |
-|---|---:|
-| `crates/chorus-store/src/scrobble.rs` | 2 |
-| `crates/chorus-api/src/lib.rs` | 1 |
-| `crates/chorus-domain/src/tags.rs` | 1 |
-| `crates/chorus-perf/src/synth.rs` | 1 |
-| `crates/chorus-server/src/main.rs` | 1 |
-| `crates/chorus-services/src/playlist_files/import.rs` | 1 |
-| `crates/chorus-services/src/radio/world.rs` | 1 |
-| `crates/chorus-services/src/scanner.rs` | 1 |
-| `crates/chorus-store/src/catalog.rs` | 1 |
-| `crates/chorus-store/src/review.rs` | 1 |
-| `crates/chorus-store/src/search.rs` | 1 |
-| `crates/chorus-subsonic/src/lib.rs` | 1 |
-| `crates/chorus-tui/src/action.rs` | 1 |
-| `crates/chorus-tui/src/app.rs` | 1 |
-| `crates/chorus-tui/src/ui/mod.rs` | 1 |
-
-<details><summary>every location</summary>
+### Functions over 80 lines (production code) (15)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
 - `crates/chorus-domain/src/tags.rs:138 spec (95 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:300 serve (121 lines)`
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
-- `crates/chorus-services/src/radio/world.rs:95 around (108 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-store/src/catalog.rs:990 artist_profiles (91 lines)`
 - `crates/chorus-store/src/review.rs:105 decide_review (81 lines)`
@@ -198,8 +177,6 @@ None.
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
-
-</details>
 
 ### Files over 1000 lines (5)
 
@@ -483,7 +460,7 @@ None.
 - `Facts::value crates/chorus-domain/src/naming.rs:243 (CCN 18)`
 - `run::run crates/chorus-tui/src/run.rs:22 (CCN 18)`
 - `Actor::queue_msg crates/chorus-client-core/src/player/edits.rs:54 (CCN 17)`
-- `Queue::edit crates/chorus-domain/src/queue.rs:548 (CCN 17)`
+- `Queue::edit crates/chorus-domain/src/queue.rs:553 (CCN 17)`
 - `split::cut crates/chorus-domain/src/split.rs:140 (CCN 17)`
 - `items::wish crates/chorus-jellyfin/src/items.rs:223 (CCN 17)`
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:294 (CCN 17)`
@@ -492,7 +469,7 @@ None.
 - `ApiError::into_response crates/chorus-api/src/lib.rs:593 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
-- `Queue::validate crates/chorus-domain/src/queue.rs:892 (CCN 16)`
+- `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `Edit::place crates/chorus-store/src/edit.rs:156 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`

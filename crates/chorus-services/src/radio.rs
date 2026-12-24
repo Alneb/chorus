@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use self::world::{Here, days_ago, first_song};
+use self::world::{Here, Start, days_ago, first_song};
 use crate::discover::hits::{Wished, sign_found};
 use crate::discover::identify::Identified;
 use crate::error::{Result, ServiceError};
@@ -42,6 +42,8 @@ const STOCK_LOW: usize = 9;
 const MIX: usize = 100;
 /// How far back plays say something of an artist.
 const LEARNS_FROM_DAYS: i64 = 270;
+/// Songs of the queue before it that a radio goes on from; one after a single song only from that song.
+const BEFORE: usize = 10;
 
 area!(
     /// The user's radio, and what it has learned.
@@ -85,6 +87,12 @@ struct Running {
     controls: Controls,
     seed: u64,
     since: UnixMs,
+    /// The artists it is around, the main one first. Empty in one an older version kept: then those of `of`.
+    #[serde(default)]
+    starts: Vec<i64>,
+    /// Recordings the queue had played before it, the last one last. None comes again.
+    #[serde(default)]
+    before: Vec<i64>,
     /// Every song it placed that wasn't replaced by another before it was near.
     placed: Vec<Placed>,
     /// Artists of the map whose song was looked for already.
@@ -112,6 +120,15 @@ pub struct Planned {
     pub of: RadioOf,
     pub controls: Controls,
     pub tracks: Vec<TrackUid>,
+}
+
+/// Whether a queue at its end goes on ([`Radio::go_on`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum GoesOn {
+    With(Box<StoredQueue>),
+    No,
+    /// Too little is there around it: music is to be looked for first.
+    Short,
 }
 
 /// The radio as a client shows it.
@@ -182,10 +199,10 @@ impl Radio<'_> {
             Named::Genre(_) => RadioFrom::Genre,
         };
         let of = RadioOf { kind, item, name: self.store.name_of(user, from).await? };
-        let mut kept = self.kept(user).await?;
+        let kept = self.kept(user).await?;
         let controls = controls.or_else(|| Some(kept.running.as_ref()?.controls)).unwrap_or_default().checked();
         let seed = fresh_seed().0;
-        let Some((here, first)) = self.begun(map, user, from, seed, with).await? else {
+        let Some((start, here, first)) = self.begun(map, user, from, seed, with).await? else {
             if guest {
                 return Ok(None);
             }
@@ -197,6 +214,7 @@ impl Radio<'_> {
         let picks = opening(&here, first, &of.name, controls, seed);
         let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
         let mut planned = Running::new(of, controls, seed, now);
+        planned.starts = start.artists.iter().map(|a| a.id.raw()).collect();
         planned.place(
             &here,
             &picks,
@@ -204,8 +222,7 @@ impl Radio<'_> {
         );
         info!(user = user.raw(), from = planned.of.kind.as_str(), songs = picks.len(), "radio planned");
         let of = planned.of.clone();
-        kept.planned = Some(planned);
-        self.keep(user, &kept).await?;
+        self.change(user, |kept| kept.planned = Some(planned)).await?;
         Ok(Some(Planned { of, controls, tracks }))
     }
 
@@ -217,37 +234,91 @@ impl Radio<'_> {
         from: Named,
         seed: u64,
         with: Finder<'_>,
-    ) -> Result<Option<(Here, usize)>> {
-        let starts = self.store.main_artists(from, STARTS).await?;
-        let Some(here) = self.grown(map, user, &starts, with).await? else { return Ok(None) };
-        let own = match from {
-            // A guest's song is another track of the same recording.
-            Named::Track(t) => match self.store.track(t).await? {
-                Some(row) => here.songs.iter().position(|(c, _)| c.recording == row.recording.raw()),
-                None => None,
-            },
+    ) -> Result<Option<(Start, Here, usize)>> {
+        // A guest's song is another track of the same recording.
+        let song = match from {
+            Named::Track(t) => self.store.track(t).await?.map(|row| row.recording.raw()),
             _ => None,
         };
+        let artists = self.store.main_artists(from, STARTS).await?;
+        let start = Start { artists, must: song.into_iter().collect(), seed };
+        let Some(here) = self.grown(map, user, &start, with).await? else { return Ok(None) };
+        let own = song.and_then(|song| here.songs.iter().position(|(c, _)| c.recording == song));
         let first = own.or_else(|| first_song(&here, seed));
-        Ok(first.map(|first| (here, first)))
+        Ok(first.map(|first| (start, here, first)))
     }
 
     /// A song played by itself goes on as a radio around it; a list at its last song, around what it played, when
-    /// the user wants that.
-    pub async fn go_on(&self, map: Option<&Map>, user: UserId, with: Finder<'_>) -> Result<Option<StoredQueue>> {
+    /// the user wants that. `looked`: music was looked for already ([`Self::gather`]), so what is there must do.
+    pub async fn go_on(&self, map: Option<&Map>, user: UserId, looked: bool, now: UnixMs) -> Result<GoesOn> {
         let queue = self.store.queue(user).await?.queue;
         if !(PlayQueue { store: self.store }.is_to_go_on(user, &queue).await?) {
-            return Ok(None);
+            return Ok(GoesOn::No);
         }
-        let Some(current) = queue.current() else { return Ok(None) };
-        let mut kept = self.kept(user).await?;
-        let before = kept.running.take();
+        let Some(current) = queue.current() else { return Ok(GoesOn::No) };
+        let before = self.kept(user).await?.running;
         if before.as_ref().is_some_and(|r| r.ended_at == Some(current)) {
-            return Ok(None);
+            return Ok(GoesOn::No);
         }
         let controls = before.map_or_else(Controls::default, |r| r.controls);
-        let Some(playing) = queue.current_track() else { return Ok(None) };
-        // The last songs, the playing one first: its artist leads.
+        let Some(playing) = queue.current_track() else { return Ok(GoesOn::No) };
+        let (named, starts) = self.ending(&queue, playing).await?;
+        let Some(name) = starts.first().map(|a| a.name.clone()) else { return Ok(GoesOn::No) };
+        let recordings = self.played(&queue).await?;
+        let seed = fresh_seed().0;
+        let start = Start { artists: starts, must: recordings.iter().copied().collect(), seed };
+        let Some(mut here) = self.here(map, user, &start, now).await? else {
+            if !looked {
+                return Ok(GoesOn::Short);
+            }
+            // The library is not a guest's to play from.
+            if self.store.is_guest(user).await? {
+                return Ok(GoesOn::No);
+            }
+            // Nothing is known around it: what shares its genre is better than silence.
+            let mixed = PlayQueue { store: self.store }.go_on(user).await?;
+            return Ok(mixed.map_or(GoesOn::No, |q| GoesOn::With(Box::new(q))));
+        };
+        let song = named.get(&playing.uuid()).filter(|_| queue.is_loose());
+        let of = match song {
+            Some(s) => {
+                RadioOf { kind: RadioFrom::Song, item: playing.uuid(), name: self.store.name_of(user, *s).await? }
+            }
+            None => RadioOf { kind: RadioFrom::Queue, item: playing.uuid(), name },
+        };
+        let mut running = Running::new(of, controls, seed, now);
+        running.starts = start.artists.iter().map(|a| a.id.raw()).collect();
+        let place = here.place_of();
+        running.before = recordings.into_iter().filter(|r| place.contains_key(r)).collect();
+        here.leave_out(&running.others(&queue), &running.before);
+        let past = running.past(&queue, &place, &[]);
+        let picks = radio::plan(&here.world, controls, &past, &[], SHOWN, seed);
+        if picks.is_empty() {
+            return Ok(GoesOn::No);
+        }
+        let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
+        let mut tx = self.store.write().await?;
+        let op = queue.follow_with(tracks);
+        // The queue changed meanwhile: its own edit asks again.
+        let Ok(stored) = tx.edit_queue(user, queue.version(), op).await? else { return Ok(GoesOn::No) };
+        running.place(&here, &picks, &fresh(&queue, &stored.queue));
+        let planned = read(tx.radio(user).await?).planned;
+        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        tx.commit().await?;
+        Ok(GoesOn::With(Box::new(stored)))
+    }
+
+    /// Find music around the last songs of the queue, where there is too little for a radio ([`GoesOn::Short`]). It
+    /// asks services and so may take long; the queue isn't touched.
+    pub async fn gather(&self, map: Option<&Map>, user: UserId, with: Finder<'_>) -> Result<()> {
+        let queue = self.store.queue(user).await?.queue;
+        let Some(playing) = queue.current_track() else { return Ok(()) };
+        let artists = self.ending(&queue, playing).await?.1;
+        self.grown(map, user, &Start { artists, ..Start::default() }, with).await.map(drop)
+    }
+
+    /// The last songs of a queue by their tracks, and their artists, the playing one's first: it leads.
+    async fn ending(&self, queue: &Queue, playing: TrackUid) -> Result<(HashMap<Uuid, Named>, Vec<RadioArtist>)> {
         let mut last: Vec<TrackUid> = queue.entries().iter().rev().take(STARTS as usize).map(|e| e.track).collect();
         last.insert(0, playing);
         let named = self.store.named(&last.iter().map(|t| t.uuid()).collect::<Vec<_>>()).await?;
@@ -261,46 +332,14 @@ impl Radio<'_> {
                 }
             }
         }
-        let Some(name) = starts.first().map(|a| a.name.clone()) else { return Ok(None) };
-        // Nothing is known around it: what shares its genre is better than silence.
-        let Some(here) = self.grown(map, user, &starts, with).await? else {
-            // The library is not a guest's to play from.
-            if self.store.is_guest(user).await? {
-                return Ok(None);
-            }
-            return PlayQueue { store: self.store }.go_on(user).await;
-        };
-        let seed = fresh_seed().0;
-        let had: HashSet<TrackUid> = queue.entries().into_iter().chain(queue.history()).map(|e| e.track).collect();
-        let past: Vec<Step> = here
-            .songs
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, uid))| had.contains(uid))
-            .map(|(song, _)| Step { song, back: false, went: Went::Open })
-            .collect();
-        let picks = radio::plan(&here.world, controls, &past, &[], SHOWN, seed);
-        if picks.is_empty() {
-            return Ok(None);
-        }
-        let song = named.get(&playing.uuid()).filter(|_| queue.is_loose());
-        let of = match song {
-            Some(s) => {
-                RadioOf { kind: RadioFrom::Song, item: playing.uuid(), name: self.store.name_of(user, *s).await? }
-            }
-            None => RadioOf { kind: RadioFrom::Queue, item: playing.uuid(), name },
-        };
-        let mut running = Running::new(of, controls, seed, with.now);
-        let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
-        let mut tx = self.store.write().await?;
-        let op = queue.follow_with(tracks);
-        // The queue changed meanwhile: its own edit asks again.
-        let Ok(stored) = tx.edit_queue(user, queue.version(), op).await? else { return Ok(None) };
-        running.place(&here, &picks, &fresh(&queue, &stored.queue));
-        kept.running = Some(running);
-        tx.put_radio(user, &body(&kept)?).await?;
-        tx.commit().await?;
-        Ok(Some(stored))
+        Ok((named, starts))
+    }
+
+    /// The recordings that played in `queue`, the playing one last.
+    async fn played(&self, queue: &Queue) -> Result<Vec<i64>> {
+        let played: Vec<TrackUid> = queue.history().map(|e| e.track).chain(queue.current_track()).collect();
+        let of = self.store.recordings_of_tracks(&played).await?;
+        Ok(played.iter().filter_map(|t| of.get(t).map(|r| r.raw())).collect())
     }
 
     /// Look at what happened and choose the songs after the fixed ones again. `None`: nothing changed, or no
@@ -308,6 +347,7 @@ impl Radio<'_> {
     pub async fn steer(&self, map: Option<&Map>, user: UserId, now: UnixMs) -> Result<Option<StoredQueue>> {
         let queue = self.store.queue(user).await?.queue;
         let Some(running) = self.running(user, &queue).await? else { return Ok(None) };
+        let running = self.taken_up(user, running).await?;
         self.steered(map, user, &queue, running, now).await
     }
 
@@ -322,8 +362,7 @@ impl Radio<'_> {
         let queue = self.store.queue(user).await?.queue;
         let Some(mut running) = self.running(user, &queue).await? else { return Ok(None) };
         running.controls = controls.checked();
-        let kept = Kept { running: Some(running.clone()), planned: self.kept(user).await?.planned };
-        self.keep(user, &kept).await?;
+        let running = self.taken_up(user, running).await?;
         self.steered(map, user, &queue, running, now).await
     }
 
@@ -334,7 +373,6 @@ impl Radio<'_> {
         let entries: Vec<EntryId> = running.to_come(&queue).iter().map(|p| p.entry).collect();
         running.ended_at = queue.current();
         running.placed.clear();
-        let text = body(&running.into())?;
         let mut tx = self.store.write().await?;
         let mut stored = None;
         if !entries.is_empty() {
@@ -343,7 +381,8 @@ impl Radio<'_> {
                 Err(_) => return Ok(None),
             }
         }
-        tx.put_radio(user, &text).await?;
+        let planned = read(tx.radio(user).await?).planned.filter(|p| p.seed != running.seed);
+        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
         tx.commit().await?;
         Ok(stored)
     }
@@ -363,31 +402,48 @@ impl Radio<'_> {
     }
 
     async fn kept(&self, user: UserId) -> Result<Kept> {
-        // What an older version kept in another shape is over.
-        Ok(self.store.radio(user).await?.and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default())
+        Ok(read(self.store.radio(user).await?))
     }
 
-    async fn keep(&self, user: UserId, kept: &Kept) -> Result<()> {
-        let text = body(kept)?;
-        write(self.store, async |tx| tx.put_radio(user, &text).await).await
+    /// Change what is kept, from how it is at that moment: others write there too.
+    async fn change(&self, user: UserId, how: impl FnOnce(&mut Kept)) -> Result<()> {
+        let mut tx = self.store.write().await?;
+        let mut kept = read(tx.radio(user).await?);
+        how(&mut kept);
+        tx.put_radio(user, &body(&kept)?).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
-    /// The radio that `queue` plays: the planned one once its songs are there.
+    /// The radio that `queue` plays: the planned one once its songs are there. It only looks: whoever chooses
+    /// songs writes it down ([`Self::taken_up`]).
     async fn running(&self, user: UserId, queue: &Queue) -> Result<Option<Running>> {
-        let mut kept = self.kept(user).await?;
-        if let Some(begun) = kept.planned.as_ref().and_then(|p| p.begun(queue)) {
-            kept = begun.into();
-            self.keep(user, &kept).await?;
-        }
-        Ok(kept.running.filter(|r| r.plays_in(queue)))
+        let kept = self.kept(user).await?;
+        let begun = kept.planned.as_ref().and_then(|p| p.begun(queue));
+        Ok(begun.or(kept.running).filter(|r| r.plays_in(queue)))
     }
 
-    async fn starts(&self, of: &RadioOf) -> Result<Vec<RadioArtist>> {
-        let named = self.store.named(&[of.item]).await?;
-        match named.get(&of.item) {
-            Some(n) => Ok(self.store.main_artists(*n, STARTS).await?),
-            None => Ok(Vec::new()),
+    /// Keep `running` as the one that runs. One planned meanwhile waits for the app to play it.
+    async fn taken_up(&self, user: UserId, mut running: Running) -> Result<Running> {
+        self.change(user, |kept| {
+            running.follow(kept);
+            kept.planned.take_if(|p| p.seed == running.seed);
+            kept.running = Some(running.clone());
+        })
+        .await?;
+        Ok(running)
+    }
+
+    /// What a radio is around. The songs it is made of are there, however little they were played.
+    async fn start_of(&self, running: &Running) -> Result<Start> {
+        let mut artists = self.store.radio_artists(&running.starts).await?;
+        if artists.is_empty()
+            && let Some(n) = self.store.named(&[running.of.item]).await?.get(&running.of.item)
+        {
+            artists = self.store.main_artists(*n, STARTS).await?;
         }
+        let must = running.before.iter().copied().chain(running.placed.iter().map(|p| p.recording)).collect();
+        Ok(Start { artists, must, seed: running.seed })
     }
 
     async fn steered(
@@ -398,8 +454,10 @@ impl Radio<'_> {
         mut running: Running,
         now: UnixMs,
     ) -> Result<Option<StoredQueue>> {
-        let starts = self.starts(&running.of).await?;
-        let Some(here) = self.here(map, user, &starts, now).await? else { return Ok(None) };
+        // However few are left there: what was hidden goes all the same.
+        let start = self.start_of(&running).await?;
+        let Some(mut here) = self.around(map, user, &start, now).await? else { return Ok(None) };
+        here.leave_out(&running.others(queue), &running.before);
         let place = here.place_of();
         let past = running.past(queue, &place, &self.store.played_through(user, running.since).await?);
         let to_come = running.to_come(queue);
@@ -416,14 +474,8 @@ impl Radio<'_> {
         if gone.is_empty() && more.is_empty() {
             return Ok(None);
         }
-        // Behind the last song that stays; else behind the last it placed that played.
-        let in_queue: HashSet<EntryId> = queue.entries().iter().map(|e| e.id).collect();
-        let after = stays.iter().take(same).next_back().map(|s| s.0.entry).or_else(|| {
-            running.placed.iter().rev().map(|p| p.entry).find(|e| !gone.contains(e) && in_queue.contains(e))
-        });
-        let Some(after) = after else { return Ok(None) };
-        // One planned meanwhile waits for the app to play it.
-        let planned = self.kept(user).await?.planned;
+        let tracks = more.iter().map(|p| here.songs[p.song].1).collect();
+        let add = follows(queue, stays.iter().take(same).next_back().map(|s| s.0.entry), &gone, tracks);
         let mut tx = self.store.write().await?;
         let mut stored = StoredQueue { queue: queue.clone(), ..StoredQueue::default() };
         if !gone.is_empty() {
@@ -436,14 +488,16 @@ impl Radio<'_> {
         running.placed.retain(|p| !gone.contains(&p.entry));
         if !more.is_empty() {
             let before = stored.queue.clone();
-            let tracks = more.iter().map(|p| here.songs[p.song].1).collect();
-            match tx.edit_queue(user, before.version(), QueueOp::Insert { after, tracks }).await? {
+            match tx.edit_queue(user, before.version(), add).await? {
                 Ok(q) => stored = q,
                 Err(_) => return Ok(None),
             }
             running.place(&here, more, &fresh(&before, &stored.queue));
         }
-        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        let mut kept = read(tx.radio(user).await?);
+        running.follow(&kept);
+        kept.running = Some(running);
+        tx.put_radio(user, &body(&kept)?).await?;
         tx.commit().await?;
         debug!(user = user.raw(), out = gone.len(), added = more.len(), "radio steered");
         Ok(Some(stored))
@@ -456,20 +510,20 @@ impl Radio<'_> {
         let Some(mut running) = self.running(user, &queue).await?.filter(|r| r.low && r.controls.fresh > 0) else {
             return Ok(false);
         };
-        let starts = self.starts(&running.of).await?;
-        let Some(here) = self.here(map, user, &starts, with.now).await? else { return Ok(false) };
-        let next = here.unmet.iter().filter(|a| !running.looked_for.contains(&a.key) && !a.songs.is_empty());
-        let next: Vec<MapArtist> = next.take(STOCKED).cloned().collect();
+        let start = self.start_of(&running).await?;
+        let Some(here) = self.around(map, user, &start, with.now).await? else { return Ok(false) };
+        let next: Vec<MapArtist> = running.to_look_for(&here).take(STOCKED).cloned().collect();
         running.looked_for.extend(next.iter().map(|a| a.key.clone()));
         running.low = !next.is_empty();
         let found = self.found(user, here.guest, &next, with).await?;
         // The radio may have moved on while the services answered: only what was looked for is written.
-        let mut kept = self.kept(user).await?;
-        if let Some(r) = kept.running.as_mut().filter(|r| r.seed == running.seed) {
-            r.looked_for = running.looked_for;
-            r.low = running.low;
-            self.keep(user, &kept).await?;
-        }
+        self.change(user, |kept| {
+            if let Some(r) = kept.running.as_mut().filter(|r| r.seed == running.seed) {
+                r.looked_for = running.looked_for;
+                r.low = running.low;
+            }
+        })
+        .await?;
         Ok(found)
     }
 
@@ -532,8 +586,8 @@ impl Radio<'_> {
         let mut genres: BTreeMap<String, GenreWent> = BTreeMap::new();
         let queue = self.store.queue(user).await?.queue;
         if let Some(running) = self.running(user, &queue).await? {
-            let starts = self.starts(&running.of).await?;
-            if let Some(here) = self.here(map, user, &starts, now).await? {
+            let start = self.start_of(&running).await?;
+            if let Some(here) = self.around(map, user, &start, now).await? {
                 let plays = self.store.played_through(user, running.since).await?;
                 genres = radio::genres(&here.world, &running.past(&queue, &here.place_of(), &plays));
             }
@@ -603,6 +657,11 @@ pub(crate) async fn leans(store: &Store, user: UserId, now: UnixMs) -> Result<Ha
     Ok(out)
 }
 
+/// What an older version kept in another shape is over.
+fn read(body: Option<String>) -> Kept {
+    body.and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default()
+}
+
 fn body(r: &Kept) -> Result<String> {
     serde_json::to_string(r).map_err(|e| ServiceError::Refused(format!("the radio can't be kept: {e}")))
 }
@@ -613,15 +672,35 @@ fn fresh(before: &Queue, after: &Queue) -> Vec<Entry> {
     after.entries().into_iter().filter(|e| !had.contains(&e.id)).collect()
 }
 
-impl From<Running> for Kept {
-    fn from(running: Running) -> Self {
-        Self { running: Some(running), planned: None }
+/// How a radio's new songs come in: behind `last`, the last of its songs that stays; else where the first of those that
+/// are `gone` stood; with none to come, behind everything. A queue without a list has them at its end.
+fn follows(queue: &Queue, last: Option<EntryId>, gone: &[EntryId], tracks: Vec<TrackUid>) -> QueueOp {
+    let entries = queue.entries();
+    let end = match last {
+        Some(last) => entries.iter().position(|e| e.id == last).map(|i| i + 1),
+        None => entries.iter().position(|e| gone.contains(&e.id)),
+    };
+    let before = &entries[..end.unwrap_or(entries.len())];
+    match before.iter().rev().find(|e| queue.in_context(e.id)) {
+        Some(e) => QueueOp::Insert { after: e.id, tracks },
+        None => QueueOp::Append { tracks },
     }
 }
 
 impl Running {
     const fn new(of: RadioOf, controls: Controls, seed: u64, since: UnixMs) -> Self {
-        Self { of, controls, seed, since, placed: Vec::new(), looked_for: Vec::new(), low: false, ended_at: None }
+        Self {
+            of,
+            controls,
+            seed,
+            since,
+            starts: Vec::new(),
+            before: Vec::new(),
+            placed: Vec::new(),
+            looked_for: Vec::new(),
+            low: false,
+            ended_at: None,
+        }
     }
 
     /// The planned radio with the entries its songs got, when `queue` has them: its first song and most of the others
@@ -636,6 +715,17 @@ impl Running {
         });
         let first = begun.placed.first()?.track == self.placed.first()?.track;
         (first && begun.placed.len() * 2 > self.placed.len()).then_some(begun)
+    }
+
+    /// Take over what was looked for meanwhile ([`Radio::stock`] writes beside whoever chooses songs).
+    fn follow(&mut self, kept: &Kept) {
+        if let Some(now) = kept.running.as_ref().filter(|r| r.seed == self.seed) {
+            for a in &now.looked_for {
+                if !self.looked_for.contains(a) {
+                    self.looked_for.push(a.clone());
+                }
+            }
+        }
     }
 
     /// Remember the songs that got `entries`.
@@ -655,7 +745,19 @@ impl Running {
         let songs = here.world.songs.iter().zip(&here.songs);
         let left = songs.filter(|(s, (c, _))| s.known == Known::New && !used.contains(&c.recording));
         let left: HashSet<usize> = left.map(|(s, _)| s.artist).collect();
-        self.low = left.len() <= STOCK_LOW && !here.unmet.is_empty();
+        self.low = left.len() <= STOCK_LOW && self.to_look_for(here).next().is_some();
+    }
+
+    /// The songs in the queue that somebody else put there: those there now, and those played since it began.
+    fn others(&self, queue: &Queue) -> HashSet<TrackUid> {
+        let own: HashSet<EntryId> = self.placed.iter().map(|p| p.entry).collect();
+        let since = queue.history().skip_while(|e| !own.contains(&e.id));
+        queue.entries().into_iter().chain(since).filter(|e| !own.contains(&e.id)).map(|e| e.track).collect()
+    }
+
+    /// Artists of new music that weren't looked for yet, the nearest first.
+    fn to_look_for<'a>(&'a self, here: &'a Here) -> impl Iterator<Item = &'a MapArtist> {
+        here.unmet.iter().filter(|a| !a.songs.is_empty() && !self.looked_for.contains(&a.key))
     }
 
     /// Whether the queue still plays it: its song is on, or some are to come.
@@ -671,11 +773,13 @@ impl Running {
         entries[next.min(entries.len())..].iter().filter_map(|e| self.placed.iter().find(|p| p.entry == e.id)).collect()
     }
 
-    /// The songs that played or were taken out, with how they went.
+    /// The songs before it, then its own that played or were taken out, with how they went. One that left the
+    /// world meanwhile (hidden) keeps its place: else every later song would be chosen again.
     fn past(&self, queue: &Queue, place: &HashMap<i64, usize>, plays: &[PlayedThrough]) -> Vec<Step> {
         let to_come: HashSet<EntryId> = self.to_come(queue).iter().map(|p| p.entry).collect();
         let there: HashSet<EntryId> =
             queue.entries().iter().chain(&queue.history().collect::<Vec<_>>()).map(|e| e.id).collect();
+        let at = |recording: i64| place.get(&recording).copied().unwrap_or(usize::MAX);
         let step = |p: &Placed| {
             let play = plays.iter().rev().find(|y| y.recording.raw() == p.recording);
             let went = match play {
@@ -683,9 +787,15 @@ impl Running {
                 None if !there.contains(&p.entry) => Went::Removed,
                 None => Went::Open,
             };
-            Some(Step { song: *place.get(&p.recording)?, back: p.back, went })
+            Step { song: at(p.recording), back: p.back, went }
         };
-        self.placed.iter().filter(|p| !to_come.contains(&p.entry)).filter_map(step).collect()
+        let last = if self.of.kind == RadioFrom::Song { 1 } else { BEFORE };
+        let before = self.before[self.before.len().saturating_sub(last)..].iter().map(|r| Step {
+            song: at(*r),
+            back: false,
+            went: Went::Open,
+        });
+        before.chain(self.placed.iter().filter(|p| !to_come.contains(&p.entry)).map(step)).collect()
     }
 }
 
@@ -695,4 +805,38 @@ fn opening(here: &Here, first: usize, name: &str, controls: Controls, seed: u64)
     let plan = radio::plan(&here.world, controls, &[step], &[], SHOWN, seed);
     let begins = Pick { song: first, back: false, why: Reason::Back { to: name.to_owned() } };
     std::iter::once(begins).chain(plan).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_songs_go_where_the_old_ones_stood_and_never_behind_the_playing_one() {
+        let tracks: Vec<TrackUid> = (1..=5).map(TrackUid::from_u128).collect();
+        let mut queue = Queue::default();
+        let op = QueueOp::PlayContext {
+            source: chorus_domain::queue::ContextRef::default(),
+            tracks,
+            start: Some(2),
+            seed: 1,
+        };
+        queue.apply(op).unwrap();
+        let e: Vec<EntryId> = queue.entries().iter().map(|e| e.id).collect();
+        let after = |queue: &Queue, last, gone: &[EntryId]| match follows(queue, last, gone, Vec::new()) {
+            QueueOp::Insert { after, .. } => Some(after),
+            _ => None,
+        };
+        assert_eq!(after(&queue, Some(e[3]), &[e[4]]), Some(e[3]));
+        assert_eq!(after(&queue, None, &[e[4]]), Some(e[3]), "one that is not the radio's");
+        assert_eq!(after(&queue, None, &[e[3], e[4]]), Some(e[2]));
+        assert_eq!(after(&queue, None, &[]), Some(e[4]));
+        // A song of the user queue can't be inserted behind.
+        queue.apply(QueueOp::PlayNext { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
+        let own = queue.user()[0].id;
+        assert_eq!(after(&queue, Some(own), &[e[3]]), Some(e[2]));
+        let mut bare = Queue::default();
+        bare.apply(QueueOp::Append { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
+        assert_eq!(after(&bare, bare.current(), &[]), None);
+    }
 }

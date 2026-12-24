@@ -427,7 +427,9 @@ A score of 0.92 without a conflict is a sure match and is taken. Anything less i
 `weight / (60 + rank)` for each source that names it, so what several propose rises. Of any 10 in a row, each source has at
 least one while it has some left. At most 3 suggestions rest mainly on the same artist.
 
-**Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days.
+**Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days. A song the
+user heard in any recording isn't there, nor one they don't want played. An artist who is turned away leaves every shelf
+at once.
 
 **Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
 song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
@@ -462,6 +464,7 @@ and it names nobody. The comparison with the followed artists happens on the ser
 
 - At most 30 releases are kept, 3 of one artist, the best-liked artists first.
 - Compilations, DJ mixes and spoken word are left out, and so is what the library has.
+- A release leaves the shelf after 35 days, also when nothing newer took its place.
 - They are the first shelf and the playlist "Release Radar", with the first two songs of each. A user who deletes the
   playlist doesn't get it back by itself; the Playlists page of the web brings it back.
 
