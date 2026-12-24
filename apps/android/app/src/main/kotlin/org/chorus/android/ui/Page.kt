@@ -321,7 +321,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (arrange == null && keepable(place) && member) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
-    if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "Play this artist again" else "No more of this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
+    if (place is Place.Artist) add(Choice(if (page.refused) Glyph.ARTISTS else Glyph.NO_ARTIST, if (page.refused) "Play this artist again" else "No more of this artist", group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
     add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
   if (place is Place.Artist && member) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
