@@ -29,7 +29,10 @@ search their own mirror ([MIRROR](MIRROR.md)), which has its own simpler index.
 - **Every word of the query must match**, each as the beginning of a word in the document. The words may be in
   different fields: `dylan blonde` finds *Blonde on Blonde* by Bob Dylan.
 - **There is no query syntax.** Quotes, operators and field names have no meaning.
-- **Typing errors aren't corrected.** A word that begins nothing finds nothing.
+- **Typing errors are looked past when nothing of any kind matches as typed.** A letter missing, too many, another one or
+  two neighbours swapped is one mistake. Words of 4 to 7 letters may have one, longer ones two; shorter words and words
+  with digits none. **Why only then:** beside right answers, guesses are noise. A match with a mistake counts 0.7, with
+  two 0.49 of the same match typed right.
 - **Case and accents don't matter.** Text is decomposed (NFD), marks are dropped and letters are made lower case.
   Letters that don't decompose are replaced: `ø` → `o`, `æ` → `ae`, `œ` → `oe`, `ß` → `ss`, `ł` → `l`, `đ` and `ð` →
   `d`, `þ` → `th`, `ı` → `i`.

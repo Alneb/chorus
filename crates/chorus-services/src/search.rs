@@ -174,7 +174,13 @@ impl Search {
             Kind::Albums => &snap.index.albums,
             Kind::Tracks => &snap.index.tracks,
         };
-        idx.search(query, offset as usize, limit as usize).map(|p| p.ids)
+        let (offset, limit) = (offset as usize, limit as usize);
+        let found = idx.search(query, offset, limit)?;
+        // Mistakes are looked past only when nothing of any kind is written so: beside right answers, guesses are noise.
+        if found.total > 0 || snap.index.finds(query) {
+            return Some(found.ids);
+        }
+        idx.guess(query, offset, limit).map(|p| p.ids)
     }
 
     /// Artists matching a query, best first; with no words, every artist by name.
