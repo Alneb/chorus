@@ -56,6 +56,18 @@ and not played rests for two weeks. Each song names the ones of the user's it li
 
 **Radio.** Built, with a map of artists: [Radio](RADIO.md).
 
+### What sound tells
+
+The catalogue file knows tempo, energy, mood and six more such numbers of its songs. They don't choose among an artist's
+songs, because they hardly say which ones somebody plays [G-387]. Measured on 250 listeners of the public data and 1,004
+artists: how often a song played twice or more stands before another one of the same artist (0.5 is chance).
+
+| Order by | Right |
+|---|---|
+| How popular the song is | 0.750 |
+| How near it sounds to what the listener plays of other artists | 0.521 |
+| Both, in the best mixture tried | 0.751 |
+
 ## Where it would run
 
 - **Making the map:** scripts outside the server, on an ordinary computer, every few months.

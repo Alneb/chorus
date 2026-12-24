@@ -74,7 +74,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-381 | done | M8 | B | A song's page lists its streams by what they are: the same recording, other versions by the artist, covers by others. | [DISCOVERY](design/DISCOVERY.md) |
 | G-384 | done | M8 | B | Looking up a song of an artist with very many tracks in the catalogue file asks the word index first. | [CATALOGUE](design/CATALOGUE.md) |
 | G-385 | done | M8 | B | Of several entries of the catalogue file that fit a song, the one on our album is taken, not the most popular. | [CATALOGUE](design/CATALOGUE.md) |
-| G-387 | missing | M8 | B | Suggestions do not use the catalogue's audio features. | [DISCOVERY](design/DISCOVERY.md) |
 | G-420 | missing | M8 | B | The terminal app has no Downloads screen. | [TUI](design/TUI.md) |
 
 ### C: Terminal app and shared client
@@ -406,6 +405,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-401 | done | M12 | F | The desktop app supports MPRIS and the media keys. | [APP](design/APP.md) |
 | G-406 | done | M4 | E | An album without a cover gives no cover address, so apps do not ask for one that is not there; outside pictures stand in when their source is on. | [COVER-ART](design/COVER-ART.md) |
 | G-407 | done | M4 | E | A picture embedded in a file that changed is found with the file's next scan, like its tags: at once while folders are watched, and after chorus's own changes. | [COVER-ART](design/COVER-ART.md) |
+| G-387 | done | M8 | B | Suggestions don't use the catalogue's audio features, on purpose: measured on 250 listeners, they hardly say which of an artist's songs somebody plays. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 45 | 9 | 7 | 61 |
+| B: discovery and streaming | 46 | 9 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 42 | 9 | 11 | 62 |
 | F: later | 17 | 10 | 21 | 48 |
-| **all** | 273 | 48 | 44 | 365 |
+| **all** | 274 | 48 | 43 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 11 | 4 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 45 | 10 | 6 | 61 |
+| M8 | 46 | 10 | 5 | 61 |
 | M9 | 1 | 2 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
