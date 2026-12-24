@@ -4,7 +4,7 @@ How to make and renew chorus's two optional data files. For administrators. chor
 
 | File | Gives | Made from | Option |
 |---|---|---|---|
-| Map of music | [Radios](RADIO.md#the-map-of-music) more artists to go to, and new songs | ListenBrainz's and MusicBrainz's public data | `--music-map`, `CHORUS_MUSIC_MAP` |
+| Map of music | [Radios](RADIO.md#the-map-of-music) more artists to go to, and new songs | ListenBrainz's and MusicBrainz's public data | `--music-map`, `CHORUS_MUSIC_MAP`; or named `music-map.db` in the catalogue's folder |
 | [Catalogue](CATALOGUE.md) | ISRCs, albums, genres and pictures of Spotify's songs | A public copy of Spotify's metadata | `--catalogue`, `CHORUS_CATALOGUE` |
 
 Nothing of your server goes into them, and making them sends nothing about you.
