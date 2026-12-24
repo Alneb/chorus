@@ -77,8 +77,8 @@ fn of(o: RadioOf) -> RadioOfDto {
 }
 
 /// Something happened that a radio cares about (a song ended, the queue was edited, somebody was hidden): choose its
-/// later songs again, or go on when the queue is at its end. The whole library, shuffled, gets its next songs. In the background; every device hears of the new queue
-/// like of any other edit.
+/// later songs again, or go on when the queue is at its end. The whole library, shuffled, gets its next songs. In the
+/// background; every device hears of the new queue like of any other edit.
 pub fn follow(state: &Arc<ApiState>, user: UserId) {
     let state = state.clone();
     tokio::spawn(async move {
