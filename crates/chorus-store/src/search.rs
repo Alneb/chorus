@@ -153,7 +153,7 @@ impl Store {
 
     /// The playable tracks as (track, release, recording, added_ms), sorted here by track id (the index's final
     /// tie-break is document order).
-    async fn track_rows(&self) -> Result<Vec<(i64, i64, i64, i64)>> {
+    async fn track_ids(&self) -> Result<Vec<(i64, i64, i64, i64)>> {
         let mut rows = unpack::<(i64, i64, i64, i64)>(
             "track",
             &sqlx::query_scalar!(
@@ -180,7 +180,7 @@ impl Store {
         let depth = per_artist(&recording_credits);
         let depth_of = |artist: Option<i64>| artist.and_then(|a| depth.get(&a).copied()).unwrap_or(0);
 
-        let track_rows = self.track_rows().await?;
+        let track_rows = self.track_ids().await?;
 
         // Footprints: releases per recording, tracks per release, releases per artist.
         let mut releases_of_recording: HashMap<i64, u32> = HashMap::new();

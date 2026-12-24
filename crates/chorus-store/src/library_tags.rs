@@ -70,7 +70,7 @@ pub fn printed(credit: &[CreditName]) -> String {
 }
 
 /// The library's values for one file's song on its edition.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryTags {
     pub release: Id<Release>,
     pub recording_uuid: String,
