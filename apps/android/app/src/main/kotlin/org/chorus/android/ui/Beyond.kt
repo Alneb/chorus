@@ -133,6 +133,7 @@ fun AboutIt(about: About, name: String) {
       val page = about.page
       Text("From ${about.from}", if (page == null) Modifier else Modifier.presses { open(page) }, style = Type.small, color = if (page == null) colours.soft else colours.accent)
     }
+    if (about.labels.isNotEmpty()) Text("Label: ${about.labels.joinToString(", ")}", color = colours.soft)
     for ((what, who) in listOf("Members" to about.members, "Member of" to about.bands)) if (who.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(what, Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
       for (one in who) Text(withLatin(one.name), Modifier.presses { nav.follow(one.to) }, style = Type.strong)

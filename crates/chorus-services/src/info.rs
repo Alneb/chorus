@@ -42,6 +42,8 @@ pub struct About {
     pub links: Vec<WebLink>,
     /// An artist's portrait; of an album only one that a person chose (its cover is that then).
     pub picture: Option<KeptPicture>,
+    /// The labels an album of the library came out on.
+    pub labels: Vec<String>,
     /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
     pub members: Vec<(String, ArtistAt)>,
     pub member_of: Vec<(String, ArtistAt)>,
@@ -81,6 +83,7 @@ impl About {
             text,
             links: in_order(links),
             picture: None,
+            labels: Vec::new(),
             members: related(record, Related::Member),
             member_of: related(record, Related::MemberOf),
         }
@@ -98,7 +101,8 @@ impl Info<'_> {
         let claims = self.store.claims(EntityKind::ReleaseGroup, album.raw()).await?;
         let kept = self.store.pictures(PictureOf::ReleaseGroup(album)).await?;
         let picture = kept.into_iter().next().filter(|p| p.source == Source::User);
-        Ok(About { picture, ..about(OF_ALBUMS, &claims) })
+        let labels = self.store.album_labels(album).await?;
+        Ok(About { picture, labels, ..about(OF_ALBUMS, &claims) })
     }
 
     /// [`Self::album`] of the album an edition belongs to (Subsonic's albums are editions).
