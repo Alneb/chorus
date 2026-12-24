@@ -4,6 +4,7 @@
 //!   `playing_now`, `import`), `validate-token`, `user/{u}/playing-now`, `user/{u}/listens`.
 //!   Pano Scrobbler, Web Scrobbler and multi-scrobbler point their "custom ListenBrainz" at chorus.
 //! * `feedback`: loves and hates.
+//! * `playlists`: the caller's playlists, as JSPF and XSPF.
 //! * `metadata`: what the library knows of MusicBrainz's ids and of names.
 //! * `charts`, `activity`: ListenBrainz's statistics of one's own listens, `stats/user/{u}/…`.
 //! * [`audioscrobbler`]: the Last.fm 2.0 scrobble API under `/2.0/` (`auth.getMobileSession`,
@@ -23,6 +24,7 @@ mod charts;
 mod feedback;
 pub mod listenbrainz;
 mod metadata;
+mod playlists;
 
 use std::sync::Arc;
 
@@ -55,6 +57,7 @@ pub fn router(state: Arc<LbState>) -> Router {
         .merge(activity::router())
         .merge(feedback::router())
         .merge(metadata::router())
+        .merge(playlists::router())
         .merge(audioscrobbler::router())
         .with_state(state)
 }
