@@ -225,6 +225,7 @@ mod tests {
         let (store, _dir) = store().await;
         let mut f = file("Sync/U/1.opus", "Archangel", 1, Codec::Opus);
         (f.tags.artists, f.tags.album_artists) = (vec![artist("Burial")], vec![artist("Burial")]);
+        f.tags.edition.date = None;
         add_file(&store, &f).await;
         let release = release_of(&store, found(&store, &row("Archangel", Some(2012))).await).await;
         assert_eq!(dated(&store, release).await, (Some(2012), None, 1));
