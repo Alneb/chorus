@@ -205,6 +205,7 @@ fn hit(row: &SearchRow) -> Option<RemoteHit> {
         version,
         album_type,
         plays: None,
+        pages: Vec::new(),
     })
 }
 
@@ -351,6 +352,7 @@ fn album_of(target: &AlbumRef, root: &str, t: &Tralbum) -> RemoteAlbum {
                 explicit: false,
                 album_type: None,
                 plays: None,
+                pages: Vec::new(),
             })
         })
         .collect();
@@ -456,6 +458,7 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
             explicit: false,
             album_type,
             plays: None,
+            pages: Vec::new(),
         });
     }
     let thumbnail = meta("og:image");
@@ -489,6 +492,7 @@ fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
         explicit: false,
         album_type: None,
         plays: None,
+        pages: Vec::new(),
     })
 }
 

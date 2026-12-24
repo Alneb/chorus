@@ -140,7 +140,12 @@ impl UsualNames {
     /// From the songs that are in both answers.
     fn from_both(known: &[RemoteHit], told: &[RemoteHit]) -> Self {
         let mut pairs = Vec::new();
+        let by_page = known.iter().flat_map(|k| k.pages.iter().zip(&k.artists));
+        let usual_of = |page: &String| by_page.clone().find(|(p, _)| *p == page).map(|(_, name)| name.clone());
         for own in told {
+            // An artist's page is the same in both, whichever songs they have.
+            let paged = own.artists.iter().zip(&own.pages);
+            pairs.extend(paged.filter_map(|(name, page)| Some((name.clone(), usual_of(page)?))));
             let Some(usual) = known.iter().find(|k| k.target == own.target) else { continue };
             pairs.extend(own.album.clone().zip(usual.album.clone()));
             if own.artists.len() == usual.artists.len() {
@@ -361,6 +366,7 @@ mod tests {
             explicit: false,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         }
     }
 
@@ -560,7 +566,15 @@ mod tests {
             [pair("あの夏へ", "久石譲"), pair("あの夏へ", "Joe Hisaishi"), pair("One Summer's Day", "久石譲")]
         );
         assert!(told_twice(std::slice::from_ref(&english), vec![english.clone()]).is_empty(), "told alike: once");
-        assert_eq!(told_twice(&[], vec![own.clone()]), [own]);
+        assert_eq!(told_twice(&[], vec![own.clone()]), std::slice::from_ref(&own));
+        // No song is in both answers, but one of each is by the artist of one page.
+        let paged = |hit: &RemoteHit, id: &str| RemoteHit {
+            target: RemoteRef::Track { stream: format!("ytmusic:{id}").parse().unwrap(), kind: TrackKind::Song },
+            pages: vec!["UChisaishi".into()],
+            ..hit.clone()
+        };
+        let usual = UsualNames::from_both(&[paged(&english, "3coZho08LJ4")], &[paged(&own, "Auk6Q8zcNwo")]);
+        assert_eq!((usual.of("久石譲"), usual.of("あの夏へ")), ("Joe Hisaishi".into(), "あの夏へ".into()));
     }
 
     /// A song of the public test set, and what YouTube Music answered for it on 2026-12-24.
