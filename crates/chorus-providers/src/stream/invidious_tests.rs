@@ -42,6 +42,10 @@ enum Site {
     Busy,
     /// It doesn't have the video.
     NoSuchSong,
+    /// YouTube told it that the video is gone.
+    Removed,
+    /// YouTube refuses it as well.
+    Refused,
     /// Its audio is shorter than it lists.
     Cut,
 }
@@ -62,6 +66,14 @@ async fn api(State(seen): State<Seen>, Path(id): Path<String>) -> Answered {
         Site::Busy => (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, "3600")]).into_response(),
         Site::NoSuchSong => {
             (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({ "error": "no such video" }))).into_response()
+        }
+        Site::Removed | Site::Refused => {
+            let why = if seen.does == Site::Removed {
+                "This video is private"
+            } else {
+                "Sign in to confirm you're not a bot"
+            };
+            (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "error": why }))).into_response()
         }
         Site::Works | Site::NoOpus | Site::Cut => {
             let listed = if seen.does == Site::Cut { SONG_LEN + 1 } else { SONG_LEN };
@@ -276,6 +288,18 @@ async fn a_song_a_site_does_not_have_is_no_reason_to_leave_it_alone() {
         assert_eq!(seen.videos.load(Ordering::SeqCst), 2, "{does:?}");
         assert_eq!(m.shut(Who::Person), None, "{does:?}");
     }
+}
+
+#[tokio::test]
+async fn a_video_youtube_took_away_is_no_reason_either_but_a_refused_site_rests() {
+    let (gone, _) = site(Site::Removed).await;
+    let mirrors = Mirrors::at(&[gone]);
+    assert_eq!(mirrors.resolve(&video()).await, Err(NoMirror::NotThisSong("This video is private".into())));
+    assert_eq!(mirrors.shut(Who::Person), None, "the next song may be there");
+    let (refused, _) = site(Site::Refused).await;
+    let mirrors = Mirrors::at(&[refused]);
+    assert!(matches!(mirrors.resolve(&video()).await, Err(NoMirror::NotNow(_))));
+    assert!(mirrors.shut(Who::Person).is_some());
 }
 
 #[tokio::test]
