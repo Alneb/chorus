@@ -670,7 +670,7 @@ impl WriteTx {
             let sql = format!("UPDATE \"{}\" SET {set} WHERE id = ?", place.table);
             let mut q = sqlx::query(audited(sql));
             for (_, v) in &place.columns {
-                q = super::bind_value(q, v, false);
+                q = super::rows::bind_value(q, v, false);
             }
             q.bind(place.id).execute(self.conn()).await.map_err(refused_by_check)?;
         }

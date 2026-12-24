@@ -17,7 +17,8 @@ use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::split::{NamePart, apply_rules, rule_spells};
 use serde_json::{Value, json};
 
-use super::{ARTIST_REFS, Step, corrupt};
+use super::refs::ARTIST_REFS;
+use super::{Step, corrupt};
 use crate::library::{NewLocalFile, TagArtist, credit_key_of, public_id};
 use crate::remote::NewStream;
 use crate::{Result, StoreError, WriteTx};

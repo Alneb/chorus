@@ -117,7 +117,7 @@ Listens, likes and playlists point at recordings, and a disk that is away for a 
 - **Old entries of a person's own marks** are dropped once a day, 200 at a time: those older than a year that were undone,
   or whose mark has changed since. An entry that can still be undone stays however old it is, and so do the marks
   themselves, which have tables of their own. The library's history and playlists' histories are kept whole.
-- **A merge** moves every row that names the merged entity. The tables are listed in `merge.rs`, and a test compares the
+- **A merge** moves every row that names the merged entity. The tables are listed in `merge/refs.rs`, and a test compares the
   list with the schema's foreign keys. A new table that references a library entity fails that test until it is listed.
 - **`user_override`** protects a field a person edited from being computed again.
 - **`review_item`** holds the questions of the [review inbox](API-CURATION.md#reviews), **`match_label`** every decision, as
