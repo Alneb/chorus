@@ -39,10 +39,10 @@ guest who played 60 new songs within an hour has to wait.
   format. If only the original works, `ffmpeg` is missing on the server.
 
 ## Covers are missing
-chorus takes an album's cover from the files' tags first, then from a picture in the album's folder named `cover`,
+chorus shows the cover you chose for an album. Without one it takes it from the files' tags first, then from a picture in the album's folder named `cover`,
 `folder` or `front` (`.jpg`, `.jpeg`, `.png` or `.webp`).
 
-- **One album:** choose **Correct it…** and **Choose a picture**.
+- **One album:** choose **Correct it…** in its menu and **Choose a picture**.
 - **Many albums:** an administrator can let chorus fetch them with `CHORUS_COVER_ART_ARCHIVE=true`, see
   [Information and pictures](../DEPLOY.md#information-and-pictures). It works for albums chorus found on MusicBrainz.
 - **Photos of artists** come from Wikimedia, and later than the albums: a large library takes hours. Not every artist has

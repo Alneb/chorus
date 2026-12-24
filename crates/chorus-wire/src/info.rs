@@ -19,7 +19,7 @@ pub struct InfoDto {
     /// is, so its name can be searched for there. Missing: this server doesn't show Discogs.
     #[serde(default)]
     pub discogs: Option<String>,
-    /// An artist's portrait (an album has its cover).
+    /// An artist's portrait. Of an album only a picture a person chose, without `url`: it is the album's cover.
     pub picture: Option<PictureDto>,
     /// The members of a band the library doesn't have, each with their page. Empty for the library's own
     /// (its profile has them).

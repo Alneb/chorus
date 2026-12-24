@@ -150,6 +150,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | What genres a song or an album has, to correct them | `recording_genres`, `release_group_genres` | n/a | `recording_genres`, `release_group_genres` | n/a (frozen) | `Edit` | G-331 |
 | Rename a genre, hide it, show it again | `edit_genre`, `hidden_genres` | n/a | `edit_genre`, `hidden_genres` | n/a (frozen) | `Edit`, `Genres` | G-331 |
 | Choose an artist's picture, and take it back | `choose_artist_picture`, `unchoose_artist_picture` | n/a | n/a (the apps have no picture picker yet) | n/a (frozen) | `Edit` | G-335 |
+| Choose an album's cover, and take it back | `choose_album_cover`, `unchoose_album_cover` | n/a | n/a (the apps have no picture picker yet) | n/a (frozen) | `Edit` | G-335 |
 | Merge and split (songs, editions, albums, artists; genres are only merged) | `merge_entities`, `split_recording`, `split_copies`, `split_release`, `split_release_group`, `split_artist` | n/a | `merge`, `split_recording`, `split_copies`, `split_release`, `split_release_group`, `split_artist` | n/a (frozen) | `Edit` | G-133, G-204 |
 | Credit rules (how artist credits are split) | `list_credit_rules`, `put_credit_rule` | n/a | `credit_rules`, `put_credit_rule` | n/a (frozen) | `Tidy` | G-133, G-204 |
 | Library scans (start one, see its progress, end it) | `start_scan`, `scan_status`, `cancel_scan` | `startScan`, `getScanStatus` | `start_scan`, `scan_status`, `cancel_scan`, `scan_line` | `view:Settings` | `Server` | G-204 |

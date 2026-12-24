@@ -12,7 +12,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 7 | 7 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
-| Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
+| Layer exemptions (operations excused from a layer or a 2xx test) | 54 | 54 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
@@ -123,7 +123,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/audio/test_audio.rs:19 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/test_audio.rs:21 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:268 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/layers.rs:270 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/parity.rs:456 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
@@ -155,7 +155,7 @@ None.
 - `crates/chorus-client-core/tests/it/lookup.rs:227`
 - `crates/chorus-client-core/tests/it/parity_random.rs:289`
 - `crates/chorus-metadata-sources/tests/it/discogs.rs:115`
-- `crates/chorus-services/src/art/tests.rs:377`
+- `crates/chorus-services/src/art/tests.rs:409`
 - `crates/chorus-services/src/scanner/tests.rs:112`
 
 ### unwrap()/expect() in production code (0)
@@ -177,13 +177,13 @@ None.
 - `crates/chorus-store/src/library.rs 1303 lines`
 - `crates/chorus-store/src/scrobble.rs 1194 lines`
 - `crates/chorus-tui/src/app.rs 1868 lines`
-- `crates/chorus-api/tests/it/edits.rs 1031 lines`
+- `crates/chorus-api/tests/it/edits.rs 1055 lines`
 
-### Layer exemptions (operations excused from a layer or a 2xx test) (52)
+### Layer exemptions (operations excused from a layer or a 2xx test) (54)
 
 | File | Count |
 |---|---:|
-| `crates/chorus-client-core/tests/it/layers.rs` | 52 |
+| `crates/chorus-client-core/tests/it/layers.rs` | 54 |
 
 <details><summary>every location</summary>
 
@@ -230,15 +230,17 @@ None.
 - `crates/chorus-client-core/tests/it/layers.rs:84 EXEMPT ("playlist_archive", "a ZIP the browser downloads by its link"),`
 - `crates/chorus-client-core/tests/it/layers.rs:85 EXEMPT ("choose_artist_picture", "a picture file sent by the web's edit page; the apps `
 - `crates/chorus-client-core/tests/it/layers.rs:86 EXEMPT ("unchoose_artist_picture", "goes with `choose_artist_picture`"),`
-- `crates/chorus-client-core/tests/it/layers.rs:88 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
-- `crates/chorus-client-core/tests/it/layers.rs:90 EXEMPT ("moves", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:91 EXEMPT ("file_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:92 EXEMPT ("move_rules", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:93 EXEMPT ("check_move_rules", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:94 EXEMPT ("preview_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:95 EXEMPT ("apply_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:96 EXEMPT ("undo_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:98 EXEMPT ("events", "the event socket, opened by the Connect client"),`
+- `crates/chorus-client-core/tests/it/layers.rs:87 EXEMPT ("choose_album_cover", "like `choose_artist_picture`: the web's edit page sends `
+- `crates/chorus-client-core/tests/it/layers.rs:88 EXEMPT ("unchoose_album_cover", "goes with `choose_album_cover`"),`
+- `crates/chorus-client-core/tests/it/layers.rs:90 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
+- `crates/chorus-client-core/tests/it/layers.rs:92 EXEMPT ("moves", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:93 EXEMPT ("file_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:94 EXEMPT ("move_rules", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:95 EXEMPT ("check_move_rules", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:96 EXEMPT ("preview_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:97 EXEMPT ("apply_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:98 EXEMPT ("undo_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:100 EXEMPT ("events", "the event socket, opened by the Connect client"),`
 
 </details>
 
@@ -318,7 +320,7 @@ None.
 
 - `crates/chorus-api/src/moves.rs:46-63 = crates/chorus-api/src/tag_writes.rs:93-110 (18 lines)`
 - `crates/chorus-client-core/src/journal.rs:238-253 = crates/chorus-metadata/src/rules/mod.rs:182-197 (16 lines)`
-- `crates/chorus-client-core/src/cover.rs:418-428 = crates/chorus-services/src/art.rs:561-571 (11 lines)`
+- `crates/chorus-client-core/src/cover.rs:418-428 = crates/chorus-services/src/art.rs:567-577 (11 lines)`
 - `crates/chorus-store/src/journal/sides.rs:158-168 = crates/chorus-store/src/journal/sides.rs:205-215 (11 lines)`
 - `crates/chorus-api/src/per_user.rs:329-337 = crates/chorus-api/src/per_user.rs:346-354 (9 lines)`
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
@@ -456,7 +458,7 @@ None.
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:294 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:234 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app.rs:1462 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:599 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:600 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`

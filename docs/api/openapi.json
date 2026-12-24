@@ -8817,7 +8817,7 @@
         "tags": [
           "library"
         ],
-        "summary": "An album's description and links, each with its source.",
+        "summary": "An album's description and links, each with its source, and whether a person chose its cover.",
         "operationId": "release_group_info",
         "parameters": [
           {
@@ -8853,6 +8853,125 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/release-groups/{id}/picture": {
+      "put": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Choose an album's cover: the body is the image. Every edition of the album shows it before any other.",
+        "operationId": "choose_album_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "no picture, or a larger one than 20 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a chosen cover back: the one from the files, their folder or a source is shown again.",
+        "operationId": "unchoose_album_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "none was chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -24695,7 +24814,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PictureDto",
-                "description": "An artist's portrait (an album has its cover)."
+                "description": "An artist's portrait. Of an album only a picture a person chose, without `url`: it is the album's cover."
               },
               {
                 "type": "null"

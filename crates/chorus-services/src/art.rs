@@ -1,8 +1,9 @@
 //! Cover art: which picture a release shows, and the server's cache of it
 //! (docs/design/COVER-ART.md).
 //!
-//! **Precedence (the owner's rule):** the cover embedded in the tracks' tags wins over an image
-//! file beside them. In order: an embedded front cover (picture type 3) of the release's tracks in
+//! **Precedence (the owner's rule):** a cover a person chose for the album goes before all; the one
+//! embedded in the tracks' tags wins over an image
+//! file beside them. In order: the chosen one → an embedded front cover (picture type 3) of the release's tracks in
 //! track order → any other embedded picture → `cover|folder|front.(jpg|jpeg|png|webp)` in the
 //! release's folder → a picture fetched for the edition, then for its album → another
 //! edition's cover → no cover. Which tracks carry which pictures is known from the scan (the raw
@@ -137,9 +138,11 @@ pub fn embedded_candidates(files: &[ArtFile]) -> Vec<Source> {
 /// How long a picture found missing stays missing ([`ArtCache::miss`]).
 const MISS_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
-/// The covers the library itself has for `album` (in its files, beside them), in precedence order.
+/// The covers the library itself has for `album` (chosen by a person, in its files, beside them), in
+/// precedence order.
 pub async fn sources(store: &Store, art: &ArtCache, album: Id<Release>) -> Result<Vec<Source>, StoreError> {
-    let mut out = embedded_candidates(&store.release_art_files(album).await?);
+    let mut out: Vec<Source> = store.chosen_cover(album).await?.map(Source::Fetched).into_iter().collect();
+    out.extend(embedded_candidates(&store.release_art_files(album).await?));
     out.extend(art.folders.beside(store, album).await?.map(Source::Sidecar));
     Ok(out)
 }
@@ -173,6 +176,9 @@ pub async fn cover_of_its_own(
     size: Option<u32>,
 ) -> Result<Option<PathBuf>, StoreError> {
     let size = thumb_edge(size);
+    if let Some(found) = art.first(store.chosen_cover(album).await?.map(Source::Fetched), size).await {
+        return Ok(Some(found));
+    }
     // Each step only when the one before has nothing: most covers are in the tags, and their
     // folder is never looked at.
     if let Some(found) = art.first(embedded_candidates(&store.release_art_files(album).await?), size).await {

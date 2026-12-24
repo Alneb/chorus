@@ -299,6 +299,19 @@ impl Store {
         Ok(rows.into_iter().map(Id::from_raw).collect())
     }
 
+    /// The picture a person chose for the album `release` is an edition of (its hash, in hex): every edition
+    /// shows it before any other [G-335].
+    pub async fn chosen_cover(&self, release: Id<Release>) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT lower(hex(i.image_hash)) FROM release r
+             JOIN release_group_image i ON i.release_group_id = r.release_group_id AND i.source = 'user'
+             WHERE r.id = ? ORDER BY i.image_hash LIMIT 1",
+        )
+        .bind(release.raw())
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
     /// An edition's kept pictures: its own, then its album's (release-group art stands for
     /// editions without their own).
     pub async fn release_pictures(&self, release: Id<Release>) -> Result<Vec<KeptPicture>> {

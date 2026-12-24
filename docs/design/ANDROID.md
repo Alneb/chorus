@@ -191,6 +191,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Write a song's words, or correct them, for oneself | web only: long texts are written at a keyboard; the phone shows them |  |  |
 | A year or a month told back, with a picture to share | `recap` |  |  |
 | Choose an artist's picture, and take it back | web only: editing the library stays on the web |  |  |
+| Choose an album's cover, and take it back | web only: editing the library stays on the web |  |  |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
