@@ -17,7 +17,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
-use chorus_domain::playlist::{FolderContents, Role};
+use chorus_domain::playlist::{Access, FolderContents, PlaylistKind, Role};
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::UnixMs;
@@ -28,9 +28,9 @@ use chorus_services::model::{
 use chorus_services::playlists::{Finder, FoundEntry};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, DeletedPlaylistDto, EntriesAdded, EntryDto, EntryFound, EntryLookup,
-    FindEntry, FolderDto, FolderPatch, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry, NewFolder,
-    NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList,
-    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
+    FindEntry, FolderDto, FolderPatch, Followed, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry,
+    NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory,
+    PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -39,6 +39,7 @@ use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
 use crate::guests::{guest, tracks_for, within_reach};
 use crate::library::track_dto;
+use crate::listenbrainz::on_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::song::Songs;
@@ -69,9 +70,20 @@ async fn opt_row<T: HasUid>(state: &ApiState, uid: Option<Uid<T>>) -> Result<Opt
     }
 }
 
+/// Where those of these playlists come from that are followed.
+async fn follows_of(state: &ApiState, rows: &[PlaylistRow]) -> Result<HashMap<Id<Playlist>, Followed>, ApiError> {
+    let external: Vec<_> = rows.iter().filter(|r| r.kind == PlaylistKind::External).map(|r| r.id).collect();
+    if external.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let all = state.svc().playlists().playlist_follows(&external).await.map_err(service_err)?;
+    Ok(all.into_iter().map(|f| (f.playlist, Followed { address: f.address, by: f.creator, gone: f.gone })).collect())
+}
+
 async fn playlist_dtos(state: &ApiState, urls: &Urls, rows: Vec<PlaylistRow>) -> Result<Vec<PlaylistDto>, ApiError> {
     let folders: Vec<_> = rows.iter().filter_map(|r| r.folder).collect();
     let folder_uids = uid_map(state, &folders).await?;
+    let mut follows = follows_of(state, &rows).await?;
     Ok(rows
         .into_iter()
         .map(|r| PlaylistDto {
@@ -91,12 +103,13 @@ async fn playlist_dtos(state: &ApiState, urls: &Urls, rows: Vec<PlaylistRow>) ->
                 .then(|| urls.signed(state, SignedKind::PlaylistCover, r.uid))
                 .flatten()
                 .map(|url| format!("{url}&v={}", r.revision)),
+            follows: follows.remove(&r.id),
         })
         .collect())
 }
 
 /// One playlist as the caller sees it now (after a change).
-async fn playlist_dto(state: &ApiState, by: &Principal, id: Id<Playlist>) -> Result<PlaylistDto, ApiError> {
+pub(crate) async fn playlist_dto(state: &ApiState, by: &Principal, id: Id<Playlist>) -> Result<PlaylistDto, ApiError> {
     let row = state.svc().playlists().playlist(me(by), id).await.map_err(service_err)?;
     Ok(playlist_dtos(state, &Urls::for_principal(by), vec![row]).await?.remove(0))
 }
@@ -248,11 +261,16 @@ pub async fn get(
     let playlist = playlist_dto(&state, &auth.principal, id).await?;
     let entries = state.svc().playlists().playlist_entries(user, id).await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
+    let on_listenbrainz = match playlist.access {
+        Access::Owner => state.svc().playlists().playlist_on_lb(id).await.map_err(service_err)?,
+        _ => None,
+    };
     Ok(Json(PlaylistDetail {
         playlist,
         members: members(&state, user, id).await?,
         entries: entry_dtos(&state, &urls, entries).await?,
         rules: state.svc().smart().rules(user, id).await.map_err(service_err)?,
+        on_listenbrainz: on_listenbrainz.map(on_dto),
     }))
 }
 

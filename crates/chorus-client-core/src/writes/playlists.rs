@@ -115,11 +115,19 @@ async fn create(tx: &mut MirrorTx, id: PlaylistUid, name: &str, at: UnixMs) -> R
             created_at: Some(at),
             last_added_at: None,
             cover_url: None,
+            follows: None,
         },
     };
     if detail.is_none() {
         let (members, entries) = (Vec::new(), Vec::new());
-        tx.put(&Doc::Playlist(PlaylistDetail { playlist: playlist.clone(), members, entries, rules: None })).await?;
+        tx.put(&Doc::Playlist(PlaylistDetail {
+            playlist: playlist.clone(),
+            members,
+            entries,
+            rules: None,
+            on_listenbrainz: None,
+        }))
+        .await?;
     }
     let Some(mut list) = tx.get::<PlaylistList>(DocKey::Playlists).await? else { return Ok(()) };
     if list.playlists.iter().all(|p| p.id != id) {

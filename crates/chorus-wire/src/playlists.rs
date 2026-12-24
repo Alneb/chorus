@@ -78,6 +78,57 @@ pub struct PlaylistDto {
     /// address after each change. Absent when nothing in it is matched, and for a guest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+    /// The ListenBrainz playlist it follows: nobody changes its songs here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Followed>,
+}
+
+/// Where a followed playlist comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Followed {
+    /// Its page.
+    pub address: String,
+    /// Who made it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// It is no longer there, or no longer public: the songs stay as they were.
+    pub gone: bool,
+}
+
+/// `POST /api/playlists/follow`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FollowPlaylist {
+    /// The address of its page at ListenBrainz.
+    pub address: String,
+}
+
+/// `PUT /api/playlists/{id}/listenbrainz`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PutOnListenBrainz {
+    /// Anybody may see it there; else only the owner's account.
+    #[serde(default)]
+    pub public: bool,
+}
+
+/// A playlist as it stands at ListenBrainz, where chorus keeps it up to date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct OnListenBrainz {
+    /// Its page.
+    pub address: String,
+    pub public: bool,
+    pub songs: u32,
+    /// Songs ListenBrainz can't hold: they have no MusicBrainz recording id.
+    pub left_out: u32,
+    pub sent_at: UnixMs,
+    /// It was deleted there: nothing is sent until it is put there again.
+    pub gone: bool,
+    /// Why what changed since isn't there yet; it is tried again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +186,9 @@ pub struct PlaylistDetail {
     /// What fills it (a `smart` one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<SmartRules>,
+    /// How it stands at ListenBrainz, when its owner put it there (for the owner only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_listenbrainz: Option<OnListenBrainz>,
 }
 
 /// The songs some rules would hold now (`POST /api/playlists/preview`).

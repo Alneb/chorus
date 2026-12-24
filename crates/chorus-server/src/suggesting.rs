@@ -40,6 +40,7 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
     let sealer = Arc::new(sealer);
     let mut jobs = vec![
         weeklies::bringing(api.store.clone(), sealer.clone()),
+        weeklies::keeping(api.clone(), sealer.clone()),
         suggesting(api.clone(), sealer),
         parting(api.clone()),
     ];
