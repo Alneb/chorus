@@ -37,7 +37,8 @@ pub use chorus_store::{
 pub use chorus_store::{DownloadRow, DownloadState};
 // playlists
 pub use chorus_store::{
-    DeletedPlaylist, EntryEdit, EntryRow, KeptGuess, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy,
+    DeletedPlaylist, EntryEdit, EntryRow, KeptGuess, NewEntry, Place, PlaylistEditRow, PlaylistFollow, PlaylistOnLb,
+    PlaylistRow, TransferBy,
 };
 pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 // per-user marks, copy rules

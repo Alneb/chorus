@@ -277,6 +277,10 @@ async fn read_back(
     report: &mut SyncReport,
 ) -> Result<HashSet<FileLocation>, SyncError> {
     let mut edited_away = HashSet::new();
+    // Somebody else's list: what was changed in its file is written over.
+    if store.playlist_follow(playlist).await?.is_some() {
+        return Ok(edited_away);
+    }
     for row in recorded.iter().cloned() {
         if !row.location.is_mirror() {
             continue;
