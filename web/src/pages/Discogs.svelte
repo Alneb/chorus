@@ -81,7 +81,7 @@
             {#each p.tracks as t, i (i)}
               <li class:heading={t.heading}>
                 <span class="soft">{t.position}</span>
-                <span>{t.title}{#each t.credits as c (c.what)}<small>{c.what} {#each c.values as v, n (n)}{n > 0 ? ", " : ""}{@render value(v)}{/each}</small>{/each}</span>
+                <span>{t.title}{#each t.credits as c, k (k)}<small>{c.what} {#each c.values as v, n (n)}{n > 0 ? ", " : ""}{@render value(v)}{/each}</small>{/each}</span>
                 <span class="soft">{t.length ?? ""}</span>
               </li>
             {/each}

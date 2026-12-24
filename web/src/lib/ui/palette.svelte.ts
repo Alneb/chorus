@@ -5,6 +5,7 @@ import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, T
 import { router, type Route } from "../router.svelte";
 import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
+import { deviceOrder } from "./devices";
 import { openPanel, sheet } from "./keys.svelte";
 import { placesFor } from "./matching";
 import { mute } from "./mute.svelte";
@@ -64,7 +65,7 @@ export function commands(): Command[] {
     { label: "Next songs", icon: "queue", key: "Q", act: () => { openPanel("next"); } },
     { label: "Lyrics", icon: "lyrics", key: "Y", act: () => { openPanel("lyrics"); } },
     { label: "All keys", icon: "key", key: "?", act: () => { sheet.open = true; } },
-    ...player.devices
+    ...deviceOrder(player.devices)
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
     ...placesFor(PLACES, { guest: standing.guest, curate: curation.allowed }),

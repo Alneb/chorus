@@ -16,7 +16,7 @@
     <section class="overview" class:aside aria-label="Overview">
       <dl>
         <div><dt>Library</dt><dd>{count(it.library.albums, "album")} · {count(it.library.songs, "song")}</dd></div>
-        {#each it.disks as d (d.label)}
+        {#each it.disks as d, i (i)}
           <div><dt>{d.label}</dt><dd>{size(d.free_bytes)} free of {size(d.total_bytes)}<meter min="0" max={d.total_bytes} value={d.total_bytes - d.free_bytes} aria-label="{d.label}: used"></meter></dd></div>
         {/each}
         <div><dt>People</dt><dd>{count(it.people, "person", "people")} · {count(it.apps, "app")}</dd></div>
@@ -26,7 +26,7 @@
         <p class="well">All is well.</p>
       {:else}
         <ul class="problems">
-          {#each it.problems as p (p.title)}
+          {#each it.problems as p, i (i)}
             <li><a href={href({ page: "server", tab: p.tab })}><b>{p.title}</b>{#if p.detail !== ""}<small>{p.detail}</small>{/if}</a></li>
           {/each}
         </ul>
