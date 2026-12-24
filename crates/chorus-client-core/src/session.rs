@@ -42,6 +42,8 @@ use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot};
+use crate::playing::new_seed;
+use crate::reads::Reads as _;
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::queue::QueueOp;
 
@@ -330,6 +332,13 @@ impl Session {
     /// Queue a player command (sent in order; refusals arrive on [`Streams::problems`]).
     pub fn player(&self, cmd: Command) {
         let _ = self.commands.send(cmd);
+    }
+
+    /// Shuffle on, in the way this user chose, or off: for a control that says which it wants.
+    pub async fn set_shuffle(&self, on: bool) {
+        let settings = if on { self.client.reads().my_settings().await.ok() } else { None };
+        let shuffle = on.then(|| settings.map(|s| s.shuffle_algorithm).unwrap_or_default());
+        self.player(Command::Edit(QueueOp::SetShuffle { shuffle, seed: new_seed() }));
     }
 
     /// "Play this copy now" [G-213]: `track` goes to the front of the queue and plays at once,

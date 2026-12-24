@@ -447,6 +447,24 @@ def a_playlist(p: Phone) -> None:
 
 
 @step
+def a_playlist_at_listenbrainz(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("Walked")
+    p.tap("More about Walked")
+    p.scroll_tap("Keep on ListenBrainz")
+    p.see("Put it there")
+    look(p, "playlist-listenbrainz")
+    home(p)
+    library(p)
+    p.tap("Playlists")
+    p.tap("New")
+    p.tap("Follow a ListenBrainz playlist")
+    p.see("Address of a public playlist")
+    look(p, "playlist-follow")
+
+
+@step
 def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
     library(p)
     p.tap("Playlists")

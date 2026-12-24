@@ -1,33 +1,61 @@
 //! Media keys and MPRIS (TUI.md §How it runs; one of the owner's four "switch from tuna"
 //! features): what plays is published to the desktop (playerctl, KDE/GNOME widgets, keyboard
-//! media keys), and their requests become ordinary player [`Command`]s. Every client on a desktop
-//! needs this (the TUI, the Tauri app), so it lives here; souvlaki does the D-Bus side (zbus).
+//! media keys), and their requests come back as [`Request`]s, most of them ordinary player
+//! [`Command`]s. Every client on a desktop needs this (the TUI, the Tauri app), so it lives here.
 //!
-//! * **One thread owns the controls** ([`MediaKeys`]): souvlaki's handle isn't guaranteed to be
-//!   `Send`, and a slow D-Bus must never stall a UI. UIs send [`NowPlaying`] through a channel.
+//! * **A thread of its own** ([`MediaKeys`]): a slow D-Bus must never stall a UI. UIs send [`NowPlaying`]
+//!   through a channel.
 //! * **Publish on change only** ([`Publisher`]; tuna's lesson 3): metadata when the track
-//!   changes, playback when play/pause flips or the position jumps by ≥ 1 s from where it should
-//!   be (a seek), volume when it changes. Publishing every frame backed up tuna's D-Bus queue.
-//! * **No session bus** (a server, a container): [`MediaKeys::start`] fails and the client runs
-//!   without it.
+//!   changes, a seek when the position jumps by ≥ 1 s from where it should be, the rest when it
+//!   changes. Publishing every frame backed up tuna's D-Bus queue.
+//! * **No session bus** (a server, a container), or another system than Linux: [`MediaKeys::start`] fails
+//!   and the client runs without it.
 
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+#[cfg(target_os = "linux")]
+mod mpris;
+
 use std::time::{Duration, Instant};
 
-use souvlaki::{
-    MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection,
-};
+use chorus_domain::queue::Repeat;
+use chorus_domain::time::Position;
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::audio::Volume;
 use crate::library::Library;
 use crate::player::{Command, Snapshot, Transport};
-use chorus_domain::time::Position;
 
-/// How far a plain "seek" key moves.
-pub const SEEK_STEP: Duration = Duration::from_secs(5);
 /// A position this far from the expected one is a seek, and is published.
 const JUMP: Duration = Duration::from_secs(1);
+
+/// Who the desktop is told plays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct App {
+    /// The last part of its name on the bus, `org.mpris.MediaPlayer2.<bus>`.
+    pub bus: String,
+    /// What people read.
+    pub name: String,
+    /// Its launcher's file name without `.desktop`: the desktop shows that one's icon.
+    pub launcher: String,
+    /// It has a window to bring to the front ([`Request::Raise`]).
+    pub raises: bool,
+}
+
+/// What the desktop asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    Player(Command),
+    /// On or off; the client knows which way of shuffling its user chose.
+    Shuffle(bool),
+    Repeat(Repeat),
+    /// Show the window.
+    Raise,
+}
+
+impl From<Command> for Request {
+    fn from(c: Command) -> Self {
+        Self::Player(c)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -47,11 +75,33 @@ pub struct NowPlaying {
     pub art: Option<String>,
     pub state: State,
     pub position: Duration,
+    /// How fast it plays: 1 is the song's own speed.
+    pub rate: f64,
     /// 0–1.
     pub volume: f64,
+    pub shuffle: bool,
+    pub repeat: Repeat,
 }
 
 impl NowPlaying {
+    /// Before anything was told.
+    #[cfg(target_os = "linux")]
+    fn nothing() -> Self {
+        Self {
+            title: String::new(),
+            artist: String::new(),
+            album: String::new(),
+            duration: None,
+            art: None,
+            state: State::Stopped,
+            position: Duration::ZERO,
+            rate: 1.0,
+            volume: 1.0,
+            shuffle: false,
+            repeat: Repeat::Off,
+        }
+    }
+
     /// From a player snapshot: `position` is the snapshot's extrapolated position, `art` the
     /// cached cover file of the playing album, if any.
     pub fn from_snapshot(
@@ -74,7 +124,10 @@ impl NowPlaying {
             art: art.and_then(art_url),
             state: if track.is_none() { State::Stopped } else { state },
             position: Duration::from_millis(position.0),
+            rate: f64::from(snap.speed.percent()) / 100.0,
             volume: f64::from(snap.volume.percent()) / 100.0,
+            shuffle: snap.queue.shuffle().is_some(),
+            repeat: snap.queue.repeat(),
         }
     }
 }
@@ -89,10 +142,24 @@ pub fn art_url(path: &std::path::Path) -> Option<String> {
 
 /// Which parts changed since the last publish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a property of the desktop's by itself")]
 pub struct Changes {
+    /// Another song, and not only its cover.
+    pub song: bool,
     pub metadata: bool,
-    pub playback: bool,
+    pub state: bool,
+    /// The position isn't where time brought it.
+    pub jump: bool,
+    pub rate: bool,
     pub volume: bool,
+    pub shuffle: bool,
+    pub repeat: bool,
+}
+
+impl Changes {
+    pub fn any(self) -> bool {
+        self != Self::default()
+    }
 }
 
 /// Decides what to publish (pure; `at` is a monotonic time).
@@ -103,75 +170,89 @@ pub struct Publisher {
 
 impl Publisher {
     pub fn diff(&mut self, now: &NowPlaying, at: Duration) -> Changes {
-        let changes = match &self.last {
-            None => Changes { metadata: true, playback: true, volume: true },
-            Some((prev, then)) => {
-                let expected =
-                    if prev.state == State::Playing { prev.position + at.saturating_sub(*then) } else { prev.position };
-                let drift = now.position.abs_diff(expected);
-                Changes {
-                    metadata: (&now.title, &now.artist, &now.album, now.duration, &now.art)
-                        != (&prev.title, &prev.artist, &prev.album, prev.duration, &prev.art),
-                    playback: now.state != prev.state || drift >= JUMP,
-                    volume: (now.volume - prev.volume).abs() > 0.004,
-                }
-            }
-        };
-        // Keep the last *published* position as the reference, so slow drift still shows.
-        if changes.playback || self.last.is_none() {
+        let Some((prev, then)) = &mut self.last else {
             self.last = Some((now.clone(), at));
-        } else if let Some((prev, _)) = &mut self.last {
-            let (position, state) = (prev.position, prev.state);
-            *prev = NowPlaying { state, position, ..now.clone() };
+            return Changes {
+                song: true,
+                metadata: true,
+                state: true,
+                jump: false,
+                rate: true,
+                volume: true,
+                shuffle: true,
+                repeat: true,
+            };
+        };
+        let passed = if prev.state == State::Playing { at.saturating_sub(*then) } else { Duration::ZERO };
+        let expected = prev.position + passed.mul_f64(prev.rate);
+        let song = (&now.title, &now.artist, &now.album, now.duration)
+            != (&prev.title, &prev.artist, &prev.album, prev.duration);
+        let changes = Changes {
+            song,
+            metadata: song || now.art != prev.art,
+            state: now.state != prev.state,
+            jump: now.position.abs_diff(expected) >= JUMP,
+            rate: (now.rate - prev.rate).abs() > 0.004,
+            volume: (now.volume - prev.volume).abs() > 0.004,
+            shuffle: now.shuffle != prev.shuffle,
+            repeat: now.repeat != prev.repeat,
+        };
+        // The last *published* position stays the reference, so slow drift still shows.
+        if changes.state || changes.jump || changes.rate {
+            (*prev, *then) = (now.clone(), at);
+        } else {
+            *prev = NowPlaying { position: prev.position, ..now.clone() };
         }
         changes
     }
 }
 
-/// The player command for a desktop request; `None` for requests a player doesn't take here
-/// (raise, quit, open a URI, shuffle: shuffle waits for its own design pass).
-pub fn command_for(event: &MediaControlEvent, position: Duration, duration: Option<Duration>) -> Option<Command> {
-    let to = |at: Duration| {
-        let at = duration.map_or(at, |d| at.min(d));
-        Command::Seek(Position(u64::try_from(at.as_millis()).unwrap_or(u64::MAX)))
-    };
-    let seek = |forward: bool, by: Duration| to(if forward { position + by } else { position.saturating_sub(by) });
-    Some(match event {
-        MediaControlEvent::Play => Command::Play,
-        MediaControlEvent::Pause => Command::Pause,
-        MediaControlEvent::Toggle => Command::Toggle,
-        MediaControlEvent::Next => Command::Next,
-        MediaControlEvent::Previous => Command::Previous,
-        MediaControlEvent::Stop => Command::Stop,
-        MediaControlEvent::Seek(d) => seek(*d == SeekDirection::Forward, SEEK_STEP),
-        MediaControlEvent::SeekBy(d, by) => seek(*d == SeekDirection::Forward, *by),
-        MediaControlEvent::SetPosition(MediaPosition(at)) => to(*at),
-        MediaControlEvent::SetVolume(v) => {
-            // Clamped to 0–100 first, so the cast is exact.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let percent = (v.clamp(0.0, 1.0) * 100.0).round() as u8;
-            Command::SetVolume(Volume::new(percent))
-        }
-        _ => return None,
-    })
+/// To `micros` into a song of this `length`; `None` before its start or after its end, where a desktop's
+/// request for a place is to be ignored.
+fn seek_to(micros: i64, length: Option<Duration>) -> Option<Command> {
+    let at = Duration::from_micros(u64::try_from(micros).ok()?);
+    length.is_none_or(|l| at <= l).then(|| seek(at))
+}
+
+/// `micros` on from `at`, or back; no further than the song goes.
+fn seek_by(at: Duration, micros: i64, length: Option<Duration>) -> Command {
+    let by = Duration::from_micros(micros.unsigned_abs());
+    let to = if micros < 0 { at.saturating_sub(by) } else { at + by };
+    seek(length.map_or(to, |l| to.min(l)))
+}
+
+fn seek(at: Duration) -> Command {
+    Command::Seek(Position(u64::try_from(at.as_millis()).unwrap_or(u64::MAX)))
+}
+
+/// `to` is 0 to 1, or whatever else a desktop says.
+fn volume(to: f64) -> Command {
+    // Clamped to 0–100 first, so the cast is exact; nonsense (NaN) is 0.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to 0..=100")]
+    let percent = (to.clamp(0.0, 1.0) * 100.0).round() as u8;
+    Command::SetVolume(Volume::new(percent))
 }
 
 /// The desktop's media controls, on their own thread.
 #[derive(Debug)]
 pub struct MediaKeys {
-    tx: mpsc::Sender<NowPlaying>,
+    tx: UnboundedSender<NowPlaying>,
 }
 
 impl MediaKeys {
-    /// Register as `dbus_name` (MPRIS: `org.mpris.MediaPlayer2.<dbus_name>`); requests go to
-    /// `send`. Fails without a session bus.
-    pub fn start(dbus_name: &str, display_name: &str, send: impl Fn(Command) + Send + 'static) -> Result<Self, String> {
-        let (tx, rx) = mpsc::channel::<NowPlaying>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
-        let (dbus_name, display_name) = (dbus_name.to_owned(), display_name.to_owned());
+    /// Register `app`; requests go to `send`. Fails without a session bus, or when the name is taken.
+    pub fn start(app: App, send: impl Fn(Request) + Send + 'static) -> Result<Self, String> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         std::thread::Builder::new()
             .name("media-keys".into())
-            .spawn(move || run(&dbus_name, &display_name, &rx, &ready_tx, send))
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                match runtime {
+                    Ok(runtime) => runtime.block_on(run(app, rx, &ready_tx, send)),
+                    Err(e) => drop(ready_tx.send(Err(e.to_string()))),
+                }
+            })
             .map_err(|e| e.to_string())?;
         ready_rx.recv().map_err(|e| e.to_string())??;
         Ok(Self { tx })
@@ -183,62 +264,38 @@ impl MediaKeys {
     }
 }
 
-/// The last published position, when it was published, the track's length, and whether it plays.
-type Where = (Duration, Instant, Option<Duration>, bool);
+type Ready = std::sync::mpsc::Sender<Result<(), String>>;
 
-fn run(
-    dbus_name: &str,
-    display_name: &str,
-    rx: &mpsc::Receiver<NowPlaying>,
-    ready: &mpsc::Sender<Result<(), String>>,
-    send: impl Fn(Command) + Send + 'static,
-) {
-    let config = PlatformConfig { dbus_name, display_name, hwnd: None };
-    let mut controls = match MediaControls::new(config) {
-        Ok(c) => c,
-        Err(e) => return drop(ready.send(Err(format!("{e:?}")))),
+#[cfg(target_os = "linux")]
+async fn run(app: App, mut told: UnboundedReceiver<NowPlaying>, ready: &Ready, send: impl Fn(Request)) {
+    let (asks, mut asked) = mpsc::unbounded_channel();
+    let bus = match mpris::OnBus::new(app, asks).await {
+        Ok(bus) => bus,
+        Err(e) => return drop(ready.send(Err(e.to_string()))),
     };
-    // Where playback is, for relative seeks.
-    let at: Arc<Mutex<Where>> = Arc::new(Mutex::new((Duration::ZERO, Instant::now(), None, false)));
-    let seen = at.clone();
-    let attached = controls.attach(move |event| {
-        let (position, since, duration, playing) = *seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = if playing { position + since.elapsed() } else { position };
-        if let Some(cmd) = command_for(&event, now, duration) {
-            send(cmd);
-        }
-    });
-    if let Err(e) = attached {
-        return drop(ready.send(Err(format!("{e:?}"))));
-    }
     let _ = ready.send(Ok(()));
     let start = Instant::now();
     let mut publisher = Publisher::default();
-    while let Ok(now) = rx.recv() {
-        let changes = publisher.diff(&now, start.elapsed());
-        *at.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
-            (now.position, Instant::now(), now.duration, now.state == State::Playing);
-        if changes.metadata {
-            let _ = controls.set_metadata(MediaMetadata {
-                title: Some(&now.title),
-                artist: Some(&now.artist),
-                album: Some(&now.album),
-                cover_url: now.art.as_deref(),
-                duration: now.duration,
-            });
-        }
-        if changes.playback {
-            let progress = Some(MediaPosition(now.position));
-            let _ = controls.set_playback(match now.state {
-                State::Playing => MediaPlayback::Playing { progress },
-                State::Paused => MediaPlayback::Paused { progress },
-                State::Stopped => MediaPlayback::Stopped,
-            });
-        }
-        if changes.volume {
-            let _ = controls.set_volume(now.volume);
+    loop {
+        tokio::select! {
+            now = told.recv() => {
+                let Some(now) = now else { return };
+                let changes = publisher.diff(&now, start.elapsed());
+                if changes.any()
+                    && let Err(e) = bus.tell(now, changes).await
+                {
+                    tracing::debug!(error = %e, "the desktop wasn't told what plays");
+                }
+            }
+            Some(request) = asked.recv() => send(request),
         }
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[expect(clippy::unused_async, reason = "as on Linux")]
+async fn run(_app: App, _told: UnboundedReceiver<NowPlaying>, ready: &Ready, _send: impl Fn(Request)) {
+    let _ = ready.send(Err("media keys work on Linux only".into()));
 }
 
 #[cfg(test)]
@@ -254,7 +311,10 @@ mod tests {
             art: None,
             state,
             position: Duration::from_secs(pos),
+            rate: 1.0,
             volume: 0.5,
+            shuffle: false,
+            repeat: Repeat::Off,
         }
     }
 
@@ -262,21 +322,30 @@ mod tests {
     fn publishes_only_flips_jumps_and_new_tracks() {
         let mut p = Publisher::default();
         let s = Duration::from_secs;
-        assert_eq!(p.diff(&np(State::Playing, 10), s(0)), Changes { metadata: true, playback: true, volume: true });
+        let first = p.diff(&np(State::Playing, 10), s(0));
+        assert!(first.song && first.metadata && first.state && first.volume && !first.jump);
         // Playing on as expected: nothing to say, for many ticks.
         for t in 1..20 {
             assert_eq!(p.diff(&np(State::Playing, 10 + t), s(t)), Changes::default(), "tick {t}");
         }
         // A seek: the position is 30 s off.
-        assert!(p.diff(&np(State::Playing, 60), s(20)).playback);
+        assert_eq!(p.diff(&np(State::Playing, 60), s(20)), Changes { jump: true, ..Changes::default() });
         // Pause flips.
-        assert!(p.diff(&np(State::Paused, 60), s(21)).playback);
+        assert_eq!(p.diff(&np(State::Paused, 60), s(20)), Changes { state: true, ..Changes::default() });
         assert_eq!(p.diff(&np(State::Paused, 60), s(40)), Changes::default());
-        let mut next = np(State::Paused, 60);
-        next.title = "u".into();
-        next.volume = 0.8;
-        let c = p.diff(&next, s(41));
-        assert!(c.metadata && c.volume && !c.playback);
+        let next = NowPlaying { title: "u".into(), volume: 0.8, shuffle: true, ..np(State::Paused, 60) };
+        let expected = Changes { song: true, metadata: true, volume: true, shuffle: true, ..Changes::default() };
+        assert_eq!(p.diff(&next, s(41)), expected);
+    }
+
+    #[test]
+    fn at_another_speed_the_position_moves_with_it() {
+        let mut p = Publisher::default();
+        let s = Duration::from_secs;
+        let fast = |pos| NowPlaying { rate: 2.0, ..np(State::Playing, pos) };
+        p.diff(&fast(10), s(0));
+        assert_eq!(p.diff(&fast(30), s(10)), Changes::default());
+        assert!(p.diff(&fast(40), s(11)).jump);
     }
 
     #[test]
@@ -300,27 +369,12 @@ mod tests {
 
     #[test]
     fn desktop_requests_become_commands() {
-        let at = Duration::from_secs(10);
-        let len = Some(Duration::from_secs(12));
-        assert_eq!(command_for(&MediaControlEvent::Toggle, at, len), Some(Command::Toggle));
-        assert_eq!(
-            command_for(&MediaControlEvent::Seek(SeekDirection::Forward), at, len),
-            Some(Command::Seek(Position(12_000))),
-            "clamped to the track's end"
-        );
-        assert_eq!(
-            command_for(&MediaControlEvent::SeekBy(SeekDirection::Backward, Duration::from_secs(30)), at, len),
-            Some(Command::Seek(Position(0)))
-        );
-        assert_eq!(
-            command_for(&MediaControlEvent::SetPosition(MediaPosition(Duration::from_secs(3))), at, len),
-            Some(Command::Seek(Position(3_000)))
-        );
-        assert_eq!(
-            command_for(&MediaControlEvent::SetVolume(0.42), at, len),
-            Some(Command::SetVolume(Volume::new(42)))
-        );
-        assert_eq!(command_for(&MediaControlEvent::Raise, at, len), None);
-        assert_eq!(command_for(&MediaControlEvent::SetShuffle(true), at, len), None);
+        let (at, length) = (Duration::from_secs(10), Some(Duration::from_secs(12)));
+        assert_eq!(seek_by(at, 5_000_000, length), Command::Seek(Position(12_000)), "no further than the end");
+        assert_eq!(seek_by(at, -30_000_000, length), Command::Seek(Position(0)));
+        assert_eq!(seek_to(3_000_000, length), Some(Command::Seek(Position(3_000))));
+        assert_eq!((seek_to(-1, length), seek_to(13_000_000, length)), (None, None));
+        assert_eq!(volume(0.42), Command::SetVolume(Volume::new(42)));
+        assert_eq!(volume(f64::NAN), Command::SetVolume(Volume::new(0)));
     }
 }

@@ -27,6 +27,12 @@ fun Model.makeSmartPlaylist(name: String, within: Folder? = null, made: (String)
   withContext(Dispatchers.Main) { made(id) }
 }
 
+/** Somebody's public playlist at ListenBrainz becomes one here, which the server keeps as theirs. */
+fun Model.followPlaylist(address: String, made: (String) -> Unit) = slowly("Reading the playlist…") {
+  val id = core.followPlaylist(address)
+  withContext(Dispatchers.Main) { made(id) }
+}
+
 /** A playlist just made goes into its folder; what to say of it. */
 private suspend fun Model.putIn(id: String, name: String, folder: Folder): String = try {
   core.putInFolder(id, folder.id)

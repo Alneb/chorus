@@ -32,7 +32,7 @@ and draws snapshots. The audio engine plays "this track now, that one next" and 
 | Feature flag | Default | Adds |
 |---|---|---|
 | `cpal` | on | the sound card output |
-| `media-keys` | on | MPRIS and media keys, through souvlaki |
+| `media-keys` | on | MPRIS and media keys, on Linux |
 | `test-util` | off | test audio and helpers for integration tests |
 
 ## API client

@@ -68,7 +68,7 @@ files: `Cargo.lock`, `apps/*/Cargo.lock`, `web/package-lock.json` and `extract/u
 | [cpal](https://github.com/RustAudio/cpal) | Apache-2.0 | Sound output |
 | [hound](https://github.com/ruuda/hound) | Apache-2.0 | WAV output |
 | [authenticator](https://github.com/mozilla/authenticator-rs) | MPL-2.0 | Security keys on USB, in `authelia-login` with its feature `usb` |
-| [souvlaki](https://github.com/Sinono3/souvlaki) | MIT | MPRIS and media keys |
+| [zbus](https://github.com/z-galaxy/zbus) | MIT | MPRIS and media keys, over D-Bus |
 | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The event socket |
 | [futures-util](https://github.com/rust-lang/futures-rs) | MIT OR Apache-2.0 | Concurrent requests |
 | [toml](https://github.com/toml-rs/toml), [dirs](https://github.com/dirs-dev/dirs-rs) | MIT OR Apache-2.0 | Settings files and their folders |

@@ -730,6 +730,7 @@ pub mod tests {
             created_at: None,
             last_added_at: None,
             folder: None,
+            follows: None,
         };
         library.playlists = vec![list(1, true), list(2, false)];
         let mut s = Shelf::default();
@@ -778,6 +779,7 @@ pub mod tests {
             created_at: None,
             last_added_at: None,
             folder: None,
+            follows: None,
         }];
         let kept = pin(&Place::Playlist { id: n::<()>(1).to_string() }).unwrap();
         assert_eq!(kept.tracks(&library), [n(2)]);

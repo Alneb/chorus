@@ -50,14 +50,16 @@ cpal = { version = "0.18", optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Local preference files (`prefs`: a client's own TOML files; MIT/Apache-2.0).
 toml = "0.9"
-# MPRIS / media keys (`media_keys`; MIT). zbus, not libdbus: pure Rust, no system headers.
-souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"], optional = true }
+
+# MPRIS / media keys (`media_keys`; MIT). Not libdbus: pure Rust, no system headers.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "6.8", default-features = false, features = ["tokio", "service"], optional = true }
 
 [features]
 default = ["cpal", "media-keys"]
 cpal = ["dep:cpal"]
-# Media keys and MPRIS on Linux (the OS media controls elsewhere).
-media-keys = ["dep:souvlaki"]
+# Media keys and MPRIS, on Linux.
+media-keys = ["dep:zbus"]
 # Test audio made with ffmpeg (`audio::test_audio`), for this crate's integration tests.
 test-util = []
 

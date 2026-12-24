@@ -9,7 +9,7 @@ use chorus_wire::per_user::TargetRef;
 use super::{Shelf, count, pin};
 use crate::groups::decade_name;
 use crate::orders;
-use crate::views::{Gap, Page, Place, Song};
+use crate::views::{Follows, Gap, Page, Place, Song};
 
 impl Shelf {
     /// `place` opened; `None` when it isn't in the library any more. The whole library has no page.
@@ -114,6 +114,7 @@ impl Shelf {
             order: Some(orders::sorting(self.sorts.get(&p.id).copied())),
             mine: p.mine,
             smart: p.smart(),
+            follows: p.follows.as_ref().map(|f| Follows { address: f.address.clone(), by: f.by.clone(), gone: f.gone }),
             ..page
         })
     }

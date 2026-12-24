@@ -94,11 +94,11 @@ many of them make a provider refuse the server.
 
 ## The pages
 
-The web and Android apps show a guest Search, Playlists, Loved, History, the player and Settings. Before anything is
+The web, desktop and Android apps show a guest Search, Playlists, Loved, History, the player and Settings. Before anything is
 typed, Search shows what they played last and their playlists. Menus leave out everything the server would refuse, and an
 artist's name leads to the artist's page at the providers. A radio starts from a song or a playlist, and
 the history has the page of what it learned.
 
 ## Limitations
 
-- The desktop app does not support guest accounts, and the Android app needs more testing with them [G-442].
+- The desktop and Android apps need more testing with guest accounts [G-442].

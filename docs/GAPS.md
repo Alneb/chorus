@@ -143,7 +143,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
-| G-069 | partial | M9 | F | In the web a playlist can be kept at ListenBrainz, and a public ListenBrainz playlist followed. The phone and terminal apps show a followed one but can do neither, and neither was tried against the real ListenBrainz. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-069 | partial | M9 | F | On the web and the phone a playlist can be kept at ListenBrainz, and a public ListenBrainz playlist followed. This was not tried against the real ListenBrainz, and the terminal app only shows a followed one. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-071 | missing | M12 | F | The desktop app does not implement the MPRIS `TrackList` and `Playlists` interfaces. | [APP](design/APP.md) |
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-123 | missing | — | F | Internet radio stations are not supported. | [ROADMAP](ROADMAP.md) |
@@ -158,7 +158,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
 | G-404 | missing | M12 | F | There is no aarch64 build of the desktop app. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
-| G-442 | partial | M1 | F | The desktop app does not support guest accounts, and guest access in the Android app needs more testing. | [GUESTS](design/GUESTS.md) |
+| G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |

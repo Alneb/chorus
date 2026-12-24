@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
+use chorus_domain::queue::Repeat;
 use chorus_domain::time::Speed;
 use chorus_wire::connect::{EndpointId, EndpointView, Presence, Remote};
 use chorus_wire::library::TrackDto;
@@ -25,7 +26,7 @@ use tokio::time::{Instant, sleep, sleep_until};
 use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::connect::ConnectView;
-use crate::cover::Of;
+use crate::cover::CoverError;
 use crate::flat;
 use crate::player::{Command, Snapshot, Transport};
 use crate::session::Session;
@@ -34,6 +35,8 @@ use crate::session::Session;
 const NAMES_WITHIN: Duration = Duration::from_secs(2);
 /// A song or cover that couldn't be had is asked for again after this, doubling.
 const AGAIN: Duration = Duration::from_secs(5);
+/// The side, in pixels, of a cover that isn't an edition's.
+const EDGE: u32 = 512;
 /// Further than this from where the song should be by now is a seek.
 const JUMP_MS: u64 = 1_500;
 
@@ -163,6 +166,8 @@ pub struct Now {
     pub volume: u8,
     /// Another device plays it: the name of that device.
     pub on: Option<String>,
+    pub shuffle: bool,
+    pub repeat: Repeat,
 }
 
 impl Now {
@@ -268,9 +273,10 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
     let volume = volume(&snapshot, &connect);
     let device = connect.devices.iter().find(|d| away && Some(d.id) == connect.player.active);
     let on = device.map(|d| d.name.clone());
+    let (shuffle, repeat) = (snapshot.queue.shuffle().is_some(), snapshot.queue.repeat());
     if !loaded {
         let title = on.as_ref().map_or_else(|| "Nothing playing".to_owned(), |d| format!("Playing on {d}"));
-        return Now { title, volume, on, ..Now::default() };
+        return Now { title, volume, on, shuffle, repeat, ..Now::default() };
     }
     let playing = if away { connect.player.playing } else { snapshot.transport != Transport::Paused };
     let song = facts.map(|f| &f.song);
@@ -287,6 +293,8 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
         speed: speed(&snapshot, &connect),
         volume,
         on,
+        shuffle,
+        repeat,
     }
 }
 
@@ -307,18 +315,19 @@ async fn learn(session: Session, track: TrackUid, learnt: mpsc::UnboundedSender<
         }
         again().await;
     };
-    let edition = song.album_id;
-    let mut facts = Facts { track, song, cover: session.covers.kept(edition, None) };
+    let mut facts = Facts { track, cover: session.covers.kept_of_song(&song, EDGE), song };
     let _ = learnt.send(facts.clone());
     loop {
-        match session.covers.file(Of::Edition(edition)).await {
-            Ok(Some((path, _))) => {
+        match session.covers.of_song(&facts.song, EDGE).await {
+            Ok(Some(path)) => {
                 facts.cover = Some(path);
                 let _ = learnt.send(facts);
                 return;
             }
             // A new song's comes a little after the song.
             Ok(None) => {}
+            // A guest's song without a picture: nobody will be told of one.
+            Err(CoverError::Api(e)) if e.is_closed() => return,
             Err(e) => tracing::debug!(%track, error = %e, "the system's player: no cover yet"),
         }
         again().await;

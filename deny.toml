@@ -7,9 +7,6 @@ ignore = [
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek, by openidconnect: only with a nightly compiler and AVX-512" },
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained: no fault known; openidconnect needs it" },
   { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained: a macro of lofty's, gone after the build" },
-  { id = "RUSTSEC-2026-0370", reason = "zvariant moved into zbus 6: souvlaki has to follow" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names moved into zbus 6: souvlaki has to follow" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive moved into zbus 6: souvlaki has to follow" },
 ]
 
 # What may go into a program under the AGPL, version 3 or later.

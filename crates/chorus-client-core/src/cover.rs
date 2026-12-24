@@ -29,6 +29,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use chorus_domain::id::{ArtistUid, ReleaseUid};
 use chorus_domain::picture::extension_of;
+use chorus_wire::library::TrackDto;
 use image::DynamicImage;
 use thiserror::Error;
 
@@ -133,6 +134,11 @@ fn picture_name(address: &str) -> String {
 /// The edition whose cover the server's `address` is (`/cover/<edition>?…`).
 fn edition_at(address: &str) -> Option<ReleaseUid> {
     address.split('?').next()?.strip_prefix("/cover/")?.parse().ok()
+}
+
+/// The picture `song` came with, when it isn't an edition's.
+fn own_picture(song: &TrackDto) -> Option<&str> {
+    song.cover_url.as_deref().filter(|address| edition_at(address).is_none())
 }
 
 /// `address` for the picture at `edge` pixels.
@@ -250,6 +256,23 @@ impl Covers {
         match of {
             Of::Edition(e) => self.kept(e, Some(edge)),
             Of::Artist { otherwise, .. } => self.cached(of).ok().flatten().or_else(|| self.kept(otherwise, Some(edge))),
+        }
+    }
+
+    /// The cover of a song in hand: its edition's, whole, or the picture it came with, at `edge` pixels. A guest
+    /// is told of no edition (docs/design/GUESTS.md): the song stands in its place, and the picture is a provider's.
+    pub async fn of_song(&self, song: &TrackDto, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        match own_picture(song) {
+            Some(address) => self.picture(address, edge).await,
+            None => Ok(self.file(Of::Edition(song.album_id)).await?.map(|(path, _)| path)),
+        }
+    }
+
+    /// What there is of [`Self::of_song`] without the server.
+    pub fn kept_of_song(&self, song: &TrackDto, edge: u32) -> Option<PathBuf> {
+        match own_picture(song) {
+            Some(address) => self.kept_picture(address, edge),
+            None => self.kept(song.album_id, None),
         }
     }
 
@@ -623,6 +646,38 @@ mod tests {
         // One of a search, shown small in a row, stands in for the large one of its menu.
         covers.keep_picture("/cover/found/abc.def?size=128", &png([1, 2, 3])).unwrap();
         assert!(covers.kept_picture("/cover/found/abc.def", 256).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_guests_song_is_shown_by_the_picture_it_came_with() {
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new(&refusing(403).await, "k".into()).unwrap(), dir.path().into());
+        let song = |cover: Option<String>| -> TrackDto {
+            let id = ReleaseUid::from_u128(2);
+            serde_json::from_value(serde_json::json!({
+                "id": id, "recording": id, "title": "Archangel", "artist": "Burial", "artist_id": null,
+                "album": "Untrue", "album_id": id, "disc": null, "number": null, "year": null, "duration_ms": null,
+                "codec": "opus", "codec_known": false, "bitrate_kbps": null, "streamed": null, "also_streams": null,
+                "loudness": null, "cover_url": cover, "stream_url": null,
+            }))
+            .unwrap()
+        };
+        let found = song(Some("/cover/found/abc.def".into()));
+        assert_eq!(covers.kept_of_song(&found, 512), None);
+        assert!(covers.of_song(&song(None), 512).await.is_err(), "no edition is told to a guest");
+        covers.keep_picture("/cover/found/abc.def?size=512", &png([1, 2, 3])).unwrap();
+        let kept = covers.kept_of_song(&found, 512);
+        assert!(kept.is_some());
+        assert_eq!(covers.of_song(&found, 512).await.unwrap(), kept);
+
+        let edition = ReleaseUid::from_u128(2);
+        covers.keep_named(&edition.to_string(), &png([4, 5, 6])).unwrap();
+        let owned = song(Some(format!("/cover/{edition}?s=1&exp=2&sig=3")));
+        assert_eq!(
+            covers.of_song(&owned, 512).await.unwrap(),
+            covers.kept(edition, None),
+            "a member's: the whole cover"
+        );
     }
 
     #[test]

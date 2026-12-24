@@ -147,6 +147,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
       item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      page.follows?.let { item("follows") { FollowedFrom(it) } }
       if (editions.isNotEmpty()) item("editions") { Editions(editions) }
       popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
       if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
@@ -264,7 +265,8 @@ private fun which(model: Model, menus: MenuHost, list: String, entry: String) = 
 @Composable
 private fun NoSongs(place: Place, page: Page) {
   val nav = LocalNav.current
-  val list = place is Place.Playlist
+  // Nobody here adds to one that follows another.
+  val list = place is Place.Playlist && page.follows == null
   Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
     Text(
       when {
@@ -340,6 +342,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
       if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MORE) { nav.go(Screen.Aside(Side.RULES, list.id)) })
       add(Choice(Glyph.EDIT, "Rename", group = Group.MORE) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
       if (member) add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
+      if (member && page.follows == null) add(Choice(Glyph.GLOBE, "Keep on ListenBrainz", group = Group.MORE) { nav.go(Screen.Aside(Side.LISTENBRAINZ, list.id)) })
       add(Choice(Glyph.FOLDER, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
     }
     add(Choice(Glyph.PLUS, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })

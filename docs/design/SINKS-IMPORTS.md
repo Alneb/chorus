@@ -85,7 +85,7 @@ the track number, MusicBrainz ids, the ISRC, and the page and service it was hea
 ### Playlists at ListenBrainz
 
 A person can keep a playlist of theirs at ListenBrainz too, and follow a public one of somebody else here
-(`crates/chorus-services/src/listenbrainz.rs`). Both are in the web app. The playlists that ListenBrainz itself makes for
+(`crates/chorus-services/src/listenbrainz.rs`). Both are in the web app and the phone app. The playlists that ListenBrainz itself makes for
 people are another matter ([Discover](DISCOVERY.md#12-listenbrainzs-playlists)).
 
 **Kept there** (`PUT /api/playlists/{id}/listenbrainz`)

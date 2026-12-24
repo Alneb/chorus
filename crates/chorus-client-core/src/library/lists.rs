@@ -6,7 +6,7 @@ use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, Record
 use chorus_domain::link::StreamLookup;
 use chorus_domain::playlist::PlaylistKind;
 use chorus_wire::library::TrackDto;
-use chorus_wire::playlists::{EntryDto, FolderDto};
+use chorus_wire::playlists::{EntryDto, FolderDto, Followed};
 use chorus_wire::song::SongIs;
 
 use super::or_empty;
@@ -40,6 +40,8 @@ pub struct Playlist {
     pub last_added_at: Option<chorus_domain::time::UnixMs>,
     /// Its owner's folder: one of [`Library::folders`](super::Library::folders) only when it is the person's own.
     pub folder: Option<PlaylistFolderUid>,
+    /// The ListenBrainz playlist it follows: nobody changes its songs here.
+    pub follows: Option<Followed>,
 }
 
 impl Playlist {
@@ -150,6 +152,7 @@ pub(super) async fn playlists(
             created_at: p.created_at,
             last_added_at: p.last_added_at,
             folder: p.folder,
+            follows: p.follows,
         });
     }
     out.sort_by_key(|p| sort_key(&p.name));

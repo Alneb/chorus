@@ -178,6 +178,17 @@ pub struct Playlist {
     pub letter: String,
 }
 
+/// The ListenBrainz playlist that one here follows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Follows {
+    /// Its page.
+    pub address: String,
+    /// Who made it there.
+    pub by: Option<String>,
+    /// It is no longer there, or no longer public: the songs stay as they were.
+    pub gone: bool,
+}
+
 /// A song of a playlist that nobody could tell: only its name is known.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Gap {
@@ -222,6 +233,8 @@ pub struct Page {
     pub mine: bool,
     /// A playlist that rules fill.
     pub smart: bool,
+    /// A playlist that follows one at ListenBrainz: nobody changes its songs here.
+    pub follows: Option<Follows>,
     /// An album's or an artist's marks.
     pub starred: bool,
     pub stars: u8,
