@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::id::{Id, Uid};
-use chorus_store::{HasUid, Named, Resolved};
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, Uid};
+use chorus_store::{AlbumIds, HasUid, Named, Resolved, SongIds};
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::services::area;
+use crate::services::{area, pass};
 
 area!(
     /// Uuid ↔ row id.
@@ -17,6 +18,13 @@ area!(
 );
 
 impl Ids<'_> {
+    pass! {
+        /// What the library knows of MusicBrainz's ids: of songs, with the releases they are on.
+        fn song_ids(songs: &[RecordingId]) -> HashMap<RecordingId, SongIds>;
+        fn album_ids(albums: &[ReleaseId]) -> HashMap<ReleaseId, AlbumIds>;
+        fn artist_ids(artists: &[ArtistId]) -> HashMap<ArtistId, Mbid<Artist>>;
+    }
+
     /// Where `uid` leads: its own row, a merge survivor, or unknown.
     pub async fn resolve<T: HasUid>(&self, uid: Uid<T>) -> Result<Resolved<T>> {
         Ok(self.store.resolve_uid(uid).await?)

@@ -12,6 +12,8 @@ pub use chorus_store::{
 };
 // lists in any order, and what an id names
 pub use chorus_store::{ListScope, Named, PlayCounts};
+// the MusicBrainz ids of songs and albums
+pub use chorus_store::{AlbumIds, KnownRelease, SongIds};
 // artists named by their MusicBrainz ids
 pub use chorus_store::KnownArtist;
 // accounts

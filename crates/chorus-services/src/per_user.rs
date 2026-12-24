@@ -77,6 +77,8 @@ impl PerUser<'_> {
         fn heard_artists(user: UserId, q: HeardQuery) -> Vec<Heard<ArtistRow>>;
         fn heard_families(user: UserId, q: HeardQuery) -> Vec<HeardFamily>;
         fn listen_count(user: UserId) -> u32;
+        /// When their first and last listens were.
+        fn listen_span(user: UserId) -> Option<(UnixMs, UnixMs)>;
         /// What the user's listens add up to over a time [G-086].
         fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
         /// A year or a month of listening told back [G-228].

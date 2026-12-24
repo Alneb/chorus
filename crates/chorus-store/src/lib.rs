@@ -56,6 +56,7 @@ mod import_job;
 mod jobs;
 mod joint_names;
 mod journal;
+mod known_ids;
 mod labels;
 mod leaving;
 mod library;
@@ -175,6 +176,7 @@ pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
+pub use known_ids::{AlbumIds, KnownRelease, SongIds};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
