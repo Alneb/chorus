@@ -1,5 +1,5 @@
 //! "Which recording is this?", asked by its sound [G-017] (docs/design/FINGERPRINTS.md). One song at
-//! a time: when a person asks, and for files without tags (`super::untagged`).
+//! a time: when a person asks and, only where the owner chose it, for files without tags (`super::untagged`).
 
 use std::sync::Arc;
 

@@ -424,10 +424,11 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz; related artists from Last.fm, with its API account |
 | `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
 | `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
-| `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there, and albums whose files have no tags |
+| `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there |
 | `--fpcalc` | `CHORUS_FPCALC` | none | Chromaprint's `fpcalc`, to fingerprint files. The image doesn't have it |
-| `--acoustid-key-file` | `CHORUS_ACOUSTID_KEY_FILE` | none | File with an AcoustID application key, to ask which song a file sounds like, by itself for files without tags. Needs `--fpcalc` |
+| `--acoustid-key-file` | `CHORUS_ACOUSTID_KEY_FILE` | none | File with an AcoustID application key, to ask which song a file sounds like. Needs `--fpcalc` |
 | `--acoustid-user-key-file` | `CHORUS_ACOUSTID_USER_KEY_FILE` | none | File with an AcoustID user key; the service requires it from 2027-01-01 |
+| `--identify-untagged` | `CHORUS_IDENTIFY_UNTAGGED` | `false` | Ask AcoustID and Discogs about files without tags, without a person asking. Needs their keys |
 | `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
 | `--music-map` | `CHORUS_MUSIC_MAP` | `music-map.db` beside the catalogue file | A map of who is played by the same people, for [radios](design/RADIO.md#the-map-of-music). Without it a radio knows fewer artists |
 
@@ -483,8 +484,8 @@ No service is sent your listens unless somebody connects an account for that.
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |
 | fanart.tv | MusicBrainz ids of artists | With a key |
-| Discogs | The artist and title somebody looks up; for files without tags, the artist and album in their folders' names | With a token |
-| AcoustID | Fingerprints of files without tags, and of songs somebody asks about | With a key |
+| Discogs | The artist and title somebody looks up; with `--identify-untagged`, the artist and album in the folders' names of files without tags | With a token |
+| AcoustID | Fingerprints of songs somebody asks about; with `--identify-untagged`, of files without tags | With a key |
 | SponsorBlock | The first characters of a hash of a video's id | When switched on |
 | Last.fm, ListenBrainz | The listens of the people who connected an account | When connected |
 

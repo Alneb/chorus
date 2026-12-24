@@ -131,18 +131,30 @@ pub struct SourceArgs {
     #[arg(long, global = true, env = "CHORUS_FANART_KEY_FILE")]
     pub fanart_key_file: Option<PathBuf>,
     /// File holding the Discogs token of the server's owner: a person can then look albums and
-    /// artists up there. Shown as it is asked for; only the link is kept. The server itself asks it about a
-    /// file without tags that no other source knows, by its folder's artist and album. Off without it.
+    /// artists up there. Shown as it is asked for; only the link is kept. Off without it.
     #[arg(long, global = true, env = "CHORUS_DISCOGS_TOKEN_FILE")]
     pub discogs_token_file: Option<PathBuf>,
     /// File holding an AcoustID application key: a person can then ask which recording a song
-    /// sounds like (needs `--fpcalc`). The server itself sends the fingerprint of a file without tags whose name no
-    /// source knows. Off without it.
+    /// sounds like (needs `--fpcalc`). Off without it.
     #[arg(long, global = true, env = "CHORUS_ACOUSTID_KEY_FILE")]
     pub acoustid_key_file: Option<PathBuf>,
     /// File holding an AcoustID user key: the service asks for one too from 2027-01-01.
     #[arg(long, global = true, env = "CHORUS_ACOUSTID_USER_KEY_FILE", requires = "acoustid_key_file")]
     pub acoustid_user_key_file: Option<PathBuf>,
+    /// Ask AcoustID and Discogs, where their keys are set, about files without tags too, by itself in the
+    /// background: AcoustID gets such a file's fingerprint, Discogs the artist and album its folders name. Off by
+    /// default: the two are asked only when a person asks.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_IDENTIFY_UNTAGGED",
+        default_value_t = false,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub identify_untagged: bool,
 }
 
 impl SourceArgs {
@@ -271,7 +283,7 @@ pub async fn sources(
     if let Some(d) = args.discogs(agent)? {
         on.push(Arc::new(d));
     }
-    let metadata = Metadata::new(store.clone(), on);
+    let metadata = Metadata::new(store.clone(), on).asking_about_untagged(args.identify_untagged);
     Ok(match art {
         Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata, catalogue)?),
         None => metadata,

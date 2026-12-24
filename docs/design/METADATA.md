@@ -390,6 +390,7 @@ The rule files stay in `chorus-domain` (`key.rs`, `title.rs`, `split.rs`, `relea
 | `--cover-art-archive` | off | Covers for albums without one |
 | `--info-languages` | `en` | Languages for texts, in order |
 | `--fanart-key-file`, `--discogs-token-file`, `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding a key. One that can't be read stops the start |
+| `--identify-untagged` | off | AcoustID and Discogs are asked about [files without tags](TAGS-AND-RENAMER.md#files-without-tags) in the background |
 
 Every option can also be set by environment or in the settings file; see [Deployment](../DEPLOY.md).
 

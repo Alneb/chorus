@@ -306,8 +306,11 @@ and undone as described above. In a read-only library no file is looked up.
 The sources are asked in this order, and later ones only when the ones before know nothing:
 
 1. The local catalogue and MusicBrainz, by the song's and the artist's name as the file and its folders give them.
-2. AcoustID, by the sound, with a key and `--fpcalc`. The song it names is then read from MusicBrainz and the catalogue.
-3. Discogs, with a token: whether the album whose folder the file is in has the song.
+2. With `--identify-untagged`, AcoustID by the sound (needs a key and `--fpcalc`). The song it names is then read from MusicBrainz and the catalogue.
+3. With `--identify-untagged`, Discogs (needs a token): whether the album whose folder the file is in has the song.
+
+`--identify-untagged` is off by default, because AcoustID is then sent the fingerprints of such files, and Discogs the
+artist and album in their folders' names, without a person asking.
 
 **What counts as an answer.** By name: the same artists, title and version, and a length within 2 seconds. By sound: a
 score of at least 0.9 when the file's name says the same song, 0.95 when it says nothing; none when it says another.

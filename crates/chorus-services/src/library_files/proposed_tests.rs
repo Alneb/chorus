@@ -160,3 +160,13 @@ async fn a_read_only_library_is_not_asked_about() {
     tx.commit().await.unwrap();
     assert_eq!(b.sources(Length::seconds(1)).identify_untagged(10).await.unwrap().asked, 0);
 }
+
+#[tokio::test]
+async fn discogs_is_asked_about_files_only_where_the_owner_chose_it() {
+    let Some(b) = Bench::new().await else { return };
+    let mut album = record(Source::MusicBrainz, RecordKind::Release, Length::seconds(1));
+    album.reference = RecordRef::new(Source::Discogs, RecordKind::Release, "249504").unwrap();
+    let sources = Metadata::new(b.store.clone(), vec![Arc::new(FixedSource { record: album })]);
+    assert_eq!(sources.identify_untagged(10).await.unwrap().asked, 0, "not by itself");
+    assert_eq!(sources.asking_about_untagged(true).identify_untagged(10).await.unwrap().asked, 1);
+}

@@ -37,7 +37,7 @@ Moves that chorus makes itself are described in [Tags and files](TAGS-AND-RENAME
 
 ## AcoustID
 
-AcoustID is asked about one song when a person asks, and in the background about
+AcoustID is asked about one song when a person asks and, only with `--identify-untagged`, in the background about
 [files without tags](TAGS-AND-RENAMER.md#files-without-tags) that no source knows by name. The fingerprint and the length
 are sent, nothing else. The answer is a list of MusicBrainz recordings with a score. None is linked, and no tag is
 written, until a person says so.
@@ -56,6 +56,7 @@ written, until a person says so.
 | `--audio-check-secs` | 900 | Seconds between passes |
 | `--fpcalc` | none | The `fpcalc` program. Without it there are no fingerprints |
 | `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding the keys |
+| `--identify-untagged` | off | Ask AcoustID and Discogs about files without tags, without a person asking |
 
 | Where | What |
 |---|---|

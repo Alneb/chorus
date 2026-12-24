@@ -2,7 +2,7 @@
 //! background, answered with a question in Tidy up that shows the tags a yes writes. Nothing is written here.
 //!
 //! The local catalogue and MusicBrainz are asked by what the file and its folders are called. Only when neither knows
-//! it: AcoustID by its sound, then Discogs' track lists. `chorus_metadata::rules::untagged` judges and combines.
+//! it, and only where the owner chose it: AcoustID by its sound, then Discogs' track lists. `chorus_metadata::rules::untagged` judges and combines.
 //!
 //! Each file is asked about once: what became of it is remembered, and one nobody knew is due again after a week,
 //! doubling (`lookup_cache`). It is another question once the file was changed or moved, or another source is on.
@@ -26,6 +26,8 @@ use crate::scanner::UNKNOWN_ARTIST;
 
 /// Whom such files are asked about.
 const ASKED: [Source; 4] = [Source::Catalogue, Source::MusicBrainz, Source::AcoustId, Source::Discogs];
+/// Of those, the ones that are asked only where the owner chose it: they are told a fingerprint, or folders' names.
+const CHOSEN: [Source; 2] = [Source::AcoustId, Source::Discogs];
 /// Hits read per question.
 const MOST_HITS: usize = 25;
 /// Discogs' editions of an album whose songs are looked through.
@@ -74,11 +76,18 @@ struct Found {
 }
 
 impl Metadata {
+    /// Let AcoustID and Discogs, where they are on, be asked about files without tags in the background.
+    #[must_use]
+    pub fn asking_about_untagged(mut self, chosen: bool) -> Self {
+        self.untagged_outside = chosen;
+        self
+    }
+
     /// Look for the songs of up to `limit` files without tags. A read-only library is left alone: nothing could be
     /// written into it. A passing failure ends the pass; the next one goes on.
     pub async fn identify_untagged(&self, limit: usize) -> Result<UntaggedReport, MetadataError> {
         let mut report = UntaggedReport::default();
-        let on: Vec<Source> = self.on().into_iter().filter(|s| ASKED.contains(s)).collect();
+        let on: Vec<Source> = self.on().into_iter().filter(|&s| ASKED.contains(&s) && self.may_ask(s)).collect();
         if on.is_empty() || permit(&self.store).await?.is_none() {
             return Ok(report);
         }
@@ -114,6 +123,10 @@ impl Metadata {
         Ok(report)
     }
 
+    fn may_ask(&self, source: Source) -> bool {
+        self.untagged_outside || !CHOSEN.contains(&source)
+    }
+
     /// Ask the owner, and don't ask the sources again. Whether it is a new question.
     async fn remember(&self, key: &str, file: &UntaggedFile, found: Option<Found>) -> Result<bool, StoreError> {
         let mut tx = self.store.write().await?;
@@ -133,10 +146,10 @@ impl Metadata {
         let Some(song) = self.nameless(file).await? else { return Ok(None) };
         let mut answers = self.by_name(Source::Catalogue, &song.readings, song.length, book).await?;
         answers.extend(self.by_name(Source::MusicBrainz, &song.readings, song.length, book).await?);
-        if answers.is_empty() {
+        if answers.is_empty() && self.may_ask(Source::AcoustId) {
             answers = self.by_sound(&song, book).await?;
         }
-        if answers.is_empty() {
+        if answers.is_empty() && self.may_ask(Source::Discogs) {
             answers = self.by_album(&song, book).await?;
         }
         let found = rule::combine(&song.readings, &answers, &song.holds, book);
