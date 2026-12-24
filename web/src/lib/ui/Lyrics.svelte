@@ -190,6 +190,10 @@
     font-size: clamp(26px, 3.3vw, 56px);
     line-height: 1.2;
   }
+  /* The last line in sight fades out instead of being cut through. */
+  .big:has(.timed):not(:has(.timing)) {
+    mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent);
+  }
   .none {
     padding: 12px 0;
     color: var(--ink-soft);

@@ -14,8 +14,8 @@
   import Keeping from "./Keeping.svelte";
   import { current, libraryPlaces, mainPlaces, type Place } from "./places";
   import PlaylistPicture from "./PlaylistPicture.svelte";
+  import SortBy from "./SortBy.svelte";
   import { playlistKeys, sorts } from "./sorting.svelte";
-  import { choiceLine } from "../view";
   import { prefs } from "../prefs.svelte";
   import { says } from "../search";
   import { standing } from "../standing.svelte";
@@ -30,7 +30,7 @@
   /** The playlist filter: open while typing, its words matched in any order. */
   let seeking = $state(false);
   let words = $state("");
-  /** In the order the playlists' own page has. */
+  /** In the same order as on the playlists' own page. */
   const sorted = (of: readonly Playlist[]): Playlist[] => sorts.arrange("playlists", of, playlistKeys);
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
   const shown = (name: string): string => name.replaceAll("_", " ");
@@ -75,9 +75,10 @@
     {@render places(libraryPlaces())}
   {/if}
   <div class="over">
-    <h2>Your playlists{#if !sorts.usual("playlists")}<small>{choiceLine("playlists", sorts.of("playlists"))}</small>{/if}</h2>
+    <h2>Playlists</h2>
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
+      <SortBy view="playlists" small />
       <button type="button" class="round" aria-label={prefs.inFolders ? "Show as one list" : "Show in folders"} title={prefs.inFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.inFolders = !prefs.inFolders; }}><Icon name={prefs.inFolders ? "list" : "folder"} size={17} /></button>
       <button type="button" class="round" aria-label="New playlist" onclick={choosePlaylistKind}><Icon name="plus" size={18} /></button>
     </span>
@@ -126,10 +127,6 @@
     font: var(--weight-title) 26px/1 var(--font-title);
     letter-spacing: -0.03em;
   }
-  h2 small {
-    margin-inline-start: 8px;
-    font-weight: 400;
-  }
   h2 {
     margin: 18px 10px 5px;
     color: var(--ink-soft);
@@ -139,6 +136,10 @@
     display: flex;
     align-items: end;
     justify-content: space-between;
+  }
+  /* Beside four buttons in a narrow bar. */
+  .over h2 {
+    margin-inline-end: 0;
   }
   .over .round {
     width: 30px;
