@@ -86,7 +86,7 @@ private fun Which(question: Question.Which, next: (Question) -> Unit, close: () 
 fun naming(act: (String) -> Unit) = Question.Name("New playlist", "Make it", "", act = act)
 
 @Composable
-fun NewPlaylistLine(onClick: () -> Unit) = Line("New playlist", "", onClick, lead = { Cover(null, "+", 52.dp) })
+fun NewPlaylistLine(onClick: () -> Unit) = Line("New playlist", "", onClick, lead = { Sign(Glyph.PLUS, 52.dp) })
 
 @Composable
 private fun Name(question: Question.Name, close: () -> Unit) {

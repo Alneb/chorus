@@ -65,7 +65,7 @@ fun Playlists(lists: Lists) {
       return@LazyColumn
     }
     if (made) {
-      item("up") { Line("Made for you", "Back to your playlists", { made = false }, lead = { Cover(null, "‹", 52.dp) }) }
+      item("up") { Line("Made for you", "Back to your playlists", { made = false }, lead = { Sign(Glyph.BACK, 52.dp) }) }
       item("weeklies") { Column(Modifier.padding(horizontal = GUTTER)) { ServerSettings { s, set -> Weeklies(s, set) } } }
     } else if (here == null) {
       item("acts") {
@@ -78,14 +78,14 @@ fun Playlists(lists: Lists) {
       if (lists.playlists.size > 1) item("tools") { Tools(Browsed.PLAYLISTS, Modifier.padding(start = GUTTER, end = 4.dp), hearts = false) }
       item("loved") {
         val picking = LocalPicking.current
-        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, onHold = { menus.place(Place.Loved, model, nav, picking) }, lead = { Cover(null, "♥", 52.dp) }) { MoreOf(Place.Loved, "Loved songs") }
+        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, onHold = { menus.place(Place.Loved, model, nav, picking) }, lead = { Sign(Glyph.HEART, 52.dp, fill = true, tint = LocalColours.current.accent) }) { MoreOf(Place.Loved, "Loved songs") }
       }
-      if (madeToo) item("made") { Line("Made for you", if (forMe.size == 1) "1 playlist" else if (forMe.isEmpty()) "Nothing yet" else "${forMe.size} playlists", { made = true }, lead = { Cover(null, "✦", 52.dp) }) }
-    } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
+      if (madeToo) item("made") { Line("Made for you", if (forMe.size == 1) "1 playlist" else if (forMe.isEmpty()) "Nothing yet" else "${forMe.size} playlists", { made = true }, lead = { Sign(Glyph.STAR, 52.dp) }) }
+    } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Sign(Glyph.BACK, 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
     items(folders, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }
       val more = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }
-      Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = more, lead = { Cover(null, "▤", 52.dp) }) {
+      Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = more, lead = { Sign(Glyph.FOLDER, 52.dp) }) {
         Press(Glyph.MORE, "More about ${f.name}", more, size = 20.dp, tint = LocalColours.current.soft)
       }
     }
@@ -107,7 +107,7 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
       }
     })
   }.takeUnless { guest.value },
-  Choice(Glyph.ALBUMS, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
+  Choice(Glyph.FOLDER, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
 )
 
 private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(
@@ -125,7 +125,7 @@ fun MenuHost.folder(model: Model, playlist: String, name: String) {
     listOf(
       Choice(Glyph.PLUS, "New folder") { ask(Question.Name("New folder", "Make it", "") { model.slowly { model.core.putInFolder(playlist, model.core.makeFolder(it, null)) } }) },
       Choice(Glyph.LIST, "In no folder") { put(null) },
-    ) + model.core.folders().map { f -> Choice(Glyph.ALBUMS, f.name) { put(f.id) } },
+    ) + model.core.folders().map { f -> Choice(Glyph.FOLDER, f.name) { put(f.id) } },
   )
 }
 
