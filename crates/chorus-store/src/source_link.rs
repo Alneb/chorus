@@ -160,23 +160,8 @@ impl WriteTx {
         Ok(made)
     }
 
-    /// The reason a song was linked to `record` is gone. Nobody said that they differ: nothing is refused, and the
-    /// song is asked about again like any that wasn't found.
-    pub async fn lapse_song_link(&mut self, song: i64, record: &RecordRef) -> Result<()> {
-        let links = self.links_of(EntityKind::Recording, song, record.source).await?;
-        let Some((row, ..)) = links.into_iter().find(|(_, r, _)| r == record) else { return Ok(()) };
-        let why = Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
-        self.lift_link((EntityKind::Recording, song), row, record, &why, false).await?;
-        let key: String =
-            sqlx::query_scalar("SELECT 'recording:' || uuid || ':' || ifnull(isrc, '') FROM recording WHERE id = ?")
-                .bind(song)
-                .fetch_one(self.conn())
-                .await?;
-        self.put_lookup(record.source, &key, LookupAnswer::NotFound).await
-    }
-
     /// Take a link back, and with `refuse` keep the pair from being linked again.
-    async fn lift_link(
+    pub(crate) async fn lift_link(
         &mut self,
         (entity, id): (EntityKind, i64),
         row: i64,
@@ -473,7 +458,7 @@ impl WriteTx {
         Ok(n == 0)
     }
 
-    async fn links_of(
+    pub(crate) async fn links_of(
         &mut self,
         entity: EntityKind,
         id: i64,

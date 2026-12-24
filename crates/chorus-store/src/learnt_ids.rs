@@ -9,12 +9,12 @@
 
 use chorus_domain::id::{Isrc, Mbid, RecordingId};
 use chorus_domain::stream::StreamRef;
-use chorus_metadata::model::{FieldId, RecordKind, RecordRef, RecordingField, Share, Source};
+use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, RecordingField, Share, Source};
 use serde_json::json;
 
 use crate::claim::{NewClaim, Origin};
 use crate::merge::Step;
-use crate::{Result, Store, StoreError, WriteTx};
+use crate::{Actor, Decision, LookupAnswer, Result, Store, StoreError, WriteTx};
 
 /// The stream that a `stream_row` claim (`c`, its row `s`) is about still stands at the claim's song. A merge or its undo
 /// may have moved it since.
@@ -75,6 +75,21 @@ impl WriteTx {
             share: Share::FULL,
         };
         self.put_claims(Origin::Record(record), &[claim]).await
+    }
+
+    /// The reason a song was linked to `record` is gone. Nobody said that they differ: nothing is refused, and the
+    /// song is asked about again like any that wasn't found.
+    pub async fn lapse_song_link(&mut self, song: i64, record: &RecordRef) -> Result<()> {
+        let links = self.links_of(EntityKind::Recording, song, record.source).await?;
+        let Some((row, ..)) = links.into_iter().find(|(_, r, _)| r == record) else { return Ok(()) };
+        let why = Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
+        self.lift_link((EntityKind::Recording, song), row, record, &why, false).await?;
+        let key: String =
+            sqlx::query_scalar("SELECT 'recording:' || uuid || ':' || ifnull(isrc, '') FROM recording WHERE id = ?")
+                .bind(song)
+                .fetch_one(self.conn())
+                .await?;
+        self.put_lookup(record.source, &key, LookupAnswer::NotFound).await
     }
 
     /// What the services say of these streams goes with them to another song.
@@ -152,11 +167,11 @@ mod tests {
     use chorus_domain::entity::Copy;
     use chorus_domain::id::Id;
     use chorus_domain::time::{DurationMs, UnixMs};
-    use chorus_metadata::model::{EntityKind, LinkMethod};
+    use chorus_metadata::model::LinkMethod;
 
     use super::*;
     use crate::testutil::{artist, store};
-    use crate::{Actor, Decision, Materialised, MergeKind, NewStream, SeparateCopies, SourceLink, TrackPlace};
+    use crate::{Materialised, MergeKind, NewStream, SeparateCopies, SourceLink, TrackPlace};
 
     const ISRC: &str = "QZES71982312";
 
