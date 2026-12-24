@@ -146,7 +146,7 @@ fun MyChanges() {
     all = fresh + all.orEmpty().filter { x -> fresh.none { it.id == x.id } }
   }
   fun undo(c: Change) = model.slowly {
-    model.core.undoMyChange(c.id)
+    model.core.undoMyChange(c.id, c.twin)
     all = all?.map { if (it.id == c.id) it.copy(stands = false) else it }
     afresh()
   }

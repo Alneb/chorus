@@ -906,6 +906,10 @@ def an_artist_turned_away_comes_back(p: Phone) -> None:
     look(p, "learned")
     p.tap("Bring back")
     p.gone("Never played unasked")
+    # Refused and brought back: one line each, though the server keeps two changes of both.
+    library_tab(p, "Loved and rated")
+    p.see("No more of Harbour Lights")
+    p.see("Playing again: Harbour Lights")
 
 
 @step

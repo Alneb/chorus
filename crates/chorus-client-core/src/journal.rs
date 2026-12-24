@@ -122,9 +122,54 @@ pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
         }
         None => "a change".to_owned(),
     };
+    told(m, &what)
+}
+
+/// `what` was done, taken back, or takes something back.
+fn told(m: &MarkEventDto, what: &str) -> String {
     let undo = if m.undoes.is_some() { "undid: " } else { "" };
     let undone = if m.undone_by.is_some() { " (undone)" } else { "" };
     format!("{undo}{what}{undone}")
+}
+
+/// How far apart the two halves of one press are written, at most.
+const TOGETHER_MS: i64 = 10_000;
+
+/// Whether `a` and `b` are the two halves of refusing an artist (or of taking that back): never
+/// suggested, and out of shuffles. One half taken back alone is told apart again.
+fn halves(a: &MarkEventDto, b: &MarkEventDto) -> bool {
+    let (
+        Some(MarkDto::Exclusion { scope: s, target: TargetRef::Artist(x), on: p }),
+        Some(MarkDto::Exclusion { scope: t, target: TargetRef::Artist(y), on: q }),
+    ) = (&a.mark, &b.mark)
+    else {
+        return false;
+    };
+    let alike = a.undone_by.is_some() == b.undone_by.is_some() && a.undoes.is_some() == b.undoes.is_some();
+    s != t && x == y && p == q && alike && (a.at.0 - b.at.0).abs() <= TOGETHER_MS
+}
+
+/// The changes (newest first) as a person made them: each with its other half when it was made as two.
+pub fn marks_joined(events: &[MarkEventDto]) -> Vec<(&MarkEventDto, Option<&MarkEventDto>)> {
+    let mut out: Vec<(&MarkEventDto, Option<&MarkEventDto>)> = Vec::with_capacity(events.len());
+    for e in events {
+        match out.last_mut() {
+            Some((newer, twin @ None)) if halves(newer, e) => *twin = Some(e),
+            _ => out.push((e, None)),
+        }
+    }
+    out
+}
+
+/// The line of a refused artist, from either half: "no more of Burial".
+pub fn refusal_line(m: &MarkEventDto, names: &Names) -> String {
+    match &m.mark {
+        Some(MarkDto::Exclusion { target, on, .. }) => {
+            let verb = if *on { "no more of" } else { "playing again:" };
+            told(m, &format!("{verb} {}", name(names, target_key(*target))))
+        }
+        _ => mark_line(m, names),
+    }
 }
 
 /// One line per event: "merged “Untrue (Deluxe)” into “Untrue” · the scan · 97 %", "changed a
@@ -281,6 +326,25 @@ mod tests {
         });
         hide.undone_by = Some(uid(9));
         assert_eq!(mark_line(&hide, &names), "hid Burial (shuffle radio) (undone)");
+    }
+
+    #[test]
+    fn an_artist_refused_is_one_line() {
+        let artist = uid::<ArtistUid>(4);
+        let names: Names = [(DocKey::Artist(artist), "Burial".to_owned())].into_iter().collect();
+        let half = |scope, at| MarkEventDto {
+            at: UnixMs(at),
+            ..mark(MarkDto::Exclusion { scope, target: TargetRef::Artist(artist), on: true })
+        };
+        let twins = |a: &MarkEventDto, b: &MarkEventDto| marks_joined(&[a.clone(), b.clone()]).len() == 1;
+        let (hid, never) = (half(ExclusionScope::ShuffleRadio, 1_100), half(ExclusionScope::Recommendations, 1_000));
+        assert!(twins(&hid, &never));
+        assert!(!twins(&hid, &hid), "the same half twice");
+        assert!(!twins(&half(ExclusionScope::ShuffleRadio, 60_000), &never), "a minute later");
+        let back = |m: &MarkEventDto| MarkEventDto { undone_by: Some(uid(9)), ..m.clone() };
+        assert!(!twins(&back(&hid), &never), "one half was taken back alone");
+        assert!(twins(&back(&hid), &back(&never)));
+        assert_eq!(refusal_line(&hid, &names), "no more of Burial");
     }
 
     #[test]

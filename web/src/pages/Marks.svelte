@@ -5,7 +5,8 @@
   import { count, day } from "../lib/format";
   import type { Target } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
-    import HistoryHead from "../lib/ui/HistoryHead.svelte";
+  import { joined, type Row } from "../lib/refusals";
+  import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { near } from "../lib/ui/near";
   import Named from "../lib/ui/tidy/Named.svelte";
@@ -37,12 +38,13 @@
   }
 
   /** What was read further down stays, and so does one's place in it. */
-  async function undo(e: Event): Promise<void> {
-    must(await api.POST("/api/me/journal/{id}/undo", { params: { path: { id: e.id } } }));
+  async function undo(r: Row<Event>): Promise<void> {
+    const ids = [r.event.id, ...(r.twin === undefined ? [] : [r.twin.id])];
+    for (const id of ids) must(await api.POST("/api/me/journal/{id}/undo", { params: { path: { id } } }));
     const { items: fresh } = must(await api.GET("/api/me/journal", { params: { query: { limit: SIZE } } }));
     const by = fresh[0]?.id;
     const rest = items.filter((x) => !fresh.some((f) => f.id === x.id));
-    items = [...fresh, ...rest.map((x) => (x.id === e.id && by !== undefined ? { ...x, undone_by: by } : x))];
+    items = [...fresh, ...rest.map((x) => (ids.includes(x.id) && by !== undefined ? { ...x, undone_by: by } : x))];
   }
 
   const targetOf = (m: Mark): Target => (m.mark === "like" ? { kind: "recording", id: m.recording } : m.target);
@@ -65,16 +67,17 @@
 <HistoryHead page="marks" />
 <Load waiting="Loading…" load={() => read()}>
     <ol>
-      {#each items as e (e.id)}
+      {#each joined(items) as r (r.event.id)}
+        {@const e = r.event}
         {@const m = e.mark}
         {#if m !== null && m !== undefined}
           <li class:undone={(e.undone_by ?? null) !== null}>
             <small>{day(e.at)}</small>
-            <span class="cut">{did(m)}
+            <span class="cut">{r.twin === undefined ? did(m) : m.mark === "exclusion" && m.on ? "No more of" : "Playing again:"}
               <Named it={targetOf(m)} />
             </span>
             {#if (e.undone_by ?? null) === null && (e.undoes ?? null) === null}
-              <button type="button" class="quiet small" onclick={() => { notices.attempt(undo(e)); }}>Undo</button>
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(undo(r)); }}>Undo</button>
             {:else}<small>{(e.undoes ?? null) === null ? "taken back" : "undo"}</small>{/if}
           </li>
         {/if}

@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use chorus_client_core::account_settings::{self, Linked, account_detail, quality_label};
 use chorus_client_core::format::capital;
-use chorus_client_core::journal::{keys, mark_line, names_for};
+use chorus_client_core::journal::{keys, mark_line, marks_joined, names_for, refusal_line};
 use chorus_domain::copy_rule::Network;
+use chorus_domain::id::EventUid;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_domain::settings::WhoseSongs;
 use chorus_domain::shuffle::Algorithm;
@@ -199,22 +200,28 @@ impl Chorus {
             let client = &live.session.client;
             let page = client.api().my_journal(before, Some(100)).await.map_err(Trouble::of)?;
             let names = names_for(client.reads(), keys(&page.items, &[])).await.map_err(Trouble::of)?;
-            let line = |m: &chorus_wire::per_user::MarkEventDto| Change {
-                id: m.id.to_string(),
-                text: capital(&mark_line(m, &names)),
+            let line = |m, twin: bool| if twin { refusal_line(m, &names) } else { mark_line(m, &names) };
+            let rows = marks_joined(&page.items).into_iter().map(|(m, twin)| Change {
+                // The older half: the next page is read from the last id here.
+                id: twin.unwrap_or(m).id.to_string(),
+                twin: twin.map(|_| m.id.to_string()),
+                text: capital(&line(m, twin.is_some())),
                 at_ms: m.at.0,
                 stands: m.undone_by.is_none() && m.mark.is_some(),
-            };
-            Ok(page.items.iter().map(line).collect())
+            });
+            Ok(rows.collect())
         })
         .await
     }
 
-    pub async fn undo_my_change(self: Arc<Self>, change: String) -> Result<(), Trouble> {
+    pub async fn undo_my_change(self: Arc<Self>, change: String, twin: Option<String>) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let change = change.parse().map_err(Trouble::of)?;
+        let halves = twin.into_iter().chain([change]).map(|id| id.parse::<EventUid>().map_err(Trouble::of));
+        let halves = halves.collect::<Result<Vec<_>, _>>()?;
         self.on_core(async move {
-            live.session.client.api().undo_my_change(change).await.map_err(Trouble::of)?;
+            for half in halves {
+                live.session.client.api().undo_my_change(half).await.map_err(Trouble::of)?;
+            }
             crate::playlists::pulled(&live).await;
             live.read_marks().await;
             Ok(())

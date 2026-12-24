@@ -27,6 +27,8 @@ pub struct Member {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Change {
     pub id: String,
+    /// The other half of a change made as two: taking it back takes back both.
+    pub twin: Option<String>,
     pub text: String,
     pub at_ms: i64,
     /// It wasn't taken back yet.
@@ -322,6 +324,7 @@ fn edit(e: &PlaylistEditDto) -> Change {
     let undone = if e.undone_by.is_some() { " (taken back)" } else { "" };
     Change {
         id: e.id.to_string(),
+        twin: None,
         text: format!("{who} {did}{undoing}{undone}"),
         at_ms: e.at.0,
         stands: e.undone_by.is_none(),
