@@ -103,6 +103,8 @@ when always:
 | `as downloads` | It goes where a download would go |
 | `path …` | It goes there. The ending, such as `.flac`, is added |
 | `[…]` | Left out when a field inside is unknown |
+| `{albumartist:first}` | The letter an artist is sorted under: `B` for The Beatles, `#` for 2 Many DJs |
+| `{albumartist:sort}` | `Beatles, The` |
 
 **What the rules can say** on that page lists every condition and field. Mistakes are shown while you type.
 **See what would move** tries your rules out; an administrator can keep them with **Save these rules**.
