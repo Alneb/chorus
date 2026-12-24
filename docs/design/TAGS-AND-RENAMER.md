@@ -45,6 +45,8 @@ the other fields are written only with values you type.
 | `release_status` | `TXXX:MusicBrainz Album Status` | `RELEASESTATUS` | `MusicBrainz Album Status` | yes |
 | `release_country` | `TXXX:MusicBrainz Album Release Country` | `RELEASECOUNTRY` | `MusicBrainz Album Release Country` | yes |
 | `media` | `TMED` | `MEDIA` | `MEDIA` | yes |
+| `label` | `TPUB` | `LABEL` | `LABEL` | yes |
+| `catalog_number` | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER` | `CATALOGNUMBER` | yes |
 | `barcode` | `TXXX:BARCODE` | `BARCODE` | `BARCODE` | yes |
 | `isrc` | `TSRC` | `ISRC` | `ISRC` | yes |
 | `genre` | `TCON` | `GENRE` | `©gen` | yes |
@@ -55,7 +57,7 @@ the other fields are written only with values you type.
 | `album_artist_mbids` | `TXXX:MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | `MusicBrainz Album Artist Id` | yes |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
-These can be typed but are not filled from the library: the sort names, `label`, `catalog_number`, `script`, `language`,
+These can be typed but are not filled from the library: the sort names, `script`, `language`,
 `composer`, `lyricist`, `conductor`, `remixer`, `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
 `encoded_by`, `track_mbid` and `work_mbids`. `TagField` in `chorus-domain` is the complete list.
 
@@ -242,7 +244,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 - APE tags, roles in credits, loudness and pictures are not written [G-190].
 - The undo of a move can't be limited to some of its files.
 - Patterns have no filters besides padding numbers, and only one set of rules can be saved [G-193].
-- Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
+- There is no `chorusd` command for tags [G-197].
 - The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].
 - chorus does not suggest removing older copies of a song [G-135].

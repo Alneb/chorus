@@ -7,6 +7,8 @@ use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::path::FileLoc;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::UnixMs;
+use chorus_metadata::consensus::consensus;
+use chorus_metadata::model::{Claim, EntityKind, FieldId, ReleaseField};
 use serde::Deserialize;
 
 use crate::library::FileFingerprint;
@@ -85,6 +87,9 @@ pub struct LibraryTags {
     pub disc_total: Option<u32>,
     pub disc_title: Option<String>,
     pub media: Option<MediumFormat>,
+    /// As the source that knows the edition best has them.
+    pub labels: Vec<String>,
+    pub catalog_numbers: Vec<String>,
     pub date: Option<PartialDate>,
     /// The earliest edition's.
     pub original_date: Option<PartialDate>,
@@ -106,6 +111,22 @@ fn date(y: Option<i64>, m: Option<i64>, d: Option<i64>) -> Option<PartialDate> {
 
 fn number(n: Option<i64>) -> Option<u32> {
     n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0)
+}
+
+/// What the source shown for `field` says of an edition, all of it: one edition may come out on two
+/// labels, each with its number.
+fn all_said(field: ReleaseField, claims: &[Claim]) -> Vec<String> {
+    let field = FieldId::Release(field);
+    let Some(best) = consensus(field, claims).shown.into_iter().next() else { return Vec::new() };
+    let mut said: Vec<String> = Vec::new();
+    for c in claims.iter().filter(|c| c.is_current() && c.field == field) {
+        // MusicBrainz writes "[no label]" and "[none]" for an edition without one.
+        let nothing = c.value.starts_with('[') && c.value.ends_with(']');
+        if !nothing && (c.source, &c.record) == (best.source, &best.record) && !said.contains(&c.value) {
+            said.push(c.value.clone());
+        }
+    }
+    said
 }
 
 impl Store {
@@ -210,6 +231,7 @@ impl Store {
         if isrcs.is_empty() {
             isrcs.extend(r.isrc);
         }
+        let claims = self.claims(EntityKind::Release, r.release).await?;
         Ok(Some(LibraryTags {
             recording_uuid: r.rec_uuid,
             title: r.title,
@@ -227,6 +249,8 @@ impl Store {
             disc_total: number(Some(r.disc_total)),
             disc_title: r.disc_title,
             media: r.media.as_deref().and_then(MediumFormat::parse),
+            labels: all_said(ReleaseField::Label, &claims),
+            catalog_numbers: all_said(ReleaseField::CatalogueNumber, &claims),
             date: date(r.date_year, r.date_month, r.date_day),
             original_date: self.first_date(r.grp).await?,
             primary_type: r.primary_type.as_deref().and_then(PrimaryType::parse),
@@ -278,6 +302,8 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec::Opus;
+    use chorus_domain::why::Confidence;
+    use chorus_metadata::model::{RecordKind, RecordRef, Source};
 
     use super::*;
     use crate::testutil::{add_file, file, store};
@@ -296,5 +322,35 @@ mod tests {
         let t = store.library_tags(all[0].file).await.unwrap().unwrap();
         assert_eq!((t.title.as_str(), t.track, t.track_total), ("Archangel", Some(1), Some(2)));
         assert!(!printed(&t.credit).is_empty() && !t.album.is_empty());
+        assert!(t.labels.is_empty() && t.catalog_numbers.is_empty(), "nobody said");
+    }
+
+    #[test]
+    fn labels_come_from_one_record_and_are_left_out_when_there_is_none() {
+        let says = |record: &str, field: ReleaseField, value: &str| Claim {
+            entity: EntityKind::Release,
+            entity_id: 1,
+            field: FieldId::Release(field),
+            value: value.into(),
+            source: Source::MusicBrainz,
+            record: RecordRef::new(Source::MusicBrainz, RecordKind::Release, record).ok(),
+            confidence: Confidence::new(1.0).unwrap(),
+            observed_at: UnixMs(1),
+            superseded_at: None,
+        };
+        let two = [
+            says("one", ReleaseField::Label, "Quay Records"),
+            says("one", ReleaseField::Label, "Harbour"),
+            says("one", ReleaseField::Label, "Quay Records"),
+            says("one", ReleaseField::CatalogueNumber, "QUAY 01"),
+        ];
+        assert_eq!(all_said(ReleaseField::Label, &two), ["Quay Records", "Harbour"]);
+        assert_eq!(all_said(ReleaseField::CatalogueNumber, &two), ["QUAY 01"]);
+        let own =
+            [says("one", ReleaseField::Label, "[no label]"), says("one", ReleaseField::CatalogueNumber, "[none]")];
+        assert!(all_said(ReleaseField::Label, &own).is_empty());
+        assert!(all_said(ReleaseField::CatalogueNumber, &own).is_empty());
+        let others = [says("one", ReleaseField::Label, "Harbour"), says("two", ReleaseField::Label, "Quay Records")];
+        assert_eq!(all_said(ReleaseField::Label, &others).len(), 1, "two records are not mixed");
     }
 }
