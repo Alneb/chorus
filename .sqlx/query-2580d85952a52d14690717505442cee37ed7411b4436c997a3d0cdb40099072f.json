@@ -17,7 +17,7 @@
       {
         "name": "plays!: i64",
         "ordinal": 1,
-        "type_info": "Float",
+        "type_info": "Integer",
         "origin": "Expression"
       },
       {
