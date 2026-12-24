@@ -2,15 +2,16 @@
 //! listening data, opened read-only, absent on most servers.
 
 use std::collections::HashMap;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::{PoisonError, RwLock};
+use std::time::{Duration, SystemTime};
 
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::SourceError;
 use chorus_metadata::map::{MapArtist, MapFuture, MapName, MapSong, MusicMap, Surroundings};
 use chorus_metadata::model::Source;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
-use tracing::info;
+use tracing::{info, warn};
 
 /// An artist's number, MusicBrainz id, key, name, genres and languages.
 type ArtistRow = (i64, Option<String>, String, String, String, String);
@@ -20,9 +21,18 @@ const SCHEMA_VERSION: &str = "1";
 const LEADING: i64 = 25;
 const LED_TO: i64 = 25;
 
-#[derive(Debug, Clone)]
+/// Which file it is: another one put in its place has another time or size.
+type Stamp = (SystemTime, u64);
+
+#[derive(Debug)]
 pub struct MapFile {
-    db: SqlitePool,
+    path: PathBuf,
+    now: RwLock<(Stamp, SqlitePool)>,
+}
+
+fn stamp(path: &Path) -> std::io::Result<Stamp> {
+    let m = std::fs::metadata(path)?;
+    Ok((m.modified()?, m.len()))
 }
 
 fn failed(e: &sqlx::Error) -> SourceError {
@@ -38,26 +48,47 @@ fn words(json: &str) -> Vec<String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
+async fn read(path: &Path) -> Result<SqlitePool, SourceError> {
+    let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
+    let db = SqlitePoolOptions::new().max_connections(2).connect_with(options).await.map_err(|e| failed(&e))?;
+    let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
+        .fetch_all(&db)
+        .await
+        .map_err(|e| failed(&e))?
+        .into_iter()
+        .collect();
+    let version = meta.get("schema_version").map_or("", String::as_str);
+    if version != SCHEMA_VERSION {
+        return Err(refused(format!("the map file has format {version:?}, this chorus reads {SCHEMA_VERSION}")));
+    }
+    let of = |k: &str| meta.get(k).cloned().unwrap_or_default();
+    info!(path = %path.display(), artists = of("artists"), listeners = of("listeners"), "music map opened");
+    Ok(db)
+}
+
 impl MapFile {
     pub async fn open(path: &Path) -> Result<Self, SourceError> {
-        let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
-        let db = SqlitePoolOptions::new().max_connections(2).connect_with(options).await.map_err(|e| failed(&e))?;
-        let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
-            .fetch_all(&db)
-            .await
-            .map_err(|e| failed(&e))?
-            .into_iter()
-            .collect();
-        let version = meta.get("schema_version").map_or("", String::as_str);
-        if version != SCHEMA_VERSION {
-            return Err(refused(format!("the map file has format {version:?}, this chorus reads {SCHEMA_VERSION}")));
-        }
-        let of = |k: &str| meta.get(k).cloned().unwrap_or_default();
-        info!(path = %path.display(), artists = of("artists"), listeners = of("listeners"), "music map opened");
-        Ok(Self { db })
+        let when = stamp(path).map_err(|e| refused(format!("map file: {e}")))?;
+        Ok(Self { path: path.to_owned(), now: RwLock::new((when, read(path).await?)) })
     }
 
-    async fn ids(&self, names: &[MapName]) -> Result<Vec<i64>, sqlx::Error> {
+    /// The map as it is on the disk now: a new one is taken up without a restart. One that can't be read leaves
+    /// the old one in use.
+    async fn db(&self) -> SqlitePool {
+        let (was, db) = self.now.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let Some(when) = stamp(&self.path).ok().filter(|w| *w != was) else { return db };
+        let new = match read(&self.path).await {
+            Ok(new) => new,
+            Err(e) => {
+                warn!(error = %e, "the new music map can't be read: the old one stays");
+                db
+            }
+        };
+        *self.now.write().unwrap_or_else(PoisonError::into_inner) = (when, new.clone());
+        new
+    }
+
+    async fn ids(db: &SqlitePool, names: &[MapName]) -> Result<Vec<i64>, sqlx::Error> {
         let mut out = Vec::new();
         for n in names {
             // By name only without an id: two bands can share one.
@@ -68,7 +99,7 @@ impl MapFile {
             )
             .bind(&n.mbid)
             .bind(&n.key)
-            .fetch_optional(&self.db)
+            .fetch_optional(db)
             .await?;
             out.extend(id.filter(|i| !out.contains(i)));
         }
@@ -76,7 +107,8 @@ impl MapFile {
     }
 
     async fn look(&self, names: &[MapName], most: usize) -> Result<Surroundings, sqlx::Error> {
-        let start = self.ids(names).await?;
+        let db = &self.db().await;
+        let start = Self::ids(db, names).await?;
         if start.is_empty() {
             return Ok(Surroundings::default());
         }
@@ -98,7 +130,7 @@ impl MapFile {
         .bind(limit)
         .bind(LEADING)
         .bind(LED_TO)
-        .fetch_all(&self.db)
+        .fetch_all(db)
         .await?;
         let ids: Vec<i64> = start.iter().copied().chain(ring.into_iter().map(|r| r.0)).collect();
         let all = list(&ids);
@@ -108,7 +140,7 @@ impl MapFile {
             "SELECT id, mbid, key, name, genres, languages FROM artist WHERE id IN (SELECT value FROM json_each(?))",
         )
         .bind(&all)
-        .fetch_all(&self.db)
+        .fetch_all(db)
         .await?;
         for (id, mbid, key, name, genres, languages) in rows {
             if let Some(a) = place.get(&id).and_then(|i| artists.get_mut(*i)) {
@@ -126,7 +158,7 @@ impl MapFile {
             "SELECT artist, title FROM song WHERE artist IN (SELECT value FROM json_each(?)) ORDER BY artist, place",
         )
         .bind(&all)
-        .fetch_all(&self.db)
+        .fetch_all(db)
         .await?;
         for (artist, title) in songs {
             if let Some(a) = place.get(&artist).and_then(|i| artists.get_mut(*i)) {
@@ -138,7 +170,7 @@ impl MapFile {
                AND other IN (SELECT value FROM json_each(?1))",
         )
         .bind(&all)
-        .fetch_all(&self.db)
+        .fetch_all(db)
         .await?;
         let near = near.into_iter().filter_map(|(a, b, n)| Some((*place.get(&a)?, *place.get(&b)?, n))).collect();
         Ok(Surroundings { artists, near, start: (0..start.len()).collect() })
@@ -197,6 +229,21 @@ mod tests {
         // An id the map doesn't have: the best known one of the name.
         assert_eq!(map.around(&[name(Some("other"), "a")], 9).await.unwrap().artists[0].mbid.as_deref(), Some("m4"));
         assert_eq!(map.around(&[name(None, "nobody")], 9).await.unwrap(), Surroundings::default());
+    }
+
+    #[tokio::test]
+    async fn a_new_file_in_its_place_is_taken_up_and_a_broken_one_is_not() {
+        let (dir, map) = file(FILE).await;
+        let map = map.unwrap();
+        let who = [MapName { mbid: Some("m1".to_owned()), key: "a".to_owned() }];
+        let name = async || map.around(&who, 1).await.unwrap().artists[0].name.clone();
+        let place = dir.path().join("map.db");
+        let (other, _) = file(&FILE.replace("'a', 'A', 50", "'a', 'New A with a longer name', 50")).await;
+        assert_eq!(name().await, "A");
+        std::fs::rename(other.path().join("map.db"), &place).unwrap();
+        assert_eq!(name().await, "New A with a longer name");
+        std::fs::write(&place, "not a map").unwrap();
+        assert_eq!(name().await, "New A with a longer name", "the old one stays");
     }
 
     #[tokio::test]

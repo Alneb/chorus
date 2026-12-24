@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy>=2", "scipy>=1.14", "pyarrow>=18", "regex"]
+# ///
 """Make the map of music a radio uses (docs/design/RADIO.md): who is played by the same people.
 
     music-map.py listens WORK --files 60     # ListenBrainz's public dump: what people play (0.5 GB each, two at a time)
     music-map.py artists WORK                # MusicBrainz's public dump: genres and countries (streamed, ~2 GB)
     music-map.py build WORK map.db           # the map: about 100 MB
+    music-map.py update WORK map.db          # all three, when the public data are newer than the map
     chorusd serve --music-map map.db
 
 Each step can be stopped and started again. Nothing of this server or its users goes in: the map holds counts
@@ -20,6 +25,7 @@ import json
 import os
 import random
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -129,10 +135,10 @@ def fetched(url: str, at: int, size: int, raw: Path) -> bool:
     return raw.stat().st_size == size
 
 
-def listens(work: Path, files: int, room: float, at_once: int) -> None:
+def listens(work: Path, files: int, room: float, at_once: int, url: str | None = None) -> None:
     index = work / "files.json"
     if not index.exists():
-        url = dump_url()
+        url = url or dump_url()
         index.write_text(json.dumps({"url": url, "files": files_of(url)}))
     known = json.loads(index.read_text())
     order = list(known["files"])
@@ -247,6 +253,50 @@ def artists(work: Path) -> None:
         raise SystemExit("the artists did not arrive whole")
     (work / "artists.tmp").rename(work / "artists.tsv")
     say(kept, "artists with a genre or a language")
+
+
+# ── update: all of it, when there is something new ─────────────────────────────────────────────────
+
+
+def told(map_file: Path) -> dict[str, str]:
+    if not map_file.exists():
+        return {}
+    db = sqlite3.connect(f"file:{map_file}?mode=ro", uri=True)
+    try:
+        return dict(db.execute("SELECT key, value FROM meta"))
+    finally:
+        db.close()
+
+
+def update(work: Path, out: Path, files: int, room: float, at_once: int, least: int) -> None:
+    """The old map stays until the new one is whole and at least about as big."""
+    old, url = told(out), dump_url()
+    dump = url.split("/")[-2]
+    if old.get("dump") == dump:
+        say("the map is already from", dump)
+        return
+    here = work / dump
+    # Listens counted for an older map: this one counts all again.
+    for past in work.glob("listenbrainz-dump-*"):
+        if past != here:
+            shutil.rmtree(past)
+    here.mkdir(parents=True, exist_ok=True)
+    listens(here, files, room, at_once, url)
+    if not (here / "artists.tsv").exists():
+        artists(here)
+    new = here / "map.db"
+    build(here, new, None, least)
+    made = told(new)
+    for what in ("artists", "listeners"):
+        was, now = (int(m.get(what, 0)) for m in (old, made))
+        if now * 5 < was * 4:
+            raise SystemExit(f"the new map has {now} {what}, the old one {was}: the old one stays; look at {new}")
+    # Copied beside it first: the two may be on different disks, and chorus must never see half a file.
+    beside = out.with_suffix(".new")
+    shutil.copyfile(new, beside)
+    beside.replace(out)
+    shutil.rmtree(here)
+    say("the map is new, from", dump)
 
 
 # ── build ──────────────────────────────────────────────────────────────────────────────────────────
@@ -433,7 +483,9 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
         db.execute("INSERT INTO artist VALUES (?, ?, ?, ?, ?, ?, ?)", row)
         db.executemany("INSERT INTO near VALUES (?, ?, ?, ?)", [(i + 1, p, b + 1, round(n, 3)) for p, (b, n) in enumerate(zip(near[i][0].tolist(), near[i][1].tolist(), strict=True))])
         db.executemany("INSERT INTO song VALUES (?, ?, ?)", [(i + 1, p, t) for p, t in enumerate(songs_of(db, i, text_key))])
-    meta = {"schema_version": SCHEMA_VERSION, "artists": len(mbids), "listeners": people, "files": len(stems),
+    index = work / "files.json"
+    dump = json.loads(index.read_text())["url"].split("/")[-2] if index.exists() else ""
+    meta = {"schema_version": SCHEMA_VERSION, "dump": dump, "artists": len(mbids), "listeners": people, "files": len(stems),
             "made": time.strftime("%Y-%m-%d"), "from": "ListenBrainz, MusicBrainz"}  # fmt: skip
     db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
     db.executescript("CREATE UNIQUE INDEX artist_by_mbid ON artist(mbid); CREATE INDEX artist_by_key ON artist(key); ANALYZE;")
@@ -459,6 +511,11 @@ def main() -> None:
     three.add_argument("out", type=Path)
     three.add_argument("--files", type=int, help="use only so many")
     three.add_argument("--listeners", type=int, default=LISTENERS, help="leave out artists with fewer: 40 makes it in minutes")
+    all_ = step.add_parser("update", help="fetch and make a new map when the public data are newer than this one")
+    all_.add_argument("work", type=Path)
+    all_.add_argument("out", type=Path)
+    for name, usual in (("--files", 256), ("--room", 10), ("--at-once", 2), ("--listeners", LISTENERS)):
+        all_.add_argument(name, type=int, default=usual)
     inner = step.add_parser("count")
     inner.add_argument("work", type=Path)
     inner.add_argument("stem")
@@ -472,6 +529,8 @@ def main() -> None:
             count(a.work, a.stem)
         case "artists":
             artists(a.work)
+        case "update":
+            update(a.work, a.out, a.files, a.room, a.at_once, a.listeners)
         case "build":
             build(a.work, a.out, a.files, a.listeners)
 

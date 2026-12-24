@@ -3,7 +3,7 @@
 The optional local copy of Spotify's catalogue that chorus can look songs up in without asking a service: its format, how
 to decode it, and how to search it. For administrators who prepare one, and for developers.
 
-Start the server with `--catalogue FILE` to use it. It gives ISRCs, barcodes, album and artist data, artists' genres,
+[Data files](DATA-FILES.md) tells how to make one. Start the server with `--catalogue FILE` to use it. It gives ISRCs, barcodes, album and artist data, artists' genres,
 popularity and pictures. How a match is decided is in [Metadata](METADATA.md); what discovery does with it is in
 [Discovery](DISCOVERY.md).
 

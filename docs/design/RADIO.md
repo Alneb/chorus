@@ -86,12 +86,7 @@ no song of. Only a sure match is taken. The song streams, like any song [found](
 
 The map says who is played by the same people. It is one SQLite file made outside chorus from public data and read only.
 
-```bash
-docs/scripts/music-map.py listens work --files 60
-docs/scripts/music-map.py artists work
-docs/scripts/music-map.py build work map.db
-chorusd serve --music-map map.db        # or CHORUS_MUSIC_MAP
-```
+[Data files](DATA-FILES.md) tells how to make it and keep it new with one command. Its steps, which can also be run alone:
 
 | Step | Reads | Needs |
 |---|---|---|
