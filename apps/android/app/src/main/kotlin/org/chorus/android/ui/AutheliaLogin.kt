@@ -115,7 +115,7 @@ internal fun AutheliaLogin(authelia: Authelia, close: () -> Unit, web: () -> Uni
     problem = null
   }
 
-  BackHandler(!busy, ::back)
+  BackHandler { if (!busy) back() }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = GUTTER), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -304,12 +304,31 @@ pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<
 /// couldn't write, is finished by the next.
 pub(super) async fn left_to_undo(store: &Store, op: &OpRow) -> Result<Vec<OpItem>, OpError> {
     let back = store.library_op_given_back(op.id).await?;
-    let mut done = files(store, op, ItemState::Done).await?;
-    done.retain(|i| !back.contains(&i.item.file));
-    if done.is_empty() {
+    let done = files(store, op, ItemState::Done).await?;
+    let starts: HashSet<(i64, String)> = done.iter().map(|i| (i.item.file, text(&i.item.path))).collect();
+    let mut left = Vec::with_capacity(done.len());
+    for i in done {
+        if !back.contains(&i.item.file) || half_back(store, &i, &starts).await? {
+            left.push(i);
+        }
+    }
+    if left.is_empty() {
         return Err(OpError::Refused("this was taken back already".into()));
     }
-    Ok(done)
+    Ok(left)
+}
+
+fn text(path: &LibPath) -> String {
+    path.as_path().to_string_lossy().into_owned()
+}
+
+/// Whether a file that went in two moves was only given back the second: it lies where the first, `i`, had put it.
+async fn half_back(store: &Store, i: &OpItem, starts: &HashSet<(i64, String)>) -> Result<bool, OpError> {
+    let ItemChange::Move { to, .. } = &i.item.change else { return Ok(false) };
+    if !starts.contains(&(i.item.file, to.clone())) {
+        return Ok(false);
+    }
+    Ok(store.indexed_as(i.item.file).await?.is_some_and(|(at, _)| at == *to))
 }
 
 /// Whether there is anything to take back.
