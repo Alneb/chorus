@@ -136,7 +136,7 @@ impl Chorus {
     fn recorded(&self, song: &str) -> Result<(Live, RecordingUid), Trouble> {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
-        let id = recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
+        let id = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
         Ok((live, id))
     }
 }

@@ -77,7 +77,7 @@ impl Chorus {
             let said = match place {
                 Place::Song { id } => {
                     let song = recording(&live, id.parse().map_err(Trouble::of)?);
-                    api.song_played(song.ok_or_else(|| Trouble::of("This song isn't known here yet."))?).await
+                    api.song_played(song.ok_or_else(|| Trouble::of("This song isn’t known here yet."))?).await
                 }
                 Place::Artist { id } => api.artist_played(id.parse().map_err(Trouble::of)?).await,
                 _ => return Err(Trouble::of("Plays are counted by song and artist.")),

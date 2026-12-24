@@ -5,7 +5,9 @@
 //! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
+use chorus_services::discover::beyond::FoundSong;
 use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, RowSource, TrackRow};
 use serde::Serialize;
 
@@ -193,7 +195,9 @@ pub fn artist_with_albums(a: &ArtistRow, rows: &[AlbumRow], st: &Personal) -> Ar
 #[serde(rename_all = "camelCase")]
 pub struct Child {
     id: String,
-    parent: String,
+    /// The album, which a song that isn't in the library yet has none of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent: Option<String>,
     is_dir: bool,
     title: String,
     album: String,
@@ -217,7 +221,8 @@ pub struct Child {
     #[serde(skip_serializing_if = "Option::is_none")]
     bit_rate: Option<u32>,
     path: String,
-    album_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     artist_id: Option<String>,
     #[serde(rename = "type")]
@@ -253,17 +258,28 @@ const fn content_type(c: Codec) -> &'static str {
     }
 }
 
+/// The path shown for a song that has no file.
+fn streamed_path(provider: ProviderId, title: &str) -> String {
+    format!("{}/{title}.{}", provider.display_name(), provider.container())
+}
+
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
+    let (codec, bit_rate) = t.sent_as();
     let (path, size) = match &t.source {
+        // Cut out of a longer file when it is asked for; how large it gets isn't known before.
+        RowSource::File { path, part: true, .. } => {
+            let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+            (format!("{dir}/{}.flac", t.title.replace('/', "_")), 0)
+        }
         RowSource::File { path, size, .. } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
-        RowSource::Stream(provider) => (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0),
+        RowSource::Stream(provider) => (streamed_path(*provider, &t.title), 0),
     };
     let suffix =
         std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
         id: ids::track(t.uid),
-        parent: ids::album(t.album_uid),
+        parent: Some(ids::album(t.album_uid)),
         is_dir: false,
         title: t.title.clone(),
         album: t.album.clone(),
@@ -276,20 +292,53 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         cover_art: ids::album(t.album_uid),
         size,
         content_type: match &t.source {
-            RowSource::File { .. } => content_type(t.codec),
+            RowSource::File { .. } => content_type(codec),
             RowSource::Stream(provider) => provider.content_type(),
         },
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
-        bit_rate: t.bitrate_kbps,
+        bit_rate,
         path,
-        album_id: ids::album(t.album_uid),
+        album_id: Some(ids::album(t.album_uid)),
         artist_id: t.artist_uid.map(ids::artist),
         kind: "music",
         media_type: "song",
         is_video: false,
         starred: starred(st.tracks.get(&t.id)),
         user_rating: st.track_ratings.get(&t.id).map(|s| s.get()),
+    }
+}
+
+/// A song only a provider has yet: as [`child`] shows one that streams, without what only a row has.
+pub fn found(s: &FoundSong) -> Child {
+    let provider = s.stream.provider();
+    let id = ids::stream(&s.stream);
+    Child {
+        cover_art: id.clone(),
+        id,
+        parent: None,
+        is_dir: false,
+        title: s.title.clone(),
+        album: s.album.clone().unwrap_or_default(),
+        artist: s.artists.join(", "),
+        track: None,
+        disc_number: None,
+        year: s.year,
+        genre: None,
+        genres: Vec::new(),
+        size: 0,
+        content_type: provider.content_type(),
+        suffix: provider.container().to_owned(),
+        duration: s.duration_ms.map(|d| d / 1000),
+        bit_rate: None,
+        path: streamed_path(provider, &s.title),
+        album_id: None,
+        artist_id: None,
+        kind: "music",
+        media_type: "song",
+        is_video: false,
+        starred: None,
+        user_rating: None,
     }
 }
 
@@ -300,13 +349,13 @@ pub struct SearchResult3 {
     song: Vec<Child>,
 }
 
-pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
-    SearchResult3 { artist: artists(a, st), album: albums(al, st), song: songs(s, st) }
+pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], song: Vec<Child>, st: &Personal) -> SearchResult3 {
+    SearchResult3 { artist: artists(a, st), album: albums(al, st), song }
 }
 
 /// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
 pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
-    search_result(a, al, s, st)
+    search_result(a, al, songs(s, st), st)
 }
 
 /// An album as a directory (`Child` with `isDir`): the non-ID3 shape of `getAlbumList` and
@@ -373,8 +422,8 @@ pub struct SearchResult2 {
     song: Vec<Child>,
 }
 
-pub fn search_result2(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult2 {
-    SearchResult2 { artist: artists(a, st), album: album_dirs(al, st), song: songs(s, st) }
+pub fn search_result2(a: &[ArtistRow], al: &[AlbumRow], song: Vec<Child>, st: &Personal) -> SearchResult2 {
+    SearchResult2 { artist: artists(a, st), album: album_dirs(al, st), song }
 }
 
 /// `search` (Subsonic 1.0): songs only, as `match`, with the offset asked for. `totalHits` is
@@ -388,8 +437,8 @@ pub struct SearchResult1 {
     matches: Vec<Child>,
 }
 
-pub fn search_result1(offset: u32, s: &[TrackRow], st: &Personal) -> SearchResult1 {
-    SearchResult1 { offset, total_hits: u64::from(offset) + s.len() as u64, matches: songs(s, st) }
+pub fn search_result1(offset: u32, matches: Vec<Child>) -> SearchResult1 {
+    SearchResult1 { offset, total_hits: u64::from(offset) + matches.len() as u64, matches }
 }
 
 /// A playlist (`Playlist`, and `PlaylistWithSongs` when `entry` is filled). Only entries with a

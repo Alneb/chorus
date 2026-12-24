@@ -20,7 +20,7 @@ impl Chorus {
     pub async fn hate(self: Arc<Self>, song: String, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
-        let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
+        let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
         self.on_core(send(live, Op::Like { recording, feeling: on.then_some(Feeling::Hate) })).await
     }
 
@@ -70,7 +70,7 @@ impl Chorus {
 pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
     match pin(place) {
         Some(Pin::Track(id)) => {
-            recording(live, id).map(TargetRef::Recording).ok_or_else(|| Trouble::of("This song isn't known here yet."))
+            recording(live, id).map(TargetRef::Recording).ok_or_else(|| Trouble::of("This song isn’t known here yet."))
         }
         Some(Pin::Album(id)) => Ok(TargetRef::ReleaseGroup(id)),
         Some(Pin::Artist(id)) => Ok(TargetRef::Artist(id)),

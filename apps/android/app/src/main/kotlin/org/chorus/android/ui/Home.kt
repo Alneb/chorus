@@ -172,7 +172,7 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
       }
       if (away) item("here") {
         Section("On this phone")
-        if (here.isEmpty()) Text("No album yet. Tap the arrow of one while you are connected.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
+        if (here.isEmpty()) Text("No album yet. Open one while you are connected and tap its arrow.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
         else Covers(here, tile)
       }
       for (shelf in shelves.shown()) shelf(shelf, home, tile, others)

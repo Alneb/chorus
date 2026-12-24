@@ -9,7 +9,15 @@ use std::path::Path;
 /// # Panics
 /// When the file can't be written: a broken fixture is a failed test.
 pub fn wav(path: &Path) {
-    let (rate, data) = (8_000_u32, 1_600_u32);
+    wav_of(path, 100);
+}
+
+/// As [`wav`], this many milliseconds long.
+///
+/// # Panics
+/// When the file can't be written.
+pub fn wav_of(path: &Path, millis: u32) {
+    let (rate, data) = (8_000_u32, millis * 16);
     let mut w = Vec::with_capacity(44 + data as usize);
     w.extend_from_slice(b"RIFF");
     w.extend_from_slice(&(36 + data).to_le_bytes());

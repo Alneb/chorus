@@ -12,6 +12,8 @@ pub enum LibraryFile {
     /// Worth opening as audio; its real format comes from its content.
     Audio,
     Lyrics(Sidecar),
+    /// A CUE sheet: the songs that one audio file beside it holds ([`crate::cue`]).
+    Cue,
     /// Imported after the scan.
     Playlist(FileFormat),
 }
@@ -42,6 +44,7 @@ impl LibraryFile {
             "txt" => Some(Self::Lyrics(Sidecar::PlainText)),
             "srt" => Some(Self::Lyrics(Sidecar::Srt)),
             "ttml" => Some(Self::Lyrics(Sidecar::Ttml)),
+            "cue" => Some(Self::Cue),
             _ => FileFormat::of_path(path).map(Self::Playlist),
         }
     }
@@ -60,6 +63,7 @@ mod tests {
         assert_eq!(of("A/01 Song.elrc"), Some(LibraryFile::Lyrics(Sidecar::Lrc)));
         assert_eq!(of("A/01 Song.SRT"), Some(LibraryFile::Lyrics(Sidecar::Srt)));
         assert_eq!(of("A/01 Song.ttml"), Some(LibraryFile::Lyrics(Sidecar::Ttml)));
+        assert_eq!(of("A/Album.CUE"), Some(LibraryFile::Cue));
         assert_eq!(of("Evening.m3u"), Some(LibraryFile::Playlist(FileFormat::M3u8)));
         for none in ["cover.jpg", "notes.pdf", "Vol. 2", "R.E.M.", "flac", "x.part"] {
             assert_eq!(of(none), None, "{none}");

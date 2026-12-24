@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,6 +76,11 @@ fun Cover(name: String?, of: String, size: Dp, modifier: Modifier = Modifier, ro
     if (name != null) Picture(name, size)
   }
 }
+
+/** In a cover's place, for a line that stands for no music of its own: a folder, the way up, a new playlist. */
+@Composable
+fun Sign(glyph: Glyph, size: Dp, fill: Boolean = false, tint: Color = LocalColours.current.soft) =
+  Box(Modifier.size(size).clip(corners(size)).background(LocalColours.current.hover), Alignment.Center) { Drawn(glyph, null, fill = fill, tint = tint) }
 
 /** After how many seconds a picture that couldn't be had is asked for again, while it is shown: a new song's comes a little after the song. */
 private val ASK_AGAIN = listOf(5, 30, 120, 600)

@@ -37,6 +37,8 @@ use crate::services::{area, pass};
 pub const MOST_FILES: usize = 2_000;
 /// A preview nobody applied is forgotten.
 const KEPT_MS: i64 = 24 * 3600 * 1000;
+/// Why a file is never written to, renamed or moved for one of the songs in it.
+pub(super) const DIVIDED: &str = "it holds several songs, as its CUE sheet says: chorus leaves such a file as it is";
 
 /// The fields written when nobody names any: what a person sees and corrects. Totals are left out, as
 /// the library counts the songs that are here.
@@ -140,6 +142,10 @@ async fn plan_for(shelf: Shelf<'_>, user: UserId, mut files: Vec<IndexedFile>, f
     let mut items = Vec::with_capacity(files.len());
     let mut covers = Covers::default();
     for f in files {
+        if f.divided {
+            items.push(left_alone(&f));
+            continue;
+        }
         let mut cover = None;
         let wanted = match fill {
             Fill::Library(fields) | Fill::Replacing(fields) => match said(store, f.file).await? {
@@ -246,6 +252,19 @@ fn with_cover(tags: &NativeTags, at: usize, cover: &Cover) -> Option<Vec<String>
     Some(held)
 }
 
+/// A file of several songs, in a plan: told, and not touched.
+fn left_alone(f: &IndexedFile) -> NewItem {
+    NewItem {
+        file: f.file,
+        dir: f.dir,
+        path: f.at.path().clone(),
+        seen: FileSeen { fp: f.fp, tags: None },
+        change: ItemChange::Tags { changes: Vec::new() },
+        state: ItemState::Refused,
+        note: Some(DIVIDED.into()),
+    }
+}
+
 /// One file of a plan: what its tags hold now next to `wanted`. `cover`: the picture among it, and whether it takes
 /// the place of the one the file has.
 async fn looked_at(
@@ -343,6 +362,11 @@ async fn run(shelf: Shelf<'_>, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
     info!(op = %op.uuid, files = op.counts.planned, "writing tags");
     let (mut dirs, mut covers) = (Dirs::default(), Covers::default());
     for i in files(store, op, ItemState::Planned).await? {
+        // A sheet may have come since the plan was made.
+        if store.is_divided(i.item.file).await? {
+            note(store, op.id, i.seq, &Outcome::Failed(DIVIDED.into())).await?;
+            continue;
+        }
         let path = dirs.path(store, &i.item).await?;
         let changes = tags_of(&i.item.change);
         // Asked for each file: switching the library to read-only stops a long write.
@@ -437,6 +461,10 @@ pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str, only: Opti
         // It may have been moved since.
         if let Some(now) = store.indexed_as(i.item.file).await?.and_then(|(p, _)| LibPath::existing(p).ok()) {
             i.item.path = now;
+        }
+        if store.is_divided(i.item.file).await? {
+            let name = i.item.path.as_path().display();
+            return Err(OpError::Refused(format!("{name}: {DIVIDED}; nothing was taken back")));
         }
         let path = dirs.path(store, &i.item).await?;
         items.push(inverse(i, path).await?);

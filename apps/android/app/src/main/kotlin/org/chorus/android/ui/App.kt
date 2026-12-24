@@ -190,7 +190,7 @@ private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
     status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
     // The page it leads to says it itself.
     status.reached == Reached.LOGIN_PAGE && atGate -> null
-    status.reached == Reached.LOGIN_PAGE -> "A login page is in the way, of your server or of this Wi-Fi. Tap to sign in."
+    status.reached == Reached.LOGIN_PAGE -> "A login page is in the way. Tap to sign in."
     else -> null
   }
   if (text != null) {

@@ -6,6 +6,7 @@
 //! Run one file's tests with `cargo test -p chorus-subsonic --test it <module>::`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod found;
 mod http;
 // The adapters reach the store only through chorus-services: the same check as chorus-api's
 // (one file, so the rule has one definition), run with this crate's tests too.
