@@ -64,7 +64,9 @@ fn refused(e: &ServiceError) -> LbError {
         ServiceError::NotFound(what) => LbError::none(format!("Cannot find {what}.")),
         ServiceError::Forbidden(why) => LbError::forbidden(*why),
         ServiceError::Refused(why) | ServiceError::Conflict(why) => LbError::bad(why.clone()),
-        e if e.is_unique_violation() => LbError::bad("You have a playlist with this name already."),
+        e @ ServiceError::Store(_) if e.is_unique_violation() => {
+            LbError::bad("You have a playlist with this name already.")
+        }
         e @ ServiceError::Store(_) => failed(e),
     }
 }

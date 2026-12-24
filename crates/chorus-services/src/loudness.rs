@@ -214,8 +214,9 @@ mod tests {
         let file = lib.join("CDs/Untrue.wav");
         crate::testutil::wav_of(&file, 4000);
         let mut bytes = std::fs::read(&file).unwrap();
-        let half = bytes.len() / 2;
-        for (n, sample) in bytes[half..].chunks_exact_mut(2).enumerate() {
+        // Two of the four seconds, after the header.
+        let half = 44 + 2 * 16_000;
+        for (n, sample) in bytes[half..].as_chunks_mut::<2>().0.iter_mut().enumerate() {
             sample.copy_from_slice(&if n % 16 < 8 { 9_000_i16 } else { -9_000 }.to_le_bytes());
         }
         std::fs::write(&file, &bytes).unwrap();

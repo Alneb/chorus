@@ -179,7 +179,7 @@ impl Store {
 
     /// The albums the user heard songs of these artists from, the most played first. A song on several
     /// counts for one of them, as in [`Store::heard_albums`].
-    pub async fn albums_by_artist(
+    pub async fn albums_heard_by_artist(
         &self,
         user: UserId,
         from: UnixMs,
@@ -252,7 +252,7 @@ mod tests {
         let steps = store.artists_by_step(user, all.0, all.1, &[artist], ListenStep::Month).await.unwrap();
         assert_eq!(steps, [ArtistInStep { step: 11, artist, listens: 2 }]);
         assert_eq!(store.artists_by_step(user, all.0, all.1, &[], ListenStep::Year).await.unwrap(), []);
-        let albums = store.albums_by_artist(user, all.0, all.1, &[artist]).await.unwrap();
+        let albums = store.albums_heard_by_artist(user, all.0, all.1, &[artist]).await.unwrap();
         assert_eq!(albums, [(artist, row.album_id, 2)]);
     }
 }

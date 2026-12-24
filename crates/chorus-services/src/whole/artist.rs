@@ -229,8 +229,8 @@ impl Whole<'_> {
                 why = self.discover.silence();
             }
         }
-        let shelf = self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await?;
-        Ok(FullArtist { why, ..shelf })
+        let whole = self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await?;
+        Ok(FullArtist { why, ..whole })
     }
 
     /// What the source that knows an artist of ours has to `ask` of them, and which source that is.

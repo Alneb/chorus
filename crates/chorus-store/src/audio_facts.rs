@@ -40,6 +40,15 @@ pub struct SongSound {
     pub duration: Option<DurationMs>,
 }
 
+#[derive(sqlx::FromRow)]
+struct SoundRow {
+    dir: String,
+    path: String,
+    starts: Option<i64>,
+    ends: Option<i64>,
+    long: Option<i64>,
+}
+
 /// An indexed audio file of a directory that a walk did not find.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VanishedFile {
@@ -93,8 +102,8 @@ impl Store {
 
     /// Where a recording can be heard in the library: its best playable file, or its place in a longer one.
     pub async fn sound_of(&self, recording: Id<Recording>) -> Result<Option<SongSound>> {
-        let row: Option<(String, String, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
-            "SELECT d.path, f.path, c.segment_start_ms, c.segment_end_ms, c.duration_ms
+        let row: Option<SoundRow> = sqlx::query_as(
+            "SELECT d.path AS dir, f.path, c.segment_start_ms AS starts, c.segment_end_ms AS ends, c.duration_ms AS long
                FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
               WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1
               ORDER BY c.segment_start_ms IS NOT NULL, c.pick_rank DESC, c.id LIMIT 1",
@@ -102,9 +111,9 @@ impl Store {
         .bind(recording.raw())
         .fetch_optional(self.reader())
         .await?;
-        row.map(|(dir, path, start, end, long)| {
-            let duration = long.and_then(|d| u64::try_from(d).ok()).map(DurationMs);
-            Ok(SongSound { at: stored_at(&dir, &path)?, part: PlayedPart::read(start, end), duration })
+        row.map(|r| {
+            let duration = r.long.and_then(|d| u64::try_from(d).ok()).map(DurationMs);
+            Ok(SongSound { at: stored_at(&r.dir, &r.path)?, part: PlayedPart::read(r.starts, r.ends), duration })
         })
         .transpose()
     }

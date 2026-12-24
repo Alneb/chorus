@@ -146,7 +146,7 @@ async fn artists(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response
     let top = top_artists(&state, d.user.id, asked.from, asked.until).await?;
     let ids: Vec<ArtistId> = top.iter().map(|h| h.item.id).collect();
     let svc = state.svc();
-    let heard = svc.per_user().albums_by_artist(d.user.id, asked.from, asked.until, &ids).await;
+    let heard = svc.per_user().albums_heard_by_artist(d.user.id, asked.from, asked.until, &ids).await;
     let heard = heard.map_err(|e| failed(&e))?;
     let mut releases: Vec<_> = heard.iter().map(|(_, release, _)| *release).collect();
     releases.sort_unstable_by_key(|r| r.raw());
