@@ -324,7 +324,7 @@ impl Store {
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                GROUP BY tg.genre_id, r.id
-               ORDER BY tg.genre_id, ra.text COLLATE NOCASE, r.id"#
+               ORDER BY tg.genre_id, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id"#
         )
         .fetch_all(self.reader())
         .await?;
@@ -384,7 +384,7 @@ impl Store {
                WHERE r.hidden = 0 AND r.owned = 1
                  AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id
                               WHERE tg.genre_id = ?1)
-               ORDER BY ra.text COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"#,
+               ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"#,
             genre,
             limit,
             offset

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\" FROM release r\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.hidden = 0 AND r.owned = 1\n                 AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id\n                              WHERE tg.genre_id = ?1)\n               ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bc6568a76c490c9f206d707f195b73a2cd232427aafe9b5378845ee285077ab8"
+}

@@ -68,6 +68,13 @@
   ],
   "query": "SELECT t.release_id AS \"album!: i64\", g.name AS \"name!: String\" FROM track_genre tg JOIN track t ON t.id = tg.track_id JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 WHERE tg.track_id IN (SELECT x.id FROM track x WHERE x.release_id IN (SELECT value FROM json_each(?1))) GROUP BY t.release_id, g.id ORDER BY t.release_id, SUM(tg.weight) DESC, g.name"
  },
+ "1212335e0f4e": {
+  "plan": [
+   "scan track_genre",
+   "sort"
+  ],
+  "query": "SELECT r.id AS \"id!: i64\" FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.hidden = 0 AND r.owned = 1 AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id WHERE tg.genre_id = ?1) ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"
+ },
  "12a71e777cf7": {
   "plan": [
    "scan copy"
@@ -284,14 +291,6 @@
   ],
   "query": "SELECT DISTINCT user_id AS \"u!: i64\" FROM liked WHERE recording_id IS NULL ORDER BY user_id"
  },
- "41f28dd1f2c7": {
-  "plan": [
-   "scan track",
-   "scan track by an index",
-   "sort"
-  ],
-  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.name AS \"name!: String\", COUNT(DISTINCT t.id) AS \"songs!: i64\", COUNT(DISTINCT t.release_id) AS \"albums!: i64\" FROM genre g JOIN track_genre tg ON tg.genre_id = g.id JOIN track t ON t.id = tg.track_id JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1 JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 WHERE g.hidden = 0 AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1) GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"
- },
  "42564d5f4099": {
   "plan": [
    "sort"
@@ -328,13 +327,6 @@
    "sort"
   ],
   "query": "SELECT position AS \"p!: i64\", format, title FROM medium ORDER BY position"
- },
- "4e7e5a14baa3": {
-  "plan": [
-   "scan track",
-   "scan track by an index"
-  ],
-  "query": "SELECT DISTINCT t.recording_id AS \"id!: i64\", g.name AS \"name!: String\" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id"
  },
  "4f205b7a3470": {
   "plan": [
@@ -778,13 +770,6 @@
   ],
   "query": "SELECT t.id AS \"track!: i64\", p.copy_id AS \"c!: i64\" FROM json_each(?1) j JOIN track t ON t.id = j.value JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id AND (p.release_id IS NULL OR p.release_id = t.release_id) ORDER BY t.id, p.release_id IS NULL"
  },
- "ab5e79e3387e": {
-  "plan": [
-   "scan track_genre",
-   "sort"
-  ],
-  "query": "SELECT r.id AS \"id!: i64\" FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.hidden = 0 AND r.owned = 1 AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id WHERE tg.genre_id = ?1) ORDER BY ra.text COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"
- },
  "abe9e1faa1db": {
   "plan": [
    "scan artist"
@@ -809,13 +794,13 @@
   ],
   "query": "SELECT id AS \"id!: i64\", uuid, user_id, protocol, base_url FROM scrobble_account WHERE user_id = ? AND enabled = 1 ORDER BY id"
  },
- "b283db3478ba": {
+ "b159f29714e4": {
   "plan": [
    "scan track",
    "scan track by an index",
    "sort"
   ],
-  "query": "SELECT tg.genre_id AS \"genre!: i64\", r.uuid AS \"uid!: String\" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 GROUP BY tg.genre_id, r.id ORDER BY tg.genre_id, ra.text COLLATE NOCASE, r.id"
+  "query": "SELECT tg.genre_id AS \"genre!: i64\", r.uuid AS \"uid!: String\" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 GROUP BY tg.genre_id, r.id ORDER BY tg.genre_id, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id"
  },
  "b45a3319dc80": {
   "plan": [
