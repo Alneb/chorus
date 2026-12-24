@@ -62,6 +62,9 @@ pub struct Shared {
     /// Set before `launched`.
     files: OnceLock<PathBuf>,
     core: RwLock<Option<Core>>,
+    /// The app itself, whose window the desktop's player widget raises.
+    #[cfg(not(target_os = "android"))]
+    app: OnceLock<tauri::AppHandle>,
     /// Whether the launch is over: the stored login started, failed to, or isn't there. The window
     /// opens before that, and a page told "no core" in between asked for a login it didn't need.
     launched: watch::Sender<bool>,
@@ -77,6 +80,8 @@ impl Shared {
     fn new() -> Self {
         Self {
             files: OnceLock::new(),
+            #[cfg(not(target_os = "android"))]
+            app: OnceLock::new(),
             core: RwLock::new(None),
             launched: watch::Sender::new(false),
             resuming: tokio::sync::Mutex::new(()),
@@ -130,10 +135,10 @@ impl Shared {
 
     fn follow(&self, core: &Core) {
         #[cfg(target_os = "android")]
-        use android::follow;
+        let following = android::follow(core.clone());
         #[cfg(not(target_os = "android"))]
-        use desktop::follow;
-        let task = tauri::async_runtime::spawn(follow(core.clone()));
+        let following = desktop::follow(core.clone(), self.app.get().cloned());
+        let task = tauri::async_runtime::spawn(following);
         let old = self.follower.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(task);
         if let Some(old) = old {
             old.abort();
@@ -246,6 +251,8 @@ pub fn run() {
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "chorus app starting");
             let shared = app.state::<Arc<Shared>>().inner().clone();
             let _ = shared.files.set(files);
+            #[cfg(not(target_os = "android"))]
+            let _ = shared.app.set(app.handle().clone());
             #[cfg(target_os = "android")]
             android::attach(shared.clone());
             // Beside the window, which draws meanwhile; whatever the page asks waits for it.

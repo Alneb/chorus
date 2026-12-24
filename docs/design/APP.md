@@ -165,7 +165,8 @@ rather than sign with another key.
 
 ## 7. The desktop
 
-- **Media keys** and the desktop's player controls work through MPRIS, with the cover.
+- **Media keys** and the desktop's player controls work through MPRIS, with the cover. Shuffle, repeat, the volume and
+  the place in the song can be set there, and a click on the player brings the window to the front.
 - **Data** (the login, the mirror, covers and kept music) is in the app's data folder, `~/.local/share/org.chorus.app/`.
 - **Packages.** Each release has a `.deb`, an `.rpm`, an AppImage and a Flatpak, for x86_64.
 

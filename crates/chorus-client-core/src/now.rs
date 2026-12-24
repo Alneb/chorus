@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
+use chorus_domain::queue::Repeat;
 use chorus_domain::time::Speed;
 use chorus_wire::connect::{EndpointId, EndpointView, Presence, Remote};
 use chorus_wire::library::TrackDto;
@@ -165,6 +166,8 @@ pub struct Now {
     pub volume: u8,
     /// Another device plays it: the name of that device.
     pub on: Option<String>,
+    pub shuffle: bool,
+    pub repeat: Repeat,
 }
 
 impl Now {
@@ -270,9 +273,10 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
     let volume = volume(&snapshot, &connect);
     let device = connect.devices.iter().find(|d| away && Some(d.id) == connect.player.active);
     let on = device.map(|d| d.name.clone());
+    let (shuffle, repeat) = (snapshot.queue.shuffle().is_some(), snapshot.queue.repeat());
     if !loaded {
         let title = on.as_ref().map_or_else(|| "Nothing playing".to_owned(), |d| format!("Playing on {d}"));
-        return Now { title, volume, on, ..Now::default() };
+        return Now { title, volume, on, shuffle, repeat, ..Now::default() };
     }
     let playing = if away { connect.player.playing } else { snapshot.transport != Transport::Paused };
     let song = facts.map(|f| &f.song);
@@ -289,6 +293,8 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
         speed: speed(&snapshot, &connect),
         volume,
         on,
+        shuffle,
+        repeat,
     }
 }
 

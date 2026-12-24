@@ -93,10 +93,21 @@ async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Res
     let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
     #[cfg(feature = "media-keys")]
     let media = {
+        use chorus_client_core::media_keys::{App, MediaKeys, Request};
+        use chorus_client_core::player::Command;
+        use chorus_domain::queue::QueueOp;
         let s = session.clone();
-        chorus_client_core::media_keys::MediaKeys::start("chorus", "chorus", move |c| s.player(c))
-            .map_err(|e| tracing::info!(error = %e, "no media keys (no session bus?)"))
-            .ok()
+        let app = App { bus: "chorus".into(), name: "chorus".into(), launcher: "chorus".into(), raises: false };
+        let answer = move |request| match request {
+            Request::Player(command) => s.player(command),
+            Request::Repeat(repeat) => s.player(Command::Edit(QueueOp::SetRepeat { repeat })),
+            Request::Shuffle(on) => {
+                let s = s.clone();
+                tokio::spawn(async move { s.set_shuffle(on).await });
+            }
+            Request::Raise => {}
+        };
+        MediaKeys::start(app, answer).map_err(|e| tracing::info!(error = %e, "no media keys (no session bus?)")).ok()
     };
     let (services, mut inputs) = Services::new(session, streams, files);
     let snapshot = inputs.streams.snapshots.borrow_and_update().clone();
