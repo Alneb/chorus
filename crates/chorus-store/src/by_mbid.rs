@@ -86,8 +86,9 @@ impl Store {
     pub async fn albums_by_mbid(&self, ids: &[Mbid<ReleaseGroup>]) -> Result<HashMap<Mbid<ReleaseGroup>, AlbumOfMbid>> {
         let rows: Vec<(String, i64, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT g.mbid, r.id, g.primary_type, COALESCE(g.first_date, CAST(r.date_year AS TEXT)) FROM release_group g
-             JOIN release r ON r.id = (SELECT x.id FROM release x WHERE x.release_group_id = g.id AND x.hidden = 0
-                                       ORDER BY x.id IS NOT g.default_release_id, x.owned DESC, x.id LIMIT 1)
+             JOIN release r ON r.id = COALESCE(
+                 (SELECT x.id FROM release x WHERE x.id = g.default_release_id AND x.hidden = 0),
+                 (SELECT min(x.id) FROM release x WHERE x.release_group_id = g.id AND x.hidden = 0))
              WHERE g.mbid IN (SELECT value FROM json_each(?1))",
         )
         .bind(list(ids)?)

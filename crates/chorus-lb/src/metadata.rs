@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use chorus_domain::entity::{Artist, Recording, ReleaseGroup};
@@ -23,8 +23,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::LbState;
-use crate::charts::failed;
-use crate::listenbrainz::{LbError, LibraryKey, MAX_COUNT, Scrobbler, internal_from, key_of_msid, msid};
+use crate::listenbrainz::{
+    Ask, LbError, LibraryKey, MAX_COUNT, Scrobbler, failed, internal_from, json_body, key_of_msid, msid,
+};
 
 /// LB's `MAX_LOOKUPS_PER_POST` and `MAX_MAPPING_QUERY_LENGTH`.
 const MAX_LOOKUPS: usize = 50;
@@ -142,11 +143,7 @@ struct RecordingsBody {
 }
 
 /// `GET /1/metadata/recording/`: an object by id; an id the library lacks is left out, as LB does.
-async fn recordings(
-    State(state): State<Arc<LbState>>,
-    LibraryKey(_): LibraryKey,
-    Query(q): Query<RecordingsQuery>,
-) -> Result<Response, LbError> {
+async fn recordings(Ask { state, q, .. }: Ask<RecordingsQuery, LibraryKey>) -> Result<Response, LbError> {
     let asked = ids(q.recording_mbids.as_deref().unwrap_or_default().split(','), "recording_mbid")?;
     let known = songs(&state, &asked, Parts::read(q.inc.as_deref())?).await?;
     Ok(axum::Json(known).into_response())
@@ -158,8 +155,7 @@ async fn posted_recordings(
     LibraryKey(_): LibraryKey,
     body: Bytes,
 ) -> Result<Response, LbError> {
-    let b: RecordingsBody =
-        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let b: RecordingsBody = json_body(&body)?;
     let asked = ids(b.recording_mbids.iter().map(String::as_str), "recording_mbid")?;
     let known = songs(&state, &asked, Parts::read(b.inc.as_deref())?).await?;
     Ok(axum::Json(known).into_response())
@@ -205,11 +201,7 @@ struct AlbumsQuery {
 }
 
 /// `GET /1/metadata/release_group/`.
-async fn albums(
-    State(state): State<Arc<LbState>>,
-    LibraryKey(_): LibraryKey,
-    Query(q): Query<AlbumsQuery>,
-) -> Result<Response, LbError> {
+async fn albums(Ask { state, q, .. }: Ask<AlbumsQuery, LibraryKey>) -> Result<Response, LbError> {
     let asked: Vec<Mbid<ReleaseGroup>> =
         ids(q.release_group_mbids.as_deref().unwrap_or_default().split(','), "release_group_mbid")?;
     let parts = Parts::read(q.inc.as_deref())?;
@@ -250,11 +242,7 @@ struct ArtistsQuery {
 }
 
 /// `GET /1/metadata/artist/`: a list, as LB answers here.
-async fn artists(
-    State(state): State<Arc<LbState>>,
-    LibraryKey(_): LibraryKey,
-    Query(q): Query<ArtistsQuery>,
-) -> Result<Response, LbError> {
+async fn artists(Ask { state, q, .. }: Ask<ArtistsQuery, LibraryKey>) -> Result<Response, LbError> {
     let asked = ids(q.artist_mbids.as_deref().unwrap_or_default().split(','), "artist_mbid")?;
     Parts::read(q.inc.as_deref())?;
     let found = state.svc().ids().artists_by_mbid(&asked).await.map_err(|e| failed(&e))?;
@@ -284,11 +272,7 @@ struct LookupsBody {
 }
 
 /// `GET /1/metadata/lookup/`: `{}` when nothing here is surely meant, or it has no MusicBrainz id.
-async fn lookup(
-    State(state): State<Arc<LbState>>,
-    LibraryKey(d): LibraryKey,
-    Query(q): Query<Names>,
-) -> Result<Response, LbError> {
+async fn lookup(Ask { state, d, q, .. }: Ask<Names, LibraryKey>) -> Result<Response, LbError> {
     let parts = Parts::read(q.inc.as_deref())?;
     let Some((id, mut found)) = named(&state, d.user.id, &q).await? else {
         return Ok(axum::Json(json!({})).into_response());
@@ -306,7 +290,7 @@ async fn lookups(
     LibraryKey(d): LibraryKey,
     body: Bytes,
 ) -> Result<Response, LbError> {
-    let b: LookupsBody = serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let b: LookupsBody = json_body(&body)?;
     match b.recordings.len() {
         0 => return Err(LbError::bad("No recordings were given.")),
         n if n > MAX_LOOKUPS => return Err(LbError::bad(format!("No more than {MAX_LOOKUPS} recordings at once."))),
@@ -360,7 +344,7 @@ struct MappingBody {
 /// `POST /1/metadata/submit_manual_mapping/`: link the caller's listens of a text to a recording of the
 /// library.
 async fn map(State(state): State<Arc<LbState>>, Scrobbler(d): Scrobbler, body: Bytes) -> Result<Response, LbError> {
-    let b: MappingBody = serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let b: MappingBody = json_body(&body)?;
     let key = b.recording_msid.as_deref().and_then(key_of_msid);
     let key = key.ok_or_else(|| LbError::bad("recording_msid is required and must be a UUID."))?;
     let mbid = b.recording_mbid.as_deref().and_then(|m| Mbid::<Recording>::parse(m.trim()).ok());
@@ -382,11 +366,7 @@ struct MappingQuery {
 }
 
 /// `GET /1/metadata/get_manual_mapping/`: only a link made by hand counts.
-async fn mapped(
-    State(state): State<Arc<LbState>>,
-    Scrobbler(d): Scrobbler,
-    Query(q): Query<MappingQuery>,
-) -> Result<Response, LbError> {
+async fn mapped(Ask { state, d, q, .. }: Ask<MappingQuery, Scrobbler>) -> Result<Response, LbError> {
     let key = q.recording_msid.as_deref().and_then(key_of_msid);
     let key = key.ok_or_else(|| LbError::bad("recording_msid is required and must be a UUID."))?;
     let link = state.scrobbles.link_of(d.user.id, &key).await.map_err(|e| internal_from(&e))?;

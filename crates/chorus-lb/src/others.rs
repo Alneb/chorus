@@ -4,8 +4,7 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_domain::entity::ReleaseGroup;
@@ -16,8 +15,7 @@ use chorus_services::suggestions::AlbumToTry;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::charts::failed;
-use crate::listenbrainz::{LbError, Own, OwnLibrary, Scrobbler, number};
+use crate::listenbrainz::{Ask, LbError, Own, OwnLibrary, Scrobbler, failed, json_body, number};
 use crate::{LbState, to_secs};
 
 pub(crate) fn router() -> Router<Arc<LbState>> {
@@ -51,11 +49,7 @@ fn is_on(v: Option<&str>) -> bool {
 
 /// `GET /1/user/{user}/fresh_releases`: the new and announced releases chorus found of the caller's
 /// artists. It only reads the kept list; an edition's id isn't in it.
-async fn fresh(
-    State(state): State<Arc<LbState>>,
-    OwnLibrary(d): OwnLibrary,
-    Query(q): Query<FreshQuery>,
-) -> Result<Response, LbError> {
+async fn fresh(Ask { state, d, q, .. }: Ask<FreshQuery, OwnLibrary>) -> Result<Response, LbError> {
     let days = number(q.days.as_deref(), "days")?.unwrap_or(DAYS);
     if !(1..=MAX_DAYS).contains(&days) {
         return Err(LbError::bad(format!("days must be between 1 and {MAX_DAYS}.")));
@@ -112,13 +106,9 @@ struct StopBody {
 async fn stop_playing(
     State(state): State<Arc<LbState>>,
     Scrobbler(d): Scrobbler,
-    body: Bytes,
+    body: String,
 ) -> Result<Response, LbError> {
-    let b: StopBody = if body.trim_ascii().is_empty() {
-        StopBody::default()
-    } else {
-        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?
-    };
+    let b: StopBody = if body.trim().is_empty() { StopBody::default() } else { json_body(body.as_bytes())? };
     let client = b.client.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if !state.scrobbles.clear_now_playing(d.user.id, client) {
         return Err(LbError::none("What is playing now was not submitted by this client."));
@@ -132,7 +122,7 @@ struct UsersQuery {
 }
 
 /// `GET /1/search/users/`: only the caller. Who else is here is nobody's business.
-async fn users(Scrobbler(d): Scrobbler, Query(q): Query<UsersQuery>) -> Response {
+async fn users(Ask { d, q, .. }: Ask<UsersQuery, Scrobbler>) -> Response {
     let term = q.search_term.unwrap_or_default().trim().to_lowercase();
     let found = !term.is_empty() && d.user.name.to_lowercase().contains(&term);
     let users: Vec<Value> = found.then(|| json!({ "user_name": d.user.name })).into_iter().collect();
@@ -146,7 +136,7 @@ struct ImportQuery {
 
 /// `GET /1/latest-import`: 0, LB's word for "never": chorus's own imports know by themselves what they
 /// have.
-async fn latest_import(Scrobbler(d): Scrobbler, Query(q): Query<ImportQuery>) -> Result<Response, LbError> {
+async fn latest_import(Ask { d, q, .. }: Ask<ImportQuery, Scrobbler>) -> Result<Response, LbError> {
     if let Some(user) = q.user_name.filter(|u| !u.eq_ignore_ascii_case(&d.user.name)) {
         return Err(LbError::not_found(&user));
     }

@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any, get, post};
@@ -18,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::LbState;
-use crate::listenbrainz::{LbError, MAX_COUNT, Own, Scrobbler, number};
+use crate::listenbrainz::{Ask, LbError, MAX_COUNT, Own, Scrobbler, json_body, number};
 
 pub(crate) fn router() -> Router<Arc<LbState>> {
     let mut router = empty().merge(popularity());
@@ -158,14 +157,14 @@ impl PageQuery {
     }
 }
 
-async fn pins(Own(d): Own, Query(q): Query<PageQuery>) -> Result<Response, LbError> {
+async fn pins(Ask { d, q, .. }: Ask<PageQuery>) -> Result<Response, LbError> {
     let body = json!({
         "count": 0, "offset": q.offset()?, "pinned_recordings": [], "total_count": 0, "user_name": d.user.name,
     });
     Ok(axum::Json(body).into_response())
 }
 
-async fn pins_of_followed(Own(d): Own, Query(q): Query<PageQuery>) -> Result<Response, LbError> {
+async fn pins_of_followed(Ask { d, q, .. }: Ask<PageQuery>) -> Result<Response, LbError> {
     let body = json!({ "count": 0, "offset": q.offset()?, "pinned_recordings": [], "user_name": d.user.name });
     Ok(axum::Json(body).into_response())
 }
@@ -174,7 +173,7 @@ async fn no_current_pin(Own(d): Own) -> Response {
     axum::Json(json!({ "pinned_recording": null, "user_name": d.user.name })).into_response()
 }
 
-async fn ratings(Own(d): Own, Query(q): Query<PageQuery>) -> Result<Response, LbError> {
+async fn ratings(Ask { d, q, .. }: Ask<PageQuery>) -> Result<Response, LbError> {
     let body = json!({ "count": 0, "feedback": [], "offset": q.offset()?, "total_count": 0, "user_name": d.user.name });
     Ok(axum::Json(body).into_response())
 }
@@ -198,7 +197,7 @@ fn popularity() -> Router<Arc<LbState>> {
 }
 
 fn no_counts(_: &Scrobbler, field: &str, body: &[u8]) -> Result<Response, LbError> {
-    let body: Value = serde_json::from_slice(body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let body: Value = json_body(body)?;
     let list = format!("{field}s");
     let asked = body[list.as_str()].as_array().ok_or_else(|| LbError::bad(format!("{list} is required.")))?;
     if asked.len() > MAX_COUNT as usize {

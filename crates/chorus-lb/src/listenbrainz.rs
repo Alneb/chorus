@@ -16,6 +16,7 @@
 //! they need a key of that user (a listening history is private data).
 
 use std::collections::HashMap;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use axum::Router;
@@ -30,9 +31,11 @@ use chorus_domain::id::{Isrc, Mbid, RecordingId};
 use chorus_domain::listen::{ListenOrigin, ListenText, MessyKey, NewListen};
 use chorus_domain::scope::Scope;
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::ServiceError;
 use chorus_services::model::{DeviceRow, ListenRange, SongIds, StoredListen};
 use chorus_services::scrobble::{NowPlaying, ScrobbleError, now};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tracing::warn;
 
@@ -174,8 +177,7 @@ async fn submit(
     body: Bytes,
 ) -> Result<Response, LbError> {
     let device = authorised(&state, &headers).await?;
-    let sub: Submission =
-        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let sub: Submission = json_body(&body)?;
     let kind = sub
         .listen_type
         .as_deref()
@@ -360,12 +362,18 @@ macro_rules! callers {
             async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
                 let caller = authorised_for(state, &parts.headers, Scope::$scope).await?;
                 if $own {
-                    let user = named_user(parts, state).await?;
+                    let user = named(parts, state, "user").await?;
                     if !caller.user.name.eq_ignore_ascii_case(&user) {
                         return Err(LbError::not_found(&user));
                     }
                 }
                 Ok(Self(caller))
+            }
+        }
+
+        impl From<$name> for DeviceRow {
+            fn from(caller: $name) -> Self {
+                caller.0
             }
         }
     )*};
@@ -383,12 +391,35 @@ callers! {
     LibraryKey => Library, own: false;
 }
 
-/// The `{user}` of the address.
-async fn named_user(parts: &mut Parts, state: &Arc<LbState>) -> Result<String, LbError> {
+/// The part of the address that a route calls `what`.
+pub(crate) async fn named(parts: &mut Parts, state: &Arc<LbState>, what: &str) -> Result<String, LbError> {
     let named = RawPathParams::from_request_parts(parts, state).await;
     let named = named.map_err(|_| LbError::bad("the address is not readable"))?;
-    let user = named.iter().find(|(name, _)| *name == "user").map(|(_, user)| user.to_owned());
-    user.ok_or_else(|| LbError::bad("the address names no user"))
+    let part = named.iter().find(|(name, _)| *name == what).map(|(_, part)| part.to_owned());
+    part.ok_or_else(|| LbError::bad(format!("the address names no {what}")))
+}
+
+/// What most handlers are asked with: the server, the caller (let in as `C`) and the query.
+pub(crate) struct Ask<Q, C = Own> {
+    pub(crate) state: Arc<LbState>,
+    pub(crate) d: DeviceRow,
+    pub(crate) q: Q,
+    caller: PhantomData<fn() -> C>,
+}
+
+impl<Q, C> FromRequestParts<Arc<LbState>> for Ask<Q, C>
+where
+    Q: DeserializeOwned,
+    C: FromRequestParts<Arc<LbState>, Rejection = LbError> + Into<DeviceRow>,
+{
+    type Rejection = LbError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
+        let d = C::from_request_parts(parts, state).await?.into();
+        let query = Query::<Q>::from_request_parts(parts, state).await;
+        let Query(q) = query.map_err(|e| LbError::bad(e.body_text()))?;
+        Ok(Self { state: Arc::clone(state), d, q, caller: PhantomData })
+    }
 }
 
 /// `GET /1/user/{user}/playing-now`.
@@ -426,11 +457,7 @@ pub(crate) fn number(value: Option<&str>, name: &str) -> Result<Option<i64>, LbE
 }
 
 /// `GET /1/user/{user}/listens`: newest first; `max_ts`/`min_ts` exclusive, not both.
-async fn listens(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ListensQuery>,
-) -> Result<Response, LbError> {
+async fn listens(Ask { state, d, q, .. }: Ask<ListensQuery>) -> Result<Response, LbError> {
     let count = number(q.count.as_deref(), "count")?
         .map_or(DEFAULT_COUNT, |c| u32::try_from(c.max(0)).unwrap_or(MAX_COUNT).min(MAX_COUNT));
     let range = match (number(q.max_ts.as_deref(), "max_ts")?, number(q.min_ts.as_deref(), "min_ts")?) {
@@ -581,6 +608,17 @@ pub(crate) fn track_metadata(t: &ListenText, song: Option<RecordingId>, known: &
     meta
 }
 
+/// The JSON a client posted.
+pub(crate) fn json_body<T: DeserializeOwned>(body: &[u8]) -> Result<T, LbError> {
+    serde_json::from_slice(body).map_err(|_| LbError::bad("Invalid JSON document submitted."))
+}
+
+/// A read that failed, logged.
+pub(crate) fn failed(e: &ServiceError) -> LbError {
+    warn!(error = %e, "answering a ListenBrainz client failed");
+    LbError::internal()
+}
+
 /// A scrobbling step that failed, logged.
 pub(crate) fn internal_from(e: &ScrobbleError) -> LbError {
     warn!(error = %e, "answering a ListenBrainz client failed");
@@ -602,7 +640,7 @@ async fn delete_listen(
     body: Bytes,
 ) -> Result<Response, LbError> {
     let device = authorised(&state, &headers).await?;
-    let b: DeleteBody = serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let b: DeleteBody = json_body(&body)?;
     let at = b.listened_at.as_ref().and_then(integer).ok_or_else(|| LbError::bad("listened_at is required."))?;
     let key = b
         .recording_msid

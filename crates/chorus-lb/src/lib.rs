@@ -8,7 +8,7 @@
 //! * `others`: fresh releases, connected services and the like.
 //! * `nothing`: what ListenBrainz has and chorus doesn't: its empty answers, or a clear 501.
 //! * `metadata`: what the library knows of MusicBrainz's ids and of names.
-//! * `charts`, `activity`: ListenBrainz's statistics of one's own listens, `stats/user/{u}/…`.
+//! * `charts`, `times`, `activity`: ListenBrainz's statistics of one's own listens, `stats/user/{u}/…`.
 //! * [`audioscrobbler`]: the Last.fm 2.0 scrobble API under `/2.0/` (`auth.getMobileSession`,
 //!   `track.scrobble`, `track.updateNowPlaying`) for clients that only speak Last.fm/GNU FM.
 //!   Audioscrobbler 1.2 is not served (SCROBBLES.md says why).
@@ -29,6 +29,7 @@ mod metadata;
 mod nothing;
 mod others;
 mod playlists;
+mod times;
 
 use std::sync::Arc;
 
@@ -58,6 +59,7 @@ impl LbState {
 pub fn router(state: Arc<LbState>) -> Router {
     listenbrainz::router()
         .merge(charts::router())
+        .merge(times::router())
         .merge(activity::router())
         .merge(feedback::router())
         .merge(metadata::router())

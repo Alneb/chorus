@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_domain::entity::Recording;
@@ -16,10 +16,9 @@ use chorus_services::model::StoredLike;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::charts::failed;
 use crate::listenbrainz::{
-    DEFAULT_COUNT, LbError, MAX_COUNT, Own, Scrobbler, integer, internal_from, key_of_msid, known_songs, msid, number,
-    track_metadata,
+    Ask, DEFAULT_COUNT, LbError, MAX_COUNT, Own, Scrobbler, failed, integer, internal_from, json_body, key_of_msid,
+    known_songs, msid, number, track_metadata,
 };
 use crate::{LbState, to_secs};
 
@@ -58,8 +57,7 @@ async fn feedback(
     Scrobbler(device): Scrobbler,
     body: Bytes,
 ) -> Result<Response, LbError> {
-    let b: FeedbackBody =
-        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let b: FeedbackBody = json_body(&body)?;
     let score = b.score.as_ref().and_then(integer).ok_or_else(|| LbError::bad("JSON document requires a score."))?;
     let wish = Feeling::from_lb_score(score).map_err(|e| LbError::bad(e.to_string()))?;
     let user = device.user.id;
@@ -174,20 +172,14 @@ async fn page(
 
 /// `GET /1/feedback/user/{user}/get-feedback`: the user's likes, newest first (LB's shape;
 /// a key of that user only, like the listens).
-async fn of_user(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<PageQuery>,
-) -> Result<Response, LbError> {
+async fn of_user(Ask { state, d, q, .. }: Ask<PageQuery>) -> Result<Response, LbError> {
     page(&state, (d.user.id, &d.user.name), &q, None).await
 }
 
 /// `GET /1/feedback/recording/{mbid}/get-feedback-mbid`: only what the caller feels about it.
 async fn of_mbid(
-    State(state): State<Arc<LbState>>,
-    Scrobbler(d): Scrobbler,
+    Ask { state, d, q, .. }: Ask<PageQuery, Scrobbler>,
     Path(recording): Path<String>,
-    Query(q): Query<PageQuery>,
 ) -> Result<Response, LbError> {
     let subject = by_mbids(&state, &[mbid(&recording)?]).await?.pop();
     page(&state, (d.user.id, &d.user.name), &q, subject.as_ref()).await
@@ -195,10 +187,8 @@ async fn of_mbid(
 
 /// `GET /1/feedback/recording/{msid}/get-feedback`: only what the caller feels about it.
 async fn of_msid(
-    State(state): State<Arc<LbState>>,
-    Scrobbler(d): Scrobbler,
+    Ask { state, d, q, .. }: Ask<PageQuery, Scrobbler>,
     Path(recording): Path<String>,
-    Query(q): Query<PageQuery>,
 ) -> Result<Response, LbError> {
     let subject = by_msid(&state, d.user.id, key(&recording)?).await?;
     page(&state, (d.user.id, &d.user.name), &q, Some(&subject)).await
@@ -226,11 +216,7 @@ fn listed(s: Option<String>) -> Vec<String> {
 }
 
 /// `GET /1/feedback/user/{user}/get-feedback-for-recordings`.
-async fn asked_for(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<RecordingsQuery>,
-) -> Result<Response, LbError> {
+async fn asked_for(Ask { state, d, q, .. }: Ask<RecordingsQuery>) -> Result<Response, LbError> {
     let body = RecordingsBody {
         recording_msids: listed(q.recording_msids.or(q.recordings)),
         recording_mbids: listed(q.recording_mbids),
@@ -240,7 +226,7 @@ async fn asked_for(
 
 /// The same with the ids in the body, for many of them.
 async fn posted_for(State(state): State<Arc<LbState>>, Own(d): Own, body: Bytes) -> Result<Response, LbError> {
-    let body = serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let body = json_body(&body)?;
     for_recordings(&state, (d.user.id, &d.user.name), &body).await
 }
 

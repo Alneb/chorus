@@ -61,6 +61,21 @@ fn small(n: i64) -> u8 {
     u8::try_from(n).unwrap_or(0)
 }
 
+/// A query over the songs user `?1` heard from `?2` to `?3` and how often each: `heard(song, plays)`.
+macro_rules! heard_songs {
+    ($rest:literal) => {
+        concat!(
+            "WITH keyed AS MATERIALIZED (
+               SELECT messy_key, count(*) AS plays FROM listen
+               WHERE user_id = ?1 AND listened_at BETWEEN ?2 AND ?3 GROUP BY messy_key),
+             heard AS MATERIALIZED (
+               SELECT k.recording_id AS song, sum(l.plays) AS plays
+               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY 1)",
+            $rest
+        )
+    };
+}
+
 impl Store {
     /// The user's listens by day of the week and hour; the silent hours are left out.
     pub async fn listens_by_hour(&self, user: UserId, from: UnixMs, until: UnixMs) -> Result<Vec<HourOfWeek>> {
@@ -80,20 +95,14 @@ impl Store {
 
     /// The user's listens by the year their song first came out, where the library knows it.
     pub async fn listens_by_release_year(&self, user: UserId, from: UnixMs, until: UnixMs) -> Result<Vec<(i64, u32)>> {
-        let rows: Vec<(i64, i64)> = sqlx::query_as(
-            "WITH keyed AS MATERIALIZED (
-               SELECT messy_key, count(*) AS plays FROM listen
-               WHERE user_id = ?1 AND listened_at BETWEEN ?2 AND ?3 GROUP BY messy_key),
-             heard AS MATERIALIZED (
-               SELECT k.recording_id AS song, sum(l.plays) AS plays
-               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY 1),
-             dated AS MATERIALIZED (
+        let rows: Vec<(i64, i64)> = sqlx::query_as(heard_songs!(
+            ", dated AS MATERIALIZED (
                SELECT (SELECT min(COALESCE(CAST(substr(g.first_date, 1, 4) AS INTEGER), r.date_year))
                        FROM track t JOIN release r ON r.id = t.release_id AND r.hidden = 0
                        JOIN release_group g ON g.id = r.release_group_id WHERE t.recording_id = h.song) AS year, h.plays
                FROM heard h)
-             SELECT year, sum(plays) FROM dated WHERE year IS NOT NULL GROUP BY 1 ORDER BY 1",
-        )
+             SELECT year, sum(plays) FROM dated WHERE year IS NOT NULL GROUP BY 1 ORDER BY 1"
+        ))
         .bind(user.raw())
         .bind(from.0)
         .bind(until.0)
@@ -179,13 +188,8 @@ impl Store {
     ) -> Result<Vec<(ArtistId, ReleaseId, u32)>> {
         let list = id_list(&artists.iter().map(|a| a.raw()).collect::<Vec<_>>())?;
         let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
-            "WITH keyed AS MATERIALIZED (
-               SELECT messy_key, count(*) AS plays FROM listen
-               WHERE user_id = ?1 AND listened_at BETWEEN ?2 AND ?3 GROUP BY messy_key),
-             heard AS MATERIALIZED (
-               SELECT k.recording_id AS song, sum(l.plays) AS plays
-               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY 1),
-             placed AS MATERIALIZED (
+            heard_songs!(
+                ", placed AS MATERIALIZED (
                SELECT p.artist_id AS artist, h.plays,
                       (SELECT r.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
                        WHERE t.recording_id = h.song AND r.hidden = 0
@@ -193,7 +197,8 @@ impl Store {
                FROM heard h JOIN recording c ON c.id = h.song JOIN artist_credit_part p ON p.credit_id = c.credit_id
                WHERE +p.artist_id IN (SELECT value FROM json_each(?4)))
              SELECT artist, album, sum(plays) FROM placed WHERE album IS NOT NULL
-             GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2",
+             GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2"
+            ),
         )
         .bind(user.raw())
         .bind(from.0)
@@ -208,8 +213,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+    use chorus_domain::{audio::Codec, listen::ListenOrigin, listen::ListenText, listen::NewListen};
 
     use super::*;
     use crate::testutil::{add_file, file, scrobbler, store};

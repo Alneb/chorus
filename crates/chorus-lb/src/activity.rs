@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -21,10 +21,9 @@ use chorus_services::scrobble::now;
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate};
 use serde_json::{Map, Value, json};
 
-use crate::charts::{
-    ActivityQuery, Range, artist_items, bar_item, failed, group_items, midnight, song_items, times, told,
-};
-use crate::listenbrainz::{LbError, Own};
+use crate::charts::{artist_items, group_items, song_items};
+use crate::listenbrainz::{Ask, LbError, Own, failed};
+use crate::times::{ActivityQuery, Range, bar_item, midnight, times, told};
 use crate::{LbState, to_secs};
 
 pub(crate) fn router() -> Router<Arc<LbState>> {
@@ -93,11 +92,7 @@ const fn most(from: UnixMs, until: UnixMs, limit: u32) -> HeardQuery {
 }
 
 /// `GET /1/stats/user/{user}/daily-activity`: each hour of each day of the week.
-async fn daily(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ActivityQuery>,
-) -> Result<Response, LbError> {
+async fn daily(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let asked = Asked::read(&q)?;
     let hours = state.svc().per_user().listens_by_hour(d.user.id, asked.from, asked.until).await;
     Ok(asked.answer(&d.user.name, "daily_activity", &week(&hours.map_err(|e| failed(&e))?)))
@@ -115,11 +110,7 @@ fn week(heard: &[HourOfWeek]) -> Value {
 }
 
 /// `GET /1/stats/user/{user}/era-activity`: by the year the music first came out.
-async fn era(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ActivityQuery>,
-) -> Result<Response, LbError> {
+async fn era(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let asked = Asked::read(&q)?;
     let years = state.svc().per_user().listens_by_release_year(d.user.id, asked.from, asked.until).await;
     let years = years.map_err(|e| failed(&e))?;
@@ -128,11 +119,7 @@ async fn era(
 }
 
 /// `GET /1/stats/user/{user}/genre-activity`: LB answers a bare `result` here, not a payload.
-async fn genres(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ActivityQuery>,
-) -> Result<Response, LbError> {
+async fn genres(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let asked = Asked::read(&q)?;
     let heard = state.svc().per_user().genres_by_hour(d.user.id, asked.from, asked.until).await;
     let heard = heard.map_err(|e| failed(&e))?;
@@ -154,11 +141,7 @@ async fn top_artists(
 }
 
 /// `GET /1/stats/user/{user}/artist-activity`: the most played artists, each with the albums heard of them.
-async fn artists(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ActivityQuery>,
-) -> Result<Response, LbError> {
+async fn artists(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let asked = Asked::read(&q)?;
     let top = top_artists(&state, d.user.id, asked.from, asked.until).await?;
     let ids: Vec<ArtistId> = top.iter().map(|h| h.item.id).collect();
@@ -201,11 +184,7 @@ async fn artists(
 }
 
 /// `GET /1/stats/user/{user}/artist-evolution-activity`: the most played artists by day, month or year.
-async fn evolution(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<ActivityQuery>,
-) -> Result<Response, LbError> {
+async fn evolution(Ask { state, d, q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     let asked = Asked::read(&q)?;
     let step = match asked.range {
         Range::ThisWeek | Range::Week => ListenStep::Weekday,
@@ -252,7 +231,7 @@ async fn evolved(
 
 /// `GET /1/stats/user/{user}/artist-map`: chorus doesn't know where artists are from, so it has not
 /// been calculated.
-async fn artist_map(Own(_): Own, Query(q): Query<ActivityQuery>) -> Result<Response, LbError> {
+async fn artist_map(Ask { q, .. }: Ask<ActivityQuery>) -> Result<Response, LbError> {
     Range::parse(q.range.as_deref())?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

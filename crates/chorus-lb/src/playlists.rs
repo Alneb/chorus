@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_domain::entity::Playlist;
@@ -25,8 +26,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::LbState;
-use crate::charts::failed;
-use crate::listenbrainz::{DEFAULT_COUNT, LbError, MAX_COUNT, OwnPlaylists, PlaylistsKey, known_songs, number};
+use crate::listenbrainz::{
+    Ask, DEFAULT_COUNT, LbError, MAX_COUNT, OwnPlaylists, PlaylistsKey, failed, json_body, known_songs, named, number,
+};
 
 /// LB's `MAX_RECORDINGS_PER_ADD`.
 const MAX_PER_ADD: usize = 100;
@@ -75,14 +77,27 @@ fn date(at: UnixMs) -> Option<String> {
     Some(DateTime::from_timestamp_millis(at.0)?.to_rfc3339_opts(SecondsFormat::Millis, true))
 }
 
-/// The playlist of an address, which the caller must see.
-async fn seen(state: &LbState, user: UserId, uid: &str) -> Result<PlaylistRow, LbError> {
-    let none = || LbError::none(format!("Cannot find playlist: {uid}"));
-    let uid: Uid<Playlist> = uid.parse().map_err(|_| LbError::bad("Provided playlist ID is invalid."))?;
-    let id: PlaylistId = state.svc().ids().live(uid).await.map_err(|e| refused(&e))?.ok_or_else(none)?;
-    match state.svc().playlists().playlist(user, id).await {
-        Err(ServiceError::NotFound(_)) => Err(none()),
-        row => row.map_err(|e| refused(&e)),
+/// The `{playlist}` of an address, which the caller must see.
+struct Seen {
+    state: Arc<LbState>,
+    user: UserId,
+    playlist: PlaylistRow,
+}
+
+impl FromRequestParts<Arc<LbState>> for Seen {
+    type Rejection = LbError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
+        let PlaylistsKey(d) = PlaylistsKey::from_request_parts(parts, state).await?;
+        let uid = named(parts, state, "playlist").await?;
+        let none = || LbError::none(format!("Cannot find playlist: {uid}"));
+        let known: Uid<Playlist> = uid.parse().map_err(|_| LbError::bad("Provided playlist ID is invalid."))?;
+        let id: PlaylistId = state.svc().ids().live(known).await.map_err(|e| refused(&e))?.ok_or_else(none)?;
+        let playlist = match state.svc().playlists().playlist(d.user.id, id).await {
+            Err(ServiceError::NotFound(_)) => return Err(none()),
+            row => row.map_err(|e| refused(&e))?,
+        };
+        Ok(Self { state: Arc::clone(state), user: d.user.id, playlist })
     }
 }
 
@@ -169,39 +184,23 @@ fn by_hand(p: &PlaylistRow) -> bool {
 }
 
 /// `GET /1/user/{user}/playlists`: those the caller made.
-async fn own(
-    State(state): State<Arc<LbState>>,
-    OwnPlaylists(d): OwnPlaylists,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, LbError> {
+async fn own(Ask { state, d, q, .. }: Ask<ListQuery, OwnPlaylists>) -> Result<Response, LbError> {
     list(&state, d.user.id, &q, |p| p.access == Access::Owner && by_hand(p)).await
 }
 
 /// `GET /1/user/{user}/playlists/createdfor` and `…/recommendations`: those chorus, or a service it
 /// mirrors, makes for the caller.
-async fn created_for(
-    State(state): State<Arc<LbState>>,
-    OwnPlaylists(d): OwnPlaylists,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, LbError> {
+async fn created_for(Ask { state, d, q, .. }: Ask<ListQuery, OwnPlaylists>) -> Result<Response, LbError> {
     list(&state, d.user.id, &q, |p| p.access == Access::Owner && !by_hand(p)).await
 }
 
 /// `GET /1/user/{user}/playlists/collaborator`: those others shared with the caller to edit.
-async fn shared(
-    State(state): State<Arc<LbState>>,
-    OwnPlaylists(d): OwnPlaylists,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, LbError> {
+async fn shared(Ask { state, d, q, .. }: Ask<ListQuery, OwnPlaylists>) -> Result<Response, LbError> {
     list(&state, d.user.id, &q, |p| p.access == Access::Editor).await
 }
 
 /// `GET /1/user/{user}/playlists/search`.
-async fn search_own(
-    State(state): State<Arc<LbState>>,
-    OwnPlaylists(d): OwnPlaylists,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, LbError> {
+async fn search_own(Ask { state, d, q, .. }: Ask<ListQuery, OwnPlaylists>) -> Result<Response, LbError> {
     let words = q.words()?;
     let of: fn(Access) -> bool = match q.of.as_deref() {
         None | Some("") => |_| true,
@@ -213,11 +212,7 @@ async fn search_own(
 }
 
 /// `GET /1/playlist/search`: of all the caller sees; chorus has no public playlists.
-async fn search(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, LbError> {
+async fn search(Ask { state, d, q, .. }: Ask<ListQuery, PlaylistsKey>) -> Result<Response, LbError> {
     let words = q.words()?;
     list(&state, d.user.id, &q, move |p| p.name.to_lowercase().contains(&words)).await
 }
@@ -244,13 +239,8 @@ async fn entries(state: &LbState, user: UserId, playlist: PlaylistId) -> Result<
 }
 
 /// `GET /1/playlist/{playlist}`.
-async fn one(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-) -> Result<Response, LbError> {
-    let playlist = seen(&state, d.user.id, &playlist).await?;
-    let rows = entries(&state, d.user.id, playlist.id).await?;
+async fn one(Seen { state, user, playlist }: Seen) -> Result<Response, LbError> {
+    let rows = entries(&state, user, playlist.id).await?;
     let known = known_songs(&state, songs(&rows)).await?;
     let track = |e: &EntryRow| {
         let song = e.matched.recording().and_then(|r| known.get(&r));
@@ -282,13 +272,8 @@ fn songs(rows: &[EntryRow]) -> Vec<RecordingId> {
 }
 
 /// `GET /1/playlist/{playlist}/xspf`.
-async fn xspf(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-) -> Result<Response, LbError> {
-    let playlist = seen(&state, d.user.id, &playlist).await?;
-    let rows = entries(&state, d.user.id, playlist.id).await?;
+async fn xspf(Seen { state, user, playlist }: Seen) -> Result<Response, LbError> {
+    let rows = entries(&state, user, playlist.id).await?;
     let known = known_songs(&state, songs(&rows)).await?;
     let entry = |e: &EntryRow| DocEntry {
         hints: described(e, e.matched.recording().and_then(|r| known.get(&r))),
@@ -301,13 +286,13 @@ async fn xspf(
 
 /// A JSPF a client sent: its title and songs. What chorus can't do with one is refused, not dropped.
 fn sent(body: &[u8]) -> Result<Doc, LbError> {
-    let raw: Value = serde_json::from_slice(body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let raw: Value = json_body(body)?;
     let extension = &raw["playlist"]["extension"][PLAYLIST_EXT];
-    let named = |v: &Value| !v.is_null() && *v != json!("") && *v != json!([]);
-    if named(&extension["created_for"]) {
+    let given = |v: &Value| !v.is_null() && *v != json!("") && *v != json!([]);
+    if given(&extension["created_for"]) {
         return Err(LbError::forbidden("Playlists can't be created for other users."));
     }
-    if named(&extension["collaborators"]) {
+    if given(&extension["collaborators"]) {
         return Err(LbError::bad("Share a playlist in chorus: collaborators can't be named here."));
     }
     playlist_files::read(Format::Jspf, body).ok_or_else(|| LbError::bad("JSPF playlist is not valid."))
@@ -342,49 +327,26 @@ async fn made_new(state: &LbState, user: UserId, playlist: PlaylistId) -> Result
 }
 
 /// `POST /1/playlist/edit/{playlist}`: its name, by its owner.
-async fn edit(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-    body: Bytes,
-) -> Result<Response, LbError> {
-    let playlist = seen(&state, d.user.id, &playlist).await?;
+async fn edit(Seen { state, user, playlist }: Seen, body: Bytes) -> Result<Response, LbError> {
     let doc = sent(&body)?;
     let name = title(&doc).ok_or_else(|| LbError::bad("JSPF playlist must contain a title element."))?;
-    let edited = state.svc().playlists().update_playlist(d.user.id, playlist.id, Some(name), None).await;
+    let edited = state.svc().playlists().update_playlist(user, playlist.id, Some(name), None).await;
     edited.map_err(|e| refused(&e))?;
     Ok(done())
 }
 
 /// `POST /1/playlist/{playlist}/item/add`: at the end.
-async fn add(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-    body: Bytes,
-) -> Result<Response, LbError> {
-    put(&state, d.user.id, &playlist, None, &body).await
+async fn add(seen: Seen, body: Bytes) -> Result<Response, LbError> {
+    put(seen, None, &body).await
 }
 
 /// `POST /1/playlist/{playlist}/item/add/{offset}`: before the song now there.
-async fn add_at(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path((playlist, offset)): Path<(String, String)>,
-    body: Bytes,
-) -> Result<Response, LbError> {
+async fn add_at(seen: Seen, Path((_, offset)): Path<(String, String)>, body: Bytes) -> Result<Response, LbError> {
     let offset = offset.parse().map_err(|_| LbError::bad("offset must be a whole number."))?;
-    put(&state, d.user.id, &playlist, Some(offset), &body).await
+    put(seen, Some(offset), &body).await
 }
 
-async fn put(
-    state: &LbState,
-    user: UserId,
-    playlist: &str,
-    offset: Option<usize>,
-    body: &[u8],
-) -> Result<Response, LbError> {
-    let playlist = seen(state, user, playlist).await?;
+async fn put(Seen { state, user, playlist }: Seen, offset: Option<usize>, body: &[u8]) -> Result<Response, LbError> {
     let doc = sent(body)?;
     match doc.entries.len() {
         0 => return Err(LbError::bad("The playlist holds no recordings to add.")),
@@ -395,9 +357,9 @@ async fn put(
     }
     let place = match offset {
         None => Place::End,
-        Some(n) => entries(state, user, playlist.id).await?.get(n).map_or(Place::End, |e| Place::Before(e.id)),
+        Some(n) => entries(&state, user, playlist.id).await?.get(n).map_or(Place::End, |e| Place::Before(e.id)),
     };
-    let new = new_entries(state, doc).await?;
+    let new = new_entries(&state, doc).await?;
     let added = state.svc().playlists().add_playlist_entries_as(user, playlist.id, place, &new, &[]).await;
     added.map_err(|e| refused(&e))?;
     Ok(done())
@@ -439,61 +401,39 @@ async fn picked<'a>(
 }
 
 /// `POST /1/playlist/{playlist}/item/move`: `to` counts without the songs moved.
-async fn move_items(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-    body: Bytes,
-) -> Result<Response, LbError> {
+async fn move_items(Seen { state, user, playlist }: Seen, body: Bytes) -> Result<Response, LbError> {
     let b: MoveBody = serde_json::from_slice(&body)
         .map_err(|_| LbError::bad("The body must be JSON with the whole numbers from, to and count."))?;
-    let playlist = seen(&state, d.user.id, &playlist).await?;
-    let rows = entries(&state, d.user.id, playlist.id).await?;
+    let rows = entries(&state, user, playlist.id).await?;
     let moved: Vec<_> =
         picked(&state, &rows, (b.from, b.count), b.mbid.as_deref()).await?.iter().map(|e| e.id).collect();
     let place = rows.iter().map(|e| e.id).filter(|id| !moved.contains(id)).nth(b.to).map_or(Place::End, Place::Before);
-    let moved = state.svc().playlists().move_entries(d.user.id, playlist.id, &moved, place).await;
+    let moved = state.svc().playlists().move_entries(user, playlist.id, &moved, place).await;
     moved.map_err(|e| refused(&e))?;
     Ok(done())
 }
 
 /// `POST /1/playlist/{playlist}/item/delete`.
-async fn delete_items(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-    body: Bytes,
-) -> Result<Response, LbError> {
+async fn delete_items(Seen { state, user, playlist }: Seen, body: Bytes) -> Result<Response, LbError> {
     let b: DeleteItems = serde_json::from_slice(&body)
         .map_err(|_| LbError::bad("The body must be JSON with the whole numbers index and count."))?;
-    let playlist = seen(&state, d.user.id, &playlist).await?;
-    let rows = entries(&state, d.user.id, playlist.id).await?;
+    let rows = entries(&state, user, playlist.id).await?;
     let gone: Vec<_> =
         picked(&state, &rows, (b.index, b.count), b.mbid.as_deref()).await?.iter().map(|e| e.id).collect();
-    let removed = state.svc().playlists().remove_playlist_entries(d.user.id, playlist.id, &gone).await;
+    let removed = state.svc().playlists().remove_playlist_entries(user, playlist.id, &gone).await;
     removed.map_err(|e| refused(&e))?;
     Ok(done())
 }
 
 /// `POST /1/playlist/{playlist}/delete`: by its owner, who can bring it back in chorus.
-async fn delete(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-) -> Result<Response, LbError> {
-    let playlist = seen(&state, d.user.id, &playlist).await?;
-    state.svc().playlists().delete_playlist(d.user.id, playlist.id).await.map_err(|e| refused(&e))?;
+async fn delete(Seen { state, user, playlist }: Seen) -> Result<Response, LbError> {
+    state.svc().playlists().delete_playlist(user, playlist.id).await.map_err(|e| refused(&e))?;
     Ok(done())
 }
 
 /// `POST /1/playlist/{playlist}/copy`.
-async fn copy(
-    State(state): State<Arc<LbState>>,
-    PlaylistsKey(d): PlaylistsKey,
-    Path(playlist): Path<String>,
-) -> Result<Response, LbError> {
-    let playlist = seen(&state, d.user.id, &playlist).await?;
+async fn copy(Seen { state, user, playlist }: Seen) -> Result<Response, LbError> {
     let name = format!("Copy of {}", playlist.name);
-    let copy = state.svc().playlists().copy_playlist(d.user.id, playlist.id, None, Some(&name)).await;
-    made_new(&state, d.user.id, copy.map_err(|e| refused(&e))?).await
+    let copy = state.svc().playlists().copy_playlist(user, playlist.id, None, Some(&name)).await;
+    made_new(&state, user, copy.map_err(|e| refused(&e))?).await
 }

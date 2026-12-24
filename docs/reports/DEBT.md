@@ -102,7 +102,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:436 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:443 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -149,7 +149,7 @@ None.
 ### Ignored tests (9)
 
 - `crates/chorus-client-core/src/audio/output.rs:201`
-- `crates/chorus-domain/src/lyrics.rs:845`
+- `crates/chorus-domain/src/lyrics.rs:904`
 - `crates/chorus-services/src/rawtags.rs:684`
 - `crates/chorus-services/src/rawtags.rs:718`
 - `crates/chorus-client-core/tests/it/lookup.rs:325`
@@ -318,8 +318,8 @@ None.
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:245-253 = crates/chorus-providers/src/lrclib.rs:113-121 (9 lines)`
 - `crates/chorus-api/src/lyrics.rs:87-94 = crates/chorus-api/src/lyrics.rs:113-118 (8 lines)`
-- `crates/chorus-store/src/browse.rs:362-369 = crates/chorus-store/src/browse.rs:413-420 (8 lines)`
-- `crates/chorus-store/src/browse.rs:538-545 = crates/chorus-store/src/browse.rs:567-574 (8 lines)`
+- `crates/chorus-store/src/browse.rs:370-377 = crates/chorus-store/src/browse.rs:421-428 (8 lines)`
+- `crates/chorus-store/src/browse.rs:546-553 = crates/chorus-store/src/browse.rs:575-582 (8 lines)`
 - `crates/chorus-store/src/catalog/copies.rs:39-46 = crates/chorus-wire/src/catalog.rs:276-283 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
