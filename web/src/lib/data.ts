@@ -156,6 +156,7 @@ export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
 
 export const recording = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}", { params: { path: { id } } })),
+  { lasting: "recording" },
 );
 
 /** How loud a song is along its length; empty when there is nothing to draw. */
@@ -294,6 +295,11 @@ const known = new Map<string, Track>();
 /** Remember tracks a page already showed, so the queue needn't ask for them. */
 export function learn(tracks: readonly Track[]): void {
   for (const t of tracks) known.set(t.id, t);
+}
+
+/** A track of this song that some page showed already: its own page opens with it. */
+export function seen(song: Schemas["RecordingUid"]): Track | undefined {
+  return [...known.values()].find((t) => t.recording === song);
 }
 
 /** One track; asked again when its stream URL has run out or `fresh` is set. */

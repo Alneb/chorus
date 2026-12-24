@@ -2,7 +2,7 @@
   // One song: who made it, the albums it is on, its other versions, and the files and streams it can play from.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { copies, recording, track, type Track } from "../lib/data";
+  import { copies, recording, seen, track, type Track } from "../lib/data";
   import { clock, count, spelt } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
@@ -23,15 +23,22 @@
   import Versions from "../lib/ui/Versions.svelte";
   const { id }: { id: Schemas["RecordingUid"] } = $props();
 
-  interface All { r: Awaited<ReturnType<typeof recording>>; plays: Track | undefined; others: Track[] }
-  /** The song, what of it plays, and the other versions of it that are here: on screen together. */
-  async function load(): Promise<All> {
-    const r = await recording(id);
+  type Page = Awaited<ReturnType<typeof recording>>;
+  interface All { r: Page; plays: Track | undefined }
+  const some = (t: Schemas["TrackUid"]): Promise<Track | undefined> => track(t).catch(() => undefined);
+  /** The song and what of it plays. One a page showed already isn't asked for: its cover is there at once. */
+  async function withTrack(r: Page): Promise<All> {
     const at = r.appearances[0]?.track;
-    const some = (t: Schemas["TrackUid"]): Promise<Track | undefined> => track(t).catch(() => undefined);
-    const [plays, ...others] = await Promise.all([at === undefined ? undefined : some(at), ...(r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [some(v.track)]))]);
-    return { r, plays, others: others.filter((t) => t !== undefined) };
+    return { r, plays: seen(id) ?? (at === undefined ? undefined : await some(at)) };
   }
+  const load = async (): Promise<All> => withTrack(await recording(id));
+  async function last(): Promise<All | undefined> {
+    const r = await recording.last(id);
+    return r === undefined ? undefined : withTrack(r);
+  }
+  /** Its other versions that are here. The page doesn't wait for them. */
+  const here = (r: Page): Schemas["TrackUid"][] => (r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [v.track]));
+  const versions = async (ids: readonly Schemas["TrackUid"][]): Promise<Track[]> => (await Promise.all(ids.map(some))).filter((t) => t !== undefined);
   const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : spelt(v));
   const year = (t: Track | undefined): string => (t?.year === null || t?.year === undefined ? "" : ` (${String(t.year)})`);
 
@@ -45,8 +52,19 @@
   }
 </script>
 
-<Load waiting="Loading…" on={changes.library} {load}>
-  {#snippet children({ r, plays, others })}
+<Load on={changes.library} {load} {last}>
+  {#snippet meanwhile()}
+    {@const t = seen(id)}
+    {#if t === undefined}<p class="wait" role="status">Loading…</p>
+    {:else}
+      <PageHead title={t.title} cover={t.cover_url ?? null}>
+        {#snippet picture()}<Cover url={t.cover_url} name={t.album} size={216} />{/snippet}
+        <p role="status">Loading…</p>
+      </PageHead>
+    {/if}
+  {/snippet}
+  {#snippet children({ r, plays })}
+    {@const others = here(r)}
     {@const first = r.appearances[0]}
     {@const song = r.versions?.find((v) => v.is_song)}
     <PageHead title={r.title} cover={plays?.cover_url ?? null}>
@@ -71,7 +89,10 @@
     {#if others.length > 0}
       <section class="others">
         <h2>Other versions here <small>{count(others.length, "version")}</small></h2>
-        <SongTable tracks={others} play={(i) => { const t = others[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />
+        <Load on={changes.library} load={() => versions(others)}>
+          {#snippet meanwhile()}<div class="rows" style:--n={others.length}></div>{/snippet}
+          {#snippet children(tracks)}<SongTable {tracks} play={(i) => { const t = tracks[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />{/snippet}
+        </Load>
       </section>
     {/if}
     <div class="parts">
@@ -101,6 +122,20 @@
 </Load>
 
 <style>
+  .wait {
+    padding: 14px 28px;
+    color: var(--ink-soft);
+    animation: late 0s 0.5s both;
+  }
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
+  /* About what the versions take, so that nothing below them jumps. */
+  .rows {
+    height: calc(var(--n) * 52px);
+  }
   .on {
     color: var(--ink-soft);
   }
