@@ -200,6 +200,14 @@ fn as_wanted(status: StatusCode, headers: &HeaderMap, wanted: Wanted) -> Result<
     if right { Ok(()) } else { Err(Trouble::Down(http::clip(&format!("it sent {kind:?} instead")))) }
 }
 
+/// YouTube's reason in the `body` of an error, when it is about this one video: removed, private, not for this country
+/// or age. Any other ("Sign in to confirm you're not a bot") is the site's own trouble.
+fn no_such_video(body: &str) -> Option<String> {
+    let why = serde_json::from_str::<Video>(body).ok()?.error?;
+    let said = why.to_lowercase();
+    ["this video", "video unavailable", "confirm your age"].iter().any(|w| said.contains(w)).then(|| http::clip(&why))
+}
+
 fn kind_of(headers: &HeaderMap) -> String {
     headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_ascii_lowercase()
 }
@@ -516,8 +524,20 @@ impl Mirrors {
             .get(format!("{}api/v1/videos/{}", mirror.base, id.as_str()))
             .query(&[("local", "true"), ("fields", "lengthSeconds,adaptiveFormats,error")]);
         let answer = asked.send().await.map_err(Trouble::unreached)?;
-        as_wanted(answer.status(), answer.headers(), Wanted::Json)?;
+        let judged = as_wanted(answer.status(), answer.headers(), Wanted::Json);
+        // A video that can't be played is a 500 too, with YouTube's reason.
+        let may_say_why =
+            answer.status() == StatusCode::INTERNAL_SERVER_ERROR && kind_of(answer.headers()).contains("json");
+        if !may_say_why {
+            judged.clone()?;
+        }
         let body = http::read_body(answer, Answer::Page, &mirror.name).await.map_err(|e| Trouble::Down(e.message))?;
+        if let Err(trouble) = judged {
+            let Some(why) = no_such_video(&body) else { return Err(trouble) };
+            // The site itself is well.
+            health::ok(&mirror.name);
+            return Err(Trouble::Song(why));
+        }
         let video: Video =
             serde_json::from_str(&body).map_err(|e| Trouble::Down(http::clip(&format!("unreadable answer: {e}"))))?;
         match video.error {
