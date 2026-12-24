@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the map of music a radio uses (docs/design/RADIO.md): who is played by the same people.
 
-    music-map.py listens WORK --files 60     # ListenBrainz's public dump: what people play (0.5 GB each, one at a time)
+    music-map.py listens WORK --files 60     # ListenBrainz's public dump: what people play (0.5 GB each, two at a time)
     music-map.py artists WORK                # MusicBrainz's public dump: genres and countries (streamed, ~2 GB)
     music-map.py build WORK map.db           # the map: about 100 MB
     chorusd serve --music-map map.db
@@ -24,8 +24,10 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "3")
@@ -114,7 +116,20 @@ def files_of(url: str) -> list[tuple[str, int, int]]:
         at += 512 + (info.size + 511) // 512 * 512
 
 
-def listens(work: Path, files: int, room: float) -> None:
+def fetched(url: str, at: int, size: int, raw: Path) -> bool:
+    """One file of the tar, going on where an earlier try stopped."""
+    for _ in range(8):
+        have = raw.stat().st_size if raw.exists() else 0
+        if have >= size:
+            break
+        with raw.open("ab") as f:
+            reach = f"{at + have}-{at + size - 1}"
+            slow = ["--speed-limit", "20000", "--speed-time", "30"]
+            subprocess.run(["curl", "-sf", "-A", AGENT, *slow, "-r", reach, url], stdout=f, check=False)
+    return raw.stat().st_size == size
+
+
+def listens(work: Path, files: int, room: float, at_once: int) -> None:
     index = work / "files.json"
     if not index.exists():
         url = dump_url()
@@ -122,28 +137,36 @@ def listens(work: Path, files: int, room: float) -> None:
     known = json.loads(index.read_text())
     order = list(known["files"])
     random.Random(7).shuffle(order)
-    for n, (name, at, size) in enumerate(order[:files], 1):
-        stem = name.removesuffix(".parquet")
-        if (work / f"song-{stem}.parquet").exists():
-            continue
+    stems = [(name.removesuffix(".parquet"), at, size) for name, at, size in order[:files]]
+    todo = [f for f in stems if not (work / f"song-{f[0]}.parquet").exists()]
+    counting = threading.Lock()
+    done = len(stems) - len(todo)
+    say(f"{done} of {len(stems)} files are here")
+
+    def one(file: tuple[str, int, int]) -> None:
+        nonlocal done
+        stem, at, size = file
         disk = os.statvfs(work)
         if disk.f_bavail * disk.f_frsize < room * 1e9:
-            raise SystemExit(f"less than {room} GB free: stopped after {n - 1} files")
-        raw = work / f"raw-{name}"
-        for _ in range(8):
-            have = raw.stat().st_size if raw.exists() else 0
-            if have >= size:
-                break
-            with raw.open("ab") as f:
-                reach = f"{at + have}-{at + size - 1}"
-                slow = ["--speed-limit", "20000", "--speed-time", "30"]
-                subprocess.run(["curl", "-sf", "-A", AGENT, *slow, "-r", reach, known["url"]], stdout=f, check=False)
-        if raw.stat().st_size != size:
-            raise SystemExit(f"{name} did not arrive whole: start again to go on")
-        # In its own process: Arrow keeps the memory of what it read.
-        subprocess.run([sys.executable, __file__, "count", str(work), stem], check=True)
-        raw.unlink()
-        say(f"{n} of {files} files")
+            raise SystemExit(f"less than {room} GB free: stopped")
+        raw = work / f"raw-{stem}.parquet"
+        if not fetched(known["url"], at, size, raw):
+            raise SystemExit(f"{raw.name} did not arrive whole: start again to go on")
+        # One at a time, for the memory; in its own process, as Arrow keeps the memory of what it read.
+        with counting:
+            subprocess.run([sys.executable, __file__, "count", str(work), stem], check=True)
+            raw.unlink()
+            done += 1
+            say(f"{done} of {len(stems)} files")
+
+    with ThreadPoolExecutor(at_once) as pool:
+        tries = [pool.submit(one, f) for f in todo]
+        try:
+            for t in tries:
+                t.result()
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
 
 
 def count(work: Path, stem: str) -> None:
@@ -177,6 +200,10 @@ def count(work: Path, stem: str) -> None:
     key, plays = (np.concatenate(x) for x in zip(*pairs, strict=True))
     key, back = np.unique(key, return_inverse=True)
     plays = np.bincount(back, plays).astype(np.int32)
+    # What nobody played twice says nothing, and is more than half of it.
+    key, plays = key[plays >= PLAYED], plays[plays >= PLAYED]
+    played, song = np.unique(key & 0xFFFFFFFF, return_inverse=True)
+    songs, key = songs.take(pa.array(played)), (key >> 32 << 32) | song
     counted = pa.table({"u": (key >> 32).astype(np.int32), "s": (key & 0xFFFFFFFF).astype(np.int32), "p": plays})
     for kind, table in (("art", songs), ("song", counted)):
         pq.write_table(table, work / f"{kind}-{stem}.tmp", compression="zstd")
@@ -424,6 +451,7 @@ def main() -> None:
     one.add_argument("work", type=Path)
     one.add_argument("--files", type=int, default=60, help="of 256; each has some hundred people (default 60)")
     one.add_argument("--room", type=float, default=10, help="stop when less than this many GB are free")
+    one.add_argument("--at-once", type=int, default=2, help="files to fetch at the same time (default 2)")
     two = step.add_parser("artists", help="fetch genres and countries")
     two.add_argument("work", type=Path)
     three = step.add_parser("build", help="make the map")
@@ -439,7 +467,7 @@ def main() -> None:
         a.work.mkdir(parents=True, exist_ok=True)
     match a.step:
         case "listens":
-            listens(a.work, a.files, a.room)
+            listens(a.work, a.files, a.room, a.at_once)
         case "count":
             count(a.work, a.stem)
         case "artists":

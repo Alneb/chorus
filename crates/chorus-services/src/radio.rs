@@ -232,13 +232,14 @@ impl Radio<'_> {
         Ok(first.map(|first| (here, first)))
     }
 
-    /// A queue at its last song goes on as a radio around what it played, when the user wants that.
+    /// A song played by itself goes on as a radio around it; a list at its last song, around what it played, when
+    /// the user wants that.
     pub async fn go_on(&self, map: Option<&Map>, user: UserId, with: Finder<'_>) -> Result<Option<StoredQueue>> {
-        if !self.store.user_settings(user).await?.keep_playing {
+        let queue = self.store.queue(user).await?.queue;
+        if !(PlayQueue { store: self.store }.is_to_go_on(user, &queue).await?) {
             return Ok(None);
         }
-        let queue = self.store.queue(user).await?.queue;
-        let Some(current) = queue.current().filter(|_| queue.at_the_end()) else { return Ok(None) };
+        let Some(current) = queue.current() else { return Ok(None) };
         let mut kept = self.kept(user).await?;
         let before = kept.running.take();
         if before.as_ref().is_some_and(|r| r.ended_at == Some(current)) {
@@ -282,7 +283,13 @@ impl Radio<'_> {
         if picks.is_empty() {
             return Ok(None);
         }
-        let of = RadioOf { kind: RadioFrom::Queue, item: playing.uuid(), name };
+        let song = named.get(&playing.uuid()).filter(|_| queue.is_loose());
+        let of = match song {
+            Some(s) => {
+                RadioOf { kind: RadioFrom::Song, item: playing.uuid(), name: self.store.name_of(user, *s).await? }
+            }
+            None => RadioOf { kind: RadioFrom::Queue, item: playing.uuid(), name },
+        };
         let mut running = Running::new(of, controls, seed, with.now);
         let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
         let mut tx = self.store.write().await?;

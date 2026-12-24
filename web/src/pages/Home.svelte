@@ -36,8 +36,8 @@
   /** The month's songs shown here; "Play these" takes them all. */
   const FEW = 5;
 
-  async function mix(): Promise<void> {
-    player.play({ kind: "mix" }, await everything());
+  async function shuffle(): Promise<void> {
+    player.play({ kind: "library" }, await everything());
   }
 
   /** Asked for in place of the first ones picked. */
@@ -49,7 +49,7 @@
   function onRepeat(songs: Awaited<ReturnType<typeof monthsSongs>>, from = 0): void {
     const tracks = songs.map((s) => s.track);
     learn(tracks);
-    player.play({ kind: "mix" }, tracks.map((x) => x.id), from);
+    player.play({ kind: "tracks" }, tracks.map((x) => x.id), from);
   }
 </script>
 
@@ -57,10 +57,10 @@
   <h1 {@attach pageName.is("Home")}>{greeting}</h1>
   {#if small.current}
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
-    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" size={22} /></button>
+    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={22} /></button>
     <button type="button" class="round" aria-haspopup="menu" aria-label="You: settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={22} /></button>
   {:else}
-    <button type="button" class="go" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" />Shuffle everything</button>
+    <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
 </header>
 

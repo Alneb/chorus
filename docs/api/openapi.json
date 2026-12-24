@@ -18180,7 +18180,9 @@
         "enum": [
           "pure",
           "spread",
-          "weighted"
+          "weighted",
+          "forgotten",
+          "unplayed"
         ]
       },
       "AliasDto": {

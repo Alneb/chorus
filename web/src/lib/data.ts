@@ -238,15 +238,6 @@ export const everything = async (genre?: Schemas["GenreUid"]): Promise<Schemas["
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
 export const startRadio = async (item: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { item } }));
 
-/** The library's songs in this order, and where `song` is among them: a queue that goes on past the
-    rows read so far. `from`: how many rows come before it. */
-export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">, all: boolean): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {
-  const got = await api.GET("/api/library/track-ids", { params: { query: { order, all, offset: Math.max(0, from - 1000) } } }).catch(() => undefined);
-  const tracks = got?.data?.tracks ?? [];
-  const at = tracks.indexOf(song);
-  return at < 0 ? undefined : { tracks, at };
-}
-
 const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")), { lasting: "playlistLists" });
 export const playlists = Object.assign((): Promise<Schemas["PlaylistList"]> => playlistLists("all"), { last: () => playlistLists.last("all") });
 

@@ -4458,7 +4458,7 @@ export interface components {
          * @description Which shuffler. Spread is the default (owner, 2026-12-11).
          * @enum {string}
          */
-        Algorithm: "pure" | "spread" | "weighted";
+        Algorithm: "pure" | "spread" | "weighted" | "forgotten" | "unplayed";
         /** @description One spelling of an artist's name. */
         AliasDto: {
             kind: components["schemas"]["AliasKind"];

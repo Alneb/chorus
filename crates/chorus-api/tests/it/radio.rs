@@ -191,6 +191,24 @@ async fn a_radio_begins_with_its_song_and_goes_on_by_itself() {
     assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), all.len(), "no song twice");
 }
 
+/// Owner, 2026-12-24: a list plays as that list; a song from no list goes on as a radio.
+#[tokio::test]
+async fn a_song_played_by_itself_goes_on_as_a_radio_and_a_list_does_not() {
+    let s = Server::start(false).await;
+    let song = s.track("Alder 1").await;
+    let play = |source: Value| json!({"op": "play_context", "source": source, "tracks": [song], "start": 0, "seed": 1});
+    s.edit(play(json!({"kind": "liked"}))).await;
+    s.edit(play(json!({"kind": "search", "query": "alder"}))).await;
+    s.until("songs follow it", async |s| s.queue().await.len() > 3).await;
+    assert_eq!(s.queue().await[0], song, "it is still the one that plays");
+    let radio = s.ok("GET", "/api/radio", None).await["radio"].clone();
+    assert_eq!((&radio["of"]["kind"], &radio["of"]["name"]), (&json!("song"), &json!("Alder 1")));
+    s.ok("DELETE", "/api/radio", None).await;
+    s.edit(play(json!({"kind": "liked"}))).await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(s.queue().await.len(), 1, "the loved songs are a list, though there is one");
+}
+
 #[tokio::test]
 async fn one_planned_while_another_plays_isnt_forgotten() {
     let s = Server::start(false).await;

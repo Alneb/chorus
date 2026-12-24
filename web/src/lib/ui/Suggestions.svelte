@@ -1,12 +1,12 @@
 <script lang="ts">
   // What to hear next, under an empty search: what came out by artists the user likes, artists near the ones the user plays, albums they don't
   // have, songs they left behind.
+  import { playLoose } from "../loose";
   import { api, type Schemas } from "../api/client";
   import { changes } from "../changes.svelte";
   import { albumShelf, learn, must, mustBeDone } from "../data";
   import { ago, released } from "../format";
   import { notices } from "../notices.svelte";
-  import { player } from "../player";
   import { artistCard, type FoundCard } from "../found";
   import FoundCards from "./FoundCards.svelte";
   import Icon from "./Icon.svelte";
@@ -65,7 +65,7 @@
     {:else if s.kind === "rediscover" && s.songs.length > 0}
       {@const tracks = s.songs.map((x) => x.track)}
       <h2>Not heard for a while <small>last played {ago(Math.max(...s.songs.map((x) => x.last_at)))} or earlier</small></h2>
-      <SongTable {tracks} play={(i) => { learn(tracks); player.play({ kind: "mix" }, tracks.map((t) => t.id), i); }} />
+      <SongTable {tracks} play={(i) => { learn(tracks); playLoose(tracks.map((t) => t.id), i); }} />
     {/if}
   {/each}
 </Load>

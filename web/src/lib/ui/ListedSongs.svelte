@@ -5,11 +5,12 @@
   import { clock, format, provider } from "../format";
   import { best, placed, playListed, type Listed, type Offer } from "../found";
   import { changes } from "../changes.svelte";
+  import { offline } from "../offline.svelte";
   import { notices } from "../notices.svelte";
   import type { Source } from "../player";
   import StreamRow from "./StreamRow.svelte";
   /** `source`: the album, when it is here. `ranked`: songs of many albums, each with its cover and its
-   *  place in the list; `loose`: their covers alone. `shown`: how many of them; all play. `only`: which of them; all play. */
+   *  place in the list; `loose`: their covers alone, and a song plays by itself. `shown`: how many of them; all play. `only`: which of them; all play. */
   interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; loose?: boolean; shown?: number; only?: (t: Listed) => boolean }
   const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown, only }: Props = $props();
 
@@ -44,7 +45,9 @@
   }
 
   function play(from: number): void {
-    notices.attempt(playListed(tracks, { source, from, guessed: (t, others) => { guessed(key(t, tracks.indexOf(t)), others); } }));
+    const one = tracks[from];
+    const list = loose && one !== undefined && !offline.away ? [one] : tracks;
+    notices.attempt(playListed(list, { source, from: tracks === list ? from : 0, guessed: (t, others) => { guessed(key(t, tracks.indexOf(t)), others); } }));
   }
 
   async function take(o: Offer): Promise<void> {

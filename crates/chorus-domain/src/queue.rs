@@ -505,6 +505,21 @@ impl Queue {
         self.now.is_some() && self.repeat == Repeat::Off && self.user.is_empty() && self.context_left() == 0
     }
 
+    /// One song that was played by itself, from no list: found by a search, in all songs, in the history.
+    pub fn is_loose(&self) -> bool {
+        let from_a_list = |s: &ContextRef| {
+            matches!(
+                s,
+                ContextRef::Album { .. }
+                    | ContextRef::AlbumGroup { .. }
+                    | ContextRef::Playlist { .. }
+                    | ContextRef::Artist { .. }
+                    | ContextRef::Liked
+            )
+        };
+        self.context.as_ref().is_some_and(|c| c.entries.len() == 1 && !from_a_list(&c.source))
+    }
+
     /// The edit that has `tracks` follow everything: at the end of the context, or queued when there is none.
     pub fn follow_with(&self, tracks: Vec<TrackUid>) -> QueueOp {
         let last = self.context.as_ref().and_then(|c| c.entries.get(*c.play_order().last()?));

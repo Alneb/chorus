@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { playLoose } from "../lib/loose";
   import { playlists, search } from "../lib/data";
   import { offline } from "../lib/offline.svelte";
-  import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { arrangedFor, namedLists } from "../lib/search";
   import { standing } from "../lib/standing.svelte";
@@ -54,7 +54,7 @@
         {@const here = arrangedFor(q, r)}
         {@const lists = namedLists(q, r.playlists)}
         {@const tracks = sorts.arrange("search", here.tracks, songKeys)}
-        {@const play = (list: typeof tracks, i: number): void => { player.play({ kind: "search", query: q }, list.map((t) => t.id), i); }}
+        {@const play = (list: typeof tracks, i: number): void => { playLoose(list.map((t) => t.id), i, { kind: "search", query: q }); }}
         {#if here.top !== undefined}
           <div class="first" class:alone={here.tracks.length === 0}>
             <section><h2>Top result</h2><TopResult top={here.top} /></section>

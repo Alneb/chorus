@@ -1,11 +1,12 @@
 # Playing music
 
-The queue, shuffle, mixes, lyrics, playing on several devices, and how chorus sounds and looks. For everybody who listens.
+The queue, shuffle, radio, lyrics, playing on several devices, and how chorus sounds and looks. For everybody who listens.
 
 ![The full-window player](../images/player.webp)
 
 ## The queue
-When you play a song from an album, playlist or list, the rest of it follows. Songs you add yourself come before that.
+When you play a song from an album, a playlist, an artist or your loved songs, the rest of it follows. A song from a
+search, all songs, the history or Discover goes on as a [radio](#radio) around it. Songs you add yourself come before that.
 
 | To | Do this |
 |---|---|
@@ -29,9 +30,13 @@ everything** on the home page plays the whole library.
 
 | Web | Android | What it does |
 |---|---|---|
-| **Keep an artist's songs apart** | **Artists and albums kept apart** | Spreads songs of one artist or album |
-| **Favourites more often** | **What you love and rate high, more often** | Prefers what you love and rate high |
-| **Plain chance** | **Plain chance** | Every order is equally likely |
+| **Balanced** | **Balanced** | Keeps songs of one artist or album apart, with a little of your taste |
+| **Favourites** | **Favourites** | What you love, rate high and play most |
+| **Not heard in a long time** | **Not heard in a long time** | What you once played often and haven't for months |
+| **Never played** | **Never played** | Songs you never heard first |
+| **Fully random** | **Fully random** | Every order is equally likely |
+
+Your taste comes from what you love, rate, play to the end and skip early. A skip counts little and never hides a song.
 
 **Repeat** goes from off to everything to this song. Songs you keep out of shuffle are left out.
 
@@ -61,7 +66,7 @@ with a way to change each.
 **If a radio takes an artist for something else**, correct what they play: press the genres under the artist's name, on
 Android **Change genres** in the artist's menu. It counts for everybody on the server.
 
-The page of a genre has **Start radio** too, and **Play a mix**: a shuffle of that genre from your library.
+The page of a genre has **Start radio** too, and **Shuffle** for that genre from your library.
 
 ## Lyrics
 Press **Lyrics** in the player. When the lyrics have times, the current line is marked, and pressing a line plays from

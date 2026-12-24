@@ -17,7 +17,7 @@
     })();
   });
 
-  const WHOLE: Partial<Record<Past["source"]["kind"], string>> = { library: "All songs", liked: "Loved songs", mix: "A mix", search: "A search" };
+  const WHOLE: Partial<Record<Past["source"]["kind"], string>> = { library: "All songs", liked: "Loved songs", mix: "A radio", search: "A search" };
   const name = (q: Past, t: Track | undefined): string => q.name ?? WHOLE[q.source.kind] ?? (t === undefined ? "Songs" : `${t.title} and others`);
   async function back(q: Past): Promise<void> {
     const songs = must(await api.GET("/api/queue/past/{id}", { params: { path: { id: q.id } } }));

@@ -99,7 +99,7 @@ pub fn context_label(source: Option<&ContextRef>, library: &Library) -> String {
         Some(ContextRef::Search { query }) => Some(format!("search “{query}”")),
         Some(ContextRef::Library) => Some("your library".to_owned()),
         Some(ContextRef::Liked) => Some("liked songs".to_owned()),
-        Some(ContextRef::Mix) => Some("a mix".to_owned()),
+        Some(ContextRef::Mix) => Some("a radio".to_owned()),
         Some(ContextRef::Tracks) | None => None,
     };
     named.unwrap_or_else(|| match source {

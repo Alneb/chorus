@@ -19,6 +19,8 @@ itself.
 
 - **Ten songs are shown. The next three stay**, whatever is skipped before them. Only something hidden leaves at once.
   The apps write the later ones in softer letters, and after each artist why the song comes: "near …", "back again".
+- **A song played by itself goes on as a radio** around it, for every app: a context of one song that comes from no album,
+  playlist, artist or loved songs. It plays at once; the others follow a moment later.
 - When the queue ends and the user has `keep_playing` on, it goes on as a radio around its last songs.
 - A radio that is stopped takes its coming songs out; the playing one stays.
 - When too little is known around the start, the answer is a [mix](SHUFFLE.md#a-mix-around-something), which nothing steers.
