@@ -58,7 +58,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-164 | partial | M8 | B | SoundCloud playlists cannot be opened as albums, and there are no pages for SoundCloud users. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | Matching a song to a stream does not use the catalogue's readings and ISRCs, or an album's whole track list. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | partial | M8 | B | There is no public test corpus that checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
-| G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
@@ -197,6 +196,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---|---|---|---|---|
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
+| G-173 | done | M8 | B | The links between the library and the catalogue file were measured on a large real library: none of those that could be checked was wrong. | [CATALOGUE](design/CATALOGUE.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | The summary of the last scan's identification step is stored with the scan. | [API-CURATION](design/API-CURATION.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries are matched again after scans and merges, and expired sessions are purged. | [API](design/API.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 40 | 14 | 7 | 61 |
+| B: discovery and streaming | 41 | 13 | 7 | 61 |
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 37 | 14 | 11 | 62 |
 | F: later | 16 | 10 | 22 | 48 |
-| **all** | 261 | 58 | 46 | 365 |
+| **all** | 262 | 57 | 46 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 9 | 6 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 41 | 14 | 6 | 61 |
+| M8 | 42 | 13 | 6 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
