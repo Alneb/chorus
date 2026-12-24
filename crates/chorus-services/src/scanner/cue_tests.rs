@@ -208,8 +208,8 @@ async fn lyrics_files_called_after_the_songs_of_a_file_are_theirs() {
         all
     };
     let sour = words("Sour Times").await;
-    let said: Vec<_> = sour.iter().map(|(kind, body)| (*kind, body.contains("a line"))).collect();
-    assert_eq!(said, [("original", true), ("translation", false)]);
+    let said: Vec<_> = sour.iter().map(|(kind, body)| (*kind, body.contains("una linea"))).collect();
+    assert_eq!(said, [("original", false), ("translation", true)]);
     assert_eq!(words("Myst\u{e9}rons").await, []);
 
     // A sheet with other places: the words follow the song.
