@@ -185,6 +185,16 @@ fn of_nobody(title: String, channel: &[String], wanted: Option<(&str, &str)>) ->
     Some(Named { artist: artist.trim().to_owned(), title })
 }
 
+/// Two texts name one, whatever their spelling.
+fn is_called(a: &str, b: &str) -> bool {
+    fold(a) == fold(b) && !fold(b).is_empty()
+}
+
+/// Whether the channel is that of the artist looked for.
+fn of_the_artist(channel: &[String], wanted: Option<(&str, &str)>) -> bool {
+    wanted.is_some_and(|(_, artist)| channel.iter().any(|c| is_called(c, artist)))
+}
+
 /// `text` as its uploader wrote it: the part the channel (or the artist looked for) is called is the
 /// artist, else the one that isn't the title looked for, else the first. After a track's number the custom
 /// is not to be trusted, and a text that names nobody is by who was looked for, if it is that song, or by
@@ -198,20 +208,20 @@ pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) 
     let [first, .., last] = parts[..] else {
         return if numbered { of_nobody(with(&parts), channel, wanted) } else { None };
     };
-    let is = |name: &str, p: &str| fold(name) == fold(p) && !fold(p).is_empty();
-    let own = |p: &str| channel.iter().any(|c| is(c, p)) || wanted.is_some_and(|(_, artist)| is(artist, p));
+    let own =
+        |p: &str| channel.iter().any(|c| is_called(c, p)) || wanted.is_some_and(|(_, artist)| is_called(artist, p));
     let song = |p: &str| wanted.is_some_and(|(title, _)| is_titled(p, title));
-    if numbered && !own(first) && !own(last) && !song(first) && !song(last) {
-        return of_nobody(with(&parts), channel, wanted);
-    }
-    let by_channel = wanted.is_some_and(|(_, artist)| channel.iter().any(|c| is(c, artist)));
-    if !own(first) && !own(last) && by_channel && song(first) != song(last) {
-        // "Night Time - A Game" on the artist's own channel: the song and where it is from, and nobody's name.
-        return None;
-    }
-    if !own(first) && !own(last) && song(first) && !song(last) {
-        // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
-        return Some(Named { artist: parts[1..].join(" - "), title: with(&parts[..1]) });
+    if !own(first) && !own(last) {
+        match (song(first), song(last)) {
+            (false, false) if numbered => return of_nobody(with(&parts), channel, wanted),
+            // "Night Time - A Game" on the artist's own channel: the song and where it is from, and nobody's name.
+            (at_first, at_last) if at_first != at_last && of_the_artist(channel, wanted) => return None,
+            // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
+            (true, false) => {
+                return Some(Named { artist: parts[1..].join(" - "), title: with(&parts[..1]) });
+            }
+            _ => {}
+        }
     }
     Some(if own(last) && !own(first) {
         Named { artist: last.to_owned(), title: with(&parts[..parts.len() - 1]) }
