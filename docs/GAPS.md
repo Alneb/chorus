@@ -40,7 +40,6 @@ The server, its store, sign-in, scrobbles and performance.
 |---|---|---|---|---|---|
 | G-029 | partial | M1 | A | At 100,000 tracks, peak memory has been measured above its 256 MiB budget. | [PERF](design/PERF.md) |
 | G-063 | partial | M1 | A | Some comments in the database schema `0001_schema.sql` are out of date; editing a released migration would change its checksum. | [STORE](design/STORE.md) |
-| G-077 | partial | M3 | A | A few API operations lack a test that the shared client library decodes their successful answer. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-084 | partial | M2 | A | An earlier text match is upgraded when a later listen brings a MusicBrainz id; this needs verification on large histories. | [SCROBBLES](design/SCROBBLES.md) |
 | G-110 | partial | — | A | The code-quality report does not include test coverage. | [DEBT](reports/DEBT.md) |
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
@@ -251,6 +250,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-074 | done | M1 | A | In read-only library mode chorus writes nothing under the library. | [SETTINGS](design/SETTINGS.md) |
 | G-075 | done | M1 | A | API adapters reach the store only through the service layer, and a test enforces it. | [ARCHITECTURE](ARCHITECTURE.md) |
 | G-076 | done | M3 | A | A test ensures that the terminal app depends only on the shared client crates. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-077 | done | M3 | A | Every API operation the shared client calls has a test that it decodes the successful answer. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-078 | done | M3 | A | What works offline is documented and enforced by a test. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The terminal app has a cover panel, a player bar, pop-ups and touch support. | [TUI](design/TUI.md) |
 | G-080 | done | M2 | A | Imported listens are forwarded to scrobble accounts only when the import asks for it. | [SCROBBLES](design/SCROBBLES.md) |
@@ -454,19 +454,19 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 65 | 7 | 0 | 72 |
+| A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 35 | 16 | 11 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 243 | 66 | 57 | 366 |
+| **all** | 244 | 65 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
-| M3 | 46 | 11 | 4 | 61 |
+| M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 9 | 6 | 46 |
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |

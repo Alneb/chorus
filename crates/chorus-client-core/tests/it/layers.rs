@@ -29,6 +29,7 @@ use chorus_store::sink_test_support::add_account;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
+use chorus_wire::sinks::AccountTarget;
 use chorus_wire::sync::KeptIn;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -512,8 +513,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
 
     // Scrobble services and imports.
     seen.note(&api.sinks().await);
-    seen.note(&api.set_listenbrainz_token("not a token", chorus_wire::sinks::AccountTarget::default()).await);
-    seen.note(&api.lastfm_start(chorus_wire::sinks::AccountTarget::default()).await);
+    seen.note(&api.set_listenbrainz_token("not a token", AccountTarget::default()).await);
+    seen.note(&api.lastfm_start(AccountTarget::default()).await);
     seen.note(&api.lastfm_finish("not a token").await);
     seen.note(&api.set_sink_enabled(fake.cast(), true).await);
     seen.note(&api.set_sink_enabled(fake.cast(), false).await);
@@ -710,6 +711,10 @@ async fn call_with_a_question_and_an_account(server: &support::Server) {
     api.set_sink_enabled(account, false).await.unwrap();
     api.set_sink_enabled(account, true).await.unwrap();
     api.retry_sink(account).await.unwrap();
+
+    api.set_listenbrainz_token("good", AccountTarget::default()).await.unwrap();
+    let started = api.lastfm_start(AccountTarget::default()).await.unwrap();
+    api.lastfm_finish(&started.token).await.unwrap();
 }
 
 /// Both sign-ins of a server without an identity provider, up to the new device's key.
@@ -736,28 +741,34 @@ async fn sign_in_to_the_end(server: &support::Server) {
     assert_eq!(login.whoami(&new.api_key).await.unwrap(), "owner");
 }
 
-/// Operations with a JSON success body that the sweep reaches but never gets a 2xx from (fake
-/// ids, refused tokens), and why. Their decoding is tested where the feature is, if anywhere.
-/// Each is a gap in the check, not a decision: shrink it as fixtures grow. A stale entry (the sweep now gets a 2xx, or the operation is gone)
-/// fails, as in [`EXEMPT`].
-const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
-    ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
-    ("oidc_device_exchange", "needs an identity provider"),
-    ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so nothing is taken back"),
-    // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
-    ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),
-    ("sink_lastfm_start", "needs the installation's Last.fm key"),
-    ("sink_lastfm_finish", "needs a Last.fm handshake"),
+/// Operations the sweep can't get a 2xx from, each with one it does get: both answer with the same type
+/// (checked against the document), so the body is decoded there. A stale entry (the sweep now gets
+/// a 2xx, or the operation is gone) fails, as in [`EXEMPT`].
+const SAME_ANSWER: &[(&str, &str)] = &[
+    // The test server runs no extractor updater (409).
+    ("admin_extractor_hold", "admin_extractor"),
+    // Needs an identity provider.
+    ("oidc_device_exchange", "token"),
+    // The fixture's songs are only rows: nothing is written, so nothing is taken back.
+    ("undo_tag_write", "apply_tag_write"),
 ];
+
+/// The type an operation answers with when it succeeds, as the document names it.
+fn answer_type(spec: &Value, op: &str) -> Option<String> {
+    let of = spec["paths"].as_object()?.values().flat_map(|item| item.as_object().into_iter().flatten());
+    let (_, found) = of.into_iter().find(|(_, o)| o["operationId"] == op)?;
+    let (_, answer) = found["responses"].as_object()?.iter().find(|(code, _)| code.starts_with('2'))?;
+    Some(answer["content"]["application/json"]["schema"]["$ref"].as_str()?.to_owned())
+}
 
 /// API ↔ client decoding (G-077): every 2xx body the server sends
 /// to a client-core method decodes. Driven by the OpenAPI document, not a list: each operation
 /// that declares a JSON success body is either answered 2xx somewhere in the sweep (and then
 /// no call may have failed to decode), exempt from the client (layer parity's [`EXEMPT`]), or
-/// in [`NO_2XX_IN_SWEEP`] with a reason.
+/// in [`SAME_ANSWER`] beside one with the same body.
 #[tokio::test]
 async fn every_2xx_answer_decodes_in_client_core() {
-    let server = support::start().await;
+    let server = support::start_linked().await;
     // The real changes first, on the fresh fixture (the sweep's splits and merges reshape it).
     let mut changes = Seen::default();
     Box::pin(call_with_real_changes(&server, &mut changes)).await;
@@ -794,7 +805,7 @@ async fn every_2xx_answer_decodes_in_client_core() {
     }
     assert!(with_body.len() > 50, "the document's operations were read ({})", with_body.len());
     let exempt: BTreeSet<&str> = EXEMPT.iter().map(|(op, _)| *op).collect();
-    let no_2xx: BTreeMap<&str, &str> = NO_2XX_IN_SWEEP.iter().copied().collect();
+    let no_2xx: BTreeMap<&str, &str> = SAME_ANSWER.iter().copied().collect();
     let untested: Vec<_> = with_body
         .iter()
         .filter(|op| {
@@ -808,6 +819,10 @@ async fn every_2xx_answer_decodes_in_client_core() {
     );
     let stale: Vec<_> =
         no_2xx.keys().filter(|op| answered_2xx.contains(**op) || !with_body.contains(**op)).copied().collect();
-    assert!(stale.is_empty(), "NO_2XX_IN_SWEEP entries that are answered 2xx now, or gone: {stale:?}");
-    assert!(no_2xx.values().all(|why| !why.is_empty()));
+    assert!(stale.is_empty(), "SAME_ANSWER entries that are answered 2xx now, or gone: {stale:?}");
+    for (op, twin) in no_2xx {
+        assert!(answered_2xx.contains(twin), "{twin}, which stands for {op}, is answered 2xx");
+        let of = answer_type(&spec, op);
+        assert!(of.is_some() && of == answer_type(&spec, twin), "{op} answers as {twin} does: {of:?}");
+    }
 }
