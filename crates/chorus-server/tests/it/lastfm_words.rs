@@ -6,6 +6,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
+use chorus_metadata::neighbours::Liked;
 use chorus_metadata::words::{Named, PeoplesWords, Standing};
 use chorus_server::lastfm_app::{LastFmApp, LastFmSlot};
 use chorus_server::lastfm_words::LastFmWords;
@@ -61,4 +62,22 @@ async fn a_refused_key_rests() {
     let words = asking(&m, Some("test-api-key"), Duration::ZERO);
     assert_eq!(words.words(&untrue()).await.unwrap_err().class, RetryClass::Auth);
     assert_eq!(words.standing(), Standing::Resting);
+}
+
+#[tokio::test]
+async fn who_is_played_alike_is_asked_by_the_id_and_then_by_a_sure_name() {
+    let m = Mock::start(|s| match s.param("artist").as_deref() {
+        Some("Burial") => ok(r#"{"similarartists":{"artist":[{"name":"Kode9","match":"0.5"}]}}"#),
+        _ => ok(r#"{"error":6,"message":"not found"}"#),
+    })
+    .await;
+    let words = asking(&m, Some("test-api-key"), Duration::ZERO);
+    assert_eq!(words.liked("an-id", None).await.unwrap(), []);
+    let kode9 = Liked { mbid: None, name: "Kode9".into(), near: 500 };
+    assert_eq!(words.liked("an-id", Some("Burial")).await.unwrap(), [kode9]);
+    let asked: Vec<_> = m.seen().iter().map(|s| (s.param("mbid"), s.param("artist"))).collect();
+    let id = || (Some("an-id".to_owned()), None);
+    assert_eq!(asked, [id(), id(), (None, Some("Burial".to_owned()))]);
+    let without = asking(&m, None, Duration::ZERO);
+    assert!(without.liked("an-id", None).await.is_err(), "no answer, not an empty one");
 }

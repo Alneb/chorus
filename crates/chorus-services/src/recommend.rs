@@ -78,12 +78,14 @@ impl Proposer {
 /// Those who propose artists, each with its say. ListenBrainz found the most artists somebody took up later, but mostly
 /// names everybody knows; the map names others. With more than half of ListenBrainz' say it cost right ones
 /// (docs/design/DISCOVERY.md, "People with similar taste"). The catalogue's shared songs count a quarter, as the hold-out
-/// test set. The first two go by what people play, so their reasons come first.
-const VOICES: [(Proposer, f64); 4] = [
+/// test set, and so do Last.fm and YouTube Music, which weren't measured. The first two go by what people play, so their reasons come first.
+const VOICES: [(Proposer, f64); 6] = [
     (Proposer::Source(Source::ListenBrainz), 2.0),
     (Proposer::Map, 1.0),
     (Proposer::Source(Source::MusicBrainz), 0.5),
     (Proposer::Source(Source::Catalogue), 0.5),
+    (Proposer::Source(Source::LastFm), 0.5),
+    (Proposer::Source(Source::YtMusic), 0.5),
 ];
 /// Of so many suggestions in a row, so many at most of one side of the user's taste.
 const ROW: usize = 20;
@@ -109,6 +111,17 @@ const fn strength(r: Related) -> f64 {
     }
 }
 
+/// What a source's word that two artists are alike counts among an artist's related ones; the words of several add up.
+/// ListenBrainz' most, as for suggestions. YouTube Music's list has no numbers, and the catalogue's counts who sang with
+/// whom.
+const fn word_of(source: Source) -> f64 {
+    match source {
+        Source::ListenBrainz => 1.0,
+        Source::LastFm => 0.8,
+        _ => 0.5,
+    }
+}
+
 impl Recommend<'_> {
     pass_write! {
         /// Never suggest this artist to the user again, or do again; `false` if nothing changed.
@@ -116,12 +129,15 @@ impl Recommend<'_> {
     }
 
     /// Who is near an artist of the library: bands and members first, then the library's artists with
-    /// people in common, then the similar ones and those sharing songs.
-    pub async fn related_artists(&self, artist: ArtistId, most: usize) -> Result<Vec<RelatedArtist>> {
+    /// people in common, then the similar ones and those sharing songs, the ones several sources name before the others.
+    /// Whom the user turned away isn't among the similar ones; a band's member stays its member.
+    pub async fn related_artists(&self, user: UserId, artist: ArtistId, most: usize) -> Result<Vec<RelatedArtist>> {
         let Some(mbid) = self.store.artist_mbid(artist).await? else { return Ok(Vec::new()) };
+        let mut words: HashMap<Mbid<Artist>, f64> = HashMap::new();
         let mut found: Vec<RelatedArtist> = Vec::new();
         for e in self.store.artist_edges(&[mbid]).await? {
             let said = (e.relation, e.source);
+            *words.entry(e.to).or_default() += word_of(e.source) * e.share;
             if let Some(r) = found.iter_mut().find(|r| r.artist.mbid == e.to) {
                 r.said.push(said);
                 r.near = r.near.max(e.share);
@@ -150,9 +166,12 @@ impl Recommend<'_> {
             (_, false) => 1,
             _ => 2,
         };
+        let refused = self.refused_artists(user).await?;
+        found.retain(|r| place(r) < 2 || !refused.contains(&r.artist.mbid));
+        let word = |r: &RelatedArtist| words.get(&r.artist.mbid).copied().unwrap_or(r.near);
         found.sort_by(|a, b| {
             (place(a).cmp(&place(b)))
-                .then_with(|| b.near.total_cmp(&a.near))
+                .then_with(|| word(b).total_cmp(&word(a)))
                 .then_with(|| a.artist.name.cmp(&b.artist.name))
         });
         found.truncate(most);
@@ -161,6 +180,14 @@ impl Recommend<'_> {
             r.artist.known = known.get(&r.artist.mbid).cloned();
         }
         Ok(found)
+    }
+
+    /// Whom the user never wants suggested: dismissed, left out of recommendations, or with a single star.
+    async fn refused_artists(&self, user: UserId) -> Result<HashSet<Mbid<Artist>>> {
+        let mut refused: HashSet<_> = self.store.dismissed_artists(user).await?.into_iter().collect();
+        let marks = self.store.artist_marks(user).await?;
+        refused.extend(marks.iter().filter(|m| m.excluded || m.stars == Some(1)).map(|m| m.artist));
+        Ok(refused)
     }
 
     /// Everything known of the user's feelings about artists, by MusicBrainz id.

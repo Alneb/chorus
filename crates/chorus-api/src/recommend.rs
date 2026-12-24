@@ -129,7 +129,8 @@ pub async fn related_artists(
     Query(p): Query<RelatedParams>,
 ) -> Result<Json<Vec<RelatedArtistDto>>, ApiError> {
     let most = usize::from(p.limit.unwrap_or(30).clamp(1, 100));
-    let found = state.svc().recommend().related_artists(id, most).await.map_err(service_err)?;
+    let found =
+        state.svc().recommend().related_artists(auth.principal.user().id, id, most).await.map_err(service_err)?;
     let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };
     Ok(Json(found.into_iter().map(|r| related_dto(&shown, r)).collect()))
 }

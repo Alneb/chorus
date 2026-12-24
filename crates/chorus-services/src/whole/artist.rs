@@ -215,6 +215,7 @@ impl Whole<'_> {
             && searches
             && let Some(page) = self.provider_artist(&row.name, &ours).await
         {
+            crate::metadata::neighbours::page_names_soon(self.store, id, &page);
             let from = ListFrom::Provider(page.target.provider());
             list = (remote_cards(page), from);
         }
