@@ -12,14 +12,15 @@
 //! `listened_at` on `playing_now` is ignored, malformed MBIDs/ISRCs in `additional_info` are
 //! dropped rather than refusing the listen, and the body is read whatever its `Content-Type`.
 //!
-//! Deliberately stricter: `user/{u}/listens` and `user/{u}/playing-now` are public on LB; here
+//! Deliberately stricter: `user/{u}/listens`, `listen-count` and `playing-now` are public on LB; here
 //! they need a key of that user (a listening history is private data).
 
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -58,6 +59,7 @@ pub(crate) fn router() -> Router<Arc<LbState>> {
         .route("/1/validate-token/", get(validate))
         .route("/1/user/{user}/playing-now", get(playing_now))
         .route("/1/user/{user}/listens", get(listens))
+        .route("/1/user/{user}/listen-count", get(listen_count))
         .route("/1/feedback/recording-feedback", post(feedback))
         .route("/1/feedback/user/{user}/get-feedback", get(get_feedback))
         .route("/1/delete-listen", post(delete_listen))
@@ -325,19 +327,22 @@ async fn validate(
     .into_response())
 }
 
-/// The caller, who must be `user` (a key reads only its own user's history).
-async fn own_user(state: &LbState, headers: &HeaderMap, user: &str) -> Result<DeviceRow, LbError> {
-    let d = authorised(state, headers).await?;
-    if d.user.name.eq_ignore_ascii_case(user) { Ok(d) } else { Err(LbError::not_found(user)) }
+/// The caller, who must be the `{user}` of the address (a key reads only its own user's history).
+struct Own(DeviceRow);
+
+impl FromRequestParts<Arc<LbState>> for Own {
+    type Rejection = LbError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
+        let named = Path::<String>::from_request_parts(parts, state).await;
+        let Path(user) = named.map_err(|_| LbError::bad("the address names no user"))?;
+        let d = authorised(state, &parts.headers).await?;
+        if d.user.name.eq_ignore_ascii_case(&user) { Ok(Self(d)) } else { Err(LbError::not_found(&user)) }
+    }
 }
 
 /// `GET /1/user/{user}/playing-now`.
-async fn playing_now(
-    State(state): State<Arc<LbState>>,
-    Path(user): Path<String>,
-    headers: HeaderMap,
-) -> Result<Response, LbError> {
-    let d = own_user(&state, &headers, &user).await?;
+async fn playing_now(State(state): State<Arc<LbState>>, Own(d): Own) -> Result<Response, LbError> {
     let listens: Vec<Value> = state
         .scrobbles
         .now_playing(d.user.id, now())
@@ -364,11 +369,9 @@ fn number(value: Option<&str>, name: &str) -> Result<Option<i64>, LbError> {
 /// `GET /1/user/{user}/listens`: newest first; `max_ts`/`min_ts` exclusive, not both.
 async fn listens(
     State(state): State<Arc<LbState>>,
-    Path(user): Path<String>,
+    Own(d): Own,
     Query(q): Query<ListensQuery>,
-    headers: HeaderMap,
 ) -> Result<Response, LbError> {
-    let d = own_user(&state, &headers, &user).await?;
     let count = number(q.count.as_deref(), "count")?
         .map_or(DEFAULT_COUNT, |c| u32::try_from(c.max(0)).unwrap_or(MAX_COUNT).min(MAX_COUNT));
     let range = match (number(q.max_ts.as_deref(), "max_ts")?, number(q.min_ts.as_deref(), "min_ts")?) {
@@ -385,6 +388,15 @@ async fn listens(
     let listens: Vec<Value> = rows.iter().map(|l| listen_json(l, &d.user.name)).collect();
     let body = json!({ "payload": { "count": listens.len(), "user_id": d.user.name, "listens": listens } });
     Ok(axum::Json(body).into_response())
+}
+
+/// `GET /1/user/{user}/listen-count`.
+async fn listen_count(State(state): State<Arc<LbState>>, Own(d): Own) -> Result<Response, LbError> {
+    let count = state.svc().per_user().listen_count(d.user.id).await.map_err(|e| {
+        warn!(error = %e, "counting listens failed");
+        LbError::internal()
+    })?;
+    Ok(axum::Json(json!({ "payload": { "count": count } })).into_response())
 }
 
 fn listen_json(l: &StoredListen, user: &str) -> Value {
@@ -531,11 +543,9 @@ struct GetFeedbackQuery {
 /// a key of that user only, like the listens).
 async fn get_feedback(
     State(state): State<Arc<LbState>>,
-    Path(user): Path<String>,
+    Own(d): Own,
     Query(q): Query<GetFeedbackQuery>,
-    headers: HeaderMap,
 ) -> Result<Response, LbError> {
-    let d = own_user(&state, &headers, &user).await?;
     let only = number(q.score.as_deref(), "score")?
         .map(|s| Feeling::from_lb_score(s).map_err(|e| LbError::bad(e.to_string())))
         .transpose()?

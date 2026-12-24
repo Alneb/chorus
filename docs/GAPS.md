@@ -175,7 +175,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
 | G-042 | missing | M1 | F | Old listening-mark events in the journal are kept without a retention limit. | [STORE](design/STORE.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
-| G-047 | missing | M2 | F | Audioscrobbler 1.2, browser sign-in for Last.fm clients and ListenBrainz's `listen-count` are not served. | [SCROBBLES](design/SCROBBLES.md) |
+| G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-071 | missing | M12 | F | The desktop app does not implement the MPRIS `TrackList` and `Playlists` interfaces. | [APP](design/APP.md) |
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |

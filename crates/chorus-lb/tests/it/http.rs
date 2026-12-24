@@ -204,7 +204,10 @@ async fn imports_playing_now_and_reading_back() {
     assert_eq!(json_of(&b)["payload"]["count"], json!(1), "max_ts is exclusive");
     let (s, _) = send(&f.app, get("/1/user/owner/listens?min_ts=1&max_ts=2", Some(&f.key))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, b) = send(&f.app, get("/1/user/owner/listen-count", Some(&f.key))).await;
+    assert_eq!(json_of(&b), json!({ "payload": { "count": 3 } }), "all of them, and not what plays now");
     // Someone else's history: as if they didn't exist. No key: 401.
+    assert_eq!(send(&f.app, get("/1/user/other/listen-count", Some(&f.key))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&f.app, get("/1/user/other/listens", Some(&f.key))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&f.app, get("/1/user/owner/listens", None)).await.0, StatusCode::UNAUTHORIZED);
 }
