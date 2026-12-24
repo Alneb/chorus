@@ -54,6 +54,8 @@ PERSON_ARTISTS = 30
 # An artist needs this many listeners, a pair this many in common, and more than chance gives.
 LISTENERS, IN_COMMON, ABOVE_CHANCE = 8, 4, 2.5
 FACTORS = 96
+# Artists compared at once: the first ones share listeners with nearly everybody.
+TOGETHER = 40
 # How near two artists are: by the songs people share, and by the pattern behind them (which also finds pairs few
 # people share). Chosen on people who were left out.
 BY_SONGS, BY_PATTERN = 0.65, 0.35
@@ -480,35 +482,41 @@ def songs_of(db: sqlite3.Connection, artist: int, text_key) -> list[str]:
     return [t for t, n in best if n >= 2]
 
 
-def nearest(x):
-    """For each artist the nearest others and how near they are, 1 being as near as a very near one is."""
+def nearest(given: list):
+    """For each artist the nearest others and how near they are, 1 being as near as a very near one is. The matrix is
+    taken out of `given`: with a second one kept elsewhere, the whole data need some GB more."""
     import numpy as np
     import scipy.sparse as sp
     from scipy.sparse.linalg import svds
 
+    x = given.pop()
     people, artists = x.shape
     listeners = np.diff(x.tocsc().indptr).astype(np.float32)
     # Nobody's taste counts for more because they play much.
     much = 1 / np.sqrt(np.maximum(np.diff(x.indptr), 1) / PERSON_ARTISTS)
     y = x.tocsc()
+    del x
     length = np.sqrt(np.asarray(y.multiply(y).sum(0)).ravel())
     y = (y @ sp.diags(1 / (length + 0.6))).tocsc().astype(np.float32)
     _, strength, v = svds((sp.diags(much.astype(np.float32)) @ y).tocsr(), k=min(FACTORS, artists - 1), random_state=1)
     v = v.T * np.sqrt(strength)
     v = (v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-9)).astype(np.float32)
-    ones = x.tocsc().copy()
-    ones.data[:] = 1
-    for z in (y, ones):
-        z.sort_indices()
-    y_people, ones_people = y.tocsr(), ones.tocsr()
+    y.sort_indices()
+    y_people = y.tocsr()
+
+    def counted(z):
+        """1 where `z` has something, with the same places in memory."""
+        return type(z)((np.ones_like(z.data), z.indices, z.indptr), z.shape)
+
+    ones, ones_people = counted(y), counted(y_people)
 
     def fifteenth(z):
         """What a very near one has."""
         return max(np.partition(z, -15)[-15], 1e-6) if len(z) >= 15 else 1e-6
 
     # Only pairs with listeners in common are looked at: of all pairs they are few.
-    for at in range(0, artists, 200):
-        these = np.arange(at, min(at + 200, artists))
+    for at in range(0, artists, TOGETHER):
+        these = np.arange(at, min(at + TOGETHER, artists))
         if at % 10_000 == 0:
             say(f"{at} of {artists} artists")
         # From these artists to their people to what those play: only their listeners are read. The two have the same
@@ -547,9 +555,10 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
     place = {a: i for i, a in enumerate(mbids)}
     known = known_artists(work, place)
     say(sum(bool(genres) for genres, _ in known.values()), "of them with a genre")
-    near = {a: (others, shares) for a, others, shares in nearest(x)}
     people, listeners = x.shape[0], listeners[kept]
+    given = [x]
     del x
+    near = {a: (others, shares) for a, others, shares in nearest(given)}
     say(sum(len(others) for others, _ in near.values()), "nearnesses")
 
     new = out.with_suffix(".tmp")
