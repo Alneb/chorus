@@ -338,17 +338,16 @@ impl Store {
             return Ok(0);
         }
         let mut tx = self.write().await?;
-        let mut moved = 0;
-        let moves = plan(tx.conn()).await?;
-        for m in &moves {
-            moved += usize::from(tx.move_to_heard(m).await?);
+        let mut done = 0;
+        for m in &plan(tx.conn()).await? {
+            done += usize::from(tx.move_to_heard(m).await?);
         }
-        if moved == 0 {
+        if done == 0 {
             return Ok(0);
         }
         tx.settle_library().await?;
         tx.commit().await?;
-        Ok(moved)
+        Ok(done)
     }
 }
 
