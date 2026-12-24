@@ -8,6 +8,7 @@ on:
     branches: [main, "work/**"]
     paths:
       - "apps/chorus/**"
+      - "crates/authelia-login/**"
       - "crates/chorus-client-core/**"
       - "crates/chorus-wire/**"
       - ".github/workflows/app.yml"

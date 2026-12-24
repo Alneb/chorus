@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
+use chorus_client_core::line::Why;
 use chorus_client_core::now::{self, Device};
 use chorus_client_core::player::{Command, Snapshot};
 use chorus_client_core::sound_choice::{self, SoundChoice, SoundMenu};
@@ -66,6 +67,8 @@ pub struct View {
     connected: bool,
     /// Why not, in words.
     trouble: Option<String>,
+    /// A login page answers for the server: its login is over, or a Wi-Fi wants one.
+    login_page: bool,
     playing: bool,
     waiting: bool,
     position_ms: u64,
@@ -116,6 +119,7 @@ fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
         freshness: freshness(&snapshot, &connect),
         connected: trouble.is_none(),
         trouble: trouble.map(|why| why.to_string()),
+        login_page: trouble == Some(Why::LoginPage),
         playing: controls.playing,
         waiting: controls.waiting,
         position_ms: controls.position_ms,

@@ -84,8 +84,8 @@ Both Android apps and the desktop app have the same steps: `AppSignIn.svelte` he
 You can change the device's name. An administrator can also let the device manage the server, and take that back in
 Settings.
 
-**A login page in front of the server.** If something else answers instead of chorus, the app says so and offers custom
-headers. They are sent with every request and stored with the key. `Authorization` is refused, because chorus's own key
+**A login page in front of the server.** If something else answers instead of chorus, the app offers its own login for an
+Authelia, and custom headers for any other. They are sent with every request and stored with the key. `Authorization` is refused, because chorus's own key
 goes there.
 
 The Kotlin app can also open the login page itself. Once chorus answers behind it, the app sends the page's cookies as a
@@ -98,7 +98,13 @@ In front of an Authelia the app needs no page: it asks for the name, the passwor
 by where the gate sends a browser. **Use the web page** is there for what the library can't do, and any other gate gets the
 page at once.
 
-Passkeys and security keys work on that page as in a browser, and in the app's own login the same way: the app may name a page's address to Android's credential
+The desktop app does the same with `crates/authelia-login`, a library that other programs can use too (its README): name and
+password, then a security key on USB with its PIN and a touch, or a code (`GateLogin.svelte`, `apps/chorus/src/gate.rs`).
+**Why its own login:** WebKitGTK has no WebAuthn, so no page in the app's window can ask for a key. **Use a token instead**
+opens the custom headers. When the login is over, the line that says the app is offline has a **Sign in** button; what plays
+goes on. The key library's log stays at `info` whatever `CHORUS_LOG` says, because below that it holds hashes of the PIN.
+
+On the phone, passkeys and security keys work on that page as in a browser, and in the app's own login the same way: the app may name a page's address to Android's credential
 manager (`CREDENTIAL_MANAGER_SET_ORIGIN`), and only the login shown is ever named. The person's passkey app must accept that
 from chorus. Authnkey accepts it from any app; one that keeps a list of browsers, such as Google's, refuses.
 
@@ -210,6 +216,9 @@ The app has no access to your files. Links open in your browser through a portal
 
 ## Limitations
 
+- The desktop app's login with a security key has not been tried with a real key yet. In the Flatpak it can't reach one:
+  that needs a permission for all devices. A code works.
+- The desktop app can't use a passkey in place of the name and password.
 - The Flatpak doesn't update itself: there is no repository, so you install each release's bundle [G-402]. It isn't on
   Flathub [G-403].
 - The desktop app is built for x86_64 only [G-404].

@@ -20,6 +20,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+authelia-login = { path = "../../crates/authelia-login" }
 chorus-client-core = { path = "../../crates/chorus-client-core", default-features = false, features = ["cpal"] }
 chorus-domain = { path = "../../crates/chorus-domain" }
 chorus-wire = { path = "../../crates/chorus-wire" }
@@ -32,8 +33,9 @@ tauri-plugin-opener = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-# MPRIS and media keys; Android has its own media session.
+# MPRIS and media keys; Android has its own media session. Security keys on USB: the phone asks its own system.
 [target.'cfg(not(target_os = "android"))'.dependencies]
+authelia-login = { path = "../../crates/authelia-login", features = ["usb"] }
 chorus-client-core = { path = "../../crates/chorus-client-core", default-features = false, features = ["media-keys"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

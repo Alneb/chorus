@@ -60,6 +60,8 @@ class Live {
   connected = $state(inApp);
   /** Why it can't, when that is known. */
   trouble: string | undefined = $state();
+  /** A login page answers for the server: the app can sign in there. */
+  loginPage = $state(false);
   me: number | undefined = $state();
   endpoints: Endpoint[] = $state.raw([]);
 
@@ -104,10 +106,11 @@ class Live {
   }
 
   /** The app's core found out. Once the server is back, what came from this device meanwhile is asked again. */
-  heard(connected: boolean, trouble: string | null): void {
+  heard(connected: boolean, trouble: string | null, loginPage = false): void {
     const back = connected && !this.connected;
     this.connected = connected;
     this.trouble = trouble ?? undefined;
+    this.loginPage = loginPage;
     if (back) for (const kind of ["library", "playlists", "history"] as const) changes.heard(kind);
   }
 

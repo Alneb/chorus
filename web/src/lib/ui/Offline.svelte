@@ -4,9 +4,11 @@
   import { live } from "../live.svelte";
   import { offline } from "../offline.svelte";
   import { unreached } from "../trouble";
+  import GateAgain from "./GateAgain.svelte";
   /** A connection that breaks and is back in a moment isn't worth a word. The app's core has made sure before. */
   const PATIENCE = inApp ? 0 : 4000;
   let said = $state(false);
+  let signing = $state(false);
   $effect(() => {
     if (live.connected) return;
     const t = setTimeout(() => { said = true; offline.away = offline.available; }, PATIENCE);
@@ -15,8 +17,11 @@
 </script>
 
 <div role="status">
-  {#if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : `${unreached()} Trying again…`}</p>{/if}
+  {#if said && inApp && live.loginPage}
+    <p>Offline until you sign in again. <button type="button" onclick={() => { signing = true; }}>Sign in</button></p>
+  {:else if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : `${unreached()} Trying again…`}</p>{/if}
 </div>
+{#if inApp}<GateAgain bind:open={signing} />{/if}
 
 <style>
   p {
@@ -27,5 +32,9 @@
     font-size: var(--size-small);
     font-weight: 600;
     text-align: center;
+  }
+  button {
+    text-decoration: underline;
+    font-weight: inherit;
   }
 </style>

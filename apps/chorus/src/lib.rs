@@ -7,13 +7,15 @@
 //! * [`player`]: the core's player behind the page's `Player` interface;
 //! * [`chorus_client_core::now`]: what plays, for the phone's notification and the desktop's media keys;
 //! * [`offline`]: music kept on this device;
-//! * [`sign_in`]: the stored login, and a new one.
+//! * [`sign_in`]: the stored login, and a new one;
+//! * [`gate`]: the login at an Authelia in front of the server.
 
 #[cfg(target_os = "android")]
 mod android;
 mod bridge;
 #[cfg(not(target_os = "android"))]
 mod desktop;
+mod gate;
 mod media;
 mod offline;
 mod player;
@@ -195,6 +197,8 @@ fn files_dir(app: &tauri::App) -> anyhow::Result<PathBuf> {
 fn log_to(files: &Path) -> anyhow::Result<()> {
     let log = std::fs::OpenOptions::new().create(true).append(true).open(files.join("app.log"))?;
     let filter = tracing_subscriber::EnvFilter::try_from_env("CHORUS_LOG").unwrap_or_else(|_| "info".into());
+    // Whatever CHORUS_LOG says: below this it writes down what goes to a security key, the PIN's hash among it.
+    let filter = filter.add_directive("authenticator=info".parse()?);
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(Mutex::new(log)).with_ansi(false).init();
     Ok(())
 }
@@ -205,6 +209,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Before the window exists: its page calls commands before `setup` has run.
         .manage(Arc::new(Shared::new()))
+        .manage(gate::AtGate::default())
         .register_asynchronous_uri_scheme_protocol("chorus-media", media::serve)
         .invoke_handler(tauri::generate_handler![
             bridge::api,
@@ -223,6 +228,14 @@ pub fn run() {
             sign_in::log_in_cancel,
             sign_in::sign_out,
             sign_in::server_offers,
+            gate::gate_find,
+            gate::gate_password,
+            gate::gate_second_password,
+            gate::gate_code,
+            gate::gate_key,
+            gate::gate_pin,
+            gate::gate_cancel,
+            gate::pass_gate,
         ])
         .setup(|app| {
             let files = files_dir(app)?;
