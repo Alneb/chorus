@@ -65,6 +65,10 @@ struct Server {
 impl Server {
     /// The library of the first artists, and `owner`'s phone, or a guest's.
     async fn start(guest: bool) -> Self {
+        Self::with(guest, Some(Arc::new(Forest))).await
+    }
+
+    async fn with(guest: bool, map: Option<Arc<dyn MusicMap>>) -> Self {
         let (store, dir) = store().await;
         for (a, name) in ARTISTS.iter().take(HERE).enumerate() {
             for n in 1..=SONGS_EACH {
@@ -77,6 +81,8 @@ impl Server {
                 f.tags.artists = vec![artist(name)];
                 f.tags.album_artists = vec![artist(name)];
                 f.tags.album = format!("Rings {a}");
+                // The last two play something else.
+                f.tags.genres = vec![if a < HERE - 2 { "Folk Rock" } else { "Techno" }.to_owned()];
                 add_file(&store, &f).await;
             }
         }
@@ -93,7 +99,7 @@ impl Server {
             ARTISTS.iter().enumerate().map(|(i, a)| (ids[i].as_str(), titles[i].as_str(), *a, 200)).collect();
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
         state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(&rows))], None);
-        state.ports = Ports::none().with_map(Some(Arc::new(Forest)));
+        state.ports = Ports::none().with_map(map);
         Self { app: router(Arc::new(state)), store, key: phone.api_key.expose().to_owned(), _dir: dir }
     }
 
@@ -457,4 +463,27 @@ async fn a_radio_behind_queued_songs_follows_too() {
     let before = s.queue().await;
     s.ends("completed", 200).await;
     s.until("a song is added for the one that played", async |s| s.queue().await.len() >= before.len()).await;
+}
+
+/// No map, no service that knows them, no plays: the songs of its genre are a radio too, that can be steered.
+#[tokio::test]
+async fn an_artist_nobody_knows_has_a_radio_of_its_genre() {
+    let s = Server::with(false, None).await;
+    let song = s.track("Alder 1").await;
+    let plan = s.play(&song).await;
+    let artists = async |tracks: &[String]| {
+        let mut out = BTreeSet::new();
+        for t in tracks {
+            out.insert(s.artist_of(t).await);
+        }
+        out
+    };
+    let tracks: Vec<String> =
+        plan["tracks"].as_array().unwrap().iter().map(|t| t.as_str().unwrap().to_owned()).collect();
+    assert_eq!(tracks[0], song);
+    let (its, techno) = (artists(&tracks).await, artists(&[s.track("Ginkgo 1").await, s.track("Hazel 1").await]).await);
+    assert!(its.len() >= 5, "{its:?}");
+    assert!(its.is_disjoint(&techno), "{its:?} has {techno:?}");
+    let radio = s.ok("GET", "/api/radio", None).await["radio"].clone();
+    assert_eq!(radio["of"]["name"], json!("Alder 1"), "it runs as a radio: {radio}");
 }

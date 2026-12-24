@@ -88,6 +88,7 @@ mod playlist_folder;
 mod playlist_mirror;
 mod queue;
 mod radio;
+mod radio_kin;
 mod rating;
 mod recap;
 mod refused;

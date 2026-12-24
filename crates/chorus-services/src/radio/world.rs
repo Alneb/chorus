@@ -31,6 +31,12 @@ const FAMILIES: usize = 3;
 /// How near somebody of the band is, or the band of somebody; and a band for each person it shares, that at most.
 const OF_THE_BAND: f64 = 0.7;
 const EACH_SHARED: f64 = 0.35;
+/// With fewer of the library's artists around a start than this, those the user plays close to it and those of its
+/// genres come along; so many of each, and that near at most.
+const FEW: usize = 20;
+const KIN: usize = 40;
+const BESIDE: f64 = 0.6;
+const ALIKE: f64 = 0.5;
 /// How a genre set by hand counts: a "less" says more than what a radio finds out by itself.
 const MORE_OF: f64 = 0.7;
 const LESS_OF: f64 = -0.9;
@@ -129,7 +135,8 @@ impl Radio<'_> {
         let guest = self.store.is_guest(user).await?;
         let mut around = self.surroundings(map, starts).await?;
         self.with_family(&mut around, starts).await?;
-        let ours = self.ours(&around, starts).await?;
+        let mut ours = self.ours(&around, starts).await?;
+        self.with_kin(&mut around, &mut ours, user, guest).await?;
         let place = place_each(&around.start, &ours);
         let ids: Vec<Id<Artist>> = ours.values().map(|a| a.id).collect();
         let candidates = with_must(self.store.radio_candidates(user, &ids).await?, &start.must);
@@ -190,6 +197,47 @@ impl Radio<'_> {
         Ok(Some(Here { guest, world: both_ways(world), songs: candidates, unmet }))
     }
 
+    /// Where nobody says who is near: the artists the user plays close to the start's, and those of the main one's
+    /// genres. They are the library's, so none of them is looked for. What shares a genre isn't a guest's to know.
+    async fn with_kin(
+        &self,
+        around: &mut Surroundings,
+        ours: &mut HashMap<usize, RadioArtist>,
+        user: UserId,
+        guest: bool,
+    ) -> Result<()> {
+        if ours.len() >= FEW {
+            return Ok(());
+        }
+        let starts: Vec<Id<Artist>> = around.start.iter().filter_map(|at| Some(ours.get(at)?.id)).collect();
+        let mut pairs: Vec<(Id<Artist>, Id<Artist>, f64)> = Vec::new();
+        for start in starts.iter().take(FAMILIES) {
+            let beside = self.store.artists_beside(user, *start, KIN).await?;
+            pairs.extend(beside.into_iter().map(|(a, near)| (*start, a, near * BESIDE)));
+        }
+        if let Some(main) = starts.first().filter(|_| !guest) {
+            let also: Vec<Id<Artist>> = pairs.iter().map(|p| p.1).collect();
+            let alike = self.store.artists_alike(*main, &also, KIN).await?;
+            pairs.extend(alike.into_iter().map(|(a, b, near)| (a, b, near * ALIKE)));
+        }
+        let mut place: HashMap<i64, usize> = ours.iter().map(|(at, a)| (a.id.raw(), *at)).collect();
+        let new: Vec<i64> =
+            pairs.iter().flat_map(|p| [p.0.raw(), p.1.raw()]).filter(|a| !place.contains_key(a)).collect();
+        for a in self.store.radio_artists(&new).await? {
+            if place.contains_key(&a.id.raw()) {
+                continue;
+            }
+            let at = around.artists.len();
+            place.insert(a.id.raw(), at);
+            let (mbid, key, name) = (a.mbid.clone(), a.key.clone(), a.name.clone());
+            around.artists.push(MapArtist { mbid, key, name, ..MapArtist::default() });
+            ours.insert(at, a);
+        }
+        let at = |a: Id<Artist>| place.get(&a.raw()).copied();
+        around.near.extend(pairs.iter().filter_map(|(a, b, near)| Some((at(*a)?, at(*b)?, *near))));
+        Ok(())
+    }
+
     /// The library's artists around a start, by their places. The start is itself, whatever the map calls it.
     async fn ours(&self, around: &Surroundings, starts: &[RadioArtist]) -> Result<HashMap<usize, RadioArtist>> {
         let on_map: Vec<(Option<String>, String)> =
@@ -247,8 +295,9 @@ impl Radio<'_> {
         let mut s = Surroundings::default();
         let mut place: HashMap<String, usize> = HashMap::new();
         for a in starts {
-            let Some(mbid) = &a.mbid else { continue };
-            place.insert(mbid.clone(), s.artists.len());
+            if let Some(mbid) = &a.mbid {
+                place.insert(mbid.clone(), s.artists.len());
+            }
             s.start.push(s.artists.len());
             s.artists.push(MapArtist {
                 mbid: a.mbid.clone(),
@@ -265,13 +314,7 @@ impl Radio<'_> {
                 of_each.entry(*at).or_default().push(e);
             }
         }
-        let mut turns: Vec<(usize, ArtistEdge)> = Vec::new();
-        for mut edges in of_each.into_values() {
-            edges.sort_by(|a, b| b.share.total_cmp(&a.share).then_with(|| a.to.to_string().cmp(&b.to.to_string())));
-            turns.extend(edges.into_iter().enumerate());
-        }
-        turns.sort_by_key(|t| t.0);
-        for (_, e) in turns {
+        for e in in_turns(of_each) {
             let id = e.to.to_string();
             if s.artists.len() < AROUND && !place.contains_key(&id) {
                 place.insert(id.clone(), s.artists.len());
@@ -407,6 +450,17 @@ fn bring_near(around: &mut Surroundings, at: usize, kin: Vec<(String, String, f6
             None => around.near.push((at, place, share)),
         }
     }
+}
+
+/// The nearest of each, then the second of each, and so on.
+fn in_turns(of_each: BTreeMap<usize, Vec<ArtistEdge>>) -> Vec<ArtistEdge> {
+    let mut turns: Vec<(usize, ArtistEdge)> = Vec::new();
+    for mut edges in of_each.into_values() {
+        edges.sort_by(|a, b| b.share.total_cmp(&a.share).then_with(|| a.to.to_string().cmp(&b.to.to_string())));
+        turns.extend(edges.into_iter().enumerate());
+    }
+    turns.sort_by_key(|t| t.0);
+    turns.into_iter().map(|t| t.1).collect()
 }
 
 /// Being near is mutual: each pair gets the stronger of its two words, a little less when only one says so.

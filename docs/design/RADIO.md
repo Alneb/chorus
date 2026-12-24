@@ -110,7 +110,12 @@ behind them. An artist needs eight listeners and a pair four in common, so no pe
 the server or its users goes in, and nothing about them leaves it.
 
 **Without the map** the radio uses the similar artists ListenBrainz names for the library's artists
-([Discovery](DISCOVERY.md) §11). It then has fewer artists to go to and finds no new songs by itself.
+([Discovery](DISCOVERY.md) §11). It then finds no new songs by itself.
+
+**An artist nobody knows:** when fewer than 20 of the library's artists are around the start, with or without the map,
+two more ways fill it up. One is the artists the listener played within twenty minutes of it, at two times or more. The
+other is the artists whose songs have the same genres; a rare genre counts more than a common one. A guest's radio uses
+only the first.
 
 ## Where it is kept
 
