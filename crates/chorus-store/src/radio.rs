@@ -92,7 +92,7 @@ impl Store {
         let (from, id) = match what {
             Named::Artist(a) => ("SELECT text FROM artist_alias WHERE is_primary = 1 AND artist_id = ?", a.raw()),
             Named::Track(t) => ("SELECT title FROM track WHERE id = ?", t.raw()),
-            Named::Album(r) => ("SELECT title FROM release WHERE id = ?", r.raw()),
+            Named::Album(r) => ("SELECT text FROM release_alias WHERE is_primary = 1 AND release_id = ?", r.raw()),
             Named::Genre(g) => ("SELECT name FROM genre WHERE id = ?", g.raw()),
             Named::Playlist(l) => {
                 self.require_seen(user, l).await?;
@@ -337,6 +337,36 @@ pub(crate) mod tests {
         let ask = [(None, "nobody".to_owned()), (Some("an id the library lacks".to_owned()), key)];
         let found = store.artists_on_map(&ask).await.unwrap();
         assert_eq!(found.into_iter().map(|(at, a)| (at, a.id)).collect::<Vec<_>>(), [(1, artist)]);
+    }
+
+    /// A radio starts from each of these, and says what it is called.
+    #[tokio::test]
+    async fn everything_a_radio_starts_from_has_a_name() {
+        let (store, _dir) = store().await;
+        let (user, a, _) = two_tracks(&store).await;
+        let Named::Track(track) = store.named(&[a.uuid()]).await.unwrap()[&a.uuid()] else { panic!("a song") };
+        let album: i64 = sqlx::query_scalar("SELECT release_id FROM track WHERE id = ?")
+            .bind(track.raw())
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        let mut tx = store.write().await.unwrap();
+        let genre: i64 = sqlx::query_scalar("INSERT INTO genre (uuid, name) VALUES (?, 'night bus') RETURNING id")
+            .bind(crate::library::public_id())
+            .fetch_one(tx.conn())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        for (from, name) in [
+            (Named::Track(track), "Untitled"),
+            (Named::Album(Id::from_raw(album)), "Untrue"),
+            (Named::Artist(burial(&store).await), "Burial"),
+            (Named::Genre(Id::from_raw(genre)), "night bus"),
+        ] {
+            assert_eq!(store.name_of(user, from).await.unwrap(), name);
+        }
+        let mains = store.main_artists(Named::Album(Id::from_raw(album)), 5).await.unwrap();
+        assert_eq!(mains.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Burial"]);
     }
 
     #[tokio::test]

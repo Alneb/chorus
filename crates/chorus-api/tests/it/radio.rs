@@ -209,6 +209,19 @@ async fn a_radio_begins_with_its_song_and_goes_on_by_itself() {
     assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), all.len(), "no song twice");
 }
 
+/// "Start radio" on an album and on an artist page.
+#[tokio::test]
+async fn a_radio_begins_around_an_album_or_an_artist() {
+    let s = Server::start(false).await;
+    let track = s.track("Alder 1").await;
+    let song = s.ok("GET", &format!("/api/library/tracks/{track}"), None).await;
+    for (id, kind, name) in [("album_id", "album", "album"), ("artist_id", "artist", "artist")] {
+        let plan = s.play(song[id].as_str().unwrap()).await;
+        assert_eq!((&plan["of"]["kind"], &plan["of"]["name"]), (&json!(kind), &song[name]));
+        assert!(!s.queue().await.is_empty(), "{kind}: {plan}");
+    }
+}
+
 /// Owner, 2026-12-24: a list plays as that list; a song from no list goes on as a radio.
 #[tokio::test]
 async fn a_song_played_by_itself_goes_on_as_a_radio_and_a_list_does_not() {
