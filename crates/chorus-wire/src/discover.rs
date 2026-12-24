@@ -326,14 +326,15 @@ pub struct RelatedArtistDto {
     pub near: f64,
 }
 
-/// An artist to try, with the reason to show: "because you listen to …".
+/// An artist to try, with the reason to show: "people who play … play them too".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SuggestedArtistDto {
     pub artist: DiscoverArtist,
     /// The user's own artists it rests on, the strongest first; at most three.
     pub because: Vec<DiscoverArtist>,
-    /// Who proposed them: `listenbrainz`, `musicbrainz`.
+    /// Who proposed them: `listenbrainz` and `music_map` go by what people play, `musicbrainz` and `catalogue` by who
+    /// plays with whom.
     #[serde(default)]
     pub sources: Vec<String>,
 }

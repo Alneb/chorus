@@ -1,5 +1,5 @@
 # The Ubuntu packages chorus builds and tests with, in one place: ffmpeg (transcoding tests), the ALSA
-# headers (the client audio backend), pkg-config and cmake (bundled C libraries). apt installs them as
+# headers (the client audio backend), the udev headers (security keys on USB, for the desktop app), pkg-config and cmake (bundled C libraries). apt installs them as
 # usual, but the .deb files it fetched are kept in the Actions cache, so a later run downloads only what
 # changed. A stalled mirror times out in 30 s and is retried; the calling step has its own time limit.
 # (Adapted from Atlas's system-libs action.)
@@ -22,6 +22,6 @@ runs:
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
         sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
         sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o APT::Keep-Downloaded-Packages=true \
-          ffmpeg libasound2-dev pkg-config cmake
+          ffmpeg libasound2-dev libudev-dev pkg-config cmake
         cp /var/cache/apt/archives/*.deb ~/.cache/apt-debs/ 2>/dev/null || true
         echo "[apt] $(ls ~/.cache/apt-debs | wc -l) .debs kept for the next run"

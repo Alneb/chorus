@@ -421,7 +421,7 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--musicbrainz-sweep-secs` | `CHORUS_MUSICBRAINZ_SWEEP_SECS` | `600` | Seconds between background passes |
 | `--wikidata` | `CHORUS_WIKIDATA` | `true` | Texts about artists and albums, and photos of artists |
 | `--info-languages` | `CHORUS_INFO_LANGUAGES` | `en` | Languages of the texts, the preferred first: `en,es` |
-| `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz |
+| `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz; related artists from Last.fm, with its API account |
 | `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
 | `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
 | `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there by hand |

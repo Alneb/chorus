@@ -15,7 +15,8 @@ An item::
      "artists": [{"name": str, "id": str|null}],
      "album": {"name": str, "id": str|null} | null,
      "duration_s": int|null, "year": int|null, "track": int|null,
-     "thumbnail": str|null, "explicit": bool, "album_type": str|null,
+     "thumbnail": str|null, "explicit": bool, "isrc": str|null,
+     "album_type": str|null,
      "plays": int|null}         # how often it was played ("265M plays")
 
 Rows without an id are dropped: a row chorus can't play or open is noise.
@@ -110,6 +111,7 @@ def _item(kind: str, id_: str | None, x: Row, **over: Any) -> Row | None:
         "track": None,
         "thumbnail": thumbnail(x),
         "explicit": bool(x.get("isExplicit")),
+        "isrc": None,
         "album_type": None,
         "plays": plays(x),
     }
@@ -207,6 +209,7 @@ def soundcloud_album(a: Any) -> Row | None:
         "track": None,
         "thumbnail": soundcloud_picture(a.get("artwork_url")),
         "explicit": False,
+        "isrc": None,
         "album_type": {"ep": "EP"}.get(kind, kind.capitalize()) if isinstance(kind, str) and kind else "Album",
         "plays": None,
     }
@@ -251,6 +254,7 @@ def soundcloud_track(t: Any) -> Row | None:
         "track": None,
         "thumbnail": soundcloud_picture(t.get("artwork_url") or (t.get("user") or {}).get("avatar_url")),
         "explicit": bool(pm.get("explicit")),
+        "isrc": pm.get("isrc") if isinstance(pm.get("isrc"), str) and pm.get("isrc") else None,
         "album_type": None,
         "plays": t.get("playback_count") if isinstance(t.get("playback_count"), int) else None,
     }

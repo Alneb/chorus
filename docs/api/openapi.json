@@ -13884,6 +13884,82 @@
         ]
       }
     },
+    "/api/playlists/follow": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Follow",
+        "operationId": "follow_playlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/preview": {
       "post": {
         "tags": [
@@ -14770,6 +14846,175 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/listenbrainz": {
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Put",
+        "operationId": "put_on_listenbrainz",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutOnListenBrainz"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnListenBrainz"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Off",
+        "operationId": "take_off_listenbrainz",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          },
+          {
+            "name": "delete",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
             "content": {
               "application/json": {
                 "schema": {
@@ -24375,6 +24620,38 @@
           }
         }
       },
+      "FollowPlaylist": {
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        }
+      },
+      "Followed": {
+        "type": "object",
+        "required": [
+          "address",
+          "gone"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gone": {
+            "type": "boolean"
+          }
+        }
+      },
       "FullAlbumDto": {
         "type": "object",
         "description": "`GET /api/discover/album`.",
@@ -27918,6 +28195,47 @@
           }
         }
       },
+      "OnListenBrainz": {
+        "type": "object",
+        "required": [
+          "address",
+          "public",
+          "songs",
+          "left_out",
+          "sent_at",
+          "gone"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gone": {
+            "type": "boolean"
+          },
+          "left_out": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "sent_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Op": {
         "type": "string",
         "description": "What happened to an entity.",
@@ -29209,6 +29527,16 @@
                 "type": "null"
               }
             ]
+          },
+          "on_listenbrainz": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnListenBrainz"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -29398,6 +29726,16 @@
           },
           "updated_at": {
             "$ref": "#/components/schemas/UnixMs"
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Followed"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -30032,6 +30370,14 @@
           }
         ],
         "description": "Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus\nConnect's. Untagged over two `type`-tagged enums, so every message is one flat object with a\n`type` (an untagged *variant* would be mis-described by the OpenAPI derive)."
+      },
+      "PutOnListenBrainz": {
+        "type": "object",
+        "properties": {
+          "public": {
+            "type": "boolean"
+          }
+        }
       },
       "Quality": {
         "type": "string",
@@ -35218,7 +35564,7 @@
       },
       "SuggestedArtistDto": {
         "type": "object",
-        "description": "An artist to try, with the reason to show: \"because you listen to …\".",
+        "description": "An artist to try, with the reason to show: \"people who play … play them too\".",
         "required": [
           "artist",
           "because"
@@ -35239,7 +35585,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Who proposed them: `listenbrainz`, `musicbrainz`."
+            "description": "Who proposed them: `listenbrainz` and `music_map` go by what people play, `musicbrainz` and `catalogue` by who\nplays with whom."
           }
         }
       },

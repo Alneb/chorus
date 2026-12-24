@@ -1,5 +1,5 @@
-//! Deleted playlists come back whole for [`KEPT_FOR_MS`]: name, folder, songs in their order, members, rules, and
-//! the files they were read from. An imported one's tombstones go with its return.
+//! Deleted playlists come back whole for [`KEPT_FOR_MS`]: name, folder, songs in their order, members, rules, how
+//! they stand at ListenBrainz, and the files they were read from. An imported one's tombstones go with its return.
 
 use chorus_domain::change::Op;
 use chorus_domain::id::{Id, PlaylistId, PlaylistUid, UserId};
@@ -56,6 +56,10 @@ impl WriteTx {
                      'folder', (SELECT f.uuid FROM playlist_folder f WHERE f.id = p.folder_id),
                      'retire_at', p.retire_at, 'retired', p.retired, 'revision', p.revision,
                      'created_at', p.created_at,
+                     'follow', json((SELECT json_object('creator', w.creator, 'gone', w.gone) FROM playlist_follow w WHERE w.playlist_id = p.id)),
+                     'on_lb', json((SELECT json_object('account', o.account_id, 'remote', o.remote_id, 'public', o.public,
+                                   'sent', hex(o.sent), 'at', o.sent_at, 'songs', o.songs, 'left_out', o.left_out, 'gone', o.gone)
+                               FROM playlist_on_lb o WHERE o.playlist_id = p.id)),
                      'members', json((SELECT json_group_array(json_object('user', m.user_id, 'role', m.role, 'at', m.added_at))
                                  FROM playlist_member m WHERE m.playlist_id = p.id)),
                      'files', json((SELECT json_group_array(json_object('place', f.place, 'path', f.path, 'format', f.format,
@@ -121,6 +125,7 @@ impl WriteTx {
         .await?;
         let made = made.ok_or(StoreError::NotFound("deleted playlist"))?;
         let p = self.own_id("playlist", made).await?;
+        self.listenbrainz_again(p, &uuid).await?;
         for part in [
             // A song by its uuid, or the one it was merged into.
             "WITH kept AS MATERIALIZED (
@@ -164,6 +169,23 @@ impl WriteTx {
         let playlist = Id::from_raw(p);
         self.touched(playlist, Op::Upsert).await?;
         Ok(playlist)
+    }
+
+    /// A restored playlist is followed, or sent to ListenBrainz, as before; it is looked at soon.
+    async fn listenbrainz_again(&mut self, playlist: i64, uuid: &str) -> Result<()> {
+        for part in [
+            "INSERT INTO playlist_follow (playlist_id, creator, gone, due_at)
+             SELECT ?1, d.kept ->> '$.follow.creator', d.kept ->> '$.follow.gone', 0
+             FROM playlist_deleted d WHERE d.uuid = ?2 AND d.kept ->> '$.follow' IS NOT NULL",
+            "INSERT INTO playlist_on_lb (playlist_id, account_id, remote_id, public, sent, sent_at, songs, left_out, gone)
+             SELECT ?1, a.id, d.kept ->> '$.on_lb.remote', d.kept ->> '$.on_lb.public', unhex(d.kept ->> '$.on_lb.sent'),
+                 d.kept ->> '$.on_lb.at', d.kept ->> '$.on_lb.songs', d.kept ->> '$.on_lb.left_out', d.kept ->> '$.on_lb.gone'
+             FROM playlist_deleted d JOIN scrobble_account a ON a.id = d.kept ->> '$.on_lb.account' AND a.user_id = d.owner_id
+             WHERE d.uuid = ?2",
+        ] {
+            sqlx::query(part).bind(playlist).bind(uuid).execute(self.conn()).await?;
+        }
+        Ok(())
     }
 }
 

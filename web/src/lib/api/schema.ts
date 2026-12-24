@@ -3446,6 +3446,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow */
+        post: operations["follow_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/preview": {
         parameters: {
             query?: never;
@@ -3668,6 +3685,24 @@ export interface paths {
          */
         post: operations["like_all"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/{id}/listenbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put */
+        put: operations["put_on_listenbrainz"];
+        post?: never;
+        /** Off */
+        delete: operations["take_off_listenbrainz"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6246,6 +6281,14 @@ export interface components {
             name?: string | null;
             parent?: components["schemas"]["PlaylistFolderUid"] | null;
         };
+        FollowPlaylist: {
+            address: string;
+        };
+        Followed: {
+            address: string;
+            by?: string | null;
+            gone: boolean;
+        };
         /** @description `GET /api/discover/album`. */
         FullAlbumDto: {
             /** @description `album`, `single`, `ep`… */
@@ -7423,6 +7466,17 @@ export interface components {
         NowOut: {
             playing?: components["schemas"]["PlayingNow"] | null;
         };
+        OnListenBrainz: {
+            address: string;
+            failure?: string | null;
+            gone: boolean;
+            /** Format: int32 */
+            left_out: number;
+            public: boolean;
+            sent_at: components["schemas"]["UnixMs"];
+            /** Format: int32 */
+            songs: number;
+        };
         /**
          * @description What happened to an entity.
          * @enum {string}
@@ -7820,6 +7874,7 @@ export interface components {
             members: components["schemas"]["MemberDto"][];
             playlist: components["schemas"]["PlaylistDto"];
             rules?: components["schemas"]["SmartRules"] | null;
+            on_listenbrainz?: components["schemas"]["OnListenBrainz"] | null;
         };
         /** @description Import the playlist files under a folder of the library as one user's playlists (admin). */
         PlaylistDirImport: {
@@ -7895,6 +7950,7 @@ export interface components {
              */
             unresolved: number;
             updated_at: components["schemas"]["UnixMs"];
+            follows?: components["schemas"]["Followed"] | null;
         };
         /** @description One edit in a playlist's history: who changed what, and whether it was taken back. */
         PlaylistEditDto: {
@@ -8087,6 +8143,9 @@ export interface components {
          *     `type` (an untagged *variant* would be mis-described by the OpenAPI derive).
          */
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
+        PutOnListenBrainz: {
+            public?: boolean;
+        };
         /** @enum {string} */
         Quality: "original" | "high" | "normal" | "low" | "mp3_high" | "mp3_normal" | "mp3_low";
         /** @description What a person typed. */
@@ -9662,12 +9721,15 @@ export interface components {
             /** Format: int32 */
             tracks?: number | null;
         };
-        /** @description An artist to try, with the reason to show: "because you listen to …". */
+        /** @description An artist to try, with the reason to show: "people who play … play them too". */
         SuggestedArtistDto: {
             artist: components["schemas"]["DiscoverArtist"];
             /** @description The user's own artists it rests on, the strongest first; at most three. */
             because: components["schemas"]["DiscoverArtist"][];
-            /** @description Who proposed them: `listenbrainz`, `musicbrainz`. */
+            /**
+             * @description Who proposed them: `listenbrainz` and `music_map` go by what people play, `musicbrainz` and `catalogue` by who
+             *     plays with whom.
+             */
             sources?: string[];
         };
         /** @enum {string} */
@@ -10519,6 +10581,8 @@ export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
+export type SchemaFollowPlaylist = components['schemas']['FollowPlaylist'];
+export type SchemaFollowed = components['schemas']['Followed'];
 export type SchemaFullAlbumDto = components['schemas']['FullAlbumDto'];
 export type SchemaFullArtistDto = components['schemas']['FullArtistDto'];
 export type SchemaFullTrackDto = components['schemas']['FullTrackDto'];
@@ -10640,6 +10704,7 @@ export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaNow = components['schemas']['Now'];
 export type SchemaNowOut = components['schemas']['NowOut'];
+export type SchemaOnListenBrainz = components['schemas']['OnListenBrainz'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOpState = components['schemas']['OpState'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
@@ -10695,6 +10760,7 @@ export type SchemaProviderStateKind = components['schemas']['ProviderStateKind']
 export type SchemaProviderStatusDto = components['schemas']['ProviderStatusDto'];
 export type SchemaProvidersStatus = components['schemas']['ProvidersStatus'];
 export type SchemaPush = components['schemas']['Push'];
+export type SchemaPutOnListenBrainz = components['schemas']['PutOnListenBrainz'];
 export type SchemaQuality = components['schemas']['Quality'];
 export type SchemaQueryIn = components['schemas']['QueryIn'];
 export type SchemaQueue = components['schemas']['Queue'];
@@ -19763,6 +19829,61 @@ export interface operations {
             };
         };
     };
+    follow_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowPlaylist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     preview_smart_playlist: {
         parameters: {
             query?: never;
@@ -20307,6 +20428,124 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_on_listenbrainz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutOnListenBrainz"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnListenBrainz"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    take_off_listenbrainz: {
+        parameters: {
+            query?: {
+                delete?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

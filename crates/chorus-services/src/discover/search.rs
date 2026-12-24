@@ -354,6 +354,7 @@ mod tests {
             year: None,
             thumbnail: None,
             explicit: false,
+            isrc: None,
             version: RecordingVersion::Original,
             album_type: None,
             plays: None,

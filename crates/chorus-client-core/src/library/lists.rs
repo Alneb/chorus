@@ -133,7 +133,7 @@ pub(super) async fn playlists(
         came.extend(all.iter().filter_map(dto).cloned());
         let (tracks, (places, added)) =
             all.iter().filter_map(|e| Some((playable(e, known)?, (e.id, e.added_at)))).unzip();
-        let editable = p.kind.by_hand() && p.access != chorus_domain::playlist::Access::Viewer;
+        let editable = p.kind.by_hand() && p.follows.is_none() && p.access != chorus_domain::playlist::Access::Viewer;
         out.push(Playlist {
             id: p.id,
             name: p.name,

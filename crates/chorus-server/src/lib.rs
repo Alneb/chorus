@@ -23,6 +23,7 @@ pub mod loudness;
 pub mod lyrics;
 pub mod metadata;
 pub mod musicbrainz;
+pub mod origins_cmd;
 pub mod playlists;
 pub mod shuffle_cmd;
 pub mod sink_cmd;

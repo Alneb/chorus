@@ -27,6 +27,8 @@ interface CoreView {
   connected: boolean;
   /** Why not. */
   trouble: string | null;
+  /** A login page answers for the server. */
+  login_page: boolean;
   playing: boolean;
   waiting: boolean;
   /** Where the song was when the view was sent. */
@@ -236,7 +238,7 @@ export class CorePlayer extends Queued implements Player {
   #take(view: CoreView): void {
     const before = this.#view;
     this.#view = view;
-    live.heard(view.connected, view.trouble);
+    live.heard(view.connected, view.trouble, view.login_page);
     if (view.freshness !== "checking") {
       clearTimeout(this.#lateness);
       this.#lateness = undefined;

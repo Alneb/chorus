@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, TrackUid, UserId};
+use chorus_domain::play_origin::{PlayOrigin, RadioSpot};
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::queue::{Entry, EntryId, Queue, QueueOp};
 use chorus_domain::radio::{self, Controls, FIXED, GenreWent, Known, Pick, RadioFrom, Reason, SHOWN, Step, Went};
@@ -414,6 +415,13 @@ impl Radio<'_> {
         Ok(Some(RadioNow { songs: songs.collect(), of: running.of.clone(), controls: running.controls }))
     }
 
+    /// What the radio says of where `entry` came from: one of its songs, or the song it went on from by itself.
+    pub(crate) async fn origin_of(&self, user: UserId, queue: &Queue, entry: Entry) -> Result<Option<PlayOrigin>> {
+        let kept = self.kept(user).await?;
+        let begun = kept.planned.as_ref().and_then(|p| p.begun(queue));
+        Ok(begun.or(kept.running).and_then(|r| r.origin_of(queue, entry)))
+    }
+
     async fn kept(&self, user: UserId) -> Result<Kept> {
         Ok(read(self.store.radio(user).await?))
     }
@@ -771,6 +779,16 @@ impl Running {
     /// Artists of new music that weren't looked for yet, the nearest first.
     fn to_look_for<'a>(&'a self, here: &'a Here) -> impl Iterator<Item = &'a MapArtist> {
         here.unmet.iter().filter(|a| !a.songs.is_empty() && !self.looked_for.contains(&a.key))
+    }
+
+    fn origin_of(&self, queue: &Queue, entry: Entry) -> Option<PlayOrigin> {
+        if let Some((at, p)) = self.placed.iter().enumerate().find(|(_, p)| p.entry == entry.id) {
+            let place = u32::try_from(at + 1).unwrap_or(u32::MAX);
+            return Some(PlayOrigin::Radio(RadioSpot { known: p.known, place, wander: self.controls.wander }));
+        }
+        // Its songs may be there before the first event of the one it goes on from: that one was picked by hand.
+        let start = self.of.kind == RadioFrom::Song && self.of.item == entry.track.uuid();
+        (start && self.plays_in(queue)).then_some(PlayOrigin::Hand)
     }
 
     /// Whether the queue still plays it: its song is on, or some are to come.

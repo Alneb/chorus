@@ -57,6 +57,19 @@ fn same(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
 }
 
+/// `text` in letters and digits alone: "Night Time" and "Nighttime" are one name.
+fn squeezed(text: &str) -> String {
+    fold(text).chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Whether `part` is called `title`, whatever its brackets add ("Paper Moon (8D Mix)") and however its words are
+/// spaced.
+pub fn is_titled(part: &str, title: &str) -> bool {
+    let name = squeezed(title);
+    let before = part.find(['(', '[', '【']).map_or(part, |at| &part[..at]);
+    !name.is_empty() && (squeezed(part) == name || squeezed(before) == name)
+}
+
 /// "Artist - Topic" is the channel YouTube itself makes for an artist's records: the artist's name in it.
 pub fn of_topic(channel: &str) -> Option<&str> {
     channel.trim().strip_suffix(" - Topic").map(str::trim).filter(|a| !a.is_empty())
@@ -172,6 +185,16 @@ fn of_nobody(title: String, channel: &[String], wanted: Option<(&str, &str)>) ->
     Some(Named { artist: artist.trim().to_owned(), title })
 }
 
+/// Two texts name one, whatever their spelling.
+fn is_called(a: &str, b: &str) -> bool {
+    fold(a) == fold(b) && !fold(b).is_empty()
+}
+
+/// Whether the channel is that of the artist looked for.
+fn of_the_artist(channel: &[String], wanted: Option<(&str, &str)>) -> bool {
+    wanted.is_some_and(|(_, artist)| channel.iter().any(|c| is_called(c, artist)))
+}
+
 /// `text` as its uploader wrote it: the part the channel (or the artist looked for) is called is the
 /// artist, else the one that isn't the title looked for, else the first. After a track's number the custom
 /// is not to be trusted, and a text that names nobody is by who was looked for, if it is that song, or by
@@ -185,15 +208,20 @@ pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) 
     let [first, .., last] = parts[..] else {
         return if numbered { of_nobody(with(&parts), channel, wanted) } else { None };
     };
-    let is = |name: &str, p: &str| fold(name) == fold(p) && !fold(p).is_empty();
-    let own = |p: &str| channel.iter().any(|c| is(c, p)) || wanted.is_some_and(|(_, artist)| is(artist, p));
-    let song = |p: &str| wanted.is_some_and(|(title, _)| is(title, p));
-    if numbered && !own(first) && !own(last) && !song(first) && !song(last) {
-        return of_nobody(with(&parts), channel, wanted);
-    }
-    if !own(first) && !own(last) && song(first) && !song(last) {
-        // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
-        return Some(Named { artist: parts[1..].join(" - "), title: with(&parts[..1]) });
+    let own =
+        |p: &str| channel.iter().any(|c| is_called(c, p)) || wanted.is_some_and(|(_, artist)| is_called(artist, p));
+    let song = |p: &str| wanted.is_some_and(|(title, _)| is_titled(p, title));
+    if !own(first) && !own(last) {
+        match (song(first), song(last)) {
+            (false, false) if numbered => return of_nobody(with(&parts), channel, wanted),
+            // "Night Time - A Game" on the artist's own channel: the song and where it is from, and nobody's name.
+            (at_first, at_last) if at_first != at_last && of_the_artist(channel, wanted) => return None,
+            // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
+            (true, false) => {
+                return Some(Named { artist: parts[1..].join(" - "), title: with(&parts[..1]) });
+            }
+            _ => {}
+        }
     }
     Some(if own(last) && !own(first) {
         Named { artist: last.to_owned(), title: with(&parts[..parts.len() - 1]) }
@@ -452,6 +480,26 @@ mod tests {
         assert_eq!(of("Jethro Tull - Thick As A Brick", "Somebody"), pair("Jethro Tull", "Thick As A Brick"));
         assert_eq!(of("Push (2019 - Remaster)", "Dio"), None);
         assert_eq!(of("- what", "x"), None);
+    }
+
+    #[test]
+    fn a_song_and_where_it_is_from_name_no_artist() {
+        let of = |text: &str, channel: &str, title: &str, artist: &str| {
+            as_written(text, &[channel.to_owned()], Some((title, artist))).map(|n| (n.artist, n.title))
+        };
+        let pair = |a: &str, t: &str| Some((a.to_owned(), t.to_owned()));
+        assert_eq!(of("Nighttime - A Game 4", "Moth Choir", "Night Time", "Moth Choir"), None);
+        assert_eq!(of("A Game 4 - Nighttime", "Moth Choir", "Night Time", "Moth Choir"), None);
+        assert_eq!(
+            of("Slow Tide (Immersive | 8D Mix) - A Show OST", "Uploader", "Slow Tide", "Moth Choir"),
+            pair("A Show OST", "Slow Tide (Immersive | 8D Mix)")
+        );
+        assert_eq!(
+            of("Paper Lung - Slow Tide", "Uploader", "Slow Tide", "Moth Choir"),
+            pair("Paper Lung", "Slow Tide")
+        );
+        assert_eq!(of("Paper Lung - Amber", "Moth Choir", "Slow Tide", "Moth Choir"), pair("Paper Lung", "Amber"));
+        assert!(!is_titled("Slow Tide Two", "Slow Tide") && !is_titled("(Live)", "...") && is_titled("Tide.", "tide"));
     }
 
     #[test]

@@ -311,6 +311,7 @@ fn row(r: &Value, scope: SearchScope) -> Option<Item> {
         track: None,
         thumbnail: thumbnail(r),
         explicit: explicit(r),
+        isrc: None,
         album_type: None,
         plays: None,
     };

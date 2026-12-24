@@ -4,7 +4,7 @@ import { must, playlists, type Playlist } from "../data";
 import { count } from "../format";
 import { marks } from "../marks.svelte";
 import { notices } from "../notices.svelte";
-import { copy, edits, erase, folderPath, newFolder, putIn, rename, told, undo, unerase } from "../playlists";
+import { copy, edits, erase, folderPath, follow, newFolder, putIn, rename, told, undo, unerase } from "../playlists";
 import { router } from "../router.svelte";
 import { ask } from "./ask.svelte";
 import { menu, type Item } from "./menu.svelte";
@@ -37,6 +37,17 @@ export async function askErase(p: Playlist): Promise<void> {
   if (router.route.page === "playlist" && router.route.id === p.id) router.go({ page: "playlists" });
   await erase(p.id);
   notices.say(`“${p.name}” is deleted.`, { label: "Undo", act: async () => { await unerase(p.id); } });
+}
+
+/** Somebody's public playlist at ListenBrainz becomes one here, which follows it. */
+export async function askFollow(): Promise<void> {
+  const address = await ask.name({
+    title: "Follow a ListenBrainz playlist", what: "Address of the playlist", action: "Follow", name: "",
+    text: "Paste the address of a public playlist. It appears among your playlists and is read again twice a day. Only its maker changes its songs.",
+  });
+  if (address === undefined) return;
+  const made = await follow(address);
+  router.go({ page: "playlist", id: made.id });
 }
 
 export async function chooseUndo(e: MouseEvent, id: Uid): Promise<void> {

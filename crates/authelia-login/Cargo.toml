@@ -1,0 +1,30 @@
+[package]
+name = "authelia-login"
+description = "Signs in at an Authelia from a desktop program: password, one-time code, USB security key"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# Security keys on USB. On Linux this needs libudev, to build and to run.
+usb = ["dep:authenticator", "dep:log"]
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+url = "2"
+data-encoding = "2"
+# Mozilla's, as in Firefox (MPL-2.0). README.md says why this one.
+authenticator = { version = "0.5", default-features = false, features = ["crypto_rust"], optional = true }
+# Only to see whether a logger would write down what `authenticator` logs.
+log = { version = "0.4", optional = true }
+
+[dev-dependencies]
+tokio.workspace = true
+rpassword.workspace = true
+
+[lints]
+workspace = true

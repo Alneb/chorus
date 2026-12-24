@@ -30,6 +30,7 @@ use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
 
+use chorus_domain::id::Isrc;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteRef, StreamRef};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
@@ -144,6 +145,8 @@ pub struct RemoteHit {
     pub year: Option<i32>,
     pub thumbnail: Option<String>,
     pub explicit: bool,
+    /// The code its label registered the song under, where the service tells it (SoundCloud).
+    pub isrc: Option<Isrc>,
     /// "Album", "Single", "EP" for album rows.
     pub album_type: Option<String>,
     /// How often YouTube Music says it was played: a weak popularity prior for ranking.
@@ -220,6 +223,7 @@ fn page_row(target: RemoteRef, title: &str, thumbnail: Option<String>) -> Remote
         year: None,
         thumbnail,
         explicit: false,
+        isrc: None,
         album_type: None,
         plays: None,
         pages: Vec::new(),
@@ -431,6 +435,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         year: item.year,
         thumbnail: item.thumbnail.clone(),
         explicit: item.explicit,
+        isrc: item.isrc.as_deref().and_then(|i| Isrc::parse(i).ok()),
         album_type: item.album_type.clone(),
         plays: item.plays,
         pages: if provider == ProviderId::YtMusic && item.kind == RemoteKind::Song {
@@ -484,6 +489,7 @@ mod tests {
             track: None,
             thumbnail: None,
             explicit: false,
+            isrc: None,
             album_type: None,
             plays: None,
         }

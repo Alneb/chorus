@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\"\n               FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist'\n                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')\n               JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?",
+  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\"\n               FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist'\n                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic')\n               JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       true
     ]
   },
-  "hash": "f6e101efc896bdc644dca07a4b84e60bd522bf00b794556908e25588b6d7e313"
+  "hash": "0a9278bb41bcfc30589154acbf2bd3d5314ff1fbf81447d8d1d7ee5ee2b68359"
 }

@@ -1,4 +1,5 @@
-//! The words Last.fm's listeners tag music with (docs/design/GENRES.md) [G-330], read with the server's API account when
+//! The words Last.fm's listeners tag music with (docs/design/GENRES.md) [G-330], and whom they play beside an artist
+//! (docs/design/DISCOVERY.md, "Related artists") [G-181], read with the server's API account when
 //! there is one. An account entered in Settings is used at once, and nobody's own Last.fm account is involved.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -9,9 +10,10 @@ use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::SourceError;
 use chorus_metadata::model::Source;
-use chorus_metadata::words::{Named, PeoplesWords, Standing, WordsFuture};
+use chorus_metadata::neighbours::Liked;
+use chorus_metadata::words::{LikedFuture, Named, PeoplesWords, Standing, WordsFuture};
 use chorus_providers::http::ProviderError;
-use chorus_providers::lastfm::{LastFm, Titled};
+use chorus_providers::lastfm::{LastFm, SimilarArtist, Titled, Whom};
 use chorus_services::scrobble::now;
 use tokio::time::Instant;
 
@@ -41,8 +43,17 @@ struct Client {
     rests: Option<UnixMs>,
 }
 
+/// The right to ask, and when the last question was answered.
+type Turn<'a> = tokio::sync::MutexGuard<'a, Option<Instant>>;
+
 fn failed(e: ProviderError) -> SourceError {
     SourceError { origin: Source::LastFm, class: e.class, message: e.message }
+}
+
+fn liked(a: SimilarArtist) -> Liked {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "from 0 to 1000")]
+    let near = (a.near * 1000.0).ceil() as u32;
+    Liked { mbid: a.mbid, name: a.name, near }
 }
 
 impl LastFmWords {
@@ -74,20 +85,51 @@ impl LastFmWords {
     async fn ask(&self, of: &Named) -> Result<Vec<(String, u32)>, SourceError> {
         let Some(app) = self.config.lastfm.get() else { return Ok(Vec::new()) };
         let client = self.client(app).map_err(failed)?;
-        let mut last = self.last.lock().await;
-        if let Some(t) = *last {
-            tokio::time::sleep_until(t + self.interval).await;
-        }
+        let turn = self.turn().await;
         let said = match of {
             Named::Artist { artist } => client.top_tags(artist, None).await,
             Named::Album { artist, title } => client.top_tags(artist, Some(Titled::Album(title))).await,
             Named::Song { artist, title } => client.top_tags(artist, Some(Titled::Track(title))).await,
         };
-        *last = Some(Instant::now());
-        drop(last);
+        self.heard(&client, turn, said)
+    }
+
+    async fn similar(&self, mbid: &str, name: Option<&str>) -> Result<Vec<Liked>, SourceError> {
+        for whom in std::iter::once(Whom::Id(mbid)).chain(name.map(Whom::Name)) {
+            // A key that went meanwhile: nothing was learned of this artist.
+            let app = self.config.lastfm.get().ok_or_else(|| failed(ProviderError::auth("no API key".to_owned())))?;
+            let client = self.client(app).map_err(failed)?;
+            let turn = self.turn().await;
+            let said = client.similar(whom).await;
+            let found = self.heard(&client, turn, said)?;
+            if !found.is_empty() {
+                return Ok(found.into_iter().map(liked).collect());
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// Wait for the next question's time. Nobody else asks until the turn is given back.
+    async fn turn(&self) -> Turn<'_> {
+        let last = self.last.lock().await;
+        if let Some(t) = *last {
+            tokio::time::sleep_until(t + self.interval).await;
+        }
+        last
+    }
+
+    /// The answer, and the end of the turn. A refusal of the API account is remembered.
+    fn heard<T>(
+        &self,
+        client: &Arc<LastFm>,
+        mut turn: Turn<'_>,
+        said: Result<T, ProviderError>,
+    ) -> Result<T, SourceError> {
+        *turn = Some(Instant::now());
+        drop(turn);
         if let Err(e) = &said
             && e.class == RetryClass::Auth
-            && let Some(c) = self.kept().as_mut().filter(|c| Arc::ptr_eq(&c.lastfm, &client))
+            && let Some(c) = self.kept().as_mut().filter(|c| Arc::ptr_eq(&c.lastfm, client))
         {
             c.rests = Some(UnixMs(now().0 + REST_MS));
         }
@@ -108,5 +150,9 @@ impl PeoplesWords for LastFmWords {
 
     fn words<'a>(&'a self, of: &'a Named) -> WordsFuture<'a> {
         Box::pin(self.ask(of))
+    }
+
+    fn liked<'a>(&'a self, mbid: &'a str, name: Option<&'a str>) -> LikedFuture<'a> {
+        Box::pin(self.similar(mbid, name))
     }
 }

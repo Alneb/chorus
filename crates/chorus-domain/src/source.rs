@@ -17,6 +17,7 @@ use crate::catalog::FactSource;
 use crate::credit::AliasSource;
 use crate::lyrics::LyricsSource;
 use crate::provider::Provider;
+use crate::stream::ProviderId;
 
 crate::wire_enum! {
     /// One source of metadata. Stored names are the CHECK values of `claim.source` and
@@ -215,6 +216,13 @@ narrow!(StreamProvider {
     Mixcloud => Mixcloud,
     Chorus => ChorusPeer,
     Cd => Cd,
+});
+
+narrow!(ProviderId {
+    YtMusic => YouTubeMusic,
+    YouTube => YouTube,
+    SoundCloud => SoundCloud,
+    Bandcamp => BandcampStream,
 });
 
 narrow!(Provider {

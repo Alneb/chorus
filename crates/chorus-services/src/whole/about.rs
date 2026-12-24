@@ -23,6 +23,7 @@ const ABOUT_WAIT: Duration = Duration::from_secs(10);
 impl Whole<'_> {
     /// What there is to read about an artist; empty when nobody has anything.
     pub async fn about_artist(&self, at: &ArtistAt) -> Result<About> {
+        let mut seen = None;
         let page = match at {
             ArtistAt::Ours(_) if self.closed => return Err(ServiceError::NotFound("artist")),
             ArtistAt::Ours(uid) => {
@@ -36,14 +37,18 @@ impl Whole<'_> {
             }
             ArtistAt::Record(r) => self.catalogue_page(r).await?,
             ArtistAt::Provider(p) => {
-                let seen = self.discover.seen_artist(p);
-                let (name, albums) = seen.map(|a| (a.name, a.albums)).unwrap_or_default();
+                seen = self.discover.seen_artist(p);
+                let (name, albums) = seen.clone().map(|a| (a.name, a.albums)).unwrap_or_default();
                 ArtistPage { addresses: addresses(p), name, albums: albums.into_iter().map(|a| a.title).collect() }
             }
         };
-        let about = self.told(async move |m| match m.artist_of_page(&page).await? {
-            Some(artist) => m.about(&artist).await,
-            None => Ok(About::default()),
+        let store = self.store.clone();
+        let about = self.told(async move |m| {
+            let Some(artist) = m.artist_of_page(&page).await? else { return Ok(About::default()) };
+            if let (Some(read), Ok(id)) = (&seen, Mbid::parse(artist.external_id())) {
+                crate::metadata::neighbours::page_of(&store, id, read).await;
+            }
+            m.about(&artist).await
         });
         self.with_ours(about.await?).await
     }

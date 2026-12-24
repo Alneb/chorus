@@ -67,6 +67,7 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("tags list", &["tag_writes"], ""),
     ("tags log", &["tag_write"], ""),
     ("shuffle-metrics", &[], "a developer's measurement over a real database (SHUFFLE.md §Measured)"),
+    ("play-origins", &[], "a developer's measurement over a real database (SCROBBLES.md §Where a play came from)"),
     ("playlist import", &["admin_import_playlist_dir"], ""),
     ("playlist sync", &["admin_sync_playlist_files"], ""),
     ("playlist deleted", &["deleted_imports"], ""),

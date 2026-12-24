@@ -12,8 +12,8 @@ use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::stream::{ProviderId, RemoteKind};
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::discover::{
-    DiscoverArtist, DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus,
-    RemoteHitDto, SearchOutcome, Shelf, SuggestedAlbumDto,
+    DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto,
+    SearchOutcome, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::PlayWithDto;
@@ -158,7 +158,7 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
             Shelf::ArtistsForYou { artists } => {
                 rows.push(HomeRow::Shelf("Artists for you"));
                 rows.extend(artists.into_iter().map(|s| HomeRow::Artist {
-                    why: because(&s.because),
+                    why: why(&s),
                     name: s.artist.name,
                     mbid: s.artist.mbid,
                     id: s.artist.id,
@@ -208,13 +208,19 @@ fn album_row(a: SuggestedAlbumDto, date: usize) -> HomeRow {
     })
 }
 
-/// "because you listen to Burial, Four Tet and Kode9".
-fn because(artists: &[DiscoverArtist]) -> String {
-    let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
-    match names.split_last() {
-        None => String::new(),
-        Some((one, [])) => format!("because you listen to {one}"),
-        Some((last, others)) => format!("because you listen to {} and {last}", others.join(", ")),
+/// "people who play Burial, Four Tet and Kode9 play them too", when what people play named them; a band's member or
+/// somebody on the same songs comes "because you listen to Burial".
+pub fn why(s: &SuggestedArtistDto) -> String {
+    let names: Vec<&str> = s.because.iter().map(|a| a.name.as_str()).collect();
+    let names = match names.split_last() {
+        None => return String::new(),
+        Some((one, [])) => (*one).to_owned(),
+        Some((last, others)) => format!("{} and {last}", others.join(", ")),
+    };
+    if s.sources.iter().any(|by| by == "listenbrainz" || by == "music_map") {
+        format!("people who play {names} play them too")
+    } else {
+        format!("because you listen to {names}")
     }
 }
 
@@ -280,6 +286,12 @@ mod tests {
         let rows = home_rows(home);
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert_eq!(rows[0], HomeRow::Shelf("Artists for you"));
+        let one = serde_json::json!({
+            "artist": { "mbid": "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6", "name": "Kode9" },
+            "because": [{ "mbid": "69d9c5ba-7bba-4cb7-ab32-8ccc48ad4f97", "name": "Burial" }],
+            "sources": ["music_map", "musicbrainz"],
+        });
+        assert_eq!(why(&serde_json::from_value(one).unwrap()), "people who play Burial play them too");
         assert!(
             matches!(&rows[1], HomeRow::Artist { name, why, id: None, .. }
                 if name == "Kode9" && why == "because you listen to Burial and Four Tet"),

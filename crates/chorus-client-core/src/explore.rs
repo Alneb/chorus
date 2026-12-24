@@ -439,7 +439,9 @@ pub async fn playlist_page(mirror: &Mirror, id: PlaylistUid) -> Result<PlaylistP
         name: d.playlist.name,
         owner: d.playlist.owner,
         unresolved: d.playlist.unresolved,
-        editable: d.playlist.kind.by_hand() && d.playlist.access != chorus_domain::playlist::Access::Viewer,
+        editable: d.playlist.kind.by_hand()
+            && d.playlist.follows.is_none()
+            && d.playlist.access != chorus_domain::playlist::Access::Viewer,
         owned: d.playlist.access == chorus_domain::playlist::Access::Owner,
         members: d.members,
         entries: d.entries.iter().map(entry_row).collect(),

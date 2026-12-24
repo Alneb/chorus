@@ -201,9 +201,9 @@ tracks' ISRCs, then title and artist. At most five full records are read per edi
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
 tells the editions apart.
 
-**Songs on their own** are looked for by ISRC, then by artist and title. A stream has no ISRC of its own, so the local
-catalogue's is asked with when it knows the song. One is linked only when a single record fits, and
-no question is asked otherwise.
+**Songs on their own** are looked for by ISRC, then by artist and title. Most streams tell no ISRC, so the local
+catalogue's is asked with when it knows the song. One is linked only when a single record fits, or a single one of those
+that fit is on our album or has an id that a match told of the song (§8.2). No question is asked otherwise.
 
 **A search by a person** uses the same sources through `POST /api/metadata/lookup` (§11). Candidates for an edition are
 judged by the rules above; those of a typed query are listed as the source ranks them. A search links nothing.
@@ -233,11 +233,30 @@ Discovery finds streams for a song, and metadata says which song is wanted.
 - The names an artist is known by. A band is also accepted when a service credits its members, but only when their
   membership is known.
 - The names of upload channels never become an artist's aliases.
+- The names the catalogue file has for the song's ISRC. A listen's ISRC is the scrobbler's, else MusicBrainz's. For a
+  listen, and for a stream that replaces a refused one, these names only help to judge the rows that came: no service is
+  asked again because of them.
 
 ### 8.2 What discovery gives back
 
 What a stream says is evidence for choosing a stream. It never creates or merges an artist, an album or a recording by
-itself. `StreamObservation` in `chorus_domain::stream_evidence` is the type for it: the row's titles, its uploader and its
+itself. What a sure match tells is used in one place, to choose between MusicBrainz records that all fit a song by
+its artist, title and length (`chorus_store::learnt_ids`):
+
+| Told by | What | Kept as |
+|---|---|---|
+| The stream's service (SoundCloud) | the song's ISRC | a claim of source `soundcloud`, seen in the sources view |
+| A playlist entry or a listen matched to the song | its ISRC and MusicBrainz id | read from the entry or the listen |
+
+- It is used only for songs whose files name no ISRC, and MusicBrainz isn't asked anything new for it.
+- It never merges songs. The rules for that don't read these ids, nor links made by text, as this one is. The link
+  gives the song no MusicBrainz id, by which a scan would put a file to it, and says nothing about its artists.
+- A listen counts only when its match is at least 0.9 sure.
+- When a stream is split off, its claim goes with it. An entry or a listen that is matched to another song counts there.
+- A link that was chosen by such an id is taken back, in the journal, at the next pass after no match tells the id of the
+  song any more. The pair isn't refused, and the song is asked about again like any that wasn't found.
+
+`StreamObservation` in `chorus_domain::stream_evidence` is the type for it: the row's titles, its uploader and its
 length, and why it was picked.
 
 ## 9. Sources
@@ -422,7 +441,10 @@ A name in another script can be shown in Latin letters beside the original.
 
 ## Limitations
 
-- What streams say is not kept as claims, and metadata gives discovery no expected list of versions [G-307].
+- Of what streams say, only the ISRC is kept as a claim. Explicit marks, release years of songs already here and titles in
+  a second language are not [G-307].
+- An ISRC that only a match told isn't used to ask MusicBrainz or the catalogue file about the song, and metadata gives
+  discovery no expected list of versions [G-307].
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of
   `lookup_cache` [G-306].
 - Agreement between several services does not make a proposal by itself [G-134], and the scorer is not learned from
