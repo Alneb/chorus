@@ -10,8 +10,8 @@ recording a song sounds like. For administrators and developers.
 | Checksum: SHA-256 of the first audio stream's encoded packets | `file.audio_hash` | `ffmpeg` | Is this the same encoded audio, retagged or moved? |
 | Fingerprint: Chromaprint, of the first two minutes | `copy.fingerprint` | `fpcalc` | Is this the same recording in another encoding? |
 
-- The checksum doesn't decode the audio, so it is cheap, and new tags don't change it. A re-encoded file has another
-  checksum.
+- The checksum doesn't decode the audio, so it is cheap, and new tags don't change it, except in a Monkey's Audio
+  file, where `ffmpeg` counts the tag as sound. A re-encoded file has another checksum.
 - Both are read once per version of a file, in the background, one file at a time. `audio_check` remembers the size and
   time they were read for. A file that can't be read isn't tried again until it changes.
 - When `ffmpeg` or `fpcalc` is missing, the pass reports it and marks no file as unreadable.

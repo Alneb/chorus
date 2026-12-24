@@ -23,48 +23,49 @@ Tags are written in the format the file already uses, with the names MusicBrainz
 | ID3v2.4 | MP3, WAV, AIFF |
 | Vorbis comments | FLAC, Ogg Vorbis, Opus |
 | MP4 atoms | M4A |
+| APEv2 | Monkey's Audio, WavPack, Musepack |
 
-Other formats, such as APE tags, are refused. "Filled by Library" says whether chorus can take the value from the library;
+Other files are refused. "Filled by Library" says whether chorus can take the value from the library;
 the other fields are written only with values you type.
 
-| Field | ID3v2.4 | Vorbis | MP4 | Filled by Library |
-|---|---|---|---|---|
-| `title` | `TIT2` | `TITLE` | `©nam` | yes |
-| `artist` | `TPE1` | `ARTIST` | `©ART` | yes |
-| `artists` | `TXXX:ARTISTS` | `ARTISTS` | `ARTISTS` | yes |
-| `album` | `TALB` | `ALBUM` | `©alb` | yes |
-| `album_artist` | `TPE2` | `ALBUMARTIST` | `aART` | yes |
-| `track_number` | `TRCK` | `TRACKNUMBER` | `trkn` | yes |
-| `disc_number` | `TPOS` | `DISCNUMBER` | `disk` | on albums of several discs |
-| `track_total`, `disc_total` | in `TRCK`, `TPOS` | `TRACKTOTAL`, `DISCTOTAL` | in `trkn`, `disk` | no |
-| `disc_subtitle` | `TSST` | `DISCSUBTITLE` | `DISCSUBTITLE` | yes |
-| `date` | `TDRC` | `DATE` | `©day` | yes |
-| `original_date` | `TDOR` | `ORIGINALDATE` | `ORIGINALDATE` | yes |
-| `original_year` | `TXXX:originalyear` | `ORIGINALYEAR` | `originalyear` | no |
-| `release_type` | `TXXX:MusicBrainz Album Type` | `RELEASETYPE` | `MusicBrainz Album Type` | yes |
-| `release_status` | `TXXX:MusicBrainz Album Status` | `RELEASESTATUS` | `MusicBrainz Album Status` | yes |
-| `release_country` | `TXXX:MusicBrainz Album Release Country` | `RELEASECOUNTRY` | `MusicBrainz Album Release Country` | yes |
-| `media` | `TMED` | `MEDIA` | `MEDIA` | yes |
-| `label` | `TPUB` | `LABEL` | `LABEL` | yes |
-| `catalog_number` | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER` | `CATALOGNUMBER` | yes |
-| `barcode` | `TXXX:BARCODE` | `BARCODE` | `BARCODE` | yes |
-| `isrc` | `TSRC` | `ISRC` | `ISRC` | yes |
-| `genre` | `TCON` | `GENRE` | `©gen` | yes |
-| `recording_mbid` | `UFID:http://musicbrainz.org` | `MUSICBRAINZ_TRACKID` | `MusicBrainz Track Id` | yes |
-| `release_mbid` | `TXXX:MusicBrainz Album Id` | `MUSICBRAINZ_ALBUMID` | `MusicBrainz Album Id` | yes |
-| `release_group_mbid` | `TXXX:MusicBrainz Release Group Id` | `MUSICBRAINZ_RELEASEGROUPID` | `MusicBrainz Release Group Id` | yes |
-| `artist_mbids` | `TXXX:MusicBrainz Artist Id` | `MUSICBRAINZ_ARTISTID` | `MusicBrainz Artist Id` | yes |
-| `album_artist_mbids` | `TXXX:MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | `MusicBrainz Album Artist Id` | yes |
-| `composer` | `TCOM` | `COMPOSER` | `©wrt` | yes |
-| `lyricist` | `TEXT` | `LYRICIST` | `LYRICIST` | yes |
-| `conductor` | `TPE3` | `CONDUCTOR` | `CONDUCTOR` | yes |
-| `remixer` | `TPE4` | `REMIXER` | `REMIXER` | yes |
-| `producer`, `arranger`, `engineer` | in `TIPL`: `producer`, `arranger`, `engineer` | `PRODUCER`, `ARRANGER`, `ENGINEER` | `PRODUCER`, `ARRANGER`, `ENGINEER` | yes |
-| `mixer`, `dj_mixer` | in `TIPL`: `mix`, `DJ-mix` | `MIXER`, `DJMIXER` | `MIXER`, `DJMIXER` | yes |
-| `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | once measured |
-| `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
-| `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | yes, when chosen; it can't be typed |
-| `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
+| Field | ID3v2.4 | Vorbis | MP4 | APEv2 | Filled by Library |
+|---|---|---|---|---|---|
+| `title` | `TIT2` | `TITLE` | `©nam` | `Title` | yes |
+| `artist` | `TPE1` | `ARTIST` | `©ART` | `Artist` | yes |
+| `artists` | `TXXX:ARTISTS` | `ARTISTS` | `ARTISTS` | `ARTISTS` | yes |
+| `album` | `TALB` | `ALBUM` | `©alb` | `Album` | yes |
+| `album_artist` | `TPE2` | `ALBUMARTIST` | `aART` | `Album Artist` | yes |
+| `track_number` | `TRCK` | `TRACKNUMBER` | `trkn` | `Track` | yes |
+| `disc_number` | `TPOS` | `DISCNUMBER` | `disk` | `Disc` | on albums of several discs |
+| `track_total`, `disc_total` | in `TRCK`, `TPOS` | `TRACKTOTAL`, `DISCTOTAL` | in `trkn`, `disk` | in `Track`, `Disc` | no |
+| `disc_subtitle` | `TSST` | `DISCSUBTITLE` | `DISCSUBTITLE` | `DISCSUBTITLE` | yes |
+| `date` | `TDRC` | `DATE` | `©day` | `Year` | yes |
+| `original_date` | `TDOR` | `ORIGINALDATE` | `ORIGINALDATE` | `ORIGINALDATE` | yes |
+| `original_year` | `TXXX:originalyear` | `ORIGINALYEAR` | `originalyear` | `ORIGINALYEAR` | no |
+| `release_type` | `TXXX:MusicBrainz Album Type` | `RELEASETYPE` | `MusicBrainz Album Type` | `MUSICBRAINZ_ALBUMTYPE` | yes |
+| `release_status` | `TXXX:MusicBrainz Album Status` | `RELEASESTATUS` | `MusicBrainz Album Status` | `MUSICBRAINZ_ALBUMSTATUS` | yes |
+| `release_country` | `TXXX:MusicBrainz Album Release Country` | `RELEASECOUNTRY` | `MusicBrainz Album Release Country` | `RELEASECOUNTRY` | yes |
+| `media` | `TMED` | `MEDIA` | `MEDIA` | `MEDIA` | yes |
+| `label` | `TPUB` | `LABEL` | `LABEL` | `LABEL` | yes |
+| `catalog_number` | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER` | `CATALOGNUMBER` | `CATALOGNUMBER` | yes |
+| `barcode` | `TXXX:BARCODE` | `BARCODE` | `BARCODE` | `BARCODE` | yes |
+| `isrc` | `TSRC` | `ISRC` | `ISRC` | `ISRC` | yes |
+| `genre` | `TCON` | `GENRE` | `©gen` | `Genre` | yes |
+| `recording_mbid` | `UFID:http://musicbrainz.org` | `MUSICBRAINZ_TRACKID` | `MusicBrainz Track Id` | `MUSICBRAINZ_TRACKID` | yes |
+| `release_mbid` | `TXXX:MusicBrainz Album Id` | `MUSICBRAINZ_ALBUMID` | `MusicBrainz Album Id` | `MUSICBRAINZ_ALBUMID` | yes |
+| `release_group_mbid` | `TXXX:MusicBrainz Release Group Id` | `MUSICBRAINZ_RELEASEGROUPID` | `MusicBrainz Release Group Id` | `MUSICBRAINZ_RELEASEGROUPID` | yes |
+| `artist_mbids` | `TXXX:MusicBrainz Artist Id` | `MUSICBRAINZ_ARTISTID` | `MusicBrainz Artist Id` | `MUSICBRAINZ_ARTISTID` | yes |
+| `album_artist_mbids` | `TXXX:MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | `MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | yes |
+| `composer` | `TCOM` | `COMPOSER` | `©wrt` | `Composer` | yes |
+| `lyricist` | `TEXT` | `LYRICIST` | `LYRICIST` | `LYRICIST` | yes |
+| `conductor` | `TPE3` | `CONDUCTOR` | `CONDUCTOR` | `CONDUCTOR` | yes |
+| `remixer` | `TPE4` | `REMIXER` | `REMIXER` | `MixArtist` | yes |
+| `producer`, `arranger`, `engineer` | in `TIPL`: `producer`, `arranger`, `engineer` | `PRODUCER`, `ARRANGER`, `ENGINEER` | `PRODUCER`, `ARRANGER`, `ENGINEER` | `PRODUCER`, `ARRANGER`, `ENGINEER` | yes |
+| `mixer`, `dj_mixer` | in `TIPL`: `mix`, `DJ-mix` | `MIXER`, `DJMIXER` | `MIXER`, `DJMIXER` | `MIXER`, `DJMIXER` | yes |
+| `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | once measured |
+| `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | once the whole album is measured |
+| `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | `Cover Art (Front)` | yes, when chosen; it can't be typed |
+| `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | `CHORUS_RECORDING_ID` | yes, when chosen; it can't be typed |
 
 These can be typed but are not filled from the library: the sort names, `script`, `language`,
 `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
@@ -72,6 +73,20 @@ These can be typed but are not filled from the library: the sort names, `script`
 
 Without a choice of fields, a write covers `title`, `artist`, `album`, `album_artist`, `track_number`, `disc_number` and
 `date`.
+
+### Files with an APE tag
+
+- A file may name the album artist `ALBUMARTIST`, the date `DATE`, the release type `RELEASETYPE` and its status
+  `RELEASESTATUS`. chorus reads both names and writes under the one that is there. When both are there and differ, the
+  field is refused.
+- Capitals don't count in the names. Several values are kept as several values. An item keeps its place in the tag and the spelling of its name.
+- These files can also have an ID3v1 or ID3v2 tag. **The APE tag counts**: chorus shows its fields and writes only into
+  it. The ID3 tags stay as they are, even where they then say something else.
+- A file that has only an ID3 tag is refused, because a new APE tag would hide it. So is a change that would empty the
+  APE tag of a file with an ID3 tag, because the old ID3 fields would show again.
+- A file is refused when its APE tag can't be written back whole, for example when it has two items of one name. So is a
+  tag or an item that is marked read-only.
+- The tag holds one picture of each kind. `Cover Art (Front)` is refused when something that is no picture has that name.
 
 ### Who did what
 
@@ -107,11 +122,12 @@ Each file is written on its own, in this order. A failure at any step leaves the
 2. The file and its folder must be writable, and 16 MiB must stay free on the disk.
 3. A hidden copy is made beside it, and only the planned fields change there.
 4. The copy is read back. The planned fields must hold the new values; every other tag, the pictures and the encoded
-   audio must be the same as before.
+   audio must be the same as before. In a file with an APE tag, every byte outside that tag must be the same: `ffmpeg`
+   counts the tag of a Monkey's Audio file as part of its sound, so its checksum can't tell.
 5. The original is checked once more. The copy is flushed to disk and takes its place in one step.
 
 The file keeps its owner and permissions. Its modification time changes, which is how other programs notice the write.
-4 KiB of padding is kept, so a later small change is cheap.
+4 KiB of padding is kept, except in APE tags, so a later small change is cheap.
 
 ### A minimal diff
 
@@ -317,7 +333,8 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 ## Limitations
 
-- APE tags are not written [G-190].
+- A file with an APE tag that was scanned before chorus read the pictures in such tags shows its cover only once the file
+  is read again, for example after a tag is written.
 - Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].
