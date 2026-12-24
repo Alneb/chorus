@@ -83,7 +83,8 @@ class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, un
   fun themes(now: Theme, dark: Boolean, choose: (Theme) -> Unit) =
     show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day, chosen = t == now) { choose(t) } })
   /** `more`: what else can be done with it where it is. */
-  fun song(song: Song, more: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MORE) else it })
+  /** `says`: what its list has to say of it, under its name. */
+  fun song(song: Song, more: List<Choice> = emptyList(), says: String = "") = show(song.title, if (says == "") song.artist else "${song.artist} · $says", song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MORE) else it })
 }
 
 val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }

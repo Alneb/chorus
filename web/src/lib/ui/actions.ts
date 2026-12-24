@@ -521,14 +521,15 @@ export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Ite
 }
 
 /** Open its menu: the "…" button, a right click, a long press, the menu key. */
-export function openMenu(e: MouseEvent, s: Subject): void {
-  menuAt(menu.place(e), s);
+/** `note`: what its list says of it, after its name. */
+export function openMenu(e: MouseEvent, s: Subject, note?: string): void {
+  menuAt(menu.place(e), s, note);
 }
 
 /** The same, where the event's place was read before an `await`. */
-export function menuAt(at: Place, s: Subject): void {
+export function menuAt(at: Place, s: Subject, note?: string): void {
   // An album's marks are on its release group, which may have to be asked for first.
-  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), subjectName(s)); }));
+  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), note === undefined ? subjectName(s) : `${subjectName(s)} · ${note}`); }));
 }
 
 /** Do an action from a key, or from a button of its own (the bar over picked rows). */

@@ -62,18 +62,13 @@ class RadioState {
   why(entry: Entry): string | undefined {
     const s = this.#why.get(entry);
     if (s === undefined) return undefined;
-    if (s.why.kind === "back") return "back again";
-    return `near ${s.why.from}`;
+    const from = s.why.kind === "back" ? "back again" : `near ${s.why.from}`;
+    return s.known === "new" ? `new to you, ${from}` : from;
   }
 
   /** Whether what one hears and skips may still change it for another song. */
   open(entry: Entry): boolean {
     return this.#why.get(entry)?.fixed === false;
-  }
-
-  /** Whether it is a song the user never played, by somebody they don't know. */
-  fresh(entry: Entry): boolean {
-    return this.#why.get(entry)?.known === "new";
   }
 }
 

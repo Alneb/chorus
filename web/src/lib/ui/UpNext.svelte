@@ -20,6 +20,7 @@
   import PickedBar from "./PickedBar.svelte";
   import { QueueNames } from "./queueNames.svelte";
   import { QueuePicks } from "./queuePicks.svelte";
+  import { radio } from "../radio.svelte";
   import QueueSong from "./QueueSong.svelte";
   import { Reorder } from "./reorder.svelte";
   import RadioBar from "./RadioBar.svelte";
@@ -129,7 +130,8 @@
       ]);
       return;
     }
-    openMenu(ev, subject(picks.picked.has(e.id) ? picks.chosen : [e]));
+    const several = picks.picked.has(e.id) && picks.chosen.length > 1;
+    openMenu(ev, subject(picks.picked.has(e.id) ? picks.chosen : [e]), several ? undefined : radio.why(e.id));
   }
 
   /** With a finger a tap plays, or picks while rows are being picked; a mouse picks and a double click plays. */

@@ -166,13 +166,15 @@ private fun QueueRow(line: QueueLine.Row, placed: RadioSong?, lifted: Boolean, s
   fun out() = model.unqueue(q.entry, q.song.title)
   val rests by rememberUpdatedState(still)
   val aside = { if (rests) out() }
-  val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Remove from the queue", group = Group.LAST) { out() }) else emptyList()) }
+  // In its menu only: said on every row it crowded the list.
+  val says = listOfNotNull("new to you".takeIf { placed?.new == true }, placed?.why).joinToString(", ")
+  val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Remove from the queue", group = Group.LAST) { out() }) else emptyList(), says) }
   val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
   Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
     // Not switched off while a row is dragged: taking a touch reader away from around the handle ends the drag, and
     // the finger scrolls the list instead.
     Swiped(moves, aside, aside, Glyph.TRASH to Glyph.TRASH) { Line(
-      q.song.title, listOfNotNull(q.song.artist, "New to you".takeIf { placed?.new == true }, placed?.why).joinToString(" · "), { model.jump(q.entry) },
+      q.song.title, q.song.artist, { model.jump(q.entry) },
       if (moves) Modifier.moves(up, down, "Remove from the queue" to ::out) else Modifier,
       // The radio's songs that may still change are softer than those that stay.
       strong = if (q.part == Part.NOW) colours.accent else if (placed?.fixed == false) colours.soft else null,
