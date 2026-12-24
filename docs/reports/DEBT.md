@@ -168,7 +168,7 @@ None.
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:308 serve (120 lines)`
 - `crates/chorus-services/src/scanner.rs:203 stages (81 lines)`
-- `crates/chorus-subsonic/src/lib.rs:530 dispatch (90 lines)`
+- `crates/chorus-subsonic/src/lib.rs:555 dispatch (90 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
 
@@ -404,10 +404,10 @@ None.
 <details><summary>every location</summary>
 
 - `App::run crates/chorus-tui/src/app.rs:914 (CCN 99)`
-- `Method::parse crates/chorus-subsonic/src/lib.rs:201 (CCN 58)`
+- `Method::parse crates/chorus-subsonic/src/lib.rs:203 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:571 (CCN 56)`
 - `TagField::spec crates/chorus-domain/src/tags.rs:161 (CCN 52)`
-- `src::dispatch crates/chorus-subsonic/src/lib.rs:530 (CCN 44)`
+- `src::dispatch crates/chorus-subsonic/src/lib.rs:555 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:189 (CCN 32)`
@@ -437,7 +437,7 @@ None.
 - `split::cut crates/chorus-domain/src/split.rs:140 (CCN 17)`
 - `items::wish crates/chorus-jellyfin/src/items.rs:223 (CCN 17)`
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:294 (CCN 17)`
-- `payload::content_type crates/chorus-subsonic/src/payload.rs:234 (CCN 17)`
+- `payload::content_type crates/chorus-subsonic/src/payload.rs:239 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app/lists.rs:43 (CCN 17)`
 - `ApiError::into_response crates/chorus-api/src/lib.rs:605 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
