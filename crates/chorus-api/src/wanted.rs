@@ -15,6 +15,9 @@ use crate::service_call::service_err;
 use crate::whole::{cover, page, whole};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
+/// Who may keep a list of their own.
+type Caller = Authed<PlaylistsScope>;
+
 fn album_dto(state: &ApiState, urls: &Urls, a: WantedAlbum) -> WantedAlbumDto {
     WantedAlbumDto {
         cover_url: cover(state, urls, a.ours, a.picture.as_ref()),
@@ -43,7 +46,7 @@ fn artist_dto(a: WantedArtist) -> WantedArtistDto {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = WantedDto), (status = 403, body = ErrorBody)))]
 pub async fn wanted(
-    auth: Authed<PlaylistsScope>,
+    auth: Caller,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<WantedDto>, ApiError> {
     let (user, svc) = (auth.principal.user().id, state.svc().wanted());
@@ -64,7 +67,7 @@ pub async fn wanted(
         (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "all of it is here in lossless files, or its page can't be read now")))]
 pub async fn want_album(
-    auth: Authed<PlaylistsScope>,
+    auth: Caller,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<WantAlbum>,
 ) -> Result<Json<WantedAlbumDto>, ApiError> {
@@ -79,7 +82,7 @@ pub async fn want_album(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn forget_wanted(
-    auth: Authed<PlaylistsScope>,
+    auth: Caller,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
@@ -94,7 +97,7 @@ pub async fn forget_wanted(
     responses((status = 200, body = WantedArtistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn follow_artist(
-    auth: Authed<PlaylistsScope>,
+    auth: Caller,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<WantArtist>,
 ) -> Result<Json<WantedArtistDto>, ApiError> {
@@ -110,7 +113,7 @@ pub async fn follow_artist(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn unfollow_artist(
-    auth: Authed<PlaylistsScope>,
+    auth: Caller,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {

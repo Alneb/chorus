@@ -654,6 +654,23 @@ needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 - **Spotify playlists:** a CSV file from Exportify in a library directory is imported like any playlist file. Songs are
   matched by ISRC and text.
 
+### Wanted
+
+Each user has a list of music to get (`GET /api/wanted`) [G-035].
+
+- **An album** is added by its address, so it may be in the library or only at a service. The server decides what is
+  wanted of it: the songs without a file, or, when all of them are here, lossless files. An album that is here whole and
+  lossless is refused with 409.
+- **Crossed off by itself.** Nothing marks an album as got. Whenever the list is read, the library's files tell how much
+  of it is here, however they came: bought, ripped or downloaded.
+- **An artist who is followed** adds to the list what they put out from then on. The daily look at new releases (§11,
+  Release radar) puts their albums and EPs there; singles, compilations, mixes, spoken word and what is here already
+  are left out. An album that came this way and was taken off doesn't come back.
+- **Where to buy:** the album's own Bandcamp page where its address is one, else a search at Bandcamp; and searches at
+  Qobuz and Discogs. These are links for the browser: chorus asks the shops nothing and buys nothing.
+
+A guest account has no such list in the apps.
+
 ## 14. Playlist files with streams
 
 A playlist file can hold streams. In M3U8 the location is the service's address, which other players can open too, and
@@ -691,6 +708,8 @@ Exact fields are in the [OpenAPI document](OPENAPI.md).
 | `GET`, `POST /api/downloads` | `curate` | the list; asks for songs (§7) |
 | `DELETE /api/downloads/{id}`, `POST /api/downloads/clear` | `curate` | takes one off the list; clears `done` or `failed` |
 | `POST /api/downloads/preview` | `admin` | tries a pattern (§7) |
+| `GET`, `POST /api/wanted`; `DELETE /api/wanted/{id}` | `playlists` | the music to get (§13); adds an album; takes one off |
+| `POST /api/wanted/artists`; `DELETE /api/wanted/artists/{id}` | `playlists` | follows an artist; no longer |
 
 `at` in the album and artist routes is an address that the server gave: a thing of the library, of a service or of a metadata
 source. Lists mark a service with a short badge, such as `YT`, `SC` or `BC`. Pictures always come from chorusd, so clients
@@ -755,6 +774,7 @@ can't be had ends with the last such reason.
 | Search, hits, stream cache | `crates/chorus-services/src/discover/` |
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
+| The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes
@@ -802,7 +822,7 @@ Rules:
 - An artist whose page at YouTube Music isn't known here yet can become a second one when a song is found by a name in
   another script. Pages are learned as songs are found.
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
-- Missing songs aren't requested by themselves [G-175].
+- Missing songs and wanted albums aren't downloaded by themselves [G-175].
 - Albums and artists of the services can be found and opened in Subsonic and Jellyfin apps, but not loved there [G-179].
 - YouTube Music's related artists are known only of artists whose page was read for something else.
 - Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].

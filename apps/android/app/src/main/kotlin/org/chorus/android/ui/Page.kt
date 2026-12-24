@@ -53,6 +53,7 @@ import uniffi.chorus.Place
 import uniffi.chorus.Ranked
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
+import uniffi.chorus.To
 import uniffi.chorus.Trouble
 import uniffi.chorus.WholeAlbum
 
@@ -325,6 +326,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
   if (place is Place.Artist && member) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
+  if (record && member) add(wantChoice(To.Here(place), page.title, place is Place.Artist, model))
   if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {

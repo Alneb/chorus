@@ -76,6 +76,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | The albums of a series, from an album that is in it | `series` | n/a (no such call) | `series` | n/a (frozen) | `Series` | G-057 |
 | Browse by year and decade | `album_years`, `albums` | `getAlbumList2`, `getAlbumList` | `album_years`, `arranged` | `Sort`, `view:Library` | `Grid` | G-120 |
 | Albums some of whose songs have no file here | `holed_albums` | n/a (no such call) | `holed_albums` | n/a (frozen) | `Tidy` | G-176 |
+| Music to get: albums wanted whole or in better quality, artists to follow, where to buy | `wanted`, `want_album`, `forget_wanted`, `follow_artist`, `unfollow_artist` | n/a (no such call) | `wanted`, `want_album`, `forget_wanted`, `follow_artist`, `unfollow_artist` | n/a (frozen) | `Wanted` | G-035 |
 | Albums that are here in lossy files alone | `lossy_albums` | n/a (no such call) | `lossy_albums` | n/a (frozen) | `Tidy` | G-176 |
 | Lossy files whose song is here in a lossless file too | `spare_files` | n/a (no such call) | `spare_files` | n/a (frozen) | `Tidy` | G-135 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | `Search` | G-200 |

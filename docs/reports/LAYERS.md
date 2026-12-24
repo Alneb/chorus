@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **289**
-- called by client-core: **245 of 289 (85 %)**
-- reached from the TUI (through client-core): **115 of 289 (40 %)** certain, at most 135 counting ambiguous names
-- called by the web: **279 of 289 (97 %)**
-- client-core public functions the TUI reaches: **391 of 920 (42 %)** certain, at most 672
-- client code: client-core 31,335 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (206: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **294**
+- called by client-core: **250 of 294 (85 %)**
+- reached from the TUI (through client-core): **116 of 294 (39 %)** certain, at most 136 counting ambiguous names
+- called by the web: **284 of 294 (97 %)**
+- client-core public functions the TUI reaches: **400 of 942 (42 %)** certain, at most 689
+- client code: client-core 31,787 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (207: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -189,7 +189,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/listens/albums` | `heard_albums` | `Api::heard_albums` | maybe | yes |
 | `GET /api/listens/artists` | `heard_artists` | `Api::heard_artists` | — | yes |
 | `GET /api/listens/artists/{id}` | `artist_played` | `Api::artist_played` | — | yes |
-| `GET /api/listens/counts` | `play_counts` | `Api::play_counts` | — | yes |
+| `GET /api/listens/counts` | `play_counts` | `Api::play_counts` | yes | yes |
 | `DELETE /api/listens/links/{key}` | `unlink` | `Api::delete_listen`, `Api::unlink_text` | yes | yes |
 | `PUT /api/listens/links/{key}` | `link` | `Api::link_text` | yes | yes |
 | `POST /api/listens/links/{key}/find` | `find_listen` | `Api::find_listen` | — | yes |
@@ -301,6 +301,11 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `DELETE /api/taste/artists/{id}` | `forget_artist` | `Api::forget_artist` | — | yes |
 | `PUT /api/taste/artists/{id}` | `say_artist` | `Api::say_artist` | — | yes |
 | `PUT /api/taste/genres` | `say_genre` | `Api::say_genre` | — | yes |
+| `GET /api/wanted` | `wanted` | `Api::wanted` | — | yes |
+| `POST /api/wanted` | `want_album` | `Api::want_album` | — | yes |
+| `POST /api/wanted/artists` | `follow_artist` | `Api::follow_artist` | — | yes |
+| `DELETE /api/wanted/artists/{id}` | `unfollow_artist` | `Api::forget_wanted`, `Api::unfollow_artist` | — | yes |
+| `DELETE /api/wanted/{id}` | `forget_wanted` | `Api::forget_wanted` | — | yes |
 | `GET /artist-image/{id}` | `artist_image` | — | — | — |
 | `POST /auth/login` | `password_login` | — | — | — |
 | `POST /auth/logout` | `logout` | — | — | — |

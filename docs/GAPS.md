@@ -56,7 +56,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
-| G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
+| G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, and neither missing songs nor wanted albums are requested by themselves. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | partial | M8 | B | Subsonic and Jellyfin apps find and open albums and artists of the streaming providers, but can love or rate only their songs. Not tried with Finamp itself. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | done | M9 | B | Related artists come from MusicBrainz, ListenBrainz, the catalogue's shared credits, Last.fm (with an API account) and the YouTube Music pages that are read anyway. | [DISCOVERY](design/DISCOVERY.md) |
@@ -113,7 +113,7 @@ Metadata, identification, lyrics, covers, tags and files.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
+| G-035 | done | M5 | E | Each user has a list of music to get: albums whole or in better quality, new albums of the artists they follow, and where to buy them. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | A release's videos are not known: nothing fills the table for them. | [STORE](design/STORE.md) |
 | G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics without times that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
@@ -458,9 +458,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 49 | 10 | 3 | 62 |
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 51 | 6 | 5 | 62 |
+| E: library quality | 52 | 6 | 4 | 62 |
 | F: later | 20 | 9 | 19 | 48 |
-| **all** | 296 | 39 | 31 | 366 |
+| **all** | 297 | 39 | 30 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 52 | 7 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
-| M5 | 17 | 1 | 3 | 21 |
+| M5 | 18 | 1 | 2 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |

@@ -169,6 +169,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | The albums of a series, from an album that is in it | `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
+| Music to get: albums wanted whole or in better quality, artists to follow, where to buy | `wanted`, `want`, `forget_wanted`, `unfollow_artist` |  |  |
 | Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
 | Lossy files whose song is here in a lossless file too | web only: tidying the library stays on the web |  |  |
 | Search the library | `search` |  |  |

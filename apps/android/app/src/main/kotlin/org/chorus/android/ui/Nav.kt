@@ -29,7 +29,7 @@ sealed interface Screen {
   data class Aside(val what: Side, val id: String = "") : Screen
 }
 
-enum class Side { DETAILS, SHARING, LISTENBRAINZ, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, HOME, SOUND, GATE, MORE }
+enum class Side { DETAILS, SHARING, LISTENBRAINZ, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, WANTED, HOME, SOUND, GATE, MORE }
 
 internal fun Screen.text(): String = when (this) {
   Screen.Home -> "home"

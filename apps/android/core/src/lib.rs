@@ -20,6 +20,7 @@
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
 //! * [`listenbrainz`]: a playlist kept at ListenBrainz, or followed from there;
+//! * [`wanted`]: the music to get, and who is followed;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
@@ -57,6 +58,7 @@ mod steer;
 pub mod views;
 #[cfg(target_os = "android")]
 mod vm;
+mod wanted;
 mod words;
 
 uniffi::setup_scaffolding!("chorus");

@@ -578,7 +578,7 @@ fn person(shelf: &Shelf, a: DiscoverArtist) -> Card {
 }
 
 /// An artist's page: the library's when it has them.
-fn far_or_here(shelf: &Shelf, at: String) -> To {
+pub fn far_or_here(shelf: &Shelf, at: String) -> To {
     let ours = at.strip_prefix("chorus:").and_then(|id| shelf.library.artist(id.parse().ok()?));
     match ours {
         Some(a) => To::Here { place: Place::Artist { id: a.id.to_string() } },
@@ -587,7 +587,7 @@ fn far_or_here(shelf: &Shelf, at: String) -> To {
 }
 
 /// The library's album with this edition.
-fn here(shelf: &Shelf, edition: ReleaseUid) -> Option<Place> {
+pub fn here(shelf: &Shelf, edition: ReleaseUid) -> Option<Place> {
     let id = *shelf.library.by_edition.get(&edition)?;
     shelf.library.album(id).map(|a| Place::Album { id: a.id.to_string() })
 }

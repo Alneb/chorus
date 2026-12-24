@@ -151,7 +151,7 @@ private fun LazyListScope.fetchGroups(
 }
 
 @Composable
-private fun Headed(says: String, act: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(end = GUTTER), verticalAlignment = Alignment.CenterVertically) {
+internal fun Headed(says: String, act: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(end = GUTTER), verticalAlignment = Alignment.CenterVertically) {
   Column(Modifier.weight(1f)) { Section(says) }
   Quiet(act, onClick = onClick)
 }

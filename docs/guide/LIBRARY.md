@@ -79,6 +79,17 @@ If your server has a Discogs token, an artist's or album's page has a link to Di
 chorus: an album's editions, their labels, pressings and credits, an artist's other records. Every name leads to its own
 page. Nothing of it is kept, so it needs a connection.
 
+## Music you want
+
+**Library → Wanted** is your own list of music to get.
+
+- **Add to Wanted**, in an album's menu, puts the album there. When all of its songs are here already, it is wanted in
+  better quality.
+- **Want their new albums**, in an artist's menu, brings the albums they put out from now on to the list.
+- **Buy** opens the album at Bandcamp, Qobuz or Discogs. chorus buys nothing itself.
+
+An album moves to **Here now** by itself once the library has it as you wanted it. **Clear** empties that part.
+
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.

@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 66 done, 0 partial, 0 missing, of 66; and 36 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 67 done, 0 partial, 0 missing, of 67; and 36 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (66)
+## Done (67)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -32,6 +32,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - The albums of a series, from an album that is in it — `gather`
 - Browse by year and decade — `heaps`, `sort`
 - Albums some of whose songs have no file here — `holed_albums`, `own_edition`
+- Music to get: albums wanted whole or in better quality, artists to follow, where to buy — `wanted`, `want`, `forget_wanted`, `unfollow_artist`
 - Search the library — `search`
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`

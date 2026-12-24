@@ -114,6 +114,8 @@ fun LibraryScreen() {
     }
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
+      // A page of its own, as the server keeps it.
+      if (at != Where.PHONE) item("wanted") { Quiet("Wanted", glyph = Glyph.WANTED) { nav.go(Screen.Aside(Side.WANTED)) } }
     }
     if (whole.empty) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
