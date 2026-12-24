@@ -83,7 +83,7 @@ async fn the_outbox_survives_outages_and_sets_refused_plays_aside() {
     let refused = outbox.refused().await.unwrap();
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].0, bad.uuid().to_string());
-    assert!(refused[0].1.contains("400"), "{refused:?}");
+    assert!(refused[0].1.contains("is not in the library"), "{refused:?}");
     let got = server.call("GET", "/api/listens", None).await;
     assert_eq!(listens(&got), 1, "{got}");
     assert_eq!(got[0]["title"], "Archangel");

@@ -689,7 +689,7 @@ async fn journal(app: &mut App, inputs: &mut Inputs) {
     app.journal.rows.select(Some(0));
     key(app, KeyCode::Enter);
     pump(app, inputs, "the love undone", |a| {
-        said(a, "undone") && a.journal.entries().first().is_some_and(|e| e.text.starts_with("undid: "))
+        said(a, "undone") && a.journal.entries().first().is_some_and(|e| e.text.ends_with("(undo)"))
     })
     .await;
     key(app, KeyCode::Tab);
