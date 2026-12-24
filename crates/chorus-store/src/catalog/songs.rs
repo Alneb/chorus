@@ -31,6 +31,10 @@ pub struct RecordingDetail {
     pub versions: Vec<VersionHere>,
     /// The songs here it was made from, or that were made from it.
     pub related: Vec<RelatedHere>,
+    /// The songs it is a medley of, in their order.
+    pub medley_songs: Vec<VersionHere>,
+    /// The medleys here it is in.
+    pub medleys: Vec<VersionHere>,
 }
 
 /// A recording on one edition.
@@ -119,10 +123,9 @@ impl Store {
         let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
         let mut out = HashMap::with_capacity(heads.len());
         for r in heads {
-            let (versions, related) = crate::versions::said_once(
-                versions.remove(&r.id).unwrap_or_default(),
-                related.remove(&r.id).unwrap_or_default(),
-            );
+            let kin = related.remove(&r.id).unwrap_or_default();
+            let (versions, related) =
+                crate::versions::said_once(versions.remove(&r.id).unwrap_or_default(), kin.related);
             let detail = RecordingDetail {
                 id: Id::from_raw(r.id),
                 uid: uid_of("recording", r.uid)?,
@@ -138,6 +141,8 @@ impl Store {
                 roles: roles.remove(&r.id).unwrap_or_default(),
                 versions,
                 related,
+                medley_songs: kin.medley_songs,
+                medleys: kin.medleys,
             };
             out.insert(detail.id, detail);
         }

@@ -271,32 +271,59 @@ impl Store {
         Ok(out)
     }
 
-    /// The songs here each of `recordings` was made from, or that were made from it: remixes, edits, samples [G-019].
-    pub(crate) async fn related_here(&self, recordings: &str, hidden: bool) -> Result<HashMap<i64, Vec<RelatedHere>>> {
+    /// The songs here each of `recordings` was made from, or that were made from it: remixes, edits, samples and
+    /// medleys [G-019].
+    pub(crate) async fn related_here(&self, recordings: &str, hidden: bool) -> Result<HashMap<i64, Kindred>> {
         let rows: Vec<Tied> = sqlx::query_as(
-            "WITH tie AS (
-               SELECT from_recording AS asked, to_recording AS other, kind, 1 AS outgoing FROM recording_relation
-                 WHERE from_recording IN (SELECT value FROM json_each(?1))
-               UNION ALL SELECT to_recording, from_recording, kind, 0 FROM recording_relation
-                 WHERE to_recording IN (SELECT value FROM json_each(?1)))
+            "WITH asked AS (SELECT value AS id FROM json_each(?1)),
+             tie AS (
+               SELECT from_recording AS asked, to_recording AS other, kind, 1 AS outgoing, 0 AS by_works FROM recording_relation
+                 WHERE from_recording IN (SELECT id FROM asked)
+               UNION ALL SELECT to_recording, from_recording, kind, 0, 0 FROM recording_relation
+                 WHERE to_recording IN (SELECT id FROM asked)
+               -- MusicBrainz says which works a medley is of.
+               UNION ALL SELECT m.recording_id, p.recording_id, 'medley_of', 1, 1 FROM recording_work m
+                 JOIN recording_work p ON p.work_id = m.work_id AND p.kind = 'performance'
+                 WHERE m.recording_id IN (SELECT id FROM asked) AND m.kind = 'medley'
+               UNION ALL SELECT p.recording_id, m.recording_id, 'medley_of', 0, 1 FROM recording_work p
+                 JOIN recording_work m ON m.work_id = p.work_id AND m.kind = 'medley'
+                 WHERE p.recording_id IN (SELECT id FROM asked) AND p.kind = 'performance')
              SELECT x.asked, x.kind, x.outgoing, r.uuid AS uid, a.text AS title, r.version, r.duration_ms, r.owned,
                     (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
                        ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS track
-             FROM tie x JOIN recording r ON r.id = x.other JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
-             WHERE x.kind NOT IN ('version_of', 'medley_of') AND (?2 OR r.hidden = 0)
-             ORDER BY x.asked, x.outgoing DESC, x.kind, r.owned DESC, a.text, r.id",
+             FROM tie x CROSS JOIN recording r ON r.id = x.other JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+             WHERE x.kind <> 'version_of' AND (?2 OR r.hidden = 0)
+               -- Of the works, the song itself as the same artist plays it, where chorus doesn't say it already.
+               AND (x.by_works = 0 OR (
+                 NOT EXISTS (SELECT 1 FROM recording_relation v WHERE v.kind = 'version_of' AND v.from_recording = IIF(x.outgoing, x.other, x.asked))
+                 AND NOT EXISTS (SELECT 1 FROM recording_relation k WHERE k.kind = 'medley_of'
+                                   AND k.from_recording = IIF(x.outgoing, x.asked, x.other) AND k.to_recording = IIF(x.outgoing, x.other, x.asked))
+                 AND EXISTS (SELECT 1 FROM recording mine JOIN artist_credit_part c ON c.credit_id = mine.credit_id
+                             JOIN artist_credit_part d ON d.artist_id = c.artist_id WHERE mine.id = x.asked AND d.credit_id = r.credit_id)))
+             -- The songs of a medley stand as on its album: they are played in that order.
+             ORDER BY x.asked, x.outgoing DESC, x.kind,
+                      CASE WHEN x.kind = 'medley_of' AND x.outgoing = 1 THEN
+                        (SELECT MIN(m.position * 1000 + t.position) FROM track o JOIN track t ON t.release_id = o.release_id
+                           JOIN medium m ON m.id = t.medium_id WHERE o.recording_id = x.asked AND t.recording_id = x.other) END,
+                      r.owned DESC, a.text, r.id",
         )
         .bind(recordings)
         .bind(hidden)
         .fetch_all(self.reader())
         .await?;
         let on = self.tracks_on(&rows.iter().filter_map(|t| t.song.track).collect::<Vec<_>>()).await?;
-        let mut out: HashMap<i64, Vec<RelatedHere>> = HashMap::new();
+        let mut out: HashMap<i64, Kindred> = HashMap::new();
         for t in rows {
-            let tie = wire("recording_relation", "kind", t.kind, SongTie::parse)?;
-            let asked = t.song.asked;
+            let kin = out.entry(t.song.asked).or_default();
             let song = t.song.here(&on, false)?;
-            out.entry(asked).or_default().push(RelatedHere { tie, outgoing: t.outgoing, song });
+            match (t.kind.as_str(), t.outgoing) {
+                ("medley_of", true) => kin.medley_songs.push(song),
+                ("medley_of", false) => kin.medleys.push(song),
+                (_, outgoing) => {
+                    let tie = wire("recording_relation", "kind", t.kind, SongTie::parse)?;
+                    kin.related.push(RelatedHere { tie, outgoing, song });
+                }
+            }
         }
         Ok(out)
     }
@@ -382,6 +409,16 @@ pub struct RelatedHere {
     /// The recording asked for is the one made from this song.
     pub outgoing: bool,
     pub song: VersionHere,
+}
+
+/// What a song has to do with the others here, but for its versions.
+#[derive(Debug, Default)]
+pub(crate) struct Kindred {
+    pub related: Vec<RelatedHere>,
+    /// The songs it is a medley of, in their order.
+    pub medley_songs: Vec<VersionHere>,
+    /// The medleys it is in.
+    pub medleys: Vec<VersionHere>,
 }
 
 /// Each song in one of the two lists: what was made of it says more than that it is another version. The song itself
@@ -607,6 +644,52 @@ mod tests {
         );
         assert_eq!(page(remix).await, (vec!["Harlem".to_owned()], vec![]), "its head names the song already");
         assert_eq!(page(other).await, (vec![], vec![of("Samples", "Harlem")]));
+    }
+
+    #[tokio::test]
+    async fn a_medley_names_its_songs_in_their_order_and_they_name_it() {
+        let (store, _dir) = store().await;
+        let on = |path: &str, title: &str, n: u32| {
+            let mut f = kate(path, "Evening", title, 200_000 + u64::from(n));
+            f.tags.track = Some(n);
+            f
+        };
+        for (path, title, n) in [("L/1.flac", "Youth", 1), ("L/2.flac", "Harlem", 2), ("L/3.flac", "Youth Harlem", 3)] {
+            add_file(&store, &on(path, title, n)).await;
+        }
+        sqlx::query(
+            "INSERT INTO recording_relation (from_recording, to_recording, kind, source)
+             SELECT m.recording_id, s.recording_id, 'medley_of', 'auto' FROM recording_alias m JOIN recording_alias s
+             ON m.text = 'Youth Harlem' AND s.text IN ('Youth', 'Harlem')",
+        )
+        .execute(&store.writer)
+        .await
+        .unwrap();
+        let page = async |title: &str| {
+            let id = count(&store, &format!("SELECT recording_id FROM recording_alias WHERE text = '{title}'")).await;
+            let hidden = chorus_domain::catalog::HiddenRows::Exclude;
+            let p = store.recording_detail(Id::from_raw(id), hidden).await.unwrap().unwrap();
+            assert_eq!(p.related, [], "{title}: a medley is told apart from what was made of a song");
+            let titles = |of: Vec<VersionHere>| of.into_iter().map(|v| v.title).collect::<Vec<_>>();
+            (titles(p.medley_songs), titles(p.medleys))
+        };
+        let none = Vec::<String>::new;
+        assert_eq!(page("Youth Harlem").await, (vec!["Youth".to_owned(), "Harlem".to_owned()], none()));
+        assert_eq!(page("Harlem").await, (none(), vec!["Youth Harlem".to_owned()]));
+        // MusicBrainz says it through the works.
+        sqlx::raw_sql(
+            "DELETE FROM recording_relation;
+             INSERT INTO work (id, uuid, created_at)
+               VALUES (1, '00000000-0000-7000-8000-000000000001', 0), (2, '00000000-0000-7000-8000-000000000002', 0);
+             INSERT INTO recording_work (recording_id, work_id, kind)
+               SELECT DISTINCT recording_id, IIF(text = 'Youth', 1, 2), 'performance' FROM recording_alias WHERE text IN ('Youth', 'Harlem')
+               UNION SELECT DISTINCT recording_id, w.id, 'medley' FROM recording_alias, work w WHERE text = 'Youth Harlem'",
+        )
+        .execute(&store.writer)
+        .await
+        .unwrap();
+        assert_eq!(page("Youth Harlem").await, (vec!["Youth".to_owned(), "Harlem".to_owned()], none()));
+        assert_eq!(page("Youth").await, (none(), vec!["Youth Harlem".to_owned()]));
     }
 
     #[tokio::test]

@@ -178,6 +178,7 @@ titles say the same but for the remaster.
 
 ## Limitations
 
-- A song's page lists the remixes, edits and samples of it that are here, and what it was made from. A medley's songs are not listed [G-019].
+- A song's page lists the remixes, edits and samples of it that are here, and what it was made from.
+  A medley's page lists its songs, and theirs the medley: those chorus finds itself, and those MusicBrainz names by their works.
 - Fingerprints are not compared.
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

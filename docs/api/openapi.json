@@ -30805,6 +30805,20 @@
               "null"
             ]
           },
+          "medley_songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherVersion"
+            },
+            "description": "The songs it is a medley of, in their order. Not a kind of `related`: an older app reads only the kinds it knows."
+          },
+          "medleys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherVersion"
+            },
+            "description": "The medleys here that it is in."
+          },
           "owned": {
             "type": "boolean",
             "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."

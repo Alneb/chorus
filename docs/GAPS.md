@@ -119,7 +119,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
-| G-019 | partial | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits and samples; medleys are not shown there. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
@@ -136,7 +135,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
-| G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`. | [STATUS](reports/STATUS.md) |
+| G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`, and nothing reads the table `work`. | [STATUS](reports/STATUS.md) |
 
 ### F: Later
 
@@ -184,6 +183,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---|---|---|---|---|
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
+| G-019 | done | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits, samples and medleys (`crates/chorus-store/src/versions.rs`). | [IDENTITY](design/IDENTITY.md) |
 | G-161 | done | M8 | B | A new extractor must play a song of YouTube, SoundCloud and Bandcamp, and not take much longer than the running one, before it replaces it. | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | done | M8 | B | The links between the library and the catalogue file were measured on a large real library: none of those that could be checked was wrong. | [CATALOGUE](design/CATALOGUE.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
@@ -457,16 +457,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 50 | 2 | 1 | 53 |
-| E: library quality | 43 | 9 | 10 | 62 |
+| E: library quality | 44 | 8 | 10 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 279 | 45 | 41 | 365 |
+| **all** | 280 | 44 | 41 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
-| M4 | 36 | 6 | 4 | 46 |
+| M4 | 37 | 5 | 4 | 46 |
 | M5 | 12 | 4 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

@@ -66,7 +66,8 @@
   {/snippet}
   {#snippet children({ r, plays })}
     {@const others = here(r.versions ?? [])}
-    {@const made = byTie(r.related ?? []).map(({ title, songs }) => ({ title, ids: here(songs) })).filter((m) => m.ids.length > 0)}
+    {@const medleys = [{ title: "Songs in it", songs: r.medley_songs ?? [] }, { title: "Medleys with it", songs: r.medleys ?? [] }]}
+    {@const made = [...medleys, ...byTie(r.related ?? [])].map(({ title, songs }) => ({ title, ids: here(songs) })).filter((m) => m.ids.length > 0)}
     {@const first = r.appearances[0]}
     {@const song = r.versions?.find((v) => v.is_song)}
     <PageHead title={r.title} cover={plays?.cover_url ?? null}>

@@ -21,8 +21,8 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | `release_label` | G-057 |
 | `release_video` | G-057 |
 | `series` | G-057 |
-| `work` | G-019 |
-| `work_alias.locale` | G-019 |
+| `work` | G-443 |
+| `work_alias.locale` | G-443 |
 
 ## API
 

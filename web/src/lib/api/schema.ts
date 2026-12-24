@@ -8284,6 +8284,10 @@ export interface components {
             id: components["schemas"]["RecordingUid"];
             isrc?: string | null;
             mbid?: string | null;
+            /** @description The songs it is a medley of, in their order. Not a kind of `related`: an older app reads only the kinds it knows. */
+            medley_songs?: components["schemas"]["OtherVersion"][];
+            /** @description The medleys here that it is in. */
+            medleys?: components["schemas"]["OtherVersion"][];
             /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
             owned?: boolean;
             /** @description Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`. */

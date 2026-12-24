@@ -296,10 +296,15 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
     }
 }
 
-/// The server sends each kind together.
+/// Medleys first, then what the server sends: each kind of it together.
 fn related(r: &RecordingPage) -> Vec<(&'static str, Vec<OtherVersion>)> {
     let kinds = r.related.chunk_by(|a, b| (a.tie, a.outgoing) == (b.tie, b.outgoing));
-    kinds.map(|k| (k[0].tie.said(k[0].outgoing), k.iter().map(|x| x.song.clone()).collect())).collect()
+    [("Songs in it", &r.medley_songs), ("Medleys with it", &r.medleys)]
+        .into_iter()
+        .filter(|(_, songs)| !songs.is_empty())
+        .map(|(name, songs)| (name, songs.clone()))
+        .chain(kinds.map(|k| (k[0].tie.said(k[0].outgoing), k.iter().map(|x| x.song.clone()).collect())))
+        .collect()
 }
 
 /// What kind of version it is, where that tells a person something.
@@ -452,6 +457,8 @@ mod tests {
                 made(SongTie::Samples, false, 7),
                 made(SongTie::Samples, false, 8),
             ],
+            medley_songs: vec![],
+            medleys: vec![made(SongTie::Samples, false, 9).song],
             hidden: false,
             owned: true,
         };
@@ -463,7 +470,7 @@ mod tests {
         assert_eq!(p.appearances[0].label, "Album · disc 2 · track 6 · as \"Song (remaster)\"");
         assert_eq!(p.copies[0].label, "FLAC 16/44");
         let kinds: Vec<_> = p.related.iter().map(|(name, songs)| (*name, songs.len())).collect();
-        assert_eq!(kinds, [("Remix of", 1), ("Sampled by", 2)]);
+        assert_eq!(kinds, [("Medleys with it", 1), ("Remix of", 1), ("Sampled by", 2)]);
     }
 
     fn made(tie: SongTie, outgoing: bool, id: u128) -> RelatedSong {

@@ -244,6 +244,12 @@ pub struct RecordingPage {
     /// Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`.
     #[serde(default)]
     pub related: Vec<RelatedSong>,
+    /// The songs it is a medley of, in their order. Not a kind of `related`: an older app reads only the kinds it knows.
+    #[serde(default)]
+    pub medley_songs: Vec<OtherVersion>,
+    /// The medleys here that it is in.
+    #[serde(default)]
+    pub medleys: Vec<OtherVersion>,
     /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,

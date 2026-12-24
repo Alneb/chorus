@@ -405,6 +405,8 @@ fn recording_page_of(r: RecordingDetail) -> RecordingPage {
             .into_iter()
             .map(|x| RelatedSong { tie: x.tie, outgoing: x.outgoing, song: other_version(x.song) })
             .collect(),
+        medley_songs: r.medley_songs.into_iter().map(other_version).collect(),
+        medleys: r.medleys.into_iter().map(other_version).collect(),
     }
 }
 
