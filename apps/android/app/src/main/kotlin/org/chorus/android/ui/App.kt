@@ -76,7 +76,7 @@ fun App(model: Model) {
           Entry.Starting -> Starting()
           Entry.SignedOut -> SignIn()
           is Entry.In -> Shell()
-          is Entry.Failed -> Message("chorus couldn't start", e.why, "Try again") { model.resume() }
+          is Entry.Failed -> Message("chorus couldn’t start", e.why, "Try again") { model.resume() }
         }
       }
     }

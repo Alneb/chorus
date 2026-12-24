@@ -174,7 +174,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
       Alignment.CenterVertically,
     ) {
       val tint = if (p.on != null) colours.accent else colours.soft
-      Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
+      Drawn(if (p.on != null) Glyph.DEVICE else Glyph.PHONE, null, size = 20.dp, tint = tint)
       Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     // The core doesn't tell of the timer: it is asked while the player is in sight.

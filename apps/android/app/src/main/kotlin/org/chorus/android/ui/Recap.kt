@@ -76,7 +76,7 @@ fun RecapView() {
     val months = listOf(0) + recapMonths(year, today)
     Chips(months.map { if (it == 0) "Whole year" else Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, months.indexOf(month), Modifier.padding(vertical = 8.dp)) { month = months[it] }
     val why = problem
-    val r = recap ?: return@Column if (why == null) Soft("Adding it up…") else Message("Your year isn't here", why, "Try again") { again++ }
+    val r = recap ?: return@Column if (why == null) Soft("Adding it up…") else Message("Your year isn’t here", why, "Try again") { again++ }
     if (why != null) Earlier(why) { again++ }
     if (r.says.isEmpty()) return@Column Message("Nothing was played then", "Choose another year or month.", null) {}
     val ground = LocalColours.current.panel

@@ -109,7 +109,7 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
           }
         }
       }
-      Press(Glyph.DEVICE, "Choose a device", { menus.devices(p, song, model) }, size = 22.dp, tint = if (p.on != null) colours.accent else colours.ink)
+      Press(if (p.on != null) Glyph.DEVICE else Glyph.PHONE, "Choose a device", { menus.devices(p, song, model) }, size = 22.dp, tint = if (p.on != null) colours.accent else colours.ink)
       PlayButton(p, core::toggle, 24)
       Press(Glyph.NEXT, "Next", core::next, fill = true, size = 22.dp)
     }
