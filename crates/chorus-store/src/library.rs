@@ -38,6 +38,7 @@ use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryTy
 use chorus_domain::time::{DurationMs, UnixMs};
 
 pub use crate::album_from::AlbumFrom;
+use crate::browse::u64_of;
 use crate::claim::Placed;
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -660,14 +661,13 @@ impl Store {
             if Codec::parse(&row.codec).is_none() {
                 return Err(StoreError::Corrupt { table: "copy", column: "codec", value: row.codec });
             }
-            out.push((row.codec, u64::try_from(row.n).unwrap_or(0)));
+            out.push((row.codec, u64_of(row.n)));
         }
-        let c = |v: i64| u64::try_from(v).unwrap_or(0);
         Ok(LibraryCounts {
-            artists: c(r.artists),
-            releases: c(r.releases),
-            recordings: c(r.recordings),
-            files: c(r.files),
+            artists: u64_of(r.artists),
+            releases: u64_of(r.releases),
+            recordings: u64_of(r.recordings),
+            files: u64_of(r.files),
             by_codec: out,
         })
     }

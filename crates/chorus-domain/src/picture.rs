@@ -12,3 +12,17 @@ pub fn thumb_edge(size: Option<u32>) -> Option<u32> {
     let want = size.filter(|s| *s > 0)?;
     THUMB_EDGES.into_iter().find(|e| *e >= want)
 }
+
+/// The file ending of a picture type chorus shows; `None` for another. GIF, BMP and AVIF are the few handed on
+/// as they are: a browser and a phone show them.
+pub fn extension_of(mime: &str) -> Option<&'static str> {
+    match mime {
+        "image/jpeg" => Some("jpg"),
+        "image/png" => Some("png"),
+        "image/webp" => Some("webp"),
+        "image/gif" => Some("gif"),
+        "image/bmp" => Some("bmp"),
+        "image/avif" => Some("avif"),
+        _ => None,
+    }
+}

@@ -55,10 +55,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e.remote = meta(REL_REMOTE).and_then(|r| r.parse().ok());
             e.hints.location = t.location.first().cloned();
             e.hints.recording_mbid = t.identifier.iter().find_map(|i| mbid_from_identifier(i));
-            e.hints.title = t.title;
-            e.hints.artist = t.creator;
-            e.hints.album = t.album;
-            e.hints.duration_ms = t.duration.filter(|d| *d > 0);
+            e.hints.describe(t.title, t.creator, t.album, t.duration);
             e
         })
         .collect();

@@ -483,6 +483,14 @@ pub mod testutil {
         (rec, Id::from_raw(track))
     }
 
+    /// The first user, an administrator.
+    pub async fn owner(store: &Store) -> UserId {
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        user
+    }
+
     /// An administrator, and a scrobbling client of theirs to submit listens with.
     pub async fn scrobbler(tx: &mut WriteTx) -> (UserId, DeviceId) {
         let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();

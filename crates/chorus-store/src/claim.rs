@@ -29,6 +29,7 @@ use chorus_metadata::model::{
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection};
 
+use crate::browse::u64_of;
 use crate::library::{AlbumFrom, NewLocalFile};
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -520,11 +521,10 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let n = |v: i64| u64::try_from(v).unwrap_or(0);
         rows.into_iter()
             .map(|r| {
                 let source = Source::parse(&r.source).ok_or_else(|| corrupt("source", r.source))?;
-                Ok(ClaimCount { source, current: n(r.current), superseded: n(r.old) })
+                Ok(ClaimCount { source, current: u64_of(r.current), superseded: u64_of(r.old) })
             })
             .collect()
     }

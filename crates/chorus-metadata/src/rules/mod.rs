@@ -172,23 +172,11 @@ fn describe(e: &Evidence) -> String {
         Evidence::Mbid { value } => format!("MusicBrainz id {value}"),
         Evidence::Isrc { value } => format!("ISRC {value}"),
         Evidence::Text { core } => format!("same artists and title \u{201c}{core}\u{201d}"),
-        Evidence::Duration { delta_ms } => {
-            format!("lengths {:.1} s apart", std::time::Duration::from_millis(*delta_ms).as_secs_f64())
-        }
         Evidence::SharedRecordings { count } => format!("{count} shared recordings"),
         Evidence::SameFolder { folder } => format!("same folder \u{201c}{folder}\u{201d}"),
-        Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { value } => format!("barcode {value}"),
         Evidence::Claim { source, value } => format!("{source}'s value \u{201c}{value}\u{201d}"),
-        Evidence::EditionWord
-        | Evidence::SameAlbum
-        | Evidence::SameCover
-        | Evidence::AlbumTitle
-        | Evidence::Single
-        | Evidence::Compilation
-        | Evidence::LiveAlbum
-        | Evidence::User
-        | Evidence::Download => e.phrase().unwrap_or_default().to_owned(),
+        _ => e.phrase().unwrap_or_default(),
     }
 }
 

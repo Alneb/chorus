@@ -142,10 +142,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e.hints.isrc = field("isrc");
             e.hints.recording_mbid = t.identifier.all().into_iter().find_map(mbid_from_identifier);
             e.hints.location = t.location.all().first().map(|s| (*s).to_owned());
-            e.hints.title = t.title;
-            e.hints.artist = t.creator;
-            e.hints.album = t.album;
-            e.hints.duration_ms = t.duration.filter(|d| *d > 0);
+            e.hints.describe(t.title, t.creator, t.album, t.duration);
             e
         })
         .collect();

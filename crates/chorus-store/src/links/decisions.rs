@@ -73,6 +73,13 @@ impl WriteTx {
             .await?)
     }
 
+    /// The user's listens with `key`; `None` when they have neither a listen nor a like with it.
+    async fn listens_of_key(&mut self, user: UserId, key: &MessyKey) -> Result<Option<Vec<i64>>> {
+        let ids = self.listen_ids(user, key).await?;
+        let nothing = ids.is_empty() && !self.key_has_likes(user, key).await?;
+        Ok((!nothing).then_some(ids))
+    }
+
     /// A person links `key` to `recording` (method `manual`: the resolver never changes it, and
     /// a "keep unlinked" mark is lifted). Every listen with the key is logged as changed; likes
     /// that followed the old link move to the new recording, and unlinked likes of the text are
@@ -84,10 +91,7 @@ impl WriteTx {
         recording: RecordingId,
         why: &str,
     ) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
+        let Some(ids) = self.listens_of_key(user, key).await? else { return Ok(None) };
         let link =
             Link::new(recording, LinkMethod::Manual, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
         let before = self.linked(user, key).await?;
@@ -147,10 +151,7 @@ impl WriteTx {
     /// followed the link become unlinked likes again. `None` when the user has nothing with this
     /// key.
     pub async fn unlink(&mut self, user: UserId, key: &MessyKey, keep: bool) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
+        let Some(ids) = self.listens_of_key(user, key).await? else { return Ok(None) };
         let (u, k, now) = (user.raw(), key.as_str(), self.now().0);
         let before = self.linked(user, key).await?;
         sqlx::query!("DELETE FROM listen_link WHERE user_id = ? AND messy_key = ?", u, k).execute(self.conn()).await?;

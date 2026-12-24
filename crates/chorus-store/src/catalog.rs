@@ -19,7 +19,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::stream::ProviderId;
 
-use crate::browse::{id_list, u32_of, uid_of};
+use crate::browse::{id_list, u32_of, u64_of, uid_of};
 use crate::{Result, Store, StoreError};
 
 mod artists;
@@ -128,10 +128,6 @@ pub struct EditionTrackRow {
     pub streamed: Option<ProviderId>,
     /// The provider that has it too, when a file here plays.
     pub also_streams: Option<ProviderId>,
-}
-
-fn u64_of(v: i64) -> u64 {
-    u64::try_from(v).unwrap_or(0)
 }
 
 /// A stored wire name read back through its enum's parser (unknown = corrupt, never a default).
