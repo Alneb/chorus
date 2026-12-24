@@ -2,7 +2,7 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
-use chorus_domain::entity::{Artist, Release};
+use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType};
 use chorus_domain::title::album_core;

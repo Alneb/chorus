@@ -32,7 +32,6 @@ use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Isrc, Mbid};
-use chorus_domain::key::NameKey;
 use chorus_domain::listen::normalise;
 use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};

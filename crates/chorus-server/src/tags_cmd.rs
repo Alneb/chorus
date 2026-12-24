@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind};
 use chorus_domain::tags::{TagField, TagSet};
+use chorus_services::Services;
 use chorus_services::art::ArtCache;
 use chorus_services::hearing::Ears;
 use chorus_services::library_files::ops::{Fill, TagWrites, USUAL};
-use chorus_services::services::Services;
 use chorus_store::{OpItem, OpRow, Store};
 
 use crate::sink_cmd::user_id;

@@ -1,27 +1,27 @@
 //! The API's state as a test needs it, for every crate that starts a server in its tests. A test that needs
 //! another part names only that one: `ApiState { discover, ..testutil::state(store, dir) }`.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::missing_panics_doc)]
 
 use std::path::Path;
 
 use chorus_auth::ServerKey;
+use chorus_services::Store;
 use chorus_services::transcode::Transcoder;
-use chorus_store::Store;
 
 use crate::ApiState;
 use crate::mode::Deployment;
 
-/// A local server over `store`, its library, caches and key in `dir`. No sinks, no metadata and no stream
+/// A local server over `db`, its library, caches and key in `dir`. No sinks, no metadata and no stream
 /// providers; the search index is empty.
-pub fn state(store: Store, dir: &Path) -> ApiState {
+pub fn state(db: Store, dir: &Path) -> ApiState {
     std::fs::create_dir_all(dir.join("lib")).unwrap();
     ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone()),
+        search: chorus_services::search::Search::empty(db.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(db.clone()),
+        scans: chorus_services::scans::Scans::new(db.clone()),
         lists: chorus_services::listing::Lists::default(),
-        background: chorus_services::background::Background::new(store.clone()),
-        store,
+        background: chorus_services::background::Background::new(db.clone()),
+        store: db,
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),

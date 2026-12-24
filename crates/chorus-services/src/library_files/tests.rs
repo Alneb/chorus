@@ -214,7 +214,7 @@ async fn a_cover_goes_in_and_out_of_every_format() {
         let Some(path) = song(dir.path(), kind) else { return };
         let held = || NativeTags::read(&path, type_of(&path).unwrap()).unwrap().get(TagField::Cover);
         let had = held();
-        assert_eq!(had, [cover.hash.clone()], "{kind:?}");
+        assert_eq!(had, std::slice::from_ref(&cover.hash), "{kind:?}");
         let out = [TagChange { field: TagField::Cover, before: had.clone(), after: Vec::new() }];
         let now = rewrite_tags(&permit, &ears, (&path, seen(&path)), "a", &out, None).await.unwrap();
         assert!(held().is_empty(), "{kind:?}");
