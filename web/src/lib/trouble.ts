@@ -17,8 +17,10 @@ export function answered({ status, headers }: Pick<Response, "status" | "headers
   return `chorus answered ${String(status)}.`;
 }
 
-/** A request that threw: a page where data belongs is a login page's, anything else is no answer. */
+/** Something that threw. A plain `Error` is chorus's own and says why; of a request, a page where data belongs is a
+ *  login page's, and anything else is no answer. */
 export function broken(e: unknown): string {
+  if (e instanceof Error && e.name === "Error" && e.message !== "") return e.message;
   return e instanceof SyntaxError ? "A login page answers instead of chorus. Reload the page to sign in." : unreached();
 }
 

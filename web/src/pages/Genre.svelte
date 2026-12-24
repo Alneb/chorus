@@ -1,7 +1,7 @@
 <script lang="ts">
   // A genre, or what a composer wrote.
   import { api, type Schemas } from "../lib/api/client";
-  import { artist, composers, everything, genres, messageOf, must, type Track } from "../lib/data";
+  import { artist, composers, everything, genres, messageOf, must, Refused, type Track } from "../lib/data";
   import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
@@ -57,9 +57,12 @@
 
   /** `sings`: they have a page as an artist too. */
   interface Head { name: string; songs: number; albums: number; picture_url?: string | null; sings: boolean }
+  /** The head says that it is gone; below it there is nothing more to say. */
+  let lost = $state(false);
   const named = async (): Promise<Head> => {
     const g = of.page === "genre" ? (await genres()).find((x) => x.id === of.id) : (await composers()).find((x) => x.id === of.id);
-    if (g === undefined) throw new Error(`no such ${of.page}`);
+    lost = g === undefined;
+    if (g === undefined) throw new Refused(`This ${of.page} is no longer in the library.`, 404, true);
     return { ...g, sings: of.page === "composer" && (await artist(of.id).then((a) => a.albums.length > 0, () => false)) };
   };
   const albums = async (id: Schemas["GenreUid"]): Promise<Schemas["AlbumDto"][]> => must(await api.GET("/api/genres/{id}/albums", { params: { path: { id }, query: { limit: 60 } } })).items;
@@ -75,12 +78,14 @@
     </PageHead>
   {/snippet}
 </Load>
+{#if !lost}
 {#if of.page === "genre"}
   {@const { id } = of}
   <Load load={() => albums(id)}>{#snippet children(all)}<Shelf title="Albums" albums={all} />{/snippet}</Load>
 {/if}
 <SongTable {tracks} more={() => { if (trouble === undefined) void read(); }} play={(i) => { notices.attempt(playFrom(i)); }} />
 <ListEnd waiting={!done && tracks.length === 0} {trouble} again={() => { void read(); }} nothing={done && tracks.length === 0 ? "None of its songs is here any more." : undefined} />
+{/if}
 
 <style>
   .soft {

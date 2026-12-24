@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "../../api/client";
-  import { must, mustBeDone } from "../../data";
+  import { must, mustBeDone, Refused } from "../../data";
   import { count } from "../../format";
   import { notices } from "../../notices.svelte";
   import { signOut } from "../../session";
@@ -9,14 +9,24 @@
   const { user, admin }: { user: string; admin: boolean } = $props();
   let current = $state("");
   let fresh = $state("");
+  /** A second press would be told that the password it just changed is wrong. */
+  let changing = $state(false);
 
   const methods = async (): Promise<boolean> => must(await api.GET("/api/auth/methods")).methods.includes("password");
 
   async function change(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    mustBeDone(await api.PUT("/api/me/password", { body: { current, new: fresh } }));
-    current = fresh = "";
-    notices.say("Your password is changed.");
+    if (changing) return;
+    changing = true;
+    try {
+      const answer = await api.PUT("/api/me/password", { body: { current, new: fresh } });
+      if (answer.response.status === 401) throw new Refused("“Password now” isn’t right.", 401);
+      mustBeDone(answer);
+      current = fresh = "";
+      notices.say("Your password is changed.");
+    } finally {
+      changing = false;
+    }
   }
 
   async function everywhere(): Promise<void> {
@@ -40,7 +50,7 @@
           <input hidden name="username" autocomplete="username" value={user} />
           <input class="field" type="password" aria-label="Password now" placeholder="Password now" autocomplete="current-password" bind:value={current} />
           <input class="field" type="password" aria-label="New password" placeholder="New password" autocomplete="new-password" bind:value={fresh} />
-          <button type="submit" class="quiet" disabled={fresh === ""}>Change password</button>
+          <button type="submit" class="quiet" disabled={fresh === "" || changing}>Change password</button>
         </form></details>
       {/if}
     {/snippet}
