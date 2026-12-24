@@ -13,10 +13,10 @@ use chorus_domain::entity::{Release, ReleaseGroup};
 use chorus_domain::id::{Id, Mbid};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::source::Source;
-use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef};
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
 pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
-use chorus_providers::stream::cover::{CoverUrl, PLACEHOLDERS};
+use chorus_providers::stream::cover::{CoverUrl, PLACEHOLDERS, SOUNDCLOUD};
 use chorus_store::{NewPicture, PictureOf, Store, StreamToPicture};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info};
@@ -268,14 +268,15 @@ pub async fn fill(store: &Store, art: &ArtCache) -> ServiceResult<u32> {
     for s in store.streams_to_picture().await? {
         let key = format!("stream-cover:{}", s.stream);
         let covers = addresses(&s);
-        if covers.is_empty() || done.contains(&s.release) || art.missed(&key) {
+        let nowhere = covers.is_empty() && !matches!(s.stream, StreamRef::SoundCloud(_));
+        if nowhere || done.contains(&s.release) || art.missed(&key) {
             continue;
         }
         if asked == FILL_AT_ONCE {
             break;
         }
         asked += 1;
-        match first_of(store, art, s.release, covers).await {
+        match look(store, art, &s, covers).await {
             Some(true) => {
                 found += 1;
                 done.insert(s.release);
@@ -285,6 +286,22 @@ pub async fn fill(store: &Store, art: &ArtCache) -> ServiceResult<u32> {
         }
     }
     Ok(found)
+}
+
+/// [`first_of`] these, else of what SoundCloud says the song's picture is: most of its songs have no row that
+/// named one.
+async fn look(store: &Store, art: &ArtCache, s: &StreamToPicture, covers: Vec<CoverUrl>) -> Option<bool> {
+    let got = first_of(store, art, s.release, covers).await;
+    let (Some(false), StreamRef::SoundCloud(song)) = (got, &s.stream) else { return got };
+    tokio::time::sleep(FILL_PACE).await;
+    match CoverUrl::of_soundcloud(SOUNDCLOUD, *song).await {
+        Ok(cover) => first_of(store, art, s.release, cover.into_iter().collect()).await,
+        Err(e) if e.class == RetryClass::Permanent => Some(false),
+        Err(e) => {
+            debug!(error = %e.message, "SoundCloud doesn't say a song's picture now");
+            None
+        }
+    }
 }
 
 /// Give `release` the first of `covers` there is: whether it got one. `None`: a server doesn't answer now.

@@ -14,4 +14,5 @@ mod extract_update;
 mod lastfm_sink;
 mod listenbrainz_sink;
 mod lrclib_client;
+mod soundcloud_cover;
 mod stream_fetch;
