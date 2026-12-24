@@ -233,17 +233,17 @@ mod tests {
     use super::super::decode::TrackDecoder;
     use super::*;
 
-    /// A disc whose every sector is made of its number, with `scratches` that can't be read.
+    /// A disc whose every sector is made of its number, with `scratched` ones that can't be read.
     #[derive(Debug, Default)]
     struct MadeUp {
-        scratches: Vec<Range<u32>>,
+        scratched: Range<u32>,
         asked: Mutex<Vec<u32>>,
     }
 
     impl Sectors for MadeUp {
         fn read(&self, from: u32, count: u32) -> io::Result<Vec<u8>> {
             self.asked.lock().unwrap().push(from);
-            if (from..from + count).any(|s| self.scratches.iter().any(|r| r.contains(&s))) {
+            if (from..from + count).any(|s| self.scratched.contains(&s)) {
                 return Err(io::Error::other("a scratch"));
             }
             Ok((from..from + count).flat_map(sector).collect())
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn a_scratch_is_silence_and_the_song_goes_on() {
-        let mut s = sound(MadeUp { scratches: vec![1030..1033], ..MadeUp::default() }, 60);
+        let mut s = sound(MadeUp { scratched: 1030..1033, ..MadeUp::default() }, 60);
         let mut all = Vec::new();
         s.read_to_end(&mut all).unwrap();
         let of = |n: usize| &all[HEADER + n * SECTOR..HEADER + (n + 1) * SECTOR];
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_disc_that_was_taken_out_is_no_scratch() {
-        let mut s = sound(MadeUp { scratches: vec![1010..9999], ..MadeUp::default() }, 6000);
+        let mut s = sound(MadeUp { scratched: 1010..9999, ..MadeUp::default() }, 6000);
         assert!(s.read_to_end(&mut Vec::new()).is_err());
     }
 
