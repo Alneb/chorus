@@ -60,6 +60,7 @@ and the server warns at every start.
 | `--extract-index` | `CHORUS_EXTRACT_INDEX` | PyPI | the package index |
 | `--ytm-native-search` | `CHORUS_YTM_NATIVE_SEARCH` | `true` | search YouTube Music from Rust, with the sidecar as fallback |
 | `--discover-pre-resolve` | `CHORUS_DISCOVER_PRE_RESOLVE` | `true` | resolve the next song of the queue ahead |
+| `--invidious` | `CHORUS_INVIDIOUS` | none | the Invidious sites to use when YouTube refuses the server (§4) |
 | `--sponsorblock` | `CHORUS_SPONSORBLOCK` | `false` | ask SponsorBlock which parts of a video aren't music (§6) |
 | `--sponsorblock-url` | `CHORUS_SPONSORBLOCK_URL` | the public server | the SponsorBlock server |
 
@@ -139,11 +140,36 @@ to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes,
 refusal the count starts again. A song refused by the bot check is asked once more, in yt-dlp's own way. The counts and
 the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 
+**Invidious sites.** An operator can list sites that run [Invidious](https://invidious.io)
+([how](../DEPLOY.md#invidious-sites)). They give a video's sound when YouTube refuses the server. The code is
+`stream/invidious.rs`; it knows only the API that every such site has, and no site by name.
+
+- **The order.** YouTube is asked as a stranger, then the sites, then YouTube with the uploaded cookies. While YouTube's
+  pause lasts, the sites are asked at once. Another service's row of the song (§6) comes last.
+- **Only a bot check or "too many requests"** leads to the sites. A song YouTube keeps from everybody, a broken extractor
+  or a full hour of the budget doesn't.
+- **Only for people.** The sites serve what somebody plays or downloads. Songs prepared ahead, searches, chorus's own
+  look-ups and the canary never reach them. An app that fetches the next song early counts as playing it.
+- **One request for a song.** `/api/v1/videos/{id}` lists the formats. The best Opus is tried first, then the best of the
+  others, 3 at most: `/latest_version` leads to the sound, and its first byte is asked for. The size must be the one the
+  site listed, and the length that of the stream, within 5 seconds or 2.5 %. The last address of the redirects is what is
+  played. It is kept like any other address, at most 6 hours.
+- **Limits.** One song at a time; 6 a minute, 3 for work nobody waits for, and 40 an hour of those. A song asks at most 3
+  sites. The counts are in memory, so a restart resets them.
+- **A site that fails is left alone:** after an error or no answer for 2, 10 and 30 minutes, then 2 hours; after "too many
+  requests" for at least 10 minutes, or as long as it says; after a bot check, a login page or a refusal of its API for 12
+  hours. **Why so long:** such a page says that programs aren't welcome, and chorus never tries to get past one.
+- **Safety.** Requests go over https to public addresses only, redirects included. A page in place of the sound is never
+  played or kept. When a proxy fails in the middle of a song, another address is asked for once.
+- **YouTube's pause goes on.** A song that came through a site says nothing about YouTube.
+
+`GET /api/admin/sources` lists every configured site from the start, with its last answer and until when it is left alone.
+
 **YouTube cookies.** An administrator can upload the cookies of a YouTube account, for when YouTube asks chorus to sign in
 "to confirm you're not a bot" ([how to get them](../DEPLOY.md#youtube-cookies)).
 
-- **A stranger first.** The first request goes without them. After a bot check, the second one uses a yt-dlp session with
-  the cookies. For the next 30 minutes the cookies are used at once, which saves a request that would most likely fail.
+- **A stranger first.** The first request goes without them, and with Invidious sites the second one goes there. After a
+  bot check, the next one uses a yt-dlp session with the cookies. For the next 30 minutes the cookies are used at once, which saves a request that would most likely fail.
   After "too many requests" they aren't used: that is about the address, whoever asks.
 - **Only for people.** They serve what somebody plays or downloads. Searches, chorus's own look-ups, songs prepared as a
   guess and the updater's canary never use them, to spare the account.

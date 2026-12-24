@@ -118,5 +118,9 @@ mod tests {
         assert_eq!(store.recording_duration(song).await.unwrap(), Some(DurationMs(240_000)));
         assert_eq!(store.recording_duration(timed).await.unwrap(), Some(DurationMs(100_000)));
         assert_eq!(store.streams_without_length(0, 10).await.unwrap().len(), 0);
+        let own = async |stream: &str| store.stream_length(&stream.parse().unwrap()).await.unwrap();
+        assert_eq!(own("bandcamp:https://burial.bandcamp.com/track/raver").await, Some(DurationMs(240_000)));
+        assert_eq!(own("ytmusic:4IJI6soiQhI").await, None, "nobody told it");
+        assert_eq!(own("ytmusic:tIOBLlehkpA").await, None, "no such stream");
     }
 }

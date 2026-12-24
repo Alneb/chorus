@@ -22,6 +22,7 @@ works.
 | [Discogs](https://www.discogs.com) | Albums and artists, when a person looks | What they type, or an id | with a token | `--discogs-token-file` | 1 a second | only a link that a person makes |
 | [Last.fm](https://www.last.fm) | [Genres](GENRES.md) of music that has none from anybody else | Names of artists, albums and songs | with an API account | the server's API account (below) | 1 a second | the genres, for 30 days |
 | YouTube Music, YouTube, SoundCloud, Bandcamp | Songs to [stream or download](DISCOVERY.md) | Searches, song and video ids | with the extractor (`--discover`) | none | limited per service | what a person keeps; the genres on Bandcamp's pages of it |
+| [Invidious](https://invidious.io) sites that the operator lists | [YouTube's songs](DISCOVERY.md#4-providers-and-the-extractor-sidecar) when YouTube refuses the server | Video ids of what people play or download | no (`--invidious`) | none | 6 songs a minute, 40 downloads an hour | what a person keeps |
 | [SponsorBlock](https://sponsor.ajay.app) | The parts of a video that aren't music | The first characters of a hash of the video's id | no (`--sponsorblock`) | none | one question for such a song | no |
 | [PyPI](https://pypi.org) | New versions of the extractor's packages | Their names | with the extractor (`--extract-updates`) | none | once a day | the packages |
 | Spotify's picture server | Pictures that a [catalogue file](CATALOGUE.md) names | The picture's id | with a catalogue file | none | 4 a second | yes |
