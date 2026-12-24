@@ -15,6 +15,7 @@ use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 use super::native::{NativeTags, type_of};
 use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo, way_back};
 use super::rewrite::copy_path;
+use super::table::held;
 use super::tests::{KINDS, song};
 use crate::hearing::Ears;
 use crate::scanner::Scanner;
@@ -298,4 +299,31 @@ async fn the_server_writes_in_the_background_and_scans_after() {
     let now = tokio::time::timeout(std::time::Duration::from_secs(20), shown()).await.expect("written and scanned");
     assert_eq!((now.title.as_str(), now.recording), ("New", song.recording));
     assert_eq!(b.held(TagField::Title), ["New"]);
+}
+
+/// Each file gets what was typed for it, and one nobody typed for isn't part of the write.
+#[tokio::test]
+async fn each_file_gets_its_own_values() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let all = [FileScope::Everything];
+    let titles = async || {
+        let rows = held(&b.store, &all, &[TagField::Title, TagField::Genre]).await.unwrap();
+        rows.into_iter().map(|r| (r.file, r.tags[0].values.join("; "))).collect::<Vec<_>>()
+    };
+    let was = titles().await;
+    let id = |title: &str| was.iter().find(|(_, t)| t == title).unwrap().0;
+    let set = |title: &str| vec![TagSet { field: TagField::Title, values: vec![title.to_owned()] }];
+
+    let one = Fill::Each([(id("Other"), set("Second"))].into());
+    let p = plan(&b.store, b.user, &all, &one).await.unwrap();
+    assert_eq!((p.counts.planned, p.counts.unchanged), (1, 0));
+    let both = Fill::Each([(id("Other"), set("Second")), (id("Old"), set("First"))].into());
+    let p = plan(&b.store, b.user, &all, &both).await.unwrap();
+    assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
+    assert_eq!(b.held(TagField::Title), ["First"]);
+    assert_eq!(NativeTags::read(&two, type_of(&two).unwrap()).unwrap().get(TagField::Title), ["Second"]);
+
+    let nobody = Fill::Each([(-1, set("Lost"))].into());
+    assert!(matches!(plan(&b.store, b.user, &all, &nobody).await, Err(OpError::Refused(_))));
 }

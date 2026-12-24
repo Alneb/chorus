@@ -233,8 +233,9 @@ the next scan finds them gone; loves, playlists and listens belong to the song a
 
 | Route | Does |
 |---|---|
+| `POST /api/file-tags` | What the files of `of` and `also` hold in `fields` now, up to 300 files |
 | `GET /api/tag-writes` | The newest 50 operations |
-| `POST /api/tag-writes` | A preview: `of` and `also` name what to write; then either `fields`, or `set` with typed values. Up to 2,000 files |
+| `POST /api/tag-writes` | A preview: `of` and `also` name what to write; then `fields`, `set` with values typed for all of them, or `each` with values typed for each file. Up to 2,000 files |
 | `GET /api/tag-writes/{id}?after=` | One operation with its files, 200 a page |
 | `POST /api/tag-writes/{id}/apply` | Applies it: `{"plan_hash"}`. Answers 202 |
 | `POST /api/tag-writes/{id}/undo` | Takes it back. Answers 202 |
@@ -253,5 +254,4 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 - The undo of a move can't be limited to some of its files.
 - Only one set of rules can be saved [G-193].
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
-- The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].

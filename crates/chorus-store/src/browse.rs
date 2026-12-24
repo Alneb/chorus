@@ -284,6 +284,14 @@ impl Store {
         Ok(self.album_rows(&[id.raw()]).await?.into_iter().next())
     }
 
+    /// Each of `found` with its album's row, by the release `id` says; one whose album is hidden is left out.
+    pub(crate) async fn with_albums<T>(&self, found: Vec<T>, id: impl Fn(&T) -> i64) -> Result<Vec<(T, AlbumRow)>> {
+        let ids: Vec<i64> = found.iter().map(&id).collect();
+        let mut rows: HashMap<i64, AlbumRow> =
+            self.album_rows(&ids).await?.into_iter().map(|a| (a.id.raw(), a)).collect();
+        Ok(found.into_iter().filter_map(|f| rows.remove(&id(&f)).map(|album| (f, album))).collect())
+    }
+
     /// The full rows of these releases, in the order given (unknown ids are skipped). The one
     /// place the album columns are computed, so every list pays for its page only.
     pub async fn album_rows(&self, ids: &[i64]) -> Result<Vec<AlbumRow>> {

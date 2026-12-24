@@ -1416,6 +1416,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/file-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most
+         *     300 files.
+         */
+        post: operations["file_tags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres": {
         parameters: {
             query?: never;
@@ -2160,6 +2180,26 @@ export interface paths {
          *     and without the songs' details, for a queue that goes on as long as the library. `size` caps it.
          */
         get: operations["shuffled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/spare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lossy files whose song is here in a lossless file too, by folder: what could be deleted to
+         *     make room. chorus deletes none of them.
+         */
+        get: operations["spare_files"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4015,9 +4055,8 @@ export interface paths {
         get: operations["tag_writes"];
         put?: never;
         /**
-         * See what writing what the library says, or values typed for all of them (`set`), into these files
-         *     would change. Nothing is written; a preview
-         *     not applied is forgotten after a day.
+         * See what writing what the library says, values typed for all of them (`set`), or values typed for each
+         *     (`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.
          */
         post: operations["preview_tag_write"];
         delete?: never;
@@ -5774,6 +5813,28 @@ export interface components {
              */
             policy: string;
             shown_from?: components["schemas"]["Source"] | null;
+        };
+        /** @description What one file's own tags say now. */
+        FileTagsDto: {
+            /**
+             * Format: int64
+             * @description The file's number on this server.
+             */
+            file: number;
+            /** @description Why its tags can't be read or written. */
+            note?: string | null;
+            /** @description In its library directory. */
+            path: string;
+            /** @description The fields asked for that it holds. */
+            tags: components["schemas"]["TagSet"][];
+        };
+        /** @description `POST /api/file-tags`: whose files to read. */
+        FileTagsIn: {
+            /** @description More of them. */
+            also?: components["schemas"]["LibraryRef"][];
+            fields: components["schemas"]["TagField"][];
+            /** @description A song (all its files), an edition or an album. */
+            of: components["schemas"]["LibraryRef"];
         };
         /** @description Find the stream an unmatched entry names. */
         FindEntry: {
@@ -8876,6 +8937,44 @@ export interface components {
             /** Format: int64 */
             superseded_claims: number;
         };
+        /** @description A lossy file, and the lossless one of the same song. */
+        SpareFileDto: {
+            /** Format: int64 */
+            bytes: number;
+            codec: string;
+            /** Format: int32 */
+            kbps?: number | null;
+            /** @description The better file, relative to its library folder. */
+            kept: string;
+            kept_codec: string;
+            /** @description Its name in the folder. */
+            name: string;
+        };
+        /** @description A folder with files that could go. */
+        SpareFolderDto: {
+            /** Format: int64 */
+            bytes: number;
+            files: components["schemas"]["SpareFileDto"][];
+            /** @description Relative to its library folder; empty for that folder itself. */
+            folder: string;
+            /** @description Every sound file in it could go. */
+            whole: boolean;
+        };
+        /** @description `GET /api/library/spare`: the lossy files whose song is here in a lossless file too. */
+        SparesDto: {
+            /**
+             * Format: int64
+             * @description The room they take.
+             */
+            bytes: number;
+            /**
+             * Format: int32
+             * @description How many there are, in the folders not told too.
+             */
+            files: number;
+            /** @description Those that could go whole first, then by the room their files take. */
+            folders: components["schemas"]["SpareFolderDto"][];
+        };
         /**
          * Format: int32
          * @description How fast a song is played, in percent of how it was recorded. The pitch stays.
@@ -9271,6 +9370,16 @@ export interface components {
             /** @description The write that took this one back. */
             undone_by?: string | null;
         };
+        /** @description What is typed for one file. */
+        TagWriteEach: {
+            /**
+             * Format: int64
+             * @description [`FileTagsDto::file`].
+             */
+            file: number;
+            /** @description Only the fields that change. */
+            set: components["schemas"]["TagSet"][];
+        };
         /** @description One file of a write. */
         TagWriteFileDto: {
             changes: components["schemas"]["TagChange"][];
@@ -9291,6 +9400,8 @@ export interface components {
         TagWriteIn: {
             /** @description More of them, written in the same go. */
             also?: components["schemas"]["LibraryRef"][];
+            /** @description Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out. */
+            each?: components["schemas"]["TagWriteEach"][] | null;
             /** @description Which tags; without it the usual ones (title, artist, album, its artist, numbers, date). */
             fields?: components["schemas"]["TagField"][] | null;
             /** @description A song (all its files), an edition or an album. */
@@ -9775,6 +9886,8 @@ export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFieldSources = components['schemas']['FieldSources'];
+export type SchemaFileTagsDto = components['schemas']['FileTagsDto'];
+export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
@@ -10063,6 +10176,9 @@ export type SchemaSourceLinkIn = components['schemas']['SourceLinkIn'];
 export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
 export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
+export type SchemaSpareFileDto = components['schemas']['SpareFileDto'];
+export type SchemaSpareFolderDto = components['schemas']['SpareFolderDto'];
+export type SchemaSparesDto = components['schemas']['SparesDto'];
 export type SchemaSpeed = components['schemas']['Speed'];
 export type SchemaSplitAlbums = components['schemas']['SplitAlbums'];
 export type SchemaSplitCopies = components['schemas']['SplitCopies'];
@@ -10095,6 +10211,7 @@ export type SchemaTagField = components['schemas']['TagField'];
 export type SchemaTagSet = components['schemas']['TagSet'];
 export type SchemaTagWriteApply = components['schemas']['TagWriteApply'];
 export type SchemaTagWriteDto = components['schemas']['TagWriteDto'];
+export type SchemaTagWriteEach = components['schemas']['TagWriteEach'];
 export type SchemaTagWriteFileDto = components['schemas']['TagWriteFileDto'];
 export type SchemaTagWriteIn = components['schemas']['TagWriteIn'];
 export type SchemaTagWritePage = components['schemas']['TagWritePage'];
@@ -13879,6 +13996,63 @@ export interface operations {
             };
         };
     };
+    file_tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileTagsIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTagsDto"][];
+                };
+            };
+            /** @description an artist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no files here, or too many at once */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     genres: {
         parameters: {
             query?: never;
@@ -15859,6 +16033,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    spare_files: {
+        parameters: {
+            query?: {
+                /** @description Default 100, at most 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SparesDto"];
                 };
             };
         };

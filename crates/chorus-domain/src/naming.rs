@@ -502,6 +502,29 @@ impl Reader {
     }
 }
 
+fn digits(p: &str) -> bool {
+    !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// What follows the `:` of a number: how many digits it has at least.
+fn form_of_number(field: Field, p: &str) -> Result<Form, PatternError> {
+    if Way::parse(p).is_some() {
+        return Err(PatternError::WayOnNumber(field));
+    }
+    if !digits(p) || p.len() > 2 {
+        return Err(PatternError::BadPad);
+    }
+    Ok(Form::Pad(p.parse().map_err(|_| PatternError::BadPad)?))
+}
+
+/// What follows the `:` of a text: how it is written.
+fn form_of_text(field: Field, p: &str) -> Result<Form, PatternError> {
+    if digits(p) {
+        return Err(PatternError::PadOnText(field));
+    }
+    Way::parse(p).map(Form::As).ok_or_else(|| PatternError::UnknownWay(p.to_owned()))
+}
+
 /// The rest of a `{field[:form]}`, after its `{`.
 fn field(chars: &mut Chars<'_>) -> Result<Piece, PatternError> {
     let mut inside = String::new();
@@ -514,16 +537,10 @@ fn field(chars: &mut Chars<'_>) -> Result<Piece, PatternError> {
     }
     let (name, form) = inside.split_once(':').map_or((inside.as_str(), None), |(n, p)| (n, Some(p)));
     let field = Field::parse(name.trim()).ok_or_else(|| PatternError::UnknownField(name.to_owned()))?;
-    let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
     let form = match form.map(str::trim) {
         None => Form::AsIs,
-        Some(p) if field.is_number() && Way::parse(p).is_some() => return Err(PatternError::WayOnNumber(field)),
-        Some(p) if field.is_number() && digits(p) && p.len() <= 2 => {
-            Form::Pad(p.parse().map_err(|_| PatternError::BadPad)?)
-        }
-        Some(_) if field.is_number() => return Err(PatternError::BadPad),
-        Some(p) if digits(p) => return Err(PatternError::PadOnText(field)),
-        Some(p) => Form::As(Way::parse(p).ok_or_else(|| PatternError::UnknownWay(p.to_owned()))?),
+        Some(p) if field.is_number() => form_of_number(field, p)?,
+        Some(p) => form_of_text(field, p)?,
     };
     Ok(Piece::Field { field, form })
 }

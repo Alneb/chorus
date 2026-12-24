@@ -2,8 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_domain::entity::Release;
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::UserId;
 
 use crate::browse::u32_of;
 use crate::{AlbumRow, Result, Store};
@@ -66,14 +65,13 @@ impl Store {
         let mut found: Vec<Edition> = best.into_values().collect();
         found.sort_by_key(|e| (-e.plays, e.kbps.unwrap_or(i64::MAX), e.id));
         found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-        let ids: Vec<i64> = found.iter().map(|e| e.id).collect();
-        let mut rows: HashMap<Id<Release>, AlbumRow> =
-            self.album_rows(&ids).await?.into_iter().map(|a| (a.id, a)).collect();
-        let full = |e: Edition| {
-            let album = rows.remove(&Id::from_raw(e.id))?;
-            Some(LossyAlbum { album, songs: u32_of(e.songs), kbps: e.kbps.map(u32_of), plays: u32_of(e.plays) })
+        let full = |(e, album): (Edition, AlbumRow)| LossyAlbum {
+            album,
+            songs: u32_of(e.songs),
+            kbps: e.kbps.map(u32_of),
+            plays: u32_of(e.plays),
         };
-        Ok(found.into_iter().filter_map(full).collect())
+        Ok(self.with_albums(found, |e| e.id).await?.into_iter().map(full).collect())
     }
 }
 

@@ -5354,6 +5354,87 @@
         ]
       }
     },
+    "/api/file-tags": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most\n300 files.",
+        "operationId": "file_tags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileTagsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileTagsDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here, or too many at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres": {
       "get": {
         "tags": [
@@ -8661,6 +8742,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/spare": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The lossy files whose song is here in a lossless file too, by folder: what could be deleted to\nmake room. chorus deletes none of them.",
+        "operationId": "spare_files",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparesDto"
                 }
               }
             }
@@ -16232,7 +16356,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See what writing what the library says, or values typed for all of them (`set`), into these files\nwould change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "summary": "See what writing what the library says, values typed for all of them (`set`), or values typed for each\n(`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.",
         "operationId": "preview_tag_write",
         "requestBody": {
           "content": {
@@ -22471,6 +22595,67 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "What one file's own tags say now.",
+        "required": [
+          "file",
+          "path",
+          "tags"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's number on this server."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its tags can't be read or written."
+          },
+          "path": {
+            "type": "string",
+            "description": "In its library directory."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "The fields asked for that it holds."
+          }
+        }
+      },
+      "FileTagsIn": {
+        "type": "object",
+        "description": "`POST /api/file-tags`: whose files to read.",
+        "required": [
+          "of",
+          "fields"
+        ],
+        "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "More of them."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagField"
+            }
+          },
+          "of": {
+            "$ref": "#/components/schemas/LibraryRef",
+            "description": "A song (all its files), an edition or an album."
           }
         }
       },
@@ -32374,6 +32559,107 @@
           }
         }
       },
+      "SpareFileDto": {
+        "type": "object",
+        "description": "A lossy file, and the lossless one of the same song.",
+        "required": [
+          "name",
+          "codec",
+          "bytes",
+          "kept",
+          "kept_codec"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "codec": {
+            "type": "string"
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "string",
+            "description": "The better file, relative to its library folder."
+          },
+          "kept_codec": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the folder."
+          }
+        }
+      },
+      "SpareFolderDto": {
+        "type": "object",
+        "description": "A folder with files that could go.",
+        "required": [
+          "folder",
+          "bytes",
+          "whole",
+          "files"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFileDto"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "Relative to its library folder; empty for that folder itself."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Every sound file in it could go."
+          }
+        }
+      },
+      "SparesDto": {
+        "type": "object",
+        "description": "`GET /api/library/spare`: the lossy files whose song is here in a lossless file too.",
+        "required": [
+          "files",
+          "bytes",
+          "folders"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The room they take.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many there are, in the folders not told too.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFolderDto"
+            },
+            "description": "Those that could go whole first, then by the room their files take."
+          }
+        }
+      },
       "Speed": {
         "type": "integer",
         "format": "int32",
@@ -33700,6 +33986,28 @@
           }
         }
       },
+      "TagWriteEach": {
+        "type": "object",
+        "description": "What is typed for one file.",
+        "required": [
+          "file",
+          "set"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "[`FileTagsDto::file`]."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "Only the fields that change."
+          }
+        }
+      },
       "TagWriteFileDto": {
         "type": "object",
         "description": "One file of a write.",
@@ -33756,6 +34064,16 @@
               "$ref": "#/components/schemas/LibraryRef"
             },
             "description": "More of them, written in the same go."
+          },
+          "each": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagWriteEach"
+            },
+            "description": "Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out."
           },
           "fields": {
             "type": [

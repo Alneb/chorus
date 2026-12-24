@@ -6,11 +6,10 @@
   import { must } from "../../data";
   import { count, size } from "../../format";
   import Load from "../Load.svelte";
+  import FirstFew from "./FirstFew.svelte";
   type Spares = Schemas["SparesDto"];
   type Folder = Schemas["SpareFolderDto"];
-  const FIRST = 10;
   const load = async (): Promise<Spares> => must(await api.GET("/api/library/spare", { params: { query: { limit: 200 } } }));
-  let all = $state(false);
   const said = (f: Folder): string => `${f.whole ? `The whole folder, ${count(f.files.length, "file")}` : count(f.files.length, "file")} · ${size(f.bytes)}`;
 </script>
 
@@ -20,8 +19,8 @@
       <p>No song is here both in a lossy and in a lossless file.</p>
     {:else}
       <p>{count(spares.files, "file")}, {size(spares.bytes)}. chorus deletes none of them: that is for you to do, on the server. Loves, playlists and history stay, as they belong to the song.</p>
-      <ul>
-        {#each all ? spares.folders : spares.folders.slice(0, FIRST) as f, i (i)}
+      <FirstFew of={spares.folders}>
+        {#snippet row(f)}
           <li>
             <details>
               <summary><span class="folder">{f.folder === "" ? "The library’s own folder" : f.folder}</span><small>{said(f)}</small></summary>
@@ -32,9 +31,8 @@
               </ul>
             </details>
           </li>
-        {/each}
-      </ul>
-      {#if spares.folders.length > FIRST}<button type="button" class="quiet small" aria-expanded={all} onclick={() => { all = !all; }}>{all ? "Show less" : "See more"}</button>{/if}
+        {/snippet}
+      </FirstFew>
     {/if}
   {/snippet}
 </Load>

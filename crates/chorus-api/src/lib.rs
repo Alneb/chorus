@@ -221,6 +221,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(copy_rules::list, copy_rules::set))
         .routes(routes!(copy_rules::delete))
         .routes(routes!(tag_writes::list, tag_writes::preview))
+        .routes(routes!(tag_writes::held))
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))

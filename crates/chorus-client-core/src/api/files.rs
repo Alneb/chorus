@@ -19,6 +19,14 @@ impl Api {
         self.send(Method::POST, "api/tag-writes", Some(of)).await
     }
 
+    /// What the files of these songs or albums hold in their own tags now.
+    pub async fn file_tags(
+        &self,
+        of: &chorus_wire::tag_writes::FileTagsIn,
+    ) -> Result<Vec<chorus_wire::tag_writes::FileTagsDto>, Failure> {
+        self.send(Method::POST, "api/file-tags", Some(of)).await
+    }
+
     /// One tag write and its files after `after` (the last page's `next`).
     pub async fn tag_write(
         &self,

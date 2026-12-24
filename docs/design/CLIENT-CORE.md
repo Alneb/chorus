@@ -350,6 +350,7 @@ document must be in it exactly once, so a new route needs a row.
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
 | `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
 | `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `file_tags` | `POST /api/file-tags` | online | `file_tags` |
 | `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
 | `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
 | `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |

@@ -141,7 +141,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-193 | partial | M5 | E | Only one set of naming rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | partial | M5 | E | Labels and catalogue numbers are not written from the library, there are no saved templates, and `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-199 | partial | M6 | E | The web app writes one set of values to many files, but has no table to edit the tags of each file individually. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
@@ -314,6 +313,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-194 | done | M5 | E | Files that would exchange names with each other are moved: one of them steps aside first. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | done | M5 | E | A scan recognises files that were moved outside chorus and keeps their history. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | done | M1 | A | Writing playlist files can be switched off, and a changed playlist is written at once. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-199 | done | M6 | E | The web app writes one set of values to many files, and has a table to edit the tags of each file. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-200 | done | M6 | D | The web app browses albums, editions, artists and songs, and searches the library. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | done | M6 | D | The web app plays music, shows lyrics, records listens and controls other devices. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-202 | done | M6 | D | Playlists are fully managed in the web app, including members, folders and history. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -458,9 +458,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 37 | 15 | 10 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 34 | 16 | 12 | 62 |
+| E: library quality | 35 | 15 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 249 | 62 | 55 | 366 |
+| **all** | 250 | 61 | 55 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -469,7 +469,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
-| M6 | 42 | 3 | 3 | 48 |
+| M6 | 43 | 2 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 38 | 15 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
