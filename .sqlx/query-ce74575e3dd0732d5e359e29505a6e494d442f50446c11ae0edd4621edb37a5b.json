@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\",\n                      t.title AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist?: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\",\n                      c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: i64\", c.bitrate_kbps, c.loudness, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND c2.playable = 1\n                                      ORDER BY c2.kind = 'local' DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1)\n               LEFT JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\",\n                      t.title AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist?: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\",\n                      c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: i64\", c.bitrate_kbps, c.loudness, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\",\n                      (SELECT o.provider FROM copy o WHERE o.recording_id = t.recording_id AND o.kind = 'remote' AND o.playable = 1\n                       ORDER BY o.pick_rank DESC, o.id LIMIT 1) AS \"streams?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND c2.playable = 1\n                                      ORDER BY c2.kind = 'local' DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1)\n               LEFT JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -234,6 +234,17 @@
             "name": "path"
           }
         }
+      },
+      {
+        "name": "streams?: String",
+        "ordinal": 22,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
       }
     ],
     "parameters": {
@@ -261,8 +272,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "f376e41c4aa6c11e1eae2911ac6852591a768cef66339e6dc59d8e9672f8dab6"
+  "hash": "ce74575e3dd0732d5e359e29505a6e494d442f50446c11ae0edd4621edb37a5b"
 }

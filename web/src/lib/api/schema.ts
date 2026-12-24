@@ -5682,6 +5682,7 @@ export interface components {
         };
         /** @description A track as an edition prints it. */
         EditionTrackDto: {
+            also_streams?: components["schemas"]["ProviderId"] | null;
             credit: components["schemas"]["CreditPartDto"][];
             /** Format: int64 */
             duration_ms?: number | null;
@@ -9614,7 +9615,7 @@ export interface components {
             field: components["schemas"]["TagField"];
         };
         /** @enum {string} */
-        TagField: "title" | "title_sort" | "artist" | "artists" | "artist_sort" | "album" | "album_sort" | "album_artist" | "album_artist_sort" | "track_number" | "track_total" | "disc_number" | "disc_total" | "disc_subtitle" | "date" | "original_date" | "original_year" | "release_type" | "release_status" | "release_country" | "media" | "label" | "catalog_number" | "barcode" | "isrc" | "script" | "language" | "composer" | "lyricist" | "conductor" | "remixer" | "grouping" | "genre" | "mood" | "bpm" | "key" | "compilation" | "comment" | "copyright" | "encoded_by" | "recording_mbid" | "track_mbid" | "release_mbid" | "release_group_mbid" | "artist_mbids" | "album_artist_mbids" | "work_mbids" | "chorus_recording";
+        TagField: "title" | "title_sort" | "artist" | "artists" | "artist_sort" | "album" | "album_sort" | "album_artist" | "album_artist_sort" | "track_number" | "track_total" | "disc_number" | "disc_total" | "disc_subtitle" | "date" | "original_date" | "original_year" | "release_type" | "release_status" | "release_country" | "media" | "label" | "catalog_number" | "barcode" | "isrc" | "script" | "language" | "composer" | "lyricist" | "conductor" | "remixer" | "grouping" | "genre" | "mood" | "bpm" | "key" | "compilation" | "comment" | "copyright" | "encoded_by" | "track_gain" | "track_peak" | "album_gain" | "album_peak" | "recording_mbid" | "track_mbid" | "release_mbid" | "release_group_mbid" | "artist_mbids" | "album_artist_mbids" | "work_mbids" | "chorus_recording";
         /** @description A value typed for a field, to be written into many files at once. */
         TagSet: {
             field: components["schemas"]["TagField"];
@@ -9848,6 +9849,7 @@ export interface components {
         TrackDto: {
             album: string;
             album_id: components["schemas"]["ReleaseUid"];
+            also_streams?: components["schemas"]["ProviderId"] | null;
             artist: string;
             artist_id?: components["schemas"]["ArtistUid"] | null;
             /** Format: int32 */

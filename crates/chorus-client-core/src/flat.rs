@@ -348,6 +348,9 @@ async fn song(
         codec_known: plays.is_some_and(|c| c.codec_known),
         bitrate_kbps: plays.and_then(|c| c.bitrate_kbps),
         streamed: plays.and_then(streamed),
+        also_streams: plays
+            .filter(|c| streamed(c).is_none())
+            .and_then(|_| copies.iter().filter(|c| c.status == CopyStatus::Present).find_map(streamed)),
         loudness: None,
         cover_url: page.edition.cover_url.clone(),
         stream_url: printed.stream_url.clone(),

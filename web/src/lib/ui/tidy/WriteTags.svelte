@@ -26,8 +26,8 @@
   /** What is written unless another choice is made: the server's own list. */
   const USUAL: readonly Tag[] = ["title", "artist", "album", "album_artist", "track_number", "disc_number", "date"];
   /** What the library may know besides. */
-  const MORE: readonly Tag[] = ["genre", "original_date", "artists", "disc_subtitle", "media", "release_type", "release_status", "release_country", "barcode", "isrc", "recording_mbid", "release_mbid", "release_group_mbid", "artist_mbids", "album_artist_mbids", "chorus_recording"];
-  const NAMES: Partial<Record<Tag, string>> = { artists: "Each artist", isrc: "ISRC", recording_mbid: "MusicBrainz song", release_mbid: "MusicBrainz edition", release_group_mbid: "MusicBrainz album", artist_mbids: "MusicBrainz artists", album_artist_mbids: "MusicBrainz album artists", chorus_recording: "chorus’s own id" };
+  const MORE: readonly Tag[] = ["genre", "original_date", "artists", "disc_subtitle", "media", "release_type", "release_status", "release_country", "barcode", "isrc", "composer", "track_gain", "track_peak", "album_gain", "album_peak", "recording_mbid", "release_mbid", "release_group_mbid", "artist_mbids", "album_artist_mbids", "chorus_recording"];
+  const NAMES: Partial<Record<Tag, string>> = { artists: "Each artist", isrc: "ISRC", track_gain: "Loudness of the song", track_peak: "Loudest moment of the song", album_gain: "Loudness of the album", album_peak: "Loudest moment of the album", recording_mbid: "MusicBrainz song", release_mbid: "MusicBrainz edition", release_group_mbid: "MusicBrainz album", artist_mbids: "MusicBrainz artists", album_artist_mbids: "MusicBrainz album artists", chorus_recording: "chorus’s own id" };
   const tag = (t: Tag): string => NAMES[t] ?? words(t);
   const chosen = new SvelteSet<Tag>(USUAL);
 

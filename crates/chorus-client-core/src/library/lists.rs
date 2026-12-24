@@ -183,6 +183,7 @@ mod tests {
             codec_known: true,
             bitrate_kbps: None,
             streamed: None,
+            also_streams: None,
             loudness: None,
             cover_url: None,
             stream_url: None,

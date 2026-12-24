@@ -53,10 +53,13 @@ the other fields are written only with values you type.
 | `release_group_mbid` | `TXXX:MusicBrainz Release Group Id` | `MUSICBRAINZ_RELEASEGROUPID` | `MusicBrainz Release Group Id` | yes |
 | `artist_mbids` | `TXXX:MusicBrainz Artist Id` | `MUSICBRAINZ_ARTISTID` | `MusicBrainz Artist Id` | yes |
 | `album_artist_mbids` | `TXXX:MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | `MusicBrainz Album Artist Id` | yes |
+| `composer` | `TCOM` | `COMPOSER` | `©wrt` | yes |
+| `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | once measured |
+| `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
 These can be typed but are not filled from the library: the sort names, `label`, `catalog_number`, `script`, `language`,
-`composer`, `lyricist`, `conductor`, `remixer`, `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
+`lyricist`, `conductor`, `remixer`, `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
 `encoded_by`, `track_mbid` and `work_mbids`. `TagField` in `chorus-domain` is the complete list.
 
 Without a choice of fields, a write covers `title`, `artist`, `album`, `album_artist`, `track_number`, `disc_number` and
@@ -250,7 +253,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 ## Limitations
 
-- APE tags, roles in credits, loudness and pictures are not written [G-190].
+- APE tags, pictures and the credits besides the composer are not written [G-190].
 - The undo of a move can't be limited to some of its files.
 - Only one set of rules can be saved [G-193].
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].

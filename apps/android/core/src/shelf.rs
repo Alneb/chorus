@@ -131,6 +131,7 @@ impl Shelf {
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
                 streams: t.streamed.map(service),
+                also_streams: t.also_streams.map(service),
                 own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
                 kept_with: self.covered.get(&id).map(ToString::to_string),
@@ -159,6 +160,7 @@ impl Shelf {
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
             streams: t.streamed.map(service),
+            also_streams: t.also_streams.map(service),
             own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
             kept_with: self.covered.get(&t.id).map(ToString::to_string),
@@ -542,6 +544,7 @@ pub mod tests {
                     disc: None,
                     duration_ms: Some(60_000),
                     streamed: None,
+                    also_streams: None,
                     edition: None,
                 },
             );
