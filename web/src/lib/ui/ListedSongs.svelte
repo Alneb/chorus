@@ -2,16 +2,20 @@
   // The songs of a full album list: here already, on a service, or still to be found. A song nobody
   // is sure about shows what the services have for it, and a person chooses.
   import type { Track } from "../data";
+  import { discHeads } from "../discs";
   import { clock, format, provider } from "../format";
   import { best, placed, playListed, type Listed, type Offer } from "../found";
   import { changes } from "../changes.svelte";
   import { notices } from "../notices.svelte";
   import type { Source } from "../player";
+  import DiscHead from "./DiscHead.svelte";
   import StreamRow from "./StreamRow.svelte";
   /** `source`: the album, when it is here. `ranked`: songs of many albums, each with its cover and its
-   *  place in the list; `loose`: their covers alone. `shown`: how many of them; all play. `only`: which of them; all play. */
-  interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; loose?: boolean; shown?: number; only?: (t: Listed) => boolean }
-  const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown, only }: Props = $props();
+   *  place in the list; `loose`: their covers alone. `shown`: how many of them; all play. `only`: which of them; all play.
+   *  `discs`: an album in its own order, where each disc has a heading. */
+  interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; loose?: boolean; shown?: number; only?: (t: Listed) => boolean; discs?: boolean }
+  const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown, only, discs = false }: Props = $props();
+  const heads = $derived(discs ? discHeads(tracks, only) : undefined);
 
   /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
   interface Choice { offers: readonly Offer[]; said: string; open: boolean }
@@ -61,6 +65,8 @@
     {#if only?.(t) ?? true}
     {@const at = key(t, i)}
     {@const choice = choices[at]}
+    {@const disc = heads?.get(i)}
+    {#if disc !== undefined}<li class="disc"><DiscHead {disc} /></li>{/if}
     <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover}
       length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
     {#if choice?.open === true}
@@ -84,6 +90,12 @@
   }
   li {
     padding: 4px 10px 12px 64px;
+  }
+  .disc {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 10px;
   }
   p {
     color: var(--ink-soft);
