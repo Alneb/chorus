@@ -45,6 +45,8 @@
       if (one !== undefined && one.content.type !== "plain") return here;
       // None, or untimed: the server looks them up; what it has stays if it finds nothing.
       const found = await api.POST("/api/library/recordings/{id}/lyrics/fetch", { params: path });
+      // Nobody could say whether there are words: that isn't the same as none.
+      if (here.length === 0 && must(found).outcome === "unavailable") throw new Error("The lyrics services don’t answer right now.");
       return found.data === undefined || found.data.lyrics.versions.length === 0 ? here : found.data.lyrics.versions;
     }
   });
