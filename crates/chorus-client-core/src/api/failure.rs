@@ -47,7 +47,8 @@ pub(crate) fn plainly(e: &reqwest::Error) -> &'static str {
     }
 }
 
-/// What an error answer comes to, for a person. Without a message it wasn't chorus that spoke.
+/// What an error answer comes to, for a person: chorus's own reason alone, where it gives one. Without a
+/// message it wasn't chorus that spoke ([`Failure::refused`]).
 fn answered(status: StatusCode, message: &str, wait: Option<Duration>) -> String {
     match status.as_u16() {
         429 => {
@@ -58,10 +59,12 @@ fn answered(status: StatusCode, message: &str, wait: Option<Duration>) -> String
             }
         }
         502..=504 if message.is_empty() => format!("{}: only the proxy in front of it answers", Why::NoAnswer),
-        // Somebody else's trouble, in chorus's words: a streaming service's, mostly.
-        502 => message.to_owned(),
         _ if message.is_empty() => format!("chorus answered {status}"),
-        _ => format!("chorus answered {status}: {message}"),
+        // Written for a program: a person's key was revoked, or their session is over.
+        401 if message.contains("session cookie") => "this device isn't signed in any more: sign in again".to_owned(),
+        // A fault of its own: the number is what the server's log has too.
+        500 => format!("chorus answered {status}: {message}"),
+        _ => message.to_owned(),
     }
 }
 
@@ -103,7 +106,7 @@ impl Failure {
     /// An error answer.
     pub(super) fn refused(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Self {
         let wait = headers.get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()?.trim().parse().ok());
-        Self::Status { status, message: error_message(body), retry_after: wait.map(Duration::from_secs) }
+        Self::Status { status, message: error_message(status, body), retry_after: wait.map(Duration::from_secs) }
     }
 
     /// The server knows who asks, and their role on this one thing isn't enough (a playlist no longer
@@ -128,14 +131,21 @@ impl Failure {
     }
 }
 
-/// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters); a web page says nothing.
-fn error_message(body: &[u8]) -> String {
+/// The server's `{"error": "…"}` message. Any other text (cut to 500 characters) isn't chorus's own, and is told
+/// with the number; a web page says nothing, and neither does a proxy that is busy or finds no server.
+fn error_message(status: StatusCode, body: &[u8]) -> String {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()
         .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
         .unwrap_or_else(|| {
             let text = String::from_utf8_lossy(body);
-            if text.trim_start().starts_with('<') { String::new() } else { text.chars().take(500).collect() }
+            let cut: String = text.trim().chars().take(500).collect();
+            match status.as_u16() {
+                429 | 502..=504 => String::new(),
+                _ if cut.is_empty() || cut.starts_with('<') => String::new(),
+                500 => cut,
+                _ => format!("chorus answered {status}: {cut}"),
+            }
         })
 }
 
@@ -176,9 +186,11 @@ mod tests {
 
     #[test]
     fn error_bodies_give_their_message() {
-        assert_eq!(error_message(br#"{"error":"no such track"}"#), "no such track");
-        assert_eq!(error_message(b"plain"), "plain");
-        assert_eq!(error_message(b"<html>502 Bad Gateway"), "");
+        let not_found = |body: &[u8]| error_message(StatusCode::NOT_FOUND, body);
+        assert_eq!(not_found(br#"{"error":"no such track"}"#), "no such track");
+        assert_eq!(not_found(b"no route"), "chorus answered 404 Not Found: no route");
+        assert_eq!(not_found(b"<html>404"), "");
+        assert_eq!(error_message(StatusCode::BAD_GATEWAY, b"Bad Gateway"), "");
     }
 
     #[test]
@@ -190,6 +202,17 @@ mod tests {
         assert_eq!(
             said(502, json, r#"{"error":"YouTube is limiting this server"}"#),
             "YouTube is limiting this server"
+        );
+        assert_eq!(said(400, json, r#"{"error":"chorus can't read this link"}"#), "chorus can't read this link");
+        assert_eq!(said(503, json, r#"{"error":"the library is read-only"}"#), "the library is read-only");
+        assert_eq!(said(404, "text/plain", ""), "chorus answered 404 Not Found");
+        assert_eq!(
+            said(401, json, r#"{"error":"log in (session cookie) or send a key"}"#),
+            "this device isn't signed in any more: sign in again"
+        );
+        assert_eq!(
+            said(503, "text/plain", "no server"),
+            "chorus can't be reached: only the proxy in front of it answers"
         );
         assert_eq!(said(502, page, "<html>"), "chorus can't be reached: only the proxy in front of it answers");
         assert_eq!(said(401, page, "<html>"), "a login page answers instead of chorus");

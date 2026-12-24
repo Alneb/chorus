@@ -176,7 +176,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();
-            let found = api.discover_search(&words, discover::LIMIT, wait_ms).await.map_err(Trouble::of)?;
+            let found = api.discover_search(&words, discover::LIMIT, wait_ms).await.map_err(|e| Trouble::asking(&e))?;
             let slow = found.providers.iter().any(|p| p.outcome == SearchOutcome::Late);
             let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");
             let shelf = live.shelf();

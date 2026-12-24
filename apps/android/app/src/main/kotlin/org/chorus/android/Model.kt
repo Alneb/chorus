@@ -470,6 +470,7 @@ fun arrivedSays(what: String, failed: Int): String = when (failed) {
 fun Trouble.said(): String = when (this) {
   is Trouble.Gated -> "A login page answers in front of this server."
   is Trouble.Failed -> why.replaceFirstChar { it.uppercaseChar() }
+  is Trouble.Refused -> why.replaceFirstChar { it.uppercaseChar() }
 }
 
 internal fun note(text: String) {

@@ -87,6 +87,8 @@ fun SearchScreen() {
   var streams by remember { mutableStateOf(model.sought.of(words).streams) }
   var asking by remember { mutableStateOf(false) }
   var unheard by remember { mutableStateOf<String?>(null) }
+  // These words will be refused again: no use in trying.
+  var refused by remember { mutableStateOf(false) }
   var tries by remember { mutableIntStateOf(0) }
   // The words Search was pressed for: those don't wait for the typing to rest.
   var pressed by remember { mutableStateOf("") }
@@ -105,6 +107,7 @@ fun SearchScreen() {
     val had = model.sought.of(words).streams
     streams = had
     unheard = null
+    refused = false
     val wanted = words.trim().length > 1 && had?.slow != false
     asking = wanted && !away
     if (wanted && away) unheard = "Offline: only your library was searched."
@@ -120,6 +123,7 @@ fun SearchScreen() {
       }
     } catch (e: Trouble) {
       unheard = e.said()
+      refused = e is Trouble.Refused
     }
     asking = false
   }
@@ -135,7 +139,7 @@ fun SearchScreen() {
     }
     val f = found ?: return
     if (!isLink(words)) Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
-    Results(words, kind, f, streams, asking, unheard, if (away) null else ({ tries++ })) { kind = Among.ALL }
+    Results(words, kind, f, streams, asking, unheard, if (away || refused) null else ({ tries++ })) { kind = Among.ALL }
   }
 }
 

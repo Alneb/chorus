@@ -1,5 +1,6 @@
 //! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
 
+use chorus_client_core::api::{Admission, Failure};
 use chorus_client_core::now;
 use chorus_wire::connect::Remote;
 
@@ -715,10 +716,21 @@ pub enum Trouble {
     Gated,
     #[error("{why}")]
     Failed { why: String },
+    /// The server said no to this very thing: asked again, it says the same.
+    #[error("{why}")]
+    Refused { why: String },
 }
 
 impl Trouble {
     pub(crate) fn of(e: impl std::fmt::Display) -> Self {
         Self::Failed { why: e.to_string() }
+    }
+
+    /// A request that failed, told apart from one that was refused.
+    pub(crate) fn asking(e: &Failure) -> Self {
+        match e {
+            Failure::Status { .. } if e.admission() == Admission::Refused => Self::Refused { why: e.to_string() },
+            _ => Self::of(e),
+        }
     }
 }

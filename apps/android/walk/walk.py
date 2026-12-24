@@ -640,7 +640,11 @@ def a_link_shared_from_another_app(p: Phone) -> None:
     text = "Listen: https://example.org/song"
     p.shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' -n {APP}/org.chorus.android.MainActivity")
     p.see("https://example.org/song", 20)
-    p.see("chorus can’t read this link", 20)
+    # The server's reason alone, and no use in asking again.
+    said = p.see("Chorus can’t read this link", 20).says
+    if not said.startswith("Chorus can’t"):
+        raise Missing(f"the reason alone, not “{said}”")
+    p.gone("Try again")
     look(p, "link-shared")
     p.tap("Clear")
     home(p)
