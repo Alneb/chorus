@@ -7,16 +7,19 @@ administrators and developers.
 
 The first of these that exists:
 
-1. a **front cover embedded** in one of the edition's tracks, in track order;
-2. **another picture embedded** in them;
-3. an **image file beside the music** (below);
-4. for a single upload that is a version of a song on an album here, that **album's cover**;
-5. a **fetched picture** for the edition, then for its album;
-6. the cover of **another edition** of the same album;
-7. none: 404, or error 70 in OpenSubsonic.
+1. the one a person **chose** for the album: `PUT /api/library/release-groups/{id}/picture` (scope `curate`, at most
+   20 MiB), or the edit page in the web app. Every edition shows it, and `DELETE` takes it back;
+2. a **front cover embedded** in one of the edition's tracks, in track order;
+3. **another picture embedded** in them;
+4. an **image file beside the music** (below);
+5. for a single upload that is a version of a song on an album here, that **album's cover**;
+6. a **fetched picture** for the edition, then for its album;
+7. the cover of **another edition** of the same album;
+8. none: 404, or error 70 in OpenSubsonic.
 
 The scan records which files hold which pictures, so choosing opens no audio file. An embedded picture always goes before
-a file beside it, whatever their sizes.
+a file beside it, whatever their sizes. A chosen cover changes no file; [writing tags](TAGS-AND-RENAMER.md) can put it
+into the files that have no picture.
 
 ### The image file beside the music
 
@@ -89,7 +92,8 @@ Every picture that is served is copied once into the art cache, never into the l
   When the folder is deleted, they are fetched again.
 - The library's own covers are kept as they are. A picture for something outside the library is kept as WebP, at most
   1000 pixels wide or high.
-- When a file changes, its new picture is known after the next scan.
+- When a file changes, its new picture is known after the next scan: at once with `--watch` (on), else with the scan
+  that is started next, like its tags. chorus's own changes to files start a scan themselves.
 
 ## Thumbnails
 
@@ -126,6 +130,6 @@ An address still ends with its signature, once a week, so a browser fetches a co
 
 ## Limitations
 
-- An album's cover can't be chosen in chorus: put `cover.jpg` in its folder or a picture in the files' tags.
-- An embedded picture that changed isn't found until the file is scanned again, which happens as files change unless
-  `--watch` is off [G-407].
+- Editions of one album can't have different chosen covers.
+- Pictures are chosen in the web app; the other apps show them, but have no picture picker.
+- A chosen picture is kept in the art cache only: deleting that folder loses it.

@@ -979,6 +979,30 @@ async fn an_artists_picture_is_chosen_and_taken_back() {
     assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NOT_FOUND, "none was chosen");
 }
 
+/// A person's cover of an album: its address and the album's page say so at once, and it is theirs to take back.
+#[tokio::test]
+async fn an_albums_cover_is_chosen_and_taken_back() {
+    let w = World::new().await;
+    let album = w.ok("GET", "/api/library/release-groups?limit=1", None).await["items"][0]["id"].clone();
+    let album = album.as_str().unwrap();
+    let page = format!("/api/library/release-groups/{album}");
+    let at = format!("/api/library/release-groups/{album}/picture");
+    let put = async |key: &str| {
+        common::call(&w.app, req("PUT", &at, key, None).map(|_| b"\xff\xd8\xffmine"[..].into())).await.0
+    };
+    let chosen = async || w.ok("GET", &format!("{page}/info"), None).await["picture"]["source"].clone();
+
+    assert_eq!((put(&w.friend).await, chosen().await), (StatusCode::FORBIDDEN, Value::Null));
+    assert_eq!((put(&w.admin).await, chosen().await), (StatusCode::NO_CONTENT, json!("user")));
+    let url = w.ok("GET", &page, None).await["group"]["cover_url"].as_str().unwrap().to_owned();
+    let (status, bytes) = common::call_bytes(&w.app, req("GET", &url, &w.admin, None)).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"\xff\xd8\xffmine".as_slice()));
+
+    assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(chosen().await, Value::Null);
+    assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NOT_FOUND, "none was chosen");
+}
+
 /// G-331: a genre is renamed, hidden and made one with another; each comes back.
 #[tokio::test]
 async fn genres_are_corrected_and_each_change_comes_back() {

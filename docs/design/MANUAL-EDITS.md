@@ -41,7 +41,7 @@ page, it is the events.
 - **`hidden`** takes a song out of lists. A person's marks on it stay.
 - **`provenance`, `service`** say where a copy came from. Setting either fixes the copy's whole origin.
 
-An artist's picture is set as described in [Cover art](COVER-ART.md).
+An artist's picture and an album's cover are set as described in [Cover art](COVER-ART.md).
 
 ## Merging
 

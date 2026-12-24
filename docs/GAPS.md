@@ -139,7 +139,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
-| G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`. | [STATUS](reports/STATUS.md) |
 
@@ -374,7 +373,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-332 | done | M6 | D | Genres and composers can be browsed offline. | [GENRES](design/GENRES.md) |
 | G-333 | done | M4 | E | Subsonic's artist and album information includes image addresses. | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | done | M4 | F | Kept source records are refreshed when they grow old. | [ARTIST-INFO](design/ARTIST-INFO.md) |
-| G-335 | done | M4 | F | An artist's picture is read from `artist.jpg` in the artist's folder, or chosen in the web app. | [COVER-ART](design/COVER-ART.md) |
+| G-335 | done | M4 | F | An artist's picture is read from `artist.jpg` in the artist's folder, or chosen in the web app; an album's cover is chosen there too. | [COVER-ART](design/COVER-ART.md) |
 | G-336 | done | M5 | E | A file moved from one library directory to another is recognised. | [FINGERPRINTS](design/FINGERPRINTS.md) |
 | G-338 | done | M4 | D | The web app has its own player in the browser. | [WEB](design/WEB.md) |
 | G-339 | done | M4 | D | The browser shows lists, lyrics and times by the same rules as the other clients. | [WEB](design/WEB.md) |
@@ -407,6 +406,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-400 | done | M12 | F | The Flatpak package of the desktop app is built with every release. | [APP](design/APP.md) |
 | G-401 | done | M12 | F | The desktop app supports MPRIS and the media keys. | [APP](design/APP.md) |
 | G-406 | done | M4 | E | An album without a cover gives no cover address, so apps do not ask for one that is not there; outside pictures stand in when their source is on. | [COVER-ART](design/COVER-ART.md) |
+| G-407 | done | M4 | E | A picture embedded in a file that changed is found with the file's next scan, like its tags: at once while folders are watched, and after chorus's own changes. | [COVER-ART](design/COVER-ART.md) |
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
@@ -457,16 +457,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 45 | 9 | 7 | 61 |
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 40 | 11 | 11 | 62 |
+| E: library quality | 41 | 10 | 11 | 62 |
 | F: later | 17 | 10 | 21 | 48 |
-| **all** | 270 | 50 | 45 | 365 |
+| **all** | 271 | 49 | 45 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 46 | 5 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
-| M4 | 35 | 7 | 4 | 46 |
+| M4 | 36 | 6 | 4 | 46 |
 | M5 | 10 | 5 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

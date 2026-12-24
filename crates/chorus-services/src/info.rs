@@ -40,7 +40,7 @@ pub struct About {
     pub text: Option<AboutText>,
     /// The home page first, then Wikipedia, then the rest by kind.
     pub links: Vec<WebLink>,
-    /// An artist's portrait (an album has its cover).
+    /// An artist's portrait; of an album only one that a person chose (its cover is that then).
     pub picture: Option<KeptPicture>,
     /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
     pub members: Vec<(String, ArtistAt)>,
@@ -95,7 +95,10 @@ impl Info<'_> {
     }
 
     pub async fn album(&self, album: Id<ReleaseGroup>) -> Result<About> {
-        Ok(about(OF_ALBUMS, &self.store.claims(EntityKind::ReleaseGroup, album.raw()).await?))
+        let claims = self.store.claims(EntityKind::ReleaseGroup, album.raw()).await?;
+        let kept = self.store.pictures(PictureOf::ReleaseGroup(album)).await?;
+        let picture = kept.into_iter().next().filter(|p| p.source == Source::User);
+        Ok(About { picture, ..about(OF_ALBUMS, &claims) })
     }
 
     /// [`Self::album`] of the album an edition belongs to (Subsonic's albums are editions).

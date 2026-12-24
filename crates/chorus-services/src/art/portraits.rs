@@ -1,5 +1,5 @@
-//! An artist's own picture [G-335]: `artist.jpg` in their folder, or one a person chose. Both are kept
-//! like a fetched one, and shown before it (a person's first).
+//! Pictures of one's own [G-335]: the one a person chose for an artist or an album, and `artist.jpg` in an
+//! artist's folder. They are kept like a fetched one, and shown before it (a person's first).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -7,26 +7,40 @@ use std::path::PathBuf;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Id;
 use chorus_domain::source::Source;
-use chorus_store::{KeptPicture, NewPicture, PictureOf, Store};
+pub use chorus_store::PictureOf;
+use chorus_store::{KeptPicture, NewPicture, Store};
 use tracing::{info, warn};
 
-use super::{ArtCache, Kept, sidecar};
+use super::{ArtCache, Kept, marks, sidecar};
 use crate::error::Result;
 use crate::services::write;
 
 /// The largest picture taken: a big photograph, not a film.
 pub const LARGEST: usize = 20 * 1024 * 1024;
 
-/// A person's picture of `artist`. `false`: the bytes are no picture a browser shows.
-pub async fn choose(store: &Store, art: &ArtCache, artist: Id<Artist>, bytes: &[u8]) -> Result<bool> {
+/// A person's picture of `of`. `false`: the bytes are no picture a browser shows.
+pub async fn choose(store: &Store, art: &ArtCache, of: PictureOf, bytes: &[u8]) -> Result<bool> {
     let Some(kept) = art.keep(bytes).await else { return Ok(false) };
-    write(store, async |tx| tx.put_picture(PictureOf::Artist(artist), Source::User, &plain(&kept)).await).await?;
+    write(store, async |tx| tx.put_picture(of, Source::User, &plain(&kept)).await).await?;
+    mark(store, art, of).await?;
     Ok(true)
 }
 
 /// A person's picture goes, and what was shown before it comes back. `false`: there was none.
-pub async fn unchoose(store: &Store, artist: Id<Artist>) -> Result<bool> {
-    write(store, async |tx| tx.drop_picture(PictureOf::Artist(artist), Source::User).await).await
+pub async fn unchoose(store: &Store, art: &ArtCache, of: PictureOf) -> Result<bool> {
+    let gone = write(store, async |tx| tx.drop_picture(of, Source::User).await).await?;
+    if gone {
+        mark(store, art, of).await?;
+    }
+    Ok(gone)
+}
+
+/// An album's covers get their new address at once: who chose one is looking at the page.
+async fn mark(store: &Store, art: &ArtCache, of: PictureOf) -> Result<()> {
+    if let PictureOf::ReleaseGroup(album) = of {
+        marks::look(store, art, store.cover_marks_of(album).await?).await?;
+    }
+    Ok(())
 }
 
 /// Read the pictures in the artists' folders: a new or changed one is kept, one that is gone from a
@@ -140,10 +154,10 @@ mod tests {
         assert_eq!(beside(&store, &art).await.unwrap(), 1, "another picture");
         assert_ne!(mark().await, first, "its address is another");
 
-        assert!(!choose(&store, &art, artist, b"no picture").await.unwrap());
-        assert!(choose(&store, &art, artist, &png(30)).await.unwrap());
+        assert!(!choose(&store, &art, of, b"no picture").await.unwrap());
+        assert!(choose(&store, &art, of, &png(30)).await.unwrap());
         assert_eq!(shown().await, Some(Source::User), "a person's goes first");
-        assert!(unchoose(&store, artist).await.unwrap() && !unchoose(&store, artist).await.unwrap());
+        assert!(unchoose(&store, &art, of).await.unwrap() && !unchoose(&store, &art, of).await.unwrap());
         assert_eq!(shown().await, Some(Source::Sidecar));
 
         // The next one is a picture a service has too.

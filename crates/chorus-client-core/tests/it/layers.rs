@@ -84,6 +84,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("playlist_archive", "a ZIP the browser downloads by its link"),
     ("choose_artist_picture", "a picture file sent by the web's edit page; the apps have no picture picker yet"),
     ("unchoose_artist_picture", "goes with `choose_artist_picture`"),
+    ("choose_album_cover", "like `choose_artist_picture`: the web's edit page sends the file"),
+    ("unchoose_album_cover", "goes with `choose_album_cover`"),
     // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
     ("batch", "the web UI bundles its own reads; the app's bridge passes them through"),
     // Where the files go is decided on the web page alone (Tidy up).

@@ -23,6 +23,7 @@ use chorus_store::{
 use tracing::warn;
 
 use crate::archive::{Archive, Numbers};
+use crate::art::portraits::PictureOf;
 use crate::art::{self, ArtCache};
 use crate::discover::hits::{guest_song, open_hit};
 use crate::discover::{Ahead, Discover};
@@ -302,7 +303,7 @@ impl Library<'_> {
         }))
     }
 
-    /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
+    /// `album`'s cover as a file in the art cache, if it has one: the chosen one, the embedded front cover, another
     /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
@@ -323,14 +324,14 @@ impl Library<'_> {
         crate::discover::cover::keep_cover_soon(self.store, art, release, cover).await;
     }
 
-    /// A person's picture of `artist` [G-335]; `false`: the bytes are no picture.
-    pub async fn choose_portrait(&self, art: &ArtCache, artist: Id<Artist>, bytes: &[u8]) -> Result<bool> {
-        art::portraits::choose(self.store, art, artist, bytes).await
+    /// A person's picture of an artist or an album [G-335]; `false`: the bytes are no picture.
+    pub async fn choose_picture(&self, art: &ArtCache, of: PictureOf, bytes: &[u8]) -> Result<bool> {
+        art::portraits::choose(self.store, art, of, bytes).await
     }
 
     /// That picture goes again; `false`: there was none.
-    pub async fn unchoose_portrait(&self, artist: Id<Artist>) -> Result<bool> {
-        art::portraits::unchoose(self.store, artist).await
+    pub async fn unchoose_picture(&self, art: &ArtCache, of: PictureOf) -> Result<bool> {
+        art::portraits::unchoose(self.store, art, of).await
     }
 
     /// `artist`'s portrait as a file in the art cache, if there is one (METADATA.md MD2).

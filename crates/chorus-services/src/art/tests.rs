@@ -346,6 +346,38 @@ async fn an_edition_without_a_cover_shows_another_ones() {
     assert_eq!(shown(plain).await, Some(png(8, 8, 2)));
 }
 
+/// The cover a person chose for an album goes before the one in its files, for every edition, and its address
+/// changes at once; taken back, the files' own is shown again.
+#[tokio::test]
+async fn a_chosen_cover_goes_before_the_files_own() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    audio(&lib.root.join("C/01.m4a"), "C", 1);
+    embed(&lib.root.join("C/01.m4a"), &png(8, 8, 1), PictureType::CoverFront);
+    lib.scan().await;
+    let release = lib.album("C").await;
+    let of = PictureOf::ReleaseGroup(lib.store.album_of(release).await.unwrap().unwrap());
+    let mark = async || {
+        let all = lib.store.cover_marks().await.unwrap();
+        all.into_iter().find(|m| m.release == release).unwrap().was
+    };
+    marks::look(&lib.store, &lib.art, lib.store.cover_marks().await.unwrap()).await.unwrap();
+    let before = mark().await;
+
+    assert!(!portraits::choose(&lib.store, &lib.art, of, b"not a picture").await.unwrap());
+    assert!(portraits::choose(&lib.store, &lib.art, of, &png(8, 8, 2)).await.unwrap());
+    assert_eq!(lib.cover("C", None).await, Some(png(8, 8, 2)));
+    assert_ne!(mark().await, before);
+    assert!(portraits::choose(&lib.store, &lib.art, of, &png(8, 8, 3)).await.unwrap(), "another in its place");
+    assert_eq!(lib.cover("C", None).await, Some(png(8, 8, 3)));
+
+    assert!(portraits::unchoose(&lib.store, &lib.art, of).await.unwrap());
+    assert_eq!((lib.cover("C", None).await, mark().await), (Some(png(8, 8, 1)), before));
+    assert!(!portraits::unchoose(&lib.store, &lib.art, of).await.unwrap(), "none was chosen");
+}
+
 /// Four covers become one square picture, each in its corner; the same four are made once.
 #[tokio::test]
 async fn four_covers_become_one_picture() {

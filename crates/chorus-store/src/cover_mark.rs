@@ -2,7 +2,7 @@
 //! docs/design/COVER-ART.md §Addresses). The marks are made in chorus-services, which knows the pictures.
 
 use chorus_domain::change::{Change, Op};
-use chorus_domain::entity::Release;
+use chorus_domain::entity::{Release, ReleaseGroup};
 use chorus_domain::id::{Id, ReleaseUid};
 
 use crate::browse::uid_of;
@@ -26,6 +26,16 @@ impl Store {
     pub async fn cover_marks(&self) -> Result<Vec<ToMark>> {
         let rows: Vec<(i64, String, Option<String>)> =
             sqlx::query_as("SELECT id, uuid, cover_mark FROM release ORDER BY id").fetch_all(self.reader()).await?;
+        rows.into_iter().map(to_mark).collect()
+    }
+
+    /// The editions of one album, with their marks.
+    pub async fn cover_marks_of(&self, album: Id<ReleaseGroup>) -> Result<Vec<ToMark>> {
+        let rows: Vec<(i64, String, Option<String>)> =
+            sqlx::query_as("SELECT id, uuid, cover_mark FROM release WHERE release_group_id = ? ORDER BY id")
+                .bind(album.raw())
+                .fetch_all(self.reader())
+                .await?;
         rows.into_iter().map(to_mark).collect()
     }
 

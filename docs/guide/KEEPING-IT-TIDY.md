@@ -41,7 +41,7 @@ Choose **Correct it…** in its menu, or on a genre's page. Which parts the page
 | Part | What you can do |
 |---|---|
 | **Details** | Change titles, names, dates and other facts |
-| **Picture** | **Choose a picture** of your own, or **Take it back** |
+| **Picture** | For an album or an artist: **Choose a picture** of your own, or **Take it back** |
 | **Belongs with** | Say which artists an artist belongs with: **Add an artist**, then choose what they are to each other (a member, a former name…) |
 | **Editions** | Press **Another album** beside one that doesn't belong |
 | **Songs** | Press **That is another recording** when a song isn't the one on the other albums |

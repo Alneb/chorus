@@ -12,13 +12,13 @@
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import AnotherSong from "../lib/ui/tidy/AnotherSong.svelte";
-  import ArtistPicture from "../lib/ui/tidy/ArtistPicture.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Choose from "../lib/ui/tidy/Choose.svelte";
   import Claims from "../lib/ui/tidy/Claims.svelte";
   import Fields from "../lib/ui/tidy/Fields.svelte";
   import Songs from "../lib/ui/tidy/EditionSongs.svelte";
   import Namesake from "../lib/ui/tidy/Namesake.svelte";
+  import OwnPicture from "../lib/ui/tidy/OwnPicture.svelte";
   import Left, { wasSplit } from "../lib/ui/tidy/Left.svelte";
   import Ties from "../lib/ui/tidy/Ties.svelte";
   import WriteTags from "../lib/ui/tidy/WriteTags.svelte";
@@ -92,8 +92,8 @@
         {#if of.kind === "genre"}<fieldset><legend>In the lists</legend>
           <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.attempt(save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
         </fieldset>{/if}
-        {#if of.kind === "artist"}<fieldset><legend>Picture</legend><ArtistPicture id={of.id} name={e.title} done={reread} /></fieldset>
-          <fieldset><legend>Belongs with</legend><Ties id={of.id} name={e.title} ties={e.relations} say={(relation) => save({ relation })} /></fieldset>{/if}
+        {#if of.kind === "artist" || of.kind === "release_group"}<fieldset><legend>Picture</legend><OwnPicture {of} name={e.title} done={reread} /></fieldset>{/if}
+        {#if of.kind === "artist"}<fieldset><legend>Belongs with</legend><Ties id={of.id} name={e.title} ties={e.relations} say={(relation) => save({ relation })} /></fieldset>{/if}
 
         {#if of.kind === "release_group"}
           <fieldset><legend>Editions</legend>
