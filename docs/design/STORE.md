@@ -114,6 +114,9 @@ Listens, likes and playlists point at recordings, and a disk that is away for a 
 - **`event`** is the journal: who changed what, with evidence and an undo log of every row that was inserted, changed or
   deleted. Undoing replays the log backwards. A person's own marks are undone by setting the earlier value again, so that
   the services hear of it too.
+- **Old entries of a person's own marks** are dropped once a day, 200 at a time: those older than a year that were undone,
+  or whose mark has changed since. An entry that can still be undone stays however old it is, and so do the marks
+  themselves, which have tables of their own. The library's history and playlists' histories are kept whole.
 - **A merge** moves every row that names the merged entity. The tables are listed in `merge.rs`, and a test compares the
   list with the schema's foreign keys. A new table that references a library entity fails that test until it is listed.
 - **`user_override`** protects a field a person edited from being computed again.

@@ -110,6 +110,7 @@ A person's likes, stars, ratings and exclusions have a journal of their own.
 - Changes made through any interface are in it, OpenSubsonic included.
 - Undoing a like also takes it back at Last.fm and ListenBrainz.
 - An undo is refused when the mark has changed since. It is an entry itself, so it can be undone.
+- An entry that can't be undone any more is kept for a year.
 - Nobody else sees it, and the library's history doesn't list it.
 
 ## A playlist's history

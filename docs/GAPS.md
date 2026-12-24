@@ -171,7 +171,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
-| G-042 | missing | M1 | F | Old listening-mark events in the journal are kept without a retention limit. | [STORE](design/STORE.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2, browser sign-in for Last.fm clients and ListenBrainz's `listen-count` are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
@@ -447,6 +446,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
+| G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
 
 ## Totals
 
@@ -459,12 +459,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 33 | 17 | 12 | 62 |
-| F: later | 13 | 10 | 25 | 48 |
-| **all** | 246 | 65 | 55 | 366 |
+| F: later | 14 | 10 | 24 | 48 |
+| **all** | 247 | 65 | 54 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 44 | 5 | 6 | 55 |
+| M1 | 45 | 5 | 5 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
