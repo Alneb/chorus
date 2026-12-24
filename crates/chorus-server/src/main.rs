@@ -393,7 +393,8 @@ async fn serve(
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
-            .with_metadata(metadata.clone()),
+            .with_metadata(metadata.clone())
+            .with_discogs(sources.discogs_pages(&musicbrainz.agent())?),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),

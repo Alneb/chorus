@@ -149,7 +149,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
       if (place is Place.Artist) {
-        about?.let { item("about") { AboutIt(it) } }
+        about?.let { item("about") { AboutIt(it, page.title) } }
         wrote?.let { w -> item("wrote") { Line("Songs they wrote", w.note, { nav.open(w.place) }) } }
       }
       if (page.songs.isNotEmpty() && (place is Place.Artist || page.albums.isNotEmpty())) item("songs") { Section("Songs") }
@@ -179,7 +179,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (full?.known == false) item("whole") {
         Text("This may not be the whole album: these are the songs of it the server knows.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
       }
-      if (album) about?.let { item("about") { AboutIt(it) } }
+      if (album) about?.let { item("about") { AboutIt(it, "${page.by} ${page.title}") } }
     }
   }
 }

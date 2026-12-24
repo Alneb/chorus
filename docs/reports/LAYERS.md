@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **259**
-- called by client-core: **217 of 259 (84 %)**
-- reached from the TUI (through client-core): **108 of 259 (42 %)** certain, at most 128 counting ambiguous names
-- called by the web: **249 of 259 (96 %)**
-- client-core public functions the TUI reaches: **386 of 873 (44 %)** certain, at most 660
-- client code: client-core 29,775 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **262**
+- called by client-core: **220 of 262 (84 %)**
+- reached from the TUI (through client-core): **108 of 262 (41 %)** certain, at most 128 counting ambiguous names
+- called by the web: **252 of 262 (96 %)**
+- client-core public functions the TUI reaches: **387 of 878 (44 %)** certain, at most 662
+- client code: client-core 29,937 lines, chorus-tui 12,136 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -87,6 +87,9 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/devices/{id}/password` | `account_device_password` | — | — | yes |
 | `GET /api/devices/{id}/stream-quality` | `device_stream_quality` | `Api::device_stream_quality` | yes | yes |
 | `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `Api::set_device_stream_quality` | yes | yes |
+| `GET /api/discogs/search` | `discogs_search` | `Api::discogs_page`, `Api::discogs_search` | — | yes |
+| `GET /api/discogs/{kind}/{id}` | `discogs_page` | `Api::discogs_page`, `Api::discogs_list` | — | yes |
+| `GET /api/discogs/{kind}/{id}/list` | `discogs_list` | `Api::discogs_page` | — | yes |
 | `GET /api/discover/album` | `discover_album` | `Api::full_album` | yes | yes |
 | `GET /api/discover/album/info` | `discover_album_info` | `Api::found_album_info` | — | yes |
 | `GET /api/discover/artist` | `discover_artist` | `Api::full_artist` | yes | yes |

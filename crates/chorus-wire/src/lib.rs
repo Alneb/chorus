@@ -17,6 +17,7 @@ pub mod batch;
 pub mod catalog;
 pub mod connect;
 pub mod curation;
+pub mod discogs;
 pub mod discover;
 pub mod downloads;
 pub mod edits;

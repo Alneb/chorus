@@ -1028,6 +1028,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discogs/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Albums, editions, artists and labels at Discogs that these words find. */
+        get: operations["discogs_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discogs/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An album, an edition, an artist or a label at Discogs, asked for now. */
+        get: operations["discogs_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discogs/{kind}/{id}/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An album's editions, or the records of an artist or a label, the oldest first. */
+        get: operations["discogs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/album": {
         parameters: {
             query?: never;
@@ -5189,6 +5240,62 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        /** @description "Label": Quay, QUAY 01. */
+        DiscogsFact: {
+            values: components["schemas"]["DiscogsRef"][];
+            what: string;
+        };
+        DiscogsList: {
+            items: components["schemas"]["DiscogsRow"][];
+            /**
+             * Format: int32
+             * @description The next page's number, if there is more.
+             */
+            next?: number | null;
+        };
+        /** @description An album (`master`), an edition of one (`release`), an artist or a label, as Discogs has it. */
+        DiscogsPage: {
+            /** @description Its address here: `master/7`, `release/42`, `artist/1`, `label/3`. */
+            at: string;
+            /** @description Whose it is; empty for an artist or a label. */
+            by: components["schemas"]["DiscogsRef"][];
+            /** @description Who did what, by role. */
+            credits: components["schemas"]["DiscogsFact"][];
+            /** @description What is known, each kind once, in the order to show it. */
+            facts: components["schemas"]["DiscogsFact"][];
+            /** @description What the list under it holds (`GET /api/discogs/{kind}/{id}/list`), if it has one: "Editions", "Records". */
+            list?: string | null;
+            /** @description Notes or a profile, as plain text. */
+            text?: string | null;
+            title: string;
+            tracks: components["schemas"]["DiscogsTrack"][];
+            /** @description Its page at discogs.com: what is shown must link to it. */
+            url: string;
+        };
+        /** @description A value, with the page it leads to when it has one. */
+        DiscogsRef: {
+            /** @description `artist/1`. */
+            at?: string | null;
+            name: string;
+            /** @description A catalogue number, or the songs a credit is for. */
+            note?: string | null;
+        };
+        DiscogsRow: {
+            at: string;
+            /** @description "1994 · UK · CD, Album · Quay QUAY 01". */
+            note: string;
+            title: string;
+        };
+        DiscogsTrack: {
+            /** @description Its own artists and credits. */
+            credits: components["schemas"]["DiscogsFact"][];
+            heading: boolean;
+            /** @description As printed: "4:05". */
+            length?: string | null;
+            /** @description As printed: "A1", "2-7". Empty for a heading. */
+            position: string;
+            title: string;
+        };
         /** @description An artist a recommendation names, in the library or not. */
         DiscoverArtist: {
             id?: components["schemas"]["ArtistUid"] | null;
@@ -6016,6 +6123,11 @@ export interface components {
          *     missing.
          */
         InfoDto: {
+            /**
+             * @description Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it
+             *     is, so its name can be searched for there. Missing: this server doesn't show Discogs.
+             */
+            discogs?: string | null;
             /** @description The home page first, then Wikipedia, then the rest by kind. */
             links: components["schemas"]["WebLinkDto"][];
             /** @description Its MusicBrainz id (an album's: the release group's). */
@@ -9647,6 +9759,12 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscogsFact = components['schemas']['DiscogsFact'];
+export type SchemaDiscogsList = components['schemas']['DiscogsList'];
+export type SchemaDiscogsPage = components['schemas']['DiscogsPage'];
+export type SchemaDiscogsRef = components['schemas']['DiscogsRef'];
+export type SchemaDiscogsRow = components['schemas']['DiscogsRow'];
+export type SchemaDiscogsTrack = components['schemas']['DiscogsTrack'];
 export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
 export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
@@ -12893,6 +13011,159 @@ export interface operations {
             };
             /** @description not one of your devices (for a device key: not this device) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discogs_search: {
+        parameters: {
+            query: {
+                /** @description The words to search for (1–300 characters). */
+                q: string;
+                /** @description From 1, the default. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscogsList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no Discogs token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Discogs could not answer now */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discogs_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `master` (an album), `release` (an edition), `artist` or `label` */
+                kind: string;
+                /** @description Discogs' own number */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscogsPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no Discogs token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Discogs could not answer now */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discogs_list: {
+        parameters: {
+            query?: {
+                /** @description From 1, the default. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description `master`, `artist` or `label` */
+                kind: string;
+                /** @description Discogs' own number */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscogsList"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no Discogs token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Discogs could not answer now */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

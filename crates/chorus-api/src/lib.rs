@@ -20,6 +20,7 @@ mod composers;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+mod discogs;
 pub mod discover;
 mod downloads;
 pub mod edits;
@@ -300,6 +301,9 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(metadata::metadata_sources))
         .routes(routes!(metadata::metadata_record))
         .routes(routes!(metadata::metadata_lookup))
+        .routes(routes!(discogs::discogs_search))
+        .routes(routes!(discogs::discogs_page))
+        .routes(routes!(discogs::discogs_list))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

@@ -258,6 +258,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
         external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
     };
     seen.note(&api.metadata_record(&mb).await);
+    seen.note(&api.discogs_page("master/7").await);
+    seen.note(&api.discogs_list("master/7", 1).await);
+    seen.note(&api.discogs_search("Low Water", 1).await);
     let ask = chorus_wire::metadata::LookupIn {
         source: chorus_domain::source::Source::MusicBrainz,
         release: Some(release),

@@ -136,6 +136,8 @@ pub struct About {
     pub from: String,
     pub page: Option<String>,
     pub links: Vec<Link>,
+    /// Its page for [`Chorus::discogs`]; `search`: nobody says which it is. `None`: the server doesn't show Discogs.
+    pub discogs: Option<String>,
     /// Of a band the library doesn't have.
     pub members: Vec<Credited>,
     /// The bands of an artist the library doesn't have.
@@ -618,7 +620,7 @@ fn credited(shelf: &Shelf, c: CreditedArtistDto) -> Credited {
 fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
     let people = |all: Vec<CreditedArtistDto>| all.into_iter().map(|c| credited(shelf, c)).collect::<Vec<_>>();
     let (members, bands) = (people(info.members), people(info.member_of));
-    let links: Vec<Link> = info.links.into_iter().map(|l| Link { name: link_name(&l.kind), url: l.url }).collect();
+    let links: Vec<Link> = info.links.into_iter().filter(|l| info.discogs.is_none() || l.kind != "discogs").map(|l| Link { name: link_name(&l.kind), url: l.url }).collect();
     let (text, from, page) = match info.text {
         Some(t) => {
             let from = [Some(link_name(t.source.as_str())), t.licence].into_iter().flatten().collect::<Vec<_>>();
@@ -626,8 +628,8 @@ fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
         }
         None => (String::new(), String::new(), None),
     };
-    let any = !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty();
-    any.then_some(About { text, from, page, links, members, bands })
+    let any = !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty() || info.discogs.is_some();
+    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands })
 }
 
 /// "official homepage" as a person says it.

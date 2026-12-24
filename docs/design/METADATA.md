@@ -269,8 +269,13 @@ Names a song by its sound, only when a person asks. See [Fingerprints](FINGERPRI
 
 ### 9.4 Discogs
 
-Asked only from the sources view, when a person looks something up. Its answers are shown live and never stored; only the
-link that a person makes is kept.
+Asked only when a person looks: from the sources view, and from its own pages. Its answers are shown live and never
+stored; only the link that a person makes is kept.
+
+An artist or album page leads to its Discogs page: an album with its editions, an edition with its labels, pressing,
+matrix numbers and credits, an artist with their records, a label with its own. Every name leads on to the next page.
+The page is known by the link MusicBrainz or a person gives; without one, its name is searched for there. The server
+holds the last 40 answers in memory for an hour, so going back asks nothing. Pictures of the pressings aren't shown.
 
 ### 9.5 Lyrics and art
 
@@ -305,6 +310,9 @@ Neighbouring artists, the list of new releases, and genres.
 | `POST /api/metadata/{kind}/{id}/fields/{field}/use` | `curate` | Uses one source's value: `{"source", "value"}` |
 | `GET /api/metadata/sources` | `library` | Which sources are on, and what they can answer |
 | `GET /api/metadata/records/{source}/{kind}/{external_id}` | `library` | One outside record. 409 when the source is off, 502 when it can't answer |
+| `GET /api/discogs/{kind}/{id}` | `library` | A page of Discogs: `master`, `release`, `artist` or `label`. 409 without a token |
+| `GET /api/discogs/{kind}/{id}/list` | `library` | An album's editions, an artist's or a label's records, page by page |
+| `GET /api/discogs/search` | `library` | What `q` finds at Discogs |
 | `POST /api/metadata/lookup` | `library` | Candidates for an edition, a recording or a typed query |
 
 A lookup takes exactly one of `release`, `recording` (with `"source": "acoustid"`) and `query`:

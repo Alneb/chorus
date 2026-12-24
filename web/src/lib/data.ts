@@ -151,6 +151,24 @@ export const artistInfo = kept("library", async (id: Schemas["ArtistUid"]) =>
   { lasting: "artistInfo" },
 );
 
+/** Discogs' pages: its terms let nobody keep them, so each is asked for when it is shown. */
+export async function discogsPage(at: string): Promise<Schemas["DiscogsPage"]> {
+  return must(await api.GET("/api/discogs/{kind}/{id}", { params: { path: discogsAt(at) } }));
+}
+
+export async function discogsList(at: string, page: number): Promise<Schemas["DiscogsList"]> {
+  return must(await api.GET("/api/discogs/{kind}/{id}/list", { params: { path: discogsAt(at), query: { page } } }));
+}
+
+export async function discogsSearch(q: string, page: number): Promise<Schemas["DiscogsList"]> {
+  return must(await api.GET("/api/discogs/search", { params: { query: { q, page } } }));
+}
+
+function discogsAt(at: string): { kind: string; id: number } {
+  const [kind = "", id = ""] = at.split("/");
+  return { kind, id: Number(id) };
+}
+
 export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}/copies", { params: { path: { id } } })).copies,
 );

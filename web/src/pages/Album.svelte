@@ -123,7 +123,7 @@
     <Load extra load={() => edition(id)} last={() => edition.last(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />
-        <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+        <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} name={`${a.artist} ${a.name}`} />{/snippet}</Load>
       {/snippet}
     </Load>
     {#if by !== null && by !== undefined}

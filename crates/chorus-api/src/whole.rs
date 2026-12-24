@@ -239,7 +239,7 @@ pub async fn artist_info(
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {
     let about = whole_for(&state, &auth.principal).about_artist(&page(&p.at)?).await.map_err(service_err)?;
-    Ok(Json(info_dto(about, None)))
+    Ok(Json(crate::discogs::led_to_discogs(&state, info_dto(about, None))))
 }
 
 /// What there is to read about an album, as `discover_artist_info` says it of an artist.
@@ -254,7 +254,7 @@ pub async fn album_info(
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {
     let about = whole_for(&state, &auth.principal).about_album(&page(&p.at)?).await.map_err(service_err)?;
-    Ok(Json(info_dto(about, None)))
+    Ok(Json(crate::discogs::led_to_discogs(&state, info_dto(about, None))))
 }
 
 /// Look for a listed song at the stream providers. It changes nothing, and never chooses when it

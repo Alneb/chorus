@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use chorus_api::ports::DiscogsPages;
 use chorus_metadata::model::Source;
 use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::{Catalogue, CataloguePictures};
@@ -146,6 +147,18 @@ impl SourceArgs {
         Ok(metadata.with_identifier(ears.clone(), Arc::new(client)))
     }
 
+    /// Discogs, with its token.
+    fn discogs(&self, agent: &str) -> anyhow::Result<Option<Discogs>> {
+        let Some(path) = &self.discogs_token_file else { return Ok(None) };
+        let token = crate::read_secret(path)?;
+        Ok(Some(Discogs::new(discogs::DEFAULT_BASE_URL, &token, agent, discogs::INTERVAL)?))
+    }
+
+    /// Discogs' pages, for a person who reads them.
+    pub fn discogs_pages(&self, agent: &str) -> anyhow::Result<Option<Arc<dyn DiscogsPages>>> {
+        Ok(self.discogs(agent)?.map(|d| -> Arc<dyn DiscogsPages> { Arc::new(crate::discogs::Pages(d)) }))
+    }
+
     fn wikidata(&self, agent: &str) -> anyhow::Result<Option<Arc<Wikidata>>> {
         if !self.wikidata {
             return Ok(None);
@@ -213,9 +226,8 @@ pub async fn sources(
     if args.similar_artists {
         on.push(Arc::new(SimilarArtists::new(listenbrainz::DEFAULT_BASE_URL, agent, listenbrainz::INTERVAL)?));
     }
-    if let Some(path) = &args.discogs_token_file {
-        let token = crate::read_secret(path)?;
-        on.push(Arc::new(Discogs::new(discogs::DEFAULT_BASE_URL, &token, agent, discogs::INTERVAL)?));
+    if let Some(d) = args.discogs(agent)? {
+        on.push(Arc::new(d));
     }
     let metadata = Metadata::new(store.clone(), on);
     Ok(match art {

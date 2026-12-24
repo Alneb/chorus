@@ -10,6 +10,8 @@ license.workspace = true
 [dependencies]
 chorus-domain.workspace = true
 chorus-metadata.workspace = true
+# The pages of Discogs, as the API sends them.
+chorus-wire = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -29,7 +31,7 @@ musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 web = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 acoustid = ["web"]
 coverart = ["web"]
-discogs = ["web"]
+discogs = ["web", "dep:chorus-wire"]
 fanart = ["web"]
 # Similar artists.
 listenbrainz = ["web"]

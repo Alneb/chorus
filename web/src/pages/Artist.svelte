@@ -101,7 +101,7 @@
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
       {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist, nearness(r)))} row round />{/snippet}
     </Load>
-    <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+    <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} name={a.name} />{/snippet}</Load>
   {/snippet}
 </Load>
 

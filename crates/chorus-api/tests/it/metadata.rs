@@ -7,11 +7,14 @@ use std::sync::Arc;
 use axum::Router;
 use axum::http::StatusCode;
 use chorus_api::mode::Deployment;
+use chorus_api::ports::{BoxFuture, DiscogsPages};
 use chorus_api::router;
 use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_services::metadata::MetadataError;
 use chorus_store::testutil::{add_file, file, store};
+use chorus_wire::discogs::{DiscogsList, DiscogsPage, DiscogsRow};
 use common::req;
 use serde_json::{Value, json};
 
@@ -234,4 +237,51 @@ async fn a_claims_value_is_used_and_undone() {
             w.call("POST", &format!("/api/metadata/release/{edition}/fields/{field}/use"), &w.owner, Some(body)).await;
         assert_eq!(status, want, "{field}: {v}");
     }
+}
+
+/// Pages as Discogs would answer them.
+#[derive(Debug)]
+struct Pages;
+
+impl DiscogsPages for Pages {
+    fn page<'a>(&'a self, kind: &'a str, id: u64) -> BoxFuture<'a, Result<Option<DiscogsPage>, MetadataError>> {
+        let page = DiscogsPage { at: format!("{kind}/{id}"), title: "Low Water".into(), ..DiscogsPage::default() };
+        Box::pin(async move { Ok((id == 7).then_some(page)) })
+    }
+    fn list<'a>(&'a self, _: &'a str, _: u64, page: u32) -> BoxFuture<'a, Result<Option<DiscogsList>, MetadataError>> {
+        Box::pin(async move { Ok(Some(DiscogsList { items: vec![], next: Some(page + 1) })) })
+    }
+    fn search<'a>(&'a self, words: &'a str, _: u32) -> BoxFuture<'a, Result<DiscogsList, MetadataError>> {
+        let row = DiscogsRow { at: "master/7".into(), title: words.to_owned(), note: String::new() };
+        Box::pin(async move { Ok(DiscogsList { items: vec![row], next: None }) })
+    }
+}
+
+#[tokio::test]
+async fn discogs_is_read_where_the_server_has_it() {
+    let w = World::new().await;
+    let (status, _) = w.call("GET", "/api/discogs/master/7", &w.owner, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "no token on this server");
+
+    let (store, dir) = store().await;
+    add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("reader").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    state.ports = state.ports.with_discogs(Some(Arc::new(Pages)));
+    let w = World { app: router(Arc::new(state)), rec: String::new(), owner: key.clone(), guest: key, _dir: dir };
+    let page = w.ok("GET", "/api/discogs/master/7", &w.owner, None).await;
+    assert_eq!((page["at"].as_str(), page["title"].as_str()), (Some("master/7"), Some("Low Water")));
+    assert_eq!(w.call("GET", "/api/discogs/master/8", &w.owner, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.ok("GET", "/api/discogs/artist/1/list?page=2", &w.owner, None).await["next"], json!(3));
+    assert_eq!(w.ok("GET", "/api/discogs/search?q=Tide", &w.owner, None).await["items"][0]["title"], json!("Tide"));
+    assert_eq!(w.call("GET", "/api/discogs/search?q=%20", &w.owner, None).await.0, StatusCode::BAD_REQUEST);
+
+    // The album's own page says it can be looked for there.
+    let groups = w.ok("GET", "/api/library/release-groups", &w.owner, None).await;
+    let id = groups["items"][0]["id"].as_str().unwrap();
+    let info = w.ok("GET", &format!("/api/library/release-groups/{id}/info"), &w.owner, None).await;
+    assert_eq!(info["discogs"], json!("search"));
 }

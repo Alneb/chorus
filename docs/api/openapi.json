@@ -4021,6 +4021,260 @@
         ]
       }
     },
+    "/api/discogs/search": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Albums, editions, artists and labels at Discogs that these words find.",
+        "operationId": "discogs_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The words to search for (1–300 characters).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album, an edition, an artist or a label at Discogs, asked for now.",
+        "operationId": "discogs_page",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master` (an album), `release` (an edition), `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}/list": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album's editions, or the records of an artist or a label, the oldest first.",
+        "operationId": "discogs_list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master`, `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/album": {
       "get": {
         "tags": [
@@ -20435,6 +20689,196 @@
           }
         }
       },
+      "DiscogsFact": {
+        "type": "object",
+        "description": "\"Label\": Quay, QUAY 01.",
+        "required": [
+          "what",
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            }
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRow"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The next page's number, if there is more.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscogsPage": {
+        "type": "object",
+        "description": "An album (`master`), an edition of one (`release`), an artist or a label, as Discogs has it.",
+        "required": [
+          "at",
+          "title",
+          "by",
+          "url",
+          "facts",
+          "tracks",
+          "credits"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Its address here: `master/7`, `release/42`, `artist/1`, `label/3`."
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            },
+            "description": "Whose it is; empty for an artist or a label."
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Who did what, by role."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "What is known, each kind once, in the order to show it."
+          },
+          "list": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the list under it holds (`GET /api/discogs/{kind}/{id}/list`), if it has one: \"Editions\", \"Records\"."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes or a profile, as plain text."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsTrack"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page at discogs.com: what is shown must link to it."
+          }
+        }
+      },
+      "DiscogsRef": {
+        "type": "object",
+        "description": "A value, with the page it leads to when it has one.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`artist/1`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A catalogue number, or the songs a credit is for."
+          }
+        }
+      },
+      "DiscogsRow": {
+        "type": "object",
+        "required": [
+          "at",
+          "title",
+          "note"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "\"1994 · UK · CD, Album · Quay QUAY 01\"."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsTrack": {
+        "type": "object",
+        "required": [
+          "position",
+          "title",
+          "credits",
+          "heading"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Its own artists and credits."
+          },
+          "heading": {
+            "type": "boolean"
+          },
+          "length": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As printed: \"4:05\"."
+          },
+          "position": {
+            "type": "string",
+            "description": "As printed: \"A1\", \"2-7\". Empty for a heading."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "DiscoverArtist": {
         "type": "object",
         "description": "An artist a recommendation names, in the library or not.",
@@ -23117,6 +23561,13 @@
           "links"
         ],
         "properties": {
+          "discogs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it\nis, so its name can be searched for there. Missing: this server doesn't show Discogs."
+          },
           "links": {
             "type": "array",
             "items": {

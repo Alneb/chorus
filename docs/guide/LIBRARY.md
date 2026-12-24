@@ -67,6 +67,12 @@ you have only the single's file, the album plays it too. **On these albums** on 
 If chorus put two different recordings together, such as a live version and the studio one, open **Correct it…** and
 choose **That is another recording**.
 
+## Look further on Discogs
+
+If your server has a Discogs token, an artist's or album's page has a link to Discogs under **About**. It opens inside
+chorus: an album's editions, their labels, pressings and credits, an artist's other records. Every name leads to its own
+page. Nothing of it is kept, so it needs a connection.
+
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.

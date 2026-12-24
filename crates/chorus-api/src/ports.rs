@@ -25,6 +25,8 @@ use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_services::lyrics_fetch::LookupNow;
+use chorus_services::metadata::MetadataError;
+use chorus_wire::discogs::{DiscogsList, DiscogsPage};
 use chorus_wire::imports::ImportFileReport;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -96,6 +98,18 @@ pub trait ListenImports: Send + Sync + Debug {
 /// sweep uses, so both share its one-request-a-second pacing). `None` when lookups are off.
 pub trait LyricsFetch: Send + Sync + Debug {
     fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>>;
+}
+
+/// Pages of Discogs to read, asked for live (`chorusd` has them with a token).
+pub trait DiscogsPages: Send + Sync + Debug {
+    fn page<'a>(&'a self, kind: &'a str, id: u64) -> BoxFuture<'a, Result<Option<DiscogsPage>, MetadataError>>;
+    fn list<'a>(
+        &'a self,
+        kind: &'a str,
+        id: u64,
+        page: u32,
+    ) -> BoxFuture<'a, Result<Option<DiscogsList>, MetadataError>>;
+    fn search<'a>(&'a self, words: &'a str, page: u32) -> BoxFuture<'a, Result<DiscogsList, MetadataError>>;
 }
 
 /// The default when nothing is plugged in (tests, tools): every call says it isn't available.
@@ -177,6 +191,8 @@ pub struct Ports {
     /// The metadata sources `chorusd` wired (MusicBrainz, the catalogue file): none until
     /// [`Ports::with_metadata`].
     pub metadata: Option<chorus_services::metadata::Metadata>,
+    /// Discogs, with a token ([`Ports::with_discogs`]).
+    pub discogs: Option<Arc<dyn DiscogsPages>>,
     /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
     pub log: crate::status::LogRing,
     /// Last.fm web-auths started, by request token.
@@ -196,6 +212,7 @@ impl Ports {
             lyrics: Arc::new(Unwired),
             spool: std::env::temp_dir().join("chorus-imports"),
             metadata: None,
+            discogs: None,
             log: crate::status::LogRing::default(),
             lastfm_pending: Mutex::default(),
         }
@@ -212,6 +229,13 @@ impl Ports {
     #[must_use]
     pub fn with_metadata(mut self, metadata: chorus_services::metadata::Metadata) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Show pages of Discogs.
+    #[must_use]
+    pub fn with_discogs(mut self, discogs: Option<Arc<dyn DiscogsPages>>) -> Self {
+        self.discogs = discogs;
         self
     }
 

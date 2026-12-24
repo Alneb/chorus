@@ -8,6 +8,7 @@ pub mod account_cmd;
 pub mod admin_cmd;
 pub mod api_ports;
 pub mod config_file;
+mod discogs;
 pub mod discover;
 pub mod found_by;
 pub mod hearing;

@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 62 done, 0 partial, 0 missing, of 62; and 30 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (62)
+## Done (63)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -44,6 +44,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Play one chosen copy of a song — `choose_copy`
 - Cover art — `cover`
 - Artist and album information — `about`
+- Discogs' pages of an album, an edition, an artist or a label — `discogs`, `discogs_list`
 - Lyrics (synced when the file has timings) — `words`
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
 - Move a song's lines sooner or later; pick a version of its words — `say_words`
