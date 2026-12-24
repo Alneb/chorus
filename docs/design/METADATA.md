@@ -206,6 +206,12 @@ streams tell no ISRC, so the local catalogue's is asked with when it knows the s
 record fits, or a single one of those that fit is on our album or has an id that a match told of the song. No question is
 asked of a person otherwise.
 
+- A title in two scripts ("雨 - Ame"), as YouTube Music writes many, is looked for by either name: MusicBrainz has only one
+  of them. A song on an album fits by one of its names too, when the lengths agree.
+- What an upload adds to a title, such as "(Official Video)", isn't searched for.
+- Without a length a song is never linked by its name. Once its length is learned (Bandcamp's come from the song's page),
+  the song and its album are looked for again at once.
+
 **A search by a person** uses the same sources through `POST /api/metadata/lookup` (§11). Candidates for an edition are
 judged by the rules above; those of a typed query are listed as the source ranks them. A search links nothing.
 
