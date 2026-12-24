@@ -591,8 +591,7 @@ WantedBy=multi-user.target
 ```
 
 ## The desktop app
-Releases also carry the [desktop app](design/APP.md) for Linux on x86-64 and 64-bit ARM (`aarch64`, `arm64`), as
-`.flatpak`, `.deb`, `.rpm` and `.AppImage`.
+Releases also carry the [desktop app](design/APP.md) for Linux on x86-64, as `.flatpak`, `.deb`, `.rpm` and `.AppImage`.
 
 ```sh
 flatpak install --user ./chorus-X.Y.Z-x86_64.flatpak

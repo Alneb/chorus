@@ -14,7 +14,6 @@ root=$(cd "$here/../../.." && pwd)
 work="$root/target/flatpak"
 app=org.chorus.app
 branch=stable
-arch=$(uname -m)   # the .deb's must be this machine's: flatpak-builder runs programs of it
 
 [ -s "$deb" ] || { echo "[flatpak] no .deb at $deb" >&2; exit 1; }
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "[flatpak] '$version' is not a version (X.Y.Z)" >&2; exit 1; }
@@ -41,11 +40,11 @@ fi
 
 echo "[flatpak] flatpak-builder $app (branch $branch) $*"
 flatpak-builder --force-clean --repo="$work/repo" --state-dir="$work/state" --default-branch="$branch" \
-  --arch="$arch" "$@" "$work/build" "$here/$app.yml"
+  --arch=x86_64 "$@" "$work/build" "$here/$app.yml"
 
 echo "[flatpak] the bundle: $out"
 mkdir -p "$(dirname "$out")"
-flatpak build-bundle --arch="$arch" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+flatpak build-bundle --arch=x86_64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
   "$work/repo" "$out" "$app" "$branch"
 ls -l "$out"
 echo "[flatpak] done: flatpak install --user $out"

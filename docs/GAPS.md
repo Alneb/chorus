@@ -156,6 +156,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
+| G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | The desktop app does not support guest accounts, and guest access in the Android app needs more testing. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
@@ -446,7 +447,6 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 | G-342 | done | M4 | D | The web app has a layout for wide screens and one for phones; every page, menu and dialog was looked at 390 px wide. | [STYLE](design/STYLE.md) |
 | G-224 | done | M3 | C | "Shuffle everything" plays every song of the library once before any comes again, also with more than 10,000 songs. | [SHUFFLE](design/SHUFFLE.md) |
-| G-404 | done | M12 | F | Each release has the desktop app and the container image for 64-bit ARM too, built on ARM machines (`.github/workflows/release.yml`, `image.yml`). | [APP](design/APP.md) |
 
 ## Totals
 
@@ -459,8 +459,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 6 | 6 | 62 |
-| F: later | 21 | 9 | 18 | 48 |
-| **all** | 294 | 41 | 31 | 366 |
+| F: later | 20 | 9 | 19 | 48 |
+| **all** | 293 | 41 | 32 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -475,7 +475,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 4 | 2 | 1 | 7 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 5 | 1 | 4 | 10 |
+| M12 | 4 | 1 | 5 | 10 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
