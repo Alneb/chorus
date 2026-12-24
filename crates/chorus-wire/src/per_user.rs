@@ -86,20 +86,6 @@ pub struct ExclusionOut {
     pub changed: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_target_names_its_kind_and_uuid() {
-        let id = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
-        let t: TargetRef = serde_json::from_str(&format!(r#"{{"kind":"release_group","id":"{id}"}}"#)).unwrap();
-        assert!(matches!(t, TargetRef::ReleaseGroup(u) if u.to_string() == id));
-        assert!(serde_json::from_str::<TargetRef>(&format!(r#"{{"kind":"release","id":"{id}"}}"#)).is_err());
-        assert!(serde_json::from_str::<RatingIn>(r#"{"stars":0}"#).is_err(), "zero is no rating");
-    }
-}
-
 /// What one of the caller's own changes did (`GET /api/me/journal`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mark", rename_all = "snake_case")]
@@ -224,4 +210,18 @@ pub struct CopyRuleDto {
     pub network: chorus_domain::copy_rule::Network,
     #[serde(flatten)]
     pub prefer: PreferDto,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_target_names_its_kind_and_uuid() {
+        let id = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
+        let t: TargetRef = serde_json::from_str(&format!(r#"{{"kind":"release_group","id":"{id}"}}"#)).unwrap();
+        assert!(matches!(t, TargetRef::ReleaseGroup(u) if u.to_string() == id));
+        assert!(serde_json::from_str::<TargetRef>(&format!(r#"{{"kind":"release","id":"{id}"}}"#)).is_err());
+        assert!(serde_json::from_str::<RatingIn>(r#"{"stars":0}"#).is_err(), "zero is no rating");
+    }
 }
