@@ -5,7 +5,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 
 ## Now
 - **Reliability on phones:** playback, downloads and offline use in the Android app.
-- **Matching:** more songs linked to MusicBrainz, fewer doubles and fewer questions [G-235] [G-382].
+- **Matching:** more songs linked to MusicBrainz, fewer doubles and fewer questions [G-235].
 
 ## Next
 **Discovery**
