@@ -65,7 +65,7 @@ With Podman, write `podman` for `docker`. A rootless container sees your files u
 be allowed to write to the music folder; `--userns=keep-id:uid=10001` makes chorus in the container the same user as you.
 
 The image runs `chorusd serve --scan` as the unprivileged user id 10001, so every start reads the music folders for
-changes. It sets `CHORUS_DB`, `CHORUS_LIBRARY`, `CHORUS_LISTEN`, `CHORUS_WEB`, `CHORUS_EXTRACT_ENV` and
+changes. Only the first scan, of an empty library, keeps the server from answering. It sets `CHORUS_DB`, `CHORUS_LIBRARY`, `CHORUS_LISTEN`, `CHORUS_WEB`, `CHORUS_EXTRACT_ENV` and
 `CHORUS_EXTRACT_SOURCE`; leave those as they are.
 
 **The extractor's sandbox.** Outside a container the extractor runs under bubblewrap. Inside one, bubblewrap usually can't
@@ -299,7 +299,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--listen` | `CHORUS_LISTEN` | `127.0.0.1:4533` | Address and port to listen on |
 | `--public-url` | `CHORUS_PUBLIC_URL` | `http://127.0.0.1:4533` | The address people open |
 | `--web` | `CHORUS_WEB` | none | Folder of the web app; without it chorus serves no pages |
-| `--scan` | | off | Scan the music folders at the start |
+| `--scan` | | off | Scan the music folders at the start; the server answers meanwhile, unless the library is still empty |
 | `--watch` | `CHORUS_WATCH` | `true` | Scan when files change |
 | `--read-only-library` | `CHORUS_READ_ONLY_LIBRARY` | off | Never write to a music folder |
 | `--playlist-sync-secs` | `CHORUS_PLAYLIST_SYNC_SECS` | `60` | Seconds between looks at the playlist files; 0 starts without them. First start only |

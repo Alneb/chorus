@@ -606,3 +606,24 @@ async fn a_player_in_a_web_page_may_ask_the_players_doors_and_no_other() {
         assert_eq!(r.headers()["x-content-type-options"], "nosniff", "{door}");
     }
 }
+
+/// The first scan is waited for: a server without a song is no use. After it the known songs are served at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_scan_of_an_empty_library_is_waited_for() {
+    let lb = Mock::start(|_| ok(r#"{"status":"ok"}"#)).await;
+    let lfm = Mock::start(|_| ok("{}")).await;
+    let env = Env { dir: tempfile::tempdir().unwrap(), lb, lfm };
+    std::fs::write(env.dir.path().join("lastfm.secret"), "test-shared-secret\n").unwrap();
+    let library = env.dir.path().join("library");
+    std::fs::create_dir_all(&library).unwrap();
+    tagged_wav(&library.join("01 Odessa.wav"), "Odessa", "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e");
+    let log = || std::fs::read_to_string(env.dir.path().join("serve.log")).unwrap();
+
+    let first = env.serve_with(&library, &["--scan", "--watch", "false"]).await;
+    let (scanned, warm) = (log().find("scan finished"), log().find("store warmed up"));
+    assert!(scanned.is_some() && scanned < warm, "{}", log());
+    drop(first);
+
+    let _second = env.serve_with(&library, &["--scan", "--watch", "false"]).await;
+    until("the scan in the background", 20, || log().contains("scan finished")).await;
+}
