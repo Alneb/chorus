@@ -5490,16 +5490,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "MusicBrainz doesn't answer now",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [

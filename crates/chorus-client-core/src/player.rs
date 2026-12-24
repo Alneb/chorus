@@ -42,10 +42,12 @@ use crate::outbox::{Outbox, PlayEventRecord};
 use crate::queue_sync::{QueueSync, drawn};
 
 mod edits;
+mod in_drive;
 mod loads;
 mod pending;
 mod skips;
 mod source;
+pub use in_drive::InDrive;
 pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
 pub(crate) use source::sound_of;

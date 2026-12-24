@@ -9,6 +9,7 @@
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
+  import DriveDisc from "../lib/ui/DriveDisc.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import MostPlayed from "../lib/ui/MostPlayed.svelte";
@@ -57,6 +58,8 @@
     <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
 </header>
+
+<DriveDisc />
 
 <Load extra on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
   {#snippet children(heard)}

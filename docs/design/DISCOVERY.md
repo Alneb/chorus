@@ -699,6 +699,21 @@ An audio CD put into a drive of the server is copied into the library by itself 
 | The server is stopped | The disc is begun again at the next start |
 | No room, no music folder, read-only mode | It waits and tries again every minute |
 
+<a id="audio-cds-desktop"></a>
+### The CD in a computer's own drive
+
+The desktop app (Linux) plays a CD straight from the drive of the computer it runs on [G-485]. It copies nothing yet.
+
+1. **Noticing.** Every 2 s the app reads what udev wrote, as the server does. The drive is only opened for a new audio CD.
+2. **Which disc.** The app tells the server where the disc's songs begin (`POST /api/discs/look`). The server works out
+   MusicBrainz's disc id from that and asks which album it is. An unknown disc is an "Audio CD" with the day, and is
+   asked for again when it is put in again.
+3. **Its songs become tracks,** so they stand in a queue and count as plays like any song. Such a copy has the kind `cd`
+   and no address. No list of the library shows a song that is only on a CD. If the album is here as files, the
+   disc's songs are those songs.
+4. **Playing.** The app's player takes the song from the drive as long as the disc is in it, 20 s ahead. A place that
+   can't be read is silent; two seconds in a row end the song. Any other device says that the song is on a CD.
+
 [Deployment](../DEPLOY.md#cd-drives) says how a container gets the drive.
 
 ## 14. Playlist files with streams
@@ -806,7 +821,7 @@ can't be had ends with the last such reason.
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
-| Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs` |
+| Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs`, `disc_song.rs`; `apps/chorus/src/disc.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes

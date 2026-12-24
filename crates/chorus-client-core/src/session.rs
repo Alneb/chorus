@@ -129,6 +129,8 @@ pub struct Session {
     connect: Option<ConnectHandle>,
     sync_wake: Arc<Notify>,
     copy_choice: player::CopyChoice,
+    /// The songs that play from the CD in this computer's drive.
+    pub in_drive: player::InDrive,
     look_ups: LookUps,
     /// Music kept on this device (`<mirror dir>/files`).
     pub offline: Offline,
@@ -177,11 +179,13 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
     let copy_choice = player::CopyChoice::default();
     let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(kept.look_ups.clone());
+    let source = LocalFirst::new(mirror.clone(), kept.files.clone(), copy_choice.clone(), server_source);
+    let in_drive = source.in_drive.clone();
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
         backend,
         backend_events,
-        source: Arc::new(LocalFirst::new(mirror.clone(), kept.files.clone(), copy_choice.clone(), server_source)),
+        source: Arc::new(source),
         sink: Arc::new(outbox),
         clock: clock.clone(),
         queue_remote: Some(Arc::new(api.clone())),
@@ -229,6 +233,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         connect,
         sync_wake,
         copy_choice,
+        in_drive,
         look_ups,
         offline,
         pushes,

@@ -8,9 +8,8 @@ use chorus_services::discs;
 use chorus_wire::discs::{DiscContents, DiscLooked, DiscSongDto, Discs};
 
 use crate::extract::{Json, Path};
-use crate::library::track_dto;
+use crate::library::{store_err, track_dto};
 use crate::media::Urls;
-use crate::metadata::metadata_err;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -45,8 +44,7 @@ pub async fn copy_disc_again(
     request_body = DiscContents,
     security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = DiscLooked), (status = 400, body = ErrorBody, description = "not an audio CD"),
-        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 502, body = ErrorBody, description = "MusicBrainz doesn't answer now")))]
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn look(
     auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
@@ -55,7 +53,7 @@ pub async fn look(
     let metadata = state.ports.metadata.as_ref();
     let disc = discs::look(&state.store, metadata, &contents).await.map_err(|e| match e {
         discs::LookError::NoDisc => ApiError::BadRequest("this is no audio CD"),
-        discs::LookError::Metadata(e) => metadata_err(e),
+        discs::LookError::Store(e) => store_err(&e),
     })?;
     let urls = Urls::for_principal(&auth.principal);
     let mut songs = Vec::with_capacity(disc.songs.len());

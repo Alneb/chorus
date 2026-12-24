@@ -26,13 +26,7 @@ pub enum LookError {
     #[error("this is no audio CD")]
     NoDisc,
     #[error(transparent)]
-    Metadata(#[from] MetadataError),
-}
-
-impl From<chorus_store::StoreError> for LookError {
-    fn from(e: chorus_store::StoreError) -> Self {
-        Self::Metadata(e.into())
-    }
+    Store(#[from] chorus_store::StoreError),
 }
 
 /// A name for a disc nobody knows, which nothing else here has.
@@ -54,16 +48,18 @@ pub async fn look(store: &Store, metadata: Option<&Metadata>, contents: &DiscCon
     if is_whole && here.named {
         return Ok(Looked { disc_id, tell_url: None, songs: here.songs });
     }
-    let found = match metadata {
-        Some(m) => match m.album_of_disc(&disc_id, None).await {
-            // Nobody is asked on this server. Or its songs are here all the same.
-            Err(MetadataError::Off(_)) => None,
-            Err(_) if is_whole => None,
-            found => found?,
-        },
-        None => None,
+    let asked = match metadata {
+        Some(m) => m.album_of_disc(&disc_id, None).await,
+        None => Ok(None),
     };
-    let tell_url = found.is_none().then(|| toc.link());
+    // Only what MusicBrainz truly doesn't know is worth telling it.
+    let is_unknown = matches!(asked, Ok(None) | Err(MetadataError::Off(_)));
+    let tell_url = is_unknown.then(|| toc.link());
+    // Without an answer the disc plays all the same, and is asked for again the next time.
+    let found = asked.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "MusicBrainz can't be asked which album a disc is");
+        None
+    });
     let album = match found {
         Some((record, disc)) => Album::of(&record, disc, None),
         None if is_whole => return Ok(Looked { disc_id, tell_url, songs: here.songs }),
