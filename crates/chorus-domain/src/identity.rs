@@ -8,8 +8,8 @@
 //! 1. both carry MusicBrainz ids and share none → distinct (MusicBrainz already split them);
 //! 2. a shared MBID → merge, and so when both were found to be one MusicBrainz recording (by an album's
 //!    track list or an ISRC, never by name alone);
-//! 3. a shared ISRC → merge (one-way key: the same ISRC is the same recording,
-//!    a different ISRC proves nothing);
+//! 3. a shared ISRC → merge, unless the lengths are more than [`SAME_ISRC_MS`] apart (one-way key: the same
+//!    ISRC is the same recording, a different ISRC proves nothing);
 //! 4. different artists, cores or versions → distinct; on one release together at two places →
 //!    distinct (two tracks of one album, "Untitled" and "Untitled"). On one release where **one of
 //!    them has no track number** (a stream or a download whose source printed none), they are that
@@ -84,10 +84,13 @@ pub const REVIEW_LENGTH_MS: u64 = 5_000;
 /// Two copies at one place of one edition, equal in name, are one song up to this far apart: a
 /// remaster fades out later.
 pub const SAME_PLACE_MS: u64 = 15_000;
+/// Further apart, a shared ISRC proves nothing: some labels gave one code to an edit and the full song. 0.3 % of the
+/// catalogue's pairs with one ISRC are.
+pub const SAME_ISRC_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v5";
+pub const SCORER: &str = "rules-v6";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -430,6 +433,10 @@ fn by_id<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Verdict, Ve
     }
     if let Some(m) = shared(&a.linked, &b.linked) {
         return merge(0.97, Evidence::Mbid { value: m.clone() });
+    }
+    // One code given to two versions, or to two songs of a concert: the names and lengths decide.
+    if delta(a.duration_ms, b.duration_ms).is_some_and(|d| d > SAME_ISRC_MS) {
+        return None;
     }
     shared(&a.isrcs, &b.isrcs).and_then(|i| merge(0.99, Evidence::Isrc { value: i.clone() }))
 }
