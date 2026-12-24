@@ -54,7 +54,8 @@
     { "why": "an artist's article doesn't count; signs only sort as written", "by": "artist", "reversed": false, "rows": [{ "artist": "The Cure" }, { "artist": "Dido" }, { "artist": "!!!" }, { "artist": "Beatles, The" }, { "artist": "The The" }], "order": [2, 3, 0, 1, 4] },
     { "why": "a title's article does", "by": "title", "reversed": false, "rows": [{ "title": "The Cure" }, { "title": "Dido" }, { "title": "!!!" }], "order": [2, 1, 0] },
     { "why": "accents and case don't count: all equal", "by": "title", "reversed": false, "rows": [{ "title": "Órbita" }, { "title": "orbita" }, { "title": "ORBITA" }, { "title": "Nada" }], "order": [3, 0, 1, 2] },
-    { "why": "ß is ss and the final sigma is a sigma", "by": "album", "reversed": false, "rows": [{ "album": "Strasse b" }, { "album": "Straße a" }, { "album": "ΣΊΣΥΦΟΣ β" }, { "album": "σίσυφος α" }], "order": [1, 0, 3, 2] },
+    { "why": "ß is ss", "by": "album", "reversed": false, "rows": [{ "album": "Strasse b" }, { "album": "Straße a" }], "order": [1, 0] },
+    { "why": "the final sigma is a sigma", "by": "album", "reversed": false, "rows": [{ "album": "ΣΊΣΥΦΟΣ β" }, { "album": "σίσυφος α" }], "order": [1, 0] },
     { "why": "initials are one word, apostrophes vanish, & is and", "by": "title", "reversed": false, "rows": [{ "title": "Rena" }, { "title": "R.E.M." }, { "title": "Dont b" }, { "title": "Don’t a" }, { "title": "A & c" }, { "title": "A and b" }, { "title": "A. Rahman" }], "order": [5, 4, 6, 3, 2, 1, 0] },
     { "why": "other scripts sort as written", "by": "title", "reversed": false, "rows": [{ "title": "米津玄師" }, { "title": "ＡＢＣ" }, { "title": "नमस्ते" }, { "title": "Ж" }], "order": [1, 3, 2, 0] },
     { "why": "empty or blank counts as missing", "by": "owner", "reversed": true, "rows": [{ "owner": " " }, { "owner": "ana" }, { "owner": "" }, { "owner": "bo" }], "order": [3, 1, 0, 2] }
