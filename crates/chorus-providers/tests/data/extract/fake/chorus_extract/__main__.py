@@ -23,7 +23,8 @@ ranged GET goes to the test's server).
 Like the real sidecar it runs requests on `CHORUS_EXTRACT_WORKERS` workers, announces each start,
 and answers `version` and `ping` (the workers' load) on the reader thread.
 
-`FAKE_PROTOCOL` overrides the protocol version in the handshake; `FAKE_STARTS`, when set, is a
+`FAKE_PROTOCOL` overrides the protocol version in the handshake; `FAKE_CLIENT` is the number of the client
+that apps look up with (none without it); `FAKE_STARTS`, when set, is a
 file that gets one line per start (the tests count restarts with it).
 """
 
@@ -149,6 +150,8 @@ def main():
         if kind == "version":
             v = recorded("version.json")
             v["protocol"] = int(os.environ.get("FAKE_PROTOCOL", "2"))
+            if name := os.environ.get("FAKE_CLIENT"):
+                v["look_up_clients"] = [{"name_id": int(name), "host": "www.youtube.com", "context": {}, "params": None}]
             send({"id": rid, "ok": v, "warnings": []})
         elif kind == "ping":
             send({"id": rid, "ok": load(), "warnings": []})

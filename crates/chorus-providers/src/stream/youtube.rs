@@ -5,7 +5,7 @@
 
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 
-use super::sidecar::{extractor_health, look_up_clients, resolve_video, search_page, unsupported, video};
+use super::sidecar::{extractor_health, resolve_video, search_page, unsupported, video};
 use super::{
     BoxFuture, Kinds, LookUpClient, ProviderHealth, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
     StreamError, StreamProvider,
@@ -48,7 +48,7 @@ impl StreamProvider for YouTube {
     }
 
     fn look_up_clients(&self) -> Vec<LookUpClient> {
-        look_up_clients(&self.x)
+        self.x.look_up_clients()
     }
 
     fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
