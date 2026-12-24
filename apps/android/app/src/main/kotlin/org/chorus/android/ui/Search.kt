@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -128,7 +129,7 @@ fun SearchScreen() {
     asking = false
   }
   Column(Modifier.fillMaxSize()) {
-    Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
+    Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp).semantics { heading() }, style = Type.title)
     ToTop { box.requestFocus() }
     Find(words, "Songs, albums, artists, or a link", Modifier.padding(top = 12.dp, bottom = 6.dp).focusRequester(box), { pressed = words }) { words = it }
     Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER).padding(bottom = 6.dp))

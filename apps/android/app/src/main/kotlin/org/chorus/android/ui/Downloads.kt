@@ -102,7 +102,9 @@ private fun Room(d: Downloads, status: Status) {
   val colours = LocalColours.current
   val free = remember(d.line) { room(context) }
   Column(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
-    Text("${d.line.replaceFirstChar { it.uppercase() }}. $free free.", color = colours.soft)
+    // With nothing kept the line below says so, and what to do.
+    val none = d.kept.isEmpty() && d.songs == 0u && d.problem == null
+    Text(if (none) "$free free on this phone." else "${d.line.replaceFirstChar { it.uppercase() }}. $free free.", color = colours.soft)
     if (status.left > 0u) {
       val (got, all) = (status.wanted - status.left).toInt() to status.wanted.toInt()
       Text(status.waits()?.let { "$it: $got of $all songs are here" } ?: "Downloading: $got of $all songs", style = Type.strong)
@@ -160,8 +162,8 @@ private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
     Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
     Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it, "Loved songs") }
     Toggle("Keep what plays", "Lately played and next songs: ${d.loose} now", d.smart) { choose(KeepChoice.Smart(it)) }
-    if (d.smart) Choose("They take at most", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
-    Choose("New downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
+    if (d.smart) Choose("Room for them", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
+    Choose("Quality of new downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
   }
 }
 

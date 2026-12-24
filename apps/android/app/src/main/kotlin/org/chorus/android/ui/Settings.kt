@@ -45,7 +45,7 @@ fun SettingsScreen() {
   SettingsPage("Settings") {
     Subject("This phone") {
       if (!guest) Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
-      Goes("Sound", "Loudness, equalizer, speed, and how songs follow each other") { nav.go(Screen.Aside(Side.SOUND)) }
+      Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }
     LookSettings()
     ServerSettings { s, set ->
@@ -66,9 +66,9 @@ fun SettingsScreen() {
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
       }
       Subject("Account", "${account.user} on ${account.server}") {
-        Goes("Your devices", "Opens in the browser", account.device) { model.webPage(pages, "settings/apps") }
-        Goes("Server access", "The login page in front of it, custom headers") { nav.go(Screen.Aside(Side.GATE)) }
-        Goes("Sign out") {
+        Goes("Your devices", "This one is ${account.device}. Opens in the browser.") { model.webPage(pages, "settings/apps") }
+        Goes("Server access", "Login page and custom headers") { nav.go(Screen.Aside(Side.GATE)) }
+        Does("Sign out") {
           menus.ask(Question.Sure("Sign out?", "The server forgets this phone, and you sign in again the next time.", "Sign out") { model.signOut() })
         }
       }
@@ -154,7 +154,7 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
     }
     if (!guest) Files()
   }
-  if (!guest) Subject("In your library") {
+  if (!guest) Subject("Your library in numbers") {
     Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
   }
   Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(GUTTER, 24.dp, GUTTER, 0.dp), style = Type.small, color = LocalColours.current.soft)

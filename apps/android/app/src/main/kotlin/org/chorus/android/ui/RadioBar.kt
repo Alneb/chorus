@@ -93,7 +93,7 @@ fun RadioHead(here: RadioHere, radio: Radio) {
       Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
         for (c in Control.entries) Level(c, (asked ?: radio).level(c)) { asked = (asked ?: radio).turned(c, it) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-          Text("The next three songs stay. The ones after them follow you.", Modifier.weight(1f), style = Type.small, color = colours.soft)
+          Text("Changes start after the next three songs.", Modifier.weight(1f), style = Type.small, color = colours.soft)
           Quiet("Stop the radio") { model.attempt { model.core.stopRadio(); here.now = null } }
         }
       }

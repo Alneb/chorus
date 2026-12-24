@@ -331,7 +331,7 @@ impl Chorus {
         let live = self.signed_in()?;
         let track: TrackUid = song.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
+            let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
             // Shown with the press; what is written after it says the same.
             live.mark(|s| {
                 let loved = Arc::make_mut(&mut s.loved);
@@ -366,7 +366,7 @@ impl Chorus {
     /// Keep all of `place` on this phone, or no longer.
     pub async fn keep(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let pin = shelf::pin(&place).ok_or_else(|| Trouble::of("That can't be kept on this phone."))?;
+        let pin = shelf::pin(&place).ok_or_else(|| Trouble::of("That can’t be kept on this phone."))?;
         self.on_core(async move { keep(&live, &[pin], on).await }).await
     }
 

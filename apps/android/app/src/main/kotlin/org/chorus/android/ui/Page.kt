@@ -306,7 +306,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (record) {
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
   }
-  if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
+  if (record || place is Place.Edition) add(Choice(Glyph.DISC, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   // Keeping songs on the phone, loving a whole list and sharing one are not a guest's.
   val member = !model.guest.value
   // On its own page there is a button for both.
@@ -335,9 +335,9 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
       if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MORE) { nav.go(Screen.Aside(Side.RULES, list.id)) })
       add(Choice(Glyph.EDIT, "Rename", group = Group.MORE) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
       if (member) add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
-      add(Choice(Glyph.ALBUMS, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
+      add(Choice(Glyph.FOLDER, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
     }
-    add(Choice(Glyph.LIST, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
+    add(Choice(Glyph.PLUS, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
   }
   if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
   if (list != null && page.mine) add(
@@ -364,7 +364,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
     else ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
   }
   open(
-    page.title, "This phone: plays without a connection. The server: a file for all your devices.", page.covers.singleOrNull(),
+    page.title, "The phone plays it offline, the server gives it to all your devices.", page.covers.singleOrNull(),
     listOfNotNull(
       when {
         !keepable(place) -> null

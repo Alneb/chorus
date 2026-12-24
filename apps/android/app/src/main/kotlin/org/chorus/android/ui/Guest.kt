@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uniffi.chorus.Place
@@ -33,7 +35,7 @@ val GUEST_PAGES: List<Screen> = GUEST_TABS.map { it.first }
 fun GuestLists() {
   val part by LocalModel.current.part.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize()) {
-    Text("Playlists", Modifier.padding(horizontal = GUTTER, vertical = 12.dp), style = Type.title)
+    Text("Playlists", Modifier.padding(horizontal = GUTTER, vertical = 12.dp).semantics { heading() }, style = Type.title)
     Kind(PLAYLISTS, part.lists, part.at)
   }
 }
