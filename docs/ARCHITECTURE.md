@@ -58,6 +58,7 @@ developers. The reasons behind the main decisions are in [adr/](adr/), and each 
 | `chorus-lb` | Scrobbles from other apps: ListenBrainz under `/1/`, Last.fm 2.0 under `/2.0/` ([SCROBBLES](design/SCROBBLES.md)) | domain, services |
 | `chorus-server` | The binary `chorusd`: start-up, wiring, background jobs, administration commands | all server crates |
 | `chorus-client-core` | Everything a client does except drawing: API client, sign-in, local copy and sync, queue, player, offline music ([CLIENT-CORE](design/CLIENT-CORE.md)) | domain, wire |
+| `authelia-login` | Signs in at an Authelia from a desktop program, with a password and a code or a USB security key. It knows nothing of chorus, and no crate uses it yet ([README](../crates/authelia-login/README.md)) | — |
 | `chorus-tui` | The binary `chorus`: the terminal app ([TUI](design/TUI.md)) | client-core, domain, wire |
 | `chorus-perf` | Performance measurements against the release binary ([PERF](design/PERF.md)) | domain, store, auth |
 
