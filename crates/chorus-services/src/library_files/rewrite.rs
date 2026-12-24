@@ -13,6 +13,7 @@ use chorus_store::FileFingerprint;
 use serde_json::Value;
 use tracing::{debug, warn};
 
+use super::ape::outside_tag;
 use super::covers::Cover;
 use super::disk::{has_room, may_write, plain};
 use super::native::{NativeTags, type_of};
@@ -106,15 +107,20 @@ async fn rewrite(
 ) -> Result<Seen, WriteRefusal> {
     debug!(stage = "copy", file = %file.display(), "writing tags into a copy");
     let (from, to, what) = (file.to_owned(), copy.to_owned(), changes.to_vec());
-    let written = tokio::task::spawn_blocking(move || write_copy(&from, seen, &to, (&what, cover.as_deref())))
-        .await
-        .map_err(|e| WriteRefusal::Io(format!("the writer task failed: {e}")))??;
+    let (written, format) =
+        tokio::task::spawn_blocking(move || write_copy(&from, seen, &to, (&what, cover.as_deref())))
+            .await
+            .map_err(|e| WriteRefusal::Io(format!("the writer task failed: {e}")))??;
 
-    debug!(stage = "check", file = %file.display(), "comparing the audio");
-    let heard = |e: crate::hearing::HearingError| WriteRefusal::Check(format!("the audio can't be compared: {e}"));
-    let (was, is) = (ears.hash(file).await.map_err(heard)?, ears.hash(copy).await.map_err(heard)?);
-    if was != is {
-        return Err(WriteRefusal::Check("the audio is not the same".into()));
+    // A file with an APE tag was compared byte for byte already: ffmpeg counts the tag of a Monkey's Audio file among
+    // its last packet, and doesn't open every Musepack file.
+    if format != TagFormat::Ape {
+        debug!(stage = "check", file = %file.display(), "comparing the audio");
+        let heard = |e: crate::hearing::HearingError| WriteRefusal::Check(format!("the audio can't be compared: {e}"));
+        let (was, is) = (ears.hash(file).await.map_err(heard)?, ears.hash(copy).await.map_err(heard)?);
+        if was != is {
+            return Err(other_sound());
+        }
     }
     // Comparing took a while: someone else may have written the file meanwhile.
     if fingerprint(file)? != seen.fp {
@@ -123,6 +129,10 @@ async fn rewrite(
     debug!(stage = "replace", file = %file.display(), "the copy takes the file's name");
     library_writes::replace(permit, copy, file).await.map_err(|e| WriteRefusal::Io(plain(&e)))?;
     Ok(written)
+}
+
+fn other_sound() -> WriteRefusal {
+    WriteRefusal::Check("the audio is not the same".into())
 }
 
 /// Whether `file` can be rewritten: it isn't marked read-only, a copy can be made beside it, and the
@@ -142,13 +152,13 @@ pub(super) fn writable(file: &Path) -> Result<(), WriteRefusal> {
 }
 
 /// Steps 1 to 5 of the design: check the file is the one looked at, copy it, change the copy's tags
-/// and read them back.
+/// and read them back. Returns the format they are in, too.
 fn write_copy(
     file: &Path,
     seen: Seen,
     copy: &Path,
     (changes, cover): (&[TagChange], Option<&Cover>),
-) -> Result<Seen, WriteRefusal> {
+) -> Result<(Seen, TagFormat), WriteRefusal> {
     if fingerprint(file)? != seen.fp {
         return Err(WriteRefusal::Changed);
     }
@@ -176,7 +186,13 @@ fn write_copy(
     if others(&before, now.format(), changes)? != others(&after, now.format(), changes)? {
         return Err(WriteRefusal::Check("another tag or a picture would change".into()));
     }
-    Ok(Seen { fp: fingerprint(copy)?, tags: after.hash })
+    if now.format() == TagFormat::Ape {
+        let rest = |path: &Path| outside_tag(path).map_err(|e| WriteRefusal::Io(plain(&e)));
+        if rest(file)? != rest(copy)? {
+            return Err(other_sound());
+        }
+    }
+    Ok((Seen { fp: fingerprint(copy)?, tags: after.hash }, now.format()))
 }
 
 /// Set `field` to `values`. Of pictures, `cover` is the one that isn't in the file: its only one, or in the
@@ -252,11 +268,12 @@ pub(super) fn others(raw: &RawTagsJson, format: TagFormat, changes: &[TagChange]
             TagFormat::Id3 => name.starts_with("id3v2"),
             TagFormat::Vorbis => name == "vorbis",
             TagFormat::Mp4 => name == "mp4",
+            TagFormat::Ape => name == "ape",
         };
         for item in list(&tag["items"]) {
             let key = item["key"].as_str().unwrap_or_default();
             let asked = changes.iter().any(|c| c.field.native(format).is(format, key, item["desc"].as_str()));
-            // The same field in another tag of the file (ID3v1) is not ours to change.
+            // The same field in another tag of the file (ID3v1, or ID3v2 beside APE) is not ours to change.
             if !(main && asked) {
                 out.push(format!("{} {item}", if main { "main" } else { name }));
             }

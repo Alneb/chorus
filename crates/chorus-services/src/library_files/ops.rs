@@ -298,6 +298,7 @@ async fn looked_at(
             }
         }
         if !changes.is_empty() {
+            tags.storable().map_err(WriteRefusal::Tags)?;
             writable(&path)?;
         } else if no_front {
             return Err(WriteRefusal::Tags("it has several pictures, and none of them says it is the front".into()));

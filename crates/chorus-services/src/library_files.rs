@@ -4,6 +4,7 @@
 //! [`table`] reads what each file holds [G-199]. [`moves`] does the same with where
 //! the files are and what they are called.
 
+mod ape;
 mod company;
 mod covers;
 pub(crate) mod disk;

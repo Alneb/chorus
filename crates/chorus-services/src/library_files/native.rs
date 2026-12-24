@@ -11,6 +11,7 @@ use std::path::Path;
 
 use chorus_domain::tags::{NativeKey, Part, Place, TagField, TagFormat, TagKind};
 use lofty::TextEncoding;
+use lofty::ape::ApeFile;
 use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::file::{AudioFile, FileType};
 use lofty::flac::FlacFile;
@@ -22,13 +23,16 @@ use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
 use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst, Mp4File};
 use lofty::mpeg::MpegFile;
+use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::{Picture, PictureInformation, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::items::Timestamp;
 use lofty::tag::{Accessor, TagExt};
+use lofty::wavpack::WavPackFile;
 
+use super::ape::ApeTags;
 use super::covers::{Cover, hash_of};
 
 /// Room left in the tag for a later edit.
@@ -40,6 +44,7 @@ pub const fn format_of(file: FileType) -> Option<TagFormat> {
         FileType::Mpeg | FileType::Wav | FileType::Aiff => Some(TagFormat::Id3),
         FileType::Flac | FileType::Opus | FileType::Vorbis => Some(TagFormat::Vorbis),
         FileType::Mp4 => Some(TagFormat::Mp4),
+        FileType::Ape | FileType::Mpc | FileType::WavPack => Some(TagFormat::Ape),
         _ => None,
     }
 }
@@ -56,6 +61,7 @@ pub enum NativeTags {
     Id3(Id3v2Tag),
     Vorbis(VorbisComments),
     Mp4(Ilst),
+    Ape(ApeTags),
 }
 
 impl NativeTags {
@@ -71,6 +77,9 @@ impl NativeTags {
         // writing them back would change what nobody asked to change.
         let mut as_is = opts;
         as_is = as_is.implicit_conversions(false);
+        // An ID3 tag beside an APE one isn't written, so one with a blank year is no reason to refuse. What was skipped
+        // in the APE tag itself, `ApeTags::of` finds out.
+        let lenient = opts.parsing_mode(ParsingMode::Relaxed);
         let err = |e: &dyn std::fmt::Display| format!("its tags can't be read in full: {e}");
         Ok(match file {
             FileType::Mpeg => {
@@ -101,6 +110,18 @@ impl NativeTags {
             FileType::Mp4 => {
                 Self::Mp4(Mp4File::read_from(f, opts).map_err(|e| err(&e))?.ilst().cloned().unwrap_or_default())
             }
+            FileType::Ape => {
+                let file = ApeFile::read_from(f, lenient).map_err(|e| err(&e))?;
+                Self::Ape(ApeTags::of(f, file.ape(), file.id3v1().is_some() || file.id3v2().is_some())?)
+            }
+            FileType::Mpc => {
+                let file = MpcFile::read_from(f, lenient).map_err(|e| err(&e))?;
+                Self::Ape(ApeTags::of(f, file.ape(), file.id3v1().is_some() || file.id3v2().is_some())?)
+            }
+            FileType::WavPack => {
+                let file = WavPackFile::read_from(f, lenient).map_err(|e| err(&e))?;
+                Self::Ape(ApeTags::of(f, file.ape(), file.id3v1().is_some())?)
+            }
             _ => return Err("chorus doesn't write tags into this kind of file".into()),
         })
     }
@@ -110,6 +131,7 @@ impl NativeTags {
             Self::Id3(_) => TagFormat::Id3,
             Self::Vorbis(_) => TagFormat::Vorbis,
             Self::Mp4(_) => TagFormat::Mp4,
+            Self::Ape(_) => TagFormat::Ape,
         }
     }
 
@@ -123,6 +145,7 @@ impl NativeTags {
             Self::Id3(t) => id3_get(t, key),
             Self::Vorbis(t) => vorbis_get(t, key),
             Self::Mp4(t) => mp4_get(t, key),
+            Self::Ape(t) => t.get(key),
         };
         values.into_iter().filter(|v| !v.is_empty()).collect()
     }
@@ -147,6 +170,7 @@ impl NativeTags {
                 Ok(())
             }
             Self::Mp4(t) => mp4_set(t, field, key, values),
+            Self::Ape(t) => t.set(key, values),
         }
     }
 
@@ -175,6 +199,7 @@ impl NativeTags {
                 .collect(),
             Self::Vorbis(t) => t.pictures().iter().map(|(p, _)| p).collect(),
             Self::Mp4(t) => t.pictures().into_iter().flatten().collect(),
+            Self::Ape(t) => t.pictures().iter().collect(),
         }
     }
 
@@ -185,13 +210,14 @@ impl NativeTags {
                 t.remove_pictures();
             }
             Self::Mp4(t) => t.remove_pictures(),
+            Self::Ape(t) => t.drop_pictures(),
         }
     }
 
     /// Make `cover` the file's only picture.
     ///
     /// # Errors
-    /// Its size can't be read, which FLAC and Ogg store with it.
+    /// Its size can't be read, which FLAC and Ogg store with it, or an APE tag has something else in its place.
     pub(super) fn set_cover(&mut self, cover: &Cover) -> Result<(), String> {
         let cover = cover.picture.clone();
         self.drop_pictures();
@@ -203,6 +229,7 @@ impl NativeTags {
                 t.insert_picture(cover, None).map_err(|e| format!("the cover can't be used: {e}"))?;
             }
             Self::Mp4(t) => t.insert_picture(cover),
+            Self::Ape(t) => t.add_picture(&cover)?,
         }
         Ok(())
     }
@@ -220,6 +247,7 @@ impl NativeTags {
                 t.insert_picture(picture, None).map_err(|e| e.to_string())?;
             }
             Self::Mp4(t) => t.insert_picture(picture),
+            Self::Ape(t) => t.add_picture(&picture)?,
         }
         Ok(())
     }
@@ -264,13 +292,23 @@ impl NativeTags {
                     t.insert_picture(picture);
                 }
             }
+            Self::Ape(t) => t.swap_picture(at, new.data())?,
         }
         Ok(())
+    }
+
+    /// Whether the file can be left with this tag, asked when every change is in.
+    pub(super) fn storable(&self) -> Result<(), String> {
+        match self {
+            Self::Ape(t) => t.storable(),
+            _ => Ok(()),
+        }
     }
 
     /// Write the tag into the file at `path`, which must be a copy: a failure half-way leaves it
     /// broken. Fails rather than lose a character or cut a value.
     pub fn save(&self, path: &Path) -> Result<(), String> {
+        self.storable()?;
         let mut f = File::options().read(true).write(true).open(path).map_err(|e| e.to_string())?;
         let mut opts = WriteOptions::new().preferred_padding(PADDING).remove_others(false).respect_read_only(true);
         opts = opts.use_id3v23(false);
@@ -280,13 +318,14 @@ impl NativeTags {
             Self::Id3(t) => t.save_to(&mut f, opts),
             Self::Vorbis(t) => t.save_to(&mut f, opts),
             Self::Mp4(t) => t.save_to(&mut f, opts),
+            Self::Ape(t) => t.tag().save_to(&mut f, opts),
         }
         .map_err(|e| format!("the tags can't be written: {e}"))
     }
 }
 
 /// "3/12" apart.
-fn pair(text: &str) -> (Option<String>, Option<String>) {
+pub(super) fn pair(text: &str) -> (Option<String>, Option<String>) {
     let some = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
     match text.split_once('/') {
         Some((n, total)) => (some(n), some(total)),
@@ -294,8 +333,16 @@ fn pair(text: &str) -> (Option<String>, Option<String>) {
     }
 }
 
+/// And together.
+pub(super) fn joined(held: (Option<String>, Option<String>)) -> String {
+    match held {
+        (n, None) => n.unwrap_or_default(),
+        (n, Some(total)) => format!("{}/{total}", n.unwrap_or_default()),
+    }
+}
+
 /// `held` with one part replaced.
-fn with_part(
+pub(super) fn with_part(
     held: (Option<String>, Option<String>),
     part: Part,
     value: Option<String>,
@@ -306,7 +353,7 @@ fn with_part(
     }
 }
 
-fn pick(held: (Option<String>, Option<String>), part: Part) -> Vec<String> {
+pub(super) fn pick(held: (Option<String>, Option<String>), part: Part) -> Vec<String> {
     match part {
         Part::Number => held.0,
         Part::Total => held.1,
@@ -390,10 +437,7 @@ fn id3_set(t: &mut Id3v2Tag, key: NativeKey, values: &[String]) -> Result<(), St
     let text = match key {
         NativeKey::Position(place, part) => {
             let held = t.get_text(&frame(place.frame())).map_or((None, None), pair);
-            match with_part(held, part, values.first().cloned()) {
-                (n, None) => n.unwrap_or_default(),
-                (n, Some(total)) => format!("{}/{total}", n.unwrap_or_default()),
-            }
+            joined(with_part(held, part, values.first().cloned()))
         }
         _ => values.join("\0"),
     };
@@ -433,7 +477,11 @@ fn id3_frame(key: NativeKey, old: Option<&Frame<'_>>, text: String) -> Result<Fr
             Frame::Comment(CommentFrame::new(UTF8, language, "", text))
         }
         // The list of people is set whole (`id3_set_involved`).
-        NativeKey::Involved(_) | NativeKey::Vorbis(_) | NativeKey::Atom(_) | NativeKey::Freeform(..) => {
+        NativeKey::Involved(_)
+        | NativeKey::Vorbis(_)
+        | NativeKey::Atom(_)
+        | NativeKey::Freeform(..)
+        | NativeKey::Ape(..) => {
             return Err("not an ID3 field".into());
         }
     })
@@ -559,7 +607,8 @@ fn mp4_set(t: &mut Ilst, field: TagField, key: NativeKey, values: &[String]) -> 
         | NativeKey::FileId(_)
         | NativeKey::Involved(_)
         | NativeKey::CommentFrame
-        | NativeKey::Vorbis(_) => return Err("not an MP4 field".into()),
+        | NativeKey::Vorbis(_)
+        | NativeKey::Ape(..) => return Err("not an MP4 field".into()),
     };
     let data = values
         .iter()
@@ -633,6 +682,7 @@ mod tests {
             NativeTags::Id3(Id3v2Tag::default()),
             NativeTags::Vorbis(VorbisComments::default()),
             NativeTags::Mp4(Ilst::default()),
+            NativeTags::Ape(ApeTags::default()),
         ] {
             let mut t = empty;
             for &f in TagField::ALL {
