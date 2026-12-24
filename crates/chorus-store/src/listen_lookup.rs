@@ -105,7 +105,8 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Remember a stream lookup for a text (see [`Store::texts_to_look_up`]).
+    /// Remember a stream lookup for a text (see [`Store::texts_to_look_up`]). When nothing has its song, the
+    /// guess of before goes.
     pub async fn note_text_lookup(&mut self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {
         let (u, k, outcome, now) = (user.raw(), key.as_str(), outcome.as_str(), self.now().0);
         sqlx::query!(
@@ -114,6 +115,14 @@ impl WriteTx {
             u,
             k,
             now,
+            outcome
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query!(
+            "DELETE FROM text_guess WHERE user_id = ?1 AND messy_key = ?2 AND ?3 = 'no_result'",
+            u,
+            k,
             outcome
         )
         .execute(self.conn())

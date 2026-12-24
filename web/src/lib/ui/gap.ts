@@ -8,6 +8,8 @@ export interface Gap {
   readonly artist: string;
   readonly album: string;
   readonly duration_ms: number | null;
+  /** Why it isn't found. */
+  readonly why: string;
   /** It is being looked for. */
   readonly busy: boolean;
   /** Looks for it, and plays it. */

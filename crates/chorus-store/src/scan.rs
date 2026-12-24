@@ -47,9 +47,18 @@ pub struct ScanFound {
     pub reviews_opened: u64,
     /// Listens linked to a recording after it.
     pub listens_linked: u64,
+    /// The library the unlinked listens were last looked for in ([`Store::library_generation`]).
+    pub looked_in: Option<i64>,
 }
 
 impl Store {
+    /// The library the unlinked listens were last looked for in, by whichever scan.
+    pub async fn listens_looked_in(&self) -> Result<Option<i64>> {
+        let last = "SELECT json_extract(found, '$.looked_in') FROM scan
+                     WHERE json_extract(found, '$.looked_in') IS NOT NULL ORDER BY id DESC LIMIT 1";
+        Ok(sqlx::query_scalar(last).fetch_optional(self.reader()).await?)
+    }
+
     /// Keep what a finished scan found.
     pub async fn keep_scan_found(&self, scan: ScanId, found: ScanFound) -> Result<()> {
         let (id, body) = (scan.0, serde_json::to_string(&found).map_err(|e| sqlx::Error::Encode(Box::new(e)))?);

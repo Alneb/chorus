@@ -284,11 +284,18 @@ def words_in_another_script(p: Phone) -> None:
 def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
     open_player(p, "Morning")
+    # Paused, the song stands still: any other place is a jump. In its middle, for with the words at their top a pull
+    # down closes them.
+    p.tap("Pause")
+    paused(p)
+    p.tap("Position")
+    until = time.monotonic() + 12
+    while (at := paused(p)) < 20_000:
+        if time.monotonic() > until:
+            raise Missing(f"a tap on the middle of the song went to {at} ms")
+        time.sleep(0.5)
     p.tap("Lyrics")
     p.see("Line number")
-    # Paused, the song stands still: any other place is a jump.
-    p.tap("Pause")
-    at = paused(p)
     # The list moves, a short touch goes a finger's width, a quick one flings.
     for y0, y1, ms in ((1500, 1000, 500), (1000, 1200, 500), (1300, 1240, 150), (1500, 900, 120), (1150, 1000, 80)):
         p.swipe(540, y0, 540, y1, ms)
@@ -297,8 +304,10 @@ def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
             raise Missing(f"a swipe from {y0} to {y1} moved the song from {at} to {now} ms")
     p.see("Close the lyrics")
     # And a tap does go to its line.
-    line = next((n for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number") and abs(1000 * int(n.says.split()[2]) - at) > 3000), None)
-    if line is None:
+    # The words may have gone back to the line that is sung: the farthest from it, so that a jump is told from none.
+    far = [(abs(1000 * int(n.says.split()[2]) - at), n) for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number")]
+    away, line = max(far, key=lambda f: f[0], default=(0, None))
+    if line is None or away < 2000:
         raise Missing("no line to tap")
     p.shell(f"input tap {line.x} {line.y}")
     want = 1000 * int(line.says.split()[2])
@@ -319,8 +328,11 @@ def a_short_pull_closes_words_and_queue(p: Phone) -> None:
         p.see(there)
         close = f"Close the {opens.lower()}"
         # From the title, beside the button that closes it.
-        title = p.see(close)
-        p.flick(540, title.y, title.y + 350, 200)
+        p.see(close)
+        time.sleep(1)
+        # Once the page stands still, and never from the phone's top edge: that pulls Android's notices down.
+        y = max(p.see(close).y, 200)
+        p.flick(540, y, y + 350, 200)
         p.gone(close)
         p.see("Close the player")
 
@@ -379,6 +391,7 @@ def about_a_song(p: Phone) -> None:
     # Who wrote it leads to what else they wrote.
     p.tap("Ada Moor")
     p.see("Shuffle")
+    p.see("Songs")
     look(p, "composer")
 
 
@@ -446,6 +459,25 @@ def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
     p.tap("More about Slow Tide")
     p.see("Find it and play")
     look(p, "playlist-gap-menu")
+
+
+@step
+def a_best_guess_is_said_to_be_right(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("From elsewhere")
+    p.see("Best guess")
+    look(p, "playlist-guess")
+    p.tap("More about From elsewhere")
+    p.scroll_tap("Songs to check (2)")
+    p.see("Best guesses (1)")
+    look(p, "songs-to-check")
+    p.tap("Lantern is the best guess")
+    p.see("The playlist says Low Water by Glass Ferry")
+    look(p, "playlist-guess-menu")
+    p.tap("Yes, it’s Lantern")
+    p.gone("Best guesses")
+    p.see("Slow Tide")
 
 
 @step

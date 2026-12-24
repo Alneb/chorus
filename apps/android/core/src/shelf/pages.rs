@@ -95,13 +95,16 @@ impl Shelf {
     fn playlist_page(&self, id: PlaylistUid, page: Page) -> Option<Page> {
         let p = self.library.playlist(id)?;
         // Beside `songs`, which leaves out what the library doesn't know.
-        let shown = self.in_order(p).into_iter().filter(|i| p.editable && self.song(p.tracks[*i]).is_some());
+        let shown = self.in_order(p).into_iter().filter(|i| self.song(p.tracks[*i]).is_some());
+        let shown: Vec<_> = shown.filter_map(|i| p.places.get(i)).collect();
+        let guesses = shown.iter().enumerate().filter(|(_, e)| p.guesses.contains(e)).map(|(i, _)| count(i)).collect();
         let gaps = self.gaps(p);
         Some(Page {
             title: p.name.clone(),
             by: p.owner.clone(),
             facts: facts(None, &page.songs, gaps.len()),
-            entries: shown.filter_map(|i| Some(p.places.get(i)?.to_string())).collect(),
+            entries: if p.editable { shown.iter().map(ToString::to_string).collect() } else { Vec::new() },
+            guesses,
             gaps,
             order: Some(orders::sorting(self.sorts.get(&p.id).copied())),
             mine: p.mine,
@@ -125,6 +128,7 @@ impl Shelf {
             title: g.title.clone(),
             artist: g.artist.clone(),
             at: count(shown(g.after.max(before))),
+            why: g.why().to_owned(),
         };
         p.gaps.iter().map(one).collect()
     }

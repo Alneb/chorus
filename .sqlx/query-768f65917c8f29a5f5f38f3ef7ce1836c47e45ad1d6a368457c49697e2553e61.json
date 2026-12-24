@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM entry_guess WHERE entry_id = ?1 AND ?2 = 'no_result'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "768f65917c8f29a5f5f38f3ef7ce1836c47e45ad1d6a368457c49697e2553e61"
+}

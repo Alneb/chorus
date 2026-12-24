@@ -27,8 +27,9 @@ class DownloadSaysTest {
   fun itsEndIsSaidToo() {
     assertEquals("Downloading: 3 of 9", arrivingSays(3, 9, missed = 1, away = false))
     assertEquals("8 of 9 are here; 1 song couldn’t be downloaded", arrivingSays(8, 9, missed = 1, away = false))
-    assertEquals("What you downloaded is on this phone now.", arrivedSays(0))
-    assertEquals("2 songs couldn’t be downloaded. The others are on this phone.", arrivedSays(2))
+    assertEquals("On this phone now: Bone Dry", arrivedSays("Bone Dry", 0))
+    assertEquals("What you downloaded is on this phone now.", arrivedSays(SEVERAL, 0))
+    assertEquals("2 songs couldn’t be downloaded. The others are on this phone.", arrivedSays(SEVERAL, 2))
   }
 
   @Test

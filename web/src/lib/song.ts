@@ -19,11 +19,14 @@ export const guessed = (s: SongIs | undefined): s is Extract<SongIs, { kind: "gu
 /** Never looked up yet: worth asking about while it is on screen. */
 export const unasked = (s: SongIs | undefined): boolean => s === undefined || (s.kind === "unknown" && (s.lookup ?? null) === null);
 
+/** What a playlist or a listen calls its song. */
+interface Asked { title?: string | null; artist?: string | null }
+
 const said = (o: Offer): string => [o.title, o.artists.join(", "), provider(o.provider), clock(o.duration_ms)].filter((x) => x !== "").join(" · ");
 
-/** The “?” of a guess: “it's right”, or one of the other rows, each answer given to `answer`
- *  (which links or matches it, so the next view is sure). */
-export function chooseGuess(e: MouseEvent, s: Extract<SongIs, { kind: "guess" }>, answer: (t: Track) => Promise<void>): void {
+/** The “?” of a guess at what `asked` names: “it's right”, or one of the other rows, each answer given to
+ *  `answer` (which links or matches it, so the next view is sure). */
+export function chooseGuess(e: MouseEvent, s: Extract<SongIs, { kind: "guess" }>, asked: Asked, answer: (t: Track) => Promise<void>): void {
   const take = (o: Offer): void => {
     const hit = o.hit;
     if (hit !== null && hit !== undefined) notices.attempt((async () => { await answer(await placed(hit)); })());
@@ -33,5 +36,6 @@ export function chooseGuess(e: MouseEvent, s: Extract<SongIs, { kind: "guess" }>
     // The guess itself is the first row: it is the one above.
     ...s.others.slice(1).map((o): Item => ({ label: said(o), act: () => { take(o); } })),
   ];
-  menu.open(e, items, "Is this the song?");
+  const by = asked.artist ?? "";
+  menu.open(e, items, `Which song is “${asked.title ?? ""}”${by === "" ? "" : ` by ${by}`}?`);
 }

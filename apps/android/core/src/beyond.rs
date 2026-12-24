@@ -487,7 +487,7 @@ fn day_and_month(date: &str) -> Option<String> {
 }
 
 /// A song with its place here.
-fn placed(live: &Live, track: TrackDto) -> Listed {
+pub fn placed(live: &Live, track: TrackDto) -> Listed {
     let play = How::Track(track.id).text();
     live.know([track.clone()]);
     let song = live.shelf().named(&track);

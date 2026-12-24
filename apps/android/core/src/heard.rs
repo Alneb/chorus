@@ -97,13 +97,20 @@ impl Chorus {
     pub async fn sounding(self: Arc<Self>) -> Result<Option<Sounding>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
+            let here = live.session.device.clone();
             let now = live.session.client.api().playing_now().await.map_err(Trouble::of)?.playing;
             Ok(now.map(|p| {
                 let song = p.song.track().map(|track| {
                     live.know([track.clone()]);
                     live.shelf().named(track)
                 });
-                Sounding { title: p.title, artist: p.artist, on: p.device, song, since_ms: p.since.0 }
+                Sounding {
+                    title: p.title,
+                    artist: p.artist,
+                    on: p.device.filter(|d| *d != here),
+                    song,
+                    since_ms: p.since.0,
+                }
             }))
         })
         .await

@@ -10,7 +10,7 @@ use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
-    VersionAgreement, Wanted, rank_versions, rank_with,
+    VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::Store;
@@ -91,19 +91,42 @@ fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize
     first.filter(|_| apart <= CLEAR_LENGTH_MS)
 }
 
+/// A hint that says something.
+fn said(t: Option<&str>) -> Option<&str> {
+    t.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The title and the artist, when they say something. A program that knew neither may write "undefined" for both.
+fn named(hints: &EntryHints) -> Option<(&str, &str)> {
+    let (title, artist) = (said(hints.title.as_deref())?, said(hints.artist.as_deref())?);
+    (title != artist || !["undefined", "null"].contains(&title)).then_some((title, artist))
+}
+
+/// [`judge`] for the song `hints` name.
+pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+    let Some((title, artist)) = named(hints) else {
+        return Identified::NotFound(NotFound::NoName);
+    };
+    let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
+    judge(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, names, rows)
+}
+
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
-/// the artists are called.
+/// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
 pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
     let offers: Vec<Offer<'_>> = playable.iter().map(|h| offer(h)).collect();
-    let ranked = rank_with(wanted, &[], &offers, names);
+    let mut ranked = rank_with(wanted, &[], &offers, names);
+    ranked.retain(|(i, s)| could_be(wanted, &offers[*i], s));
     let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take).map(|(i, _)| *i);
     // Without a length to compare, a same-titled other recording can't be told apart, unless there is none.
     let sure = match wanted.duration_ms {
         Some(_) => sure,
         None => sure.filter(|_| wanted.album.is_some()).or_else(|| agreed(&ranked, &offers)),
     };
+    let sure =
+        sure.or_else(|| ranked.iter().find(|(i, s)| same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i));
     match sure {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
@@ -151,8 +174,7 @@ impl Discover {
 
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
-        let text = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-        let (Some(title), Some(artist)) = (text(&hints.title), text(&hints.artist)) else {
+        let Some((title, artist)) = named(hints) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -160,15 +182,7 @@ impl Discover {
         if answered == 0 {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
-        let album = text(&hints.album);
-        let wanted = Wanted {
-            title: &title,
-            artist: &artist,
-            album: album.as_deref(),
-            duration_ms: hints.duration_ms,
-            origin: SongOrigin::Release,
-        };
-        Ok(match judge(&wanted, names, &answer.hits) {
+        Ok(match judge_hints(hints, names, &answer.hits) {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }
@@ -264,6 +278,54 @@ mod tests {
             ..row("Radiohead - Karma Police", "some fan", 264_000, RecordingVersion::Original)
         };
         assert!(matches!(judged(&[upload]), Identified::Unsure { .. }), "an upload says too little");
+    }
+
+    /// Songs of a soundtrack whose composer the text and the service write in two scripts (2026-12-23).
+    #[test]
+    fn a_song_is_the_same_when_only_the_script_of_its_artist_differs() {
+        let album = "Jujutsu Kaisen (Original Television Soundtrack)";
+        let wanted = |duration_ms| Wanted {
+            title: "Working Overtime",
+            artist: "照井順政",
+            album: Some(album),
+            duration_ms,
+            origin: SongOrigin::Release,
+        };
+        let on = |artist: &str, album: &str| RemoteHit {
+            album: Some(album.into()),
+            ..row("Working Overtime", artist, 130_000, RecordingVersion::Original)
+        };
+        let is = |ms, hit: RemoteHit| matches!(judge(&wanted(ms), &Aliases::default(), &[hit]), Identified::Sure(_));
+        assert!(is(Some(129_000), on("Yoshimasa Terui", album)));
+        assert!(is(None, on("Yoshimasa Terui", album)));
+        assert!(!is(Some(200_000), on("Yoshimasa Terui", album)), "another length");
+        assert!(!is(None, on("Yoshimasa Terui", "Another Album")), "another album");
+        assert!(!is(None, on("別の人", album)), "another name in the same script");
+    }
+
+    #[test]
+    fn undefined_by_undefined_names_no_song() {
+        let song = |title: &str, artist: &str| EntryHints {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            ..EntryHints::default()
+        };
+        let rows = [row("Undefined", "Somebody", 200_000, RecordingVersion::Original)];
+        let found = |hints| judge_hints(&hints, &Aliases::default(), &rows);
+        assert_eq!(found(song("undefined", "undefined")), Identified::NotFound(NotFound::NoName));
+        assert_ne!(found(song("Undefined", "Somebody")), Identified::NotFound(NotFound::NoName));
+        assert_eq!(named(&song("Weezer", "Weezer")), Some(("Weezer", "Weezer")));
+    }
+
+    /// A search answers with something for any words: another song is no guess for one no service has.
+    #[test]
+    fn rows_that_have_nothing_of_the_song_are_no_answer() {
+        let other = row("Trip Trip Trip", "Some Band", 263_000, RecordingVersion::Original);
+        let same_people = row("Creep", "Radiohead", 238_000, RecordingVersion::Original);
+        assert_eq!(
+            judge(&WANTED, &Aliases::default(), &[other, same_people]),
+            Identified::NotFound(NotFound::NoResult)
+        );
     }
 
     /// "少年の朝の歌" by 平野義久 (2026-12-22): the service writes the artist in Latin letters.

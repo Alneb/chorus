@@ -11,7 +11,8 @@
   import { trackOf } from "../lib/song";
   import { standing } from "../lib/standing.svelte";
   import { router } from "../lib/router.svelte";
-  import { hasWords, says } from "../lib/search";
+  import { hasWords } from "../lib/search";
+  import { isGap, type Gap } from "../lib/ui/gap";
   import FindBox, { LONG } from "../lib/ui/FindBox.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -26,12 +27,32 @@
   const finding = $derived(words.trim() !== "");
   const only = $derived(prefs.ownedOnly && !standing.guest);
 
-  async function loved(): Promise<{ tracks: Track[]; named: { title: string; artist: string }[] }> {
+  const search = (words: string): void => {
+    typedIn.type(words);
+    router.go({ page: "search" });
+  };
+
+  /** Newest first. What was loved by name only stands in its place too, and is searched for with a press. */
+  async function loved(): Promise<(Track | Gap)[]> {
     const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000 } } })).filter((l) => l.feeling === "love");
-    const tracks = likes.flatMap((l) => trackOf(l.song) ?? []);
-    const named = likes.filter((l) => trackOf(l.song) === undefined && (l.title ?? null) !== null).map((l) => ({ title: l.title ?? "", artist: l.artist ?? "" }));
-    return { tracks, named };
+    return likes.flatMap((l, i): (Track | Gap)[] => {
+      const track = trackOf(l.song);
+      if (track !== undefined) return [track];
+      const title = l.title ?? "";
+      const artist = l.artist ?? "";
+      const play = (): void => { search(`${title} ${artist}`); };
+      return title === "" ? [] : [{ gap: true, id: `named ${i}`, title, artist, album: l.release ?? "", duration_ms: null, why: "Can’t be played yet, press to search for it", busy: false, play }];
+    });
   }
+
+  /** In the order chosen; what has only a name comes last in any but the usual one. */
+  function arranged(all: readonly (Track | Gap)[]): (Track | Gap)[] {
+    if (sorts.usual("loved")) return only ? all.filter((t) => !isGap(t) && streams(t) === undefined) : [...all];
+    const songs = all.filter((t): t is Track => !isGap(t));
+    return [...sorts.arrange("loved", only ? songs.filter((t) => streams(t) === undefined) : songs, songKeys), ...only ? [] : all.filter(isGap)];
+  }
+
+  const songsOf = (rows: readonly (Track | Gap)[]): Track[] => rows.filter((t): t is Track => !isGap(t));
 </script>
 
 <LibraryHead page="loved">
@@ -39,29 +60,21 @@
   <SortBy view="loved" />
 </LibraryHead>
 <Load waiting="Loading…" on={changes.library} load={loved}>
-  {#snippet children({ tracks: all, named })}
-    {@const every = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
-    {@const tracks = finding ? every.filter((t) => hasWords(words, t)) : every}
-    {@const loose = only ? [] : named.filter((n) => says(words, `${n.title} ${n.artist}`))}
-    {@const ids = tracks.map((t) => t.id)}
-    {#if tracks.length > 0 || finding}<p class="acts">
+  {#snippet children(all)}
+    {@const every = arranged(all)}
+    {@const rows = finding ? every.filter((t) => hasWords(words, t)) : every}
+    {@const ids = songsOf(rows).map((t) => t.id)}
+    {@const named = rows.length - ids.length}
+    {#if rows.length > 0 || finding}<p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
       <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "tracks" }, ids); }}><Icon name="shuffle" />Shuffle</button>
-      <span class="soft">{count(tracks.length, "song")}</span>
+      <span class="soft">{count(rows.length, "song")}{named === 0 ? "" : ` · ${named} can’t be played yet`}</span>
       {#if every.length >= LONG || finding}<FindBox bind:words what="loved songs" />{/if}
     </p>{/if}
-    {#if finding && tracks.length + loose.length === 0}
-      <p class="soft empty">No loved song has those words.</p>
-    {:else if tracks.length + loose.length === 0}
-      <p class="soft empty">Love a song with its heart and it shows up here.</p>
-    {:else if tracks.length > 0}
-      <SongTable {tracks} columns={["cover", "album", "format"]} play={(i) => { player.play({ kind: "tracks" }, ids, i); }} />
-    {/if}
-    {#if loose.length > 0}
-      <section>
-        <h2>Loved by name <small>{count(loose.length, "song")} that can’t be played yet. Press one to search for it.</small></h2>
-        <ul>{#each loose as n, i (i)}<li><button type="button" title="Search for it" onclick={() => { typedIn.type(`${n.title} ${n.artist}`); router.go({ page: "search" }); }}><b class="cut">{n.title}</b> <span class="soft cut">{n.artist}</span></button></li>{/each}</ul>
-      </section>
+    {#if rows.length > 0}
+      <SongTable tracks={rows} columns={["cover", "album", "format"]} play={(i) => { player.play({ kind: "tracks" }, ids, songsOf(rows.slice(0, i)).length); }} />
+    {:else}
+      <p class="soft empty">{finding ? "No loved song has those words." : "Love a song with its heart and it shows up here."}</p>
     {/if}
   {/snippet}
 </Load>
@@ -76,31 +89,14 @@
   .soft {
     color: var(--ink-soft);
   }
-  .empty,
-  section {
+  .empty {
     padding: 8px 28px;
-  }
-  h2 small {
-    margin-inline-start: 10px;
-    font-weight: 450;
-  }
-  li button {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    width: 100%;
-    min-height: 44px;
-    text-align: start;
-  }
-  li button:hover b {
-    text-decoration: underline;
   }
   @media (max-width: 720px) {
     .acts {
       padding: 0 18px 12px;
     }
-    .empty,
-    section {
+    .empty {
       padding-inline: 18px;
     }
   }

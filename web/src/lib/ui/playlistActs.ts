@@ -23,11 +23,11 @@ export async function askCopy(p: Playlist): Promise<void> {
 
 /** Every song of the list becomes a like (the owner, 2026-12-13: their all-time hits "should be likes"). */
 export async function askLikeAll(p: Playlist): Promise<void> {
-  const text = "Songs not in the library are liked by title and artist, and found when they arrive. The likes stay in chorus: they aren't sent to ListenBrainz or Last.fm.";
-  if (!(await ask.sure({ title: `Like every song of “${p.name}”?`, text, action: "Like them all" }))) return;
+  const text = "Songs not in the library are loved by title and artist, and found when they arrive. The hearts stay in chorus: they aren't sent to ListenBrainz or Last.fm.";
+  if (!(await ask.sure({ title: `Love every song of “${p.name}”?`, text, action: "Love them all" }))) return;
   const done = must(await api.POST("/api/playlists/{id}/like-all", { params: { path: { id: p.id } }, body: { forward: false } }));
   await marks.load();
-  notices.say([count(done.liked, "song") + " liked", done.kept > 0 ? `${done.kept.toLocaleString()} already were` : "", done.skipped > 0 ? `${done.skipped.toLocaleString()} without a name to go by` : ""].filter((x) => x !== "").join(", "));
+  notices.say([count(done.liked, "song") + " loved", done.kept > 0 ? `${done.kept.toLocaleString()} already were` : "", done.skipped > 0 ? `${done.skipped.toLocaleString()} without a name to go by` : ""].filter((x) => x !== "").join(", "));
 }
 
 export async function askErase(p: Playlist): Promise<void> {

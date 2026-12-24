@@ -4,6 +4,9 @@ This page lists what chorus does not do yet, or does only in part, for users who
 developers who look for something to work on. The order of the larger items is in the [roadmap](ROADMAP.md); an entry
 here is not a promise that it will be built.
 
+The terminal app gets fixes and no new features ([CAPABILITIES](design/CAPABILITIES.md)). The entries about what it lacks
+stay here as limits of the app, not as planned work.
+
 Every entry has a permanent id, such as `G-101`, which the design pages and the source code refer to.
 
 | Column | Meaning |
@@ -41,7 +44,7 @@ The server, its store, sign-in, scrobbles and performance.
 | G-084 | partial | M2 | A | An earlier text match is upgraded when a later listen brings a MusicBrainz id; this needs verification on large histories. | [SCROBBLES](design/SCROBBLES.md) |
 | G-110 | partial | — | A | The code-quality report does not include test coverage. | [DEBT](reports/DEBT.md) |
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
-| G-137 | partial | M2 | A | Imported listens are not judged again when their song joins the library later. | [SCROBBLES](design/SCROBBLES.md) |
+| G-137 | done | M2 | A | Listens whose song comes into the library later, by a scan, a download or an edit, are linked to it after the next scan (`crates/chorus-services/src/scans.rs`). | [SCROBBLES](design/SCROBBLES.md) |
 | G-233 | partial | M1 | A | Playback with Symfonium and to a real Chromecast has not been verified. | [SUBSONIC](design/SUBSONIC.md) |
 
 ### B: Discovery and streaming
@@ -69,7 +72,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
 | G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
-| G-318 | partial | M8 | B | There is no overview, by cause, of the playlist entries that stay unrecognised. | [DISCOVERY](design/DISCOVERY.md) |
+| G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
 | G-377 | missing | M8 | B | History and playlists in the terminal app show streamed songs as plain text. | [TUI](design/TUI.md) |
 | G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
@@ -103,7 +106,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
-| G-372 | partial | M6 | C | Loved songs that could not be identified are listed after the other songs, not in their order. | [WEB](design/WEB.md) |
+| G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
 | G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
@@ -451,24 +454,24 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 64 | 8 | 0 | 72 |
-| B: discovery and streaming | 35 | 17 | 10 | 62 |
-| C: terminal app and shared client | 51 | 12 | 6 | 69 |
+| A: foundation | 65 | 7 | 0 | 72 |
+| B: discovery and streaming | 36 | 16 | 10 | 62 |
+| C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 33 | 17 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 243 | 68 | 55 | 366 |
+| **all** | 246 | 65 | 55 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
-| M2 | 21 | 2 | 2 | 25 |
+| M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
 | M5 | 8 | 7 | 6 | 21 |
-| M6 | 41 | 4 | 3 | 48 |
+| M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 36 | 17 | 9 | 62 |
+| M8 | 37 | 16 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

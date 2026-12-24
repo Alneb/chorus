@@ -10,9 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_domain::id::{
-    ArtistUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
-};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::matching::typed_for;
 use chorus_domain::rating::{ExclusionScope, Stars};
@@ -21,13 +19,16 @@ use chorus_domain::stream_match::text_key;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
-use chorus_wire::playlists::{EntryDto, FolderDto};
-use chorus_wire::song::SongIs;
+use chorus_wire::playlists::FolderDto;
 
 use crate::cover::Of;
 use crate::format::{credit, sort_key};
 use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
+
+mod lists;
+
+pub use lists::{Gap, Playlist};
 
 /// Search hits asked of the mirror per query.
 pub const SEARCH_LIMIT: u32 = 60;
@@ -76,43 +77,8 @@ pub struct Track {
     pub duration_ms: Option<u64>,
     /// The service it streams from; `None` when a file on the server plays.
     pub streamed: Option<ProviderId>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Playlist {
-    pub id: PlaylistUid,
-    pub name: String,
-    pub owner: String,
-    /// The playable entries' tracks, in order (unmatched entries have none).
-    pub tracks: Vec<TrackUid>,
-    /// Each of `tracks`' entry, in the same order: what taking one out names.
-    pub places: Vec<PlaylistEntryUid>,
-    /// When each of `tracks` was added to it.
-    pub added: Vec<chorus_domain::time::UnixMs>,
-    /// The entries nobody could tell the song of, in order.
-    pub gaps: Vec<Gap>,
-    pub entries: u32,
-    /// The person may add to it (owner or editor).
-    pub editable: bool,
-    /// Rules fill it.
-    pub smart: bool,
-    /// It is theirs: they may rename and delete it.
-    pub mine: bool,
-    /// When it was made, and when a song was last added; an older server doesn't say.
-    pub created_at: Option<chorus_domain::time::UnixMs>,
-    pub last_added_at: Option<chorus_domain::time::UnixMs>,
-    /// Its owner's folder: one of [`Library::folders`] only when it is the person's own.
-    pub folder: Option<PlaylistFolderUid>,
-}
-
-/// An entry of a playlist whose song nobody could tell.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Gap {
-    pub entry: PlaylistEntryUid,
-    pub title: String,
-    pub artist: String,
-    /// How many of [`Playlist::tracks`] stand before it.
-    pub after: usize,
+    /// The edition whose cover is its own, for a track the mirror doesn't have ([`Library::note`]).
+    pub edition: Option<ReleaseUid>,
 }
 
 /// See the module docs.
@@ -168,7 +134,12 @@ impl Library {
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
         c.marks = marks(mirror).await?;
-        (c.playlists, c.folders) = playlists(mirror, &c.by_recording).await?;
+        let came;
+        (c.playlists, c.folders, came) = lists::playlists(mirror, &c.by_recording).await?;
+        // A best guess may be a song the library has no album of.
+        for t in &came {
+            c.note(t);
+        }
         Ok(c)
     }
 
@@ -200,6 +171,7 @@ impl Library {
                         disc,
                         duration_ms: t.duration_ms,
                         streamed: t.streamed,
+                        edition: None,
                     },
                 );
                 c.by_recording.entry(t.recording).or_insert(t.id);
@@ -259,6 +231,7 @@ impl Library {
             disc: None,
             duration_ms: t.duration_ms,
             streamed: t.streamed,
+            edition: Some(t.album_id),
         };
         self.outside.insert(t.id, track);
     }
@@ -497,65 +470,4 @@ pub async fn marks(mirror: &Mirror) -> Result<Marks, MirrorError> {
 pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {
     let all = or_empty(mirror.likes(u32::MAX).await)?;
     Ok(all.into_iter().filter_map(|l| Some((l.recording?, l.feeling))).collect())
-}
-
-/// The track that plays an entry now.
-fn playable(e: &EntryDto, known: &HashMap<RecordingUid, TrackUid>) -> Option<TrackUid> {
-    let waiting = || match e.song {
-        SongIs::Silent { recording } => known.get(&recording).copied(),
-        _ => None,
-    };
-    e.track.as_ref().map(|t| t.id).or_else(waiting)
-}
-
-fn gaps(entries: &[EntryDto], known: &HashMap<RecordingUid, TrackUid>) -> Vec<Gap> {
-    let (mut after, mut gaps) = (0, Vec::new());
-    for e in entries {
-        if playable(e, known).is_some() {
-            after += 1;
-        } else if matches!(e.song, SongIs::Unknown { .. }) {
-            let title = e.hints.title.clone().unwrap_or_else(|| "A song without a name".to_owned());
-            gaps.push(Gap { entry: e.id, title, artist: e.hints.artist.clone().unwrap_or_default(), after });
-        }
-    }
-    gaps
-}
-
-/// `known`: a song added without the server has no track yet, so the library's copy of it stands in.
-async fn playlists(
-    mirror: &Mirror,
-    known: &HashMap<RecordingUid, TrackUid>,
-) -> Result<(Vec<Playlist>, Vec<FolderDto>), MirrorError> {
-    let (list, mut folders) = or_empty(mirror.playlists().await.map(|l| (l.playlists, l.folders)))?;
-    let mut out = Vec::with_capacity(list.len());
-    for p in list {
-        let all = match mirror.playlist(p.id).await {
-            Ok(d) => d.entries,
-            Err(ReadError::NotFound | ReadError::Api(_)) => Vec::new(),
-            Err(ReadError::Mirror(e)) => return Err(e),
-        };
-        let gaps = gaps(&all, known);
-        let (tracks, (places, added)) =
-            all.iter().filter_map(|e| Some((playable(e, known)?, (e.id, e.added_at)))).unzip();
-        let editable = p.kind.by_hand() && p.access != chorus_domain::playlist::Access::Viewer;
-        out.push(Playlist {
-            id: p.id,
-            name: p.name,
-            owner: p.owner,
-            tracks,
-            places,
-            added,
-            gaps,
-            entries: p.entries,
-            editable,
-            smart: p.kind == chorus_domain::playlist::PlaylistKind::Smart,
-            mine: p.access == chorus_domain::playlist::Access::Owner,
-            created_at: p.created_at,
-            last_added_at: p.last_added_at,
-            folder: p.folder,
-        });
-    }
-    out.sort_by_key(|p| sort_key(&p.name));
-    folders.sort_by_key(|f| sort_key(&f.name));
-    Ok((out, folders))
 }
