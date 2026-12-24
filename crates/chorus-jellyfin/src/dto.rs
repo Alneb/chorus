@@ -10,7 +10,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::rating::Stars;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::beyond::FoundSong;
+use chorus_services::discover::beyond::{FoundAlbum, FoundArtist, FoundSong};
 use chorus_services::listing::Marks;
 use chorus_services::model::{AlbumRow, ArtistRow, GenreRow, PlaylistRow, RowSource, TrackRow};
 use chorus_services::romanise::reading;
@@ -204,6 +204,35 @@ fn with_source(out: &mut Value, source: Value) {
     out["MediaSources"] = Value::Array(vec![source]);
 }
 
+/// An album that only a streaming provider has.
+pub(crate) fn found_album(server: &str, id: Uuid, a: &FoundAlbum) -> Value {
+    let id = guid(id);
+    let mut out = json!({
+        "Name": a.title, "ServerId": server, "Id": id, "Type": "MusicAlbum", "IsFolder": true,
+        "SortName": sort_key(&a.title, KeyKind::Text), "ParentId": guid(LIBRARY),
+        "AlbumArtist": a.artists.first(), "AlbumArtists": [], "Artists": a.artists, "ArtistItems": [],
+        "Genres": [], "GenreItems": [], "ImageTags": tags(&id, a.picture.is_some()), "BackdropImageTags": [],
+        "UserData": user_data(&id, false, None, None),
+    });
+    premiere(&mut out, a.year);
+    out
+}
+
+/// An artist that only a streaming provider has.
+pub(crate) fn found_artist(server: &str, id: Uuid, a: &FoundArtist) -> Value {
+    let id = guid(id);
+    json!({
+        "Name": a.name, "ServerId": server, "Id": id, "Type": "MusicArtist", "IsFolder": true,
+        "SortName": sort_key(&a.name, KeyKind::Artist), "ParentId": guid(LIBRARY),
+        "ImageTags": tags(&id, a.picture.is_some()), "BackdropImageTags": [],
+        "UserData": user_data(&id, false, None, None),
+    })
+}
+
+fn tags(id: &str, pictured: bool) -> Value {
+    if pictured { json!({ "Primary": id }) } else { json!({}) }
+}
+
 /// A song that only a streaming provider has yet, as a search showed it. It has no album or artist to open.
 pub(crate) fn found(server: &str, id: Uuid, song: &FoundSong, sources: bool) -> Value {
     let id = guid(id);
@@ -226,6 +255,9 @@ pub(crate) fn found(server: &str, id: Uuid, song: &FoundSong, sources: bool) -> 
     }
     if song.picture.is_some() {
         out["ImageTags"] = json!({ "Primary": id });
+    }
+    if let Some(n) = song.number {
+        out["IndexNumber"] = json!(n);
     }
     premiere(&mut out, song.year);
     if sources {

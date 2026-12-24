@@ -30,6 +30,7 @@ mod background_run;
 mod bookmark;
 mod browse;
 mod browser_device;
+mod by_mbid;
 mod catalog;
 mod claim;
 mod composer;
@@ -56,6 +57,7 @@ mod import_job;
 mod jobs;
 mod joint_names;
 mod journal;
+mod known_ids;
 mod labels;
 mod learnt_ids;
 mod leaving;
@@ -68,6 +70,7 @@ mod links;
 mod listed_songs;
 mod listen_lookup;
 mod listen_search;
+mod listen_shape;
 mod listen_stats;
 mod listing;
 mod lossy;
@@ -153,6 +156,7 @@ pub use bookmark::Bookmark;
 pub use browse::{
     AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, PlayedPart, RowSource, TrackRow,
 };
+pub use by_mbid::{AlbumOfMbid, ArtistOfMbid};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -177,6 +181,7 @@ pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
+pub use known_ids::{AlbumIds, Credited, KnownRelease, SongIds};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, SongInFile,
@@ -188,6 +193,7 @@ pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTag
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};
+pub use listen_shape::{ArtistInStep, GenreAtHour, HourOfWeek, ListenStep};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
 pub use lossy::LossyAlbum;

@@ -393,6 +393,21 @@ impl Scrobbles {
         m.get(&user).filter(|np| np.current(now)).cloned()
     }
 
+    /// What `user` plays is no longer shown, until something reports again. `client`: only when that client
+    /// (its name, without its version) reported it. Whether nothing is left to clear.
+    pub fn clear_now_playing(&self, user: UserId, client: Option<&str>) -> bool {
+        let Ok(mut m) = self.now_playing.lock() else { return false };
+        let theirs = |np: &NowPlaying| {
+            let by = np.text.client.as_deref().unwrap_or_default();
+            client.is_none_or(|c| by == c || by.strip_prefix(c).is_some_and(|rest| rest.starts_with(' ')))
+        };
+        if m.get(&user).is_some_and(|np| np.current(now()) && !theirs(np)) {
+            return false;
+        }
+        m.remove(&user);
+        true
+    }
+
     /// A listen of the track now playing ends the "now playing".
     fn clear_now_playing_if(&self, user: UserId, text: &ListenText) {
         if let Ok(mut m) = self.now_playing.lock()

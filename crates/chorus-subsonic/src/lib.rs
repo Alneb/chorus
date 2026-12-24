@@ -52,10 +52,9 @@ use axum::routing::any;
 use chorus_domain::id::UserId;
 use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, Years,
-};
+use chorus_services::model::{AlbumOrder, AlbumRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, Years};
 use chorus_services::playback;
+use chorus_services::scrobble::now;
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 use tokio::sync::Notify;
@@ -567,6 +566,7 @@ async fn dispatch(
         _ => std::sync::Arc::default(),
     };
     let pictures = info::Pictures { key: &app.auth.key, device, headers: req.headers() };
+    let opened = |p| Opened::of(app, p, f, &st, device);
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
@@ -592,10 +592,10 @@ async fn dispatch(
             let artists = svc.library().artists().await.map_err(|e| internal(&e))?;
             ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
-        Method::GetArtist => artist(svc, p, f, &st).await?,
+        Method::GetArtist => artist(&opened(p)?).await?,
         Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,
-        Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
-        Method::GetAlbum => album(svc, p, f, &st).await?,
+        Method::GetMusicDirectory => folders::directory(&opened(p)?).await?,
+        Method::GetAlbum => album(&opened(p)?).await?,
         Method::GetSong => song(app, p, f, &st).await?,
         Method::List(list) => lists(app, list, p, f, &st, device).await?,
         Method::GetGenres => genres::list(svc, f).await?,
@@ -657,9 +657,37 @@ async fn mark(app: &SubsonicState, method: Method, p: &Params, device: &DeviceRo
     }
 }
 
-async fn artist(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Artist(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("artist"));
+/// An album or artist an app opens, by its id.
+pub(crate) struct Opened<'a> {
+    pub(crate) app: &'a SubsonicState,
+    pub(crate) raw: &'a str,
+    pub(crate) f: Format,
+    pub(crate) st: &'a Personal,
+    pub(crate) device: Option<&'a DeviceRow>,
+}
+
+impl<'a> Opened<'a> {
+    fn of(
+        app: &'a SubsonicState,
+        p: &'a Params,
+        f: Format,
+        st: &'a Personal,
+        device: Option<&'a DeviceRow>,
+    ) -> Result<Self, SubsonicError> {
+        Ok(Self { app, raw: p.require("id")?, f, st, device })
+    }
+
+    /// What of the library the id names today.
+    pub(crate) async fn named(&self) -> Result<Option<SubsonicId>, SubsonicError> {
+        SubsonicId::find(self.app.svc(), self.raw).await.map_err(|e| internal(&e))
+    }
+}
+
+async fn artist(page: &Opened<'_>) -> Result<Response, SubsonicError> {
+    let (svc, f, st) = (page.app.svc(), page.f, page.st);
+    let Some(SubsonicId::Artist(id)) = page.named().await? else {
+        let open = found::artist(page.app, page.raw, page.device).await?;
+        return Ok(ok(f, Some("artist"), Some(to_value(&payload::found_artist_with_albums(&open, now()))?)));
     };
     let mut artist =
         svc.library().artist(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("artist"))?;
@@ -670,9 +698,11 @@ async fn artist(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Resu
 }
 
 /// An album with its songs.
-async fn album(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Album(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("album"));
+async fn album(page: &Opened<'_>) -> Result<Response, SubsonicError> {
+    let (svc, f, st) = (page.app.svc(), page.f, page.st);
+    let Some(SubsonicId::Album(id)) = page.named().await? else {
+        let open = found::album(page.app, page.raw, page.device).await?;
+        return Ok(ok(f, Some("album"), Some(to_value(&payload::found_album(&open.album, &open.songs, now()))?)));
     };
     let album =
         svc.library().album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
@@ -710,12 +740,12 @@ async fn lists(
             ok(f, Some("albumList"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::Search3 => {
-            let (a, al, s) = search_all(app, p, st, device).await?;
-            ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&a, &al, s, st))?))
+            let found = found::search(app, p, st, device).await?;
+            ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(found))?))
         }
         Listing::Search2 => {
-            let (a, al, s) = search_all(app, p, st, device).await?;
-            ok(f, Some("searchResult2"), Some(to_value(&payload::search_result2(&a, &al, s, st))?))
+            let found = found::search(app, p, st, device).await?;
+            ok(f, Some("searchResult2"), Some(to_value(&payload::search_result2(found))?))
         }
         Listing::Search => search1(app, p, f, st, device).await?,
     })
@@ -890,31 +920,6 @@ async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Resu
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
     svc.per_user().set_rating(user, target, stars).await.map_err(|e| internal(&e))?;
     Ok(())
-}
-
-/// `search3` and `search2`: artists, albums and songs, each paged on its own.
-async fn search_all(
-    app: &SubsonicState,
-    p: &Params,
-    st: &Personal,
-    device: Option<&DeviceRow>,
-) -> Result<(Vec<ArtistRow>, Vec<AlbumRow>, Vec<payload::Child>), SubsonicError> {
-    let s = &app.search;
-    // Symfonium and others sync the whole library with an empty query; an empty (or
-    // punctuation-only) query therefore lists everything, paged. Otherwise every word must match
-    // as a prefix, accents ignored, best match first (docs/design/SEARCH.md).
-    let q = p.get("query").unwrap_or("");
-    let artists = s
-        .artists(q, p.number("artistCount", 20, 5000), p.number("artistOffset", 0, u32::MAX))
-        .await
-        .map_err(|e| internal(&e))?;
-    let albums = s
-        .albums(q, p.number("albumCount", 20, 5000), p.number("albumOffset", 0, u32::MAX))
-        .await
-        .map_err(|e| internal(&e))?;
-    let page = found::Page { count: p.number("songCount", 20, 5000), offset: p.number("songOffset", 0, u32::MAX) };
-    let songs = found::songs(app, q, page, st, device).await?;
-    Ok((artists, albums, songs))
 }
 
 /// `search` (Subsonic 1.0): songs matching `any`, or `artist`, `album` and `title` together

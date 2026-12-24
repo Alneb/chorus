@@ -13,6 +13,7 @@ mod links;
 pub mod location;
 pub mod m3u8;
 pub mod made;
+mod named;
 mod nsp;
 mod otherwise;
 pub mod places;

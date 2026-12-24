@@ -1,4 +1,4 @@
-//! Songs of the stream providers for apps that know nothing but a library [G-179] (DISCOVERY.md §9,
+//! Songs, albums and artists of the stream providers for apps that know nothing but a library [G-179] (DISCOVERY.md §9,
 //! SUBSONIC.md, JELLYFIN.md): they follow the library's own answer to a search, and get a row when an app first uses one.
 //!
 //! * **The library doesn't wait for long.** Such an app shows nothing before the whole answer: a new question
@@ -9,6 +9,8 @@
 //!   as every other search.
 //! * **Nothing is stored for a song only shown.** What a provider said of it is remembered in memory. When that
 //!   is gone (a restart), the provider is asked for the one song an app uses.
+
+mod pages;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -25,6 +27,7 @@ use chorus_providers::stream::{Kinds, RemoteHit, StreamError, Tongue};
 use chorus_store::TrackRow;
 use tracing::{debug, warn};
 
+pub use self::pages::{FoundAlbum, FoundArtist, OpenAlbum, OpenArtist};
 use super::Discover;
 use super::cache::AnswerCache;
 use super::cover::{Picture, keep_cover_later};
@@ -41,7 +44,7 @@ const SETTLE: Duration = Duration::from_millis(400);
 const WAIT: Duration = Duration::from_millis(800);
 /// Rows asked of each provider.
 const EACH: u8 = 20;
-/// Songs that follow the library's at most.
+/// Rows of a kind that follow the library's at most.
 const MOST: usize = 20;
 /// Shorter words are still being typed, and name nothing.
 const FEWEST_LETTERS: usize = 3;
@@ -52,13 +55,33 @@ const REMEMBERED: usize = 2_000;
 /// How many of the library's songs a found one is compared with.
 const LIKE_IT: u32 = 5;
 
+/// How many rows of each kind an app still takes after the library's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rooms {
+    pub songs: usize,
+    pub albums: usize,
+    pub artists: usize,
+}
+
+impl Rooms {
+    const fn kinds(self) -> Kinds {
+        Kinds { tracks: self.songs > 0, albums: self.albums > 0, artists: self.artists > 0 }
+    }
+}
+
 /// What such an app asked for.
 #[derive(Debug, Clone, Copy)]
 pub struct Typed<'a> {
     pub device: DeviceId,
     pub words: &'a str,
-    /// How many songs the app still takes after the library's.
-    pub room: usize,
+    pub rooms: Rooms,
+}
+
+/// What the providers have for that, all kinds of it from one question.
+#[derive(Debug, Default)]
+pub struct Heard {
+    rooms: Rooms,
+    hits: Vec<RemoteHit>,
 }
 
 /// A song a provider has, named as it will be once it has its place in the library.
@@ -70,21 +93,27 @@ pub struct FoundSong {
     pub album: Option<String>,
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
+    /// Its place on the album it was opened with.
+    pub number: Option<u32>,
     pub picture: Option<Picture>,
 }
 
-/// A song that follows the library's own answer.
+/// What follows the library's own answer.
 #[derive(Debug, Clone)]
-pub enum Beyond {
+pub enum Follows<Row, New> {
     /// It has its place here, but the words didn't find it.
-    Here(Box<TrackRow>),
-    Found(Box<FoundSong>),
+    Here(Box<Row>),
+    Found(Box<New>),
 }
+
+pub type Beyond = Follows<TrackRow, FoundSong>;
 
 /// What is remembered between the requests of these apps.
 #[derive(Debug)]
 pub(super) struct Memory {
     pub(super) shown: AnswerCache<StreamRef, RemoteHit>,
+    /// Albums and artists.
+    pages: AnswerCache<RemoteRef, RemoteHit>,
     /// What each device asked for last.
     typed: Mutex<HashMap<DeviceId, String>>,
     /// Held while a provider is asked for one song: a player opens it several times at once.
@@ -95,6 +124,7 @@ impl Default for Memory {
     fn default() -> Self {
         Self {
             shown: AnswerCache::lasting(HIT_TTL).holding(REMEMBERED),
+            pages: AnswerCache::lasting(HIT_TTL).holding(REMEMBERED),
             typed: Mutex::default(),
             asking: tokio::sync::Mutex::default(),
         }
@@ -133,6 +163,7 @@ impl FoundSong {
             album: h.album.clone(),
             year: h.year,
             duration_ms: h.duration_ms,
+            number: None,
             picture: h.thumbnail.as_deref().map(|address| Picture::provider(h.provider(), address)),
         })
     }
@@ -145,22 +176,29 @@ impl FoundSong {
 
 impl Discover {
     /// What the providers have for the words, when the device stops at them.
-    async fn songs_typed(&self, device: DeviceId, words: &str) -> Vec<RemoteHit> {
+    pub async fn typed(&self, typed: Typed<'_>) -> Heard {
+        let Typed { device, words, rooms } = typed;
+        let words = bare(words);
+        if rooms == Rooms::default() || self.inner.providers.is_empty() || !worth_asking(words) {
+            return Heard::default();
+        }
+        let kinds = rooms.kinds();
         self.inner.beyond.typed().insert(device, words.to_owned());
-        if !self.begun(words, Kinds::TRACKS, EACH) {
+        if !self.begun(words, kinds, EACH) {
             tokio::time::sleep(SETTLE).await;
             let still = self.inner.beyond.typed().get(&device).is_some_and(|last| last == words);
             if !still {
-                return Vec::new();
+                return Heard::default();
             }
         }
-        match self.search(words, Kinds::TRACKS, EACH, WAIT).await {
+        let hits = match self.search(words, kinds, EACH, WAIT).await {
             Ok(answer) => once(&answer.query, answer.hits).into_iter().map(|o| o.hit).collect(),
             Err(e) => {
                 debug!(error = %e, "the providers weren't asked");
                 Vec::new()
             }
-        }
+        };
+        Heard { rooms, hits }
     }
 
     /// A song that [`Library::beyond`] showed lately.
@@ -191,23 +229,13 @@ impl Discover {
 impl Library<'_> {
     /// The songs that follow `mine`, the library's own answer to the same words: those of the providers, each
     /// once and none that is among `mine`. Whatever goes wrong there leaves the library's answer as it is.
-    pub async fn beyond(
-        &self,
-        discover: &Discover,
-        search: &Search,
-        typed: Typed<'_>,
-        mine: &[TrackRow],
-    ) -> Vec<Beyond> {
-        let words = bare(typed.words);
-        if typed.room == 0 || discover.inner.providers.is_empty() || !worth_asking(words) {
-            return Vec::new();
-        }
+    pub async fn beyond(&self, discover: &Discover, search: &Search, heard: &Heard, mine: &[TrackRow]) -> Vec<Beyond> {
         let mut out: Vec<Beyond> = Vec::new();
-        for hit in discover.songs_typed(typed.device, words).await {
-            if out.len() >= typed.room.min(MOST) {
+        for hit in &heard.hits {
+            if out.len() >= heard.rooms.songs.min(MOST) {
                 break;
             }
-            let Some(song) = FoundSong::of(&hit) else { continue };
+            let Some(song) = FoundSong::of(hit) else { continue };
             if mine.iter().any(|row| song.is(row)) {
                 continue;
             }
@@ -219,7 +247,7 @@ impl Library<'_> {
                     }
                 }
                 Ok(None) => {
-                    discover.inner.beyond.shown.put(song.stream.clone(), hit);
+                    discover.inner.beyond.shown.put(song.stream.clone(), hit.clone());
                     out.push(Beyond::Found(Box::new(song)));
                 }
                 Err(e) => {

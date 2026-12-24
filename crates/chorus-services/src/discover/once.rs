@@ -51,12 +51,25 @@ fn as_long(a: Option<u64>, b: Option<u64>) -> bool {
 /// name more artists than the first one the service names.
 pub(super) fn same_song(found: (&str, &str, Option<u64>), here: (&str, &str, Option<u64>)) -> bool {
     let (title, own) = (Title::parse(&without_noise(found.0)), Title::parse(here.0));
-    let (by, credit) = (sort_key(found.1, KeyKind::Artist), sort_key(here.1, KeyKind::Text));
     title.version() == own.version()
         && title.core_key() == own.core_key()
         && as_long(found.2, here.2)
-        && !by.is_empty()
-        && format!(" {credit} ").contains(&format!(" {by} "))
+        && credited(found.1, here.1)
+}
+
+/// Whether the library's credit names this artist.
+fn credited(by: &str, credit: &str) -> bool {
+    let (by, credit) = (sort_key(by, KeyKind::Artist), sort_key(credit, KeyKind::Text));
+    !by.is_empty() && format!(" {credit} ").contains(&format!(" {by} "))
+}
+
+/// Whether a found album is one of the library's: each a title and who it is by.
+pub(super) fn same_album(found: (&str, &str), here: (&str, &str)) -> bool {
+    album_key(found.0) == album_key(here.0) && credited(found.1, here.1)
+}
+
+pub(super) fn same_artist(found: &str, here: &str) -> bool {
+    NameKey::artist(found) == NameKey::artist(here)
 }
 
 /// Which page of a song is best: the song's own, an upload, a video.

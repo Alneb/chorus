@@ -1,20 +1,20 @@
-//! Songs of the streaming providers [G-179] (chorus-services `discover::beyond`): they follow the library's own
-//! in a search.
+//! Songs, albums and artists of the streaming providers [G-179] (chorus-services `discover::beyond`): they follow the
+//! library's own in a search.
 //!
 //! A song that was only shown has no row: its id is made from its stream (`discover::guid`). [`find`] reads about
 //! what an id names and gives nothing a row; [`used`] is for requests that use the song, and gives it one first.
-//! From then on both of its ids name the same song.
+//! From then on both of its ids name the same song. An album or artist never gets one: [`inside`] lists what is in it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use chorus_domain::id::{TrackId, TrackUid};
 use chorus_domain::scope::Scope;
-use chorus_domain::stream::StreamRef;
-use chorus_services::discover::beyond::{Beyond, FoundSong, Typed};
+use chorus_domain::stream::{RemoteRef, StreamRef};
+use chorus_services::discover::beyond::{Follows, FoundAlbum, FoundArtist, FoundSong, Heard};
 use chorus_services::discover::cover;
-use chorus_services::discover::guid::{guid, is_streams};
-use chorus_services::model::{DeviceRow, Named, TrackRow};
+use chorus_services::discover::guid::{guid, is_streams, page_guid};
+use chorus_services::model::{AlbumRow, ArtistRow, DeviceRow, Named, TrackRow};
 use chorus_services::scrobble::now;
 use serde_json::Value;
 use tracing::debug;
@@ -125,34 +125,112 @@ fn described(app: &JellyfinState, song: &FoundSong, sources: bool) -> Value {
     dto::found(&app.server_id, guid(app.door.key(), &song.stream), song, sources)
 }
 
-/// A shown song as an item.
+/// A shown song, album or artist as an item.
 pub(crate) async fn item(app: &JellyfinState, id: Uuid, sources: bool) -> Result<Option<Value>, Refused> {
-    Ok(shown(app, id).await?.map(|song| described(app, &song, sources)))
+    if let Some(song) = shown(app, id).await? {
+        return Ok(Some(described(app, &song, sources)));
+    }
+    Ok(match page(app, id) {
+        Some(RemoteRef::Album(at)) => app.discover.shown_album(&at).map(|a| album(app, &a)),
+        Some(RemoteRef::Artist(at)) => app.discover.shown_artist(&at).map(|a| artist(app, &a)),
+        _ => None,
+    })
 }
 
-/// The provider's picture of a shown song.
+/// The album or artist an id names, if it was shown lately.
+fn page(app: &JellyfinState, id: Uuid) -> Option<RemoteRef> {
+    is_streams(id).then(|| app.discover.page_of_guid(app.door.key(), id))?
+}
+
+fn album(app: &JellyfinState, a: &FoundAlbum) -> Value {
+    dto::found_album(&app.server_id, page_guid(app.door.key(), &RemoteRef::Album(a.at.clone())), a)
+}
+
+fn artist(app: &JellyfinState, a: &FoundArtist) -> Value {
+    dto::found_artist(&app.server_id, page_guid(app.door.key(), &RemoteRef::Artist(a.at.clone())), a)
+}
+
+/// What an app wants of an artist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    Albums,
+    Songs,
+}
+
+/// What is in a provider's album or artist; `None` when the id names none.
+pub(crate) async fn inside(
+    app: &JellyfinState,
+    device: &DeviceRow,
+    id: Uuid,
+    of: Of,
+    sources: bool,
+) -> Result<Option<Vec<Value>>, Refused> {
+    let Some(page) = page(app, id).filter(|_| device.allows(Scope::Stream)) else { return Ok(None) };
+    let songs = |all: &[FoundSong]| all.iter().map(|song| described(app, song, sources)).collect();
+    Ok(match page {
+        RemoteRef::Album(at) => Some(songs(&app.discover.open_album(&at).await?.songs)),
+        RemoteRef::Artist(at) => {
+            let open = app.discover.open_artist(&at).await?;
+            Some(match of {
+                Of::Albums => open.albums.iter().map(|a| album(app, a)).collect(),
+                Of::Songs => songs(&open.songs),
+            })
+        }
+        RemoteRef::Track { .. } => None,
+    })
+}
+
+/// The provider's picture of a shown song, album or artist.
 pub(crate) async fn picture(app: &JellyfinState, raw: &str, size: Option<u32>) -> Result<Option<PathBuf>, Refused> {
     let Ok(id) = Uuid::parse_str(raw) else { return Ok(None) };
-    let Some(picture) = shown(app, id).await?.and_then(|song| song.picture) else { return Ok(None) };
+    let picture = match page(app, id) {
+        Some(RemoteRef::Album(at)) => app.discover.shown_album(&at).and_then(|a| a.picture),
+        Some(RemoteRef::Artist(at)) => app.discover.shown_artist(&at).and_then(|a| a.picture),
+        _ => shown(app, id).await?.and_then(|song| song.picture),
+    };
+    let Some(picture) = picture else { return Ok(None) };
     Ok(cover::fetch_found(&app.art, None, &picture, size).await.unwrap_or_else(|e| {
-        debug!(error = %e, "a found song's picture can't be had");
+        debug!(error = %e, "a found picture can't be had");
         None
     }))
 }
 
-/// A song that follows the library's own answer.
+/// What follows the library's own answer.
 pub(crate) enum More {
-    /// It is here, but the words didn't find it.
-    Here(TrackId),
+    /// It is here, but the words didn't find it: its row.
+    Here(i64),
     Found(Value),
 }
 
-/// What follows `mine`, the library's songs for the words, while there is room.
-pub(crate) async fn beyond(app: &JellyfinState, typed: Typed<'_>, mine: &[TrackRow], sources: bool) -> Vec<More> {
-    let more = app.svc().library().beyond(&app.discover, &app.search, typed, mine).await;
-    let one = |b: Beyond| match b {
-        Beyond::Here(row) => More::Here(row.id),
-        Beyond::Found(song) => More::Found(described(app, &song, sources)),
-    };
-    more.into_iter().map(one).collect()
+/// The songs that follow `mine`, the library's for the words, while there is room.
+pub(crate) async fn songs(app: &JellyfinState, heard: &Heard, mine: &[TrackRow], sources: bool) -> Vec<More> {
+    let more = app.svc().library().beyond(&app.discover, &app.search, heard, mine).await;
+    more.into_iter()
+        .map(|b| match b {
+            Follows::Here(row) => More::Here(row.id.raw()),
+            Follows::Found(song) => More::Found(described(app, &song, sources)),
+        })
+        .collect()
+}
+
+/// As [`songs`], albums.
+pub(crate) async fn albums(app: &JellyfinState, heard: &Heard, mine: &[AlbumRow]) -> Vec<More> {
+    let more = app.svc().library().albums_beyond(&app.discover, &app.search, heard, mine).await;
+    more.into_iter()
+        .map(|b| match b {
+            Follows::Here(row) => More::Here(row.id.raw()),
+            Follows::Found(a) => More::Found(album(app, &a)),
+        })
+        .collect()
+}
+
+/// As [`songs`], artists.
+pub(crate) async fn artists(app: &JellyfinState, heard: &Heard, mine: &[ArtistRow]) -> Vec<More> {
+    let more = app.svc().library().artists_beyond(&app.discover, &app.search, heard, mine).await;
+    more.into_iter()
+        .map(|b| match b {
+            Follows::Here(row) => More::Here(row.id.raw()),
+            Follows::Found(a) => More::Found(artist(app, &a)),
+        })
+        .collect()
 }

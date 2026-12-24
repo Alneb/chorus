@@ -427,7 +427,7 @@ async fn a_followed_playlists_file_is_written_over() {
     let p = w.at().follow(w.me, &page_of(ID)).await.unwrap();
     crate::playlist_files::sync::sync_configured(&w.store).await.unwrap();
     let files = w.store.playlist_files(p).await.unwrap();
-    assert!(!files.is_empty());
+    assert_ne!(files, []);
     let places = crate::playlist_files::places::Places::configured(&w.store).await.unwrap().unwrap();
     let at = places.file(&files[0].location).unwrap();
     assert!(at.starts_with(w.dir.path()), "a test writes in its own folder: {}", at.display());

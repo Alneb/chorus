@@ -8,15 +8,18 @@
 
 use axum::response::Response;
 use chorus_domain::id::{ArtistId, ReleaseId};
+use chorus_domain::stream::RemoteRef;
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
-use chorus_services::model::Personal;
+use chorus_services::model::{DeviceRow, Personal};
+use chorus_services::scrobble::now;
 use serde::Serialize;
 
+use crate::found;
 use crate::ids::{self, SubsonicId};
 use crate::payload::{self, AlbumDir, ArtistsId3, Child, iso8601};
 use crate::response::{Format, SubsonicError, ok, to_value};
-use crate::{Params, internal};
+use crate::{Opened, Params, SubsonicState, internal};
 
 /// Subsonic's `Indexes`: the artists by letter, and when the library last changed (ms).
 #[derive(Debug, Serialize)]
@@ -62,13 +65,31 @@ pub async fn indexes(svc: Services<'_>, p: &Params, f: Format, st: &Personal) ->
 }
 
 /// `getMusicDirectory`: an artist's albums, or an album's songs.
-pub async fn directory(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
-    let dir = match SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? {
+pub async fn directory(page: &Opened<'_>) -> Result<Response, SubsonicError> {
+    let (svc, st) = (page.app.svc(), page.st);
+    let dir = match page.named().await? {
         Some(SubsonicId::Artist(id)) => artist(svc, id, st).await?,
         Some(SubsonicId::Album(id)) => album(svc, id, st).await?,
+        _ => elsewhere(page.app, page.raw, page.device).await?,
+    };
+    Ok(ok(page.f, Some("directory"), Some(to_value(&dir)?)))
+}
+
+/// An album or artist that only a streaming provider has.
+async fn elsewhere(app: &SubsonicState, raw: &str, device: Option<&DeviceRow>) -> Result<Directory, SubsonicError> {
+    let (name, child) = match ids::page_of(raw) {
+        Some(RemoteRef::Artist(_)) => {
+            let open = found::artist(app, raw, device).await?;
+            let dir = |a| payload::album_dir(payload::found_album(a, &[], now()));
+            (open.artist.name, Entries::Albums(open.albums.iter().map(dir).collect()))
+        }
+        Some(RemoteRef::Album(_)) => {
+            let open = found::album(app, raw, device).await?;
+            (open.album.title, Entries::Songs(open.songs.iter().map(payload::found).collect()))
+        }
         _ => return Err(SubsonicError::not_found("directory")),
     };
-    Ok(ok(f, Some("directory"), Some(to_value(&dir)?)))
+    Ok(Directory { id: raw.to_owned(), parent: None, name, starred: None, user_rating: None, child })
 }
 
 async fn artist(svc: Services<'_>, id: ArtistId, st: &Personal) -> Result<Directory, SubsonicError> {

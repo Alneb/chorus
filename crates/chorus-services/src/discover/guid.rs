@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chorus_auth::{ServerKey, mark};
-use chorus_domain::stream::{ProviderId, SoundCloudTrackId, StreamRef, VideoId};
+use chorus_domain::stream::{ProviderId, RemoteRef, SoundCloudTrackId, StreamRef, VideoId};
 use uuid::Uuid;
 
 use super::Discover;
@@ -84,6 +84,19 @@ pub fn guid(key: &ServerKey, stream: &StreamRef) -> Uuid {
     made(key, (service << NAME_BITS) | name)
 }
 
+/// The id of an album's or artist's page: always the same one. Its name doesn't fit, so it is looked for among those shown
+/// lately ([`Discover::page_of_guid`]).
+pub fn page_guid(key: &ServerKey, page: &RemoteRef) -> Uuid {
+    let kind = match page {
+        RemoteRef::Track { stream, .. } => return guid(key, stream),
+        RemoteRef::Album(_) => "album",
+        RemoteRef::Artist(_) => "artist",
+    };
+    let name = format!("{kind} {} {}", page.provider(), page.key());
+    let name = mark(key, "remote-page", name.as_bytes()) >> (u128::BITS - NAME_BITS);
+    made(key, (BANDCAMP << NAME_BITS) | name)
+}
+
 /// Whether an id has the shape of a stream's. No row has one of these.
 pub const fn is_streams(id: Uuid) -> bool {
     id.get_version_num() == VERSION
@@ -93,7 +106,7 @@ pub const fn is_streams(id: Uuid) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 enum Says {
     Stream(StreamRef),
-    /// A page of Bandcamp's, by its hash.
+    /// A page, by its hash: a song's of Bandcamp's, or an album's or artist's of anybody's.
     Page,
 }
 
