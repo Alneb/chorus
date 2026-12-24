@@ -93,13 +93,6 @@
   ],
   "query": "SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id WHERE t.recording_id = c.id AND r.hidden = 0 ORDER BY t.id LIMIT 1) AS \"track?: i64\", p.artist_id AS \"artist?: i64\", count(*) AS \"plays!: i64\", max(l.listened_at) AS \"last!: i64\" FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key JOIN recording c ON c.id = k.recording_id AND c.hidden = 0 LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0 WHERE l.user_id = ?1 AND NOT EXISTS (SELECT 1 FROM liked f WHERE f.user_id = ?1 AND f.recording_id = c.id AND f.feeling = 'hate') AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?1 AND x.scope = 'shuffle_radio' AND (x.recording_id = c.id OR x.artist_id = p.artist_id)) GROUP BY c.id HAVING count(*) >= ?2 AND max(l.listened_at) < ?3 ORDER BY 3 DESC, 4 DESC LIMIT ?4"
  },
- "14b23d9c34ce": {
-  "plan": [
-   "scan copy by an index",
-   "sort"
-  ],
-  "query": "SELECT c.id AS \"id!: i64\", t.release_id AS \"release!: i64\", d.path AS \"dir!: String\", f.path AS \"path!: String\" FROM copy c JOIN track t ON t.id = c.track_id JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id WHERE c.loudness IS NULL AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL AND (t.release_id > ?1 OR (t.release_id = ?1 AND c.id > ?2)) ORDER BY t.release_id, c.id LIMIT ?3"
- },
  "17c405f1f21a": {
   "plan": [
    "scan artist"
@@ -424,12 +417,6 @@
    "sort"
   ],
   "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL AND u.paused_at IS NULL ORDER BY d.id"
- },
- "672d0c2d52dd": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT c.id AS \"id!: i64\", c.recording_id AS \"recording!: i64\", c.track_id AS \"track!: i64\", c.duration_ms, c.loudness FROM track t JOIN copy c ON c.track_id = t.id WHERE t.release_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL ORDER BY c.track_id, c.pick_rank DESC, c.id"
  },
  "674f92c7d720": {
   "plan": [
@@ -1031,6 +1018,12 @@
    "unreadable: no such column: g.default_release_id"
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.release_group_id AS \"album!: i64\", f.release_id IS r.id AS \"front!: bool\" FROM release r JOIN album_front f ON f.release_group_id = r.release_group_id WHERE r.id IN (SELECT value FROM json_each(?1))"
+ },
+ "e10710934e56": {
+  "plan": [
+   "unreadable: no such column: g.default_release_id"
+  ],
+  "query": "WITH w AS MATERIALIZED (SELECT value AS uuid FROM json_each(?1)) SELECT 'track' AS \"kind!: String\", t.id AS \"id!: i64\", t.uuid AS \"uid!: String\" FROM w JOIN track t ON t.uuid = w.uuid UNION ALL SELECT 'release', r.id, r.uuid FROM w JOIN release r ON r.uuid = w.uuid UNION ALL SELECT 'release', f.release_id, g.uuid FROM w JOIN release_group g ON g.uuid = w.uuid JOIN album_front f ON f.release_group_id = g.id WHERE f.release_id IS NOT NULL UNION ALL SELECT 'artist', a.id, a.uuid FROM w JOIN artist a ON a.uuid = w.uuid UNION ALL SELECT 'playlist', p.id, p.uuid FROM w JOIN playlist p ON p.uuid = w.uuid UNION ALL SELECT 'genre', g.id, g.uuid FROM w JOIN genre g ON g.uuid = w.uuid UNION ALL SELECT d.entity, d.new_id, d.old_uuid FROM w JOIN redirect d ON d.old_uuid = w.uuid"
  },
  "e1c53f5f5e52": {
   "plan": [

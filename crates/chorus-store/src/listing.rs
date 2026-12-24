@@ -210,7 +210,7 @@ impl Store {
     }
 
     /// What each of these ids names, in one read. An id merged away leads to its survivor; an
-    /// unknown one is left out.
+    /// unknown one is left out. An album without an edition said, as the phone knows them, is its edition shown.
     pub async fn named(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, Named>> {
         if ids.is_empty() {
             return Ok(HashMap::new());
@@ -221,6 +221,8 @@ impl Store {
             r#"WITH w AS MATERIALIZED (SELECT value AS uuid FROM json_each(?1))
                SELECT 'track' AS "kind!: String", t.id AS "id!: i64", t.uuid AS "uid!: String" FROM w JOIN track t ON t.uuid = w.uuid
                UNION ALL SELECT 'release', r.id, r.uuid FROM w JOIN release r ON r.uuid = w.uuid
+               UNION ALL SELECT 'release', f.release_id, g.uuid FROM w JOIN release_group g ON g.uuid = w.uuid
+                 JOIN album_front f ON f.release_group_id = g.id WHERE f.release_id IS NOT NULL
                UNION ALL SELECT 'artist', a.id, a.uuid FROM w JOIN artist a ON a.uuid = w.uuid
                UNION ALL SELECT 'playlist', p.id, p.uuid FROM w JOIN playlist p ON p.uuid = w.uuid
                UNION ALL SELECT 'genre', g.id, g.uuid FROM w JOIN genre g ON g.uuid = w.uuid
@@ -283,5 +285,14 @@ mod tests {
         assert_eq!(found.get(&row.uid.uuid()), Some(&Named::Album(row.id)));
         assert_eq!(found.get(&genre.uuid()), Some(&Named::Genre(jazz)));
         assert_eq!(found.len(), 2);
+        let album: String = sqlx::query_scalar(
+            "SELECT g.uuid FROM release_group g JOIN release r ON r.release_group_id = g.id WHERE r.id = ?",
+        )
+        .bind(blue)
+        .fetch_one(store.reader())
+        .await
+        .unwrap();
+        let album = Uuid::parse_str(&album).unwrap();
+        assert_eq!(store.named(&[album]).await.unwrap().get(&album), Some(&Named::Album(row.id)));
     }
 }
