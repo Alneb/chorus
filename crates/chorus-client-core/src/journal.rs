@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use chorus_domain::curation::{ActorKind, EventKind, ReviewKind};
 use chorus_domain::identity::Evidence;
 use chorus_domain::like::Feeling;
-use chorus_domain::rating::Stars;
+use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::curation::{EventDto, LibraryRef, ReviewDto, SideDto};
 use chorus_wire::per_user::{MarkDto, MarkEventDto, TargetRef};
 use serde_json::Value;
@@ -94,11 +94,24 @@ fn name(names: &Names, key: DocKey) -> String {
     })
 }
 
-fn stars(s: Option<Stars>) -> String {
-    s.map_or_else(|| "no stars".to_owned(), |s| "\u{2605}".repeat(usize::from(s.get())))
+fn stars(s: Stars) -> String {
+    "\u{2605}".repeat(usize::from(s.get()))
 }
 
-/// "loved “Archangel”", "rated “Untrue” ★★★★", "hid Burial from shuffle"; "(undone)" when it was.
+/// What was kept out of where, or let back in.
+const fn kept_from(scope: ExclusionScope, on: bool) -> &'static str {
+    match (scope, on) {
+        (ExclusionScope::ShuffleRadio, true) => "kept out of shuffle:",
+        (ExclusionScope::ShuffleRadio, false) => "back in shuffle:",
+        (ExclusionScope::Recommendations, true) => "never suggested again:",
+        (ExclusionScope::Recommendations, false) => "suggested again:",
+        (ExclusionScope::ReleaseRadar, true) => "kept out of the new releases:",
+        (ExclusionScope::ReleaseRadar, false) => "back in the new releases:",
+    }
+}
+
+/// "loved “Archangel”", "rated “Untrue” ★★★★", "kept out of shuffle: Burial"; "(undone)" when it was,
+/// "(undo)" when it took another back. The web says the same (`Marks.svelte`).
 pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
     let what = match &m.mark {
         Some(MarkDto::Like { recording, before, after }) => {
@@ -111,14 +124,14 @@ pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
             format!("{verb} {}", name(names, DocKey::Recording(*recording)))
         }
         Some(MarkDto::Star { target, on }) => {
-            format!("{} {}", if *on { "starred" } else { "unstarred" }, name(names, target_key(*target)))
+            format!("{} {}", if *on { "loved" } else { "no longer loved:" }, name(names, target_key(*target)))
         }
         Some(MarkDto::Rating { target, after, .. }) => {
-            format!("rated {} {}", name(names, target_key(*target)), stars(*after))
+            let what = name(names, target_key(*target));
+            after.map_or_else(|| format!("took the rating off {what}"), |s| format!("rated {what} {}", stars(s)))
         }
         Some(MarkDto::Exclusion { scope, target, on }) => {
-            let verb = if *on { "hid" } else { "unhid" };
-            format!("{verb} {} ({})", name(names, target_key(*target)), scope.as_str().replace('_', " "))
+            format!("{} {}", kept_from(*scope, *on), name(names, target_key(*target)))
         }
         None => "a change".to_owned(),
     };
@@ -127,9 +140,9 @@ pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
 
 /// `what` was done, taken back, or takes something back.
 fn told(m: &MarkEventDto, what: &str) -> String {
-    let undo = if m.undoes.is_some() { "undid: " } else { "" };
+    let undo = if m.undoes.is_some() { " (undo)" } else { "" };
     let undone = if m.undone_by.is_some() { " (undone)" } else { "" };
-    format!("{undo}{what}{undone}")
+    format!("{what}{undo}{undone}")
 }
 
 /// How far apart the two halves of one press are written, at most.
@@ -284,7 +297,6 @@ fn evidence_word(e: &Evidence) -> String {
 mod tests {
     use super::*;
     use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid};
-    use chorus_domain::rating::ExclusionScope;
     use chorus_domain::time::UnixMs;
 
     fn uid<T: std::str::FromStr>(n: u8) -> T
@@ -325,7 +337,14 @@ mod tests {
             on: true,
         });
         hide.undone_by = Some(uid(9));
-        assert_eq!(mark_line(&hide, &names), "hid Burial (shuffle radio) (undone)");
+        assert_eq!(mark_line(&hide, &names), "kept out of shuffle: Burial (undone)");
+        let star = MarkEventDto {
+            undoes: Some(uid(9)),
+            ..mark(MarkDto::Star { target: TargetRef::Artist(artist), on: false })
+        };
+        assert_eq!(mark_line(&star, &names), "no longer loved: Burial (undo)");
+        let off = mark(MarkDto::Rating { target: TargetRef::Artist(artist), before: Stars::new(4), after: None });
+        assert_eq!(mark_line(&off, &names), "took the rating off Burial");
     }
 
     #[test]
