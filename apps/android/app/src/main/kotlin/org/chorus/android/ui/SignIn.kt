@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -284,7 +285,8 @@ private fun WayIn(kind: Kind, note: String, first: Boolean, enabled: Boolean, on
 @Composable
 private fun Back(title: String, enabled: Boolean, back: () -> Unit) {
   BackHandler(enabled, back)
-  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+  // The arrow itself stands in line with the fields under it, not the round it is pressed on.
+  Row(Modifier.offset(x = (-12).dp), Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.BACK, "Back", back, enabled = enabled)
     Text(title, style = Type.heading.copy(fontSize = 22.sp, lineHeight = 28.sp))
   }
@@ -342,7 +344,7 @@ internal fun Field(
     value, change,
     modifier.fillMaxWidth(),
     label = { Text(label, maxLines = 1) },
-    placeholder = { Text(hint, color = LocalColours.current.rest) },
+    placeholder = { Text(hint, color = LocalColours.current.soft) },
     trailingIcon = if (!peek) null else ({
       Text(if (shown) "Hide" else "Show", Modifier.presses(if (shown) "Hide what is typed" else "Show what is typed") { shown = !shown }.padding(horizontal = 14.dp), style = Type.small, color = LocalColours.current.soft)
     }),

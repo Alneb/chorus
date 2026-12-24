@@ -66,7 +66,7 @@ fun Arranging(playlist: String, page: Page, done: () -> Unit) {
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = 4.dp, end = GUTTER), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(start = 4.dp, end = GUTTER, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.BACK, "Back", done)
       Column(Modifier.weight(1f)) {
         Text(page.title, style = Type.heading, maxLines = 1)

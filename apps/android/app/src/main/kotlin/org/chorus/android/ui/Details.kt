@@ -127,7 +127,7 @@ private fun By(c: Did) {
 
 @Composable
 fun Facts(facts: List<Told>, inset: Dp = GUTTER) {
-  Column(Modifier.fillMaxWidth().padding(inset, 6.dp), Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxWidth().padding(inset, 6.dp), Arrangement.spacedBy(8.dp)) {
     for (f in facts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(f.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
       Text(f.value, Modifier.weight(1f), style = Type.small)

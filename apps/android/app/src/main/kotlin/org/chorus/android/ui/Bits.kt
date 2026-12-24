@@ -44,7 +44,7 @@ import uniffi.chorus.Trouble
 /** A page's name, and the way back. `back`: what it does first. */
 @Composable
 fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
-  Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.padding(start = 4.dp, end = GUTTER, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.BACK, "Back", back)
     Text(title, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }

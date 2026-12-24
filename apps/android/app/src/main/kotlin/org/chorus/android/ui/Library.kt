@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -89,9 +90,10 @@ fun LibraryScreen() {
   var kind by rememberSaveable { mutableIntStateOf(0) }
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // As high with the line under the title as without: choosing a part doesn't move the page.
+    Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        Text("Your library", style = Type.title)
+        Text("Your library", Modifier.semantics { heading() }, style = Type.title)
         if (kind < 4 && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
       }
       // The other lists come from the server whole.

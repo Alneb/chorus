@@ -184,7 +184,7 @@ private fun MenuSheet(menu: Menu, gone: () -> Unit) {
   val scope = rememberCoroutineScope()
   ModalBottomSheet(gone, sheetState = state, containerColor = colours.panel, contentColor = colours.ink) {
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
-      Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+      Row(Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (menu.cover != null) Cover(menu.cover, menu.title, 52.dp)
         Column {
           // A name the lists cut is read here.

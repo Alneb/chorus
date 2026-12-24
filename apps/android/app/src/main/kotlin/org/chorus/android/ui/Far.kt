@@ -146,7 +146,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
       if (far.songs.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (screen.album && far.saved == null && !LocalGuest.current) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
-        Press(Glyph.MORE, "More about ${far.title}", ::more)
+        Press(Glyph.MORE, "More about ${far.title}", ::more, Modifier.offset(x = (-12).dp))
         Spacer(Modifier.weight(1f))
         Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) })
         RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) })
