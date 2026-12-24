@@ -31,7 +31,8 @@ page, it is the events.
 - **`artists`** says who an album is by, on all of its editions: `[{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]`.
   Its songs keep their own artists.
 - **`genres`** says what an artist plays, the main genre first: `["ska", "punk rock"]`. `null` goes back to what the
-  sources say. A song or an album that has genres of its own keeps them ([Genres](GENRES.md)).
+  sources say. A song or an album that has genres of its own keeps them, unless they
+  come from Last.fm or Bandcamp ([Genres](GENRES.md)).
 - **`default_edition`** is the edition that the album shows first. It must be one of the album's; `null` lets chorus
   choose again ([Identity](IDENTITY.md)).
 - **`hidden`** takes a song out of lists. A person's marks on it stay.

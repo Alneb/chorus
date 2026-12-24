@@ -54,6 +54,7 @@ use crate::discover::identify::{Identified, Versions};
 use crate::discover::search::{ProviderOutcome, SearchStatus};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
+use crate::metadata::words::album_page_says;
 use crate::metadata::{Metadata, MetadataError};
 use crate::services::Services;
 
@@ -404,6 +405,9 @@ impl Whole<'_> {
             for r in named.into_iter().filter(|r| album_key(&r.title) == title) {
                 let Some(facts) = self.store.release_facts(r.id.raw()).await? else { continue };
                 if listed.has_half(&facts.query.tracks) {
+                    if let AlbumAt::Provider(page) = &at {
+                        album_page_says(self.store, self.discover, r.id, page).await;
+                    }
                     ours = Some(Ours { hidden: r.hidden, ..self.ours(r.id, facts).await? });
                     break;
                 }
@@ -422,7 +426,7 @@ impl Whole<'_> {
         if self.discover.nobody_lists(id) {
             return Ok(Listed::ours(&ours.facts));
         }
-        let Ok(Some(listed)) = tokio::time::timeout(SEARCH_WAIT, self.provider_album(ours)).await else {
+        let Ok(Some(listed)) = tokio::time::timeout(SEARCH_WAIT, self.provider_album(id, ours)).await else {
             self.discover.note_nobody_lists(id);
             return Ok(Listed::ours(&ours.facts));
         };
@@ -434,7 +438,7 @@ impl Whole<'_> {
     }
 
     /// A provider's album of this title and artist that has our songs.
-    async fn provider_album(&self, ours: &Query) -> Option<Listed> {
+    async fn provider_album(&self, id: Id<Release>, ours: &Query) -> Option<Listed> {
         let (title, artist) = (ours.facts.title.as_deref()?, ours.facts.artists.first()?);
         let kinds = Kinds { tracks: false, albums: true, artists: false };
         let answer = self.discover.search(&format!("{artist} {title}"), kinds, 5, SEARCH_WAIT).await.ok()?;
@@ -444,7 +448,11 @@ impl Whole<'_> {
         };
         let RemoteRef::Album(at) = &answer.hits.iter().find(same)?.target else { return None };
         let listed = Listed::provider(self.discover.album(at).await.ok()?);
-        listed.has_half(&ours.tracks).then_some(listed)
+        if !listed.has_half(&ours.tracks) {
+            return None;
+        }
+        album_page_says(self.store, self.discover, id, at).await;
+        Some(listed)
     }
 
     /// Part the albums of ours that streams of another album of the same name stand on ([`MixedAlbum`]). One
@@ -909,6 +917,7 @@ mod tests {
             album_type: None,
             thumbnail: None,
             tracks: canned.rows.clone(),
+            tags: Vec::new(),
         });
         let discover = Discover::new(vec![Arc::new(canned)], None);
         assert_eq!(Services::new(&store).whole(&discover, None, &art, &key).part_mixed().await.unwrap(), 2);

@@ -665,6 +665,7 @@ mod tests {
                     available_at: None,
                     duration_ms: None,
                     skips: Vec::new(),
+                    tags: Vec::new(),
                 })
             })
         }

@@ -127,6 +127,8 @@ pub struct Resolved {
     pub duration_ms: Option<u64>,
     /// Parts to skip while it plays ([`skips`]; YouTube only; empty when off or unknown).
     pub skips: Vec<chorus_domain::skip::SkipSegment>,
+    /// The words its page is tagged with (Bandcamp's; any word, not only genres).
+    pub tags: Vec<String>,
 }
 
 /// How a stream's URL is read.
@@ -148,6 +150,8 @@ pub struct RemoteAlbum {
     pub album_type: Option<String>,
     pub thumbnail: Option<String>,
     pub tracks: Vec<RemoteHit>,
+    /// As [`Resolved::tags`].
+    pub tags: Vec<String>,
 }
 
 /// An artist page: top songs, releases and related artists.

@@ -16,6 +16,7 @@ pub mod housekeeping;
 pub mod import;
 pub mod jellyfin;
 pub mod lastfm_app;
+pub mod lastfm_words;
 pub mod listens_cmd;
 pub mod log_ring;
 pub mod loudness;

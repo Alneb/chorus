@@ -5,7 +5,8 @@
 //!   no duration; a track page has it.
 //! * **Album pages and resolve:** every item page embeds its data as JSON in a `data-tralbum`
 //!   attribute: the tracks with their durations, page links and the MP3 128 stream URL
-//!   (`file["mp3-128"]`, valid until the `token=<unix s>_…` it carries). One GET answers both.
+//!   (`file["mp3-128"]`, valid until the `token=<unix s>_…` it carries). One GET answers both. The words
+//!   the artist tagged it with are links of the page; an artist's own page has none.
 //! * **Artist pages:** `<band>/music` lists every record: the first ones as `music-grid-item` rows of
 //!   the page, the rest as JSON in `data-client-items`. A band with one record is sent to that
 //!   record's page instead. A label's page names each record's own artist.
@@ -217,6 +218,9 @@ struct Tralbum {
     current: Option<Current>,
     #[serde(default)]
     trackinfo: Vec<TrackInfo>,
+    /// From the page around it ([`page_tags`]).
+    #[serde(skip)]
+    tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -239,7 +243,22 @@ fn parse_tralbum(html: &str) -> Result<Tralbum, PageError> {
         + "data-tralbum=\"".len();
     let end = html[start..].find('"').ok_or_else(|| PageError::Shape("data-tralbum unterminated".into()))?;
     let json = unescape_html(&html[start..start + end]);
-    serde_json::from_str(&json).map_err(|e| PageError::Shape(format!("data-tralbum: {e}")))
+    let t: Tralbum = serde_json::from_str(&json).map_err(|e| PageError::Shape(format!("data-tralbum: {e}")))?;
+    Ok(Tralbum { tags: page_tags(html), ..t })
+}
+
+/// Tags read of one page, and the longest one: the page can be anybody's.
+const TAGS: usize = 30;
+const TAG_CHARS: usize = 60;
+
+/// The words an item page is tagged with, in its order: genres, places, moods, whatever the artist typed.
+fn page_tags(html: &str) -> Vec<String> {
+    html.split("<a class=\"tag\"")
+        .skip(1)
+        .filter_map(|a| between(a, ">", "</a>").map(words))
+        .filter(|t| !t.is_empty() && t.chars().count() <= TAG_CHARS)
+        .take(TAGS)
+        .collect()
 }
 
 /// The entities an HTML attribute value uses (`&quot;`, `&amp;`, numeric ones).
@@ -343,6 +362,7 @@ fn album_of(target: &AlbumRef, root: &str, t: &Tralbum) -> RemoteAlbum {
         album_type: Some("Album".to_owned()),
         thumbnail: art(t),
         tracks,
+        tags: t.tags.clone(),
     }
 }
 
@@ -476,6 +496,7 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
         available_at: None,
         duration_ms: secs_ms(ti.duration),
         skips: Vec::new(),
+        tags: t.tags.clone(),
     })
 }
 
@@ -639,6 +660,15 @@ mod tests {
         assert_eq!(a.tracks[1].title, "Rain & \"Ruins\"", "entities decoded");
         assert_eq!(a.tracks[1].artists, ["Guest Singer"], "a track's own artist wins");
         assert_eq!(a.tracks[0].duration_ms, Some(102_400));
+        assert_eq!(a.tags, ["electronic", "drum & bass", "Oslo"], "every word of the page, entities decoded");
+    }
+
+    #[test]
+    fn a_page_cant_bring_endless_tags() {
+        let link = |word: &str| format!("<a class=\"tag\" href=\"https://bandcamp.com/discover/x\"\n>{word}</a>");
+        let page = format!("{}{}{}", link(" "), link(&"x".repeat(200)), link("ambient").repeat(500));
+        assert_eq!(page_tags(&page), vec!["ambient"; TAGS]);
+        assert!(page_tags("<a class=\"tag\" href=\"x\"").is_empty());
     }
 
     #[test]
@@ -649,6 +679,7 @@ mod tests {
         assert!(r.url.contains("/mp3-128/101?"));
         assert_eq!(r.expires_at, Some(UnixMs(1_797_100_490_000)));
         assert_eq!((r.bitrate_kbps, r.duration_ms), (Some(128), Some(102_400)));
+        assert_eq!(r.tags, ["ambient"]);
         let album = parse_tralbum(&fixture("album.html")).unwrap();
         assert!(matches!(resolved_of(&s, &album), Err(PageError::Shape(_))), "an album page is no track");
         assert!(matches!(parse_tralbum("<html></html>"), Err(PageError::Shape(_))));

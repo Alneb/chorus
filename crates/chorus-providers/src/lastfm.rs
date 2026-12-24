@@ -252,6 +252,33 @@ impl LastFm {
         }
     }
 
+    /// `artist.getTopTags`, or with a title `album.getTopTags` or `track.getTopTags`: the words people tag it
+    /// with and how much each is used (100: the most). Any word, not only genres. Nothing for what Last.fm
+    /// doesn't know.
+    pub async fn top_tags(&self, artist: &str, title: Option<Titled<'_>>) -> Result<Vec<(String, u32)>, ProviderError> {
+        let mut p =
+            BTreeMap::from([("artist".to_owned(), artist.to_owned()), ("autocorrect".to_owned(), "1".to_owned())]);
+        let method = match title {
+            None => "artist.getTopTags",
+            Some(Titled::Album(name)) => {
+                p.insert("album".into(), name.to_owned());
+                "album.getTopTags"
+            }
+            Some(Titled::Track(name)) => {
+                p.insert("track".into(), name.to_owned());
+                "track.getTopTags"
+            }
+        };
+        match self.call_coded(method, p, Signed::No, Method::Get).await {
+            Ok(v) => Ok(top_tags_of(&v)),
+            Err((Some(NOT_FOUND), _)) => Ok(Vec::new()),
+            Err((Some(PRO_REQUIRED), _)) => Err(ProviderError::auth(format!(
+                "{SERVICE} gives tags only to an API key whose owner has Last.fm Pro (error 33)"
+            ))),
+            Err((_, e)) => Err(e),
+        }
+    }
+
     /// `track.updateNowPlaying`.
     pub async fn update_now_playing(&self, text: &ListenText) -> Result<(), ProviderError> {
         let mut p = BTreeMap::new();
@@ -375,6 +402,24 @@ impl LastFm {
             ))),
         }
     }
+}
+
+/// "Invalid parameters": how the reads say that they know no such artist, album or track.
+const NOT_FOUND: i64 = 6;
+
+/// What of an artist's a question is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Titled<'a> {
+    Album(&'a str),
+    Track(&'a str),
+}
+
+/// The tags of a `…getTopTags` answer: a list, or one object when there is one. What nobody uses is left out.
+fn top_tags_of(v: &Value) -> Vec<(String, u32)> {
+    let said = &v["toptags"]["tag"];
+    let tags = said.as_array().map_or_else(|| std::slice::from_ref(said), Vec::as_slice);
+    let used = |t: &Value| int(&t["count"]).and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0);
+    tags.iter().filter_map(|t| Some((t["name"].as_str()?.trim().to_owned(), used(t)?))).collect()
 }
 
 /// lfm error 14: "This token has not been authorized" (the person hasn't approved it yet).

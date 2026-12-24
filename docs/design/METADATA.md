@@ -44,7 +44,7 @@ anything.
 ## 4. The crates and their ports
 
 `chorus-metadata` is pure: no HTTP, no database, no files. Its modules are `normal`, `model`, `consensus`, `rules`,
-`aliases`, `lookup`, `neighbours`, `hearing`, `picture`, `relations` and `weblink`.
+`aliases`, `lookup`, `neighbours`, `hearing`, `picture`, `relations`, `weblink` and `words`.
 
 `chorus-metadata-sources` holds the adapters `musicbrainz`, `catalogue`, `acoustid`, `coverart`, `discogs`, `fanart`,
 `listenbrainz` and `wikidata`, over a shared paced HTTP client (`web`). Only `chorus-server` names an adapter; everything
@@ -57,6 +57,7 @@ else works through the ports. A test in `chorus-server` (`tests/it/layers.rs`) e
 | `MetadataSource` | `lookup` | records by id, candidates for a query, contents, genres, relations |
 | `PictureSource` | `picture` | whether a record can have a picture, and its front picture |
 | `AudioLookup` | `hearing` | which recordings a fingerprint sounds like |
+| `PeoplesWords` | `words` | the words people tag an artist, an album or a song with |
 
 A `MetadataSource` states its `Capabilities`: the record kinds it has, and whether it can be asked by ISRC, by barcode
 and by text. Its main methods:
@@ -215,6 +216,7 @@ A match that a person refused is remembered as `blocked` and is not made again.
 |---|---|
 | A library scan | The file's tags, then claims of source `file_tag` |
 | MusicBrainz, the catalogue | Records, links and claims |
+| Last.fm, Bandcamp's pages | [Genres](GENRES.md) |
 | Wikidata, ListenBrainz | Texts, links, genres, neighbouring artists ([artist information](ARTIST-INFO.md), [genres](GENRES.md)) |
 | Lyrics and pictures | Their own tables ([lyrics](LYRICS.md), [cover art](COVER-ART.md)) |
 | Plays and imports | Listens, linked to recordings ([merging listens](LISTEN-MERGE.md)) |
@@ -378,7 +380,7 @@ Every option can also be set by environment or in the settings file; see [Deploy
 | Reading linked records again | 90 days, ten per pass |
 | Texts and pictures | 30 days for a record that is asked for; a week, then longer, for "nothing found" |
 | Relations | 180 days |
-| Genres | 180 days |
+| Genres | 180 days; from Last.fm 30 days |
 
 All passes stop with the server and continue where they were.
 

@@ -667,6 +667,7 @@ impl Fetcher {
             Some(k)
         } else {
             let audio = self.discover.audio(stream).await.map_err(unanswered)?;
+            crate::metadata::words::song_page_says(&self.store, stream, audio.resolved()).await;
             board.step(Step::Fetching, Watch::Stream(stream.clone()));
             audio.keep().await.map_err(later)?
         };

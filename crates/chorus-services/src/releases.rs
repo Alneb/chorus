@@ -361,6 +361,7 @@ mod tests {
             album_type: None,
             thumbnail: None,
             tracks: canned.rows.clone(),
+            tags: Vec::new(),
         });
         let known = crate::discover::Discover::new(vec![std::sync::Arc::new(canned)], None);
         assert_eq!(refresh(&known).await, HashSet::from(["New".to_owned()]));

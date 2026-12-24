@@ -159,6 +159,7 @@ impl StreamProvider for Urls {
                 available_at: self.available_at,
                 duration_ms: None,
                 skips: Vec::new(),
+                tags: Vec::new(),
             })
         })
     }

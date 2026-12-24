@@ -1,6 +1,7 @@
 //! Genres from the sources beside the files and MusicBrainz's records (docs/design/GENRES.md) [G-330]: ListenBrainz
-//! for artists, albums and songs with a MusicBrainz id, the catalogue for artists. Each source's word stays its own
-//! claim. Discogs is only shown live: its terms allow keeping nothing of its API.
+//! for artists, albums and songs with a MusicBrainz id, the catalogue for artists; then people's words
+//! ([`super::words`]) for what is still without any. Each source's word stays its own claim. Discogs is only shown
+//! live: its terms allow keeping nothing of its API.
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Mbid;
@@ -28,11 +29,16 @@ impl Metadata {
     /// Ask for the genres of up to `limit` artists, albums and songs each; whether more are waiting. A source that
     /// refuses ends the pass.
     pub async fn genres_pass(&self, limit: u32) -> Result<bool, MetadataError> {
+        let now = crate::scrobble::now();
+        self.forget_words(now, limit).await?;
         let mut more = false;
         for (kind, field) in KINDS {
             more |= self.listenbrainz_genres(kind, field, limit).await?;
         }
         more |= self.catalogue_genres(limit).await?;
+        if !more {
+            self.ask_for_words(now, limit).await?;
+        }
         Ok(more)
     }
 

@@ -2,6 +2,7 @@
 //! field is read. Pure text rules; the curated list lives in the store's `genre` table.
 
 use crate::key::NameKey;
+use crate::source::Source;
 
 /// Two spellings with this key are one genre: the name key without its spaces, so "Hip Hop",
 /// "hip-hop" and "HipHop" meet, and "R&B" meets "R and B".
@@ -28,6 +29,18 @@ pub fn split_genres(value: &str) -> impl Iterator<Item = &str> {
     value.split(';').flat_map(|v| v.split(" / ")).map(str::trim).filter(|v| GenreKey::new(v).is_some())
 }
 
+/// Whether what a source calls a genre may be any word: people tag music there with places, moods and names too.
+/// Such a word counts only when a source with a list of genres knows it.
+pub const fn takes_any_word(source: Source) -> bool {
+    matches!(source, Source::LastFm | Source::Bandcamp)
+}
+
+/// How much a source's word for a genre counts beside the others'. MusicBrainz's and ListenBrainz's are votes for
+/// genres of a list, a file's tag is the owner's own: these count whole. Any word counts by the source's prior.
+pub const fn genre_weight(source: Source) -> f64 {
+    if takes_any_word(source) { source.prior() } else { 1.0 }
+}
+
 crate::wire_enum! {
     /// Who tagged something with a genre (`entity_tag.source`): the sources with a column value of
     /// their own; any other one is [`TagSource::Provider`].
@@ -48,7 +61,7 @@ crate::wire_enum! {
 impl TagSource {
     /// Where a claim's genre is filed. Not a bijection: what the schema has no name for is a
     /// provider's word (the claim itself keeps the exact source).
-    pub fn of(source: crate::source::Source) -> Self {
+    pub fn of(source: Source) -> Self {
         Self::parse(source.as_str()).unwrap_or(Self::Provider)
     }
 }
@@ -56,7 +69,6 @@ impl TagSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::source::Source;
 
     fn key(s: &str) -> Option<String> {
         GenreKey::new(s).map(|k| k.as_str().to_owned())
@@ -86,5 +98,15 @@ mod tests {
         assert_eq!(TagSource::of(Source::FileTag), TagSource::FileTag);
         assert_eq!(TagSource::of(Source::MusicBrainz), TagSource::MusicBrainz);
         assert_eq!(TagSource::of(Source::Catalogue), TagSource::Provider);
+    }
+
+    /// Bandcamp's words are the artist's own, Last.fm's anybody's; both stand behind a list of genres.
+    #[test]
+    fn free_words_count_less_than_genres_of_a_list() {
+        let weight = genre_weight;
+        assert!(weight(Source::MusicBrainz) >= weight(Source::FileTag));
+        assert!(weight(Source::FileTag) > weight(Source::Bandcamp));
+        assert!(weight(Source::Bandcamp) > weight(Source::LastFm));
+        assert!(!takes_any_word(Source::ListenBrainz), "only its tags that are genres are read");
     }
 }

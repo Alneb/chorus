@@ -104,6 +104,7 @@ impl World {
             album_type: Some("Album".into()),
             thumbnail: Some("https://lh3.googleusercontent.com/abc=w60-h60".into()),
             tracks: canned.rows.clone(),
+            tags: Vec::new(),
         });
         state.discover = Discover::new(vec![Arc::new(canned)], None);
         if let Some(title) = source {

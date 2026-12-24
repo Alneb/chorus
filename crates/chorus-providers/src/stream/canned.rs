@@ -23,6 +23,8 @@ pub struct Canned {
     pub artist: Option<RemoteArtist>,
     /// What an app is told for its own look-ups.
     pub clients: Vec<LookUpClient>,
+    /// The tags of every song's page.
+    pub tags: Vec<String>,
 }
 
 /// The one file a [`Canned`] provider's streams play, and what to skip in it.
@@ -57,7 +59,15 @@ impl Canned {
                 })
             })
             .collect();
-        Self { id: ProviderId::YtMusic, rows, audio: None, album: None, artist: None, clients: Vec::new() }
+        Self {
+            id: ProviderId::YtMusic,
+            rows,
+            audio: None,
+            album: None,
+            artist: None,
+            clients: Vec::new(),
+            tags: Vec::new(),
+        }
     }
 
     #[must_use]
@@ -139,6 +149,7 @@ impl StreamProvider for Canned {
                 available_at: None,
                 duration_ms: row.and_then(|h| h.duration_ms),
                 skips: a.skips.clone(),
+                tags: self.tags.clone(),
             })
         })
     }

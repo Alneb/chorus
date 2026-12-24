@@ -117,7 +117,7 @@ and which ones need a key, is in [SERVICES](design/SERVICES.md).
 |---|---|---|
 | [MusicBrainz](https://musicbrainz.org) | Core data CC0; supplementary data, such as genres and votes, CC BY-NC-SA 3.0 | Identification, credits, relations, genres |
 | [Cover Art Archive](https://coverartarchive.org) (MetaBrainz and the Internet Archive) | Covers belong to their owners | Album covers |
-| [ListenBrainz](https://listenbrainz.org), [Last.fm](https://www.last.fm) | Their own terms | Scrobbles, similar artists, playlists |
+| [ListenBrainz](https://listenbrainz.org), [Last.fm](https://www.last.fm) | Their own terms | Scrobbles, similar artists, playlists, genres |
 | [fanart.tv](https://fanart.tv) | Community art, through its API with the server's own key | Artist pictures |
 | [Wikidata](https://www.wikidata.org) | CC0 | Links and pictures of artists |
 | [Wikipedia](https://www.wikipedia.org) | CC BY-SA 4.0; shown with a link to the page | Descriptions |
