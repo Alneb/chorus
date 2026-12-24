@@ -713,7 +713,7 @@ async fn a_love_by_id_only_gets_its_names_and_is_looked_for() {
     let mut tx = store.write().await.unwrap();
     tx.note_text_lookup(w.user, &key, StreamLookup::NoResult).await.unwrap();
     tx.commit().await.unwrap();
-    assert!(loves_due(&w).await.is_empty());
+    assert_eq!(loves_due(&w).await, [""; 0]);
     assert_eq!(super::musicbrainz::sweep(store, &mb, 10).await.unwrap().looked_up, 0);
     assert_eq!(mb.calls(), [format!("recording {ARCHANGEL_MBID}")]);
 
@@ -724,7 +724,7 @@ async fn a_love_by_id_only_gets_its_names_and_is_looked_for() {
     tx.commit().await.unwrap();
     assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
     w.s.set_like(w.user, LikeTarget::Mbid(Mbid::parse(ARCHANGEL_MBID).unwrap()), None).await.unwrap();
-    assert!(store.likes(w.user, 10).await.unwrap().is_empty());
+    assert_eq!(store.likes(w.user, 10).await.unwrap().len(), 0);
 }
 
 #[tokio::test]
@@ -735,7 +735,7 @@ async fn a_love_by_id_only_goes_to_the_song_the_library_has() {
     let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]);
     assert_eq!(sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap().linked, 1);
     assert_eq!(w.s.store().feeling_about(w.user, w.archangel).await.unwrap(), Some(Feeling::Love));
-    assert!(loves_due(&w).await.is_empty());
+    assert_eq!(loves_due(&w).await, [""; 0]);
 }
 
 #[tokio::test]
@@ -752,7 +752,7 @@ async fn a_loved_id_musicbrainz_does_not_know_waits() {
     assert_eq!((r.looked_up, r.no_match), (1, 1));
     assert_eq!(sweep_user(store, &mb, w.user, 10).await.unwrap(), SweepReport::default());
     assert_eq!(mb.calls().len(), 1, "not asked again in the next pass");
-    assert!(loves_due(&w).await.is_empty());
+    assert_eq!(loves_due(&w).await, [""; 0]);
     assert_eq!(store.likes(w.user, 10).await.unwrap().len(), 1, "the love stays");
     let in_two_days = UnixMs(super::now().0 + 2 * 24 * 3_600_000);
     assert_eq!(store.loves_without_names(w.user, in_two_days, 10).await.unwrap().len(), 1);
