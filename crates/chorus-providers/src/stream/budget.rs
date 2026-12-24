@@ -23,8 +23,8 @@ use std::time::Duration;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
-use super::StreamError;
 use super::guard::Priority;
+use super::{Cause, StreamError};
 use crate::extract::cookies::CookieFolder;
 
 /// Calls a second in the long run, and how many may come at once.
@@ -135,6 +135,11 @@ pub fn who() -> Who {
 /// plays next. Only these may use the uploaded cookies.
 pub fn for_a_person() -> bool {
     who() != Who::Itself && crate::extract::priority() == Priority::Interactive
+}
+
+/// Whether the service refuses this server, now or since a moment ago.
+pub fn keeps_out(e: &StreamError) -> bool {
+    is_refusal(e) || matches!(e, StreamError::CircuitOpen(_, _, Cause::Limited))
 }
 
 /// Whether YouTube refused chorus itself with this, rather than one video or one question.
@@ -482,6 +487,11 @@ impl Budget {
     pub fn shut(&self, who: Who, what: What) -> Option<UnixMs> {
         let session = self.session(who, what);
         self.with(|s, now| (s.shut(now, who, what, session), false))
+    }
+
+    /// Until when YouTube isn't asked for somebody who waits, after a refusal.
+    pub fn refused_until(&self) -> Option<UnixMs> {
+        [What::Play, What::Look].into_iter().filter_map(|what| self.shut(Who::Person, what)).max()
     }
 
     /// Note how a call went.

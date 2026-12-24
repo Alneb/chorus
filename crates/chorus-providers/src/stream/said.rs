@@ -3,6 +3,7 @@
 //! the log; every app shows these ([`StreamError::said`]).
 
 use chorus_domain::stream::ProviderId;
+use chorus_domain::time::UnixMs;
 
 use super::{StreamError, budget};
 
@@ -83,7 +84,7 @@ impl Cause {
     pub fn says(self, provider: ProviderId) -> String {
         let service = provider.display_name();
         match self {
-            Self::Limited => format!("{service} is limiting this server, which asked it too often"),
+            Self::Limited => format!("{service} refuses this server, which asked it too often"),
             Self::HoldsBack => format!("chorus is holding back so that {service} doesn't block this server"),
             Self::Country => format!("{service} doesn't offer this song in the server's country"),
             Self::Account => format!("{service} only plays this song to people who are signed in there"),
@@ -99,20 +100,20 @@ impl Cause {
 }
 
 impl StreamError {
-    /// What an app shows: who is in trouble, and until when if that is known.
+    /// What an app shows: who is in trouble, and until when chorus waits if that is known.
     pub fn said(&self) -> String {
         match self {
             Self::NotFound => "this song is no longer on its streaming service".to_owned(),
             Self::Unavailable(p, m) => match Cause::of(m) {
                 Cause::Unknown => format!("{}: {m}", Cause::Unknown.says(*p)),
+                Cause::Limited => refused(*p),
                 cause => cause.says(*p),
             },
             Self::Timeout(p) => Cause::NoAnswer.says(*p),
             Self::CircuitOpen(p, until, cause) => {
-                let left = u64::try_from(until.0.saturating_sub(crate::http::now().0)).unwrap_or(0);
-                format!("{}; try again in {} min", cause.says(*p), left.div_ceil(60_000).max(1))
+                format!("{}; {}", cause.says(*p), waits(*cause, *until))
             }
-            Self::Broken(p, m) if budget::refuses(m) => Cause::Limited.says(*p),
+            Self::Broken(p, m) if budget::refuses(m) => refused(*p),
             Self::Broken(p, _) => Cause::Changed.says(*p),
             Self::Busy(..) => {
                 "chorus is restarting the part that reads the streaming services; try again in a moment".to_owned()
@@ -123,11 +124,30 @@ impl StreamError {
     }
 }
 
+/// What happens until `until`: chorus asks nothing of a service that refuses it, so another try sooner is no use.
+fn waits(cause: Cause, until: UnixMs) -> String {
+    let left = u64::try_from(until.0.saturating_sub(crate::http::now().0)).unwrap_or(0);
+    let min = left.div_ceil(60_000).max(1);
+    match cause {
+        Cause::Limited => format!("chorus asks it again in {min} min"),
+        _ => format!("try again in {min} min"),
+    }
+}
+
+/// The refusal itself: the pause it began is the budget's to tell.
+fn refused(provider: ProviderId) -> String {
+    let said = Cause::Limited.says(provider);
+    let youtube = matches!(provider, ProviderId::YouTube | ProviderId::YtMusic);
+    match budget::shared().filter(|_| youtube).and_then(|b| b.refused_until()) {
+        Some(until) => format!("{said}; {}", waits(Cause::Limited, until)),
+        None => said,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::extract::ExtractError;
-    use chorus_domain::time::UnixMs;
 
     const P: ProviderId = ProviderId::YouTube;
 
@@ -169,7 +189,11 @@ mod tests {
         let until = UnixMs(crate::http::now().0 + 90_000);
         assert_eq!(
             StreamError::CircuitOpen(P, until, Cause::Limited).said(),
-            "YouTube is limiting this server, which asked it too often; try again in 2 min"
+            "YouTube refuses this server, which asked it too often; chorus asks it again in 2 min"
+        );
+        assert_eq!(
+            StreamError::CircuitOpen(P, until, Cause::NoAnswer).said(),
+            "the server gets no answer from YouTube; try again in 2 min"
         );
     }
 }
