@@ -578,6 +578,7 @@ impl WriteTx {
                 self.touch_claimed(claimed, into).await?;
             }
             self.keep_owned(kind, from, into, steps).await?;
+            self.keep_genres_by_hand(kind, from, into, steps).await?;
             if kind == MergeKind::Artist {
                 self.rekey_credits(into, steps).await?;
                 self.keep_artist_mbid(from, into, steps).await?;
@@ -1249,9 +1250,15 @@ impl WriteTx {
         let shape = self.shape(t).await?;
         let sql = format!("DELETE FROM \"{t}\" WHERE {}", shape.key_where());
         for k in keys {
-            let mut q = sqlx::query(audited(sql.clone()));
+            // A lock told with its event goes only while it is that event's: a person's later one stays.
+            let of_event = k.get("event_id").filter(|_| t == "user_override");
+            let only = if of_event.is_some() { " AND event_id IS ?" } else { "" };
+            let mut q = sqlx::query(audited(format!("{sql}{only}")));
             for col in &shape.key {
                 q = bind_value(q, k.get(col).unwrap_or(&Value::Null), shape.is_blob(col));
+            }
+            if let Some(event) = of_event {
+                q = bind_value(q, event, false);
             }
             q.execute(self.conn()).await?;
         }

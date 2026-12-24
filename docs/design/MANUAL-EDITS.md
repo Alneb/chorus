@@ -52,7 +52,8 @@ An artist's picture is set as described in [Cover art](COVER-ART.md).
 ```
 
 `into` stays. The other's names stay as aliases, and its MusicBrainz id is kept too, so a file with the old name or id
-finds the one that stayed. Its old id keeps working in links. Questions that chorus asks by itself are answered in the
+finds the one that stayed. Its old id keeps working in links. Genres set by hand go along too, unless the one that
+stays has some of its own. Questions that chorus asks by itself are answered in the
 review inbox ([Curation API](API-CURATION.md)).
 
 ## Moving a track

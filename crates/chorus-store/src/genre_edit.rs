@@ -12,7 +12,7 @@ use chorus_domain::id::Id;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::edit::Place;
+use super::edit::{Place, obj};
 use super::{Edit, LATER, MergeKind, Step, corrupt};
 use crate::{Result, StoreError, WriteTx};
 
@@ -172,6 +172,40 @@ impl WriteTx {
             return Err(StoreError::NotFound("genre"));
         };
         steps.extend(self.respell_by_hand(&was, &now).await?.into_iter().map(Step::Respelled));
+        Ok(())
+    }
+
+    /// The genres somebody set for what goes into another are the other's too, unless it has some set by hand.
+    /// `from`'s row stays for the undo, as every lock's does.
+    pub(super) async fn keep_genres_by_hand(
+        &mut self,
+        kind: MergeKind,
+        from: i64,
+        into: i64,
+        steps: &mut Vec<Step>,
+    ) -> Result<()> {
+        let entity = kind.as_str();
+        let kept: Option<Option<i64>> = sqlx::query_scalar(
+            "INSERT INTO user_override (entity, id, field, value, event_id)
+             SELECT entity, ?3, field, value, event_id FROM user_override
+             WHERE entity = ?1 AND id = ?2 AND field = 'genre'
+             ON CONFLICT (entity, id, field) DO NOTHING RETURNING event_id",
+        )
+        .bind(entity)
+        .bind(from)
+        .bind(into)
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(event) = kept {
+            // With its event: what somebody sets after the merge isn't the merge's to undo.
+            let key = obj(&[
+                ("entity", json!(entity)),
+                ("id", json!(into)),
+                ("field", json!("genre")),
+                ("event_id", json!(event)),
+            ]);
+            steps.push(Step::Inserted { table: "user_override".into(), keys: vec![key] });
+        }
         Ok(())
     }
 
@@ -492,6 +526,46 @@ mod tests {
         edit(Edit::Genres(GenresFor::Song(song), None)).await;
         assert_eq!(both().await, (named(&["Dubstep"]), named(&["Dubstep"])), "as the file says");
         assert_eq!(store.genres_of_song(song).await.unwrap(), (named(&["Dubstep"]), false));
+    }
+
+    #[tokio::test]
+    async fn genres_set_by_hand_stay_when_their_song_goes_into_another() {
+        let (store, _dir) = store().await;
+        let mut songs = Vec::new();
+        for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+            let mut f = file(&format!("B/{n}.opus"), title, n, Codec::Opus);
+            f.tags.genres = vec!["Dubstep".into()];
+            songs.push(add_file(&store, &f).await.0);
+        }
+        let (from, into) = (songs[0], songs[1]);
+        let set = async |song, genre: &str| {
+            let mut tx = store.write().await.unwrap();
+            let genres = Some(vec![genre.to_owned()]);
+            tx.edit(&Edit::Genres(GenresFor::Song(song), genres), &Actor::Auto).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let merge = async || {
+            let mut tx = store.write().await.unwrap();
+            let why = Decision::by_hand(&Actor::Auto);
+            let event = tx.merge(MergeKind::Recording, from.raw(), into.raw(), &why).await.unwrap();
+            tx.commit().await.unwrap();
+            event
+        };
+        let of = async |song| store.genres_of_song(song).await.unwrap();
+        let by_hand = |genre: &str| (vec![genre.to_owned()], true);
+
+        set(from, "Ambient").await;
+        let merged = merge().await;
+        assert_eq!(of(into).await, by_hand("Ambient"));
+        undo(&store, merged).await.unwrap();
+        assert_eq!((of(from).await, of(into).await), (by_hand("Ambient"), (vec!["Dubstep".into()], false)));
+
+        let again = merge().await;
+        set(into, "Garage").await;
+        undo(&store, again).await.unwrap();
+        assert_eq!(of(into).await, by_hand("Garage"), "set after the merge");
+        merge().await;
+        assert_eq!(of(into).await, by_hand("Garage"), "its own stay");
     }
 
     /// The history of a server from before songs and albums could have genres of their own.
