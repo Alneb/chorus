@@ -79,8 +79,11 @@ chorus: an album's editions, their labels, pressings and credits, an artist's ot
 page. Nothing of it is kept, so it needs a connection.
 
 ## Playlists
-**To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
+**To make a playlist**, press **New playlist** beside **Playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.
+
+The mark with the lines beside it sorts the side bar and the Playlists page: by name, last song added, when it was made,
+number of songs or owner. Choose the same order again to turn it round.
 
 **To change the order**, drag the songs. If you sorted the list by something else, **Save this order** makes that the
 playlist's order.
