@@ -106,6 +106,14 @@ fn text(v: Option<&str>) -> Value {
     v.map_or(Value::Null, |s| Value::String(s.to_owned()))
 }
 
+fn country(v: Option<&String>) -> Result<Option<String>> {
+    let c = clean(v, "country")?;
+    if c.as_ref().is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
+        return Err(StoreError::Refused("a country is two upper-case letters (ISO 3166-1)".into()));
+    }
+    Ok(c)
+}
+
 /// A trimmed, non-empty text, or a refusal naming the field.
 fn clean(v: Option<&String>, field: &str) -> Result<Option<String>> {
     match v.map(|s| s.trim()) {
@@ -173,11 +181,7 @@ impl Edit {
                 p("release", id.raw(), vec![("status", v.clone())], Some(v))
             }
             Self::ReleaseCountry(id, c) => {
-                let c = clean(c.as_ref(), "country")?;
-                if c.as_ref().is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
-                    return Err(StoreError::Refused("a country is two upper-case letters (ISO 3166-1)".into()));
-                }
-                let v = text(c.as_deref());
+                let v = text(country(c.as_ref())?.as_deref());
                 p("release", id.raw(), vec![("country", v.clone())], Some(v))
             }
             Self::ReleaseBarcode(id, b) => {
