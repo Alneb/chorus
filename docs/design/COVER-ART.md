@@ -54,7 +54,7 @@ When neither the files nor the folder have a picture, one from outside can stand
 | Cover Art Archive | Front covers | A matched MusicBrainz album | `--cover-art-archive` (off) |
 | fanart.tv | Portraits | A matched MusicBrainz artist and a key | `--fanart-key-file` |
 | Wikidata and Wikimedia Commons | Portraits, with author and licence | The artist's Wikidata item, or the name and an album ([details](ARTIST-INFO.md)) | `--wikidata` (on) |
-| The [catalogue file](CATALOGUE.md) | Covers and portraits | A catalogue file prepared with its extras | `--catalogue` |
+| The [catalogue file](CATALOGUE.md) | Covers and portraits | A catalogue file prepared with its extras; an artist by their Spotify page, else as the file credits them on a song of theirs that is matched | `--catalogue` |
 
 - They are asked in this order, and the first that has a picture is kept.
 - "None" is remembered for a week, then longer. A source that is down is left alone until the next pass.

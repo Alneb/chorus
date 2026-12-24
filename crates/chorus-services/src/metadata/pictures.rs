@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{Query, SourceError};
+use chorus_metadata::lookup::{Query, Related, SourceError};
 use chorus_metadata::model::{ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_metadata::picture::{Picture, PictureSource};
@@ -317,13 +317,35 @@ impl Metadata {
                 continue;
             }
             // What MusicBrainz names besides: the Spotify page, for the catalogue's portrait.
-            let Some(mb) = known.iter().find(|r| r.source == Source::MusicBrainz) else { continue };
-            let more: Vec<RecordRef> = self.stand_ins(mb).await.into_iter().filter(|r| !known.contains(r)).collect();
+            let mut more = match known.iter().find(|r| r.source == Source::MusicBrainz) {
+                Some(mb) => self.stand_ins(mb).await,
+                None => Vec::new(),
+            };
+            more.extend(self.on_songs(&a.name, &a.songs).await);
+            more.retain(|r| !known.contains(r));
+            more.dedup();
             if self.ask_pictures(g, PictureOf::Artist(a.artist), &more, report).await? {
                 report.portraits += 1;
             }
         }
         Ok(())
+    }
+
+    /// The artist of this name as the catalogue credits it on `songs`. The song is known to be the same one, so
+    /// a namesake isn't meant: most artists who are only streamed have a name and nothing else.
+    async fn on_songs(&self, name: &str, songs: &[String]) -> Vec<RecordRef> {
+        let name = NameKey::artist(name);
+        let mut found = Vec::new();
+        for id in songs {
+            let Ok(song) = RecordRef::new(Source::Catalogue, RecordKind::Track, id.clone()) else { continue };
+            let record = self.record(&song).await.unwrap_or_else(|e| {
+                debug!(error = %e, "a song of the catalogue can't be read; its artist gets no picture through it");
+                None
+            });
+            let credited = record.iter().flat_map(|r| r.related(Related::CreditedArtist));
+            found.extend(credited.filter(|a| NameKey::artist(&a.name) == name).map(|a| a.reference.clone()));
+        }
+        found
     }
 
     /// [`Metadata::ask_picture`] for each record in turn, until one has a picture; whether one did.

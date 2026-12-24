@@ -97,6 +97,9 @@ pub struct ArtistToPicture {
     pub artist: Id<Artist>,
     pub mbid: Option<String>,
     pub wikidata: Option<String>,
+    pub name: String,
+    /// Songs of theirs whose place in the catalogue is sure, a few: each names its artists there.
+    pub songs: Vec<String>,
 }
 
 impl WriteTx {
@@ -445,24 +448,39 @@ impl Store {
             .collect())
     }
 
-    /// Credited artists known to MusicBrainz or Wikidata that have no picture.
+    /// Artists that have no picture and something to ask by: MusicBrainz or Wikidata knows them, or one of
+    /// their songs is in the catalogue.
     pub async fn artists_to_picture(&self) -> Result<Vec<ArtistToPicture>> {
-        let rows = sqlx::query!(
-            r#"SELECT a.id AS "id!: i64",
-                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'
-                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "mbid?: String",
-                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'
-                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "wikidata?: String"
-               FROM artist a
-               WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
-               ORDER BY a.id"#
-        )
-        .fetch_all(self.reader())
-        .await?;
+        type Row = (i64, Option<String>, Option<String>, String, Option<String>);
+        let link = |source: &str| {
+            format!(
+                "(SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = '{source}'
+                    AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1)"
+            )
+        };
+        let asked = format!(
+            "SELECT a.id, {} AS mbid, {} AS wikidata, n.text,
+                    (SELECT group_concat(s.external_id, ' ') FROM
+                        (SELECT DISTINCT l.external_id FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                         JOIN source_link l ON l.recording_id = r.id AND l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked'
+                         WHERE p.artist_id = a.id ORDER BY 1 LIMIT 3) s) AS songs
+             FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
+             WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
+             ORDER BY a.id",
+            link("musicbrainz"),
+            link("wikidata")
+        );
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(asked)).fetch_all(self.reader()).await?;
         Ok(rows
             .into_iter()
-            .filter(|r| r.mbid.is_some() || r.wikidata.is_some())
-            .map(|r| ArtistToPicture { artist: Id::from_raw(r.id), mbid: r.mbid, wikidata: r.wikidata })
+            .map(|(id, mbid, wikidata, name, songs)| ArtistToPicture {
+                artist: Id::from_raw(id),
+                mbid,
+                wikidata,
+                name,
+                songs: songs.iter().flat_map(|s| s.split(' ')).map(str::to_owned).collect(),
+            })
+            .filter(|a| a.mbid.is_some() || a.wikidata.is_some() || !a.songs.is_empty())
             .collect())
     }
 

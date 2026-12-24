@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Source};
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
+use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Share, Source};
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{AlbumOrder, Editions, PictureOf, SourceLink, Store};
@@ -190,6 +190,61 @@ async fn an_artist_nothing_is_linked_to_is_found_by_name_once_and_gives_way_to_m
     assert_eq!(m.gather_pass(10).await.unwrap().portraits, 1);
     let face = art::portrait(&store, &art, artist, None).await.unwrap().unwrap();
     assert_eq!(std::fs::read(face).unwrap(), png(4));
+}
+
+/// The catalogue, with one song: by Burial and somebody else.
+struct OneSong;
+
+impl MetadataSource for OneSong {
+    fn source(&self) -> Source {
+        Source::Catalogue
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Track], by_isrc: false, by_barcode: false, text_search: false }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> {
+        std::future::ready(self.decode(r, "{}").map(Some))
+    }
+    fn decode(&self, r: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        let credited = |name: &str| RelatedRecord {
+            relation: Related::CreditedArtist,
+            reference: RecordRef::new(Source::Catalogue, RecordKind::Artist, format!("id-{name}")).unwrap(),
+            name: name.into(),
+            credited_as: None,
+            share: Share::FULL,
+        };
+        Ok(Record {
+            reference: r.clone(),
+            facts: Facts::default(),
+            tracks: vec![],
+            stated: vec![],
+            related: vec![credited("Somebody"), credited("BURIAL")],
+            payload: payload.to_owned(),
+        })
+    }
+    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
+        std::future::ready(Ok(Vec::new()))
+    }
+}
+
+#[tokio::test]
+async fn an_artist_known_by_name_alone_is_pictured_through_a_song_the_catalogue_has() {
+    let (store, dir) = store().await;
+    add_file(&store, &file("Burial/Untrue/1.opus", "Archangel", 1, Codec::Opus)).await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let faces = Shelf::new(Source::Catalogue, [("id-Somebody", png(5)), ("id-BURIAL", png(6))]);
+    let m = Metadata::new(store.clone(), vec![Arc::new(OneSong)]).with_pictures(art.clone(), vec![faces.clone()]);
+    assert_eq!(m.gather_pass(10).await.unwrap().portraits, 0, "no song of theirs is known there yet");
+
+    let record = RecordRef::new(Source::Catalogue, RecordKind::Track, "song").unwrap();
+    let link = SourceLink { entity: EntityKind::Recording, id: 1, record, method: LinkMethod::Text, confidence: 0.99 };
+    let mut tx = store.write().await.unwrap();
+    tx.link_unjournaled(&link).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(m.gather_pass(10).await.unwrap().portraits, 1);
+    assert_eq!(faces.asked(), ["id-BURIAL"], "the other artist of the song isn't meant");
+    let face = art::portrait(&store, &art, Id::from_raw(1), None).await.unwrap().unwrap();
+    assert_eq!(std::fs::read(face).unwrap(), png(6));
 }
 
 /// G-440: a source that can't answer now is a failure to try again, never "there is none".
