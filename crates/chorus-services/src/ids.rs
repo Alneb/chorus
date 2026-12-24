@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::id::{Id, Uid};
-use chorus_store::{HasUid, Named, Resolved};
+use chorus_domain::entity::{Artist, Recording, ReleaseGroup};
+use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, Uid};
+use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, HasUid, Named, Resolved, SongIds};
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::services::area;
+use crate::services::{area, pass};
 
 area!(
     /// Uuid ↔ row id.
@@ -17,6 +18,18 @@ area!(
 );
 
 impl Ids<'_> {
+    pass! {
+        /// What the library knows of MusicBrainz's ids: of songs, with the releases they are on.
+        fn song_ids(songs: &[RecordingId]) -> HashMap<RecordingId, SongIds>;
+        fn album_ids(albums: &[ReleaseId]) -> HashMap<ReleaseId, AlbumIds>;
+        fn artist_ids(artists: &[ArtistId]) -> HashMap<ArtistId, Mbid<Artist>>;
+        /// And the other way round: what the library has of them.
+        fn recordings_by_mbid(ids: &[Mbid<Recording>]) -> HashMap<Mbid<Recording>, RecordingId>;
+        fn genres_of_songs(songs: &[RecordingId]) -> HashMap<RecordingId, Vec<String>>;
+        fn artists_by_mbid(ids: &[Mbid<Artist>]) -> HashMap<Mbid<Artist>, ArtistOfMbid>;
+        fn albums_by_mbid(ids: &[Mbid<ReleaseGroup>]) -> HashMap<Mbid<ReleaseGroup>, AlbumOfMbid>;
+    }
+
     /// Where `uid` leads: its own row, a merge survivor, or unknown.
     pub async fn resolve<T: HasUid>(&self, uid: Uid<T>) -> Result<Resolved<T>> {
         Ok(self.store.resolve_uid(uid).await?)

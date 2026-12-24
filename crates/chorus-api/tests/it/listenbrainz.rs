@@ -117,7 +117,7 @@ impl World {
     async fn night(&self) -> String {
         let (_, made) = self.call("POST", "/api/playlists", &self.me, Some(json!({"name": "Night"}))).await;
         let users = self.store.users().await.unwrap();
-        let of = |name: &str| users.iter().find(|u| u.user.name.to_string() == name).unwrap().user.id;
+        let of = |name: &str| users.iter().find(|u| u.user.name == name).unwrap().user.id;
         let list = self.store.playlists(of("me")).await.unwrap().remove(0).id;
         let song = |mbid: Option<&str>| NewEntry {
             matched: EntryMatch::Unresolved,

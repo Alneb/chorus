@@ -16,12 +16,12 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-struct Fixture {
-    app: axum::Router,
-    scrobbles: Scrobbles,
-    key: String,
+pub(crate) struct Fixture {
+    pub(crate) app: axum::Router,
+    pub(crate) scrobbles: Scrobbles,
+    pub(crate) key: String,
     capture_key: String,
-    user: chorus_domain::id::UserId,
+    pub(crate) user: chorus_domain::id::UserId,
     _dir: tempfile::TempDir,
 }
 
@@ -30,7 +30,7 @@ async fn lb_account(f: &Fixture) -> chorus_domain::id::ScrobbleAccountId {
     chorus_store::sink_test_support::account_of(f.scrobbles.store(), f.user, Sink::ListenBrainz).await
 }
 
-async fn fixture() -> Fixture {
+pub(crate) async fn fixture() -> Fixture {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
@@ -50,14 +50,14 @@ async fn fixture() -> Fixture {
     }
 }
 
-async fn send(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
+pub(crate) async fn send(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 
-fn submit(path: &str, key: Option<&str>, body: &Value) -> Request<Body> {
+pub(crate) fn submit(path: &str, key: Option<&str>, body: &Value) -> Request<Body> {
     let mut r = Request::post(path).header(header::CONTENT_TYPE, "application/json; charset=UTF-8");
     if let Some(k) = key {
         r = r.header(header::AUTHORIZATION, format!("Token {k}"));
@@ -65,7 +65,7 @@ fn submit(path: &str, key: Option<&str>, body: &Value) -> Request<Body> {
     r.body(Body::from(body.to_string())).unwrap()
 }
 
-fn get(path: &str, key: Option<&str>) -> Request<Body> {
+pub(crate) fn get(path: &str, key: Option<&str>) -> Request<Body> {
     let mut r = Request::get(path);
     if let Some(k) = key {
         r = r.header(header::AUTHORIZATION, format!("Token {k}"));
@@ -73,11 +73,11 @@ fn get(path: &str, key: Option<&str>) -> Request<Body> {
     r.body(Body::empty()).unwrap()
 }
 
-fn json_of(s: &str) -> Value {
+pub(crate) fn json_of(s: &str) -> Value {
     serde_json::from_str(s).unwrap()
 }
 
-const TS: i64 = 1_700_000_000;
+pub(crate) const TS: i64 = 1_700_000_000;
 
 fn single(ts: i64, title: &str) -> Value {
     json!({ "listen_type": "single", "payload": [{

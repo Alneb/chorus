@@ -80,7 +80,7 @@ mod tests {
         let song = lib.join("CDs/Untrue.wav");
         wav_of(&song, 4000);
         let mut bytes = std::fs::read(&song).unwrap();
-        for (n, sample) in bytes[HEAD..].chunks_exact_mut(2).enumerate() {
+        for (n, sample) in bytes[HEAD..].as_chunks_mut::<2>().0.iter_mut().enumerate() {
             sample.copy_from_slice(&u16::try_from(n * 37 % 65_536).unwrap().to_le_bytes());
         }
         std::fs::write(&song, &bytes).unwrap();

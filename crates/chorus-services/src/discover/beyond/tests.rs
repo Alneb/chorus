@@ -6,8 +6,8 @@ use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::{
     BoxFuture, Cause, ProviderHealth, RemoteAlbum, RemoteArtist, Resolved, SearchQuery, StreamProvider,
 };
-use chorus_store::Store;
 use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{AlbumOrder, Editions, Store};
 
 use super::*;
 use crate::Services;
@@ -96,8 +96,9 @@ impl Setup {
     /// What follows the library's songs for these words, with `~` before the library's own rows.
     async fn follows(&self, device: i64, words: &str, count: usize) -> Vec<String> {
         let mine = self.search.tracks(words, 20, 0).await.unwrap();
-        let typed = Typed { device: Id::from_raw(device), words, room: count.saturating_sub(mine.len()) };
-        let more = Services::new(&self.store).library().beyond(&self.discover, &self.search, typed, &mine).await;
+        let rooms = Rooms { songs: count.saturating_sub(mine.len()), ..Rooms::default() };
+        let heard = self.discover.typed(Typed { device: Id::from_raw(device), words, rooms }).await;
+        let more = Services::new(&self.store).library().beyond(&self.discover, &self.search, &heard, &mine).await;
         more.into_iter()
             .map(|b| match b {
                 Beyond::Here(row) => format!("~{}", row.title),
@@ -159,7 +160,7 @@ async fn only_words_somebody_stops_at_are_asked() {
     for nothing in ["", "  ", "\"\"", "*", "l", "\"lu\"", "...!"] {
         assert!(s.follows(1, nothing, 500).await.is_empty(), "{nothing:?}");
     }
-    assert!(s.fake.asked().is_empty());
+    assert_eq!(s.fake.asked(), [""; 0]);
     let typing = async |device: i64, words: &str, after: u64| {
         tokio::time::sleep(Duration::from_millis(after)).await;
         s.follows(device, words, 20).await
@@ -221,4 +222,88 @@ async fn a_bandcamp_songs_uuid_is_found_again_once_it_was_used() {
     assert_eq!(named(&restarted).await, None, "nobody used it");
     s.place(&s.discover, &page).await.unwrap();
     assert_eq!(named(&restarted).await, Some(page));
+}
+
+fn page_of(title: &str, artists: &[&str], songs: Vec<RemoteHit>) -> RemoteAlbum {
+    RemoteAlbum {
+        target: AlbumRef::parse(ProviderId::YtMusic, "MPREb_burial00001").unwrap(),
+        title: title.into(),
+        artists: artists.iter().map(|a| (*a).to_owned()).collect(),
+        year: Some(2007),
+        album_type: None,
+        thumbnail: Some("https://yt3.googleusercontent.com/cover".into()),
+        tracks: songs,
+        tags: Vec::new(),
+    }
+}
+
+/// Albums and artists follow the library's own, open as their provider has them, and store nothing.
+#[tokio::test]
+async fn found_albums_and_artists_open_without_a_row() {
+    let mut rows =
+        Canned::ytmusic(&[("4IJI6soiQh1", "Raver", "", 300), ("4IJI6soiQh2", "Shell of Light", "Burial", 280)]);
+    let album = page_of("Tunes", &["Burial"], rows.rows.clone());
+    let who = ArtistRef::parse(ProviderId::YtMusic, "UCburial000000000000000a").unwrap();
+    rows.artist = Some(RemoteArtist {
+        target: who.clone(),
+        name: "Burial Hex".into(),
+        thumbnail: None,
+        songs: vec![rows.rows[1].clone()],
+        albums: vec![RemoteHit { artists: Vec::new(), ..album.as_hit() }],
+        singles: Vec::new(),
+        related: Vec::new(),
+    });
+    rows.album = Some(album.clone());
+    let s = setup(Fake { rows, ..Fake::new(&[]) }).await;
+    let library = Services::new(&s.store).library();
+    let ask = async |words: &str| {
+        let rooms = Rooms { songs: 0, albums: 9, artists: 9 };
+        let heard = s.discover.typed(Typed { device: Id::from_raw(1), words, rooms }).await;
+        let albums = library.albums_beyond(&s.discover, &s.search, &heard, &[]).await;
+        let artists = library.artists_beyond(&s.discover, &s.search, &heard, &[]).await;
+        (albums, artists)
+    };
+    let (albums, artists) = ask("tunes burial hex").await;
+    let ([Follows::Found(tunes)], [Follows::Found(hex)]) = (albums.as_slice(), artists.as_slice()) else {
+        panic!("{albums:?} {artists:?}")
+    };
+    assert_eq!((tunes.title.as_str(), hex.name.as_str()), ("Tunes", "Burial Hex"));
+    assert_eq!(s.fake.asked().len(), 1, "one question for both kinds");
+    assert_eq!(s.discover.shown_album(&tunes.at).as_ref(), Some(&**tunes));
+
+    let open = s.discover.open_album(&tunes.at).await.unwrap();
+    let songs: Vec<_> = open.songs.iter().map(|t| (t.number, t.title.as_str(), t.artists[0].as_str())).collect();
+    assert_eq!(songs, [(Some(1), "Raver", "Burial"), (Some(2), "Shell of Light", "Burial")]);
+    assert_eq!((open.songs[0].album.as_deref(), open.songs[0].year), (Some("Tunes"), Some(2007)));
+    assert!(s.discover.shown(&at("4IJI6soiQh1")).is_some(), "its songs can be asked about");
+    let artist = s.discover.open_artist(&who).await.unwrap();
+    assert_eq!(artist.albums[0].artists, ["Burial Hex"], "their page needn't say it");
+    assert_eq!(s.store.track_of_stream(&at("4IJI6soiQh1")).await.unwrap(), None);
+
+    let key = ServerKey::load_or_create(&s.dir.path().join("server.key")).unwrap();
+    let target = RemoteRef::Album(tunes.at.clone());
+    let id = crate::discover::guid::page_guid(&key, &target);
+    assert_eq!(s.discover.page_of_guid(&key, id), Some(target));
+    assert!(library.streams_of_guids(&s.discover, &key, &[id]).await.unwrap().is_empty(), "no song's");
+    let gone = AlbumRef::parse(ProviderId::YtMusic, "MPREb_nothing0001").unwrap();
+    assert!(matches!(s.discover.open_album(&gone).await, Err(ServiceError::NotFound(_))));
+}
+
+/// What the library has is its own row, also when the words didn't find it.
+#[tokio::test]
+async fn an_album_and_an_artist_of_the_library_are_not_found_again() {
+    let mut rows = Canned::ytmusic(&[]);
+    let (store, _dir) = store().await;
+    add_file(&store, &file("Burial/02.opus", "Archangel", 2, Codec::Opus)).await;
+    let own = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 9).await.unwrap().remove(0);
+    rows.album = Some(page_of(&own.name, &[&own.artist], Vec::new()));
+    let discover = Discover::new(vec![Arc::new(rows)], None);
+    let search = Search::once(store.clone()).await.unwrap();
+    let rooms = Rooms { albums: 9, ..Rooms::default() };
+    let words = format!("{} official", own.name);
+    let heard = discover.typed(Typed { device: Id::from_raw(1), words: &words, rooms }).await;
+    let library = Services::new(&store).library();
+    let more = library.albums_beyond(&discover, &search, &heard, &[]).await;
+    assert!(matches!(more.as_slice(), [Follows::Here(row)] if row.id == own.id), "{more:?}");
+    assert!(library.albums_beyond(&discover, &search, &heard, &[own]).await.is_empty());
 }
