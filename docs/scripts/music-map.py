@@ -487,6 +487,7 @@ def nearest(given: list):
     taken out of `given`: with a second one kept elsewhere, the whole data need some GB more."""
     import numpy as np
     import scipy.sparse as sp
+    from concurrent.futures import ThreadPoolExecutor
     from scipy.sparse.linalg import svds
 
     x = given.pop()
@@ -514,6 +515,11 @@ def nearest(given: list):
         """What a very near one has."""
         return max(np.partition(z, -15)[-15], 1e-6) if len(z) >= 15 else 1e-6
 
+    def played(z, z_people, these):
+        return z[:, these].T.tocsr() @ z_people
+
+    # The two sums of the same places are made side by side: they are most of the work.
+    aside = ThreadPoolExecutor(1)
     # Only pairs with listeners in common are looked at: of all pairs they are few.
     for at in range(0, artists, TOGETHER):
         these = np.arange(at, min(at + TOGETHER, artists))
@@ -521,7 +527,9 @@ def nearest(given: list):
             say(f"{at} of {artists} artists")
         # From these artists to their people to what those play: only their listeners are read. The two have the same
         # places in the same order, since they are filled alike.
-        songs, both = y[:, these].T.tocsr() @ y_people, ones[:, these].T.tocsr() @ ones_people
+        later = aside.submit(played, y, y_people, these)
+        both = played(ones, ones_people, these)
+        songs = later.result()
         assert np.array_equal(songs.indices, both.indices)
         alike = np.maximum(v[these] @ v.T, 0)
         by_pattern = np.partition(alike, -15, axis=1)[:, -15] if artists >= 15 else np.zeros(len(these))
