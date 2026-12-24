@@ -79,7 +79,7 @@ The list of copies is what a format selector shows. Its fields:
 | `kind`, `status`, `provider`, `service`, `provenance` | A local file or a stream, whether it is there, and where it came from |
 | `media`, `codec`, `codec_known`, `lossless`, `bitrate_kbps`, `sample_rate`, `bit_depth`, `channels`, `duration_ms` | The audio |
 | `path` | The file's path relative to its library directory |
-| `segment_start_ms`, `segment_end_ms` | The part of a longer file this copy is |
+| `segment_start_ms`, `segment_end_ms` | The part of a longer file this copy is, or `null`. `codec` is that of the file; the part is sent as FLAC |
 | `found_on_track`, `found_on_edition` | The track and edition whose tags named the file |
 | `pinned`, `pinned_on` | Whether the caller pinned it, and for which edition |
 | `plays_by_default` | Whether `/stream/{track}` plays this copy |
@@ -109,4 +109,4 @@ that copy only. A copy whose file is missing answers `404`.
 
 ## Limitations
 
-- Copies that are a part of a longer file, or on a disc, cannot be streamed: they answer `404` [G-007].
+- Copies that are a part of a stream, or on a disc, cannot be played: they answer `404` [G-007].
