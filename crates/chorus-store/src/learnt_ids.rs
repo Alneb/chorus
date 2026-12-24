@@ -7,7 +7,7 @@
 //! any more. A link that rested on such an id goes when the id turns out to be another song's
 //! ([`Store::links_mistaken`]).
 
-use chorus_domain::id::{Id, Isrc, Mbid, RecordingId};
+use chorus_domain::id::{Isrc, Mbid, RecordingId};
 use chorus_domain::stream::StreamRef;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, RecordingField, Share, Source};
 use serde_json::json;
@@ -32,6 +32,11 @@ const TOLD: &str = "SELECT c.value AS id, c.recording_id FROM claim c JOIN sourc
      SELECT l.recording_mbid, k.recording_id FROM listen_link k
        JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
       WHERE l.origin <> 'played' AND l.recording_mbid IS NOT NULL";
+
+/// The ids told of one song. SQLite puts the condition into every part of [`TOLD`], where an index serves it.
+fn told_of_one() -> String {
+    format!("SELECT DISTINCT id FROM ({TOLD}) WHERE recording_id = ? ORDER BY id")
+}
 
 impl WriteTx {
     /// The ISRC `stream`'s service tells, as a claim about the song the stream is of. Nothing for a stream that has
@@ -83,9 +88,8 @@ impl WriteTx {
 impl Store {
     /// The ISRCs and MusicBrainz ids that matches tell of this song (module docs).
     pub async fn ids_told(&self, recording: i64) -> Result<Vec<String>> {
-        let sql = format!("SELECT DISTINCT id FROM ({TOLD}) WHERE recording_id = ? ORDER BY id");
         let ids: Vec<String> =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(recording).fetch_all(self.reader()).await?;
+            sqlx::query_scalar(sqlx::AssertSqlSafe(told_of_one())).bind(recording).fetch_all(self.reader()).await?;
         let reads =
             |id: &String| Isrc::parse(id).is_ok() || Mbid::<chorus_domain::entity::Recording>::parse(id).is_ok();
         Ok(ids.into_iter().filter(reads).collect())
@@ -111,32 +115,37 @@ impl Store {
     /// The events that linked a song to `source` because of an id told of it (`features.told`), where the id is told of
     /// another song now and not of this one: the match it came from was put right.
     pub async fn links_mistaken(&self, source: Source) -> Result<Vec<i64>> {
-        const RESTING: &str = "SELECT recording_id, event_id, features ->> '$.told' AS id FROM source_link
-             WHERE source = ?1 AND kind = 'recording' AND state = 'linked' AND method = 'text'
-               AND recording_id IS NOT NULL AND event_id IS NOT NULL AND features ->> '$.told' IS NOT NULL";
-        // Mostly none: every listen would be read for nothing.
-        let any: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT EXISTS ({RESTING})")))
-            .bind(source.as_str())
-            .fetch_one(self.reader())
-            .await?;
-        if !any {
+        let resting: Vec<(i64, i64, String)> = sqlx::query_as(
+            "SELECT recording_id, event_id, features ->> '$.told' FROM source_link
+              WHERE source = ? AND kind = 'recording' AND state = 'linked' AND method = 'text'
+                AND recording_id IS NOT NULL AND event_id IS NOT NULL AND features ->> '$.told' IS NOT NULL",
+        )
+        .bind(source.as_str())
+        .fetch_all(self.reader())
+        .await?;
+        let mut lost = Vec::new();
+        for (song, event, id) in resting {
+            if !self.ids_told(song).await?.contains(&id) {
+                lost.push((event, id));
+            }
+        }
+        // Mostly none, and this reads every listen.
+        if lost.is_empty() {
             return Ok(Vec::new());
         }
         let sql = format!(
-            "WITH resting AS MATERIALIZED ({RESTING}),
-                  told AS MATERIALIZED (SELECT id, recording_id FROM ({TOLD}) WHERE id IN (SELECT id FROM resting))
-             SELECT DISTINCT r.event_id FROM resting r
-              WHERE EXISTS (SELECT 1 FROM told t WHERE t.id = r.id)
-                AND NOT EXISTS (SELECT 1 FROM told t WHERE t.id = r.id AND t.recording_id = r.recording_id)
-              ORDER BY r.event_id"
+            "SELECT DISTINCT r.value ->> 0 FROM json_each(?) r
+              WHERE r.value ->> 1 IN (SELECT id FROM ({TOLD}) WHERE id IS NOT NULL) ORDER BY 1"
         );
-        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(source.as_str()).fetch_all(self.reader()).await?)
+        let lost = crate::browse::json_list(&lost)?;
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(lost).fetch_all(self.reader()).await?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use chorus_domain::entity::Copy;
+    use chorus_domain::id::Id;
     use chorus_domain::time::DurationMs;
     use chorus_metadata::model::EntityKind;
 
@@ -189,6 +198,29 @@ mod tests {
         // Nothing here to say it of.
         let mut tx = store.write().await.unwrap();
         tx.keep_stream_isrc(&"soundcloud:9".parse().unwrap(), &Isrc::parse(ISRC).unwrap()).await.unwrap();
+    }
+
+    /// Asked for every song that is matched: a part that read all the listens would take far too long.
+    #[tokio::test]
+    async fn the_ids_of_one_song_are_found_by_indexes() {
+        let (store, _dir) = store().await;
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {}", told_of_one())))
+                .bind(1_i64)
+                .fetch_all(store.reader())
+                .await
+                .unwrap();
+        let steps: Vec<&str> = plan.iter().map(|(.., step)| step.as_str()).collect();
+        let by = |index: &str| steps.iter().filter(|s| s.starts_with("SEARCH") && s.contains(index)).count();
+        let found = [
+            by("claim_by_recording (recording_id=? AND field=?)"),
+            by("playlist_entry_by_recording (recording_id=?)"),
+            by("listen_link_by_recording (recording_id=?)"),
+            by("listen_by_user_key_time (user_id=? AND messy_key=?)"),
+        ];
+        assert_eq!(found, [1, 2, 2, 2], "{steps:#?}");
+        let whole: Vec<&&str> = steps.iter().filter(|s| s.starts_with("SCAN") && !s.contains("subquery")).collect();
+        assert!(whole.is_empty(), "{whole:?}");
     }
 
     /// A stream that plays another song takes its ISRC along, and the undo brings it back.

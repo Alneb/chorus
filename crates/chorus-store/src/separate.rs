@@ -378,7 +378,7 @@ impl WriteTx {
 
     /// Re-point `table.column` from `from` to `into` on the rows whose `by` is in `ids`, logged.
     #[allow(clippy::too_many_arguments)]
-    pub(super) async fn move_rows(
+    pub(crate) async fn move_rows(
         &mut self,
         table: &'static str,
         column: &'static str,
