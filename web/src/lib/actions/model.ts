@@ -116,6 +116,7 @@ export const ACTIONS = {
   editRules: { label: "Change its rules…", icon: "settings", section: "more", asks: true },
   sharePlaylist: { label: "Share…", icon: "artists", section: "more", asks: true },
   putInFolder: { label: "Put in a folder…", icon: "folder", section: "more", asks: true },
+  onListenBrainz: { label: "Keep on ListenBrainz…", icon: "link", section: "more", asks: true },
   saveCopy: { label: "Save a copy…", icon: "plus", section: "more", asks: true },
   likeAll: { label: "Love every song…", icon: "heart", section: "library", asks: true },
   undoChange: { label: "Undo a change…", icon: "back", section: "more", asks: true },
@@ -198,6 +199,8 @@ function artist(can: Can): Action[] {
 function playlist(p: Playlist, can: Can): Action[] {
   const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
+  // Not what comes from there.
+  if (p.access === "owner" && (p.follows ?? null) === null) out.push("onListenBrainz");
   if (p.kind === "smart" && p.access === "owner") out.push("editRules");
   if (editable(p)) {
     out.push("undoChange");
@@ -208,7 +211,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["refuse", "refuseArtist", "rate", "download", "downloadAll", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["refuse", "refuseArtist", "rate", "download", "downloadAll", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "onListenBrainz", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

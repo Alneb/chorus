@@ -118,6 +118,9 @@ void test("a playlist: its owner manages it, others may copy it", () => {
   const theirs = actionsFor({ kind: "playlist", playlist: list({ access: "viewer" }) }, anybody);
   assert.deepEqual(theirs.filter((x) => ["rename", "deletePlaylist", "undoChange"].includes(x)), []);
   assert.ok(theirs.includes("saveCopy"));
+  assert.ok(own.includes("onListenBrainz") && !theirs.includes("onListenBrainz"));
+  const followed = actionsFor({ kind: "playlist", playlist: list({ kind: "external", follows: { address: "https://listenbrainz.org/playlist/x", gone: false } }) }, anybody);
+  assert.deepEqual(followed.filter((x) => ["onListenBrainz", "undoChange", "saveCopy", "deletePlaylist"].includes(x)), ["saveCopy", "deletePlaylist"], "it comes from there");
   assert.ok(!own.includes("editRules"));
   const smart = actionsFor({ kind: "playlist", playlist: list({ kind: "smart" }) }, anybody);
   assert.ok(smart.includes("editRules") && !smart.includes("undoChange"));

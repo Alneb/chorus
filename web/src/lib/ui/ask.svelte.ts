@@ -6,6 +6,8 @@ interface Question {
   action: string;
   /** A name to type, starting as this; without it, only yes or no. */
   name?: string;
+  /** What is typed, when that isn't a name. */
+  what?: string;
 }
 
 class Ask {
