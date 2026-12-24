@@ -283,7 +283,7 @@ impl Chorus {
 }
 
 impl Chorus {
-    fn playlist(&self, id: &str) -> Result<(Live, PlaylistUid), Trouble> {
+    pub(crate) fn playlist(&self, id: &str) -> Result<(Live, PlaylistUid), Trouble> {
         Ok((self.signed_in()?, id.parse().map_err(Trouble::of)?))
     }
 

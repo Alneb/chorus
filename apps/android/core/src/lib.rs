@@ -19,6 +19,7 @@
 //! * [`past`]: the queues left before, to go back to;
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
+//! * [`listenbrainz`]: a playlist kept at ListenBrainz, or followed from there;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
@@ -38,6 +39,7 @@ mod imports;
 mod kept;
 mod listed;
 mod listen;
+mod listenbrainz;
 mod lists;
 mod live;
 mod marks;

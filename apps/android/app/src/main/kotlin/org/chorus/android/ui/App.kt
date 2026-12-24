@@ -243,6 +243,7 @@ private fun Pages(nav: Nav) {
         is Screen.Aside -> when (here.what) {
           Side.DETAILS -> DetailsScreen(here.id)
           Side.SHARING -> SharingScreen(here.id)
+          Side.LISTENBRAINZ -> OnListenBrainzScreen(here.id)
           Side.RULES -> RulesScreen(here.id)
           Side.CHANGES -> PlaylistChangesScreen(here.id)
           Side.UNKNOWN -> UnknownScreen(here.id)

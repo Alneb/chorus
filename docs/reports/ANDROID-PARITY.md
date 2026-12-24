@@ -3,16 +3,15 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**98 %** of what the phone should do (a partial feature counts half): 64 done, 0 partial, 1 missing, of 65; and 36 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 65 done, 0 partial, 0 missing, of 65; and 36 left to the web on purpose.
 
-## Missing (1)
+## Missing (0)
 
-- Keep a playlist at ListenBrainz, and follow one of there: both; a followed one shows like any other playlist
 
 ## Partial (0)
 
 
-## Done (64)
+## Done (65)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -64,6 +63,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist`
 - Smart playlists: rules fill a playlist — `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules`
 - A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `pick_song`, `love_playlist`
+- Keep a playlist at ListenBrainz, and follow one of there — `put_on_listenbrainz`, `take_off_listenbrainz`, `follow_playlist`
 - A playlist's history and undo — `playlist_changes`, `undo_playlist_change`
 - Share a playlist (members by user name) — `members`, `share`, `unshare`
 - Playlist folders — `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder`

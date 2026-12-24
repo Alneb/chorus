@@ -131,13 +131,13 @@ Navidrome's `.nsp` files with every scan. For Spotify playlists, save them with 
 ### Playlists and ListenBrainz
 **To keep a playlist at ListenBrainz too**, connect your account first
 ([Connect ListenBrainz](HISTORY-AND-SCROBBLING.md#connect-listenbrainz)). Then choose **Keep on ListenBrainz…** in the
-playlist's menu in the web app and press **Put it there**. chorus sends what you change later by itself.
+playlist's menu and press **Put it there**. chorus sends what you change later by itself.
 
 - Only you see it there, unless you tick **Anyone may see it there**.
 - Songs without a MusicBrainz id can't go there. The panel says how many are left out.
 - **Take it off…** asks whether the copy at ListenBrainz stays.
 
-**To follow somebody's public ListenBrainz playlist**, press **New playlist** in the web app, choose **Follow a
+**To follow somebody's public ListenBrainz playlist**, press **New playlist** (on Android **New**), choose **Follow a
 ListenBrainz playlist…** and paste the address of its page. It appears among your playlists and is read again twice a day.
 Only its maker changes its songs; to change them yourself, choose **Save a copy…** in its menu.
 

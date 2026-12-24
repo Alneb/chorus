@@ -107,6 +107,10 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
       }
     })
   }.takeUnless { guest.value },
+  // The server puts it in a folder of its own.
+  Choice(Glyph.GLOBE, "Follow a ListenBrainz playlist") {
+    menus.ask(Question.Name("Follow a ListenBrainz playlist", "Follow", "", "Address of a public playlist") { followPlaylist(it) { id -> nav.open(Place.Playlist(id)) } })
+  }.takeUnless { guest.value || within != null },
   Choice(Glyph.FOLDER, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
 )
 

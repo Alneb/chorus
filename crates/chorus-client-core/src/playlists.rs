@@ -6,8 +6,9 @@ use chorus_domain::playlist::{FolderContents, PlaylistKind, Role};
 use chorus_domain::smart::SmartRules;
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, DeletedPlaylistDto, EntriesAdded, EntryFound, FindEntry, FolderDto,
-    FolderPatch, MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory,
-    PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
+    FolderPatch, FollowPlaylist, MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, OnListenBrainz,
+    PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList, PlaylistPatch, PutOnListenBrainz, RemoveEntries,
+    RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use reqwest::{Method, StatusCode};
 
@@ -203,6 +204,24 @@ impl Api {
     pub async fn transfer_playlist(&self, id: PlaylistUid, user: &str) -> Result<PlaylistDto, Failure> {
         let body = TransferPlaylist { user: user.to_owned() };
         self.send(Method::PUT, &format!("api/playlists/{id}/owner"), Some(&body)).await
+    }
+
+    /// Put the playlist on ListenBrainz with the owner's account there, or change who sees it there.
+    pub async fn put_on_listenbrainz(&self, id: PlaylistUid, public: bool) -> Result<OnListenBrainz, Failure> {
+        let body = PutOnListenBrainz { public };
+        self.send(Method::PUT, &format!("api/playlists/{id}/listenbrainz"), Some(&body)).await
+    }
+
+    /// Stop keeping the playlist at ListenBrainz. `delete`: the copy there goes too, else it stays as it is.
+    pub async fn take_off_listenbrainz(&self, id: PlaylistUid, delete: bool) -> Result<(), Failure> {
+        let path = format!("api/playlists/{id}/listenbrainz?delete={delete}");
+        self.send_empty::<()>(Method::DELETE, &path, None).await
+    }
+
+    /// A playlist here that follows the public one at `address`, its page at ListenBrainz.
+    pub async fn follow_playlist(&self, address: &str) -> Result<PlaylistDto, Failure> {
+        let body = FollowPlaylist { address: address.to_owned() };
+        self.send(Method::POST, "api/playlists/follow", Some(&body)).await
     }
 
     pub async fn create_folder(&self, name: &str, parent: Option<PlaylistFolderUid>) -> Result<FolderDto, Failure> {
