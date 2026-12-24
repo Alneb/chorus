@@ -94,10 +94,13 @@ in it.
 |---|---|---:|
 | By ISRC, Spotify id or UPC | An index seek | under 0.1 ms |
 | By title and artist | The artist's key, then the artist's tracks whose key holds every word of the title | 0.5 ms |
+| By title and artist, an artist from 1,000 credited tracks | `track_fts` first; the way above when it knows none | 1 s with nothing in memory |
 | By title and artist, unknown or huge artist | `track_fts` without `ORDER BY rank` | 1 ms, 17 ms at worst |
 
 - At most 200 candidates are read, the most popular first.
 - An artist is huge from 20,000 credited tracks ("Various Artists").
+- `track_fts` knows only the first artist of a track. **Why it is asked first from 1,000 tracks:** each track read is a
+  place of its own on the disk. Mozart's took 26 s on a busy server.
 - Never sort the full-text matches by `rank`: that scores every match, and a common word then takes seconds.
 - The first lookups after a start read from disk and take ten to a hundred times longer.
 

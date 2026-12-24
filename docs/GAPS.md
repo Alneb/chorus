@@ -77,7 +77,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
 | G-378 | done | M8 | B | Suggested songs are looked up when the day's list is made, so they start without a search (`Whole::ready` in `crates/chorus-services/src/whole/pictures.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
-| G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
+| G-384 | done | M8 | B | Looking up a song of an artist with very many tracks in the catalogue file asks the word index first. | [CATALOGUE](design/CATALOGUE.md) |
 | G-385 | missing | M8 | B | Lookups in the catalogue file prefer popular entries when several fit. | [CATALOGUE](design/CATALOGUE.md) |
 | G-387 | missing | M8 | B | Suggestions do not use the catalogue's audio features. | [DISCOVERY](design/DISCOVERY.md) |
 | G-420 | missing | M8 | B | The terminal app has no Downloads screen. | [TUI](design/TUI.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 35 | 17 | 9 | 61 |
+| B: discovery and streaming | 36 | 17 | 8 | 61 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 19 | 12 | 62 |
 | F: later | 15 | 10 | 23 | 48 |
-| **all** | 245 | 68 | 52 | 365 |
+| **all** | 246 | 68 | 51 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 36 | 17 | 8 | 61 |
+| M8 | 37 | 17 | 7 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
