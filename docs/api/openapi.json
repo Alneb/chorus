@@ -6966,6 +6966,52 @@
         ]
       }
     },
+    "/api/library/lossy": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums that are here in lossy files alone, those the caller plays most first: what is worth\nhaving again in better quality.",
+        "operationId": "lossy_albums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LossyAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/mix-around": {
       "get": {
         "tags": [
@@ -24404,6 +24450,42 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "LossyAlbumDto": {
+        "type": "object",
+        "description": "`GET /api/library/lossy`: an album that is here in lossy files alone.",
+        "required": [
+          "album",
+          "songs",
+          "plays"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto",
+            "description": "By its edition with most files."
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The lowest bitrate among them, where the files say one.",
+            "minimum": 0
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often the caller played its songs.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of its songs have a file.",
+            "minimum": 0
           }
         }
       },

@@ -1789,6 +1789,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/lossy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The albums that are here in lossy files alone, those the caller plays most first: what is worth
+         *     having again in better quality.
+         */
+        get: operations["lossy_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/mix-around": {
         parameters: {
             query?: never;
@@ -6433,6 +6453,26 @@ export interface components {
             decision?: string | null;
             source: components["schemas"]["Source"];
         };
+        /** @description `GET /api/library/lossy`: an album that is here in lossy files alone. */
+        LossyAlbumDto: {
+            /** @description By its edition with most files. */
+            album: components["schemas"]["AlbumDto"];
+            /**
+             * Format: int32
+             * @description The lowest bitrate among them, where the files say one.
+             */
+            kbps?: number | null;
+            /**
+             * Format: int32
+             * @description How often the caller played its songs.
+             */
+            plays: number;
+            /**
+             * Format: int32
+             * @description How many of its songs have a file.
+             */
+            songs: number;
+        };
         /**
          * @description A track's levels: its own, and its album's (one gain for the whole album keeps quiet songs
          *     quiet next to loud ones).
@@ -9774,6 +9814,7 @@ export type SchemaLookUpClientDto = components['schemas']['LookUpClientDto'];
 export type SchemaLookUpDto = components['schemas']['LookUpDto'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
 export type SchemaLookupOut = components['schemas']['LookupOut'];
+export type SchemaLossyAlbumDto = components['schemas']['LossyAlbumDto'];
 export type SchemaLoudness = components['schemas']['Loudness'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
@@ -14760,6 +14801,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoledAlbumDto"][];
+                };
+            };
+        };
+    };
+    lossy_albums: {
+        parameters: {
+            query?: {
+                /** @description Default 100, at most 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LossyAlbumDto"][];
                 };
             };
         };
