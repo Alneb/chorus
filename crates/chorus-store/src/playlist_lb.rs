@@ -48,7 +48,7 @@ pub struct PlaylistFollow {
 
 /// What a look at a followed playlist's source found.
 #[derive(Debug, Clone, Copy)]
-pub enum Followed<'a> {
+pub enum ReadAgain<'a> {
     /// Its songs as they are now, and who made it.
     There {
         entries: &'a [Desired],
@@ -276,11 +276,11 @@ impl WriteTx {
 
     /// Note what a look at a followed playlist's source found; the next one is from `due` on. Whether anything
     /// people see changed.
-    pub async fn refresh_followed(&mut self, of: &PlaylistFollow, found: Followed<'_>, due: UnixMs) -> Result<bool> {
+    pub async fn refresh_followed(&mut self, of: &PlaylistFollow, found: ReadAgain<'_>, due: UnixMs) -> Result<bool> {
         let (gone, creator, failures) = match found {
-            Followed::There { creator, .. } => (false, creator, 0),
-            Followed::Gone => (true, of.creator.as_deref(), 0),
-            Followed::Failed => (of.gone, of.creator.as_deref(), of.failures.saturating_add(1)),
+            ReadAgain::There { creator, .. } => (false, creator, 0),
+            ReadAgain::Gone => (true, of.creator.as_deref(), 0),
+            ReadAgain::Failed => (of.gone, of.creator.as_deref(), of.failures.saturating_add(1)),
         };
         let done = sqlx::query(
             "UPDATE playlist_follow SET gone = ?, creator = ?, failures = ?, due_at = ? WHERE playlist_id = ?",
@@ -295,7 +295,7 @@ impl WriteTx {
         if done.rows_affected() == 0 {
             return Ok(false);
         }
-        if let Followed::There { entries, .. } = found
+        if let ReadAgain::There { entries, .. } = found
             && self.put_followed(of, entries).await?
         {
             self.touched(of.playlist, Op::Upsert).await?;
@@ -417,7 +417,7 @@ mod tests {
         let revision = w.store.playlist(w.owner, p).await.unwrap().revision;
         let now = [Desired::Keep(before[1].id), Desired::New(entry(r[3]))];
         let mut tx = w.store.write().await.unwrap();
-        let there = Followed::There { entries: &now, creator: Some("rob") };
+        let there = ReadAgain::There { entries: &now, creator: Some("rob") };
         assert!(tx.refresh_followed(&said, there, UnixMs(200)).await.unwrap());
         tx.commit().await.unwrap();
         assert_eq!(order(&w, p).await, [Some(r[1]), Some(r[3])]);
@@ -428,15 +428,15 @@ mod tests {
         let entries = w.store.playlist_entries(w.owner, p).await.unwrap();
         let same: Vec<_> = entries.iter().map(|e| Desired::Keep(e.id)).collect();
         let mut tx = w.store.write().await.unwrap();
-        let there = Followed::There { entries: &same, creator: Some("rob") };
+        let there = ReadAgain::There { entries: &same, creator: Some("rob") };
         assert!(!tx.refresh_followed(&said, there, UnixMs(300)).await.unwrap());
-        assert!(tx.refresh_followed(&said, Followed::Gone, UnixMs(400)).await.unwrap());
+        assert!(tx.refresh_followed(&said, ReadAgain::Gone, UnixMs(400)).await.unwrap());
         tx.commit().await.unwrap();
         assert_eq!(order(&w, p).await.len(), 2);
         let said = w.store.playlist_follow(p).await.unwrap().unwrap();
         assert!(said.gone);
         let mut tx = w.store.write().await.unwrap();
-        assert!(!tx.refresh_followed(&said, Followed::Failed, UnixMs(500)).await.unwrap());
+        assert!(!tx.refresh_followed(&said, ReadAgain::Failed, UnixMs(500)).await.unwrap());
         tx.commit().await.unwrap();
         assert_eq!(w.store.playlist_follow(p).await.unwrap().unwrap().failures, 1);
         assert_eq!(w.store.playlist(w.owner, p).await.unwrap().revision, revision + 1);

@@ -206,7 +206,7 @@ pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;
 pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
-pub use playlist_lb::{Followed, PlaylistFollow, PlaylistOnLb};
+pub use playlist_lb::{PlaylistFollow, PlaylistOnLb, ReadAgain};
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use queue_deck::Deck;

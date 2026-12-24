@@ -22,7 +22,7 @@ use chorus_domain::time::UnixMs;
 use chorus_providers::http::ProviderError;
 use chorus_providers::listenbrainz::{ListenBrainz as Client, SentPlaylist};
 use chorus_store::{
-    Desired, EntryRow, Followed, NewEntry, PlaylistFollow, PlaylistOnLb, SinkAccount, SinkNote, Store, StoreError,
+    Desired, EntryRow, NewEntry, PlaylistFollow, PlaylistOnLb, ReadAgain, SinkAccount, SinkNote, Store, StoreError,
 };
 use tracing::{info, warn};
 
@@ -359,9 +359,9 @@ impl ListenBrainz<'_> {
                 Err(e) => (Some(e), retry_at(at, of.failures.saturating_add(1))),
             };
             let news = match &found {
-                Ok(Some((entries, creator))) => Followed::There { entries, creator: creator.as_deref() },
-                Ok(None) => Followed::Gone,
-                Err(_) => Followed::Failed,
+                Ok(Some((entries, creator))) => ReadAgain::There { entries, creator: creator.as_deref() },
+                Ok(None) => ReadAgain::Gone,
+                Err(_) => ReadAgain::Failed,
             };
             let seen = write(self.store, async |tx| tx.refresh_followed(&of, news, wait).await).await?;
             changed += u32::from(seen);
