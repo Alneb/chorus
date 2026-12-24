@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::upload::{cut_apart, of_topic, unbalanced, unposted, without_noise};
+use chorus_domain::upload::{cut_apart, of_topic, one_spaced, tidied, unbalanced, unposted, without_noise};
 use chorus_store::{FoundStream, NewStream, Store, TrackPlace, read_as_known};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
@@ -78,6 +78,16 @@ pub async fn repair(store: &Store) -> Result<u32> {
     let mut songs: HashMap<String, Vec<String>> = HashMap::new();
     for mut noisy in store.lone_uploads().await? {
         let Some(artist) = noisy.artists.first().map(|a| a.name.clone()) else { continue };
+        let (tidy, spaced) = (tidied(&noisy.title), one_spaced(&artist));
+        let only_untidy = unposted(&noisy.title) == noisy.title.trim() && of_topic(&artist).is_none();
+        if only_untidy && (tidy != noisy.title || spaced != artist) {
+            // A track's number or spare spaces: the song stays where it is, whatever else is called so.
+            noisy.title = tidy;
+            noisy.artists = credit(&[spaced]);
+            let written = crate::services::write(store, async |tx| tx.rename_upload(&noisy).await).await?;
+            done += u32::from(written);
+            continue;
+        }
         let known = match songs.entry(artist.clone()) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => {
@@ -94,7 +104,7 @@ pub async fn repair(store: &Store) -> Result<u32> {
         if let Some(own) = own {
             noisy.artists = credit(&[own]);
         }
-        noisy.title = clean;
+        noisy.title = tidied(&clean);
         let moved = crate::services::write(store, async |tx| tx.replace_stream(&noisy).await).await?;
         done += u32::from(moved.is_some());
     }
@@ -138,6 +148,43 @@ mod tests {
             found("Tubular Bells Pt. 1 (101 Edit)", "Mike Oldfield", ("Tubular Bells - Pt. I", "Mike Oldfield"), None),
             pair("Tubular Bells Pt. 1 (101 Edit)", "Mike Oldfield")
         );
+    }
+
+    #[tokio::test]
+    async fn stored_names_lose_the_track_number_and_spare_spaces_and_no_song_is_joined() {
+        use chorus_store::testutil::store;
+        let (store, _dir) = store().await;
+        let of = |id: &str, title: &str, artist: &str| NewStream {
+            stream: format!("youtube:{id}").parse().unwrap(),
+            title: title.into(),
+            artists: credit(&[artist.to_owned()]),
+            album: None,
+            year: None,
+            duration: Some(chorus_domain::time::DurationMs(201_000)),
+            place: TrackPlace::default(),
+        };
+        let mut tx = store.write().await.unwrap();
+        let mut kept = Vec::new();
+        for s in [
+            of("4IJI6soiQhI", "02 Slow Tide", "Moth Choir"),
+            of("4IJI6soiQhJ", "Slow Tide", "Moth Choir"),
+            of("4IJI6soiQhK", "Machine  Moon", "Paper  Lung"),
+            of("4IJI6soiQhL", "4. Sinfonie", "Glass Harbour"),
+        ] {
+            kept.push(tx.materialise_stream(&s).await.unwrap());
+        }
+        tx.commit().await.unwrap();
+        assert_ne!(kept[0].recording, kept[1].recording);
+        assert_eq!(repair(&store).await.unwrap(), 2);
+        let mut now = Vec::new();
+        for k in &kept {
+            let t = store.track(k.track).await.unwrap().unwrap();
+            assert_eq!(t.recording, k.recording, "renamed, not joined");
+            now.push(format!("{} by {}", t.title, t.artist));
+        }
+        let want = ["Slow Tide by Moth Choir", "Slow Tide by Moth Choir", "Machine Moon by Paper Lung"];
+        assert_eq!(now, [&want[..], &["4. Sinfonie by Glass Harbour"]].concat());
+        assert_eq!(repair(&store).await.unwrap(), 0, "a second run changes nothing");
     }
 
     #[test]

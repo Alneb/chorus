@@ -169,13 +169,13 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
     }
     items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
     items(songs, { "s ${it.id}" }, { "song" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
-    if (kind != Among.PLAYLISTS) elsewhere(far, none, asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+    if (kind != Among.PLAYLISTS) elsewhere(far, none, isLink(words), asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }
 
-/** What the streaming services have: their songs right under the library's own, then artists and albums. `none`: the library has nothing;
+/** What the streaming services have: their songs right under the library's own, then artists and albums. `none`: the library has nothing; `link`: a link was searched for;
  *  `unheard`: why they said nothing. */
-private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
+private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, link: Boolean, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
   // One list of songs: a row says itself that it only streams.
   if (streams != null) itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
   val word = when {
@@ -184,8 +184,8 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Bo
     streams == null -> null
     streams.silent != "" -> streams.silent
     streams.slow -> "Some services haven’t answered."
-    !streams.asked -> null
-    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (none) "Nothing on the streaming services either." else null
+    !streams.asked -> if (link) "Nothing found at this link." else null
+    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (link) "Nothing found at this link." else if (none) "Nothing on the streaming services either." else null
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }

@@ -180,7 +180,9 @@ impl Chorus {
             let slow = found.providers.iter().any(|p| p.outcome == SearchOutcome::Late);
             let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");
             let shelf = live.shelf();
-            let songs = found.hits.iter().filter(|h| !shelf.has(&h.title, &h.artists.join(", ")));
+            // What a link leads to is shown whether or not the library has it.
+            let link = words.starts_with("https://") || words.starts_with("http://");
+            let songs = found.hits.iter().filter(|h| link || !shelf.has(&h.title, &h.artists.join(", ")));
             Ok(Streams {
                 songs: songs.filter_map(offered).collect(),
                 albums: found.hits.iter().filter(|h| h.kind == RemoteKind::Album).map(album_hit).collect(),

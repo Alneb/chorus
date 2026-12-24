@@ -256,6 +256,102 @@ impl WriteTx {
         Ok(Some(recording))
     }
 
+    /// Write an upload's name (`s`, with its one artist) cleaner where it stands: its recording, its tracks and the
+    /// single that holds nothing else. Another recording of that name stays another one, and the name it had is still
+    /// found by a search. Returns whether anything was written.
+    pub async fn rename_upload(&mut self, s: &NewStream) -> Result<bool> {
+        let Some(at) = self.stream_copy(&s.stream).await? else { return Ok(false) };
+        let id = at.recording.raw();
+        let (was, credit, who, artist): (String, i64, String, i64) = sqlx::query_as(
+            "SELECT a.text, r.credit_id, p.credited_as, p.artist_id FROM recording r
+             JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+             JOIN artist_credit_part p ON p.credit_id = r.credit_id AND p.position = 0 WHERE r.id = ?",
+        )
+        .bind(id)
+        .fetch_one(self.conn())
+        .await?;
+        let named = s.artists.first().filter(|a| a.name != who);
+        if s.title == was && named.is_none() {
+            return Ok(false);
+        }
+        if s.title != was {
+            self.retitle(id, &was, &s.title).await?;
+        }
+        if named.is_some() {
+            let now = self.credit_for(&s.artists, &[Id::from_raw(artist)]).await?;
+            for sql in [
+                "UPDATE recording SET credit_id = ?1 WHERE id = ?2 AND credit_id = ?3",
+                "UPDATE track SET credit_id = ?1 WHERE recording_id = ?2 AND credit_id = ?3",
+                "UPDATE release SET credit_id = ?1 WHERE credit_id = ?3 AND mbid IS NULL AND owned = 0
+                   AND id IN (SELECT release_id FROM track WHERE recording_id = ?2)
+                   AND NOT EXISTS (SELECT 1 FROM track o WHERE o.release_id = release.id AND o.recording_id <> ?2)",
+            ] {
+                sqlx::query(sql).bind(now).bind(id).bind(credit).execute(self.conn()).await?;
+            }
+        }
+        self.record(Change::Recording { id: at.recording, op: Op::Upsert });
+        let on: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT release_id FROM track WHERE recording_id = ?")
+            .bind(id)
+            .fetch_all(self.conn())
+            .await?;
+        for release in on {
+            self.record(Change::Release { id: Id::from_raw(release), op: Op::Upsert });
+        }
+        Ok(true)
+    }
+
+    /// The titles of [`Self::rename_upload`].
+    async fn retitle(&mut self, recording: i64, was: &str, now: &str) -> Result<()> {
+        sqlx::query("UPDATE recording_alias SET is_primary = 0 WHERE recording_id = ? AND is_primary = 1")
+            .bind(recording)
+            .execute(self.conn())
+            .await?;
+        sqlx::query(
+            "INSERT INTO recording_alias (recording_id, text, source, is_primary, title_key) VALUES (?, ?, 'provider', 1, ?)
+             ON CONFLICT (recording_id, text) DO UPDATE SET is_primary = 1",
+        )
+        .bind(recording)
+        .bind(now)
+        .bind(title_key(now))
+        .execute(self.conn())
+        .await?;
+        sqlx::query(
+            "UPDATE track SET title = ?1, sorts_as = NULL WHERE recording_id = ?2 AND title = ?3
+               AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = track.id)",
+        )
+        .bind(now)
+        .bind(recording)
+        .bind(was)
+        .execute(self.conn())
+        .await?;
+        let singles: Vec<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
+             WHERE a.text = ?2 AND r.mbid IS NULL AND r.owned = 0
+               AND r.id IN (SELECT release_id FROM track WHERE recording_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM track o WHERE o.release_id = r.id AND o.recording_id <> ?1)
+               AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'release' AND o.id = r.id)",
+        )
+        .bind(recording)
+        .bind(was)
+        .fetch_all(self.conn())
+        .await?;
+        for single in singles {
+            sqlx::query("UPDATE release_alias SET is_primary = 0 WHERE release_id = ? AND is_primary = 1")
+                .bind(single)
+                .execute(self.conn())
+                .await?;
+            sqlx::query(
+                "INSERT INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, 'provider', 1)
+                 ON CONFLICT (release_id, text) DO UPDATE SET is_primary = 1",
+            )
+            .bind(single)
+            .bind(now)
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
+    }
+
     /// Whether `release` has no track of another recording.
     async fn only_holds(&mut self, release: Id<Release>, recording: Id<Recording>) -> Result<bool> {
         let (release, recording) = (release.raw(), recording.raw());

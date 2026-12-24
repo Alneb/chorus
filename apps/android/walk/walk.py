@@ -635,6 +635,18 @@ def lists_with_nothing_in_them(p: Phone) -> None:
 
 
 @step
+def a_link_shared_from_another_app(p: Phone) -> None:
+    """It opens the search and plays nothing. The server refuses this address by itself: nobody outside is asked."""
+    text = "Listen: https://example.org/song"
+    p.shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' -n {APP}/org.chorus.android.MainActivity")
+    p.see("https://example.org/song", 20)
+    p.see("chorus can’t read this link", 20)
+    look(p, "link-shared")
+    p.tap("Clear")
+    home(p)
+
+
+@step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
     look_for(p, "Lantern")
