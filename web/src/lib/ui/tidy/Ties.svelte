@@ -12,6 +12,7 @@
   const chosen = $derived(TIE_CHOICES.find((c) => c.key === as));
 </script>
 
+{#if ties.length === 0}<p>Bands and their members, other names, a singer’s own band: each is then named on the other’s page.</p>{/if}
 {#if ties.length > 0}
   <ul>
     {#each ties as t (`${t.kind} ${t.outgoing} ${t.artist}`)}

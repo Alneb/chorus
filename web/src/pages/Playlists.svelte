@@ -138,7 +138,7 @@
     {/if}
     {@render cards(here)}
     {#if at === undefined && !standing.guest}
-      <h2>Made for you</h2>
+      <h2 class="made">Made for you</h2>
       <Weeklies />
       {#if flat}{@render cards(parts.made)}{/if}
     {/if}
@@ -231,6 +231,9 @@
     padding: 0 28px 28px;
     color: var(--ink-soft);
   }
+  .made {
+    padding: 0 28px 12px;
+  }
   details {
     padding: 10px 28px 28px;
   }
@@ -262,6 +265,7 @@
     nav,
     .folders,
     .none,
+    .made,
     details {
       padding-inline: 18px;
     }

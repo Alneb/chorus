@@ -46,7 +46,7 @@
   {#snippet children(info)}
     <div class="picture">
       <Cover url={info.picture?.url} {name} size={96} round />
-      <div>
+      <div class="said">
         <p>{told(info.picture)}</p>
         <label class="quiet pick">{sending ? "Sending…" : "Choose a picture"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={sending} onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; notices.attempt(send(file)); }} /></label>
         {#if info.picture?.source === "user"}<button type="button" class="quiet" onclick={() => { notices.attempt(back()); }}>Take it back</button>{/if}
@@ -63,8 +63,15 @@
     gap: 1rem;
     align-items: center;
   }
+  .said {
+    display: grid;
+    gap: 0.6rem;
+    justify-items: start;
+  }
   .pick {
     position: relative;
+    justify-self: start;
+    width: fit-content;
     cursor: pointer;
   }
   .pick input {
