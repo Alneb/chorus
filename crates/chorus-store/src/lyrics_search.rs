@@ -1,4 +1,4 @@
-//! Songs found by a line of their lyrics (`lyrics_words`, an FTS5 index the table's triggers keep).
+//! Songs found by a line of their lyrics (`lyrics_fts`, an FTS5 index the table's triggers keep).
 
 use std::collections::HashSet;
 
@@ -77,9 +77,9 @@ impl Store {
                             WHERE t.recording_id = l.recording_id AND r.hidden = 0
                               AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
                             ORDER BY t.id LIMIT 1) AS track
-                     FROM lyrics_words f JOIN lyrics l ON l.id = f.rowid
+                     FROM lyrics_fts f JOIN lyrics l ON l.id = f.rowid
                      JOIN recording rec ON rec.id = l.recording_id AND rec.hidden = 0
-                    WHERE lyrics_words MATCH ? ORDER BY f.rank LIMIT ?) x
+                    WHERE lyrics_fts MATCH ? ORDER BY f.rank LIMIT ?) x
                   WHERE x.track IS NOT NULL ORDER BY x.place",
             )
             .bind(how)

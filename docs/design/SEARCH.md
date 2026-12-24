@@ -57,7 +57,7 @@ with the line that has most of the words. A song that is among the tracks alread
 
 - **Only songs the library has lyrics for**, of any kind: original, translated or in Latin letters. Nothing is asked of
   a lyrics service.
-- **An FTS5 index does it** (`lyrics_words`), not the one in memory: lyrics hold hundreds of times the words of the
+- **An FTS5 index does it** (`lyrics_fts`), not the one in memory: lyrics hold hundreds of times the words of the
   names, and importance to the listener matters less for a line somebody remembers. Triggers on `lyrics` keep it.
 - **Typing errors aren't looked past**, and scripts written without spaces are found only by a line's beginning.
 
