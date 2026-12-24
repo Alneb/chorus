@@ -102,7 +102,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:422 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:424 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -166,9 +166,9 @@ None.
 
 - `crates/chorus-api/src/lib.rs:178 documented (89 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:308 serve (119 lines)`
+- `crates/chorus-server/src/main.rs:308 serve (120 lines)`
 - `crates/chorus-services/src/scanner.rs:203 stages (81 lines)`
-- `crates/chorus-subsonic/src/lib.rs:526 dispatch (90 lines)`
+- `crates/chorus-subsonic/src/lib.rs:530 dispatch (90 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
 
@@ -424,10 +424,10 @@ None.
 <details><summary>every location</summary>
 
 - `App::run crates/chorus-tui/src/app.rs:914 (CCN 99)`
-- `Method::parse crates/chorus-subsonic/src/lib.rs:197 (CCN 58)`
+- `Method::parse crates/chorus-subsonic/src/lib.rs:201 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:571 (CCN 56)`
 - `TagField::spec crates/chorus-domain/src/tags.rs:161 (CCN 52)`
-- `src::dispatch crates/chorus-subsonic/src/lib.rs:526 (CCN 44)`
+- `src::dispatch crates/chorus-subsonic/src/lib.rs:530 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:176 (CCN 32)`
@@ -449,7 +449,7 @@ None.
 - `ui::draw_overlay crates/chorus-tui/src/ui/mod.rs:122 (CCN 19)`
 - `ui::overlay_picks crates/chorus-tui/src/ui/mod.rs:489 (CCN 19)`
 - `Op::asked crates/chorus-client-core/src/writes/asked.rs:17 (CCN 18)`
-- `identity::by_length crates/chorus-domain/src/identity.rs:516 (CCN 18)`
+- `identity::by_length crates/chorus-domain/src/identity.rs:523 (CCN 18)`
 - `Facts::value crates/chorus-domain/src/naming.rs:243 (CCN 18)`
 - `run::run crates/chorus-tui/src/run.rs:22 (CCN 18)`
 - `Actor::queue_msg crates/chorus-client-core/src/player/edits.rs:54 (CCN 17)`

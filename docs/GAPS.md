@@ -107,7 +107,7 @@ The web app, which is also the interface of the desktop app.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-001 | partial | M1 | D | Deleting a user, with a 30-day grace period to restore the account, is implemented but still needs end-to-end verification. | [API-ADMIN](design/API-ADMIN.md) |
+| G-001 | done | M1 | D | A deleted user can be restored for 30 days and is then erased by a daily job; every table that names a user is checked for it (`crates/chorus-store/src/leaving.rs`). | [API-ADMIN](design/API-ADMIN.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
@@ -456,14 +456,14 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
-| D: web app | 49 | 3 | 1 | 53 |
+| D: web app | 50 | 2 | 1 | 53 |
 | E: library quality | 43 | 9 | 10 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 278 | 46 | 41 | 365 |
+| **all** | 279 | 45 | 41 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 46 | 5 | 4 | 55 |
+| M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
 | M4 | 36 | 6 | 4 | 46 |
