@@ -668,7 +668,7 @@ mod tests {
         let link = |word: &str| format!("<a class=\"tag\" href=\"https://bandcamp.com/discover/x\"\n>{word}</a>");
         let page = format!("{}{}{}", link(" "), link(&"x".repeat(200)), link("ambient").repeat(500));
         assert_eq!(page_tags(&page), vec!["ambient"; TAGS]);
-        assert!(page_tags("<a class=\"tag\" href=\"x\"").is_empty());
+        assert_eq!(page_tags("<a class=\"tag\" href=\"x\""), [""; 0]);
     }
 
     #[test]
