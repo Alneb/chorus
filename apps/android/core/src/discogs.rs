@@ -70,10 +70,8 @@ impl Chorus {
     /// The page at `at`: `master/7`, `release/42`, `artist/1`, `label/3`.
     pub async fn discogs(self: Arc<Self>, at: String) -> Result<Record, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move {
-            Ok(record(live.session.client.api().discogs_page(&at).await.map_err(Trouble::of)?))
-        })
-        .await
+        self.on_core(async move { Ok(record(live.session.client.api().discogs_page(&at).await.map_err(Trouble::of)?)) })
+            .await
     }
 
     /// The editions or records under it, from page 1. `search/<words>`: what the words find.
