@@ -152,14 +152,14 @@ const TOGETHER_MS: i64 = 10_000;
 /// suggested, and out of shuffles. One half taken back alone is told apart again.
 fn halves(a: &MarkEventDto, b: &MarkEventDto) -> bool {
     let (
-        Some(MarkDto::Exclusion { scope: s, target: TargetRef::Artist(x), on: p }),
-        Some(MarkDto::Exclusion { scope: t, target: TargetRef::Artist(y), on: q }),
+        Some(MarkDto::Exclusion { scope, target: TargetRef::Artist(artist), on }),
+        Some(MarkDto::Exclusion { scope: other_scope, target: TargetRef::Artist(other_artist), on: other_on }),
     ) = (&a.mark, &b.mark)
     else {
         return false;
     };
     let alike = a.undone_by.is_some() == b.undone_by.is_some() && a.undoes.is_some() == b.undoes.is_some();
-    s != t && x == y && p == q && alike && (a.at.0 - b.at.0).abs() <= TOGETHER_MS
+    scope != other_scope && artist == other_artist && on == other_on && alike && (a.at.0 - b.at.0).abs() <= TOGETHER_MS
 }
 
 /// The changes (newest first) as a person made them: each with its other half when it was made as two.
