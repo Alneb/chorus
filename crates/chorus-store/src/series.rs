@@ -166,8 +166,8 @@ mod tests {
         says(&store, group, &[(BOOTLEGS, "The Bootleg Series", Some("3"))]).await;
         let places = store.album_series(group).await.unwrap();
         assert_eq!(places, [SeriesPlace::new(BOOTLEGS, "The Bootleg Series", Some("3")).unwrap()]);
-        assert!(of(&store, LIVE).await.is_empty());
+        assert_eq!(of(&store, LIVE).await.len(), 0);
         says(&store, group, &[]).await;
-        assert!(store.album_series(group).await.unwrap().is_empty());
+        assert_eq!(store.album_series(group).await.unwrap().len(), 0);
     }
 }
