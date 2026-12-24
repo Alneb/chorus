@@ -569,3 +569,22 @@ void test("a person made a guest has their own places, and nothing of the librar
     }, "friend");
   }
 });
+
+// The test server asks nobody outside, so its answer is made here.
+for (const [device, on] of [["desk", DESK], ["phone", PHONE]] as const) {
+  void test(`what is to come is a shelf of its own on a ${device}`, () => flow(`coming ${device}`, on, async (page) => {
+    const album = (title: string, artist: string, date: string): object => ({ at: `musicbrainz:release_group:${title}`, title, artist, date });
+    const shelves = [
+      { kind: "new_releases", albums: [album("Out Already", "The Testers", "2026-12-18")] },
+      { kind: "coming_releases", albums: [album("Tomorrow's Tape", "Ana Sample", "2027-01-02"), album("A Very Long Name for a Record Still to Come", "Birch Row", "2027-03-19")] },
+      { kind: "of_a_later_server", albums: [] },
+    ];
+    await page.route("**/api/discover/home", (route) => route.fulfill({ json: { shelves } }));
+    await page.goto("/search");
+    const shelf = page.locator("section", { hasText: "Coming soon" }).last();
+    await shelf.getByText("Tomorrow's Tape").waitFor();
+    assert.match(await shelf.innerText(), /Tomorrow's Tape\s+Ana Sample · 2 Jan[\s\S]*Birch Row · 19 Mar/);
+    assert.doesNotMatch(await shelf.innerText(), /Out Already/);
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/coming-${device}.png` });
+  }));
+}
