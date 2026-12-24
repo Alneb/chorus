@@ -17,6 +17,7 @@ use tracing::{debug, info};
 
 use super::Parts;
 use crate::api::{Admission, Failure};
+use crate::audio::Hears;
 use crate::lookup::Found;
 use crate::mirror::MirrorError;
 
@@ -69,16 +70,17 @@ pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality) 
         None => true,
         Some((format, kbps)) => format == StreamFormat::Opus && kbps >= StreamFormat::Opus.default_kbps(),
     };
-    let found = parts.look_ups.find(&parts.api, t.id, t.streamed.filter(|_| as_it_is)?).await?;
+    let found = parts.look_ups.find_as_it_is(&parts.api, t.id, t.streamed.filter(|_| as_it_is)?).await?;
+    let Hears(tell) = parts.look_ups.hears(t.id);
     match write_whole(parts, t.id, &found).await {
         Ok(bytes) => {
-            parts.look_ups.read(t.id, true);
+            tell(true);
             Some(bytes)
         }
         Err(e) => {
             // A full disk says nothing about YouTube.
             if matches!(e, DownloadError::Cut) {
-                parts.look_ups.read(t.id, false);
+                tell(false);
             }
             info!(track = %t.id, error = %e, "offline: YouTube broke off; asking the server for the song");
             None

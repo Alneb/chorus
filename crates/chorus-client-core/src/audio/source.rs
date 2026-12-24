@@ -15,9 +15,10 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 
 use super::decode::{DecodeError, TrackDecoder};
-use super::{Hears, Source, StreamUrl};
+use super::{Hears, LastWay, Source, StreamUrl};
 use crate::gate::Gate;
 use crate::line::Why;
+use crate::lookup::NOR_HERE;
 
 mod ahead;
 use ahead::Ahead;
@@ -77,6 +78,18 @@ const AGAIN: Duration = Duration::from_secs(1);
 const REFUSED: [StatusCode; 4] =
     [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
 
+/// The server is there and can't get the song now: its streaming service refuses it, or is left alone.
+const NOT_NOW: [StatusCode; 2] = [StatusCode::BAD_GATEWAY, StatusCode::SERVICE_UNAVAILABLE];
+
+/// What a refusal means, as an error's kind.
+fn kind_of(status: StatusCode) -> io::ErrorKind {
+    match status {
+        s if REFUSED.contains(&s) => io::ErrorKind::PermissionDenied,
+        s if NOT_NOW.contains(&s) => io::ErrorKind::ResourceBusy,
+        _ => io::ErrorKind::Other,
+    }
+}
+
 /// An unused connection is kept this long: a song's end and the next one's start, not a change of network.
 const IDLE: Duration = Duration::from_secs(15);
 
@@ -118,23 +131,36 @@ impl std::fmt::Debug for HttpSource {
 }
 
 impl HttpSource {
-    /// The stream, or its spare when it doesn't even start.
     fn open(remote: &StreamUrl) -> Result<Self, DecodeError> {
+        Self::begin(remote).map_err(|e| DecodeError::Open(e.to_string()))
+    }
+
+    /// The stream, or its spare when it doesn't even start, or what is left when the server can't get the song.
+    fn begin(remote: &StreamUrl) -> io::Result<Self> {
         let opened = Self::open_one(remote);
         if let Some(Hears(tell)) = &remote.hears {
             tell(opened.is_ok());
         }
-        match (opened, &remote.spare) {
-            (Err(e), Some(spare)) => {
-                tracing::info!(error = %e, "a stream doesn't open; the server's plays");
-                Self::open_one(spare)
-            }
-            (out, _) => out,
+        let e = match opened {
+            Ok(s) => return Ok(s),
+            Err(e) => e,
+        };
+        if let Some(spare) = &remote.spare {
+            tracing::info!(error = %e, "a stream doesn't open; the server's plays");
+            return Self::begin(spare);
+        }
+        let Some(LastWay(other)) = remote.last.as_ref().filter(|_| e.kind() == io::ErrorKind::ResourceBusy) else {
+            return Err(e);
+        };
+        match other(&e.to_string()) {
+            // Its own words would name chorus for what YouTube refused.
+            Ok(url) => Self::begin(&url).map_err(|_| io::Error::new(e.kind(), format!("{e}. {NOR_HERE}"))),
+            Err(why) => Err(io::Error::new(e.kind(), why)),
         }
     }
 
-    fn open_one(remote: &StreamUrl) -> Result<Self, DecodeError> {
-        let client = client(remote.gate.as_ref()).map_err(|e| DecodeError::Open(e.to_string()))?;
+    fn open_one(remote: &StreamUrl) -> io::Result<Self> {
+        let client = client(remote.gate.as_ref()).map_err(|e| io::Error::other(e.to_string()))?;
         let StreamUrl { url, part, spare, hears, .. } = remote.clone();
         let given_up = Arc::default();
         let mut s = Self { client, url, part, spare, hears, pos: 0, len: None, ranges: false, body: None, given_up };
@@ -146,8 +172,7 @@ impl HttpSource {
                 s.request(0)
             }
             done => done,
-        };
-        let resp = resp.map_err(|e| DecodeError::Open(e.to_string()))?;
+        }?;
         s.ranges = resp.status() == StatusCode::PARTIAL_CONTENT;
         s.len = if s.ranges { total_from_content_range(&resp) } else { header_u64(&resp, CONTENT_LENGTH.as_str()) };
         s.body = Some(resp);
@@ -180,8 +205,7 @@ impl HttpSource {
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
-        let kind = if REFUSED.contains(&status) { io::ErrorKind::PermissionDenied } else { io::ErrorKind::Other };
-        if there && !is_page(&resp) { Ok(resp) } else { Err(io::Error::new(kind, reason(resp))) }
+        if there && !is_page(&resp) { Ok(resp) } else { Err(io::Error::new(kind_of(status), reason(resp))) }
     }
 
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
@@ -420,6 +444,56 @@ mod tests {
             let e = read(url.into()).await.unwrap_err();
             assert!(e.ends_with(told), "{e}");
         }
+    }
+
+    /// A server that answers `status` with a reason of its own.
+    async fn refusing(status: StatusCode) -> String {
+        let body = r#"{"error":"YouTube is limiting this server"}"#;
+        let app = axum::Router::new()
+            .fallback(move || async move { (status, [(header::CONTENT_TYPE, "application/json")], body) });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        url
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_last_way_is_taken_only_when_the_server_cannot_get_the_song_now() {
+        let (whole, _) = files(song(), usize::MAX).await;
+        let (never, _) = files(song(), 0).await;
+        let limited = "YouTube is limiting this server";
+        for (status, leads_to, end) in [
+            (StatusCode::BAD_GATEWAY, Ok(whole.clone()), Ok(song())),
+            (StatusCode::SERVICE_UNAVAILABLE, Ok(whole.clone()), Ok(song())),
+            (StatusCode::BAD_GATEWAY, Ok(never), Err(format!("{limited}. {NOR_HERE}"))),
+            (StatusCode::BAD_GATEWAY, Err("both reasons"), Err("both reasons".to_owned())),
+            (StatusCode::NOT_FOUND, Ok(whole.clone()), Err(limited.to_owned())),
+        ] {
+            let last = LastWay(Arc::new(move |why: &str| {
+                assert_eq!(why, limited);
+                leads_to.clone().map(|url| in_parts(url, None)).map_err(str::to_owned)
+            }));
+            let served = StreamUrl { last: Some(last), ..refusing(status).await.into() };
+            // The same as the spare of an address that is refused.
+            let (refused, _) = files(song(), 0).await;
+            let spared = StreamUrl { spare: Some(Box::new(served.clone())), ..in_parts(refused, None) };
+            for url in [served, spared] {
+                match (read(url).await, &end) {
+                    (Err(e), Err(told)) => assert!(e.ends_with(told), "{e}"),
+                    (got, end) => assert_eq!(&got, end, "{status}"),
+                }
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_song_goes_on_by_the_last_way_where_it_broke_off() {
+        let (whole, _) = files(song(), usize::MAX).await;
+        let (breaks, _) = files(song(), 2).await;
+        let last = LastWay(Arc::new(move |_: &str| Ok(in_parts(whole.clone(), None))));
+        let served = StreamUrl { last: Some(last), ..refusing(StatusCode::BAD_GATEWAY).await.into() };
+        let url = StreamUrl { spare: Some(Box::new(served)), ..in_parts(breaks, None) };
+        assert_eq!(read(url).await.unwrap(), song());
     }
 
     #[tokio::test(flavor = "multi_thread")]
