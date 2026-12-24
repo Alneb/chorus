@@ -222,7 +222,7 @@ impl Chorus {
         self.on_core(async move {
             let track = crate::listed::had(&live, &play).await?;
             let recording =
-                crate::app::recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
+                crate::app::recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
             live.session.client.api().match_entry(id, entry, recording).await.map_err(Trouble::of)?;
             changed(&live).await;
             Ok(())

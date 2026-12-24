@@ -6,7 +6,7 @@ type Version = Pick<Schemas["LyricsDto"], "kind" | "source" | "language">;
 const KINDS: Record<Version["kind"], string> = { original: "Original", translation: "Translation", romanised: "In Latin letters" };
 const FROM: Record<Version["source"], string> = {
   file: "the file beside the song",
-  embedded: "the song's file",
+  embedded: "the song’s file",
   lrclib: "LRCLIB",
   musixmatch: "Musixmatch",
   genius: "Genius",
