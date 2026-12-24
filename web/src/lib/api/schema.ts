@@ -4493,6 +4493,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wanted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's wanted albums, each with how much of it is here and where to buy it, and the artists they follow. */
+        get: operations["wanted"];
+        put?: never;
+        /**
+         * Want an album: all of its songs, or, when they are all here, in better quality. It is crossed off by itself
+         *     once the library has it so.
+         */
+        post: operations["want_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow an artist: the albums and EPs they put out from now on come to the list. */
+        post: operations["follow_artist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Follow an artist no more. The albums that came stay on the list. */
+        delete: operations["unfollow_artist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take an album off the list. */
+        delete: operations["forget_wanted"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artist-image/{id}": {
         parameters: {
             query?: never;
@@ -9196,6 +9268,11 @@ export interface components {
             /** @enum {string} */
             kind: "unknown";
         };
+        /** @description A shop's page or search for an album. */
+        ShopDto: {
+            name: string;
+            url: string;
+        };
         /** @description A shuffled context's play order: `slots` index the context's entries. */
         ShuffleOrder: {
             algorithm: components["schemas"]["Algorithm"];
@@ -10458,6 +10535,63 @@ export interface components {
          * @enum {string}
          */
         Via: "session" | "device" | "proxy";
+        WantAlbum: {
+            /** @description Its page, as `/api/discover/album` takes it. */
+            at: string;
+        };
+        WantArtist: {
+            /** @description Their page, as `/api/discover/artist` takes it. */
+            at: string;
+            name: string;
+        };
+        WantedAlbumDto: {
+            /** Format: int64 */
+            added_at: number;
+            artist: string;
+            /** @description Its page, for `/api/discover/album`. */
+            at: string;
+            /** @description Wanted in better quality: its songs are here. Else its songs are wanted. */
+            better: boolean;
+            /** @description Its cover, served by chorusd. */
+            cover_url?: string | null;
+            /** @description `1997`, `1997-05` or `1997-05-21`. */
+            date?: string | null;
+            /** @description It came by itself, from an artist they follow. */
+            followed: boolean;
+            /** @description It is here now as it was wanted. */
+            got: boolean;
+            /**
+             * Format: int32
+             * @description Its songs that have a file here.
+             */
+            have: number;
+            /** Format: int64 */
+            id: number;
+            ours?: components["schemas"]["ReleaseUid"] | null;
+            /** @description Where it may be bought. */
+            shops: components["schemas"]["ShopDto"][];
+            /**
+             * Format: int32
+             * @description How many songs it has, where that is known.
+             */
+            songs?: number | null;
+            title: string;
+        };
+        /** @description An artist whose new albums the user wants. */
+        WantedArtistDto: {
+            /** @description Their page, for `/api/discover/artist`. */
+            at: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description `GET /api/wanted`. */
+        WantedDto: {
+            /** @description The last one added first. */
+            albums: components["schemas"]["WantedAlbumDto"][];
+            /** @description By name. */
+            artists: components["schemas"]["WantedArtistDto"][];
+        };
         /** @description How loud a song is along its length [G-344]. */
         WaveformDto: {
             /** @description 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw. */
@@ -10930,6 +11064,7 @@ export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
 export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaShelf = components['schemas']['Shelf'];
+export type SchemaShopDto = components['schemas']['ShopDto'];
 export type SchemaShuffleOrder = components['schemas']['ShuffleOrder'];
 export type SchemaShuffled = components['schemas']['Shuffled'];
 export type SchemaSideDto = components['schemas']['SideDto'];
@@ -11033,6 +11168,11 @@ export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVersionDto = components['schemas']['VersionDto'];
 export type SchemaVersionList = components['schemas']['VersionList'];
 export type SchemaVia = components['schemas']['Via'];
+export type SchemaWantAlbum = components['schemas']['WantAlbum'];
+export type SchemaWantArtist = components['schemas']['WantArtist'];
+export type SchemaWantedAlbumDto = components['schemas']['WantedAlbumDto'];
+export type SchemaWantedArtistDto = components['schemas']['WantedArtistDto'];
+export type SchemaWantedDto = components['schemas']['WantedDto'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
@@ -22815,6 +22955,206 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    want_album: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantAlbum"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedAlbumDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description all of it is here in lossless files, or its page can't be read now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    follow_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantArtist"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedArtistDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unfollow_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

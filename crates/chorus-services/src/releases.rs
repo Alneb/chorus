@@ -43,7 +43,7 @@ pub const PLAYLIST: &str = "Release Radar";
 /// Days a release is new: a little more than the list goes back ([`chorus_providers::fresh::DAYS`]).
 const NEW_FOR_DAYS: i64 = 35;
 /// Second kinds that are old music again, or no music.
-const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
+pub(crate) const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
 
 /// The releases of artists the user follows, one per release group: those of the artists they like most
 /// first, of one artist in the order given. With each, the artist it is there for.

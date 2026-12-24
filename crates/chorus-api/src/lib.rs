@@ -66,6 +66,7 @@ pub mod sync;
 mod tag_writes;
 #[cfg(feature = "test-util")]
 pub mod testutil;
+mod wanted;
 pub mod whole;
 
 use std::marker::PhantomData;
@@ -224,6 +225,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::star, per_user::unstar))
         .routes(routes!(per_user::ratings))
         .routes(routes!(per_user::rate, per_user::unrate))
+        .routes(routes!(wanted::wanted, wanted::want_album))
+        .routes(routes!(wanted::forget_wanted))
+        .routes(routes!(wanted::follow_artist))
+        .routes(routes!(wanted::unfollow_artist))
         .routes(routes!(per_user::exclusions))
         .routes(routes!(per_user::exclude, per_user::include))
         .routes(routes!(per_user::journal))

@@ -57,6 +57,7 @@
   import Settings from "./pages/Settings.svelte";
   import Label from "./pages/Label.svelte";
   import Series from "./pages/Series.svelte";
+  import Wanted from "./pages/Wanted.svelte";
   import Learned from "./pages/Learned.svelte";
   import Links from "./pages/Links.svelte";
   import Marks from "./pages/Marks.svelte";
@@ -169,6 +170,7 @@
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "loved"}<Loved />
+    {:else if route.page === "wanted"}<Wanted />
     {:else if route.page === "playlists"}<Playlists />
     {:else if route.page === "folder"}{#key route.id}<Playlists at={route.id} />{/key}
     {:else if route.page === "history"}<History />

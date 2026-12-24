@@ -26,6 +26,7 @@ export const libraryPlaces = (): Place[] => standing.guest ? [[{ page: "loved" }
   [{ page: "loved" }, "Loved songs", "heart"],
   [{ page: "genres" }, "Genres", "genres"],
   [{ page: "composers" }, "Composers", "composers"],
+  [{ page: "wanted" }, "Wanted", "wanted"],
   PLAYLISTS,
 ];
 

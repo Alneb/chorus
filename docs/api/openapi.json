@@ -18383,6 +18383,289 @@
         ]
       }
     },
+    "/api/wanted": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's wanted albums, each with how much of it is here and where to buy it, and the artists they follow.",
+        "operationId": "wanted",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Want an album: all of its songs, or, when they are all here, in better quality. It is crossed off by itself\nonce the library has it so.",
+        "operationId": "want_album",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedAlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "all of it is here in lossless files, or its page can't be read now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/artists": {
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Follow an artist: the albums and EPs they put out from now on come to the list.",
+        "operationId": "follow_artist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantArtist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedArtistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/artists/{id}": {
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Follow an artist no more. The albums that came stay on the list.",
+        "operationId": "unfollow_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/{id}": {
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Take an album off the list.",
+        "operationId": "forget_wanted",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/artist-image/{id}": {
       "get": {
         "tags": [
@@ -34010,6 +34293,22 @@
         ],
         "description": "One shelf of the Discover home."
       },
+      "ShopDto": {
+        "type": "object",
+        "description": "A shop's page or search for an album.",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "ShuffleOrder": {
         "type": "object",
         "description": "A shuffled context's play order: `slots` index the context's entries.",
@@ -37902,6 +38201,176 @@
           "device",
           "proxy"
         ]
+      },
+      "WantAlbum": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Its page, as `/api/discover/album` takes it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WantArtist": {
+        "type": "object",
+        "required": [
+          "name",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Their page, as `/api/discover/artist` takes it."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WantedAlbumDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "title",
+          "artist",
+          "better",
+          "followed",
+          "have",
+          "got",
+          "shops",
+          "added_at"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "Its page, for `/api/discover/album`."
+          },
+          "better": {
+            "type": "boolean",
+            "description": "Wanted in better quality: its songs are here. Else its songs are wanted."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`1997`, `1997-05` or `1997-05-21`."
+          },
+          "followed": {
+            "type": "boolean",
+            "description": "It came by itself, from an artist they follow."
+          },
+          "got": {
+            "type": "boolean",
+            "description": "It is here now as it was wanted."
+          },
+          "have": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its songs that have a file here.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ours": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopDto"
+            },
+            "description": "Where it may be bought."
+          },
+          "songs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many songs it has, where that is known.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "WantedArtistDto": {
+        "type": "object",
+        "description": "An artist whose new albums the user wants.",
+        "required": [
+          "id",
+          "name",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Their page, for `/api/discover/artist`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WantedDto": {
+        "type": "object",
+        "description": "`GET /api/wanted`.",
+        "required": [
+          "albums",
+          "artists"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedAlbumDto"
+            },
+            "description": "The last one added first."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedArtistDto"
+            },
+            "description": "By name."
+          }
+        }
       },
       "WaveformDto": {
         "type": "object",

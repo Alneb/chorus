@@ -65,6 +65,7 @@ pub mod sync;
 pub mod testutil;
 pub mod transcode;
 pub mod upload_names;
+pub mod wanted;
 pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending

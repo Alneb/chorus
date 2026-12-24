@@ -131,6 +131,7 @@ mod uid;
 mod unkept;
 mod untagged;
 mod versions;
+mod wanted;
 mod write;
 
 use std::path::Path;
@@ -246,6 +247,7 @@ pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use untagged::{TagProposal, UntaggedFile};
 pub use versions::{RelatedHere, VersionHere};
+pub use wanted::{AlbumFiles, NewWanted, WantedArtistRow, WantedRow};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

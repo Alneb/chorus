@@ -4,6 +4,8 @@
   import { changes } from "../../changes.svelte";
   import { must } from "../../data";
   import { count } from "../../format";
+  import { notices } from "../../notices.svelte";
+  import { want } from "../../wanted";
   import Load from "../Load.svelte";
   import AlbumLine from "./AlbumLine.svelte";
   import FirstFew from "./FirstFew.svelte";
@@ -18,7 +20,7 @@
     {#if albums.length === 0}
       <p>No album of three songs or more is here in lossy files only.</p>
     {:else}
-      <FirstFew of={albums}>{#snippet row(a)}<AlbumLine album={a.album} said={said(a)} />{/snippet}</FirstFew>
+      <FirstFew of={albums}>{#snippet row(a)}<AlbumLine album={a.album} said={said(a)}>{#snippet act()}<button type="button" class="quiet small" aria-label="Want {a.album.name} in better quality" onclick={() => { notices.attempt(want(`chorus:${a.album.id}`)); }}>Want</button>{/snippet}</AlbumLine>{/snippet}</FirstFew>
     {/if}
   {/snippet}
 </Load>

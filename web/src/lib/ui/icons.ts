@@ -41,6 +41,7 @@ export const ICONS = {
   playlists: "M4 6h12M4 11h12M4 16h7M18 11v6.5a2 2 0 1 1-2-2h2",
   sort: "M4 6h9M4 11h6M4 16h3M17 5v13M13.5 14.5L17 18l3.5-3.5",
   list: "M4 6h16M4 12h16M4 18h10",
+  wanted: "M6 4h12v16l-6-4.5L6 20z",
   folder: "M4 6h5l2 2h9v11H4z",
   plus: "M12 5v14M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7.5",

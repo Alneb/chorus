@@ -82,6 +82,7 @@ pub mod sync;
 pub mod taste;
 pub mod undo;
 pub mod upkeep;
+pub mod wanted;
 pub mod where_is;
 pub mod whole;
 pub mod writes;

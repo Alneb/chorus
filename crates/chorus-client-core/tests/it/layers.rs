@@ -248,6 +248,11 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.holed_albums().await);
     seen.note(&api.lossy_albums(5).await);
     seen.note(&api.spare_files(5).await);
+    seen.note(&api.wanted().await);
+    seen.note(&api.want_album("musicbrainz:b1a9c0e9-d987-4042-ae91-78d6a3267d69").await);
+    seen.note(&api.forget_wanted(1).await);
+    seen.note(&api.follow_artist("name:Quay", "Quay").await);
+    seen.note(&api.unfollow_artist(1).await);
 }
 
 /// The radio and what it learned; apart for the same reason.
@@ -714,6 +719,13 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     api.edit_recording(rec, &de(json!({"genres": null}))).await.unwrap();
     let album = api.release_groups(0, 5).await.unwrap().items[0].id;
     api.release_group_genres(album).await.unwrap();
+
+    let at = format!("chorus:{}", api.release_group(album).await.unwrap().default.rule_pick);
+    let wanted = api.want_album(&at).await.unwrap();
+    assert_eq!(api.wanted().await.unwrap().albums, [wanted.clone()]);
+    api.forget_wanted(wanted.id).await.unwrap();
+    let followed = api.follow_artist("name:Burial", "Burial").await.unwrap();
+    api.unfollow_artist(followed.id).await.unwrap();
 
     let genre = api.genres().await.unwrap()[0].id;
     api.genre_tracks(genre, 0, 10).await.unwrap();
