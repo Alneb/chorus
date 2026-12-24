@@ -98,7 +98,7 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | Route | Answer |
 |---|---|
 | `GET /api/library/random-tracks` | A random mix by the caller's shuffle setting: 50 songs by default, 500 at most |
-| `GET /api/library/shuffled` | The same over the whole library, ids only, up to the 10,000 songs a queue holds |
+| `GET /api/library/shuffled` | The same over the whole library, ids only, up to the 10,000 songs a queue holds; `size` of them |
 | `GET /api/library/mix-around?item` | A mix around a song, an album, an artist or a genre |
 
 ### The radio

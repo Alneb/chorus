@@ -1,7 +1,7 @@
 <script lang="ts">
   // A genre, or what a composer wrote.
   import { api, type Schemas } from "../lib/api/client";
-  import { artist, composers, everything, genres, messageOf, must, Refused, type Track } from "../lib/data";
+  import { artist, composers, everythingOf, genres, messageOf, must, Refused, type Track } from "../lib/data";
   import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
@@ -52,7 +52,7 @@
   }
 
   async function shuffleAll(genre: Schemas["GenreUid"]): Promise<void> {
-    player.play({ kind: "library" }, await everything(genre));
+    player.play({ kind: "library" }, await everythingOf(genre));
   }
 
   /** `sings`: they have a page as an artist too. */

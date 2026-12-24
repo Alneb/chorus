@@ -69,8 +69,12 @@
   }
 
   async function shuffle(): Promise<void> {
-    const all = where === "device" ? shown.map((t) => t.id) : await everything();
-    player.play({ kind: "library" }, where === "device" ? shuffled(all) : all);
+    if (where === "device") {
+      player.play({ kind: "library" }, shuffled(shown.map((t) => t.id)));
+      return;
+    }
+    const all = await everything();
+    player.play(all.from, all.tracks);
   }
   function shuffled<T>(of: readonly T[]): T[] {
     return of.map((v) => ({ v, at: Math.random() })).toSorted((a, b) => a.at - b.at).map(({ v }) => v);

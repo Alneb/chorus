@@ -97,7 +97,7 @@ pub fn context_label(source: Option<&ContextRef>, library: &Library) -> String {
         Some(ContextRef::Playlist { id }) => library.playlists.iter().find(|p| p.id == *id).map(|p| p.name.clone()),
         Some(ContextRef::Artist { id }) => library.artists.iter().find(|a| a.id == *id).map(|a| a.name.clone()),
         Some(ContextRef::Search { query }) => Some(format!("search “{query}”")),
-        Some(ContextRef::Library) => Some("your library".to_owned()),
+        Some(ContextRef::Library { .. }) => Some("your library".to_owned()),
         Some(ContextRef::Liked) => Some("loved songs".to_owned()),
         Some(ContextRef::Mix) => Some("a radio".to_owned()),
         Some(ContextRef::Tracks) | None => None,

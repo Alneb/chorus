@@ -7,7 +7,7 @@ use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::now;
 use chorus_client_core::player::Command;
-use chorus_client_core::playing::{new_seed, toggle_shuffle};
+use chorus_client_core::playing::{self, new_seed, toggle_shuffle};
 use chorus_client_core::queue_view::{self, Row, Section};
 use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
@@ -17,7 +17,7 @@ use chorus_wire::connect::EndpointId;
 use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
-use crate::shelf::Shelf;
+use crate::shelf::{Playing, Shelf};
 use crate::views::{Again, Beside, Device, Part, Place, Player, Queued, Ready};
 
 /// The player as it is now.
@@ -92,7 +92,7 @@ pub fn place_of(source: &ContextRef, shelf: &Shelf) -> Option<Place> {
         ContextRef::Artist { id } => {
             library.artists.iter().any(|a| a.id == *id).then(|| Place::Artist { id: id.to_string() })
         }
-        ContextRef::Library => Some(Place::Songs),
+        ContextRef::Library { .. } => Some(Place::Songs),
         ContextRef::Liked => Some(Place::Loved),
         ContextRef::Search { .. } | ContextRef::Mix | ContextRef::Tracks => None,
     }
@@ -160,6 +160,19 @@ pub async fn ask(live: &Live, ask: Ask) {
         Ask::Volume(percent) => Command::SetVolume(Volume::new(percent.min(100))),
     };
     now::control(&live.stage(), command).await;
+}
+
+/// `list` as a queue can hold it, and where `at` is in it. All songs shuffled go on for as long as there are any:
+/// the server deals them [G-224]. Without it, this phone's songs are the ones to have.
+pub fn fitting(live: &Live, list: Playing, at: Option<usize>, shuffled: bool) -> (Playing, Option<usize>) {
+    let (away, shelf) = (live.away(), live.shelf());
+    let source = match list.source {
+        ContextRef::Library { .. } => ContextRef::Library { whole: shuffled && !away },
+        other => other,
+    };
+    let can = |t: TrackUid| !away || shelf.here.contains(&t);
+    let (tracks, at) = playing::fitting(list.tracks, at, shuffled.then(new_seed), can);
+    (Playing { source, tracks }, at)
 }
 
 /// How a list begins when some of its songs may be out of reach.

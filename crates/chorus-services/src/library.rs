@@ -18,7 +18,7 @@ use chorus_domain::user::Standing;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, LossyAlbum, Materialised,
-    MixCandidate, PlaySource, Spares, TrackOrder, TrackRow, YearRow, Years, one_each,
+    MixCandidate, PlaySource, Spares, Store, TrackOrder, TrackRow, YearRow, Years, one_each, one_of_each,
 };
 use tracing::warn;
 
@@ -261,32 +261,21 @@ impl Library<'_> {
     ) -> Result<((Algorithm, Seed), Vec<i64>)> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
-        let leans = crate::radio::leans(self.store, user, crate::scrobble::now()).await?;
-        let by_artist = |a: i64| leans.get(&Id::from_raw(a)).map_or(1.0, |l| nudge(l.0));
-        let entries: Vec<shuffle::Entry<i64, i64>> = songs
-            .iter()
-            .map(|c| shuffle::Entry {
-                id: c.track,
-                // Ids of different tables can't collide here: a track with no credit is keyed by
-                // its own negated id, which no artist has.
-                artist: c.artist.unwrap_or(-c.track),
-                album: c.album,
-                weight: c.taste.weight_in(algorithm).times(c.artist.map_or(1.0, by_artist)),
-            })
-            .collect();
-        Ok(((algorithm, seed), shuffle::mix(&entries, size, algorithm, seed)))
+        Ok(((algorithm, seed), drawn(self.store, user, songs, size, (algorithm, seed)).await?))
     }
 
-    /// The whole library (or one genre of it) in a mix's order, by public id: as many songs as a
-    /// queue holds.
+    /// The whole library (or one genre of it) in a mix's order, by public id, each recording once: `size` songs, as
+    /// many as a queue holds at most.
     pub async fn shuffled_uids(
         &self,
         user: UserId,
         (years, genre): (Years, Option<Id<Genre>>),
+        size: usize,
         seed: Option<Seed>,
     ) -> Result<(Algorithm, Seed, Vec<Uid<Track>>)> {
-        let songs = self.store.mix_candidates(user, years, genre).await?;
-        let ((algorithm, seed), ids) = self.shuffled(user, &songs, chorus_domain::queue::MAX_ENTRIES, seed).await?;
+        let songs = one_of_each(self.store.mix_candidates(user, years, genre).await?);
+        let size = size.min(chorus_domain::queue::MAX_ENTRIES);
+        let ((algorithm, seed), ids) = self.shuffled(user, &songs, size, seed).await?;
         let ids: Vec<Id<Track>> = ids.into_iter().map(Id::from_raw).collect();
         let names = self.store.uids_of(&ids).await?;
         Ok((algorithm, seed, ids.iter().filter_map(|id| names.get(id).copied()).collect()))
@@ -346,6 +335,30 @@ pub struct Mix {
     pub algorithm: Algorithm,
     pub seed: Seed,
     pub tracks: Vec<TrackRow>,
+}
+
+/// `size` songs in the order this shuffler gives them for `user`, who likes some artists more than others.
+pub(crate) async fn drawn(
+    store: &Store,
+    user: UserId,
+    songs: &[MixCandidate],
+    size: usize,
+    (algorithm, seed): (Algorithm, Seed),
+) -> Result<Vec<i64>> {
+    let leans = crate::radio::leans(store, user, crate::scrobble::now()).await?;
+    let by_artist = |a: i64| leans.get(&Id::from_raw(a)).map_or(1.0, |l| nudge(l.0));
+    let entries: Vec<shuffle::Entry<i64, i64>> = songs
+        .iter()
+        .map(|c| shuffle::Entry {
+            id: c.track,
+            // Ids of different tables can't collide here: a track with no credit is keyed by
+            // its own negated id, which no artist has.
+            artist: c.artist.unwrap_or(-c.track),
+            album: c.album,
+            weight: c.taste.weight_in(algorithm).times(c.artist.map_or(1.0, by_artist)),
+        })
+        .collect();
+    Ok(shuffle::mix(&entries, size, algorithm, seed))
 }
 
 /// 64 random bits: std's per-process random hash keys (no RNG dependency for one seed).

@@ -542,7 +542,7 @@ async fn what_plays_is_what_is_shown_when_the_server_shuffles_otherwise() {
     let mut r = rig_remote(Arc::new(OtherOrder::default()), None);
     r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[7]), start: 0 })).await;
     r.playing(7).await;
-    let source = chorus_domain::queue::ContextRef::Library;
+    let source = chorus_domain::queue::ContextRef::Library { whole: false };
     let op = QueueOp::PlayContext { source, tracks: tracks(&[1, 2, 3]), start: None, seed: 1 };
     r.send(Command::Edit(op)).await;
     r.until("the server's order", |s| s.pending_edits == 0 && s.queue.current_track() == Some(tracks(&[3])[0])).await;

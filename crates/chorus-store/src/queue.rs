@@ -10,6 +10,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion};
 use chorus_domain::time::UnixMs;
 
+use crate::queue_deck::{Deck, Kept};
 use crate::taste::ShuffleFacts;
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -33,13 +34,13 @@ pub struct StoredQueue {
     pub updated_at: Option<UnixMs>,
 }
 
-fn parse(body: &str) -> Result<Queue> {
+pub(crate) fn parse(body: &str) -> Result<Queue> {
     let corrupt = || StoreError::Corrupt { table: "play_queue", column: "body", value: body.to_owned() };
     let queue: Queue = serde_json::from_str(body).map_err(|_| corrupt())?;
     queue.validate().map_err(|_| corrupt())
 }
 
-fn position(v: i64) -> u64 {
+pub(crate) fn position(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
@@ -74,9 +75,9 @@ impl WriteTx {
         let row = sqlx::query!("SELECT body, position_ms FROM play_queue WHERE user_id = ?", uid)
             .fetch_optional(self.conn())
             .await?;
-        let (mut queue, mut position_ms) = match row {
-            None => (Queue::default(), 0),
-            Some(r) => (parse(&r.body)?, position(r.position_ms)),
+        let (mut queue, mut deck, mut position_ms) = match row {
+            None => (Queue::default(), None, 0),
+            Some(r) => (parse(&r.body)?, Deck::of(&r.body), position(r.position_ms)),
         };
         if queue.version() != expect {
             return Ok(Err(QueueRefusal::Stale(Box::new(queue))));
@@ -95,12 +96,13 @@ impl WriteTx {
             return Ok(Err(QueueRefusal::Invalid(e)));
         }
         if let Some(left) = left {
+            deck = self.new_deck(user, &mut queue).await?;
             self.remember_queue(user, &left, &queue).await?;
         }
         if queue.current() != was {
             position_ms = 0;
         }
-        self.save_queue(user, &queue, position_ms).await?;
+        self.save_queue(user, &queue, deck.as_ref(), position_ms).await?;
         Ok(Ok(StoredQueue { queue, position_ms, updated_at: Some(self.now()) }))
     }
 
@@ -128,8 +130,14 @@ impl WriteTx {
         self.set_queue_position(user, position_ms).await
     }
 
-    async fn save_queue(&mut self, user: Id<User>, queue: &Queue, position_ms: u64) -> Result<()> {
-        let body = serde_json::to_string(queue).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    pub(crate) async fn save_queue(
+        &mut self,
+        user: Id<User>,
+        queue: &Queue,
+        deck: Option<&Deck>,
+        position_ms: u64,
+    ) -> Result<()> {
+        let body = serde_json::to_string(&Kept { queue, deck }).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         let version = i64::try_from(queue.version().0).unwrap_or(i64::MAX);
         let (uid, pos, now) = (user.raw(), i64::try_from(position_ms).unwrap_or(i64::MAX), self.now().0);
         sqlx::query!(

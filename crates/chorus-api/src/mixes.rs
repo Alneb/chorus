@@ -121,9 +121,9 @@ pub async fn shuffled(
 ) -> Result<Json<Shuffled>, ApiError> {
     let (from, seed) = q.drawn_from(&state).await?;
     let user = auth.principal.user().id;
-    let (algorithm, seed, mut tracks) =
-        state.svc().library().shuffled_uids(user, from, seed).await.map_err(|e| store_err(&e))?;
-    tracks.truncate(q.size.map_or(usize::MAX, |n| n as usize));
+    let size = q.size.map_or(usize::MAX, |n| n as usize);
+    let (algorithm, seed, tracks) =
+        state.svc().library().shuffled_uids(user, from, size, seed).await.map_err(|e| store_err(&e))?;
     Ok(Json(Shuffled { algorithm, seed, tracks }))
 }
 
