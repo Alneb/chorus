@@ -241,22 +241,22 @@ impl QueueOp {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum QueueError {
-    #[error("no queue entry {0:?}")]
+    #[error("that song is no longer in the queue")]
     UnknownEntry(EntryId),
     #[error("start index {start} is past the {len} tracks given")]
     StartOutOfRange { start: usize, len: usize },
-    #[error("the queue would hold {0} entries; the limit is {MAX_ENTRIES}")]
+    #[error("that makes {0} songs; the queue holds at most {MAX_ENTRIES}")]
     TooLong(usize),
-    #[error("the user queue would hold {0} entries; the limit is {MAX_USER}")]
+    #[error("that makes {0} songs; your own queue holds at most {MAX_USER}")]
     UserQueueTooLong(usize),
-    #[error("an entry can't be moved before itself")]
+    #[error("a song can't be moved before itself")]
     MoveBeforeItself,
-    #[error("entries move only within the user queue (a context entry can be moved into it)")]
+    #[error("a song moves only to a place in your own queue")]
     MoveTargetNotQueued,
-    #[error("entry {0:?} is not one still to come")]
+    #[error("that song is no longer among those to come")]
     NotToCome(EntryId),
     /// `Advance`/`Previous` named a "now" that isn't current any more (another device moved on).
-    #[error("entry {0:?} isn't what plays now")]
+    #[error("another song plays by now")]
     NotCurrent(Option<EntryId>),
     /// A stored queue that breaks an invariant (hand-edited, or a bug): reported, never repaired.
     #[error("stored queue is inconsistent: {0}")]
