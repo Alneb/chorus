@@ -112,7 +112,7 @@ impl WriteTx {
     }
 
     /// [`Self::require`] for changing entries: owner or editor, and not a playlist chorus
-    /// refreshes or rules fill (read-only; "save a copy" makes an editable one).
+    /// refreshes, rules fill or somebody makes elsewhere (read-only; "save a copy" makes an editable one).
     pub(crate) async fn require_entry_edit(&mut self, user: UserId, playlist: PlaylistId) -> Result<Access> {
         let access = self.require(user, playlist, Access::edits_entries).await?;
         let p = playlist.raw();
@@ -123,6 +123,9 @@ impl WriteTx {
             }
             Some(PlaylistKind::Smart) => {
                 Err(StoreError::Forbidden("its rules fill this playlist; change them, or save a copy to edit it"))
+            }
+            Some(PlaylistKind::External) if self.is_followed(playlist).await? => {
+                Err(StoreError::Forbidden("this playlist is followed from ListenBrainz; save a copy to edit it"))
             }
             _ => Ok(access),
         }

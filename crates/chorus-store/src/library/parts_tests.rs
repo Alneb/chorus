@@ -6,7 +6,7 @@ use chorus_domain::time::DurationMs;
 
 use super::FilePart;
 use crate::testutil::{DIR, add_file, file, store};
-use crate::{FileScope, NewLocalFile, PlaySource, RowSource, Store, StoreError};
+use crate::{FileScope, NewLocalFile, PlaySource, PlayedPart, RowSource, Store, StoreError};
 
 /// The whole album, as its own tags say it: one long song.
 fn image() -> NewLocalFile {
@@ -74,7 +74,14 @@ async fn a_divided_file_is_a_song_for_each_part_and_one_file() {
     assert!(one.divided && store.is_divided(one.file).await.unwrap());
     assert_eq!(store.divided_files(DIR).await.unwrap(), ["CDs/Untrue.flac"]);
     let near = recording(&store, "Near Dark").await;
-    assert_eq!(store.file_of(near).await.unwrap(), None, "no file is this song alone");
+    let sound = store.sound_of(near).await.unwrap().unwrap();
+    assert_eq!(sound.part, Some(PlayedPart { start: DurationMs(240_000), end: None }));
+    assert_eq!(sound.duration, Some(DurationMs(360_000)));
+    let named = store.songs_in_files(DIR).await.unwrap();
+    assert_eq!(
+        named.iter().map(|s| (s.start, s.title.as_str())).collect::<Vec<_>>(),
+        [(0, "Archangel"), (240_000, "Near Dark")]
+    );
     assert_eq!(store.recording_at_path(DIR, "CDs/Untrue.flac").await.unwrap(), None, "nor does its path name one");
 }
 

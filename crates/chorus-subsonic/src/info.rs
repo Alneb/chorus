@@ -5,7 +5,7 @@
 use axum::http::{HeaderMap, header};
 use axum::response::Response;
 use chorus_auth::{ServerKey, Signer, picture_expiry, signed_path};
-use chorus_domain::id::Uid;
+use chorus_domain::id::{Uid, UserId};
 use chorus_domain::scope::Scope;
 use chorus_services::Services;
 use chorus_services::info::About;
@@ -45,6 +45,7 @@ const SIZES: [(&str, u32); 3] = [("smallImageUrl", 128), ("mediumImageUrl", 256)
 /// or song's, which names its main artist.
 pub(crate) async fn artist(
     svc: Services<'_>,
+    user: UserId,
     p: &Params,
     f: Format,
     element: &'static str,
@@ -61,7 +62,7 @@ pub(crate) async fn artist(
     let about = svc.info().artist(artist).await.map_err(|e| internal(&e))?;
     let row = svc.library().artist(artist).await.map_err(|e| internal(&e))?;
     let picture = row.filter(|a| a.has_image).and_then(|a| pictures.of("artist-image", a.uid));
-    let near = svc.recommend().related_artists(artist, NEAR).await.map_err(|e| internal(&e))?;
+    let near = svc.recommend().related_artists(user, artist, NEAR).await.map_err(|e| internal(&e))?;
     let most = usize::try_from(p.number("count", 20, 100)).unwrap_or(20);
     let mut said = body(&about, "biography", picture.as_deref(), f);
     let similar = similar(&near, most);

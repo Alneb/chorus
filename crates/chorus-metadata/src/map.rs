@@ -43,9 +43,23 @@ pub struct Surroundings {
     pub start: Vec<usize>,
 }
 
+/// Somebody near an artist of the map: the same people play both.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MapNear {
+    /// The artist asked about, by MusicBrainz id, and what the map calls them.
+    pub from: String,
+    pub from_name: String,
+    pub to: String,
+    pub name: String,
+    /// 1 is as near as a very near one is; a few are nearer.
+    pub near: f64,
+}
+
 pub type MapFuture<'a> = Pin<Box<dyn Future<Output = Result<Surroundings, SourceError>> + Send + 'a>>;
 
 pub type NamesFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<MapArtist>, SourceError>> + Send + 'a>>;
+
+pub type NearFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<MapNear>, SourceError>> + Send + 'a>>;
 
 /// Who is near whom.
 pub trait MusicMap: Send + Sync + Debug {
@@ -56,6 +70,11 @@ pub trait MusicMap: Send + Sync + Debug {
     /// Everybody whose own name has this key, with their MusicBrainz id and best known songs: to tell who an artist
     /// is. The best known first. Never by a credit several artists share.
     fn called<'a>(&'a self, _key: &'a str) -> NamesFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Those near each of these artists (MusicBrainz ids), the ones the map gives no id left out.
+    fn near_each<'a>(&'a self, _artists: &'a [String]) -> NearFuture<'a> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }

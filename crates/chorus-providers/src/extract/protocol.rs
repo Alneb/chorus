@@ -266,6 +266,9 @@ pub struct Item {
     pub thumbnail: Option<String>,
     #[serde(default)]
     pub explicit: bool,
+    /// As the service writes it; not every service tells one.
+    #[serde(default)]
+    pub isrc: Option<String>,
     pub album_type: Option<String>,
     /// How often it was played ("265M plays"), a popularity hint for ranking.
     #[serde(default)]

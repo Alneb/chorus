@@ -46,6 +46,8 @@ pub fn with_contact(contact: Option<&str>) -> String {
 pub struct ProviderError {
     pub class: RetryClass,
     pub message: String,
+    /// The HTTP status it answered with, where a caller asks for it.
+    pub status: Option<u16>,
 }
 
 impl Classify for ProviderError {
@@ -56,7 +58,12 @@ impl Classify for ProviderError {
 
 impl ProviderError {
     pub fn new(class: RetryClass, message: impl Into<String>) -> Self {
-        Self { class, message: clip(&message.into()) }
+        Self { class, message: clip(&message.into()), status: None }
+    }
+
+    #[must_use]
+    pub fn with_status(self, status: u16) -> Self {
+        Self { status: Some(status), ..self }
     }
 
     pub fn transient(message: impl Into<String>) -> Self {
@@ -415,17 +422,23 @@ pub fn provider_client(builder: reqwest::ClientBuilder, timeout: Duration) -> re
 /// addresses only, so nobody can point the server at a machine beside it, and follows at most five
 /// redirects, each to another `https` name.
 pub fn public_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
+    public(builder).timeout(timeout).gzip(true).build()
+}
+
+/// [`public_client`] for audio: an answer may take as long as its listener does, only `silence` ends it.
+pub fn public_reader(builder: reqwest::ClientBuilder, silence: Duration) -> reqwest::Result<reqwest::Client> {
+    public(builder).read_timeout(silence).build()
+}
+
+fn public(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     let onward = reqwest::redirect::Policy::custom(|to| {
         let named = to.url().scheme() == "https" && to.url().domain().is_some();
         if named && to.previous().len() <= 5 { to.follow() } else { to.error("a redirect that leads nowhere public") }
     });
     builder
         .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(timeout)
         .redirect(onward)
         .dns_resolver(Arc::new(CachingResolver { public_only: true, ..CachingResolver::default() }))
-        .gzip(true)
-        .build()
 }
 
 /// Whether `ip` is on the internet, not this machine or a network beside it.

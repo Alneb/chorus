@@ -56,8 +56,8 @@ async fn found_songs_follow_the_librarys_in_every_search() {
 
     // No room, a later page, and the empty query apps read the library with: the library alone.
     assert_eq!(titles(&ask("search3?query=odessa&songCount=1").await["searchResult3"]["song"]), ["Odessa"]);
-    assert!(titles(&ask("search3?query=odessa&songCount=0").await["searchResult3"]["song"]).is_empty());
-    assert!(titles(&ask("search3?query=odessa&songOffset=1").await["searchResult3"]["song"]).is_empty());
+    assert_eq!(titles(&ask("search3?query=odessa&songCount=0").await["searchResult3"]["song"]), [""; 0]);
+    assert_eq!(titles(&ask("search3?query=odessa&songOffset=1").await["searchResult3"]["song"]), [""; 0]);
     assert_eq!(titles(&ask("search3?query=%22%22&songCount=500").await["searchResult3"]["song"]), ["Odessa"]);
 
     // Read about, it has no row still. One that was never shown isn't known.
@@ -81,7 +81,7 @@ async fn a_found_song_is_loved_listed_and_scrobbled_like_any_other() {
     // The id the app kept names the same song.
     assert_eq!(ask(&format!("getSong?id={OTHER}")).await["song"]["id"], *row);
     assert_eq!(ask(&format!("unstar?id={OTHER}")).await["status"], "ok");
-    assert!(titles(&ask("getStarred2?").await["starred2"]["song"]).is_empty());
+    assert_eq!(titles(&ask("getStarred2?").await["starred2"]["song"]), [""; 0]);
 
     // A song nobody searched for since the server started is asked for by its id.
     let made = ask(&format!("createPlaylist?name=Night&songId={OTHER}&songId=st-ytmusic.4IJI6soiQh3")).await;

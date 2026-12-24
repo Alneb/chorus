@@ -293,6 +293,10 @@ pub async fn import_file(
         (None, None) => None,
     };
     let done = match again {
+        // Read from its source, not from a file.
+        Some((playlist, _)) if store.playlist_follow(playlist).await?.is_some() => {
+            return Ok(Imported::Unchanged(playlist));
+        }
         Some((playlist, file_revision)) => {
             refresh(store, at, &doc, playlist, file_revision, cache).await?;
             Imported::Refreshed(playlist)

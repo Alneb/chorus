@@ -38,6 +38,7 @@ use chorus_providers::stream::bandcamp::{self, Bandcamp};
 use chorus_providers::stream::budget::{self, Budget, Who};
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
+use chorus_providers::stream::invidious::{self, Mirrors};
 use chorus_providers::stream::skips::SkipSource;
 use chorus_providers::stream::soundcloud;
 use chorus_providers::stream::sponsorblock::{self, SponsorBlock};
@@ -154,6 +155,11 @@ pub struct DiscoverArgs {
     /// The SponsorBlock server to ask.
     #[arg(long, env = "CHORUS_SPONSORBLOCK_URL", default_value = sponsorblock::DEFAULT_BASE)]
     pub sponsorblock_url: String,
+    /// Invidious sites to get a YouTube song through when YouTube refuses this server, in the order to try them,
+    /// separated by commas (`https://invidious.example.org`). None by default. A site sees which songs are played or
+    /// downloaded through it.
+    #[arg(long, env = "CHORUS_INVIDIOUS", value_name = "ADDRESSES", value_delimiter = ',')]
+    pub invidious: Vec<invidious::Address>,
     /// The package index the updater asks (PyPI's JSON API).
     #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
     pub extract_index: String,
@@ -244,12 +250,13 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
 /// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
 /// behind its breaker and bucket.
 /// YouTube Music searches natively when `native` (and the client builds); both YouTube providers
-/// ask `skips` about what they resolve.
+/// ask `skips` about what they resolve, and `mirrors` for it when YouTube refuses.
 pub fn providers(
     x: &Extractor,
     native: Switch,
     skips: Option<&Arc<dyn SkipSource>>,
     youtube_budget: &Arc<Budget>,
+    mirrors: Option<&Arc<Mirrors>>,
 ) -> Vec<Arc<dyn StreamProvider>> {
     let ytm = match (native == Switch::On).then(|| Innertube::new(innertube::DEFAULT_BASE)) {
         Some(Ok(n)) => {
@@ -268,7 +275,12 @@ pub fn providers(
         None => YtMusic::new(x.clone()),
     };
     let mut out: Vec<Arc<dyn StreamProvider>> = vec![
-        Arc::new(Guarded::new(ytm).with_skips(skips.cloned()).with_budget(youtube_budget.clone())),
+        Arc::new(
+            Guarded::new(ytm)
+                .with_skips(skips.cloned())
+                .with_budget(youtube_budget.clone())
+                .with_mirrors(mirrors.cloned()),
+        ),
         Arc::new(Guarded::new(soundcloud::new(x.clone()))),
     ];
     // Bandcamp is native; yt-dlp answers the pages it can't read.
@@ -277,7 +289,10 @@ pub fn providers(
         Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
     }
     out.push(Arc::new(
-        Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned()).with_budget(youtube_budget.clone()),
+        Guarded::new(youtube::new(x.clone()))
+            .with_skips(skips.cloned())
+            .with_budget(youtube_budget.clone())
+            .with_mirrors(mirrors.cloned()),
     ));
     out
 }
@@ -294,6 +309,24 @@ fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
         }
         Err(e) => {
             warn!(stage = "discover", "the SponsorBlock client didn't build ({e}): nothing is skipped");
+            None
+        }
+    }
+}
+
+/// The Invidious sites the operator listed, if any.
+fn mirrors(args: &DiscoverArgs) -> Option<Arc<Mirrors>> {
+    if args.invidious.is_empty() {
+        return None;
+    }
+    match Mirrors::new(&args.invidious) {
+        Ok(m) => {
+            let sites = m.hosts().collect::<Vec<_>>().join(", ");
+            info!(stage = "discover", sites, "songs come through Invidious when YouTube refuses this server");
+            Some(invidious::share(m))
+        }
+        Err(e) => {
+            warn!(stage = "discover", "{e}: no Invidious site is used");
             None
         }
     }
@@ -357,7 +390,7 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
         info!(stage = "update", "extractor updates are off");
     }
     let budget = budget::share(data.join("youtube-budget.json"), x.cookies());
-    let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget);
+    let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget, mirrors(args).as_ref());
     let d = Discover::with_updater(all, Some(x), updater);
     d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
     Ok(d)

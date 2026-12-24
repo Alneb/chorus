@@ -23,18 +23,21 @@ use crate::error::{Result, ServiceError};
 use crate::guess::{best_guess, place};
 use crate::playlists::{EntryLookups, Finder, FoundEntry, Looked};
 
-/// What the providers are asked: the text as submitted, with MusicBrainz's length where the
+/// What the providers are asked: the text as submitted, with MusicBrainz's length and ISRC where the
 /// scrobbler sent none. The album stays the submitted one: MusicBrainz's may be any compilation.
 fn hints(text: &ListenText, known: Option<&MbCached>) -> EntryHints {
-    let length = match known {
-        Some(MbCached::Matched { hit, .. }) => hit.length,
+    let hit = match known {
+        Some(MbCached::Matched { hit, .. }) => Some(hit),
         Some(MbCached::NoMatch { .. }) | None => None,
     };
+    let length = hit.and_then(|h| h.length);
+    let isrc = text.isrc.as_ref().or_else(|| hit?.isrcs.first());
     EntryHints {
         title: Some(text.title().to_owned()),
         artist: Some(text.artist().to_owned()),
         album: text.release().map(str::to_owned),
         duration_ms: text.duration.or(length).map(|d| d.0).filter(|ms| *ms > 0),
+        isrc: isrc.map(|i| i.as_str().to_owned()),
         ..EntryHints::default()
     }
 }
@@ -51,14 +54,16 @@ fn renamed(hints: &EntryHints, known: Option<&MbCached>) -> Option<EntryHints> {
 }
 
 /// What the text is looked for as, one after the other until a row is sure: as submitted, under
-/// MusicBrainz's names, and both again without a length that is only MusicBrainz's (it may be another
-/// take's, and no row would ever be as long).
+/// MusicBrainz's names, and both again without a length and an ISRC that are only MusicBrainz's (they may
+/// be another take's, and no row would ever be as long).
 pub(super) fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<EntryHints> {
     let asked = hints(text, known);
     let mut all: Vec<EntryHints> = renamed(&asked, known).into_iter().collect();
     all.insert(0, asked);
     if text.duration.is_none() && all[0].duration_ms.is_some() {
-        let timeless: Vec<EntryHints> = all.iter().map(|h| EntryHints { duration_ms: None, ..h.clone() }).collect();
+        let isrc = text.isrc.as_ref().map(|i| i.as_str().to_owned());
+        let timeless: Vec<EntryHints> =
+            all.iter().map(|h| EntryHints { duration_ms: None, isrc: isrc.clone(), ..h.clone() }).collect();
         all.extend(timeless);
     }
     all
@@ -100,9 +105,10 @@ impl Scrobbles {
         let wanted = Wished { title: text.title(), artist: text.artist() };
         let names = self.names_for(text, known.as_ref()).await?;
         let mut found = Identified::NotFound(NotFound::NoResult);
-        // The same words again are answered from memory.
+        // The same words again are answered from memory. What the ISRC says the song is called too counts for the
+        // rows; the services aren't asked for it once more.
         for asked in readings(text, known.as_ref()) {
-            let again = with.discover.identify_as(&asked, &names).await?;
+            let again = with.discover.identify_by(&asked, &names, false).await?;
             let nothing = matches!(found, Identified::NotFound(NotFound::NoResult));
             if nothing || matches!(again, Identified::Sure(_)) {
                 found = again;
@@ -204,7 +210,7 @@ impl Scrobbles {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::id::Mbid;
+    use chorus_domain::id::{Isrc, Mbid};
     use chorus_domain::matching::MbRecording;
     use chorus_domain::time::DurationMs;
 
@@ -218,7 +224,7 @@ mod tests {
             artist: "Kōji Kondō".into(),
             length: Some(DurationMs(100_000)),
             releases: vec![],
-            isrcs: vec![],
+            isrcs: vec![Isrc::parse("JPN702000001").unwrap()],
             known_as: vec![],
         };
         let known = MbCached::Matched { hit, score: 1.0, why: String::new() };
@@ -230,6 +236,10 @@ mod tests {
         let as_sent = "Koji Kondo".to_owned();
         // The two spellings fold alike: nothing new to ask for.
         assert_eq!(of(&text), [(as_sent.clone(), Some(100_000)), (as_sent.clone(), None)]);
+        let codes = |t: &ListenText| readings(t, Some(&known)).into_iter().map(|h| h.isrc).collect::<Vec<_>>();
+        assert_eq!(codes(&text), [Some("JPN702000001".into()), None], "nor its ISRC");
+        text.isrc = Some(Isrc::parse("JPN702000002").unwrap());
+        assert_eq!(codes(&text), vec![Some("JPN702000002".to_owned()); 2], "the scrobbler's own stays");
         text.duration = Some(DurationMs(130_000));
         assert_eq!(of(&text), [(as_sent, Some(130_000))], "its own length counts");
     }

@@ -573,7 +573,7 @@ async fn similar(app: &JellyfinState, call: &Call, device: &DeviceRow, raw: &str
     };
     let most = call.number("limit").map_or(12, |n| n as usize).min(100);
     let places: Vec<Place> = if let Named::Artist(a) = item {
-        let related = app.svc().recommend().related_artists(a, most).await?;
+        let related = app.svc().recommend().related_artists(device.user.id, a, most).await?;
         let here: Vec<Uuid> = related.iter().filter_map(|r| Some(r.artist.known.as_ref()?.uid.uuid())).collect();
         let rows = app.svc().ids().named(&here).await?;
         let row = |id| if let Some(Named::Artist(a)) = rows.get(id) { Some(Place::Artist(a.raw())) } else { None };

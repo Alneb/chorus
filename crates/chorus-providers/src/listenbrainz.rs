@@ -7,7 +7,8 @@
 //! * `POST /1/delete-listen` (`listened_at` + `recording_msid`; LB deletes it at the next hour);
 //! * `POST /1/feedback/recording-feedback` (`recording_mbid` or `recording_msid`, `score` 1 love,
 //!   -1 hate, 0 remove);
-//! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way).
+//! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way);
+//! * people's own playlists: `playlists.rs`.
 //!
 //! **Who is asking:** LB requires a contact in the User-Agent and blocks clients without one
 //! ([`http::with_contact`]).
@@ -43,6 +44,10 @@ use serde_json::{Map, Value, json};
 
 use crate::http::{self, Answer, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
 use crate::scrobble::{ScrobbleSink, SinkListen, all_refused, unix_seconds};
+
+mod playlists;
+
+pub use playlists::{MAX_SONGS_PER_ADD, RemotePlaylist, SentPlaylist};
 
 /// The public instance.
 pub const DEFAULT_BASE_URL: &str = "https://api.listenbrainz.org";
@@ -173,7 +178,7 @@ fn made_playlists(body: &str) -> Result<Vec<MadePlaylist>, serde_json::Error> {
         let p = p.get("playlist")?;
         let uri = p.get("identifier")?.as_str()?.to_owned();
         let id = uri.trim_end_matches('/').rsplit('/').next()?;
-        let plain = id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+        let plain = is_plain_id(id);
         let maker = p
             .pointer("/extension/https:~1~1musicbrainz.org~1doc~1jspf#playlist/additional_metadata/algorithm_metadata/source_patch")
             .and_then(Value::as_str);
@@ -250,12 +255,19 @@ fn described(body: &str, asked: &[String]) -> Result<Vec<TopRecording>, serde_js
 fn playlist_songs(body: &str) -> Result<Vec<String>, serde_json::Error> {
     let v: Value = serde_json::from_str(body)?;
     let tracks = v.pointer("/playlist/track").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    let one = |t: &Value| {
-        let id = t.get("identifier")?;
-        let uri = id.as_str().or_else(|| id.get(0)?.as_str())?;
-        uri.split_once("/recording/").map(|(_, mbid)| mbid.trim_end_matches('/').to_owned())
-    };
-    Ok(tracks.iter().filter_map(one).collect())
+    Ok(tracks.iter().filter_map(song_of).collect())
+}
+
+/// The recording a JSPF track names.
+fn song_of(track: &Value) -> Option<String> {
+    let id = track.get("identifier")?;
+    let uri = id.as_str().or_else(|| id.get(0)?.as_str())?;
+    uri.split_once("/recording/").map(|(_, mbid)| mbid.trim_end_matches('/').to_owned())
+}
+
+/// An id that can go into an address as it is.
+fn is_plain_id(id: &str) -> bool {
+    id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
 /// The recordings of a `cf/recommendation` answer the user never played, the best first. An empty
@@ -512,7 +524,7 @@ impl ListenBrainz {
             *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
             return Err(ProviderError::rate_limited(until, message));
         }
-        Err(ProviderError::new(classify_http(status, at, None), message))
+        Err(ProviderError::new(classify_http(status, at, None), message).with_status(status))
     }
 }
 

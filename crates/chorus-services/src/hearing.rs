@@ -8,11 +8,20 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use chorus_domain::time::DurationMs;
 use chorus_metadata::hearing::AudioPrint;
-use chorus_store::{AudioFacts, Store, StoreError};
+use chorus_store::{AudioFacts, PlayedPart, SongSound, Store, StoreError};
 use serde::Deserialize;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tracing::{info, warn};
+
+use crate::transcode::seek;
+
+/// How much of a song `fpcalc` listens to.
+const FINGERPRINTED: DurationMs = DurationMs(120_000);
+/// Samples a second it is given: what Chromaprint makes of any sound first.
+const RATE: &str = "11025";
 
 /// The programs that read audio.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,17 +89,27 @@ impl Ears {
     }
 
     /// The compressed fingerprint and the length, as lookups want them.
-    pub async fn print(&self, file: &Path) -> Result<AudioPrint, HearingError> {
+    pub async fn print(&self, sound: &SongSound) -> Result<AudioPrint, HearingError> {
         let fpcalc = self.fpcalc.as_ref().ok_or_else(|| HearingError::File("no fingerprinter is configured".into()))?;
-        let mut cmd = Command::new(fpcalc);
-        cmd.arg("-json").arg(file);
-        let read: FpcalcText = serde_json::from_str(&output(cmd, fpcalc).await?)
-            .map_err(|e| HearingError::File(format!("unreadable fpcalc output: {e}")))?;
-        let seconds = std::time::Duration::try_from_secs_f64(read.duration)
-            .ok()
-            .and_then(|d| u32::try_from(d.as_secs()).ok())
-            .ok_or_else(|| HearingError::File("fpcalc gave no usable length".into()))?;
-        Ok(AudioPrint { seconds, fingerprint: read.fingerprint })
+        let (file, mut cmd) = (sound.at.abs(), Command::new(fpcalc));
+        cmd.arg("-json");
+        let Some(part) = sound.part else {
+            cmd.arg(&file);
+            return read_print(&output(cmd, fpcalc).await?, None);
+        };
+        let samples = self.beginning(&file, part).await?;
+        cmd.args(["-format", "s16le", "-rate", RATE, "-channels", "1", "-"]);
+        read_print(&fed(cmd, fpcalc, samples).await?, sound.duration)
+    }
+
+    /// The first two minutes of a song that is `part` of `file`, as bare samples: all that a fingerprint is made of.
+    async fn beginning(&self, file: &Path, part: PlayedPart) -> Result<Vec<u8>, HearingError> {
+        let most = DurationMs(part.start.0.saturating_add(FINGERPRINTED.0));
+        let mut cmd = Command::new(&self.ffmpeg);
+        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
+        seek(&mut cmd, PlayedPart { start: part.start, end: Some(part.end.map_or(most, |e| e.min(most))) });
+        cmd.arg("-i").arg(file).args(["-map", "0:a:0", "-vn", "-ac", "1", "-ar", RATE, "-f", "s16le", "-"]);
+        run(cmd, &self.ffmpeg).await
     }
 
     /// Both facts. Only a missing program is an error: a file that can't be read has none.
@@ -113,6 +132,20 @@ impl Ears {
         }
         Ok(facts)
     }
+}
+
+/// What `fpcalc` said; `long`: the song's length, where the program was only given its beginning.
+fn read_print(said: &str, long: Option<DurationMs>) -> Result<AudioPrint, HearingError> {
+    let read: FpcalcText =
+        serde_json::from_str(said).map_err(|e| HearingError::File(format!("unreadable fpcalc output: {e}")))?;
+    let length = match long {
+        Some(ms) => Some(std::time::Duration::from_millis(ms.0)),
+        None => std::time::Duration::try_from_secs_f64(read.duration).ok(),
+    };
+    let seconds = length
+        .and_then(|d| u32::try_from(d.as_secs()).ok())
+        .ok_or_else(|| HearingError::File("fpcalc gave no usable length".into()))?;
+    Ok(AudioPrint { seconds, fingerprint: read.fingerprint })
 }
 
 /// Read the audio of up to `limit` files that weren't read yet, one at a time (a whole library is
@@ -161,15 +194,34 @@ pub enum HearPassError {
     Hearing(#[from] HearingError),
 }
 
-async fn output(mut cmd: Command, program: &Path) -> Result<String, HearingError> {
-    let out = cmd
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|e| HearingError::Program(program.display().to_string(), e))?;
+async fn output(cmd: Command, program: &Path) -> Result<String, HearingError> {
+    Ok(String::from_utf8_lossy(&run(cmd, program).await?).into_owned())
+}
+
+async fn run(mut cmd: Command, program: &Path) -> Result<Vec<u8>, HearingError> {
+    let out = cmd.stdin(Stdio::null()).kill_on_drop(true).output().await;
+    printed(out.map_err(|e| HearingError::Program(program.display().to_string(), e))?)
+}
+
+/// What a program prints that is given `input`.
+async fn fed(mut cmd: Command, program: &Path, input: Vec<u8>) -> Result<String, HearingError> {
+    let failed = |e| HearingError::Program(program.display().to_string(), e);
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(failed)?;
+    let stdin = child.stdin.take();
+    let feeding = async move {
+        if let Some(mut stdin) = stdin {
+            // It may have heard enough before the end; what it says of that comes from its exit.
+            let _ = stdin.write_all(&input).await;
+        }
+    };
+    let ((), out) = tokio::join!(feeding, child.wait_with_output());
+    Ok(String::from_utf8_lossy(&printed(out.map_err(failed)?)?).into_owned())
+}
+
+fn printed(out: std::process::Output) -> Result<Vec<u8>, HearingError> {
     if out.status.success() {
-        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+        return Ok(out.stdout);
     }
     let said = String::from_utf8_lossy(&out.stderr);
     Err(HearingError::File(said.lines().next().unwrap_or("it failed without saying why").to_owned()))
@@ -201,6 +253,30 @@ mod tests {
         assert_eq!(hear_pass(&store, &ears, 1).await.unwrap(), 0, "remembered");
         bring_back();
         assert_eq!(hear_pass(&store, &ears, 1).await.unwrap(), 1, "back, and read");
+    }
+
+    /// A song in a longer file: the fingerprinter gets the song's own sound, and the lookup the song's own length.
+    #[tokio::test]
+    async fn a_part_of_a_file_is_fingerprinted_by_itself() {
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Untrue.wav");
+        crate::testutil::wav_of(&file, 4000);
+        let part = PlayedPart { start: DurationMs(1_000), end: Some(DurationMs(3_000)) };
+        let samples = Ears::default().beginning(&file, part).await.unwrap();
+        assert!((43_000..45_500).contains(&samples.len()), "two seconds of 11025 samples: {}", samples.len());
+
+        let mut counts = Command::new("wc");
+        counts.arg("-c");
+        let said = fed(counts, Path::new("wc"), samples.clone()).await.unwrap();
+        assert_eq!(said.trim(), samples.len().to_string());
+
+        let said = r#"{"duration": 2.0, "fingerprint": "AQAA"}"#;
+        assert_eq!(read_print(said, None).unwrap().seconds, 2);
+        assert_eq!(read_print(said, Some(DurationMs(200_900))).unwrap().seconds, 200);
     }
 
     #[test]

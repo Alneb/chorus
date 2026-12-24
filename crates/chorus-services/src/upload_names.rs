@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::upload::{cut_apart, of_topic, one_spaced, tidied, unbalanced, unposted, without_noise};
+use chorus_domain::upload::{cut_apart, is_titled, of_topic, one_spaced, tidied, unbalanced, unposted, without_noise};
 use chorus_store::{FoundStream, NewStream, Store, TrackPlace, read_as_known};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
@@ -43,6 +43,14 @@ fn renamed(s: &FoundStream) -> Option<(String, Vec<String>)> {
     if unbalanced(&s.artist) && unbalanced(&s.title) {
         let whole = cut_apart(&format!("{} - {}", s.artist, s.title), &s.wanted_title, &s.wanted_artist)?;
         return Some((without_noise(&whole.title), vec![whole.artist]));
+    }
+    // "A Game Remastered" by "Slow Tide", where "Slow Tide" was looked for: the text names the song and where it is from.
+    if is_titled(&s.artist, &s.wanted_title)
+        && !is_titled(&s.title, &s.wanted_title)
+        && !is_titled(&s.artist, &s.wanted_artist)
+        && !s.wanted_artist.trim().is_empty()
+    {
+        return Some((format!("{} - {}", s.artist, s.title), vec![s.wanted_artist.clone()]));
     }
     // The same artist spelled otherwise is no repair, and would go back and forth between two texts.
     None
@@ -185,6 +193,20 @@ mod tests {
         let want = ["Slow Tide by Moth Choir", "Slow Tide by Moth Choir", "Machine Moon by Paper Lung"];
         assert_eq!(now, [&want[..], &["4. Sinfonie by Glass Harbour"]].concat());
         assert_eq!(repair(&store).await.unwrap(), 0, "a second run changes nothing");
+    }
+
+    #[test]
+    fn a_song_that_became_the_artist_is_the_song_again() {
+        let pair = |t: &str, a: &str| Some((t.to_owned(), a.to_owned()));
+        let wish = ("Slow Tide", "Moth Choir");
+        // "Remastered" ends a game's name here, and says nothing of the song.
+        let game = "Slow Tide - A Game: The Harbour Remastered";
+        assert_eq!(found("Slow Tide", "A Game: The Harbour Remastered", wish, None), pair(game, "Moth Choir"));
+        assert_eq!(found("Moth Choir", game, wish, None), None, "once");
+        assert_eq!(found("Slow Tide (8D Mix)", "A Show OST", wish, None), pair("Slow Tide (8D Mix)", "A Show OST"));
+        // A band that sings of itself, and another band's song.
+        assert_eq!(found("Slow Tide", "2011 Remaster", ("Slow Tide", "Slow Tide"), None), None);
+        assert_eq!(found("Paper Lung", "Amber", wish, None), None);
     }
 
     #[test]

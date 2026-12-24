@@ -9,7 +9,7 @@ use chorus_domain::loudness::{Level, Loudness, album_level};
 use chorus_domain::path::FileLoc;
 use chorus_domain::stream::StreamRef;
 
-use crate::{Result, Store, StoreError, WriteTx};
+use crate::{PlayedPart, Result, Store, StoreError, WriteTx};
 
 /// A copy to measure, and its file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +18,28 @@ pub struct Unmeasured {
     /// Its album's row: with `copy`, its place in the queue.
     release: i64,
     pub at: FileLoc,
+    /// Where the song is in the file, if others are in it too.
+    pub part: Option<PlayedPart>,
+}
+
+#[derive(sqlx::FromRow)]
+struct UnmeasuredRow {
+    id: i64,
+    release: i64,
+    dir: String,
+    path: String,
+    starts: Option<i64>,
+    ends: Option<i64>,
+}
+
+/// A song's copy, as its album's level is worked out from it.
+#[derive(sqlx::FromRow)]
+struct OfAlbum {
+    id: i64,
+    recording: i64,
+    track: i64,
+    duration_ms: Option<i64>,
+    loudness: Option<String>,
 }
 
 /// `copy.loudness` as read back; `None`: not measured, or not measurable.
@@ -32,26 +54,27 @@ fn json(l: Option<Loudness>) -> Result<String> {
 }
 
 impl Store {
-    /// Whole local files not measured yet, an album's together: the ones queued behind `after`.
+    /// Songs in local files not measured yet, an album's together: the ones queued behind `after`.
     pub async fn unmeasured_copies(&self, after: Option<&Unmeasured>, limit: u32) -> Result<Vec<Unmeasured>> {
-        let limit = i64::from(limit);
         let (release, copy) = after.map_or((0, 0), |u| (u.release, u.copy.raw()));
-        let rows = sqlx::query!(
-            r#"SELECT c.id AS "id!: i64", t.release_id AS "release!: i64", d.path AS "dir!: String", f.path AS "path!: String"
+        let rows: Vec<UnmeasuredRow> = sqlx::query_as(
+            "SELECT c.id, t.release_id AS release, d.path AS dir, f.path, c.segment_start_ms AS starts,
+                    c.segment_end_ms AS ends
                FROM copy c JOIN track t ON t.id = c.track_id JOIN file f ON f.id = c.file_id
                JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.loudness IS NULL AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                 AND (t.release_id > ?1 OR (t.release_id = ?1 AND c.id > ?2))
-               ORDER BY t.release_id, c.id LIMIT ?3"#,
-            release,
-            copy,
-            limit
+              WHERE c.loudness IS NULL AND c.kind = 'local' AND c.status = 'present'
+                AND (t.release_id > ?1 OR (t.release_id = ?1 AND c.id > ?2))
+              ORDER BY t.release_id, c.id LIMIT ?3",
         )
+        .bind(release)
+        .bind(copy)
+        .bind(i64::from(limit))
         .fetch_all(self.reader())
         .await?;
         let found = rows.into_iter().filter_map(|r| {
             let at = FileLoc::read(&r.dir, &r.path).ok()?;
-            Some(Unmeasured { copy: Id::from_raw(r.id), release: r.release, at })
+            let part = PlayedPart::read(r.starts, r.ends);
+            Some(Unmeasured { copy: Id::from_raw(r.id), release: r.release, at, part })
         });
         Ok(found.collect())
     }
@@ -98,14 +121,13 @@ impl WriteTx {
     }
 
     async fn settle_album_loudness(&mut self, release: i64) -> Result<()> {
-        let rows = sqlx::query!(
-            r#"SELECT c.id AS "id!: i64", c.recording_id AS "recording!: i64", c.track_id AS "track!: i64",
-                      c.duration_ms, c.loudness
+        let rows: Vec<OfAlbum> = sqlx::query_as(
+            "SELECT c.id, c.recording_id AS recording, c.track_id AS track, c.duration_ms, c.loudness
                FROM track t JOIN copy c ON c.track_id = t.id
-               WHERE t.release_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-               ORDER BY c.track_id, c.pick_rank DESC, c.id"#,
-            release
+              WHERE t.release_id = ? AND c.kind = 'local' AND c.status = 'present'
+              ORDER BY c.track_id, c.pick_rank DESC, c.id",
         )
+        .bind(release)
         .fetch_all(self.conn())
         .await?;
         if rows.iter().any(|r| r.loudness.is_none()) {

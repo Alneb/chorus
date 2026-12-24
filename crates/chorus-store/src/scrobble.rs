@@ -25,8 +25,10 @@ use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::{Result, Store, StoreError, WriteTx};
 
+mod origins;
 mod plays;
 
+pub use origins::OriginPlay;
 pub use plays::{PlayHeader, PlayProgress, PlayRefusal};
 
 /// Duplicate detection looks this far either side of a new listen, at most. `same_listen` may

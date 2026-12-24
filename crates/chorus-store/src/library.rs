@@ -49,7 +49,7 @@ mod parts;
 mod songs;
 
 use parts::CopyOrigin;
-pub use parts::FilePart;
+pub use parts::{FilePart, SongInFile};
 
 /// One credited artist as a file's tags name it.
 #[derive(Debug, Clone, PartialEq, Eq)]

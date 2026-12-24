@@ -129,7 +129,7 @@ async fn found_songs_follow_and_none_is_there_twice() {
     assert_eq!(s.follows(1, "archangel", 20).await, ["Archangel (Live)", "Archangel", "Archangel Street"]);
     assert_eq!(s.follows(1, "archangel", 2).await.len(), 1, "one place left after the library's song");
     assert_eq!(s.fake.asked(), ["archangel"], "the second answer was here");
-    assert!(s.follows(1, "archangel burial", 1).await.is_empty());
+    assert_eq!(s.follows(1, "archangel burial", 1).await, [""; 0]);
     assert_eq!(s.fake.asked().len(), 1, "a full page asks nobody");
     // These words don't find the library's song, so its own row follows, not a second one of it.
     assert_eq!(s.follows(1, "archangel official", 20).await, ["~Archangel"]);
@@ -140,7 +140,7 @@ async fn a_late_provider_is_there_the_next_time() {
     let slow =
         Fake { delay: WAIT + Duration::from_millis(400), ..Fake::new(&[("4IJI6soiQh1", "Lucky", "Radiohead", 259)]) };
     let s = setup(slow).await;
-    assert!(s.follows(1, "lucky", 20).await.is_empty());
+    assert_eq!(s.follows(1, "lucky", 20).await, [""; 0]);
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(s.follows(1, "lucky", 20).await, ["Lucky"]);
     assert_eq!(s.fake.asked(), ["lucky"]);
@@ -149,7 +149,7 @@ async fn a_late_provider_is_there_the_next_time() {
 #[tokio::test]
 async fn a_paused_provider_leaves_the_librarys_answer() {
     let s = setup(Fake { paused: true, ..Fake::new(&[("4IJI6soiQh1", "Lucky", "Radiohead", 259)]) }).await;
-    assert!(s.follows(1, "lucky", 20).await.is_empty());
+    assert_eq!(s.follows(1, "lucky", 20).await, [""; 0]);
     assert!(matches!(s.place(&s.discover, &at("4IJI6soiQh1")).await, Err(ServiceError::NotFound(_))));
 }
 

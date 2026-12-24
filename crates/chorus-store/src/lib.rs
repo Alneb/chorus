@@ -59,6 +59,7 @@ mod joint_names;
 mod journal;
 mod known_ids;
 mod labels;
+mod learnt_ids;
 mod leaving;
 mod library;
 mod library_dir;
@@ -94,6 +95,7 @@ mod playlist_create;
 mod playlist_deleted;
 mod playlist_entry;
 mod playlist_folder;
+mod playlist_lb;
 mod playlist_mirror;
 mod queue;
 mod queue_deck;
@@ -145,7 +147,7 @@ pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
 pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS};
 pub use artist_top::ArtistTop;
-pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
+pub use audio_facts::{AudioFacts, SongSound, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
@@ -182,7 +184,8 @@ pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilt
 pub use known_ids::{AlbumIds, Credited, KnownRelease, SongIds};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
-    AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, SongInFile,
+    TagArtist, TagFacts,
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
@@ -211,6 +214,7 @@ pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;
 pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
+pub use playlist_lb::{PlaylistFollow, PlaylistOnLb, ReadAgain};
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use queue_deck::Deck;
@@ -222,8 +226,8 @@ pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable a
 pub use said::{ArtistSay, HiddenThing};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
-    DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
-    StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
+    DeletedListen, ListenInsert, ListenOrder, ListenRange, OriginPlay, PlayHeader, PlayProgress, PlayRefusal,
+    RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;

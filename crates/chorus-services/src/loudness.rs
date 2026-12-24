@@ -7,7 +7,7 @@ use std::process::Stdio;
 
 use chorus_domain::loudness::Level;
 use chorus_domain::num::whole;
-use chorus_store::Store;
+use chorus_store::{PlayedPart, Store};
 use tokio::process::Command;
 use tracing::{info, warn};
 
@@ -15,6 +15,7 @@ use crate::discover::StreamCache;
 use crate::error::Result;
 use crate::hearing::is_there;
 use crate::services::write;
+use crate::transcode::seek;
 
 /// Files measured in one pass; the sweep goes on at once while there are more.
 pub const PER_PASS: u32 = 50;
@@ -35,7 +36,7 @@ pub async fn measure(store: &Store, ffmpeg: &Path) -> Result<u32> {
                 away += 1;
                 continue;
             }
-            let level = match level_of(ffmpeg, &file).await {
+            let level = match level_of(ffmpeg, &file, c.part).await {
                 Ok(level) => level,
                 // ffmpeg itself is missing: nothing was learned about the file.
                 Err(Failed::NoFfmpeg(e)) => {
@@ -79,7 +80,7 @@ pub async fn measure_streams(store: &Store, ffmpeg: &Path, kept: &StreamCache) -
         after = last.raw();
         for (copy, stream) in todo {
             let Some(song) = kept.holds(&stream) else { continue };
-            let level = match level_of(ffmpeg, &song.path).await {
+            let level = match level_of(ffmpeg, &song.path, None).await {
                 Ok(level) => level,
                 Err(Failed::NoFfmpeg(e)) => {
                     warn!(error = %e, "loudness isn't measured: ffmpeg doesn't start");
@@ -111,9 +112,15 @@ enum Failed {
     File(String),
 }
 
-async fn level_of(ffmpeg: &Path, file: &Path) -> std::result::Result<Option<Level>, Failed> {
-    let out = Command::new(ffmpeg)
-        .args(["-nostdin", "-hide_banner", "-nostats", "-threads", "1", "-i"])
+/// How loud `file` is, or `part` of it.
+async fn level_of(ffmpeg: &Path, file: &Path, part: Option<PlayedPart>) -> std::result::Result<Option<Level>, Failed> {
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-nostdin", "-hide_banner", "-nostats", "-threads", "1"]);
+    if let Some(part) = part {
+        seek(&mut cmd, part);
+    }
+    let out = cmd
+        .arg("-i")
         .arg(file)
         // framelog=verbose keeps the per-frame lines out at the default log level; `quiet` would
         // too, but ffmpeg 5.1 (Debian 12, the container image) refuses it.
@@ -193,6 +200,39 @@ mod tests {
         std::fs::write(file, "a song").unwrap();
         assert_eq!(measure_streams(&store, fails, &kept).await.unwrap(), 1);
         assert_eq!(measure_streams(&store, fails, &kept).await.unwrap(), 0, "asked once");
+    }
+
+    /// Two songs in one file: the first is silent, and only the second has a level.
+    #[tokio::test]
+    async fn each_song_of_a_divided_file_is_measured_by_itself() {
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        }
+        let (store, dir) = chorus_store::testutil::store_with_lib().await;
+        let lib = dir.path().join("lib");
+        let file = lib.join("CDs/Untrue.wav");
+        crate::testutil::wav_of(&file, 4000);
+        let mut bytes = std::fs::read(&file).unwrap();
+        let half = bytes.len() / 2;
+        for (n, sample) in bytes[half..].chunks_exact_mut(2).enumerate() {
+            sample.copy_from_slice(&if n % 16 < 8 { 9_000_i16 } else { -9_000 }.to_le_bytes());
+        }
+        std::fs::write(&file, &bytes).unwrap();
+        let sheet = "PERFORMER \"Burial\"\nTITLE \"Untrue\"\nFILE \"Untrue.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\n\
+            INDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:02:00\n";
+        std::fs::write(lib.join("CDs/Untrue.cue"), sheet).unwrap();
+        let root = chorus_domain::path::LibRoot::new(&lib).unwrap();
+        crate::scanner::Scanner::new(store.clone(), root).scan().await.unwrap();
+
+        let due = store.unmeasured_copies(None, 9).await.unwrap();
+        let [one, two] = due.as_slice() else { panic!("{due:?}") };
+        let ffmpeg = Path::new("ffmpeg");
+        assert_eq!(level_of(ffmpeg, &file, one.part).await.unwrap(), None, "silence");
+        let level = level_of(ffmpeg, &file, two.part).await.unwrap().unwrap();
+        assert!((-2_000..-500).contains(&level.lufs_x100), "{level:?}");
+        assert_eq!(measure(&store, ffmpeg).await.unwrap(), 2);
+        assert_eq!(measure(&store, ffmpeg).await.unwrap(), 0, "asked once");
     }
 
     #[test]

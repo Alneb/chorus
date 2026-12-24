@@ -1,4 +1,4 @@
-//! Last.fm as a scrobble sink, plus the tags people give, over the 2.0 web service
+//! Last.fm as a scrobble sink, plus the tags people give and the artists they play alike, over the 2.0 web service
 //! (<https://www.last.fm/api/scrobbling>, <https://www.last.fm/api/show/track.scrobble>,
 //! <https://www.last.fm/api/mobileauth> §4, checked 2026-12-08).
 //!
@@ -108,6 +108,26 @@ impl AppStanding {
             Err(_) => {}
         });
     }
+}
+
+/// Artists asked for beside one.
+const SIMILAR: u32 = 50;
+
+/// An artist to ask about.
+#[derive(Debug, Clone, Copy)]
+pub enum Whom<'a> {
+    /// By the MusicBrainz id.
+    Id(&'a str),
+    Name(&'a str),
+}
+
+/// An artist played by the people who play another.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimilarArtist {
+    pub name: String,
+    pub mbid: Option<String>,
+    /// Above 0, at most 1.
+    pub near: f64,
 }
 
 /// A user's session, from the web-auth flow.
@@ -235,6 +255,23 @@ impl LastFm {
             Err((Some(NOT_FOUND), _)) => Ok(Vec::new()),
             Err((Some(PRO_REQUIRED), _)) => Err(ProviderError::auth(format!(
                 "{SERVICE} gives tags only to an API key whose owner has Last.fm Pro (error 33)"
+            ))),
+            Err((_, e)) => Err(e),
+        }
+    }
+
+    /// `artist.getSimilar`: whom the same people play, the nearest first. Nobody for an artist Last.fm doesn't know.
+    pub async fn similar(&self, of: Whom<'_>) -> Result<Vec<SimilarArtist>, ProviderError> {
+        let (key, value) = match of {
+            Whom::Id(mbid) => ("mbid", mbid),
+            Whom::Name(name) => ("artist", name),
+        };
+        let p = BTreeMap::from([(key.to_owned(), value.to_owned()), ("limit".to_owned(), SIMILAR.to_string())]);
+        match self.call_coded("artist.getSimilar", p, Signed::No, Method::Get).await {
+            Ok(v) => Ok(similar_of(&v)),
+            Err((Some(NOT_FOUND), _)) => Ok(Vec::new()),
+            Err((Some(PRO_REQUIRED), _)) => Err(ProviderError::auth(format!(
+                "{SERVICE} gives similar artists only to an API key whose owner has Last.fm Pro (error 33)"
             ))),
             Err((_, e)) => Err(e),
         }
@@ -373,6 +410,24 @@ const NOT_FOUND: i64 = 6;
 pub enum Titled<'a> {
     Album(&'a str),
     Track(&'a str),
+}
+
+/// The artists of an `artist.getSimilar` answer: a list, or one object when there is one.
+fn similar_of(v: &Value) -> Vec<SimilarArtist> {
+    let said = &v["similarartists"]["artist"];
+    let artists = said.as_array().map_or_else(|| std::slice::from_ref(said), Vec::as_slice);
+    let near = |a: &Value| a["match"].as_f64().or_else(|| a["match"].as_str()?.trim().parse().ok());
+    let text = |v: &Value| v.as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+    artists
+        .iter()
+        .filter_map(|a| {
+            Some(SimilarArtist {
+                name: text(&a["name"])?,
+                mbid: text(&a["mbid"]),
+                near: near(a).filter(|n| n.is_finite() && *n > 0.0)?.min(1.0),
+            })
+        })
+        .collect()
 }
 
 /// The tags of a `…getTopTags` answer: a list, or one object when there is one. What nobody uses is left out.

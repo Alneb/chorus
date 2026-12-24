@@ -52,7 +52,7 @@ pub(crate) async fn resolve_video(x: &Extractor, provider: ProviderId, r: &Strea
         StreamRef::SoundCloud(_) | StreamRef::Bandcamp(_) => return Err(cant_resolve(provider, r)),
     };
     let a = x
-        .ask(&p::Resolve { provider: sidecar, video_id: video.clone(), cookies: super::budget::for_a_person() })
+        .ask(&p::Resolve { provider: sidecar, video_id: video.clone(), cookies: super::budget::may_use_cookies() })
         .await
         .map_err(|e| StreamError::from_extract(provider, e))?;
     Ok(resolved(r.clone(), a.value))
@@ -120,6 +120,7 @@ pub(crate) fn resolved(stream: StreamRef, a: p::Resolved) -> Resolved {
         duration_ms: a.duration_ms.filter(|d| *d > 0),
         skips: Vec::new(),
         tags: Vec::new(),
+        mirror: None,
     }
 }
 

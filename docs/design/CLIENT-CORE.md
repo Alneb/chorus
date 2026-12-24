@@ -286,6 +286,9 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) |
 | `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) |
 | `discover_dismiss_artist` | `POST /api/discover/dismiss` | online | `dismiss_artist` ("not interested") |
+| `follow_playlist` | `POST /api/playlists/follow` | online | — (the web's; the phone doesn't have it yet) |
+| `put_on_listenbrainz` | `PUT /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |
+| `take_off_listenbrainz` | `DELETE /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |
 | `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) |
 | `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) |
 | `track_look_up` | `GET /api/library/tracks/{id}/look-up` | online | `track_look_up` (`lookup::LookUps` asks YouTube with it; the player and the offline worker fall back to the server, CLIENT-LOOKUPS.md) |

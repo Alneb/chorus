@@ -45,7 +45,7 @@ pub use chorus_providers::stream::{
     Cause, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
     SearchQuery, StreamError, StreamProvider, Transport,
 };
-use chorus_providers::stream::{budget, fetch};
+use chorus_providers::stream::{budget, fetch, invidious};
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
 
@@ -144,6 +144,11 @@ impl StreamAudio {
     /// Ask the provider for another address: this one stopped working.
     pub async fn renew(&mut self) -> Result<(), StreamError> {
         self.audio.renew().await
+    }
+
+    /// See [`RemoteAudio::forget`].
+    pub fn forget(&self) {
+        self.audio.forget();
     }
 
     /// Start reading `range`.
@@ -357,7 +362,8 @@ impl Discover {
                 let t = std::time::Instant::now();
                 let resolve = p.resolve(&stream);
                 let out = match ahead {
-                    Ahead::Playing => resolve.await,
+                    // An Invidious site is asked by the play itself, not before.
+                    Ahead::Playing => invidious::ahead(resolve).await,
                     Ahead::Guess => chorus_providers::extract::background(resolve).await,
                 };
                 let took_ms = t.elapsed().as_millis();

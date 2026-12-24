@@ -22,6 +22,7 @@
 //!   (hits refresh the file's mtime).
 
 mod cut;
+pub(crate) use cut::seek;
 mod waveform;
 
 use std::collections::HashMap;

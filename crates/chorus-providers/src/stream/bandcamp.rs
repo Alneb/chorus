@@ -34,7 +34,7 @@ use serde_json::json;
 use super::sidecar::resolve_item;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, Transport,
+    StreamError, StreamProvider, Transport, page_row,
 };
 use crate::extract::Extractor;
 use crate::http::{Answer, read_body};
@@ -202,6 +202,7 @@ fn hit(row: &SearchRow) -> Option<RemoteHit> {
         year: None,
         thumbnail: row.art_id.map(picture).or_else(|| row.img.clone()),
         explicit: false,
+        isrc: None,
         version,
         album_type,
         plays: None,
@@ -340,19 +341,13 @@ fn album_of(target: &AlbumRef, root: &str, t: &Tralbum) -> RemoteAlbum {
             let link = ti.title_link.as_deref()?;
             let url = BandcampItemUrl::parse_track(&format!("{root}{link}")).ok()?;
             let title = ti.title.clone().filter(|s| !s.trim().is_empty())?;
+            let target = RemoteRef::Track { stream: StreamRef::Bandcamp(url), kind: TrackKind::Upload };
             Some(RemoteHit {
-                version: Title::parse(&title).version(),
-                target: RemoteRef::Track { stream: StreamRef::Bandcamp(url), kind: TrackKind::Upload },
-                title,
                 artists: ti.artist.clone().or_else(|| artist.clone()).into_iter().collect(),
                 album: Some(album_title.clone()),
                 duration_ms: secs_ms(ti.duration),
                 year: year(t),
-                thumbnail: art(t),
-                explicit: false,
-                album_type: None,
-                plays: None,
-                pages: Vec::new(),
+                ..page_row(target, &title, art(t))
             })
         })
         .collect();
@@ -456,6 +451,7 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
             year: None,
             thumbnail: l.art_id.map(picture),
             explicit: false,
+            isrc: None,
             album_type,
             plays: None,
             pages: Vec::new(),
@@ -480,19 +476,12 @@ fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
     let (Some(ti), Some(title)) = (ti, title) else {
         return Err(PageError::Shape(format!("a {} page where a track was expected", t.item_type)));
     };
+    let target = RemoteRef::Track { stream: stream.clone(), kind: TrackKind::Upload };
     Ok(RemoteHit {
-        version: Title::parse(&title).version(),
-        target: RemoteRef::Track { stream: stream.clone(), kind: TrackKind::Upload },
-        title,
         artists: ti.artist.clone().or_else(|| t.artist.clone()).into_iter().collect(),
-        album: None,
         duration_ms: secs_ms(ti.duration),
         year: year(t),
-        thumbnail: art(t),
-        explicit: false,
-        album_type: None,
-        plays: None,
-        pages: Vec::new(),
+        ..page_row(target, &title, art(t))
     })
 }
 
@@ -523,6 +512,7 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
         duration_ms: secs_ms(ti.duration),
         skips: Vec::new(),
         tags: t.tags.clone(),
+        mirror: None,
     })
 }
 

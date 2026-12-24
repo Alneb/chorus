@@ -356,8 +356,32 @@ secret, keep it to yourself with `chmod 600`.
 | `--extract-updates` | `CHORUS_EXTRACT_UPDATES` | `true` | Keep the extractor current: a daily look, tested before it is used |
 | `--extract-index` | `CHORUS_EXTRACT_INDEX` | `https://pypi.org` | Where its updates come from |
 | `--extract-uv` | `CHORUS_EXTRACT_UV` | `uv` on the path | The program that installs them |
+| `--invidious` | `CHORUS_INVIDIOUS` | none | Invidious sites to get YouTube's songs through when YouTube refuses the server ([below](#invidious-sites)) |
 | `--sponsorblock` | `CHORUS_SPONSORBLOCK` | `false` | Skip the parts of YouTube videos that aren't music |
 | `--sponsorblock-url` | `CHORUS_SPONSORBLOCK_URL` | `https://sponsor.ajay.app` | The SponsorBlock server |
+
+#### Invidious sites
+
+[Invidious](https://invidious.io) is another front page for YouTube, which anybody can run. When YouTube refuses your
+server, chorus can get a song through such a site instead. List the sites in the order to try them:
+
+```sh
+CHORUS_INVIDIOUS=https://invidious.example.org,https://yt.example.net
+```
+
+The flag takes the same list. In a settings file it is `invidious = ["https://invidious.example.org", "https://yt.example.net"]`.
+An address must be `https` with a public name; chorus doesn't start with one that isn't. Without the option, no site is
+asked.
+
+- **A site sees what is played or downloaded through it**, and your server's address. It isn't told who listens.
+- **Public sites are run by volunteers.** chorus asks them only for songs that people play or download, one after
+  another: at most 6 a minute, and for downloads 3 a minute and 40 an hour. Read a site's rules before you list it, or run
+  a site of your own.
+- **Some sites switch their API off** or show a bot check. chorus then leaves that site alone for 12 hours and uses the
+  next one. A site that doesn't answer is left alone for 2 minutes, then longer.
+
+The Server page lists the sites under **Sources**, **Outside services**: whether each one answers, and until when it is
+left alone. With [YouTube cookies](#youtube-cookies) as well, the sites are asked first.
 
 #### YouTube cookies
 
@@ -397,7 +421,7 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--musicbrainz-sweep-secs` | `CHORUS_MUSICBRAINZ_SWEEP_SECS` | `600` | Seconds between background passes |
 | `--wikidata` | `CHORUS_WIKIDATA` | `true` | Texts about artists and albums, and photos of artists |
 | `--info-languages` | `CHORUS_INFO_LANGUAGES` | `en` | Languages of the texts, the preferred first: `en,es` |
-| `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz |
+| `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz; related artists from Last.fm, with its API account |
 | `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
 | `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
 | `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there by hand |
@@ -455,6 +479,7 @@ No service is sent your listens unless somebody connects an account for that.
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |
 | Genius | Artist and title of songs that are looked at and have no lyrics elsewhere | By default |
 | YouTube Music, SoundCloud, Bandcamp, YouTube | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
+| The Invidious sites you list | The ids of the YouTube videos people play or download through them | When listed, and only while YouTube refuses the server |
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |
 | fanart.tv | MusicBrainz ids of artists | With a key |

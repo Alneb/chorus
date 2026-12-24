@@ -10,12 +10,14 @@
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
 pub mod bandcamp;
+pub mod breaker;
 pub mod budget;
 pub mod canned;
 pub mod cover;
 pub mod fetch;
 pub mod guard;
 pub mod innertube;
+pub mod invidious;
 pub mod resolve_cache;
 pub mod said;
 pub mod sidecar;
@@ -29,6 +31,7 @@ use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
 
+use chorus_domain::id::Isrc;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteRef, StreamRef};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
@@ -143,6 +146,8 @@ pub struct RemoteHit {
     pub year: Option<i32>,
     pub thumbnail: Option<String>,
     pub explicit: bool,
+    /// The code its label registered the song under, where the service tells it (SoundCloud).
+    pub isrc: Option<Isrc>,
     /// "Album", "Single", "EP" for album rows.
     pub album_type: Option<String>,
     /// How often YouTube Music says it was played: a weak popularity prior for ranking.
@@ -180,6 +185,8 @@ pub struct Resolved {
     pub skips: Vec<chorus_domain::skip::SkipSegment>,
     /// The words its page is tagged with (Bandcamp's; any word, not only genres).
     pub tags: Vec<String>,
+    /// The Invidious site it comes through ([`invidious`]), when YouTube refused this server.
+    pub mirror: Option<String>,
 }
 
 /// How a stream's URL is read.
@@ -217,6 +224,7 @@ fn page_row(target: RemoteRef, title: &str, thumbnail: Option<String>) -> Remote
         year: None,
         thumbnail,
         explicit: false,
+        isrc: None,
         album_type: None,
         plays: None,
         pages: Vec::new(),
@@ -364,6 +372,10 @@ pub trait StreamProvider: Send + Sync + Debug {
     /// `url`, which [`Self::resolve`] gave for `r`, stopped working: don't answer it again. Only a
     /// provider that remembers URLs has anything to forget.
     fn forget(&self, _r: &StreamRef, _url: &str) {}
+    /// The HTTP client `r` has to be read with, when not any will do ([`invidious`]).
+    fn client_for(&self, _r: &Resolved) -> Option<fetch::Client> {
+        None
+    }
     /// The parts of `r` to skip, without resolving it.
     fn skips<'a>(&'a self, _r: &'a StreamRef) -> BoxFuture<'a, Vec<chorus_domain::skip::SkipSegment>> {
         Box::pin(async { Vec::new() })
@@ -424,6 +436,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         year: item.year,
         thumbnail: item.thumbnail.clone(),
         explicit: item.explicit,
+        isrc: item.isrc.as_deref().and_then(|i| Isrc::parse(i).ok()),
         album_type: item.album_type.clone(),
         plays: item.plays,
         pages: if provider == ProviderId::YtMusic && item.kind == RemoteKind::Song {
@@ -477,6 +490,7 @@ mod tests {
             track: None,
             thumbnail: None,
             explicit: false,
+            isrc: None,
             album_type: None,
             plays: None,
         }

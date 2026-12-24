@@ -37,6 +37,7 @@ pub mod library;
 mod library_dirs;
 pub mod likes;
 pub mod links;
+pub mod listenbrainz;
 pub mod login;
 pub mod lyrics;
 mod media;
@@ -395,6 +396,8 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::restore_playlist))
         .routes(routes!(playlists::deleted_imports))
         .routes(routes!(playlists::restore_import))
+        .routes(routes!(listenbrainz::put, listenbrainz::take_off))
+        .routes(routes!(listenbrainz::follow))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

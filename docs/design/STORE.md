@@ -81,7 +81,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 | Listening | `play`, `play_event`, `listen`, `listen_link`, `listen_link_block`, `listen_tombstone`, `mb_lookup` | no |
 | Forwarding | `scrobble_account`, `outbox`, `sink_ack`, `sink_job` | no |
 | Marks | `liked`, `star`, `rating`, `exclusion`, `bookmark`, `copy_preference`, `copy_rule` | no |
-| Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted` | no |
+| Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted`, `playlist_on_lb`, `playlist_follow` | no |
 | Queue | `play_queue`, `past_queue` | no |
 | Streams and downloads | `download`, `album_save`, `suggestion`, `artist_top`, `extractor_env` | no |
 | Sync | `change` | no |
@@ -156,6 +156,9 @@ Listens, likes and playlists point at recordings, and a disk that is away for a 
   CSV.
 - A playlist is `static`, `smart` (made from rules, refreshed every 10 minutes), `external` or `generated`. Only a static
   one can be edited by hand; any can be copied.
+- An external one with a row in `playlist_follow` is read again from its source and never edited here; `playlist_on_lb`
+  says how a playlist stands that is kept at ListenBrainz
+  ([Playlists at ListenBrainz](SINKS-IMPORTS.md#playlists-at-listenbrainz)).
 - An entry points at a recording, or keeps what is known about a song that was not found.
 - A deleted playlist is kept whole for 30 days. A deleted import is not imported again.
 - When a user is erased, a trigger hands their shared playlists to another member
@@ -213,6 +216,10 @@ file with several tracks, else a `CUESHEET` tag in the file.
   end changes nothing either, and the scan reports it.
 - **To play such a song**, `Transcoder::cut` in `chorus-services` cuts it out once as FLAC, exact to the sample, and keeps it
   with the transcodes. Ranges, transcodes, archives, waveforms and downloads all start from the cut (`song_file.rs`).
+- **Loudness** is measured of each song's own part, and of the album from its songs. **AcoustID** is asked with the
+  fingerprint of the song's part and the song's length.
+- **Lyrics files** in the same folder belong to the song they are called after: `03 - Title.lrc`, `Title.lrc` or
+  `Artist - Title.lrc`, with a language as elsewhere (`Title.es.lrc`). One that could be of two songs is of none.
 - **Nothing changes the file** for one of its songs: the tag writer, the renamer and their undo refuse it.
 
 ## Trying it out
@@ -228,5 +235,6 @@ Speed on large libraries is in [Performance](PERF.md).
 ## Limitations
 
 - Some tables have no writer yet: the series and videos of releases [G-057].
-- The songs a CUE sheet makes of one file have no loudness, fingerprint or lyrics from files [G-060].
+- Lyrics in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole album and
+  given to none of its songs [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

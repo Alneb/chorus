@@ -18,12 +18,6 @@
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.release_group_id AS \"group!: i64\", (SELECT l.external_id FROM source_link l WHERE l.release_id = r.id AND l.source = 'musicbrainz' AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"release_mbid?: String\", (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"group_mbid?: String\", (SELECT l.external_id FROM track t JOIN source_link l ON l.recording_id = t.recording_id AND l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked' WHERE t.release_id = r.id ORDER BY t.id LIMIT 1) AS \"catalogue_track?: String\" FROM release r WHERE r.hidden = 0 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id) AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id) ORDER BY r.id"
  },
- "077860c1c8fd": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\" FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue') JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1 JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"
- },
  "0830f0135888": {
   "plan": [
    "sort"
@@ -237,6 +231,12 @@
   ],
   "query": "SELECT c.track_id AS \"id!: i64\" FROM copy c JOIN file f ON f.id = c.file_id WHERE f.path = ?"
  },
+ "3537c81bdf76": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\" FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic') JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1 JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"
+ },
  "365f4a5a4c03": {
   "plan": [
    "sort"
@@ -248,12 +248,6 @@
    "sort"
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'mb' ORDER BY id LIMIT 1) AS \"mbid?: String\", (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'isrc' ORDER BY id LIMIT 1) AS \"isrc?: String\", -- The file a playlist file names: a `Sync/` one first, deliberately unlike the -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist -- file must name a file that exists there. (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id WHERE t.recording_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS \"path?: String\", (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = r.id AND c.kind = 'remote' AND c.playable = 1 ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS \"stream?: String\" FROM recording r WHERE r.id IN (SELECT value FROM json_each(?1))"
- },
- "38a0e7e1a021": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\" FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1 ORDER BY c.pick_rank DESC, c.id LIMIT 1"
  },
  "39724cfdc576": {
   "plan": [
@@ -467,12 +461,6 @@
   ],
   "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p JOIN user u ON u.id = p.owner_id AND u.guest = 0 AND u.disabled_at IS NULL WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id"
  },
- "6aa07935f254": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT f.id AS \"id!: i64\", f.path AS \"path!: String\", f.size AS \"size!: i64\", (SELECT c.duration_ms FROM copy c WHERE c.file_id = f.id AND c.segment_start_ms IS NULL LIMIT 1) AS \"duration?: i64\", (SELECT t.tags_hash FROM file_tags t WHERE t.file_id = f.id ORDER BY t.seen_at DESC LIMIT 1) AS \"tags_hash?: Vec<u8>\", (SELECT f.audio_hash FROM audio_check a WHERE a.file_id = f.id AND a.size = f.size AND a.mtime_ms = f.mtime_ms) AS \"audio_hash?: Vec<u8>\" FROM file f WHERE f.dir_id = ? AND f.kind = 'audio' ORDER BY f.id"
- },
  "6b4e30081502": {
   "plan": [
    "scan release"
@@ -675,6 +663,12 @@
    "sort"
   ],
   "query": "SELECT stars, recording_id, release_group_id, artist_id, rated_at FROM rating WHERE user_id = ? ORDER BY rated_at, rowid"
+ },
+ "99cfed1ba3c6": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT r.external_id AS \"from!: String\", r.source AS \"source!: String\", e.relation AS \"relation!: String\", e.to_mbid AS \"to!: String\", e.name AS \"name!: String\", e.share AS \"share!: f64\" FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic') JOIN artist_edge e ON e.record_id = r.id ORDER BY r.id, e.share DESC, e.to_mbid"
  },
  "9ba671bca7fd": {
   "plan": [
@@ -1020,13 +1014,6 @@
   ],
   "query": "SELECT l.id AS \"id!: i64\" FROM json_each(?1) j CROSS JOIN listen l ON l.user_id = ?2 AND l.messy_key = j.value WHERE l.listened_at < ?3 ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4"
  },
- "d97fb5432315": {
-  "plan": [
-   "scan copy by an index",
-   "sort"
-  ],
-  "query": "SELECT f.id AS \"file!: i64\", f.dir_id AS \"dir!: i64\", d.path AS \"dir_path!: String\", f.path AS \"path!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\" FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library' JOIN copy c ON c.file_id = f.id AND c.kind = 'local' AND c.segment_start_ms IS NULL JOIN track t ON t.id = c.track_id JOIN release r ON r.id = t.release_id WHERE f.kind = 'audio' AND f.missing_since IS NULL AND (?1 IS NULL OR r.release_group_id = ?1) AND (?2 IS NULL OR r.id = ?2) AND (?3 IS NULL OR c.recording_id = ?3) ORDER BY f.dir_id, f.path"
- },
  "da088a7bee6b": {
   "plan": [
    "sort"
@@ -1159,12 +1146,6 @@
    "scan artist"
   ],
   "query": "UPDATE artist SET hidden = 1 - hidden WHERE hidden <> ifnull((SELECT min(r.hidden) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id WHERE p.artist_id = artist.id), 0) AND (?1 IS NULL OR id IN (SELECT value FROM json_each(?1))) RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\""
- },
- "f3ed219e944d": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT r.external_id AS \"from!: String\", r.source AS \"source!: String\", e.relation AS \"relation!: String\", e.to_mbid AS \"to!: String\", e.name AS \"name!: String\", e.share AS \"share!: f64\" FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue') JOIN artist_edge e ON e.record_id = r.id ORDER BY r.id, e.share DESC, e.to_mbid"
  },
  "f4086a96bdc5": {
   "plan": [

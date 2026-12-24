@@ -82,7 +82,7 @@ impl Recommend<'_> {
         };
         let mut near: HashMap<i64, f64> = HashMap::new();
         if let Some(artist) = middle.artist {
-            let related = self.related_artists(artist, NEIGHBOURS).await?;
+            let related = self.related_artists(user, artist, NEIGHBOURS).await?;
             let here: Vec<_> =
                 related.iter().filter_map(|r| Some((r.artist.known.as_ref()?.uid.uuid(), r.near))).collect();
             let rows = self.store.named(&here.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;

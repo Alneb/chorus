@@ -28,8 +28,8 @@ import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
 import { downloadCatalogue } from "./catalogue";
 import { menu, type Item, type Place } from "./menu.svelte";
-import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
-import { ruling, sharing } from "./sharing.svelte";
+import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
+import { keeping, ruling, sharing } from "./sharing.svelte";
 import { standing } from "../standing.svelte";
 import { tagging } from "../tagging.svelte";
 
@@ -54,7 +54,7 @@ export async function newSmartPlaylist(): Promise<void> {
   router.go({ page: "playlist", id: made.id });
 }
 
-/** A playlist or a smart one (a guest has no smart ones). */
+/** A playlist, a smart one or somebody's at ListenBrainz (a guest has only the first). */
 export function choosePlaylistKind(e: MouseEvent): void {
   if (standing.guest) notices.attempt(newPlaylist());
   else menu.open(e, NEW_LISTS);
@@ -63,6 +63,7 @@ export function choosePlaylistKind(e: MouseEvent): void {
 export const NEW_LISTS: Item[] = [
   { label: "New playlist…", icon: "list", act: (): void => { notices.attempt(newPlaylist()); } },
   { label: "New smart playlist…", icon: "settings", act: (): void => { notices.attempt(newSmartPlaylist()); } },
+  { label: "Follow a ListenBrainz playlist…", icon: "link", act: (): void => { notices.attempt(askFollow()); } },
 ];
 
 /** Which files of this artist or album play, when a song has several. */
@@ -447,6 +448,12 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "sharePlaylist":
       if (list !== undefined) {
         sharing.open = list.id;
+        router.go({ page: "playlist", id: list.id });
+      }
+      return;
+    case "onListenBrainz":
+      if (list !== undefined) {
+        keeping.open = list.id;
         router.go({ page: "playlist", id: list.id });
       }
       return;

@@ -5,11 +5,11 @@
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::path::{FileLoc, LibPath};
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::library::FileFingerprint;
 use crate::library_dir::stored_at;
-use crate::{Result, Store, WriteTx};
+use crate::{PlayedPart, Result, Store, WriteTx};
 
 /// A present audio file whose audio was not read at its current size and mtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +29,15 @@ pub struct AudioFacts {
     pub fingerprint: Option<Vec<u8>>,
     /// A fingerprinter was there to ask.
     pub fingerprinted: bool,
+}
+
+/// A song's audio: a file, or its place in one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SongSound {
+    pub at: FileLoc,
+    pub part: Option<PlayedPart>,
+    /// Of the song.
+    pub duration: Option<DurationMs>,
 }
 
 /// An indexed audio file of a directory that a walk did not find.
@@ -82,17 +91,22 @@ impl Store {
             .collect()
     }
 
-    /// The best playable file of a recording that is this song alone.
-    pub async fn file_of(&self, recording: Id<Recording>) -> Result<Option<FileLoc>> {
-        let row: Option<(String, String)> = sqlx::query_as(
-            "SELECT d.path, f.path FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
-             WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1 AND c.segment_start_ms IS NULL
-             ORDER BY c.pick_rank DESC, c.id LIMIT 1",
+    /// Where a recording can be heard in the library: its best playable file, or its place in a longer one.
+    pub async fn sound_of(&self, recording: Id<Recording>) -> Result<Option<SongSound>> {
+        let row: Option<(String, String, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT d.path, f.path, c.segment_start_ms, c.segment_end_ms, c.duration_ms
+               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
+              WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1
+              ORDER BY c.segment_start_ms IS NOT NULL, c.pick_rank DESC, c.id LIMIT 1",
         )
         .bind(recording.raw())
         .fetch_optional(self.reader())
         .await?;
-        row.map(|(dir, path)| stored_at(&dir, &path)).transpose()
+        row.map(|(dir, path, start, end, long)| {
+            let duration = long.and_then(|d| u64::try_from(d).ok()).map(DurationMs);
+            Ok(SongSound { at: stored_at(&dir, &path)?, part: PlayedPart::read(start, end), duration })
+        })
+        .transpose()
     }
 
     /// The indexed audio files of `dir` whose paths are not among `found`.

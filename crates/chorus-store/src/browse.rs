@@ -201,6 +201,14 @@ pub struct PlayedPart {
     pub end: Option<DurationMs>,
 }
 
+impl PlayedPart {
+    /// A copy's `segment_start_ms` and `segment_end_ms`; `None`: the whole file.
+    pub(crate) fn read(start: Option<i64>, end: Option<i64>) -> Option<Self> {
+        let ms = |v: i64| DurationMs(u64::try_from(v).unwrap_or(0));
+        start.map(|s| Self { start: ms(s), end: end.map(ms) })
+    }
+}
+
 /// A release's file as a cover art source ([`Store::release_art_files`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtFile {

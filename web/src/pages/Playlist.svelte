@@ -15,11 +15,13 @@
   import Fetch from "../lib/ui/Fetch.svelte";
   import FindBox, { LONG } from "../lib/ui/FindBox.svelte";
   import { songDrop } from "../lib/ui/drag.svelte";
+  import FollowedFrom from "../lib/ui/FollowedFrom.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { ruling, sharing } from "../lib/ui/sharing.svelte";
+  import { keeping, ruling, sharing } from "../lib/ui/sharing.svelte";
   import Rules from "../lib/ui/Rules.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Match from "../lib/ui/Match.svelte";
+  import OnListenBrainz from "../lib/ui/OnListenBrainz.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Quad from "../lib/ui/Quad.svelte";
   import Sharing from "../lib/ui/Sharing.svelte";
@@ -193,7 +195,7 @@
 </script>
 
 <Load {load} last={() => playlist.last(id)}>
-  {#snippet children({ playlist: p, entries, members, rules })}
+  {#snippet children({ playlist: p, entries, members, rules, on_listenbrainz: there })}
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.flatMap((r) => (r.track === undefined ? [] : [r.track]))}
     {@const mine = editable(p)}
@@ -210,6 +212,7 @@
       <p class="soft">
         {count(entries.length, "song")}{lost === 0 ? "" : ` · ${lost} not found`}{long === 0 ? "" : ` · ${span(long)}`}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
       </p>
+      {#if p.follows !== null && p.follows !== undefined}<FollowedFrom from={p.follows} />{/if}
       {#snippet acts()}
         <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "playlist", id }, ids, player.shuffled ? undefined : 0); }}>
           <Icon name="play" fill />Play
@@ -224,6 +227,7 @@
       {#snippet views()}{#if rows.length > 1}<SortBy view={{ playlist: id }} />{/if}{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
+    {#if keeping.open === id}<OnListenBrainz {id} name={p.name} {there} close={() => { keeping.open = undefined; }} />{/if}
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
     {#if rows.length >= LONG || part || doubts.length > 0 || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
       <div class="order">
@@ -238,7 +242,7 @@
     {/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
-      <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”)<span class="drag">, or drag them onto this list in the side bar</span>.{/if}</p>
+      <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else if p.kind === "external"}Nothing in it.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”)<span class="drag">, or drag them onto this list in the side bar</span>.{/if}</p>
     {:else if found.length === 0 && finding}
       <p class="soft empty">No song in it has those words.</p>
     {:else}

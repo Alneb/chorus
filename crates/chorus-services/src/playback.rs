@@ -17,6 +17,7 @@ use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
+use chorus_domain::stream_match::Aliases;
 use chorus_domain::user::Standing;
 use chorus_providers::stream::budget;
 use chorus_store::{CopyRow, PlaySource, PlayableFile, PlayableStream, Store, StoreError};
@@ -24,9 +25,11 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
+use crate::discover::identify::add_library_names;
 use crate::discover::{
     ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
 };
+use crate::downloads::is_as_long;
 use crate::song_file::SongFile;
 use crate::stream_status::Watch;
 use crate::transcode::{
@@ -385,8 +388,14 @@ async fn deliver_somehow(
         done => return done,
     };
     let Some(song) = store.track(track).await? else { return Err(refused.into()) };
-    let wanted = stand_in::Song { title: &song.title, artist: &song.artist, duration_ms: song.duration_ms };
-    let Some(other) = media.discover.find_stand_in(&stream.stream, wanted).await else { return Err(refused.into()) };
+    let isrc = store.isrc_of(song.recording).await?;
+    let mut names = Aliases::default();
+    add_library_names(store, &song.artist, &mut names).await?;
+    let wanted =
+        stand_in::Song { title: &song.title, artist: &song.artist, duration_ms: song.duration_ms, isrc: isrc.as_ref() };
+    let Some(other) = media.discover.find_stand_in(&stream.stream, wanted, &names).await else {
+        return Err(refused.into());
+    };
     info!(refused = %stream.stream, by = %other, why = %refused, "another service plays the song");
     by(other).await.map_err(|_| {
         media.discover.stand_in_failed(&stream.stream, wanted);
@@ -501,6 +510,14 @@ async fn deliver_stream(
         w.fetching(None);
     }
     let sent = audio.resolved();
+    if let (Some(site), Some(is)) = (&sent.mirror, sent.duration_ms)
+        && let Some(said) = store.stream_length(stream).await?.filter(|said| !is_as_long(is, said.0))
+    {
+        warn!(%stream, %site, is, said = said.0, "an Invidious site gave audio of another length");
+        audio.forget();
+        let why = format!("the audio is {} s long instead of {} s", is / 1000, said.0 / 1000);
+        return Err(StreamError::Unavailable(stream.provider(), why).into());
+    }
     crate::metadata::words::song_page_says_soon(store, stream, sent);
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
@@ -678,8 +695,9 @@ mod tests {
         let discover = Discover::new(vec![Arc::new(youtube), Arc::new(cloud)], None);
         let transcoder = Transcoder::new("ffmpeg", dir.path().join("transcodes"), 0).unwrap();
         let stream = StreamRef::parse(ProviderId::YtMusic, "4IJI6soiQhI").unwrap();
-        let song = stand_in::Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(264_000) };
-        assert_eq!(discover.find_stand_in(&stream, song).await, Some(by));
+        let song =
+            stand_in::Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(264_000), isrc: None };
+        assert_eq!(discover.find_stand_in(&stream, song, &Aliases::default()).await, Some(by));
 
         let media = Media { transcoder: &transcoder, discover: &discover };
         let own = PlayableStream { stream: stream.clone(), codec: Codec::Opus, bitrate_kbps: None };

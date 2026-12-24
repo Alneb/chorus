@@ -10,7 +10,7 @@ use tokio::process::Command;
 use super::{Source, SourceKey, TranscodeError, Transcoder, hit};
 
 /// Have ffmpeg read only `part` of the input named next.
-pub(super) fn seek(cmd: &mut Command, PlayedPart { start, end }: PlayedPart) -> &mut Command {
+pub(crate) fn seek(cmd: &mut Command, PlayedPart { start, end }: PlayedPart) -> &mut Command {
     let from = cue::exact_micros(start);
     cmd.args(["-ss", &format!("{from}us")]);
     if let Some(to) = end.map(cue::exact_micros) {

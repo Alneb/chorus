@@ -23,7 +23,7 @@ client ── /api/discover/* ──► chorusd
                                 ├─ Bandcamp, YouTube Music search: requests from Rust
                                 ├─ other searches and stream addresses: chorus-extract (Python: yt-dlp, ytmusicapi)
                                 ├─ stream cache and downloads
-                                └─ suggestions: ListenBrainz, MusicBrainz, the catalogue file
+                                └─ suggestions: ListenBrainz, MusicBrainz, the catalogue file, the map of music
 ```
 
 **The sidecar.** `chorus-extract` is one Python process that chorusd starts and talks to over its standard input and output.
@@ -60,6 +60,7 @@ and the server warns at every start.
 | `--extract-index` | `CHORUS_EXTRACT_INDEX` | PyPI | the package index |
 | `--ytm-native-search` | `CHORUS_YTM_NATIVE_SEARCH` | `true` | search YouTube Music from Rust, with the sidecar as fallback |
 | `--discover-pre-resolve` | `CHORUS_DISCOVER_PRE_RESOLVE` | `true` | resolve the next song of the queue ahead |
+| `--invidious` | `CHORUS_INVIDIOUS` | none | the Invidious sites to use when YouTube refuses the server (§4) |
 | `--sponsorblock` | `CHORUS_SPONSORBLOCK` | `false` | ask SponsorBlock which parts of a video aren't music (§6) |
 | `--sponsorblock-url` | `CHORUS_SPONSORBLOCK_URL` | the public server | the SponsorBlock server |
 
@@ -139,11 +140,36 @@ to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes,
 refusal the count starts again. A song refused by the bot check is asked once more, in yt-dlp's own way. The counts and
 the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 
+**Invidious sites.** An operator can list sites that run [Invidious](https://invidious.io)
+([how](../DEPLOY.md#invidious-sites)). They give a video's sound when YouTube refuses the server. The code is
+`stream/invidious.rs`; it knows only the API that every such site has, and no site by name.
+
+- **The order.** YouTube is asked as a stranger, then the sites, then YouTube with the uploaded cookies. While YouTube's
+  pause lasts, the sites are asked at once. Another service's row of the song (§6) comes last.
+- **Only a bot check or "too many requests"** leads to the sites. A song YouTube keeps from everybody, a broken extractor
+  or a full hour of the budget doesn't.
+- **Only for people.** The sites serve what somebody plays or downloads. Songs prepared ahead, searches, chorus's own
+  look-ups and the canary never reach them. An app that fetches the next song early counts as playing it.
+- **One request for a song.** `/api/v1/videos/{id}` lists the formats. The best Opus is tried first, then the best of the
+  others, 3 at most: `/latest_version` leads to the sound, and its first byte is asked for. The size must be the one the
+  site listed, and the length that of the stream, within 5 seconds or 2.5 %. The last address of the redirects is what is
+  played. It is kept like any other address, at most 6 hours.
+- **Limits.** One song at a time; 6 a minute, 3 for work nobody waits for, and 40 an hour of those. A song asks at most 3
+  sites. The counts are in memory, so a restart resets them.
+- **A site that fails is left alone:** after an error or no answer for 2, 10 and 30 minutes, then 2 hours; after "too many
+  requests" for at least 10 minutes, or as long as it says; after a bot check, a login page or a refusal of its API for 12
+  hours. **Why so long:** such a page says that programs aren't welcome, and chorus never tries to get past one.
+- **Safety.** Requests go over https to public addresses only, redirects included. A page in place of the sound is never
+  played or kept. When a proxy fails in the middle of a song, another address is asked for once.
+- **YouTube's pause goes on.** A song that came through a site says nothing about YouTube.
+
+`GET /api/admin/sources` lists every configured site from the start, with its last answer and until when it is left alone.
+
 **YouTube cookies.** An administrator can upload the cookies of a YouTube account, for when YouTube asks chorus to sign in
 "to confirm you're not a bot" ([how to get them](../DEPLOY.md#youtube-cookies)).
 
-- **A stranger first.** The first request goes without them. After a bot check, the second one uses a yt-dlp session with
-  the cookies. For the next 30 minutes the cookies are used at once, which saves a request that would most likely fail.
+- **A stranger first.** The first request goes without them, and with Invidious sites the second one goes there. After a
+  bot check, the next one uses a yt-dlp session with the cookies. For the next 30 minutes the cookies are used at once, which saves a request that would most likely fail.
   After "too many requests" they aren't used: that is about the address, whoever asks.
 - **Only for people.** They serve what somebody plays or downloads. Searches, chorus's own look-ups, songs prepared as a
   guess and the updater's canary never use them, to spare the account.
@@ -453,7 +479,8 @@ songs, listens, albums and replacement streams.
 
 **Other names of a song.** With an ISRC, the title and artist that the catalogue file has for it count as well as the ones
 asked for. When the song isn't found under its own name, the services are asked once more in those words. A reading
-of another length or version is another recording and is left out: one ISRC is now and then on two songs.
+of another length or version is another recording and is left out: one ISRC is now and then on two songs. For listens and
+for a stream that replaces a refused one the services aren't asked a second time; the names count for the rows that came.
 
 A score of 0.92 without a conflict is a sure match and is taken. Anything less is offered to a person, the likeliest first.
 A piece named only by its composer is offered too: when the rows credit the composer beside quite different players, only
@@ -476,16 +503,19 @@ the album or the player's name says which recording is meant.
 |---|---|
 | `new_releases` | new albums, EPs and singles of artists the user follows |
 | `coming_releases` | what those artists announced for the next three months |
-| `artists_for_you` | artists near those the user likes |
+| `artists_for_you` | artists that people with the same artists play, and some near those the user likes in other ways |
 | `albums_for_you` | albums the library lacks, by artists the user plays |
 | `songs_for_you` | ListenBrainz's recommendations, and the best-known songs of suggested artists |
 | `rediscover` | songs played at least 5 times and not in the last 270 days, 2 of each artist at most |
 
-**Blending.** ListenBrainz (weight 2), MusicBrainz (0.5) and the catalogue (0.5) each propose up to 100 things. A thing scores
+**Blending.** ListenBrainz (weight 2), the [map of music](RADIO.md#the-map-of-music) (1), MusicBrainz (0.5) and the
+catalogue (0.5) each propose up to 100 artists. An artist scores
 `weight / (60 + rank)` for each source that names it, so what several propose rises. Of any 10 in a row, each source has at
-least one while it has some left. At most 3 suggestions rest mainly on the same artist.
+least one while it has some left. At most 3 suggestions rest mainly on the same artist. ListenBrainz's songs and those of the
+suggested artists are joined the same way, with equal weights.
 
-**Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days. A song the
+**Daily lists.** Artists, albums and songs are prepared once a day: 20 artists, 30 albums and 30 songs for each user. What
+was shown rests for 14 days; when no other artist is left, those shown longest ago come first. A song the
 user heard in any recording isn't there, nor one they don't want played. An artist who is turned away leaves every shelf
 at once.
 
@@ -508,10 +538,30 @@ song is kept with it; one that isn't sure is looked for when somebody plays it.
 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 
-**Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library
-who share people with them, then artists near them: played by the same people (ListenBrainz) or credited on the same songs (the catalogue).
+**Why an artist is there.** The answer names up to three of the user's artists and who proposed the new one. When ListenBrainz
+or the map did, the apps say "people who play X and Y play them too". For a band's member or a guest on the same songs
+they say "because you play X".
 
-`--similar-artists false` (`CHORUS_SIMILAR_ARTISTS`) turns off the questions to ListenBrainz about artists and new releases.
+**Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library
+who share people with them, then artists near them: played by the same people (ListenBrainz, Last.fm, YouTube Music) or
+credited on the same songs (the catalogue).
+
+- **Their order:** each source says how near an artist is, and the words of several add up. ListenBrainz' counts whole,
+  Last.fm's 0.8, the catalogue's and YouTube Music's half. So an artist whom two sources name usually comes before one
+  whom a single source names.
+- **Last.fm** is asked in the background, once a month for each artist, when the server has an
+  [API account](SCROBBLES.md#the-lastfm-api-account) whose owner has Last.fm Pro. Without one nothing is asked. Its answers
+  are forgotten after 30 days.
+- **YouTube Music** is never asked for this. Its artist pages name related artists, and chorus keeps those of the pages it
+  reads anyway: for a picture, an artist nobody else has albums of, or a page somebody opens.
+- **Who is meant:** a MusicBrainz id leads. A name counts only when it means one artist among the library's and those the
+  sources with ids name. Anybody else is left out.
+- An artist whom the user dismissed, left out of recommendations or gave one star isn't listed as near. A band's member stays.
+
+In the suggestions Last.fm and YouTube Music count as much as MusicBrainz and the catalogue, a quarter of ListenBrainz. That
+is a cautious guess: neither was measured, as no public data has their lists.
+
+`--similar-artists false` (`CHORUS_SIMILAR_ARTISTS`) turns off the questions to ListenBrainz about artists and new releases, and those to Last.fm about artists.
 
 <a id="who-one-likes"></a>
 ### Who one likes
@@ -526,10 +576,47 @@ third. This weight orders the shelves and says where suggestions start.
 - **How a neighbour counts:** the weight times the nearness cubed, so one close neighbour beats several distant ones.
   **Why:** 360 listeners of the public data had some of their artists hidden. Of the first 50 suggestions 35 in 100 were
   hidden ones; without the cube, and from 60 artists, 30. On 24 dates of one listener's history it was no worse.
-- **What was tried and left out:** genres, MusicBrainz's and Discogs', made the suggestions no better or worse. The map of
-  music as one more source pushed good ones out of the first 25, so only radios use it.
+- **What was tried and left out:** genres, MusicBrainz's and Discogs', made the suggestions no better or worse.
 - **Known:** 10 plays, or any love, star or rating. A known artist isn't suggested as a discovery.
 - **Refused:** excluded, dismissed or rated 1. Nothing of theirs is suggested.
+
+<a id="similar-taste"></a>
+### People with similar taste
+
+The [map of music](RADIO.md#the-map-of-music) is made from what tens of thousands of ListenBrainz' listeners play, so an artist
+near several of the user's is one that people with the same taste play. The server reads it from its own file and asks nobody.
+Without a map, artists are chosen as before.
+
+**The sides of a taste.** The 120 favourites are put in groups, the strongest first: one that the map has near an earlier
+favourite joins it, any other begins a side. Of any 20 suggestions in a row at most 4 come from one side, while there are others.
+
+**Measured** on listeners the map used wasn't made from. Of 557, 30 in 100 of the artists they play were hidden at random. Of
+388, the last 30 in 100 of their history was hidden: which artists did they take up later? "Right" is a hidden artist among
+the first 20 suggestions. The weight below was the best on 600 others first and was checked on these. A first small trial drew
+from the same people: at most 9 of the 557 were in it, and some of the 388 may have been.
+
+| ListenBrainz' lists | | Hidden artists: before | with the map | Taken up later: before | with the map |
+|---|---|---|---|---|---|
+| Rebuilt, for all favourites | Right ones | 40.4 % | 43.4 % (+3.0 ±0.7) | 4.2 % | 4.4 % (+0.2 ±0.4) |
+| | Among the 500 best known | 74 % | 60 % | 77 % | 62 % |
+| | Different artists suggested to all | 1,713 | 2,562 | 1,282 | 1,998 |
+| Real, for one favourite in seven | Right ones | 22.9 % | 22.5 % (-0.3 ±0.4) | 2.9 % | 2.7 % (-0.2 ±0.2) |
+| | Among the 500 best known | 86 % | 79 % | 86 % | 77 % |
+| | Different artists suggested to all | 667 | 895 | 666 | 900 |
+
+So the suggestions are about as right as before, on the rebuilt lists a little more. They name fewer artists everybody
+knows, and differ more between people.
+
+- **Real and rebuilt lists:** real ones were at hand for one in seven of the favourites, and there only those favourites count,
+  for the map too. On them the map found no more right ones: slightly fewer, within the error. The others were rebuilt from other people's public listens by
+  ListenBrainz' rule, since asking for every artist would be thousands of requests. When the map speaks for all favourites
+  beside those few real lists, 28.0 % are right (+5.2 ±0.9), and 3.2 % (+0.3 ±0.3): it helps most where ListenBrainz wasn't asked
+  or doesn't know an artist. MusicBrainz and the catalogue weren't in the measurement.
+- **The map's weight:** half of ListenBrainz'. With the same weight only 47 and 44 in 100 were famous, but on the real lists
+  right ones were lost (-2.9 ±0.8 and -0.6 ±0.4); three quarters lost some too. With a quarter 42.3 % were right and 69 in 100 famous.
+- **The sides:** the largest side of a person's taste fell from 23 in 100 suggestions to 19.
+- **Days that change** cost some: further down the list fewer are right. In places 41 to 60 it is 19 % of the hidden artists and
+  4.0 % of those taken up later.
 
 <a id="radar"></a>
 ### Release radar
@@ -667,7 +754,7 @@ can't be had ends with the last such reason.
 | The sidecar's supervisor and updates | `crates/chorus-providers/src/extract/`; Python in `extract/src/chorus_extract/` |
 | Search, hits, stream cache | `crates/chorus-services/src/discover/` |
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
-| Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/suggestions.rs`, `releases.rs` |
+| Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes
@@ -695,6 +782,7 @@ Discovery finds and plays streams; [METADATA](METADATA.md) §8 decides what a re
 | Discovery gives | Type |
 |---|---|
 | what a service's row said, and how the matcher decided | `stream_evidence::StreamObservation`, through an `EvidenceSink` |
+| the ISRC a service tells of its stream | `RemoteHit::isrc`, kept as a claim when the hit gets its place |
 | permission to keep a file of a match | `stream_match::OwnPermit` |
 
 The server fills the names from the library, and the readings from the catalogue file (`discover/readings.rs`). The
@@ -716,8 +804,9 @@ Rules:
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - The searches of the Subsonic and Jellyfin APIs give songs of the services, but no albums or artists [G-179].
-- Related artists don't come from YouTube Music or Last.fm [G-181].
-- Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
+- YouTube Music's related artists are known only of artists whose page was read for something else.
+- Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
+- Songs to try need a ListenBrainz account, and the weekly playlists are ListenBrainz' own: the map has no say in those.
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].

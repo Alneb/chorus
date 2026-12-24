@@ -2,8 +2,8 @@
 //! in `artist_taste.rs`.
 //!
 //! **`artist_edge`** is an index of the artist records kept from the sources (`source_record`): an
-//! artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz),
-//! those credited on the same songs (the catalogue).
+//! artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz, Last.fm, YouTube
+//! Music), those credited on the same songs (the catalogue).
 //! Written with the record ([`WriteTx::put_record`]), gone with it. Keyed by the source's id, not by
 //! our artist: most neighbours aren't in the library, and a merge or a corrected link changes
 //! nothing here.
@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, Uid};
+use chorus_domain::key::NameKey;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::{RecordKind, Source};
@@ -96,7 +97,7 @@ fn known(id: &str, uid: String, name: String) -> Result<(Mbid<Artist>, KnownArti
 
 impl Store {
     /// The neighbours of these artists, each source's nearest first. `CROSS JOIN` keeps the asked
-    /// ids outermost: left to itself SQLite walked every artist record of the three sources and
+    /// ids outermost: left to itself SQLite walked every artist record of these sources and
     /// scanned the list for each (a slow statement on the Discover home; 3.1 ms → 0.2 ms on 200k
     /// records).
     pub async fn artist_edges(&self, from: &[Mbid<Artist>]) -> Result<Vec<ArtistEdge>> {
@@ -105,7 +106,7 @@ impl Store {
             r#"SELECT r.external_id AS "from!: String", r.source AS "source!: String", e.relation AS "relation!: String",
                       e.to_mbid AS "to!: String", e.name AS "name!: String", e.share AS "share!: f64"
                FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'
-                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')
+                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic')
                JOIN artist_edge e ON e.record_id = r.id
                ORDER BY r.id, e.share DESC, e.to_mbid"#,
             from
@@ -180,7 +181,7 @@ impl Store {
         sqlx::query!(
             r#"SELECT a.mbid AS "mbid!: String", a.uuid AS "uid!: String", al.text AS "name!: String"
                FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist'
-                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')
+                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic')
                JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1
                JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"#,
@@ -205,6 +206,46 @@ impl Store {
         .await?;
         let [one] = found.as_slice() else { return Ok(None) };
         mbid("artist_edge", one).map(Some)
+    }
+
+    /// The name of the artist with this id, when it leads to nobody else: the library has no other artist of that
+    /// name, and no source a neighbour. Only for the library's artists.
+    pub async fn sure_name(&self, of: Mbid<Artist>) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT al.text FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+              WHERE a.mbid = ?1 AND a.hidden = 0
+                AND NOT EXISTS (SELECT 1 FROM artist_alias o WHERE o.key = al.key AND o.artist_id <> a.id)
+                AND NOT EXISTS (SELECT 1 FROM artist_edge e WHERE e.name = al.text COLLATE NOCASE AND e.to_mbid <> ?1)",
+        )
+        .bind(of.to_string())
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
+    /// Who the artists of these names are here, by the library's artists and the neighbours the sources name: every
+    /// MusicBrainz id a name has, and `None` for an artist without one. By the place in `names`.
+    pub async fn artists_called(&self, names: &[&str]) -> Result<Vec<Vec<Option<Mbid<Artist>>>>> {
+        let asked: Vec<(&str, String)> = names.iter().map(|n| (*n, NameKey::artist(n).as_str().to_owned())).collect();
+        let asked = serde_json::to_string(&asked).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        // What Last.fm and YouTube Music say was itself told apart by this.
+        let rows: Vec<(i64, Option<String>)> = sqlx::query_as(
+            "SELECT j.key, a.mbid FROM json_each(?1) j CROSS JOIN artist_alias al ON al.key = j.value ->> 1
+               JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
+             UNION
+             SELECT j.key, e.to_mbid FROM json_each(?1) j CROSS JOIN artist_edge e ON e.name = j.value ->> 0 COLLATE NOCASE
+               JOIN source_record r ON r.id = e.record_id AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')",
+        )
+        .bind(asked)
+        .fetch_all(self.reader())
+        .await?;
+        let mut found = vec![Vec::new(); names.len()];
+        for (place, id) in rows {
+            let id = id.map(|m| mbid("artist", &m)).transpose()?;
+            if let Some(those) = usize::try_from(place).ok().and_then(|p| found.get_mut(p)) {
+                those.push(id);
+            }
+        }
+        Ok(found)
     }
 
     /// The MusicBrainz id of an artist of ours, when it has one.

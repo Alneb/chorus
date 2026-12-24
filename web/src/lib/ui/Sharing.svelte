@@ -31,7 +31,7 @@
   }
 </script>
 
-<section>
+<section class="list-panel">
   <h2>Shared with <button type="button" class="round" aria-label="Close sharing" onclick={close}><Icon name="close" size={16} /></button></h2>
   <ul>
     {#each members as m (m.user)}
@@ -47,13 +47,6 @@
 </section>
 
 <style>
-  section {
-    max-width: 520px;
-    margin: 0 28px 20px;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-  }
   h2,
   li,
   form {

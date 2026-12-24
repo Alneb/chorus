@@ -55,6 +55,7 @@ impl Canned {
                     year: None,
                     thumbnail: None,
                     explicit: false,
+                    isrc: None,
                     version: Title::parse(title).version(),
                     album_type: None,
                     plays: None,
@@ -135,6 +136,7 @@ impl StreamProvider for Canned {
                 duration_ms: row.and_then(|h| h.duration_ms),
                 skips: a.skips.clone(),
                 tags: self.tags.clone(),
+                mirror: None,
             })
         })
     }

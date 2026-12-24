@@ -31,6 +31,31 @@ chorus keeps two things:
 - **Listens** are what counts. chorus derives them from its own apps' events, or takes them from scrobblers that have
   counted already.
 
+### Where a play came from
+
+So that a radio or a suggestion can be judged by how its songs went, the server keeps with a play what put it on [G-482].
+Apps send nothing for it: the server looks at the user's queue, radio and songs to try when the first event arrives.
+
+| Origin | When |
+|---|---|
+| `hand` | One song played by itself, or queued |
+| `list` | An album, a playlist or another list, in its order |
+| `shuffle` | A shuffled list, the whole library, or a mix the server made |
+| `radio` | A song the radio placed, with how well the user knew it, which one of the run it was and how far the radio went |
+| `suggestion` | One of the day's songs to try, from a list without a name |
+| none | The queue doesn't tell: an app with a queue of its own, an older play, or one of a list that is gone |
+
+A song a radio goes on from by itself is `hand`. The first song of a radio that somebody started is the radio's. An app
+that was offline sends its plays late: those are looked up only in what the queue has played.
+
+`chorusd play-origins [--user <name>] [--days 90]` prints, for each user and origin, the plays, the share heard (80 % or
+more) and the share left early (before 35 %), and for the radio the same for known and new songs, by the place in the run
+and by *How far it goes*. Every share has its margin: about ±10 points at 100 judged plays, ±5 at 400. It names no song
+and no artist.
+
+Not told apart: the most played songs of a month count as `shuffle`, a list made of songs that share a genre (where a
+radio finds nothing) as `list`, and an album or an artist opened from Discover as `list`.
+
 ### What counts as a listen
 
 A song counts when it is longer than 30 seconds and at least half of it, or 4 minutes, was heard. If the length is not

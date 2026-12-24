@@ -25,6 +25,7 @@ pub mod likes;
 pub mod links;
 mod loves_by_id;
 pub mod musicbrainz;
+mod origin;
 pub mod outbox;
 pub mod reports;
 pub mod resolve;
@@ -285,11 +286,20 @@ impl Scrobbles {
     ) -> Result<PlayResult, ScrobbleError> {
         let facts = self.facts_for(user, track).await?;
         let header = PlayHeader { user, device, play, track, duration: facts.text.duration };
+        let began = events.iter().map(|e| e.at).min().unwrap_or_else(now);
+        let origin = if self.store.has_play(play).await? {
+            None
+        } else {
+            origin::of(&self.store, user, &facts, began, now()).await
+        };
         let mut tx = self.store.write().await?;
         let progress = match tx.append_play_events(&header, events).await? {
             Ok(p) => p,
             Err(r) => return Err(ScrobbleError::Refused(refusal(r))),
         };
+        if let Some(origin) = origin {
+            tx.put_play_origin(play, origin).await?;
+        }
         let v = progress.verdict;
         let mut new_listens = Vec::new();
         if progress.listens > progress.emitted

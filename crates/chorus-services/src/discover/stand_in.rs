@@ -6,12 +6,14 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use chorus_domain::id::Isrc;
+use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef};
-use chorus_domain::stream_match::{SongOrigin, Wanted};
+use chorus_domain::stream_match::Aliases;
 use chorus_providers::stream::{Kinds, RemoteHit, StreamError};
 
 use super::Discover;
-use super::identify::{Identified, judge};
+use super::identify::{Identified, judge_read};
 use super::search::SearchStatus;
 
 /// Longer than any one song plays with a few pauses.
@@ -29,6 +31,8 @@ pub struct Song<'a> {
     pub title: &'a str,
     pub artist: &'a str,
     pub duration_ms: Option<u64>,
+    /// Tells what else the song is called.
+    pub isrc: Option<&'a Isrc>,
 }
 
 #[derive(Debug, Default)]
@@ -100,14 +104,15 @@ impl Discover {
         }
     }
 
-    /// Look for `song` at the services other than the one that refused `stream`.
-    pub async fn find_stand_in(&self, stream: &StreamRef, song: Song<'_>) -> Option<StreamRef> {
-        let wanted = Wanted {
-            title: song.title,
-            artist: song.artist,
-            album: None,
+    /// Look for `song` at the services other than the one that refused `stream`. `names`: what else its artist is
+    /// called. They are asked once, by the song's own names; the others count for what they answer.
+    pub async fn find_stand_in(&self, stream: &StreamRef, song: Song<'_>, names: &Aliases) -> Option<StreamRef> {
+        let wanted = EntryHints {
+            title: Some(song.title.to_owned()),
+            artist: Some(song.artist.to_owned()),
             duration_ms: song.duration_ms,
-            origin: SongOrigin::Release,
+            isrc: song.isrc.map(|i| i.as_str().to_owned()),
+            ..EntryHints::default()
         };
         // Without its length another recording of it can't be told apart.
         let asked = (stream.clone(), wanted.duration_ms?);
@@ -119,7 +124,8 @@ impl Discover {
         let other = |p| house(p) != house(stream.provider());
         let answer = self.search_at(other, &words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
         let others: Vec<RemoteHit> = answer.hits.into_iter().filter(|h| other(h.target.provider())).collect();
-        let Identified::Sure(hit) = judge(&wanted, &chorus_domain::stream_match::Aliases::default(), &others) else {
+        let readings = self.readings(&wanted, names).await;
+        let Identified::Sure(hit) = judge_read(&wanted, &readings, names, &others) else {
             // One that was late or failed may have it: the next try asks it again.
             if answer.providers.iter().all(|p| matches!(p.status, SearchStatus::Ok { .. })) {
                 self.inner.stand_ins.put_nobody(asked);
@@ -138,15 +144,17 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use chorus_domain::stream::{AlbumRef, ArtistRef, TrackKind};
+    use chorus_domain::stream_evidence::Reading;
     use chorus_providers::stream::canned::Canned;
     use chorus_providers::stream::{
         BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved, SearchQuery, StreamProvider,
     };
 
+    use super::super::readings::SongNames;
     use super::*;
 
     const fn song(ms: u64) -> Song<'static> {
-        Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(ms) }
+        Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(ms), isrc: None }
     }
 
     /// A service that failed may have the song: it is asked again, and the one that refused never is.
@@ -184,12 +192,12 @@ mod tests {
         let refused = StreamRef::parse(ProviderId::YouTube, "tIOBLlehkpA").unwrap();
         let d = Discover::new(vec![down.clone()], None);
         for times in 1..=2 {
-            assert_eq!(d.find_stand_in(&refused, song(264_000)).await, None);
+            assert_eq!(d.find_stand_in(&refused, song(264_000), &Aliases::default()).await, None);
             assert_eq!(down.0.load(Ordering::Relaxed), times);
         }
         // Its own refusal: nobody is left to ask.
         let cloud = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
-        assert_eq!(d.find_stand_in(&cloud, song(264_000)).await, None);
+        assert_eq!(d.find_stand_in(&cloud, song(264_000), &Aliases::default()).await, None);
         assert_eq!(down.0.load(Ordering::Relaxed), 2);
     }
 
@@ -203,15 +211,86 @@ mod tests {
         let refused = StreamRef::parse(ProviderId::YouTube, "tIOBLlehkpA").unwrap();
 
         let alone = Discover::new(vec![Arc::new(youtube.clone())], None);
-        assert_eq!(alone.find_stand_in(&refused, song(264_000)).await, None, "YouTube Music is YouTube");
+        assert_eq!(
+            alone.find_stand_in(&refused, song(264_000), &Aliases::default()).await,
+            None,
+            "YouTube Music is YouTube"
+        );
         let both = Discover::new(vec![Arc::new(youtube), Arc::new(cloud)], None);
-        assert_eq!(both.find_stand_in(&refused, song(400_000)).await, None, "another recording");
+        assert_eq!(both.find_stand_in(&refused, song(400_000), &Aliases::default()).await, None, "another recording");
         assert_eq!(both.stand_in(&refused), None);
-        assert_eq!(both.find_stand_in(&refused, song(264_500)).await, Some(by.clone()));
+        assert_eq!(both.find_stand_in(&refused, song(264_500), &Aliases::default()).await, Some(by.clone()));
         assert_eq!(both.stand_in(&refused), Some(by));
         // It doesn't play either: the stream itself is tried again, and nobody else looked for.
         both.stand_in_failed(&refused, song(264_500));
         assert_eq!(both.stand_in(&refused), None);
-        assert_eq!(both.find_stand_in(&refused, song(264_500)).await, None);
+        assert_eq!(both.find_stand_in(&refused, song(264_500), &Aliases::default()).await, None);
+    }
+
+    /// The other service writes the names in another script; the library and the catalogue know both.
+    #[tokio::test]
+    async fn a_stand_in_is_known_by_the_songs_other_names() {
+        #[derive(Debug)]
+        struct Book;
+        impl SongNames for Book {
+            fn by_isrc<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Vec<Reading>> {
+                let other = Reading {
+                    title: "Morning Song of a Boy".into(),
+                    artist: "Yoshihisa Hirano".into(),
+                    album: None,
+                    duration_ms: Some(121_000),
+                };
+                Box::pin(async { vec![other] })
+            }
+            fn by_spotify<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Option<EntryHints>> {
+                Box::pin(async { None })
+            }
+        }
+        // It answers with these rows whatever the words are.
+        #[derive(Debug)]
+        struct Cloud(Canned, AtomicU32);
+        impl StreamProvider for Cloud {
+            fn id(&self) -> ProviderId {
+                ProviderId::SoundCloud
+            }
+            fn search<'a>(
+                &'a self,
+                _: &'a SearchQuery,
+                _: Kinds,
+            ) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+                self.1.fetch_add(1, Ordering::Relaxed);
+                Box::pin(async { Ok(self.0.rows.clone()) })
+            }
+            fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+                self.0.resolve(r)
+            }
+            fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+                self.0.album(r)
+            }
+            fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+                self.0.artist(r)
+            }
+            fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+                self.0.health()
+            }
+        }
+        let by = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+        let mut rows = Canned::ytmusic(&[("4IJI6soiQhI", "Morning Song of a Boy", "Yoshihisa Hirano", 121)]);
+        rows.rows[0].target = RemoteRef::Track { stream: by.clone(), kind: TrackKind::Song };
+        let refused = StreamRef::parse(ProviderId::YouTube, "tIOBLlehkpA").unwrap();
+        let isrc = Isrc::parse("JPAB02300001").unwrap();
+        let song =
+            Song { title: "少年の朝の歌", artist: "平野義久", duration_ms: Some(121_000), isrc: Some(&isrc) };
+        let find = async |song: Song<'_>| {
+            let cloud = Arc::new(Cloud(rows.clone(), AtomicU32::new(0)));
+            let d = Discover::new(vec![cloud.clone()], None);
+            d.know_names(Arc::new(Book));
+            let found = d.find_stand_in(&refused, song, &Aliases::default()).await;
+            assert_eq!(cloud.1.load(Ordering::Relaxed), 1, "asked once");
+            found
+        };
+        assert_eq!(find(song).await, Some(by));
+        assert_eq!(find(Song { isrc: None, ..song }).await, None, "nothing tells that it is the same song");
+        assert_eq!(find(Song { duration_ms: Some(200_000), ..song }).await, None, "another recording");
     }
 }

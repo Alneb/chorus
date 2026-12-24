@@ -2,7 +2,7 @@
 //! rules: the store gives counts and neighbours, this weighs them. Every suggestion names the
 //! artists it rests on, so a client can always say why.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
 
 use crate::radio::nudge;
@@ -103,7 +103,7 @@ pub struct Neighbour<K> {
     /// The artist the user has a taste for.
     pub from: K,
     pub to: K,
-    /// 0 to 1.
+    /// 0 to 1; on the map of music a few are above.
     pub near: f64,
 }
 
@@ -164,6 +164,52 @@ pub fn spread<T, G: Eq + Hash>(list: &mut Vec<T>, most: usize, group: impl Fn(&T
             *n <= most
         })
     });
+}
+
+/// The sides of a taste: each favourite, the strongest first, joins the first one before it that is near it, else
+/// begins a side of its own. Of each favourite the one its side is named by.
+pub fn sides<K: Copy + Eq + Hash>(favourites: &[K], near: impl Fn(K, K) -> bool) -> HashMap<K, K> {
+    let mut leads: Vec<K> = Vec::new();
+    let mut of = HashMap::new();
+    for f in favourites {
+        let lead = leads.iter().copied().find(|l| near(*l, *f) || near(*f, *l)).unwrap_or_else(|| {
+            leads.push(*f);
+            *f
+        });
+        of.insert(*f, lead);
+    }
+    of
+}
+
+/// The list in another order: of each `row` things at most `most` of one side, while there are others.
+pub fn vary<T, G: Eq + Hash>(list: Vec<T>, row: usize, most: usize, side: impl Fn(&T) -> Option<G>) -> Vec<T> {
+    let (row, mut left) = (row.max(1), list);
+    let mut out = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        let mut there: HashMap<G, usize> = HashMap::new();
+        let mut taken: Vec<usize> = Vec::with_capacity(row);
+        for (i, t) in left.iter().enumerate() {
+            let n = side(t).map_or(0, |g| {
+                let n = there.entry(g).or_default();
+                *n += 1;
+                *n
+            });
+            if n <= most && taken.len() < row {
+                taken.push(i);
+            }
+        }
+        let first: HashSet<usize> = taken.iter().copied().collect();
+        let others = (0..left.len()).filter(|i| !first.contains(i)).take(row.saturating_sub(first.len()));
+        let chosen: HashSet<usize> = others.chain(first.iter().copied()).collect();
+        let mut i = 0;
+        let (now, later): (Vec<T>, Vec<T>) = left.into_iter().partition(|_| {
+            i += 1;
+            chosen.contains(&(i - 1))
+        });
+        out.extend(now);
+        left = later;
+    }
+    out
 }
 
 /// What one source proposes, the best first.
@@ -390,6 +436,18 @@ mod tests {
         assert_eq!(all.len(), 20);
         assert_eq!(blend(&voices, 100).len(), 42, "each once, none lost");
         assert_eq!(blend::<&str, u32>(&[], 10), []);
+    }
+
+    #[test]
+    fn a_list_shows_the_sides_of_a_taste() {
+        let near = |a: &str, b: &str| matches!((a, b), ("jazz 1", "jazz 2") | ("folk 2", "folk 1"));
+        let of = sides(&["jazz 1", "folk 1", "jazz 2", "folk 2", "alone"], near);
+        assert_eq!((of["jazz 2"], of["folk 2"], of["alone"]), ("jazz 1", "folk 1", "alone"));
+
+        let side = |n: &u32| (*n < 90).then_some(n / 10);
+        let list = vec![1, 2, 3, 4, 11, 90, 91, 5, 12];
+        assert_eq!(vary(list, 5, 2, side), [1, 2, 11, 90, 91, 3, 4, 5, 12], "what is over comes later");
+        assert_eq!(vary(vec![1, 2, 3], 3, 1, side), [1, 2, 3], "one side alone fills it");
     }
 
     #[test]
