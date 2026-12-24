@@ -1,9 +1,9 @@
 //! An album or a playlist as one ZIP archive, made while it is sent: nothing is written to disk, and no more than
 //! a few pieces are in memory.
 //!
-//! The originals as they are, stored without compression (music doesn't get smaller). Songs that only stream
-//! have no file to give and are left out. A file that can't be read breaks the transfer off, so that nobody takes
-//! half an album for a whole one.
+//! The originals as they are (a song that is part of a longer file is cut out when its turn comes), stored without
+//! compression (music doesn't get smaller). Songs that only stream have no file to give and are left out. A file that
+//! can't be read breaks the transfer off, so that nobody takes half an album for a whole one.
 
 use std::collections::HashSet;
 use std::io::{self, Write};
@@ -12,11 +12,15 @@ use std::path::PathBuf;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::id::UserId;
 use chorus_domain::name::SafeName;
-use chorus_store::{PlaySource, Store, StoreError, TrackRow};
+use chorus_store::{PlaySource, PlayableFile, Store, StoreError, TrackRow};
+use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
+
+use crate::song_file::SongFile;
+use crate::transcode::Transcoder;
 
 /// The size of a piece, and how many wait for a slow client.
 const PIECE: usize = 256 * 1024;
@@ -35,18 +39,39 @@ pub enum Numbers {
     List,
 }
 
+/// Where a song's bytes are.
+#[derive(Debug, Clone)]
+enum Bytes {
+    File(PathBuf),
+    /// In a longer file, to be cut out with this.
+    Part(Box<(Transcoder, PlayableFile)>),
+}
+
+impl Bytes {
+    /// On a thread that may block.
+    fn file(&self) -> io::Result<std::fs::File> {
+        match self {
+            Self::File(path) => std::fs::File::open(path),
+            Self::Part(part) => {
+                let song = Handle::current().block_on(SongFile::of(&part.0, &part.1)).map_err(io::Error::other)?;
+                std::fs::File::open(song.path)
+            }
+        }
+    }
+}
+
 /// What goes into an archive.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Archive {
     /// Its one folder's name, and its own without the `.zip`.
     pub name: String,
-    songs: Vec<(PathBuf, String)>,
+    songs: Vec<(Bytes, String)>,
 }
 
 impl Archive {
     /// The songs of `rows` that have a file here, by the copy `user` would hear.
     pub async fn of(
-        store: &Store,
+        (store, transcoder): (&Store, &Transcoder),
         user: Option<UserId>,
         title: &str,
         rows: &[TrackRow],
@@ -65,8 +90,13 @@ impl Archive {
                 (Numbers::Album, Some(n)) => format!("{n:02} "),
                 (Numbers::Album, None) => String::new(),
             };
-            let ending = path.extension().map_or(String::new(), |e| format!(".{}", e.to_string_lossy()));
-            songs.push((path, free(&mut taken, &format!("{number}{}", row.title), &ending)));
+            let (bytes, ending) = if file.part.is_some() {
+                (Bytes::Part(Box::new((transcoder.clone(), file))), ".flac".to_owned())
+            } else {
+                let ending = path.extension().map_or(String::new(), |e| format!(".{}", e.to_string_lossy()));
+                (Bytes::File(path), ending)
+            };
+            songs.push((bytes, free(&mut taken, &format!("{number}{}", row.title), &ending)));
         }
         Ok(Self { name, songs })
     }
@@ -93,8 +123,8 @@ impl Archive {
 
     fn write(&self, to: Pieces) -> io::Result<()> {
         let mut zip = ZipWriter::new_stream(to);
-        for (path, name) in &self.songs {
-            let mut file = std::fs::File::open(path)?;
+        for (bytes, name) in &self.songs {
+            let mut file = bytes.file()?;
             let large = file.metadata()?.len() >= u64::from(u32::MAX);
             let how = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(large);
             zip.start_file(format!("{}/{name}", self.name), how)?;
@@ -208,7 +238,7 @@ mod tests {
         let long: Vec<u8> = (0..PIECE * 2 + 77).map(|i| u8::try_from(i % 251).unwrap()).collect();
         std::fs::write(dir.path().join("a.flac"), &long).unwrap();
         std::fs::write(dir.path().join("b.opus"), b"short").unwrap();
-        let song = |file: &str, name: &str| (dir.path().join(file), name.to_owned());
+        let song = |file: &str, name: &str| (Bytes::File(dir.path().join(file)), name.to_owned());
         let songs = vec![song("a.flac", "01 Long.flac"), song("b.opus", "02 Short.opus")];
         let archive = Archive { name: "An album".into(), songs };
         let bytes = taken(archive.send()).await.unwrap();
@@ -225,7 +255,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_that_is_gone_breaks_it_off() {
-        let gone = Archive { name: "x".into(), songs: vec![("/nowhere/a.flac".into(), "a.flac".into())] };
+        let gone = Archive { name: "x".into(), songs: vec![(Bytes::File("/nowhere/a.flac".into()), "a.flac".into())] };
         assert!(taken(gone.send()).await.is_err());
     }
 

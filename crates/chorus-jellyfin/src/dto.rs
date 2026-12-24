@@ -187,6 +187,7 @@ pub(crate) fn playlist(server: &str, p: &PlaylistRow, duration_ms: u64) -> Value
 /// The file's container by its extension, or what the service packs its streams in.
 pub(crate) fn container(t: &TrackRow) -> String {
     let by_name = match &t.source {
+        RowSource::File { part: true, .. } => Some("flac".to_owned()),
         RowSource::File { path, .. } => path.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()),
         RowSource::Stream(provider) => Some(provider.container().to_owned()),
     };
@@ -197,10 +198,11 @@ pub(crate) fn container(t: &TrackRow) -> String {
 /// transcode at `/Audio/{id}/…`. `lyrics`: it has some (apps ask for them only then).
 pub(crate) fn source(t: &TrackRow, lyrics: bool) -> Value {
     let id = guid(t.uid.uuid());
-    let bit_rate = t.bitrate_kbps.map(|k| k.saturating_mul(1_000));
+    let (codec, kbps) = t.sent_as();
+    let bit_rate = kbps.map(|k| k.saturating_mul(1_000));
     let mut streams = vec![media_stream("Audio", 0)];
-    streams[0]["Codec"] = json!(t.codec.as_str());
-    streams[0]["DisplayTitle"] = json!(shown(t.codec, t.bitrate_kbps));
+    streams[0]["Codec"] = json!(codec.as_str());
+    streams[0]["DisplayTitle"] = json!(shown(codec, kbps));
     streams[0]["BitRate"] = json!(bit_rate);
     streams[0]["IsDefault"] = json!(true);
     if lyrics {
@@ -210,10 +212,11 @@ pub(crate) fn source(t: &TrackRow, lyrics: bool) -> Value {
         streams[1]["IsTextSubtitleStream"] = json!(true);
     }
     // A stream comes through this server like a file does, so it isn't "remote" to the app (which would
-    // look for an address of its own); how long it is in bytes nobody knows before it is fetched.
+    // look for an address of its own); how long it is in bytes nobody knows before it is fetched, nor how long a part
+    // of a file is before it is cut.
     let size = match &t.source {
-        RowSource::File { size, .. } => Some(*size),
-        RowSource::Stream(_) => None,
+        RowSource::File { size, part: false, .. } => Some(*size),
+        RowSource::File { .. } | RowSource::Stream(_) => None,
     };
     json!({
         "Id": id, "Name": t.title, "Protocol": "File", "Type": "Default", "Container": container(t), "Size": size,

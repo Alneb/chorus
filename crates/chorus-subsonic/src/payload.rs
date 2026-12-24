@@ -254,7 +254,13 @@ const fn content_type(c: Codec) -> &'static str {
 }
 
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
+    let (codec, bit_rate) = t.sent_as();
     let (path, size) = match &t.source {
+        // Cut out of a longer file when it is asked for; how large it gets isn't known before.
+        RowSource::File { path, part: true, .. } => {
+            let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+            (format!("{dir}/{}.flac", t.title.replace('/', "_")), 0)
+        }
         RowSource::File { path, size, .. } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
         RowSource::Stream(provider) => (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0),
@@ -276,12 +282,12 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         cover_art: ids::album(t.album_uid),
         size,
         content_type: match &t.source {
-            RowSource::File { .. } => content_type(t.codec),
+            RowSource::File { .. } => content_type(codec),
             RowSource::Stream(provider) => provider.content_type(),
         },
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
-        bit_rate: t.bitrate_kbps,
+        bit_rate,
         path,
         album_id: ids::album(t.album_uid),
         artist_id: t.artist_uid.map(ids::artist),

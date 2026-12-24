@@ -30,7 +30,8 @@ use crate::discover::{Ahead, Discover};
 use crate::error::{Result, ServiceError};
 use crate::playback::{self, LookUp, Media, Planned, PlaybackError, Playing, StreamWish};
 use crate::services::{Services, area, pass, write};
-use crate::transcode::{SourceKey, Transcoder};
+use crate::song_file::SongFile;
+use crate::transcode::Transcoder;
 
 /// New songs a guest may open in an hour; those they had don't count.
 pub const GUEST_SONGS_AN_HOUR: u64 = 60;
@@ -155,11 +156,11 @@ impl Library<'_> {
     }
 
     /// The songs of `album` that have a file here, as one archive; `None` without any.
-    pub async fn archive(&self, user: UserId, album: Id<Release>) -> Result<Option<Archive>> {
+    pub async fn archive(&self, transcoder: &Transcoder, user: UserId, album: Id<Release>) -> Result<Option<Archive>> {
         let row = self.album(album).await?.ok_or(ServiceError::NotFound("album"))?;
         let songs = self.album_tracks(album).await?;
         let title = format!("{} - {}", row.artist, row.name);
-        Ok(Archive::of(self.store, Some(user), &title, &songs, Numbers::Album).await?.with_songs())
+        Ok(Archive::of((self.store, transcoder), Some(user), &title, &songs, Numbers::Album).await?.with_songs())
     }
 
     /// What `track` plays from for `user`, on any network.
@@ -295,9 +296,11 @@ impl Library<'_> {
     /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
     pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
         let Some(PlaySource::File(file)) = self.source_of(track, Some(user)).await? else { return Ok(Vec::new()) };
-        let abs = file.at.abs();
-        let key = SourceKey { path: &abs.to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
-        Ok(transcoder.waveform(&abs, key).await.unwrap_or_else(|e| {
+        let drawn = async {
+            let song = SongFile::of(transcoder, &file).await?;
+            transcoder.waveform(&song.path, song.key()).await
+        };
+        Ok(drawn.await.unwrap_or_else(|e| {
             warn!(track = track.raw(), error = %e, "no waveform");
             Vec::new()
         }))
