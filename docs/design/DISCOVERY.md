@@ -440,6 +440,9 @@ third. This weight orders the shelves and says where suggestions start.
 
 - **Followed:** the user loves a song of theirs, starred them or rated them above 3. Otherwise they were heard on at least
   2 days, with 2 plays' worth left after fading. A rating below 3 prevents it.
+- **Where they start:** the 60 artists with the most weight. **Why:** on 23 dates of one listener's history, 60 found 34 of
+  the 459 artists they took up later among the first 100 suggestions, and 300 found 27. The map of music as one more
+  source pushed good ones out of the first 25, so only radios use it.
 - **Known:** 10 plays, or any love, star or rating. A known artist isn't suggested as a discovery.
 - **Refused:** excluded, dismissed or rated 1. Nothing of theirs is suggested.
 

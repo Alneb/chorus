@@ -18,8 +18,9 @@ use crate::error::Result;
 use crate::services::{area, pass_write};
 
 const DAY_MS: i64 = 86_400_000;
-/// Artists whose neighbours are read for one user's suggestions.
-const SEEDS: usize = 300;
+/// Artists whose neighbours are read for one user's suggestions. With 300 the many half-liked ones together
+/// outvoted the favourites: 60 found a quarter more of the artists one listener took up later.
+const SEEDS: usize = 60;
 /// A song is worth finding again after this long, when it was played this often.
 const FORGOTTEN_AFTER_MS: i64 = 270 * DAY_MS;
 const PLAYED_OFTEN: u32 = 5;
