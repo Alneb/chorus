@@ -133,22 +133,28 @@ impl Drop for Workshop {
     }
 }
 
-/// The discs copied and the drives as they are; `copier`: what copies them, on a server that does.
-pub async fn view(store: &Store, copier: Option<&Copier>) -> crate::error::Result<Discs> {
-    let drives = copier.map(|c| lock(&c.0.board).values().cloned().collect()).unwrap_or_default();
-    Ok(Discs { drives, discs: store.discs(LISTED).await?.into_iter().map(shown).collect() })
-}
+crate::services::area!(
+    /// The copied discs, and the drives as they are.
+    DiscList,
+    discs
+);
 
-/// Copy a disc once more: at once when it is in a drive, else when it is next put in. `false`: there is no such
-/// disc, or it is being copied now.
-pub async fn again(store: &Store, copier: Option<&Copier>, disc: i64) -> crate::error::Result<bool> {
-    let mut tx = store.write().await?;
-    let wanted = tx.disc_again(disc).await?;
-    tx.commit().await?;
-    if let Some(c) = copier.filter(|_| wanted) {
-        lock(&c.0.seen_to).clear();
+impl DiscList<'_> {
+    /// `copier`: what copies them, on a server that does.
+    pub async fn view(&self, copier: Option<&Copier>) -> crate::error::Result<Discs> {
+        let drives = copier.map(|c| lock(&c.0.board).values().cloned().collect()).unwrap_or_default();
+        Ok(Discs { drives, discs: self.store.discs(LISTED).await?.into_iter().map(shown).collect() })
     }
-    Ok(wanted)
+
+    /// Copy a disc once more: at once when it is in a drive, else when it is next put in. `false`: there is no such
+    /// disc, or it is being copied now.
+    pub async fn again(&self, copier: Option<&Copier>, disc: i64) -> crate::error::Result<bool> {
+        let wanted = crate::services::write(self.store, async |tx| tx.disc_again(disc).await).await?;
+        if let Some(c) = copier.filter(|_| wanted) {
+            lock(&c.0.seen_to).clear();
+        }
+        Ok(wanted)
+    }
 }
 
 fn shown(d: DiscRow) -> DiscCopy {
@@ -231,8 +237,8 @@ impl Copier {
                     continue;
                 }
                 lock(&self.0.seen_to).insert(drive.name.clone(), disc.seq);
-                let (name, copier) = (drive.name.clone(), self.clone());
-                busy.insert(name, copies.spawn(async move { copier.see_to(&drive, disc).await }));
+                let (name, this) = (drive.name.clone(), self.clone());
+                busy.insert(name, copies.spawn(async move { this.see_to(&drive, disc).await }));
             }
             if let Err(e) = self.take_in().await {
                 warn!(stage = "cd", "the copied songs can't be looked up: {e}");
@@ -468,9 +474,9 @@ impl Copier {
             let (to, from) = (target.clone(), made.clone());
             let ready = blocking(move || {
                 if keep_tags {
-                    album::same_tags(&to, &from)?
+                    album::same_tags(&to, &from)?;
                 } else {
-                    of.tag(&from, track, tracks)?
+                    of.tag(&from, track, tracks)?;
                 }
                 album::beside(&from, &to)
             });

@@ -12,6 +12,10 @@ const ID: &str = "11111111-1111-4111-8111-111111111111";
 const LOG: &str = "Track 1 ripped and encoded successfully!\n    Accurip v2:  1E31C82C (accurately ripped, confidence 12)\n\
     Track 2 ripped and encoded successfully!\nRipping errors: 1\n";
 
+fn list(store: &Store) -> DiscList<'_> {
+    crate::services::Services::new(store).discs()
+}
+
 struct Trial {
     store: Store,
     dir: tempfile::TempDir,
@@ -75,7 +79,7 @@ async fn a_disc_put_in_becomes_an_album() {
     assert_eq!(tag.get_string(ItemKey::MusicBrainzReleaseId), Some(ID));
     assert!(!t.file(".chorus-cd-sr1").exists(), "nothing is left lying about");
 
-    let all = view(&t.store, Some(&copier)).await.unwrap();
+    let all = list(&t.store).view(Some(&copier)).await.unwrap();
     let disc = &all.discs[0];
     assert_eq!((disc.state, disc.tracks, disc.verified), (DiscCopyState::Done, 2, 1));
     assert_eq!((disc.damaged.as_slice(), disc.tell_url.as_ref()), (&[2][..], None));
@@ -88,7 +92,7 @@ async fn a_disc_put_in_becomes_an_album() {
     let mut mine = tag.clone();
     mine.insert_text(ItemKey::TrackTitle, "Mine".into());
     mine.save_to_path(&song, lofty::config::WriteOptions::default()).unwrap();
-    assert!(again(&t.store, Some(&copier), disc.id).await.unwrap());
+    assert!(list(&t.store).again(Some(&copier), disc.id).await.unwrap());
     assert_eq!(t.put_in(&copier).await.state, DriveState::Copied);
     assert_eq!(std::fs::read_dir(song.parent().unwrap()).unwrap().count(), 2);
     let file = crate::downloads::read(&song).unwrap();
@@ -101,7 +105,7 @@ async fn a_disc_nobody_knows_is_copied_too_but_a_game_is_not() {
     let Some(mut t) = Trial::new().await else { return };
     t.drive.disc = Some(Disc { seq: 1, songs: 2, data: 1 });
     assert_eq!(t.put_in(&t.copier(false)).await.state, DriveState::Other);
-    assert!(view(&t.store, None).await.unwrap().discs.is_empty());
+    assert_eq!(list(&t.store).view(None).await.unwrap().discs, []);
 
     t.drive.disc = Some(Disc { seq: 2, songs: 2, data: 0 });
     let copier = t.copier(false);
@@ -120,7 +124,7 @@ async fn a_song_that_cannot_be_read_is_told() {
     let shown = t.put_in(&t.copier(true)).await;
     assert_eq!((shown.state, shown.trouble.as_deref()), (DriveState::Failed, Some("1 song can't be read")));
     assert!(t.file("CDs/Burial/Untrue/01 Untitled.flac").exists());
-    let disc = view(&t.store, None).await.unwrap().discs.remove(0);
+    let disc = list(&t.store).view(None).await.unwrap().discs.remove(0);
     assert_eq!((disc.state, disc.trouble.as_deref()), (DiscCopyState::Failed, Some("1 song can't be read")));
 }
 

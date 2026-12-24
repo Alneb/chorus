@@ -94,7 +94,7 @@ mod tests {
         let places = Places { sys: dir.path().join("sys"), udev: dir.path().join("udev"), dev: "/dev".into() };
         assert_eq!(places.look(), [], "a server with neither");
         std::fs::create_dir(&places.udev).unwrap();
-        let mut put = |name: &str, number: &str, facts: &str| {
+        let put = |name: &str, number: &str, facts: &str| {
             let at = places.sys.join(name);
             std::fs::create_dir_all(&at).unwrap();
             std::fs::write(at.join("dev"), format!("{number}\n")).unwrap();
