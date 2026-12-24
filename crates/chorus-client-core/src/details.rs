@@ -222,8 +222,6 @@ pub struct CopyDetail {
     pub id: CopyUid,
     /// The track it was found on (what "play this copy" queues) [G-213].
     pub track: Option<chorus_domain::id::TrackUid>,
-    /// Its public page at the service it streams from.
-    pub web_url: Option<String>,
     /// The user chose this copy on every edition.
     pub pinned: bool,
     /// The edition whose tags named this copy (where "pin on its edition" pins it) [G-212].
@@ -245,6 +243,8 @@ pub struct SongPage {
     /// Who each of `credits` is, and as what, in the same order.
     pub people: Vec<(ArtistUid, CreditRole)>,
     pub copies: Vec<CopyDetail>,
+    /// Where anybody can hear it ([`public_page`]).
+    pub link: Option<String>,
     pub appearances: Vec<Appearance>,
     /// "live", "re recording"; `None`: the song itself, or nothing is known.
     pub version: Option<String>,
@@ -252,6 +252,12 @@ pub struct SongPage {
     pub versions: Vec<OtherVersion>,
     /// What it was made from and what was made from it, each kind under its name ("Samples", "Remixes").
     pub related: Vec<(&'static str, Vec<OtherVersion>)>,
+}
+
+/// The public page of the stream that plays by default, else of the first one that is still there.
+fn public_page(copies: &[CopyDto]) -> Option<String> {
+    let there = || copies.iter().filter(|c| c.status == CopyStatus::Present && c.web_url.is_some());
+    there().find(|c| c.plays_by_default).or_else(|| there().next())?.web_url.clone()
 }
 
 /// Build a song page from what the server sent (pure: the read is [`song_page`]).
@@ -266,7 +272,6 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
         copies: copies
             .iter()
             .map(|c| CopyDetail {
-                web_url: c.web_url.clone(),
                 id: c.id,
                 track: c.found_on_track,
                 pinned: c.pinned,
@@ -276,6 +281,7 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
                 facts: copy_facts(c),
             })
             .collect(),
+        link: public_page(copies),
         appearances: r
             .appearances
             .iter()
@@ -397,6 +403,23 @@ mod tests {
         assert_eq!(value(&f, "Plays"), Some("this one"));
         assert_eq!(value(&f, "Status"), None, "a present copy says nothing about its status");
         assert_eq!(value(&f, "Provider"), None, "empty facts are left out");
+    }
+
+    #[test]
+    fn a_song_is_shared_by_the_stream_that_plays() {
+        let stream = |at: &str, status, plays_by_default| CopyDto {
+            kind: CopyKind::Remote,
+            web_url: Some(at.into()),
+            status,
+            plays_by_default,
+            ..copy()
+        };
+        let (gone, good) = (stream("gone", CopyStatus::Missing, false), stream("good", CopyStatus::Present, false));
+        let plays = stream("plays", CopyStatus::Present, true);
+        let link = |copies: &[CopyDto]| public_page(copies);
+        assert_eq!(link(&[gone.clone(), good.clone(), plays]).as_deref(), Some("plays"));
+        assert_eq!(link(&[copy(), gone.clone(), good]).as_deref(), Some("good"), "a file plays");
+        assert_eq!(link(&[copy(), gone]), None);
     }
 
     #[test]

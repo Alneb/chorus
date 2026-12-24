@@ -121,7 +121,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
-| G-062 | missing | M5 | E | The review inbox decides merges and MusicBrainz matches; other kinds of question cannot be decided there. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -218,6 +217,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-058 | done | M1 | A | A file's library directory is part of its type in the code, so it cannot be left out. | [STORE](design/STORE.md) |
 | G-059 | done | M1 | E | Vinyl-style track numbers (`A1`) and the release type and media tags of more formats are read. | [STORE](design/STORE.md) |
 | G-061 | done | M1 | A | The ids of deleted tracks and copies are kept, so clients learn that they are gone. | [STORE](design/STORE.md) |
+| G-062 | done | M5 | E | Every kind of question that chorus asks in the review inbox can be decided there; the kinds that nothing ever asked are gone from the code. | [STORE](design/STORE.md) |
 | G-065 | done | M3 | C | The terminal app uses one sync loop, that of the shared session. | [TUI](design/TUI.md) |
 | G-066 | done | M3 | C | The kinds of document in the client's local copy are a typed enum. | [TUI](design/TUI.md) |
 | G-073 | done | M11 | F | Playlists can be downloaded to a phone and stay up to date there, including songs added later. | [ANDROID](design/ANDROID.md) |
@@ -457,9 +457,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 48 | 6 | 8 | 62 |
+| E: library quality | 49 | 6 | 7 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 285 | 41 | 39 | 365 |
+| **all** | 286 | 41 | 38 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
-| M5 | 14 | 2 | 5 | 21 |
+| M5 | 15 | 2 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 47 | 9 | 5 | 61 |

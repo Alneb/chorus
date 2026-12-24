@@ -144,7 +144,6 @@ ignored. Links inside a library directory are not followed; a library directory 
 
 ## Limitations
 
-- Questions of the kinds `split_credit`, `link_listen` and `tag_write` cannot be answered through a review [G-062].
 - A move between two disks that takes longer than 15 minutes can look like new files.
 - On Linux before 6.8, a disk that is unmounted and mounted again within a minute may go unnoticed until the next scan.
 - A disk taken out from inside a library directory does not start a scan. Its songs stay listed until the next one.
