@@ -40,7 +40,11 @@ pub(super) async fn new_name(store: &Store) -> Result<String, chorus_store::Stor
 }
 
 /// Which album a disc is, and its songs. The same disc keeps its songs; one nobody knew is asked for again.
-pub async fn look(store: &Store, metadata: Option<&Metadata>, contents: &DiscContents) -> Result<Looked, LookError> {
+pub(super) async fn look(
+    store: &Store,
+    metadata: Option<&Metadata>,
+    contents: &DiscContents,
+) -> Result<Looked, LookError> {
     let toc = Toc::read(contents).ok_or(LookError::NoDisc)?;
     let disc_id = toc.id();
     let here = store.disc_songs(&disc_id).await?;

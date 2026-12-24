@@ -85,7 +85,12 @@ pub async fn watch_drive(drive: Arc<InTheDrive>, shared: Arc<Shared>) {
         let looked = tauri::async_runtime::spawn_blocking(move || linux::look(&before)).await;
         if let Ok((seen, change)) = looked {
             last = seen;
-            if let Some(disc) = change {
+            let disc = match change {
+                linux::Change::None => None,
+                linux::Change::Out => Some(None),
+                linux::Change::In(disc) => Some(Some(disc)),
+            };
+            if let Some(disc) = disc {
                 tracing::info!(songs = disc.as_ref().map(|d| d.contents.tracks.len()), "the CD in the drive changed");
                 if let Some(core) = shared.core.read().await.as_ref() {
                     core.session.in_drive.put([]);
@@ -121,22 +126,31 @@ mod linux {
         failed: u8,
     }
 
+    /// What became of the drive since the last look.
+    #[derive(Debug)]
+    pub enum Change {
+        None,
+        /// No disc that can be played is in it any more.
+        Out,
+        In(Disc),
+    }
+
     /// What is in the drives, and the new disc if that changed. Asked of what udev wrote down: the drive itself is
     /// only touched when a new audio CD is in it.
-    pub fn look(before: &Seen) -> (Seen, Option<Option<Disc>>) {
+    pub fn look(before: &Seen) -> (Seen, Change) {
         let there = audio_cd(Path::new("/sys/class/block"), Path::new("/run/udev/data"));
         let same = there == before.disc;
         if same && (before.failed == 0 || before.failed >= TRIES) {
-            return (before.clone(), None);
+            return (before.clone(), Change::None);
         }
-        let Some((name, _)) = &there else { return (Seen::default(), Some(None)) };
+        let Some((name, _)) = &there else { return (Seen::default(), Change::Out) };
         match open(&format!("/dev/{name}")) {
-            Ok(disc) => (Seen { disc: there, failed: 0 }, Some(Some(disc))),
+            Ok(disc) => (Seen { disc: there, failed: 0 }, Change::In(disc)),
             Err(e) => {
                 tracing::warn!(drive = %name, error = %e, "the CD's contents can't be read");
                 let failed = if same { before.failed + 1 } else { 1 };
                 // The disc before it is gone in any case.
-                (Seen { disc: there, failed }, (!same).then_some(None))
+                (Seen { disc: there, failed }, if same { Change::None } else { Change::Out })
             }
         }
     }

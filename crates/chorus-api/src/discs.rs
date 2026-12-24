@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::scope::{AdminScope, StreamScope};
-use chorus_services::discs;
+use chorus_services::discs::LookError;
 use chorus_wire::discs::{DiscContents, DiscLooked, DiscSongDto, Discs};
 
 use crate::extract::{Json, Path};
@@ -18,7 +18,7 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = Discs), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn discs(_: Authed<AdminScope>, State(state): State<Arc<ApiState>>) -> Result<Json<Discs>, ApiError> {
-    Ok(Json(discs::view(&state.store, state.ports.discs.as_ref()).await.map_err(service_err)?))
+    Ok(Json(state.svc().discs().view(state.ports.discs.as_ref()).await.map_err(service_err)?))
 }
 
 /// Copy a disc once more, into the same files: at once when it is in a drive, else when it is next put in.
@@ -32,7 +32,7 @@ pub async fn copy_disc_again(
     State(state): State<Arc<ApiState>>,
     Path(id): Path<i64>,
 ) -> Result<Json<Discs>, ApiError> {
-    if !discs::again(&state.store, state.ports.discs.as_ref(), id).await.map_err(service_err)? {
+    if !state.svc().discs().again(state.ports.discs.as_ref(), id).await.map_err(service_err)? {
         return Err(ApiError::NotFound("disc"));
     }
     discs(auth, State(state)).await
@@ -51,9 +51,9 @@ pub async fn look(
     Json(contents): Json<DiscContents>,
 ) -> Result<Json<DiscLooked>, ApiError> {
     let metadata = state.ports.metadata.as_ref();
-    let disc = discs::look(&state.store, metadata, &contents).await.map_err(|e| match e {
-        discs::LookError::NoDisc => ApiError::BadRequest("this is no audio CD"),
-        discs::LookError::Store(e) => store_err(&e),
+    let disc = state.svc().discs().look(metadata, &contents).await.map_err(|e| match e {
+        LookError::NoDisc => ApiError::BadRequest("this is no audio CD"),
+        LookError::Store(e) => store_err(&e),
     })?;
     let urls = Urls::for_principal(&auth.principal);
     let mut songs = Vec::with_capacity(disc.songs.len());

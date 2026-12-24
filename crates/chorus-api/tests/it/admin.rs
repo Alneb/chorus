@@ -414,7 +414,7 @@ async fn a_disabled_user_signs_in_nowhere_and_keeps_their_data() {
 async fn an_admin_sees_the_copied_discs_and_has_one_copied_again() {
     let w = World::new().await;
     let disc = chorus_store::NewDisc {
-        disc_id: "disc".to_owned(),
+        disc_id: "49HHV7Eb8UKF3aQiNmu1GR8vKTY-".to_owned(),
         title: "Untrue".to_owned(),
         artist: "Burial".to_owned(),
         release_mbid: None,
