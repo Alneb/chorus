@@ -302,8 +302,10 @@ def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
             raise Missing(f"a swipe from {y0} to {y1} moved the song from {at} to {now} ms")
     p.see("Close the lyrics")
     # And a tap does go to its line.
-    line = next((n for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number") and abs(1000 * int(n.says.split()[2]) - at) > 3000), None)
-    if line is None:
+    # The words may have gone back to the line that is sung: the farthest from it, so that a jump is told from none.
+    far = [(abs(1000 * int(n.says.split()[2]) - at), n) for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number")]
+    away, line = max(far, key=lambda f: f[0], default=(0, None))
+    if line is None or away < 2000:
         raise Missing("no line to tap")
     p.shell(f"input tap {line.x} {line.y}")
     want = 1000 * int(line.says.split()[2])
