@@ -177,7 +177,7 @@ class Model(private val context: Context) : Listener {
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
   @Volatile var sought = Sought()
-  /** What another app shared with this one, until the search takes it. */
+  /** What another app shared with this one, until the search takes it; "": the search was asked for. */
   val shared = MutableStateFlow<String?>(null)
   val answers = Answers()
 

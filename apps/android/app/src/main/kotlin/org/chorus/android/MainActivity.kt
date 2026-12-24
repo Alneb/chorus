@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.chorus.android.ui.App
 import org.chorus.android.ui.shared
@@ -21,7 +22,10 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     val model = ChorusApp.model
     setContent { App(model) }
-    if (savedInstanceState == null) asked(intent)
+    if (savedInstanceState == null) {
+      asked(intent)
+      lifecycleScope.launch(Dispatchers.IO) { offerShortcuts(applicationContext) }
+    }
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
         model.core.awake()
@@ -36,13 +40,14 @@ class MainActivity : ComponentActivity() {
     asked(intent)
   }
 
-  /** "Play … on chorus", said to the phone; or a link shared from another app. */
+  /** "Play … on chorus", said to the phone; a link shared from another app; or a shortcut of the icon. */
   private fun asked(intent: Intent) {
     if (intent.action == Intent.ACTION_SEND) {
       val text = shared(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
       if (text != "") ChorusApp.model.shared.value = text
       return
     }
+    Shortcut.entries.find { it.action == intent.action }?.let { return ChorusApp.model.take(it) }
     if (intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
     val model = ChorusApp.model
     model.attempt {

@@ -647,6 +647,23 @@ def a_link_shared_from_another_app(p: Phone) -> None:
 
 
 @step
+def the_shortcuts_of_the_icon(p: Phone) -> None:
+    """Search opens with the keyboard; the other plays the library shuffled."""
+    def take(name: str) -> None:
+        p.shell(f"am start -a org.chorus.android.{name} -n {APP}/org.chorus.android.MainActivity")
+
+    take("SEARCH")
+    p.see("Songs, albums, artists, or a link", 20)
+    time.sleep(1)
+    if "mInputShown=true" not in p.shell("dumpsys input_method"):
+        raise Missing("the search has no keyboard")
+    look(p, "shortcut-search")
+    home(p)
+    take("SHUFFLE")
+    playing(p)
+
+
+@step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
     look_for(p, "Lantern")

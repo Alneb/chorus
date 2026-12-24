@@ -91,12 +91,14 @@ fun SearchScreen() {
   // The words Search was pressed for: those don't wait for the typing to rest.
   var pressed by remember { mutableStateOf("") }
   val shared by model.shared.collectAsStateWithLifecycle()
+  val box = remember { FocusRequester() }
   LaunchedEffect(shared) {
     shared?.let {
       words = it
       pressed = it
       kind = Among.ALL
       model.shared.value = null
+      if (it == "") box.requestFocus()
     }
   }
   LaunchedEffect(words, away, tries, words == pressed) {
@@ -123,7 +125,6 @@ fun SearchScreen() {
   }
   Column(Modifier.fillMaxSize()) {
     Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
-    val box = remember { FocusRequester() }
     ToTop { box.requestFocus() }
     Find(words, "Songs, albums, artists, or a link", Modifier.padding(top = 12.dp, bottom = 6.dp).focusRequester(box), { pressed = words }) { words = it }
     Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER).padding(bottom = 6.dp))
