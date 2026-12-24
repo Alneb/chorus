@@ -28,7 +28,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use chorus_domain::id::{ArtistUid, ReleaseUid};
-use image::{DynamicImage, ImageFormat};
+use chorus_domain::picture::extension_of;
+use image::DynamicImage;
 use thiserror::Error;
 
 use crate::accent::{self, Rgb};
@@ -413,18 +414,9 @@ fn cached_in(dir: &Path, of: Of) -> std::io::Result<Option<PathBuf>> {
 }
 
 /// The cache extension for these bytes, sniffed from the magic numbers (not trusted from the
-/// server's file name or headers); `None` for what is no picture. GIF, BMP and AVIF are the few the server
-/// hands on as they are: a phone shows them.
+/// server's file name or headers); `None` for what is no picture.
 pub fn extension(bytes: &[u8]) -> Option<&'static str> {
-    match image::guess_format(bytes).ok()? {
-        ImageFormat::Jpeg => Some("jpg"),
-        ImageFormat::Png => Some("png"),
-        ImageFormat::WebP => Some("webp"),
-        ImageFormat::Gif => Some("gif"),
-        ImageFormat::Bmp => Some("bmp"),
-        ImageFormat::Avif => Some("avif"),
-        _ => None,
-    }
+    extension_of(image::guess_format(bytes).ok()?.to_mime_type())
 }
 
 /// The image, shrunk to at most [`MAX_EDGE`] a side, and the colour picked from a small
@@ -519,6 +511,8 @@ pub fn prune(dir: &Path, budget: u64, kept: &BTreeSet<ReleaseUid>) -> std::io::R
 
 #[cfg(test)]
 mod tests {
+    use image::ImageFormat;
+
     use super::*;
 
     #[test]

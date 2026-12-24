@@ -626,14 +626,7 @@ mod tests {
     use chorus_domain::listen::{ImportSource, ListenOrigin, ListenText, NewListen};
 
     use super::*;
-    use crate::testutil::store;
-
-    async fn user(store: &Store) -> UserId {
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-        tx.commit().await.unwrap();
-        u
-    }
+    use crate::testutil::{owner as user, store};
 
     fn sealed(b: u8) -> Sealed {
         Sealed::from_bytes(vec![b; 40])

@@ -168,11 +168,7 @@ impl WriteTx {
 impl Store {
     /// What rating a library track rates: its recording (a song's marks are on the recording).
     pub async fn track_target(&self, track: TrackId) -> Result<Option<Target>> {
-        let t = track.raw();
-        let r = sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM track WHERE id = ?"#, t)
-            .fetch_optional(self.reader())
-            .await?;
-        Ok(r.map(|r| Target::Recording(Id::from_raw(r))))
+        Ok(self.recording_of_track(track).await?.map(Target::Recording))
     }
 
     /// What rating a release rates: its group (an album is a group, not one edition).
@@ -232,14 +228,7 @@ mod tests {
 
     use super::*;
     use crate::identify::tests::{identify, kate};
-    use crate::testutil::{add_file, file, store};
-
-    async fn owner(store: &Store) -> UserId {
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-        tx.commit().await.unwrap();
-        u
-    }
+    use crate::testutil::{add_file, file, owner, store};
 
     #[tokio::test]
     async fn a_rating_is_set_changed_and_cleared_once_each() {

@@ -207,11 +207,11 @@ impl NativeTags {
         Ok(())
     }
 
-    /// Another picture, behind those that are there.
+    /// Another picture of this kind, behind those that are there.
     #[cfg(test)]
-    pub(super) fn add_picture(&mut self, cover: &Cover) -> Result<(), String> {
+    pub(super) fn add_picture(&mut self, cover: &Cover, kind: PictureType) -> Result<(), String> {
         let mut picture = cover.picture.clone();
-        picture.set_pic_type(PictureType::CoverBack);
+        picture.set_pic_type(kind);
         match self {
             Self::Id3(t) => {
                 t.insert(Frame::Picture(AttachedPictureFrame::new(TextEncoding::UTF8, picture)));
@@ -228,7 +228,8 @@ impl NativeTags {
     /// description.
     ///
     /// # Errors
-    /// Its size can't be read, which FLAC and Ogg store with it, or there is no such picture.
+    /// Its size can't be read, which FLAC and Ogg store with it, there is no such picture, or an ID3 tag has
+    /// this very one already, as the same kind: it would then keep only one of the two.
     pub(super) fn swap_picture(&mut self, at: usize, cover: &Cover) -> Result<(), String> {
         let new = cover.in_place_of(self.pictures().get(at).ok_or("the file has no such picture")?);
         match self {
@@ -243,7 +244,11 @@ impl NativeTags {
                 frames[at].picture = Cow::Owned(new);
                 t.retain(|f| !matches!(f, Frame::Picture(_)));
                 for frame in frames {
-                    t.insert(Frame::Picture(frame));
+                    if t.insert(Frame::Picture(frame)).is_some() {
+                        return Err(
+                            "the file has the album’s cover already, beside the picture it would replace".into()
+                        );
+                    }
                 }
             }
             Self::Vorbis(t) => {

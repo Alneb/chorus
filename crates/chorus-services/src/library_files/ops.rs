@@ -236,10 +236,8 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
     field.check(&raw).unwrap_or_default()
 }
 
-/// The file's pictures with `cover` in the place of its front one; `None`: that is what it has, or none of its
-/// pictures is surely the front.
-fn with_cover(tags: &NativeTags, cover: &Cover) -> Option<Vec<String>> {
-    let at = tags.front()?;
+/// The file's pictures with `cover` in the place of its front one, which is number `at`; `None`: that is what it has.
+fn with_cover(tags: &NativeTags, at: usize, cover: &Cover) -> Option<Vec<String>> {
     let mut held = tags.get(TagField::Cover);
     if [&cover.hash, &cover.from].contains(&&held[at]) {
         return None;
@@ -261,11 +259,16 @@ async fn looked_at(
         let seen = Seen { fp: fingerprint(&path)?, tags: raw.hash };
         let mut tags =
             NativeTags::read(&path, type_of(&path).map_err(WriteRefusal::Tags)?).map_err(WriteRefusal::Tags)?;
-        let mut changes = Vec::new();
+        let (mut changes, mut no_front) = (Vec::new(), false);
         for (field, mut after) in wanted {
             // A picture somebody put into the file is replaced only when that was asked.
             if field == TagField::Cover && pictured(&raw) {
-                let Some(new) = cover.as_deref().filter(|_| over).and_then(|c| with_cover(&tags, c)) else { continue };
+                let Some(cover) = cover.as_deref().filter(|_| over) else { continue };
+                let Some(at) = tags.front() else {
+                    no_front = true;
+                    continue;
+                };
+                let Some(new) = with_cover(&tags, at, cover) else { continue };
                 after = new;
             }
             let before = tags.get(field);
@@ -277,6 +280,8 @@ async fn looked_at(
         }
         if !changes.is_empty() {
             writable(&path)?;
+        } else if no_front {
+            return Err(WriteRefusal::Tags("it has several pictures, and none of them says it is the front".into()));
         }
         Ok((seen, changes))
     };

@@ -11,13 +11,14 @@ use chorus_domain::tags::{TagField, TagSet};
 use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
+use lofty::picture::PictureType;
 
 use super::covers::{Cover, Shelf};
 use super::native::{NativeTags, type_of};
 use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo, way_back};
 use super::rewrite::copy_path;
 use super::table::held;
-use super::tests::{KINDS, song};
+use super::tests::{KINDS, png, song};
 use crate::art::ArtCache;
 use crate::hearing::Ears;
 use crate::scanner::Scanner;
@@ -406,6 +407,25 @@ async fn a_cover_takes_the_place_of_another_only_when_asked() {
     let back = undo(b.shelf(), &b.ears, b.user, &second).await.unwrap();
     assert_eq!((back.counts.done, back.counts.failed), (0, 1));
     assert_eq!(pictures(), now);
+}
+
+/// Several pictures and none says it is the front: the file is left alone, and the preview says why.
+#[tokio::test]
+async fn a_cover_replaces_nothing_when_no_picture_is_the_front() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set(TagField::Cover, &[]).unwrap();
+    for shade in [1, 2] {
+        tags.add_picture(&Cover::of(png(shade)).unwrap(), PictureType::CoverBack).unwrap();
+    }
+    tags.save(&two).unwrap();
+    b.scan().await;
+    let fill = Fill::Replacing(vec![TagField::Cover]);
+    let p = plan(b.shelf(), b.user, &[b.album().await], &fill).await.unwrap();
+    assert_eq!((p.counts.planned, p.counts.unchanged, p.counts.refused), (0, 1, 1));
+    let left = b.store.library_op_items(p.id, Some(ItemState::Refused), None, 9).await.unwrap();
+    assert!(left[0].item.note.as_ref().unwrap().contains("front"), "{left:?}");
 }
 
 /// `chorusd tags`: files named by where they lie, written and waited for.

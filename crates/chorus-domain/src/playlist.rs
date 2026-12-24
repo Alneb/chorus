@@ -269,6 +269,20 @@ impl EntryHints {
         *self == Self::default()
     }
 
+    /// The words and the length a file's entry gives (a length of 0 is one it doesn't know).
+    pub fn describe(
+        &mut self,
+        title: Option<String>,
+        artist: Option<String>,
+        album: Option<String>,
+        duration_ms: Option<u64>,
+    ) {
+        self.title = title;
+        self.artist = artist;
+        self.album = album;
+        self.duration_ms = duration_ms.filter(|d| *d > 0);
+    }
+
     /// What says two entries are the same song, strongest first: the MBID, the location, then
     /// artist and title (case and spacing ignored). Used to pair a file's entries with the
     /// playlist's when the file carries no entry ids (an imported or hand-written file).

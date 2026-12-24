@@ -228,23 +228,11 @@ fn evidence_word(e: &Evidence) -> String {
         Evidence::Mbid { .. } => "same MusicBrainz id".to_owned(),
         Evidence::Isrc { .. } => "same ISRC".to_owned(),
         Evidence::Text { .. } => "same artists and title".to_owned(),
-        Evidence::Duration { delta_ms } => {
-            format!("lengths {:.1} s apart", f64::from(u32::try_from(*delta_ms).unwrap_or(u32::MAX)) / 1000.0)
-        }
         Evidence::SharedRecordings { count } => format!("{count} shared songs"),
         Evidence::SameFolder { .. } => "same folder".to_owned(),
-        Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { .. } => "same barcode".to_owned(),
         Evidence::Claim { source, .. } => format!("{source}'s value"),
-        Evidence::EditionWord
-        | Evidence::SameAlbum
-        | Evidence::SameCover
-        | Evidence::AlbumTitle
-        | Evidence::Single
-        | Evidence::Compilation
-        | Evidence::LiveAlbum
-        | Evidence::User
-        | Evidence::Download => e.phrase().unwrap_or_default().to_owned(),
+        _ => e.phrase().unwrap_or_default(),
     }
 }
 

@@ -70,6 +70,8 @@
 //! like the song. That is no album: unless it is about as long as a song of the other, where it may be
 //! that song, nobody is asked about it.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use crate::guests::Guests;
@@ -152,20 +154,32 @@ pub enum Evidence {
 }
 
 impl Evidence {
-    /// How the evidence that carries no value reads; `None` for the rest.
-    pub const fn phrase(&self) -> Option<&'static str> {
-        match self {
-            Self::EditionWord => Some("an edition word"),
-            Self::SameAlbum => Some("one album, one of them without a number of its own"),
-            Self::SameCover => Some("the same name and the same cover"),
-            Self::AlbumTitle => Some("an album of the same name"),
-            Self::Single => Some("one of them is a single or an upload of its own"),
-            Self::Compilation => Some("one of them is from a compilation"),
-            Self::LiveAlbum => Some("only one of them is from a live album"),
-            Self::User => Some("a person decided"),
-            Self::Download => Some("the file was made from its stream"),
-            _ => None,
-        }
+    /// How the evidence that names nothing (no id, title, folder or source) reads, the same wherever it is
+    /// shown; `None` for the rest, which each reader words at its own length.
+    pub fn phrase(&self) -> Option<String> {
+        let words = match self {
+            Self::Duration { delta_ms } => {
+                return Some(format!("lengths {:.1} s apart", Duration::from_millis(*delta_ms).as_secs_f64()));
+            }
+            Self::Tracks { agreeing, of } => return Some(format!("{agreeing} of {of} tracks agree")),
+            Self::EditionWord => "an edition word",
+            Self::SameAlbum => "one album, one of them without a number of its own",
+            Self::SameCover => "the same name and the same cover",
+            Self::AlbumTitle => "an album of the same name",
+            Self::Single => "one of them is a single or an upload of its own",
+            Self::Compilation => "one of them is from a compilation",
+            Self::LiveAlbum => "only one of them is from a live album",
+            Self::User => "a person decided",
+            Self::Download => "the file was made from its stream",
+            Self::Mbid { .. }
+            | Self::Isrc { .. }
+            | Self::Text { .. }
+            | Self::SharedRecordings { .. }
+            | Self::SameFolder { .. }
+            | Self::Barcode { .. }
+            | Self::Claim { .. } => return None,
+        };
+        Some(words.to_owned())
     }
 }
 

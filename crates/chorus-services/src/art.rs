@@ -25,8 +25,8 @@ use std::time::UNIX_EPOCH;
 
 use chorus_domain::entity::{Artist, Playlist, Release};
 use chorus_domain::id::Id;
+use chorus_domain::picture::extension_of;
 use chorus_store::{ArtFile, Store, StoreError};
-use image::ImageFormat;
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::TaggedFileExt;
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -557,23 +557,15 @@ fn extract(file: &Path, want: &str) -> Result<Option<Extracted>, String> {
     Ok(chosen.map(|(p, ext)| Extracted { bytes: p.data().to_vec(), ext, hash: hash_of(p) }))
 }
 
-/// The extension of an image by its bytes, for the types a browser shows.
 /// The type of a picture chorus shows, by its bytes.
 pub(crate) fn mime_of(bytes: &[u8]) -> Option<&'static str> {
     sniff(bytes)?;
     Some(image::guess_format(bytes).ok()?.to_mime_type())
 }
 
+/// The extension of an image by its bytes, for the types a browser shows.
 fn sniff(bytes: &[u8]) -> Option<&'static str> {
-    match image::guess_format(bytes).ok()? {
-        ImageFormat::Jpeg => Some("jpg"),
-        ImageFormat::Png => Some("png"),
-        ImageFormat::WebP => Some("webp"),
-        ImageFormat::Gif => Some("gif"),
-        ImageFormat::Bmp => Some("bmp"),
-        ImageFormat::Avif => Some("avif"),
-        _ => None,
-    }
+    extension_of(image::guess_format(bytes).ok()?.to_mime_type())
 }
 
 /// An embedded picture's extension: by its bytes, else the MIME type its tag declares.

@@ -326,10 +326,7 @@ pub(crate) mod tests {
         if let Some(u) = store.user_by_name("owner").await.unwrap() {
             return u.id;
         }
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-        tx.commit().await.unwrap();
-        u
+        crate::testutil::owner(store).await
     }
 
     async fn open_item(store: &crate::Store) -> Id<Review> {

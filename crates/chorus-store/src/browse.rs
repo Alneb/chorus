@@ -182,7 +182,7 @@ pub struct ArtFile {
 pub(crate) fn u32_of(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
-fn u64_of(v: i64) -> u64 {
+pub(crate) fn u64_of(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 fn year_of(v: Option<i64>) -> Option<i32> {

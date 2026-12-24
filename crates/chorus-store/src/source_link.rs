@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::edit::obj;
 use super::{Actor, Decision, Evidence, Step, WriteTx, audited, corrupt};
+use crate::browse::u64_of;
 use crate::claim::{NewClaim, Origin, record_ref, target};
 use crate::{Result, Store, StoreError};
 
@@ -718,16 +719,15 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let n = |v: i64| u64::try_from(v).unwrap_or(0);
         rows.into_iter()
             .map(|r| {
                 let source = Source::parse(&r.source).ok_or_else(|| corrupt("source_link", &r.source))?;
                 Ok(SourceCounts {
                     source,
-                    linked: n(r.linked),
-                    blocked: n(r.blocked),
-                    records: n(r.records),
-                    reviews: n(r.reviews),
+                    linked: u64_of(r.linked),
+                    blocked: u64_of(r.blocked),
+                    records: u64_of(r.records),
+                    reviews: u64_of(r.reviews),
                 })
             })
             .collect()

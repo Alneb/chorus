@@ -8,6 +8,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::path::{FileLoc, LibRoot};
 use chorus_store::testutil::{add_file, file, store, store_with_lib};
 use chorus_store::{AlbumOrder, Editions, NewPicture, PictureOf};
+use image::ImageFormat;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
