@@ -51,6 +51,24 @@ impl Store {
         rows.into_iter().map(|(value, id)| Ok((mbid("external_id", value)?, Id::from_raw(id)))).collect()
     }
 
+    /// The genres of each of these songs, the strongest first.
+    pub async fn genres_of_songs(&self, songs: &[RecordingId]) -> Result<HashMap<RecordingId, Vec<String>>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT t.recording_id, g.name FROM track_genre tg JOIN track t ON t.id = tg.track_id
+             JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+             WHERE tg.track_id IN (SELECT x.id FROM track x WHERE x.recording_id IN (SELECT value FROM json_each(?1)))
+             GROUP BY t.recording_id, g.id ORDER BY t.recording_id, SUM(tg.weight) DESC, g.name",
+        )
+        .bind(id_list(&songs.iter().map(|s| s.raw()).collect::<Vec<_>>())?)
+        .fetch_all(self.reader())
+        .await?;
+        let mut out: HashMap<RecordingId, Vec<String>> = HashMap::new();
+        for (song, name) in rows {
+            out.entry(Id::from_raw(song)).or_default().push(name);
+        }
+        Ok(out)
+    }
+
     pub async fn artists_by_mbid(&self, ids: &[Mbid<Artist>]) -> Result<HashMap<Mbid<Artist>, ArtistOfMbid>> {
         let rows: Vec<(String, i64, String, Option<String>)> = sqlx::query_as(
             "SELECT a.mbid, a.id, al.text, a.kind FROM artist a
@@ -113,6 +131,7 @@ mod tests {
         let (known, other) = (Mbid::parse(SONG).unwrap(), Mbid::parse(BAND).unwrap());
         let songs = store.recordings_by_mbid(&[known, other]).await.unwrap();
         assert_eq!((songs.len(), songs.get(&known)), (1, Some(&song)));
+        assert_eq!(store.genres_of_songs(&[song]).await.unwrap(), HashMap::new());
         let band = Mbid::parse(BAND).unwrap();
         assert_eq!(store.artists_by_mbid(&[band]).await.unwrap()[&band].name, "The Ferns");
         let album = Mbid::parse(ALBUM).unwrap();

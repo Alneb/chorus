@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseGroupId, ReleaseId, UserId};
 use chorus_domain::key::NameKey;
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::browse::id_list;
 use crate::{Result, Store, StoreError};
@@ -15,6 +15,7 @@ use crate::{Result, Store, StoreError};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownRelease {
     pub name: String,
+    pub year: Option<i64>,
     pub mbid: Mbid<Release>,
     pub group: Option<Mbid<ReleaseGroup>>,
 }
@@ -31,6 +32,8 @@ pub struct Credited {
 /// What the library knows of one song.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SongIds {
+    pub title: Option<String>,
+    pub length: Option<DurationMs>,
     pub recording: Option<Mbid<Recording>>,
     /// Those of its credit that have an id.
     pub artists: Vec<Mbid<Artist>>,
@@ -63,6 +66,9 @@ pub struct AlbumIds {
 #[derive(sqlx::FromRow)]
 struct SongLine {
     id: i64,
+    title: Option<String>,
+    duration_ms: Option<i64>,
+    year: Option<i64>,
     recording: Option<String>,
     credit: String,
     release: Option<String>,
@@ -101,7 +107,9 @@ impl Store {
     pub async fn song_ids(&self, songs: &[RecordingId]) -> Result<HashMap<RecordingId, SongIds>> {
         let list = id_list(&songs.iter().map(|s| s.raw()).collect::<Vec<_>>())?;
         let rows: Vec<SongLine> = sqlx::query_as(
-            "SELECT c.id, c.mbid AS recording, r.mbid AS release, ra.text AS name, g.mbid AS release_group,
+            "SELECT c.id, c.duration_ms, r.date_year AS year,
+                    (SELECT n.text FROM recording_alias n WHERE n.recording_id = c.id AND n.is_primary = 1) AS title,
+                    c.mbid AS recording, r.mbid AS release, ra.text AS name, g.mbid AS release_group,
                     (SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.mbid) ORDER BY p.position) FROM artist_credit_part p
                      JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = c.credit_id) AS credit
              FROM (SELECT DISTINCT value AS id FROM json_each(?1)) j JOIN recording c ON c.id = j.id
@@ -117,11 +125,18 @@ impl Store {
         let mut out: HashMap<RecordingId, SongIds> = HashMap::new();
         for row in rows {
             let of = out.entry(Id::from_raw(row.id)).or_default();
+            of.title = row.title;
+            of.length = row.duration_ms.and_then(|ms| u64::try_from(ms).ok()).map(DurationMs);
             of.recording = known("recording", row.recording)?;
             of.credit = credit_of(&row.credit)?;
             of.artists = with_ids(&of.credit);
             if let Some((mbid, name)) = known("release", row.release)?.zip(row.name) {
-                of.releases.push(KnownRelease { name, mbid, group: known("release_group", row.release_group)? });
+                of.releases.push(KnownRelease {
+                    name,
+                    year: row.year,
+                    mbid,
+                    group: known("release_group", row.release_group)?,
+                });
             }
         }
         Ok(out)
@@ -202,8 +217,12 @@ mod tests {
 
     #[test]
     fn the_release_of_the_listens_album_goes_first() {
-        let release =
-            |name: &str, mbid: &str| KnownRelease { name: name.into(), mbid: Mbid::parse(mbid).unwrap(), group: None };
+        let release = |name: &str, mbid: &str| KnownRelease {
+            name: name.into(),
+            year: None,
+            mbid: Mbid::parse(mbid).unwrap(),
+            group: None,
+        };
         let ids = SongIds { releases: vec![release("Tide", ALBUM), release("Moss", BAND)], ..SongIds::default() };
         let named = |album| ids.release(album).map(|r| r.name.as_str());
         assert_eq!((named(Some("moss")), named(Some("Fern")), named(None)), (Some("Moss"), Some("Tide"), Some("Tide")));
@@ -215,9 +234,10 @@ mod tests {
         let (store, _dir) = store().await;
         let (_, track) = add_file(&store, &file("Sync/a.opus", "Pebble", 1, Codec::Opus)).await;
         let song = store.recording_of_track(track).await.unwrap().unwrap();
-        let bare = store.song_ids(&[song]).await.unwrap();
+        let bare = store.song_ids(&[song]).await.unwrap().remove(&song).unwrap();
         let burial = Credited { name: "Burial".into(), join: String::new(), mbid: None };
-        assert_eq!(bare.get(&song), Some(&SongIds { credit: vec![burial], ..SongIds::default() }));
+        assert_eq!((bare.title.as_deref(), bare.credit), (Some("Pebble"), vec![burial]));
+        assert_eq!((bare.recording, bare.releases.len()), (None, 0));
 
         let mut tx = store.write().await.unwrap();
         let (user, _) = scrobbler(&mut tx).await;

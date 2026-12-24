@@ -25,6 +25,7 @@ impl Ids<'_> {
         fn artist_ids(artists: &[ArtistId]) -> HashMap<ArtistId, Mbid<Artist>>;
         /// And the other way round: what the library has of them.
         fn recordings_by_mbid(ids: &[Mbid<Recording>]) -> HashMap<Mbid<Recording>, RecordingId>;
+        fn genres_of_songs(songs: &[RecordingId]) -> HashMap<RecordingId, Vec<String>>;
         fn artists_by_mbid(ids: &[Mbid<Artist>]) -> HashMap<Mbid<Artist>, ArtistOfMbid>;
         fn albums_by_mbid(ids: &[Mbid<ReleaseGroup>]) -> HashMap<Mbid<ReleaseGroup>, AlbumOfMbid>;
     }
