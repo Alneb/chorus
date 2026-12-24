@@ -26,7 +26,7 @@ use chorus_metadata::lookup::Together;
 use chorus_store::{MbCached, Store, UnlinkedKey};
 use tracing::{debug, info, warn};
 
-use super::{ScrobbleError, now, resolve};
+use super::{ScrobbleError, loves_by_id, now, resolve};
 
 /// A failed MusicBrainz call: how to treat it, and a short text (no URL, no credential).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -251,6 +251,18 @@ async fn link_from_hits(
     Ok(false)
 }
 
+/// Those of `ids` MusicBrainz knows, asked about together; none when it refuses. The error is MusicBrainz being busy.
+pub(super) async fn recordings_together<L: RecordingLookup>(
+    lookup: &L,
+    ids: &[Mbid<Recording>],
+) -> Result<Vec<MbRecording>, String> {
+    match lookup.recordings(ids).await {
+        Ok(hits) => Ok(hits),
+        Err(e) if e.class == RetryClass::Permanent => Ok(Vec::new()),
+        Err(e) => Err(e.message),
+    }
+}
+
 /// The texts that came with an MBID, asked about together: most scrobblers send one, and one request
 /// answers for 50 of them. Returns the keys settled; the inner error is MusicBrainz being busy. A text
 /// whose id is unknown or names something else is left for the ordinary way.
@@ -274,10 +286,9 @@ async fn by_id<L: RecordingLookup>(
             ids.push(*m);
         }
     }
-    let hits = match lookup.recordings(&ids).await {
+    let hits = match recordings_together(lookup, &ids).await {
         Ok(hits) => hits,
-        Err(e) if e.class == RetryClass::Permanent => Vec::new(),
-        Err(e) => return Ok(Err(e.message)),
+        Err(busy) => return Ok(Err(busy)),
     };
     for (k, m) in with {
         let Some(hit) = hits.iter().find(|h| h.mbid == m) else { continue };
@@ -355,10 +366,9 @@ async fn learn_names<L: RecordingLookup>(
     let mut ids: Vec<Mbid<Recording>> = nameless.iter().map(|(_, h)| h.mbid).collect();
     ids.sort_unstable_by_key(ToString::to_string);
     ids.dedup();
-    let told = match lookup.recordings(&ids).await {
+    let told = match recordings_together(lookup, &ids).await {
         Ok(told) => told,
-        Err(e) if e.class == RetryClass::Permanent => Vec::new(),
-        Err(e) => return Ok(Err(e.message)),
+        Err(busy) => return Ok(Err(busy)),
     };
     let mut tx = store.write().await?;
     for (key, mut hit) in nameless {
@@ -371,7 +381,8 @@ async fn learn_names<L: RecordingLookup>(
     Ok(Ok(()))
 }
 
-/// One pass for one user: cached matches first (local, no requests), then up to
+/// One pass for one user: cached matches first (local, no requests), then the names of loves that came
+/// with an MBID only (half of `network_limit` at most), then, all in all, up to
 /// `network_limit` texts MusicBrainz hasn't been asked about (or whose miss is due again).
 /// Stops asking at the first transient or rate-limit failure (MusicBrainz is busy: the next pass
 /// continues); nothing about a failure is cached.
@@ -387,6 +398,13 @@ pub async fn sweep_user<L: RecordingLookup>(
         r.stopped = Some(busy);
         return Ok(r);
     }
+    let alone = match loves_by_id::name_loves(store, lookup, user, network_limit.div_ceil(2), &mut r).await? {
+        Ok(alone) => alone,
+        Err(busy) => {
+            r.stopped = Some(busy);
+            return Ok(r);
+        }
+    };
     let due = store.mb_work(user, now(), LOCAL_PER_PASS).await?;
     let done = match by_id(store, lookup, user, &due, &mut r).await? {
         Ok(done) => done,
@@ -395,8 +413,8 @@ pub async fn sweep_user<L: RecordingLookup>(
             return Ok(r);
         }
     };
-    let rest: Vec<&UnlinkedKey> =
-        due.iter().filter(|k| !done.contains(k.key.as_str())).take(network_limit as usize).collect();
+    let left = network_limit.saturating_sub(alone) as usize;
+    let rest: Vec<&UnlinkedKey> = due.iter().filter(|k| !done.contains(k.key.as_str())).take(left).collect();
     let told = search_together(lookup, &rest).await;
     for k in rest {
         r.looked_up += 1;

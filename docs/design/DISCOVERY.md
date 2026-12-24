@@ -273,7 +273,13 @@ A background job looks for streams of the playlist songs that the library lacks,
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
 
-The same job does this for listens that name a song the library lacks ([SCROBBLES](SCROBBLES.md)).
+The same job does this for listens that name a song the library lacks ([SCROBBLES](SCROBBLES.md)), and for loved songs
+nobody here has listened to. A love that came with a MusicBrainz id only has no names to search by. MusicBrainz is asked for
+its title and artist first, and from then on it is looked for like the others.
+
+- The ids are asked about together. What that leaves open is asked for one by one, in half of a MusicBrainz pass at most.
+- An id MusicBrainz doesn't know is asked about again after a day, then at doubling intervals of up to 32 days.
+- With `--musicbrainz false` such a love waits until a song with its id is in the library.
 
 ### Songs nobody kept
 
