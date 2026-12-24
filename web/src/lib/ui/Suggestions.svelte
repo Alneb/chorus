@@ -75,7 +75,7 @@
     {:else if s.kind === "songs_for_you"}
       <h2>Songs to try <small>you never played these</small>
         {#if whose !== undefined}
-          <select class="field" aria-label="Whose songs come first" value={whose} onchange={(e) => { notices.attempt(first(e.currentTarget.value)); }}>
+          <select class="field" aria-label="Whose songs come first" value={whose} onchange={(e) => { notices.save(e.currentTarget, whose ?? "", first(e.currentTarget.value)); }}>
             {#each WHOSE as [is, says] (is)}<option value={is}>{says}</option>{/each}
           </select>
         {/if}

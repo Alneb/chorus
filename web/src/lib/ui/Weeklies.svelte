@@ -18,7 +18,7 @@
 </script>
 
 {#if on !== undefined}
-  <label><input type="checkbox" checked={on} onchange={(e) => { notices.attempt(turn(e.currentTarget.checked)); }} />Bring in the playlists ListenBrainz makes for me every week</label>
+  <label><input type="checkbox" checked={on} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, turn(e.currentTarget.checked)); }} />Bring in the playlists ListenBrainz makes for me every week</label>
 {/if}
 
 <style>
