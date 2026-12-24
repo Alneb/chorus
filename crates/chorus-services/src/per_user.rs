@@ -12,9 +12,9 @@ use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, Bookmark, GuestTrack, Heard, HeardFamily, HeardQuery, KeptGuess, ListenDelivery, ListenOrder,
-    ListenRange, ListenStats, Mark, MarkEvent, Personal, Played, PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike,
-    StoredListen, TrackRow,
+    AlbumRow, ArtistInStep, ArtistRow, Bookmark, GenreAtHour, GuestTrack, Heard, HeardFamily, HeardQuery, HourOfWeek,
+    KeptGuess, ListenDelivery, ListenOrder, ListenRange, ListenStats, ListenStep, Mark, MarkEvent, Personal, Played,
+    PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -77,8 +77,16 @@ impl PerUser<'_> {
         fn heard_artists(user: UserId, q: HeardQuery) -> Vec<Heard<ArtistRow>>;
         fn heard_families(user: UserId, q: HeardQuery) -> Vec<HeardFamily>;
         fn listen_count(user: UserId) -> u32;
+        /// When their first and last listens were.
+        fn listen_span(user: UserId) -> Option<(UnixMs, UnixMs)>;
         /// What the user's listens add up to over a time [G-086].
         fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
+        /// The same by day of the week and hour, by the year the music is from, by genre and by artist.
+        fn listens_by_hour(user: UserId, from: UnixMs, until: UnixMs) -> Vec<HourOfWeek>;
+        fn listens_by_release_year(user: UserId, from: UnixMs, until: UnixMs) -> Vec<(i64, u32)>;
+        fn genres_by_hour(user: UserId, from: UnixMs, until: UnixMs) -> Vec<GenreAtHour>;
+        fn artists_by_step(user: UserId, from: UnixMs, until: UnixMs, artists: &[ArtistId], step: ListenStep) -> Vec<ArtistInStep>;
+        fn albums_by_artist(user: UserId, from: UnixMs, until: UnixMs, artists: &[ArtistId]) -> Vec<(ArtistId, ReleaseId, u32)>;
         /// A year or a month of listening told back [G-228].
         fn recap(user: UserId, q: RecapQuery) -> Recap;
         /// The user's listens in `range`, newest first.

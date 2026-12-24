@@ -10,7 +10,8 @@ connected.
 ## Connecting an app
 
 Create a device of the kind `scrobbler` for each app, in the web app or with
-`chorusd device add --user alice --name "Pano Scrobbler" --kind scrobbler`. Its key can only scrobble.
+`chorusd device add --user alice --name "Pano Scrobbler" --kind scrobbler`. Its key can scrobble, and read back
+its user's listens, loves and statistics.
 
 | App | Settings |
 |---|---|
@@ -89,11 +90,7 @@ again.
 |---|---|
 | `POST /api/plays` | chorus's own apps: play events. Needs a device key, or a browser session |
 | `GET /api/listens` | One's listens, newest first; `q` searches them |
-| `POST /1/submit-listens` | ListenBrainz clients: `single`, `import`, `playing_now` |
-| `GET /1/validate-token` | The same |
-| `GET /1/user/{user}/listens`, `/listen-count`, `/playing-now` | The same; only with a key of that user. A listening history is private in chorus |
-| `POST /1/feedback/recording-feedback`, `GET /1/feedback/user/{user}/get-feedback` | Loves and hates |
-| `POST /1/delete-listen` | Deletes a listen |
+| `/1/` | [ListenBrainz's API](#listenbrainzs-api): submitting listens, and reading back one's own |
 | `/2.0/` | Last.fm clients: `auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, `track.love`, `track.unlove` |
 | `/rest/scrobble`, `/rest/reportPlayback` | [OpenSubsonic](SUBSONIC.md) apps |
 | `/jellyfin/Sessions/Playing` | [Jellyfin](JELLYFIN.md) apps |
@@ -109,6 +106,88 @@ again.
 - chorus is lenient where clients differ: numbers may be strings, and an unreadable MusicBrainz id is dropped while the
   listen is kept. A request with one invalid listen is refused as a whole, as ListenBrainz does.
 - "Now playing" is kept in memory for 10 minutes and passed on, but never stored.
+
+## ListenBrainz's API
+
+`chorus-lb` answers ListenBrainz's documented API under `/1/`, so its clients can read a history as well as add to it.
+
+- **A key reads only its own user.** ListenBrainz shows everybody's listens; chorus answers another name with 404.
+- **Scopes** are those of chorus's own API. A scrobbler's key reads and changes listens and loves. Playlists need the
+  `playlists` scope, and metadata and fresh releases the `library` scope; without it the answer is 403.
+- **Ids.** Each listen and love comes with the MusicBrainz ids of the song it is linked to. A client gets its covers with
+  them, from the Cover Art Archive: an album MusicBrainz doesn't know has none.
+- **Statistics are counted when asked**, from the listens linked to the library, with days in UTC. A time without listens
+  gives empty lists, where ListenBrainz answers 204.
+- **Nothing is made up.** What chorus doesn't know is `null`, left out, or ListenBrainz's own answer for "nothing yet".
+  What it doesn't do answers 501, in ListenBrainz's error shape, with the reason.
+
+| Endpoint | Answer |
+|---|---|
+| **Listens** | |
+| `POST submit-listens`, `GET validate-token`, `POST delete-listen` | Answered |
+| `GET user/{u}/listens`, `/listen-count`, `/playing-now` | Answered |
+| `POST playing-now/delete` | Answered |
+| `GET latest-import` | Always 0: chorus's own imports know what they have |
+| `POST latest-import` | Not offered, for the same reason |
+| `GET search/users/` | Only oneself |
+| `GET user/{u}/services` | The connected accounts listens are sent on to |
+| `GET user/{u}/similar-users`, `/similar-to/{other}` | Empty, 204: people aren't compared |
+| **Loves** | |
+| `POST feedback/recording-feedback`, `GET feedback/user/{u}/get-feedback` | Answered |
+| `GET`, `POST feedback/user/{u}/get-feedback-for-recordings` | Answered |
+| `GET feedback/recording/{id}/get-feedback`, `/get-feedback-mbid` | Only one's own feedback |
+| `POST feedback/import` | Not offered: chorus has its own import |
+| **Statistics of a user**, `GET stats/user/{u}/…` | |
+| `artists`, `releases`, `release-groups`, `recordings` | Answered |
+| `listening-activity`, `daily-activity`, `era-activity`, `genre-activity` | Answered |
+| `artist-activity`, `artist-evolution-activity` | Answered, for the 50 most played artists |
+| `artist-map` | 204: chorus doesn't know where artists are from |
+| `year-in-music`, `year-in-music/{year}` | What chorus can count. Without the map, similar users and ListenBrainz's playlists |
+| `year-in-music/legacy/{year}` | Not offered: an old shape of the same |
+| **Statistics of everybody** | |
+| `GET stats/sitewide/…`, `GET stats/artist/{id}/listeners`, `GET stats/release-group/{id}/listeners` | 204: they would tell of the few others here |
+| `POST popularity/…` | Counts of `null` |
+| `GET popularity/top-recordings-for-artist/{id}`, `/top-release-groups-for-artist/{id}` | Empty |
+| **Metadata** | |
+| `GET`, `POST metadata/recording/`; `GET metadata/release_group/`, `/artist/` | What the library has, without relations, countries, years of artists and votes on tags |
+| `GET`, `POST metadata/lookup/` | The library's song, if it is sure and has a MusicBrainz id |
+| `POST metadata/submit_manual_mapping/`, `GET metadata/get_manual_mapping/` | A [link](#links) made by hand, to a song of the library |
+| **Playlists** | |
+| `GET user/{u}/playlists`, `/createdfor`, `/recommendations`, `/collaborator`, `/search` | Answered. "Created for" are those chorus makes or follows |
+| `GET user/{u}/playlists/tags` | Empty: chorus's playlists have no tags |
+| `GET playlist/search` | Among one's own and those shared with one |
+| `GET playlist/{id}`, `/xspf` | Answered |
+| `POST playlist/create`, `playlist/edit/{id}` | Title and songs. A playlist stays private, and is shared in chorus |
+| `POST playlist/{id}/item/add`, `/item/add/{offset}`, `/item/move`, `/item/delete`, `/delete`, `/copy` | Answered. Edits can be undone, and a deleted playlist brought back, in chorus |
+| `POST playlist/{id}/tags`, `DELETE playlist/{id}/tags/{tag}` | Not offered: no tags |
+| `GET playlist/import/{service}`, `/import/musicbrainz/collections`, `playlist/{spotify, apple_music, soundcloud}/{id}/tracks` | Not offered: chorus has its own import |
+| `POST playlist/{id}/export/{service}`, `playlist/export-jspf/{service}` | Not offered: chorus sends no playlist to those services |
+| **Finding music** | |
+| `GET user/{u}/fresh_releases` | The new and announced releases chorus found of one's artists |
+| `GET explore/fresh-releases/` | Not offered: chorus keeps only those of one's own artists |
+| `GET cf/recommendation/user/{u}/recording` | 204: none are calculated |
+| `GET recommendation/feedback/user/{u}`, `/recordings` | Empty |
+| `POST recommendation/feedback/submit`, `/delete` | Not offered: there is nothing to rate |
+| `GET explore/lb-radio`, `lb-radio/tags`, `lb-radio/artist/{id}` | Not offered: chorus's radios are in its own API |
+| `GET explore/color/{color}` | Not offered: covers aren't sorted by colour |
+| **People** | |
+| `GET user/{u}/followers`, `/following` | Empty: nobody follows anybody |
+| `POST user/{u}/follow`, `/unfollow` | Not offered |
+| `GET user/{u}/feed/events`, `/listens/following`, `/listens/similar` | Empty: there is no timeline |
+| `GET user/{u}/feed/events/{id}` | 404 |
+| `POST user/{u}/feed/events/delete`, `/hide`, `/unhide` | Not offered |
+| `POST user/{u}/timeline-event/create/…` | Not offered |
+| `GET {u}/pins`, `/pins/following`, `/pins/current` | Empty: there are no pins |
+| `GET pin/{id}`, `POST pin/unpin`, `pin/delete/{id}`, `pin/update/{id}` | 404 |
+| `POST pin` | Not offered |
+| **The rest** | |
+| `GET status/service-status`, `status/playlist-status` | Nothing waits, and there are no playlists of ListenBrainz's |
+| `GET status/get-dump-info` | 404: there are no dumps |
+| `POST settings/…` | Not offered: chorus has its own settings |
+| `art/…` | Not offered: chorus draws no pictures of statistics |
+| `GET donors/…` | Not offered |
+
+"Not offered" is 501.
 
 ## Dedup
 

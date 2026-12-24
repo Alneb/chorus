@@ -12,6 +12,8 @@ pub use chorus_store::{
 };
 // lists in any order, and what an id names
 pub use chorus_store::{ListScope, Named, PlayCounts};
+// the MusicBrainz ids of songs and albums
+pub use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, Credited, KnownRelease, SongIds};
 // artists named by their MusicBrainz ids
 pub use chorus_store::KnownArtist;
 // accounts
@@ -49,6 +51,8 @@ pub use chorus_store::{
     MbCached, NewAccount, PlayedOf, Recap, RecapQuery, Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike,
     StoredListen,
 };
+// how listens lie over a time
+pub use chorus_store::{ArtistInStep, GenreAtHour, HourOfWeek, ListenStep};
 // what a radio learned
 pub use chorus_store::HiddenThing;
 // queue and sync
