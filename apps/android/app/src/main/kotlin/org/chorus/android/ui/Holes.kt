@@ -38,7 +38,7 @@ fun MissingSongsScreen() {
   Column(Modifier.fillMaxSize()) {
     Top("Missing songs")
     Answered({ model.core.holedAlbums() }, "Asking the server…", keep = "holes") { albums, _ ->
-      if (albums.isEmpty()) return@Answered Soft("No album here lacks a song.")
+      if (albums.isEmpty()) return@Answered Message("No songs are missing", "An album is listed here when the server has most of it, but not all.", null) {}
       LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("what") { Soft("Albums the server has most of as files.") }
         items(albums, { it.id }) { a -> Holed(a, a.id in asked) { bring(a) } }

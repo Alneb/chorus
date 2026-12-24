@@ -9,9 +9,10 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::time::DurationMs;
 
 use super::{opt_wire, raw_ids, u64_of, wire};
-use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, u32_of, uid_of};
+use crate::browse::{PlaySource, PlayableFile, PlayableStream, PlayedPart, id_list, served_copies, u32_of, uid_of};
 use crate::{Result, Store};
 
 /// Whether a copy plays for the reader, and whether by their pin.
@@ -170,22 +171,19 @@ impl Store {
         Ok(tracks.into_iter().filter_map(|(rec, t)| served.get(&t.id.raw()).map(|c| (rec, *c))).collect())
     }
 
-    /// What a chosen copy plays from: its whole file or its stream, else `None` (a missing file;
-    /// segments and discs aren't served yet).
+    /// What a chosen copy plays from: its file, the part of a file it is, or its stream, else `None` (a missing file;
+    /// parts of a stream and discs aren't served yet).
     pub async fn copy_source(&self, id: Id<entity::Copy>) -> Result<Option<PlaySource>> {
-        let raw = id.raw();
-        let Some(r) = sqlx::query!(
-            r#"SELECT d.path AS "dir?: String", f.path AS "path?: String", c.codec AS "codec!: String", f.size AS "size?: i64", f.mtime_ms AS "mtime?: i64", c.bitrate_kbps,
-                      c.provider, c.provider_ref
-               FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.id = ? AND c.playable = 1"#,
-            raw
+        let row: Option<SourceRow> = sqlx::query_as(
+            "SELECT d.path AS dir, f.path, c.codec, f.size, f.mtime_ms AS mtime, c.bitrate_kbps, c.provider, c.provider_ref,
+                    c.segment_start_ms AS starts, c.segment_end_ms AS ends
+             FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id
+             WHERE c.id = ? AND c.playable = 1",
         )
+        .bind(id.raw())
         .fetch_optional(self.reader())
-        .await?
-        else {
-            return Ok(None);
-        };
+        .await?;
+        let Some(r) = row else { return Ok(None) };
         let (codec, bitrate_kbps) = (wire("copy", "codec", r.codec, Codec::parse)?, r.bitrate_kbps.map(u32_of));
         let (Some(dir), Some(path)) = (r.dir, r.path) else {
             let stream = crate::browse::stream_of(r.provider, r.provider_ref)?;
@@ -197,8 +195,26 @@ impl Store {
             size: u64_of(r.size.unwrap_or(0)),
             mtime_ms: r.mtime.unwrap_or(0),
             bitrate_kbps,
+            part: r
+                .starts
+                .map(|s| PlayedPart { start: DurationMs(u64_of(s)), end: r.ends.map(|e| DurationMs(u64_of(e))) }),
         })))
     }
+}
+
+/// What [`Store::copy_source`] reads.
+#[derive(sqlx::FromRow)]
+struct SourceRow {
+    dir: Option<String>,
+    path: Option<String>,
+    codec: String,
+    size: Option<i64>,
+    mtime: Option<i64>,
+    bitrate_kbps: Option<i64>,
+    provider: Option<String>,
+    provider_ref: Option<String>,
+    starts: Option<i64>,
+    ends: Option<i64>,
 }
 
 #[cfg(test)]

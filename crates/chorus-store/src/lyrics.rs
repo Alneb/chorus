@@ -103,7 +103,7 @@ impl WriteTx {
     }
 
     /// Delete the versions hanging off a file; records `Assets` for the recordings that lost one.
-    async fn clear_file_lyrics(&mut self, file: i64) -> Result<()> {
+    pub(crate) async fn clear_file_lyrics(&mut self, file: i64) -> Result<()> {
         let recs =
             sqlx::query_scalar!(r#"DELETE FROM lyrics WHERE file_id = ? RETURNING recording_id AS "rec!: i64""#, file)
                 .fetch_all(self.conn())

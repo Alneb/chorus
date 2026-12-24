@@ -41,7 +41,7 @@ impl Chorus {
             let how = How::read(&play)?;
             let track =
                 how.track(&live, false).await?.ok_or_else(|| Trouble::of("No streaming service has this song."))?;
-            live.shelf().song(track).ok_or_else(|| Trouble::of("This song isn't known here yet."))
+            live.shelf().song(track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))
         })
         .await
     }
@@ -77,7 +77,7 @@ impl How {
             Some(("track", id)) => Ok(Self::Track(id.parse().map_err(Trouble::of)?)),
             Some(("hit", id)) => Ok(Self::Hit(id.to_owned())),
             Some(("find", id)) => Ok(Self::Find(id.to_owned())),
-            _ => Err(Trouble::of("This song can't be played.")),
+            _ => Err(Trouble::of("This song can’t be played.")),
         }
     }
 

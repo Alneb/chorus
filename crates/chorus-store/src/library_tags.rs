@@ -44,6 +44,20 @@ pub struct IndexedFile {
     pub dir: LibraryDirId,
     pub at: FileLoc,
     pub fp: FileFingerprint,
+    /// It holds several songs [G-060]: nothing may change it for one of them.
+    pub divided: bool,
+}
+
+/// A row of [`Store::files_in`].
+#[derive(sqlx::FromRow)]
+struct IndexedRow {
+    file: i64,
+    dir: i64,
+    dir_path: String,
+    path: String,
+    size: i64,
+    mtime: i64,
+    divided: bool,
 }
 
 /// One name of a credit: the artist's name as printed, what joins it to the next, and who it is.
@@ -182,21 +196,22 @@ impl Store {
             FileScope::Recording(r) => (None, None, Some(r.raw())),
             FileScope::Everything => (None, None, None),
         };
-        let rows = sqlx::query!(
-            r#"SELECT f.id AS "file!: i64", f.dir_id AS "dir!: i64", d.path AS "dir_path!: String", f.path AS "path!: String",
-                      f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64"
-               FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library'
-               JOIN copy c ON c.file_id = f.id AND c.kind = 'local' AND c.segment_start_ms IS NULL
-               JOIN track t ON t.id = c.track_id JOIN release r ON r.id = t.release_id
-               WHERE f.kind = 'audio' AND f.missing_since IS NULL
-                 AND (?1 IS NULL OR r.release_group_id = ?1)
-                 AND (?2 IS NULL OR r.id = ?2)
-                 AND (?3 IS NULL OR c.recording_id = ?3)
-               ORDER BY f.dir_id, f.path"#,
-            group,
-            release,
-            recording
+        let rows: Vec<IndexedRow> = sqlx::query_as(
+            "SELECT f.id AS file, f.dir_id AS dir, d.path AS dir_path, f.path, f.size, f.mtime_ms AS mtime,
+                    max(c.segment_start_ms IS NOT NULL) AS divided
+             FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library'
+             JOIN copy c ON c.file_id = f.id AND c.kind = 'local'
+             JOIN track t ON t.id = c.track_id JOIN release r ON r.id = t.release_id
+             WHERE f.kind = 'audio' AND f.missing_since IS NULL
+               AND (?1 IS NULL OR r.release_group_id = ?1)
+               AND (?2 IS NULL OR r.id = ?2)
+               AND (?3 IS NULL OR c.recording_id = ?3)
+             GROUP BY f.id
+             ORDER BY f.dir_id, f.path",
         )
+        .bind(group)
+        .bind(release)
+        .bind(recording)
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
@@ -206,6 +221,7 @@ impl Store {
                     dir: LibraryDirId::from_raw(r.dir),
                     at: stored_at(&r.dir_path, &r.path)?,
                     fp: FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) },
+                    divided: r.divided,
                 })
             })
             .collect()

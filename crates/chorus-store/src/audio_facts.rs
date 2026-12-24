@@ -44,6 +44,16 @@ pub struct VanishedFile {
     pub audio_hash: Option<Vec<u8>>,
 }
 
+#[derive(sqlx::FromRow)]
+struct VanishedRow {
+    id: i64,
+    path: String,
+    size: i64,
+    duration: Option<i64>,
+    tags_hash: Option<Vec<u8>>,
+    audio_hash: Option<Vec<u8>>,
+}
+
 impl Store {
     /// Files to read the audio of, oldest first: those behind the file row `after` (0: from the
     /// start). `fingerprints`: also ones read before there was a fingerprinter.
@@ -72,19 +82,17 @@ impl Store {
             .collect()
     }
 
-    /// The best playable file of a recording.
+    /// The best playable file of a recording that is this song alone.
     pub async fn file_of(&self, recording: Id<Recording>) -> Result<Option<FileLoc>> {
-        let id = recording.raw();
-        let row = sqlx::query!(
-            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String"
-               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1
-               ORDER BY c.pick_rank DESC, c.id LIMIT 1"#,
-            id
+        let row: Option<(String, String)> = sqlx::query_as(
+            "SELECT d.path, f.path FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
+             WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1 AND c.segment_start_ms IS NULL
+             ORDER BY c.pick_rank DESC, c.id LIMIT 1",
         )
+        .bind(recording.raw())
         .fetch_optional(self.reader())
         .await?;
-        row.map(|r| stored_at(&r.dir, &r.path)).transpose()
+        row.map(|(dir, path)| stored_at(&dir, &path)).transpose()
     }
 
     /// The indexed audio files of `dir` whose paths are not among `found`.
@@ -93,18 +101,18 @@ impl Store {
         dir: LibraryDirId,
         found: &std::collections::HashSet<String>,
     ) -> Result<Vec<VanishedFile>> {
-        let dir = dir.raw();
-        let rows = sqlx::query!(
-            r#"SELECT f.id AS "id!: i64", f.path AS "path!: String", f.size AS "size!: i64",
-                      (SELECT c.duration_ms FROM copy c WHERE c.file_id = f.id AND c.segment_start_ms IS NULL LIMIT 1)
-                        AS "duration?: i64",
-                      (SELECT t.tags_hash FROM file_tags t WHERE t.file_id = f.id ORDER BY t.seen_at DESC LIMIT 1)
-                        AS "tags_hash?: Vec<u8>",
-                      (SELECT f.audio_hash FROM audio_check a WHERE a.file_id = f.id AND a.size = f.size
-                        AND a.mtime_ms = f.mtime_ms) AS "audio_hash?: Vec<u8>"
-               FROM file f WHERE f.dir_id = ? AND f.kind = 'audio' ORDER BY f.id"#,
-            dir
+        // A divided file is as long as its last song's end.
+        let rows: Vec<VanishedRow> = sqlx::query_as(
+            "SELECT f.id, f.path, f.size,
+                    (SELECT max(ifnull(c.segment_start_ms, 0) + c.duration_ms) FROM copy c WHERE c.file_id = f.id)
+                      AS duration,
+                    (SELECT t.tags_hash FROM file_tags t WHERE t.file_id = f.id ORDER BY t.seen_at DESC LIMIT 1)
+                      AS tags_hash,
+                    (SELECT f.audio_hash FROM audio_check a WHERE a.file_id = f.id AND a.size = f.size
+                      AND a.mtime_ms = f.mtime_ms) AS audio_hash
+             FROM file f WHERE f.dir_id = ? AND f.kind = 'audio' ORDER BY f.id",
         )
+        .bind(dir.raw())
         .fetch_all(self.reader())
         .await?;
         Ok(rows

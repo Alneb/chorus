@@ -117,11 +117,11 @@ fn wish_of(call: &Call, t: &TrackRow, ext: Option<&str>) -> (Option<&'static str
     if call.flag("static") == Some(true) {
         return (None, None, true);
     }
-    let own = dto::container(t);
+    let (own, (codec, sent_kbps)) = (dto::container(t), t.sent_as());
     let plays = call.list("container");
     // Jellyfin writes `mp4|aac`: a container, then the codecs in it. The list has both split.
-    let as_it_is = plays.iter().any(|c| c.eq_ignore_ascii_case(&own) || c.eq_ignore_ascii_case(t.codec.as_str()));
-    let fits = max.is_none_or(|m| t.bitrate_kbps.is_some_and(|k| k <= m));
+    let as_it_is = plays.iter().any(|c| c.eq_ignore_ascii_case(&own) || c.eq_ignore_ascii_case(codec.as_str()));
+    let fits = max.is_none_or(|m| sent_kbps.is_some_and(|k| k <= m));
     if as_it_is && fits {
         return (None, None, true);
     }

@@ -256,7 +256,8 @@ pub async fn album_archive(
     Path(uid): Path<ReleaseUid>,
 ) -> Result<Response, ApiError> {
     let id = live::<Release>(&state, uid).await?;
-    let archive = state.svc().library().archive(auth.principal.user().id, id).await.map_err(service_err)?;
+    let user = auth.principal.user().id;
+    let archive = state.svc().library().archive(&state.transcoder, user, id).await.map_err(service_err)?;
     Ok(archive.ok_or(ApiError::NotFound("file"))?.answer())
 }
 
@@ -271,7 +272,8 @@ pub async fn playlist_archive(
     Path(uid): Path<PlaylistUid>,
 ) -> Result<Response, ApiError> {
     let id = live::<Playlist>(&state, uid).await?;
-    let archive = state.svc().playlists().archive(auth.principal.user().id, id).await.map_err(service_err)?;
+    let user = auth.principal.user().id;
+    let archive = state.svc().playlists().archive(&state.transcoder, user, id).await.map_err(service_err)?;
     Ok(archive.ok_or(ApiError::NotFound("file"))?.answer())
 }
 
@@ -301,7 +303,7 @@ pub(crate) async fn stream_activities(state: &ApiState, viewer: Viewer) -> Resul
     params(("id" = CopyUid, Path), Signed), security(()),
     responses((status = 200, description = "the copy's audio (original or transcoded); `Range` supported", content_type = "audio/*"),
         (status = 206, description = "a byte range"), (status = 401, body = ErrorBody, description = "bad, expired or revoked signature"),
-        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment)"),
+        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a part of a stream)"),
         (status = 502, body = ErrorBody, description = "the provider didn't give the stream")))]
 pub async fn stream_copy(
     State(state): State<Arc<ApiState>>,

@@ -736,7 +736,8 @@ Rules:
   another script. Pages are learned as songs are found.
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
-- Subsonic's `search3` gives no songs from the services [G-179].
+- Subsonic's searches give songs of the services, but no albums or artists. Jellyfin's search gives nothing from them
+  [G-179].
 - Related artists don't come from YouTube Music or Last.fm [G-181].
 - Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs to try need a ListenBrainz account, and the weekly playlists are ListenBrainz' own: the map has no say in those.

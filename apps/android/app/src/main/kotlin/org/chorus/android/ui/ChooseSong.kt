@@ -1,9 +1,11 @@
 package org.chorus.android.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -72,7 +74,7 @@ fun ChooseSong(question: Question.Song, close: () -> Unit) {
       Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER))
       LazyColumn(Modifier.keyboardAway()) {
         items(here.orEmpty(), { it.id }) { s ->
-          Line(s.title, listOf(s.artist, s.album).filter { it != "" }.joinToString(" · "), { take(s.title) { model.core.pickSong(question.playlist, question.entry, s.id) } }, lead = { Cover(s.cover, s.album, 46.dp) }) { From(s) }
+          Line(s.title, listOf(s.artist, s.album).filter { it != "" }.joinToString(" · "), { take(s.title) { model.core.pickSong(question.playlist, question.entry, s.id) } }, lead = { Cover(s.cover, s.album, 46.dp) }) { From(s); Spacer(Modifier.width(4.dp)) }
         }
         itemsIndexed(far, { i, _ -> "far $i" }) { _, s ->
           Line(s.title, listOf(s.artist, clock(s.durationMs.toLong())).joinToString(" · "), { take(s.title) { model.core.pickEntry(question.playlist, question.entry, s.play) } }, lead = { Cover(s.cover, s.title, 46.dp) }) { Drawn(Glyph.STREAM, "Only streams", Modifier.padding(end = GUTTER), size = 15.dp, tint = LocalColours.current.accent) }

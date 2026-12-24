@@ -3,7 +3,8 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `getIndexes` and `getMusicDirectory`
+//! same reads in the non-ID3 shapes, albums as directories; songs of the streaming providers follow
+//! the library's, [`found`]), `getIndexes` and `getMusicDirectory`
 //! ([`folders`]), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original; an album or a playlist as one ZIP), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
@@ -26,6 +27,7 @@ mod audio;
 mod bookmarks;
 mod deciding;
 mod folders;
+mod found;
 mod genres;
 mod ids;
 mod info;
@@ -51,7 +53,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, Years,
 };
 use chorus_services::playback;
 use chorus_services::transcode::Transcoder;
@@ -325,6 +327,26 @@ impl Method {
         }
     }
 
+    /// Whether the caller uses the songs it names: one that only a provider has gets its row then.
+    /// Reading about a song isn't using it, and taking a mark off it needs none.
+    const fn uses_songs(self) -> bool {
+        matches!(
+            self,
+            Self::Stream
+                | Self::GetTranscodeDecision
+                | Self::GetTranscodeStream
+                | Self::Download
+                | Self::Scrobble
+                | Self::ReportPlayback
+                | Self::Star
+                | Self::SetRating
+                | Self::CreatePlaylist
+                | Self::UpdatePlaylist
+                | Self::CreateBookmark
+                | Self::SavePlayQueue { .. }
+        )
+    }
+
     /// Whether the answer lists songs, albums or artists (and so needs the user's stars).
     const fn lists_media(self) -> bool {
         matches!(self.kind(), Kind::Browse | Kind::PersonalSongs)
@@ -421,6 +443,9 @@ async fn answer(app: &SubsonicState, method: &str, p: &Params, format: Format, r
         Ok(d) => d,
         Err(e) => return response::error(format, &e),
     };
+    if let Some(d) = device.as_ref().filter(|_| m.uses_songs()) {
+        found::place(app, p, d).await;
+    }
     match dispatch(app, m, p, format, req, device.as_ref()).await {
         Ok(r) => r,
         Err(e) => response::error(format, &e),
@@ -571,7 +596,7 @@ async fn dispatch(
         Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,
         Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
         Method::GetAlbum => album(svc, p, f, &st).await?,
-        Method::GetSong => song(svc, p, f, &st).await?,
+        Method::GetSong => song(app, p, f, &st).await?,
         Method::List(list) => lists(app, list, p, f, &st, device).await?,
         Method::GetGenres => genres::list(svc, f).await?,
         Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
@@ -653,9 +678,11 @@ async fn album(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Resul
 }
 
 /// One song.
-async fn song(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("song"));
+async fn song(app: &SubsonicState, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+    let (svc, raw) = (app.svc(), p.require("id")?);
+    let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, raw).await.map_err(|e| internal(&e))? else {
+        let shown = found::shown(app, raw).ok_or_else(|| SubsonicError::not_found("song"))?;
+        return Ok(ok(f, Some("song"), Some(to_value(&payload::found(&shown))?)));
     };
     let t = svc.library().track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
     Ok(ok(f, Some("song"), Some(to_value(&payload::child(&t, st))?)))
@@ -680,14 +707,14 @@ async fn lists(
             ok(f, Some("albumList"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::Search3 => {
-            let (a, al, s) = search_all(&app.search, p).await?;
-            ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&a, &al, &s, st))?))
+            let (a, al, s) = search_all(app, p, st, device).await?;
+            ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&a, &al, s, st))?))
         }
         Listing::Search2 => {
-            let (a, al, s) = search_all(&app.search, p).await?;
-            ok(f, Some("searchResult2"), Some(to_value(&payload::search_result2(&a, &al, &s, st))?))
+            let (a, al, s) = search_all(app, p, st, device).await?;
+            ok(f, Some("searchResult2"), Some(to_value(&payload::search_result2(&a, &al, s, st))?))
         }
-        Listing::Search => search1(&app.search, p, f, st).await?,
+        Listing::Search => search1(app, p, f, st, device).await?,
     })
 }
 
@@ -864,9 +891,12 @@ async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Resu
 
 /// `search3` and `search2`: artists, albums and songs, each paged on its own.
 async fn search_all(
-    s: &chorus_services::search::Search,
+    app: &SubsonicState,
     p: &Params,
-) -> Result<(Vec<ArtistRow>, Vec<AlbumRow>, Vec<TrackRow>), SubsonicError> {
+    st: &Personal,
+    device: Option<&DeviceRow>,
+) -> Result<(Vec<ArtistRow>, Vec<AlbumRow>, Vec<payload::Child>), SubsonicError> {
+    let s = &app.search;
     // Symfonium and others sync the whole library with an empty query; an empty (or
     // punctuation-only) query therefore lists everything, paged. Otherwise every word must match
     // as a prefix, accents ignored, best match first (docs/design/SEARCH.md).
@@ -879,10 +909,8 @@ async fn search_all(
         .albums(q, p.number("albumCount", 20, 5000), p.number("albumOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
-    let songs = s
-        .tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
-        .await
-        .map_err(|e| internal(&e))?;
+    let page = found::Page { count: p.number("songCount", 20, 5000), offset: p.number("songOffset", 0, u32::MAX) };
+    let songs = found::songs(app, q, page, st, device).await?;
     Ok((artists, albums, songs))
 }
 
@@ -890,25 +918,27 @@ async fn search_all(
 /// (their words joined: every word must match somewhere), paged by `count` and `offset`.
 /// `newerThan` is not supported and ignored.
 async fn search1(
-    s: &chorus_services::search::Search,
+    app: &SubsonicState,
     p: &Params,
     f: Format,
     st: &Personal,
+    device: Option<&DeviceRow>,
 ) -> Result<Response, SubsonicError> {
     let q = match p.get("any") {
         Some(any) => any.to_owned(),
         None => ["artist", "album", "title"].iter().filter_map(|k| p.get(k)).collect::<Vec<_>>().join(" "),
     };
-    let offset = p.number("offset", 0, u32::MAX);
-    let songs = s.tracks(&q, p.number("count", 20, 5000), offset).await.map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("searchResult"), Some(to_value(&payload::search_result1(offset, &songs, st))?)))
+    let page = found::Page { count: p.number("count", 20, 5000), offset: p.number("offset", 0, u32::MAX) };
+    let songs = found::songs(app, &q, page, st, device).await?;
+    Ok(ok(f, Some("searchResult"), Some(to_value(&payload::search_result1(page.offset, songs))?)))
 }
 
 /// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, the
-/// folder image, then a fetched one; an artist's id answers their portrait, a playlist's its first covers in one; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
+/// folder image, then a fetched one; an artist's id answers their portrait, a playlist's its first covers in one, a found song's the provider's picture; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
 async fn cover(app: &SubsonicState, p: &Params, user: Option<UserId>, req: Request) -> Result<Response, SubsonicError> {
     let size = p.get("size").and_then(|v| v.parse().ok());
-    let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
+    let raw = p.require("id")?;
+    let album = match SubsonicId::find(app.svc(), raw).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Artist(a)) => {
             let path = app.svc().library().portrait(&app.art, a, size).await.map_err(|e| internal(&e))?;
             return image(path, req).await;
@@ -932,9 +962,14 @@ async fn cover(app: &SubsonicState, p: &Params, user: Option<UserId>, req: Reque
                 .ok_or_else(|| SubsonicError::not_found("cover art"))?
                 .album_id
         }
-        _ => return Err(SubsonicError::not_found("cover art")),
+        None => return image(found::picture(app, raw, size).await, req).await,
     };
-    image(app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))?, req).await
+    let mut path = app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))?;
+    if path.is_none() {
+        // A found song's own picture is fetched after the song got its row.
+        path = found::picture(app, raw, size).await;
+    }
+    image(path, req).await
 }
 
 async fn image(path: Option<std::path::PathBuf>, req: Request) -> Result<Response, SubsonicError> {

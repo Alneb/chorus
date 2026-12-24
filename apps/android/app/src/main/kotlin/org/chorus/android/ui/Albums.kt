@@ -71,7 +71,8 @@ fun Albums(albums: List<Album>, part: Where) {
       ) {
         item("tools", { GridItemSpan(maxLineSpan) }) { tools(Modifier) }
         if (albums.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) { NoHearts() }
-        items(albums, { it.id }) { AlbumTile(it, size, under = it.artist + partOf(part, it.files, it.here, it.songs)) }
+        // All of it on this phone: the tile's mark says so.
+        items(albums, { it.id }) { AlbumTile(it, size, under = it.artist + if (part != Where.SERVER && it.here == it.songs) "" else partOf(part, it.files, it.here, it.songs)) }
       }
     }
   }

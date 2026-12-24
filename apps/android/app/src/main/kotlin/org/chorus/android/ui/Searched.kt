@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,7 +69,7 @@ fun SearchedLately(search: (String) -> Unit) {
   if (words.isEmpty()) return
   Column {
     Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text("Searched lately", Modifier.weight(1f), style = Type.heading)
+      Text("Searched lately", Modifier.weight(1f).semantics { heading() }, style = Type.heading)
       Press(Glyph.CLOSE, "Forget these searches", { Searched.forget(context) }, size = 18.dp, tint = LocalColours.current.soft)
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {

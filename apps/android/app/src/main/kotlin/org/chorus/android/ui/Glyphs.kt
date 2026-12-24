@@ -49,6 +49,7 @@ enum class Glyph(private val path: String) {
   HOME("M4 11l8-7 8 7v9h-5v-6H9v6H4z"),
   HISTORY("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2"),
   MOON("M20 14.5A8.5 8.5 0 1 1 9.5 4a7.5 7.5 0 0 0 10.5 10.5z"),
+  FOLDER("M4 6h5l2 2h9v11H4z"),
   PLUS("M12 5v14M5 12h14"),
   EDIT("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"),
   CHECK("M5 12.5l4.5 4.5L19 7.5"),

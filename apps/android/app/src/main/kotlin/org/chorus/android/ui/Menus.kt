@@ -109,7 +109,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
     model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
     Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) }.takeIf { member },
-    Choice(Glyph.FORTH, "Share", group = Group.MORE) { model.tell(song.id) }.takeIf { member },
+    Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) }.takeIf { member },
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }
@@ -184,7 +184,7 @@ private fun MenuSheet(menu: Menu, gone: () -> Unit) {
   val scope = rememberCoroutineScope()
   ModalBottomSheet(gone, sheetState = state, containerColor = colours.panel, contentColor = colours.ink) {
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
-      Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+      Row(Modifier.padding(20.dp, 0.dp, 20.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (menu.cover != null) Cover(menu.cover, menu.title, 52.dp)
         Column {
           // A name the lists cut is read here.

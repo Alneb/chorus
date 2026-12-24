@@ -22873,7 +22873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no such copy, or one that can't be streamed (missing, a segment) */
+            /** @description no such copy, or one that can't be streamed (missing, a part of a stream) */
             404: {
                 headers: {
                     [name: string]: unknown;

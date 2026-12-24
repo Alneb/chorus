@@ -12,6 +12,7 @@ use chorus_domain::id::Uid;
 use chorus_domain::path::LibPath;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::discover::Discover;
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
@@ -28,6 +29,11 @@ async fn fixture() -> (axum::Router, tempfile::TempDir, String, String) {
 
 /// [`fixture`], plus the scrobble service to inspect what was stored.
 async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, String, Scrobbles) {
+    fixture_over(Discover::none()).await
+}
+
+/// [`fixture_with_scrobbles`] on a server with these stream providers.
+pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDir, String, String, Scrobbles) {
     let dir = tempfile::tempdir().unwrap();
     let lib = dir.path().join("lib");
     std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
@@ -82,13 +88,13 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
     let scrobbles = Scrobbles::new(store.clone());
     let scans = chorus_services::scans::Scans::new(store.clone());
-    let media = (transcoder, art, chorus_services::discover::Discover::none(), None);
+    let media = (transcoder, art, discover, None);
     let state = Arc::new(SubsonicState::new(store, search, auth, media, scrobbles.clone(), scans));
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
     (router(state), dir, q(&phone_pw), q(&pano_pw), scrobbles)
 }
 
-async fn get(app: &axum::Router, uri: &str, range: Option<&str>) -> (StatusCode, Vec<u8>) {
+pub async fn get(app: &axum::Router, uri: &str, range: Option<&str>) -> (StatusCode, Vec<u8>) {
     let mut req = Request::get(uri);
     if let Some(r) = range {
         req = req.header(header::RANGE, r);
@@ -109,7 +115,7 @@ async fn ids(app: &axum::Router, auth: &str) -> (String, String, String) {
     (id("id"), id("albumId"), id("artistId"))
 }
 
-async fn json(app: &axum::Router, uri: &str) -> Value {
+pub async fn json(app: &axum::Router, uri: &str) -> Value {
     let (_, body) = get(app, uri, None).await;
     let v: Value = serde_json::from_slice(&body).unwrap();
     v["subsonic-response"].clone()

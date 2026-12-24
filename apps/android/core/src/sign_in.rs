@@ -145,7 +145,7 @@ pub async fn log_in(
     .await?;
     tracing::info!(device = %done.device, "signed in");
     let stored = credentials::load(&fresh).map_err(Trouble::of)?.remove(&done.server);
-    let stored = stored.ok_or_else(|| Trouble::of("the login wasn't stored"))?;
+    let stored = stored.ok_or_else(|| Trouble::of("the login wasn’t stored"))?;
     std::fs::rename(&fresh, path).map_err(Trouble::of)?;
     Ok(Account { server: done.server, stored })
 }

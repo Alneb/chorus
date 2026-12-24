@@ -167,7 +167,7 @@ A scan reads one library directory after the other and never writes to them. Pro
 
 | Stage | What happens |
 |---|---|
-| `walk` | Lists audio, lyrics and playlist files. Tools' hidden entries, such as `.stfolder`, are skipped |
+| `walk` | Lists audio, lyrics and playlist files, and CUE sheets. Tools' hidden entries, such as `.stfolder`, are skipped |
 | `diff` | Compares size and time with the index. An unchanged file is not read again |
 | `read` | Reads tags in parallel and writes them in transactions of 256 files. An unreadable file is counted and logged |
 | `identify` | Joins what is one song, album or artist, and opens a review where it is not sure ([Identity](IDENTITY.md)) |
@@ -197,6 +197,24 @@ The reader uses each format's own tags, because a common view would drop unknown
 CHORUS_TAGTEST_DIR=<folder> cargo test -p chorus-services --lib every_format_keeps_unknown_keys -- --ignored
 ```
 
+### CUE sheets
+
+An album in one long file becomes its songs when a CUE sheet divides it [G-060]: a `.cue` in the same folder that names the
+file with several tracks, else a `CUESHEET` tag in the file.
+
+- **The file stays one `file` row**, and each song is a `copy` of it with `segment_start_ms` and `segment_end_ms`. There is
+  no copy of the whole. A song goes from its `INDEX 01` to the next one, or to the file's end.
+- **Title, artist, number, ISRC, album, year and genre** come from the sheet, and from the file's tags where it says nothing.
+  A sheet is UTF-8, or else Windows-1252.
+- **The sheet is a `file` row of the kind `cue`**, so an unchanged one is not read again. An edited one updates the copies in
+  their places; without it, the file is one song again. Songs that lose their copy keep plays, loves and playlist entries, as
+  after a retag.
+- **A sheet with a file for each track** changes nothing. One that is broken, names a missing file or goes past the file's
+  end changes nothing either, and the scan reports it.
+- **To play such a song**, `Transcoder::cut` in `chorus-services` cuts it out once as FLAC, exact to the sample, and keeps it
+  with the transcodes. Ranges, transcodes, archives, waveforms and downloads all start from the cut (`song_file.rs`).
+- **Nothing changes the file** for one of its songs: the tag writer, the renamer and their undo refuse it.
+
 ## Trying it out
 
 ```sh
@@ -210,5 +228,5 @@ Speed on large libraries is in [Performance](PERF.md).
 ## Limitations
 
 - Some tables have no writer yet: the series and videos of releases [G-057].
-- CUE sheets are not read, although a copy can be a part of a longer file [G-060].
+- The songs a CUE sheet makes of one file have no loudness, fingerprint or lyrics from files [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

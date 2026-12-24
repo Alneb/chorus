@@ -257,6 +257,12 @@ pub(crate) async fn read_claims(
 impl WriteTx {
     /// What a scanned file says, replacing what it said before.
     pub(crate) async fn put_file_claims(&mut self, f: &NewLocalFile, file: i64, at: &Placed) -> Result<()> {
+        let claims = self.claims_of(f, at).await?;
+        self.put_claims(Origin::File(file), &claims).await
+    }
+
+    /// What a scanned file, or a part of one, says of the song it is `at`.
+    pub(crate) async fn claims_of(&mut self, f: &NewLocalFile, at: &Placed) -> Result<Vec<NewClaim>> {
         let e = &f.tags.edition;
         let typed = e.group_mbid.is_some() || e.primary_type.is_some() || !e.secondary_types.is_empty();
         let group = match at.release.filter(|_| typed) {
@@ -267,7 +273,7 @@ impl WriteTx {
             }
             None => None,
         };
-        self.put_claims(Origin::File(file), &file_claims(f, at, group)).await
+        Ok(file_claims(f, at, group))
     }
 
     /// Everything `origin` says now (module docs). Claims it no longer makes are superseded.
