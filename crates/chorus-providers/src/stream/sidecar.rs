@@ -1,13 +1,12 @@
-//! What every sidecar-backed adapter shares: asking a search page, resolving through yt-dlp,
-//! reading the extractor's health, and [`TracksOnly`], the whole adapter for a provider that has
-//! only track search and resolve through the sidecar (YouTube, SoundCloud).
+//! What every sidecar-backed adapter shares: asking for a search page, an album's or an artist's,
+//! resolving through yt-dlp, and reading the extractor's health.
 
 use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use super::{
-    BoxFuture, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, StreamProvider, Transport, hits_from_items,
+    BoxFuture, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, Transport, hits_from_items,
 };
 use crate::extract::Extractor;
 use crate::extract::protocol::{self as p, ResolveItem, SearchScope, SidecarProvider};
@@ -44,6 +43,38 @@ pub(crate) async fn resolve_item(x: &Extractor, provider: ProviderId, r: &Stream
     let req = ResolveItem::of(r).ok_or_else(|| cant_resolve(provider, r))?;
     let a = x.ask(&req).await.map_err(|e| StreamError::from_extract(provider, e))?;
     Ok(resolved(r.clone(), a.value))
+}
+
+/// An album's page through the sidecar.
+pub(crate) async fn album_page(x: &Extractor, id: ProviderId, r: &AlbumRef) -> Result<RemoteAlbum, StreamError> {
+    let asked = p::Album::of(r).filter(|_| r.provider() == id);
+    let asked = asked.ok_or_else(|| StreamError::BadRequest(format!("not an album of {id}: {}", r.key())))?;
+    let a = x.ask(&asked).await.map_err(|e| StreamError::from_extract(id, e))?.value;
+    Ok(RemoteAlbum {
+        target: r.clone(),
+        title: a.title,
+        artists: a.artists.into_iter().map(|x| x.name).collect(),
+        year: a.year,
+        album_type: a.album_type,
+        thumbnail: a.thumbnail,
+        tracks: hits_from_items(id, &a.tracks),
+    })
+}
+
+/// An artist's page through the sidecar.
+pub(crate) async fn artist_page(x: &Extractor, id: ProviderId, r: &ArtistRef) -> Result<RemoteArtist, StreamError> {
+    let asked = p::Artist::of(r).filter(|_| r.provider() == id);
+    let asked = asked.ok_or_else(|| StreamError::BadRequest(format!("not an artist of {id}: {}", r.key())))?;
+    let a = x.ask(&asked).await.map_err(|e| StreamError::from_extract(id, e))?.value;
+    Ok(RemoteArtist {
+        target: r.clone(),
+        name: a.name,
+        thumbnail: a.thumbnail,
+        songs: hits_from_items(id, &a.songs),
+        albums: hits_from_items(id, &a.albums),
+        singles: hits_from_items(id, &a.singles),
+        related: hits_from_items(id, &a.related),
+    })
 }
 
 fn cant_resolve(provider: ProviderId, r: &StreamRef) -> StreamError {
@@ -94,80 +125,4 @@ pub(crate) fn unsupported<'a, T: Send + 'a>(
     what: &'static str,
 ) -> BoxFuture<'a, Result<T, StreamError>> {
     Box::pin(async move { Err(StreamError::Unsupported(id, what)) })
-}
-
-/// How a [`TracksOnly`] provider's streams resolve.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Resolver {
-    /// A video id through yt-dlp's YouTube extractor.
-    Video,
-    /// A provider item (a SoundCloud track id) through `resolve_item`.
-    Item,
-}
-
-/// A provider with only track search and resolve, both through the sidecar: no album or artist
-/// pages. [`super::youtube::new`] and [`super::soundcloud::new`] build one.
-#[derive(Debug, Clone)]
-pub struct TracksOnly {
-    x: Extractor,
-    id: ProviderId,
-    provider: SidecarProvider,
-    scope: SearchScope,
-    resolver: Resolver,
-}
-
-impl TracksOnly {
-    pub(crate) const fn new(
-        x: Extractor,
-        id: ProviderId,
-        provider: SidecarProvider,
-        scope: SearchScope,
-        resolver: Resolver,
-    ) -> Self {
-        Self { x, id, provider, scope, resolver }
-    }
-}
-
-impl StreamProvider for TracksOnly {
-    fn id(&self) -> ProviderId {
-        self.id
-    }
-
-    fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
-        Box::pin(async move {
-            if !kinds.tracks {
-                return Ok(Vec::new());
-            }
-            search_page(&self.x, self.id, self.provider, self.scope, q).await
-        })
-    }
-
-    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
-        Box::pin(async move {
-            match self.resolver {
-                Resolver::Video => resolve_video(&self.x, self.id, r).await,
-                Resolver::Item if r.provider() == self.id => resolve_item(&self.x, self.id, r).await,
-                Resolver::Item => Err(cant_resolve(self.id, r)),
-            }
-        })
-    }
-
-    fn look_up_clients(&self) -> Vec<LookUpClient> {
-        match self.resolver {
-            Resolver::Video => look_up_clients(&self.x),
-            Resolver::Item => Vec::new(),
-        }
-    }
-
-    fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
-        unsupported(self.id, "album pages")
-    }
-
-    fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
-        unsupported(self.id, "artist pages")
-    }
-
-    fn health(&self) -> BoxFuture<'_, ProviderHealth> {
-        Box::pin(async move { extractor_health(&self.x, self.id) })
-    }
 }

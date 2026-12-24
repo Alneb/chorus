@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chorus_domain::stream::{BrowseId, RemoteKind, StreamRef, VideoId};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteKind, StreamRef, VideoId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -75,7 +75,7 @@ pub enum SearchScope {
     Albums,
     Artists,
     Videos,
-    /// SoundCloud's only scope.
+    /// SoundCloud's songs.
     Tracks,
 }
 
@@ -132,9 +132,27 @@ impl Ask for ResolveItem {
     const DEADLINE: Deadline = Deadline::Resolve;
 }
 
+/// An album's page. Only built from a validated [`AlbumRef`].
 #[derive(Debug, Clone, Serialize)]
 pub struct Album {
-    pub browse_id: BrowseId,
+    provider: SidecarProvider,
+    browse_id: String,
+}
+
+impl Album {
+    /// `None` for Bandcamp, whose pages chorusd reads itself.
+    pub fn of(r: &AlbumRef) -> Option<Self> {
+        Some(Self { provider: pages_of(r.provider())?, browse_id: r.key().to_owned() })
+    }
+}
+
+/// The sidecar's name of a provider whose albums and artists it reads.
+const fn pages_of(provider: ProviderId) -> Option<SidecarProvider> {
+    match provider {
+        ProviderId::YtMusic => Some(SidecarProvider::YtMusic),
+        ProviderId::SoundCloud => Some(SidecarProvider::SoundCloud),
+        ProviderId::YouTube | ProviderId::Bandcamp => None,
+    }
 }
 
 impl Ask for Album {
@@ -143,9 +161,18 @@ impl Ask for Album {
     const DEADLINE: Deadline = Deadline::Page;
 }
 
+/// An artist's page. Only built from a validated [`ArtistRef`].
 #[derive(Debug, Clone, Serialize)]
 pub struct Artist {
-    pub channel_id: BrowseId,
+    provider: SidecarProvider,
+    channel_id: String,
+}
+
+impl Artist {
+    /// `None` for Bandcamp, whose pages chorusd reads itself.
+    pub fn of(r: &ArtistRef) -> Option<Self> {
+        Some(Self { provider: pages_of(r.provider())?, channel_id: r.key().to_owned() })
+    }
 }
 
 impl Ask for Artist {
@@ -448,8 +475,19 @@ mod tests {
     }
 
     #[test]
+    fn a_page_is_asked_for_with_its_provider() {
+        let album = AlbumRef::parse(ProviderId::SoundCloud, "317235628").unwrap();
+        let line = serde_json::to_string(&Album::of(&album).unwrap()).unwrap();
+        assert_eq!(line, r#"{"provider":"soundcloud","browse_id":"317235628"}"#);
+        let artist = ArtistRef::parse(ProviderId::YtMusic, "UCabc").unwrap();
+        let line = serde_json::to_string(&Artist::of(&artist).unwrap()).unwrap();
+        assert_eq!(line, r#"{"provider":"ytmusic","channel_id":"UCabc"}"#);
+        let ours = AlbumRef::parse(ProviderId::Bandcamp, "https://a.bandcamp.com/album/b").unwrap();
+        assert!(Album::of(&ours).is_none());
+    }
+
+    #[test]
     fn item_resolves_carry_the_validated_key() {
-        use chorus_domain::stream::ProviderId;
         let sc = StreamRef::parse(ProviderId::SoundCloud, "291313240").unwrap();
         let line = serde_json::to_string(&ResolveItem::of(&sc).unwrap()).unwrap();
         assert_eq!(line, r#"{"provider":"soundcloud","item":"291313240"}"#);

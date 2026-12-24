@@ -96,7 +96,7 @@ impl Whole<'_> {
                             });
                             cards.extend(remote_cards(page));
                         }
-                        // SoundCloud has no artist pages to read: its albums come as rows.
+                        // YouTube has no artist pages, and a page may be gone.
                         None
                         | Some(Err(StreamError::Unsupported(..) | StreamError::NotFound | StreamError::Withheld(..))) =>
                             {}
@@ -131,10 +131,10 @@ impl Whole<'_> {
         };
         let late = answer.providers.iter().any(|p| p.status == SearchStatus::Late);
         if !late || answer.hits.iter().any(known) {
-            return Ok(answer.hits);
+            return Ok(without_namesakes(answer.hits, key));
         }
         // The same question goes on: nobody is asked twice.
-        Ok(self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?.hits)
+        Ok(without_namesakes(self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?.hits, key))
     }
 
     /// The pages of the artists of this name among `hits`, in their order, all asked for at once.
@@ -407,6 +407,17 @@ fn record_card(r: Record) -> Option<AlbumCard> {
     })
 }
 
+/// `hits` without the SoundCloud accounts that only share the name: anybody may take any name there. What an
+/// account has counts when no other service knows the artist, and then only the first account's.
+fn without_namesakes(mut hits: Vec<RemoteHit>, key: &NameKey) -> Vec<RemoteHit> {
+    let is_there = |h: &RemoteHit| h.target.provider() == ProviderId::SoundCloud;
+    let is_page = |h: &RemoteHit| matches!(h.target, RemoteRef::Artist(_)) && NameKey::artist(&h.title) == *key;
+    let known = hits.iter().any(|h| is_page(h) && !is_there(h));
+    let mut seen = false;
+    hits.retain(|h| !is_there(h) || (!known && (!is_page(h) || !std::mem::replace(&mut seen, true))));
+    hits
+}
+
 fn remote_cards(a: RemoteArtist) -> Vec<AlbumCard> {
     let albums = a.albums.into_iter().filter_map(|h| album_card(h, "album"));
     albums.chain(a.singles.into_iter().filter_map(|h| album_card(h, "single"))).collect()
@@ -439,6 +450,7 @@ enum Patience {
 #[cfg(test)]
 mod tests {
     use chorus_domain::id::Uid;
+    use chorus_domain::stream::ArtistRef;
 
     use super::*;
 
@@ -474,6 +486,31 @@ mod tests {
 
     fn told(cards: &[AlbumCard]) -> Vec<(&str, bool, u32)> {
         cards.iter().map(|c| (c.title.as_str(), c.ours.is_some(), c.held)).collect()
+    }
+
+    /// Anybody may call an account at SoundCloud after a band.
+    #[test]
+    fn an_account_of_the_same_name_counts_only_when_nobody_else_knows_the_artist() {
+        let page = |provider, id: &str| RemoteHit {
+            target: RemoteRef::Artist(ArtistRef::parse(provider, id).unwrap()),
+            title: "Kai Moreno".into(),
+            version: RecordingVersion::Original,
+            artists: Vec::new(),
+            album: None,
+            duration_ms: None,
+            year: None,
+            thumbnail: None,
+            explicit: false,
+            album_type: None,
+            plays: None,
+        };
+        let key = NameKey::artist("Kai Moreno");
+        let cloud = || vec![page(ProviderId::SoundCloud, "5"), page(ProviderId::SoundCloud, "6")];
+        let keys = |hits: Vec<RemoteHit>| hits.iter().map(|h| h.target.key()).collect::<Vec<_>>();
+        assert_eq!(keys(without_namesakes(cloud(), &key)), ["5"], "the first of them");
+        let mut all = cloud();
+        all.insert(1, page(ProviderId::YtMusic, "UCabc"));
+        assert_eq!(keys(without_namesakes(all, &key)), ["UCabc"]);
     }
 
     #[test]

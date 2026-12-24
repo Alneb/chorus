@@ -17,7 +17,7 @@ use chorus_domain::link::{Link, LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::time::UnixMs;
 
-use crate::mb_cache::mb_cached;
+use crate::mb_cache::{MbCached, mb_cached};
 use crate::scrobble::{corrupt, raw_text};
 use crate::{Result, Store, UnlinkedKey, WriteTx};
 

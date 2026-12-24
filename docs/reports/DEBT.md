@@ -10,13 +10,13 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 16 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 15 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
-| Files doing several unrelated jobs (cohesion split candidates) | 8 | 7 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
+| Files doing several unrelated jobs (cohesion split candidates) | 7 | 7 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 46 | 46 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 10 | 10 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
@@ -100,8 +100,8 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:123 clippy::cast_precision_loss`
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
-- `crates/chorus-store/src/edit.rs:523 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:418 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/edit.rs:510 clippy::too_many_arguments`
+- `crates/chorus-store/src/lib.rs:422 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1373 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -160,27 +160,7 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (16)
-
-| File | Count |
-|---|---:|
-| `crates/chorus-store/src/scrobble.rs` | 2 |
-| `crates/chorus-api/src/lib.rs` | 1 |
-| `crates/chorus-domain/src/tags.rs` | 1 |
-| `crates/chorus-perf/src/synth.rs` | 1 |
-| `crates/chorus-server/src/main.rs` | 1 |
-| `crates/chorus-services/src/playlist_files/import.rs` | 1 |
-| `crates/chorus-services/src/scanner.rs` | 1 |
-| `crates/chorus-store/src/catalog.rs` | 1 |
-| `crates/chorus-store/src/edit.rs` | 1 |
-| `crates/chorus-store/src/review.rs` | 1 |
-| `crates/chorus-store/src/search.rs` | 1 |
-| `crates/chorus-subsonic/src/lib.rs` | 1 |
-| `crates/chorus-tui/src/action.rs` | 1 |
-| `crates/chorus-tui/src/app.rs` | 1 |
-| `crates/chorus-tui/src/ui/mod.rs` | 1 |
-
-<details><summary>every location</summary>
+### Functions over 80 lines (production code) (15)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
 - `crates/chorus-domain/src/tags.rs:149 spec (99 lines)`
@@ -189,7 +169,6 @@ None.
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-store/src/catalog.rs:994 artist_profiles (91 lines)`
-- `crates/chorus-store/src/edit.rs:398 journaled_as (560 lines)`
 - `crates/chorus-store/src/review.rs:105 decide_review (81 lines)`
 - `crates/chorus-store/src/scrobble.rs:585 append_play_events (101 lines)`
 - `crates/chorus-store/src/scrobble.rs:782 insert_listen (83 lines)`
@@ -198,8 +177,6 @@ None.
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
-
-</details>
 
 ### Files over 1000 lines (5)
 
@@ -295,7 +272,7 @@ None.
 
 None.
 
-### Files doing several unrelated jobs (cohesion split candidates) (8)
+### Files doing several unrelated jobs (cohesion split candidates) (7)
 
 - `crates/chorus-tui/src/app.rs 1868 lines, 2 big groups, z = 4.5`
 - `crates/chorus-store/src/merge.rs 1564 lines, 4 big groups, z = 2.7`
@@ -303,7 +280,6 @@ None.
 - `crates/chorus-client-core/src/player.rs 904 lines, 4 big groups, z = 3.0`
 - `crates/chorus-domain/src/naming.rs 797 lines, 2 big groups, z = 3.1`
 - `crates/chorus-store/src/claim.rs 667 lines, 2 big groups, z = 2.7`
-- `crates/chorus-store/src/links.rs 604 lines, 3 big groups, z = 3.1`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 
 ### Copied blocks in production code (jscpd clones) (46)
@@ -390,7 +366,7 @@ None.
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
-- `crates/chorus-store/src/links.rs:446-451 = crates/chorus-store/src/links.rs:508-513 (6 lines)`
+- `crates/chorus-store/src/links.rs:309-314 = crates/chorus-store/src/links.rs:371-376 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
@@ -466,7 +442,7 @@ None.
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:535 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:204 (CCN 24)`
-- `Edit::label crates/chorus-store/src/edit.rs:140 (CCN 22)`
+- `Edit::label crates/chorus-store/src/edit.rs:137 (CCN 22)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:129 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:410 (CCN 21)`
@@ -494,7 +470,7 @@ None.
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
-- `Edit::place crates/chorus-store/src/edit.rs:170 (CCN 16)`
+- `Edit::place crates/chorus-store/src/edit.rs:164 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
 
 </details>

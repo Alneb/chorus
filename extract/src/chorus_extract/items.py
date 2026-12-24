@@ -9,7 +9,8 @@ An item::
 
     {"kind": "song"|"video"|"upload"|"album"|"artist",
      "id": str,                 # a video id (song, video), a SoundCloud track id (upload),
-                                # a browse id (album), a channel id (artist)
+                                # a browse id (album), a channel id (artist); at SoundCloud
+                                # the numbers of a playlist and of a user
      "title": str,
      "artists": [{"name": str, "id": str|null}],
      "album": {"name": str, "id": str|null} | null,
@@ -172,7 +173,60 @@ def soundcloud_playable(t: Row) -> bool:
     return False
 
 
-def soundcloud_track(t: Row) -> Row | None:
+def soundcloud_picture(art: Any) -> str | None:
+    """A picture's address in the biggest size SoundCloud serves ("-large" is 100 px)."""
+    return art.replace("-large.", "-t500x500.") if isinstance(art, str) and art else None
+
+
+def soundcloud_album(a: Any) -> Row | None:
+    """A SoundCloud album, EP or single (a playlist its owner says is a record; anybody's list of
+    favourites isn't one).
+
+    The artist is the one its songs are credited to, when that is one and the same (a label's
+    account holds records of many artists), else the account. A record comes with its first songs
+    whole: when none of them plays here (the labels' are for SoundCloud's own apps), it is left out."""
+    if not isinstance(a, dict) or not a.get("id") or not a.get("is_album") or not (a.get("title") or "").strip():
+        return None
+    songs = [t for t in a.get("tracks") or [] if isinstance(t, dict) and t.get("title")]
+    if songs and not any(soundcloud_playable(t) for t in songs):
+        return None
+    credits = [(t.get("publisher_metadata") or {}).get("artist") for t in songs]
+    user = (a.get("user") or {}).get("username")
+    artist = credits[0] if credits and credits[0] and len(set(credits)) == 1 else user
+    released = a.get("release_date") or a.get("published_at") or a.get("created_at") or ""
+    kind = a.get("set_type")
+    return {
+        "kind": "album",
+        "id": str(a["id"]),
+        "title": a["title"].strip(),
+        "artists": [{"name": artist, "id": None}] if artist else [],
+        "album": None,
+        "duration_s": None,
+        "year": year({"year": released[:4]}),
+        "track": None,
+        "thumbnail": soundcloud_picture(a.get("artwork_url")),
+        "explicit": False,
+        "album_type": {"ep": "EP"}.get(kind, kind.capitalize()) if isinstance(kind, str) and kind else "Album",
+        "plays": None,
+    }
+
+
+# An account with fewer followers, and not verified, is taken for a listener's.
+FEW_FOLLOWERS = 100
+
+
+def soundcloud_user(u: Any) -> Row | None:
+    """A SoundCloud account that makes music: it has songs, and is verified or followed."""
+    if not isinstance(u, dict) or not u.get("id") or not u.get("username") or not u.get("track_count"):
+        return None
+    if not u.get("verified") and (u.get("followers_count") or 0) < FEW_FOLLOWERS:
+        return None
+    return _item(
+        "artist", str(u["id"]), {"title": u["username"]}, thumbnail=soundcloud_picture(u.get("avatar_url"))
+    )
+
+
+def soundcloud_track(t: Any) -> Row | None:
     """A SoundCloud api-v2 track as an ``upload`` item (the artist's own, or someone's upload).
 
     The artist is the label's credit (``publisher_metadata.artist``) when there is one, else the
@@ -185,7 +239,6 @@ def soundcloud_track(t: Row) -> Row | None:
     album_name = pm.get("album_title") or pm.get("release_title")
     dur = t.get("full_duration") or t.get("duration")
     released = t.get("release_date") or t.get("display_date") or t.get("created_at") or ""
-    art = t.get("artwork_url") or (t.get("user") or {}).get("avatar_url")
     return {
         "kind": "upload",
         "id": str(t["id"]),
@@ -195,8 +248,7 @@ def soundcloud_track(t: Row) -> Row | None:
         "duration_s": int(round(dur / 1000)) if isinstance(dur, (int, float)) and dur > 0 else None,
         "year": year({"year": released[:4]}),
         "track": None,
-        # "-large" is 100 px; "-t500x500" is the biggest SoundCloud serves.
-        "thumbnail": art.replace("-large.", "-t500x500.") if isinstance(art, str) else None,
+        "thumbnail": soundcloud_picture(t.get("artwork_url") or (t.get("user") or {}).get("avatar_url")),
         "explicit": bool(pm.get("explicit")),
         "album_type": None,
         "plays": t.get("playback_count") if isinstance(t.get("playback_count"), int) else None,

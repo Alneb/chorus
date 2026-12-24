@@ -163,6 +163,8 @@ pub enum RefError {
     BrowseId,
     #[error("not a SoundCloud track id (a positive integer)")]
     SoundCloud,
+    #[error("not the number of a SoundCloud album or user")]
+    SoundCloudPage,
     #[error("not a Bandcamp track or album URL")]
     Bandcamp,
     #[error("not a stream (provider:id)")]
@@ -229,6 +231,26 @@ impl SoundCloudTrackId {
 
     pub const fn get(self) -> u64 {
         self.0
+    }
+}
+
+/// SoundCloud's number of an album (a playlist there) or of a user, kept as the text it is asked by.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[serde(transparent)]
+pub struct SoundCloudPageId(String);
+
+impl SoundCloudPageId {
+    pub fn parse(s: &str) -> Result<Self, RefError> {
+        // One page has one name: no "+7" and no "007".
+        SoundCloudTrackId::parse(s)
+            .ok()
+            .filter(|n| n.get().to_string() == s)
+            .map(|_| Self(s.to_owned()))
+            .ok_or(RefError::SoundCloudPage)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -420,11 +442,12 @@ impl fmt::Display for StreamRef {
     }
 }
 
-/// A page at a provider: a YouTube Music browse id, or a Bandcamp page of kind `B` (an album
-/// page, a band page). [`AlbumRef`] and [`ArtistRef`] are its two uses.
+/// A page at a provider: a YouTube Music browse id, SoundCloud's number, or a Bandcamp page of kind `B`
+/// (an album page, a band page). [`AlbumRef`] and [`ArtistRef`] are its two uses.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PageRef<B> {
     YtMusic(BrowseId),
+    SoundCloud(SoundCloudPageId),
     Bandcamp(B),
 }
 
@@ -456,6 +479,7 @@ impl<B: BandcampPage> PageRef<B> {
     pub const fn provider(&self) -> ProviderId {
         match self {
             Self::YtMusic(_) => ProviderId::YtMusic,
+            Self::SoundCloud(_) => ProviderId::SoundCloud,
             Self::Bandcamp(_) => ProviderId::Bandcamp,
         }
     }
@@ -463,6 +487,7 @@ impl<B: BandcampPage> PageRef<B> {
     pub fn key(&self) -> &str {
         match self {
             Self::YtMusic(b) => b.as_str(),
+            Self::SoundCloud(n) => n.as_str(),
             Self::Bandcamp(u) => u.page_str(),
         }
     }
@@ -471,15 +496,16 @@ impl<B: BandcampPage> PageRef<B> {
         match provider {
             ProviderId::YtMusic => Ok(Self::YtMusic(BrowseId::parse(s)?)),
             ProviderId::Bandcamp => Ok(Self::Bandcamp(B::parse_page(s)?)),
-            ProviderId::YouTube | ProviderId::SoundCloud => Err(RefError::BrowseId),
+            ProviderId::SoundCloud => Ok(Self::SoundCloud(SoundCloudPageId::parse(s)?)),
+            ProviderId::YouTube => Err(RefError::BrowseId),
         }
     }
 }
 
-/// An album (or EP, single) page at a provider: a Bandcamp album page (B2) or a YouTube Music one.
+/// An album (or EP, single) page at a provider.
 pub type AlbumRef = PageRef<BandcampItemUrl>;
 
-/// An artist page at a provider (a YouTube Music channel, a Bandcamp band or label page).
+/// An artist page at a provider (a YouTube Music channel, a SoundCloud user, a Bandcamp band or label page).
 pub type ArtistRef = PageRef<BandcampBandUrl>;
 
 /// What a remote row points at. The row's kind follows from it, so a "song" pointing at an
@@ -676,6 +702,17 @@ mod tests {
         assert_eq!(BandcampBandUrl::parse("https://a.bandcamp.com/").unwrap().as_str(), "https://a.bandcamp.com");
         assert!(BandcampBandUrl::parse("http://a.bandcamp.com").is_err());
         assert!(BandcampBandUrl::parse("https://a.bandcamp.com/music").is_err());
+    }
+
+    #[test]
+    fn soundclouds_pages_are_named_by_their_number() {
+        let album = AlbumRef::parse(ProviderId::SoundCloud, "317235628").unwrap();
+        assert_eq!((album.provider(), album.key()), (ProviderId::SoundCloud, "317235628"));
+        assert_eq!(ArtistRef::parse(ProviderId::SoundCloud, "475471").unwrap().key(), "475471");
+        for bad in ["", "0", "-3", "+7", "007", "MPREb_1", "https://soundcloud.com/x"] {
+            assert_eq!(AlbumRef::parse(ProviderId::SoundCloud, bad), Err(RefError::SoundCloudPage), "{bad}");
+        }
+        assert!(AlbumRef::parse(ProviderId::YouTube, "317235628").is_err(), "a video site has no album pages");
     }
 
     #[test]
