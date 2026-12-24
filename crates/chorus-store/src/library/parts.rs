@@ -79,12 +79,7 @@ impl WriteTx {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
         }
         let dir = self.scan_dir(scan).await?;
-        let root = self.ensure_root(dir, &f.path).await?;
-        let fp = FileFingerprint { size: f.size, mtime: f.mtime };
-        let file = self.upsert_file(FileKind::Audio, &f.path, fp, (dir, root.map(|r| r.0)), scan).await?;
-        if let Some(raw) = &f.raw_tags {
-            self.record_tags(file, raw).await?;
-        }
+        let file = self.index_audio(dir, f, scan).await?;
         // Words in the file's tags are of no one song.
         self.clear_file_lyrics(file).await?;
 
