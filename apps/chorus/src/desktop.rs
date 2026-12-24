@@ -1,15 +1,20 @@
 //! The desktop's media widget and media keys (MPRIS on Linux), through client-core's
-//! [`media_keys`].
+//! [`media_keys`], and the network it is on.
 
 use std::time::Duration;
 
 use chorus_client_core::media_keys::{self, MediaKeys, NowPlaying};
 use chorus_client_core::now::{self, Now, State};
 
-use crate::Core;
+use crate::{Core, network};
 
-/// Publish what plays, for as long as `core` runs.
+/// Publish what plays and notice other networks, for as long as `core` runs.
 pub async fn follow(core: Core) {
+    let networks = network::watch(core.session.clone());
+    tokio::join!(publish(core), networks);
+}
+
+async fn publish(core: Core) {
     let controlled = core.stage();
     let keys = MediaKeys::start("chorus", "chorus", move |command| {
         let stage = controlled.clone();

@@ -6,6 +6,7 @@
 //! * [`media`]: the `chorus-media` scheme, for covers;
 //! * [`player`]: the core's player behind the page's `Player` interface;
 //! * [`chorus_client_core::now`]: what plays, for the phone's notification and the desktop's media keys;
+//! * `network`: on the desktop, whether it is on another network;
 //! * [`offline`]: music kept on this device;
 //! * [`sign_in`]: the stored login, and a new one;
 //! * [`gate`]: the login at an Authelia in front of the server.
@@ -17,6 +18,8 @@ mod bridge;
 mod desktop;
 mod gate;
 mod media;
+#[cfg(not(target_os = "android"))]
+mod network;
 mod offline;
 mod player;
 mod sign_in;

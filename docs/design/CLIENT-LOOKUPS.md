@@ -78,8 +78,9 @@ Downloads don't do this. They are tried again later and go on by themselves when
 ### On another network
 
 On another network YouTube sees another address. The app then forgets the visitor name, the failures, the 15 minutes and
-the addresses it found, and starts over. An app calls `Session::network(true)` when its platform reports another network;
-the Android app does. The desktop app doesn't yet, so there the 15 minutes run out as usual.
+the addresses it found, and starts over. An app calls `Session::network(true)` when it is on another network. Android
+tells its app; the desktop app looks every 5 seconds whether its own address on the way out is another one, which sends
+nothing (`apps/chorus/src/network.rs`).
 
 ## What it changes
 
