@@ -76,11 +76,12 @@ impl Proposer {
 }
 
 /// Those who propose artists, each with its say. ListenBrainz found the most artists somebody took up later, but mostly
-/// names everybody knows; the map finds as many beside it that are less known. The catalogue's shared songs count a
-/// quarter, as the hold-out test set. The first two go by what people play, so their reasons come first.
+/// names everybody knows; the map names others. With more than half of ListenBrainz' say it cost right ones
+/// (docs/design/DISCOVERY.md, "People with similar taste"). The catalogue's shared songs count a quarter, as the hold-out
+/// test set. The first two go by what people play, so their reasons come first.
 const VOICES: [(Proposer, f64); 4] = [
     (Proposer::Source(Source::ListenBrainz), 2.0),
-    (Proposer::Map, 2.0),
+    (Proposer::Map, 1.0),
     (Proposer::Source(Source::MusicBrainz), 0.5),
     (Proposer::Source(Source::Catalogue), 0.5),
 ];
