@@ -15,6 +15,8 @@ use chorus_store::{NewStream, SourceLink, Store, TrackPlace};
 use super::Metadata;
 
 const ISRC: &str = "JPU902203546";
+/// Of a song MusicBrainz hasn't.
+const UNKNOWN: &str = "JPU900000001";
 const THEIRS: &str = "44444444-4444-4444-8444-444444444444";
 
 /// Has the song under its own name; remembers the ISRCs and titles it was asked for.
@@ -23,19 +25,19 @@ struct ByIsrc {
     asked: Mutex<Vec<Vec<String>>>,
 }
 
-fn recording(source: Source, kind: RecordKind, id: &str, title: &str) -> Record {
+fn recording(source: Source, kind: RecordKind, id: &str, (title, isrc): (&str, &str)) -> Record {
     Record {
         reference: RecordRef::new(source, kind, id).unwrap(),
         facts: Facts {
             title: Some(title.into()),
-            isrcs: vec![ISRC.into()],
+            isrcs: vec![isrc.into()],
             length: Some(Length::millis(114_826)),
             ..Facts::default()
         },
         tracks: vec![],
         stated: vec![Stated {
             field: FieldId::Recording(RecordingField::Isrc),
-            value: ISRC.into(),
+            value: isrc.into(),
             share: Share::FULL,
         }],
         related: vec![],
@@ -44,7 +46,16 @@ fn recording(source: Source, kind: RecordKind, id: &str, title: &str) -> Record 
 }
 
 fn theirs() -> Record {
-    recording(Source::MusicBrainz, RecordKind::Recording, THEIRS, "強大な呪い")
+    recording(Source::MusicBrainz, RecordKind::Recording, THEIRS, ("強大な呪い", ISRC))
+}
+
+impl ByIsrc {
+    fn answer(&self, queries: &[Query]) -> Vec<Record> {
+        let words = |q: &Query| q.facts.isrcs.first().or(q.facts.title.as_ref()).cloned().unwrap_or_default();
+        self.asked.lock().unwrap().push(queries.iter().map(words).collect());
+        let known = queries.iter().any(|q| q.facts.isrcs.iter().any(|i| i == ISRC));
+        if known { vec![theirs()] } else { vec![] }
+    }
 }
 
 impl MetadataSource for ByIsrc {
@@ -60,8 +71,8 @@ impl MetadataSource for ByIsrc {
     fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
         Ok(theirs())
     }
-    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
-        ready(Ok(vec![]))
+    fn candidates(&self, query: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        ready(Ok(self.answer(std::slice::from_ref(query))))
     }
     fn candidates_of_any(
         &self,
@@ -70,10 +81,7 @@ impl MetadataSource for ByIsrc {
         if queries.iter().any(|q| q.kind != RecordKind::Recording) {
             return ready(Ok(Some(vec![])));
         }
-        let words = |q: &Query| q.facts.isrcs.first().or(q.facts.title.as_ref()).cloned().unwrap_or_default();
-        self.asked.lock().unwrap().push(queries.iter().map(words).collect());
-        let known = queries.iter().any(|q| q.facts.isrcs.iter().any(|i| i == ISRC));
-        ready(Ok(Some(if known { vec![theirs()] } else { vec![] })))
+        ready(Ok(Some(self.answer(queries))))
     }
 }
 
@@ -102,18 +110,23 @@ async fn a_streamed_song_is_asked_about_by_the_catalogues_isrc() {
     let (store, _dir) = store().await;
     let song = streamed(&store, "4IJI6soiQhI", "A Powerful Curse").await;
     let other = streamed(&store, "4IJI6soiQh2", "Another").await;
-    let catalogue = recording(Source::Catalogue, RecordKind::Track, "4aawyAB9vmqN3uQ7FjRGTy", "A Powerful Curse");
     let mut tx = store.write().await.unwrap();
-    tx.link_unjournaled(&SourceLink {
-        entity: EntityKind::Recording,
-        id: song,
-        record: catalogue.reference.clone(),
-        method: LinkMethod::Text,
-        confidence: 0.9,
-    })
-    .await
-    .unwrap();
-    tx.put_record_claims(&catalogue).await.unwrap();
+    for (id, external, title, isrc) in [
+        (song, "4aawyAB9vmqN3uQ7FjRGTy", "A Powerful Curse", ISRC),
+        (other, "4aawyAB9vmqN3uQ7FjRGTz", "Another", UNKNOWN),
+    ] {
+        let catalogue = recording(Source::Catalogue, RecordKind::Track, external, (title, isrc));
+        tx.link_unjournaled(&SourceLink {
+            entity: EntityKind::Recording,
+            id,
+            record: catalogue.reference.clone(),
+            method: LinkMethod::Text,
+            confidence: 0.9,
+        })
+        .await
+        .unwrap();
+        tx.put_record_claims(&catalogue).await.unwrap();
+    }
     tx.commit().await.unwrap();
 
     let source = Arc::new(ByIsrc::default());
@@ -123,7 +136,7 @@ async fn a_streamed_song_is_asked_about_by_the_catalogues_isrc() {
     let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert_eq!((r.songs_asked, r.songs), (2, 1), "{r:?}");
     // By name only the one no ISRC found.
-    assert_eq!(*source.asked.lock().unwrap(), [[ISRC], ["Another"]]);
+    assert_eq!(*source.asked.lock().unwrap(), [vec![ISRC, UNKNOWN], vec!["Another"]]);
     let links = store.source_links(EntityKind::Recording, song).await.unwrap();
     let link = links.iter().find(|l| l.link.record.source == Source::MusicBrainz).unwrap();
     assert_eq!((link.link.record.external_id(), link.link.method), (THEIRS, LinkMethod::Isrc));
