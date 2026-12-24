@@ -78,6 +78,7 @@ pub mod path;
 pub mod path_rules;
 pub mod picture;
 pub mod pipeline;
+pub mod play_origin;
 pub mod playlist;
 pub mod provider;
 pub mod quality;

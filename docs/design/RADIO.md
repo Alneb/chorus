@@ -134,6 +134,9 @@ only the first.
 | `artist_say`, `genre_say` | What the user set by hand |
 | `exclusion` | What never plays unasked |
 
+How well radios do is measured, by known and new songs, place and *How far it goes*:
+[Where a play came from](SCROBBLES.md#where-a-play-came-from).
+
 ## Limitations
 
 - How a song sounds plays no part: see [what was tried](TASTE-MODEL.md#what-sound-tells).
