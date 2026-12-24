@@ -167,7 +167,7 @@ None.
 - `crates/chorus-api/src/lib.rs:180 documented (89 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:314 serve (120 lines)`
-- `crates/chorus-subsonic/src/lib.rs:555 dispatch (90 lines)`
+- `crates/chorus-subsonic/src/lib.rs:555 dispatch (93 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
 

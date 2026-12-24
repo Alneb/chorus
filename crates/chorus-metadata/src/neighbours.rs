@@ -1,7 +1,9 @@
-//! The artists credited on the same songs as one artist, as the catalogue counts them:
-//! one format for the catalogue's answer, keyed by
-//! Spotify ids, and for the record kept of it, keyed by MusicBrainz ids once MusicBrainz said
-//! which artist each Spotify id is. Both read back with [`SharedSongs::record`].
+//! Neighbours of artists that come from a service which doesn't speak in MusicBrainz ids, and the records kept of them:
+//!
+//! * [`SharedSongs`]: who is credited on the same songs, as the catalogue counts them: one format for the catalogue's
+//!   answer, keyed by Spotify ids, and for the record, keyed by MusicBrainz ids once MusicBrainz said which artist each
+//!   Spotify id is. Both read back with [`SharedSongs::record`].
+//! * [`Liked`]: whom the same people play, as Last.fm and YouTube Music list them.
 
 use chorus_domain::id::Mbid;
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,40 @@ impl SharedSongs {
     }
 }
 
+/// An artist the same people play, as a service lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Liked {
+    /// The MusicBrainz id the service gives, if any.
+    pub mbid: Option<String>,
+    pub name: String,
+    /// How near, of 1000.
+    pub near: u32,
+}
+
+impl Liked {
+    /// What a service's list says of `reference`'s artist, the nearest at 1. Those without a MusicBrainz id, or without
+    /// any nearness, are left out.
+    pub fn record(reference: RecordRef, list: &[Self]) -> Record {
+        let best = list.iter().map(|l| l.near).max().unwrap_or(0);
+        let related = list
+            .iter()
+            .filter(|l| l.near > 0)
+            .filter_map(|l| {
+                let id = l.mbid.clone().filter(|id| Mbid::<()>::parse(id).is_ok())?;
+                Some(RelatedRecord {
+                    relation: Related::Similar,
+                    reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id).ok()?,
+                    name: l.name.clone(),
+                    credited_as: None,
+                    share: Share::of(l.near, best),
+                })
+            })
+            .collect();
+        let payload = serde_json::to_string(list).unwrap_or_default();
+        Record { reference, facts: Facts::default(), tracks: Vec::new(), stated: Vec::new(), related, payload }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +102,15 @@ mod tests {
 
     fn near(id: &str, shared: u32) -> Neighbour {
         Neighbour { id: id.to_owned(), name: id.to_owned(), shared }
+    }
+
+    #[test]
+    fn a_list_keeps_its_order_and_only_those_with_an_id() {
+        let liked = |mbid: Option<&str>, near| Liked { mbid: mbid.map(str::to_owned), name: "x".into(), near };
+        let reference = RecordRef::new(Source::LastFm, RecordKind::Artist, KODE9).unwrap();
+        let list = [liked(Some(KODE9), 800), liked(None, 700), liked(Some(KODE9), 400), liked(Some("no id"), 300)];
+        let shares: Vec<f64> = Liked::record(reference, &list).related.iter().map(|r| r.share.get()).collect();
+        assert_eq!(shares, [1.0, 0.5]);
     }
 
     #[test]

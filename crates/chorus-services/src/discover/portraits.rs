@@ -33,7 +33,7 @@ pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<
         return Ok(found);
     }
     for a in store.faceless_artists(FROM.into(), AT_ONCE).await? {
-        let picture = match portrait(art, discover, &a).await {
+        let picture = match portrait(store, art, discover, &a).await {
             Ok(picture) => picture,
             Err(NotNow { all, why }) => {
                 debug!(error = %why, "no picture of an artist now");
@@ -67,11 +67,12 @@ struct NotNow {
 
 /// The picture of `a`, fetched and kept; `None`: the service has none that is certainly theirs.
 async fn portrait(
+    store: &Store,
     art: &ArtCache,
     discover: &Discover,
     a: &FacelessArtist,
 ) -> std::result::Result<Option<NewPicture>, NotNow> {
-    let face = match asked_by(Who::Itself, face_of(discover, a)).await {
+    let face = match asked_by(Who::Itself, face_of(store, discover, a)).await {
         Ok(Some(face)) => face,
         Ok(None) | Err(StreamError::NotFound) => return Ok(None),
         Err(e) => {
@@ -95,7 +96,11 @@ async fn portrait(
 }
 
 /// The picture on the page that is certainly `a`'s.
-async fn face_of(discover: &Discover, a: &FacelessArtist) -> std::result::Result<Option<CoverUrl>, StreamError> {
+async fn face_of(
+    store: &Store,
+    discover: &Discover,
+    a: &FacelessArtist,
+) -> std::result::Result<Option<CoverUrl>, StreamError> {
     let Some(query) = SearchQuery::new(&a.name, 5) else { return Ok(None) };
     let kinds = Kinds { tracks: false, albums: false, artists: true };
     let hits = discover.provider(FROM)?.search(&query, kinds).await?;
@@ -107,6 +112,7 @@ async fn face_of(discover: &Discover, a: &FacelessArtist) -> std::result::Result
             page => page?,
         };
         if is_theirs(&page, &a.titles) {
+            crate::metadata::neighbours::page_names(store, a.artist, &page).await;
             let shown = page.thumbnail.as_ref().or(hit.thumbnail.as_ref());
             return Ok(shown.and_then(|t| CoverUrl::parse(t, FROM)));
         }
@@ -147,15 +153,16 @@ mod tests {
             related: Vec::new(),
         });
         let discover = Discover::new(vec![Arc::new(service)], None);
+        let (store, _dir) = store().await;
         let of = |name: &str, title: &str| FacelessArtist {
             artist: Id::from_raw(1),
             name: name.into(),
             titles: vec![title.into()],
         };
-        let face = face_of(&discover, &of("moth choir", "Paper Moon (Remastered)")).await.unwrap().unwrap();
+        let face = face_of(&store, &discover, &of("moth choir", "Paper Moon (Remastered)")).await.unwrap().unwrap();
         assert!(face.address().starts_with("https://yt3.googleusercontent.com/abc"), "{}", face.address());
-        assert_eq!(face_of(&discover, &of("Moth Choir", "Another Song")).await.unwrap(), None, "a namesake");
-        assert_eq!(face_of(&discover, &of("Moth", "Paper Moon")).await.unwrap(), None, "another name");
+        assert_eq!(face_of(&store, &discover, &of("Moth Choir", "Another Song")).await.unwrap(), None, "a namesake");
+        assert_eq!(face_of(&store, &discover, &of("Moth", "Paper Moon")).await.unwrap(), None, "another name");
     }
 
     /// Has nobody's page, and breaks over one artist.

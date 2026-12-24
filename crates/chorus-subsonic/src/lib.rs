@@ -607,8 +607,11 @@ async fn dispatch(
             similar::songs(svc, p, f, "similarSongs2", need_device(device, "a mix needs a user")?, &st).await?
         }
         Method::GetTopSongs => similar::top(app, p, f, need_device(device, "plays need a user")?, &st).await?,
-        Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo", &pictures).await?,
-        Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2", &pictures).await?,
+        Method::GetArtistInfo | Method::GetArtistInfo2 => {
+            let element = if method == Method::GetArtistInfo { "artistInfo" } else { "artistInfo2" };
+            let user = need_device(device, "whom they turned away is a user's")?.user.id;
+            info::artist(svc, user, p, f, element, &pictures).await?
+        }
         Method::GetAlbumInfo => info::album(svc, p, f, &pictures).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
         Method::Star | Method::Unstar | Method::SetRating | Method::CreateBookmark | Method::DeleteBookmark => {

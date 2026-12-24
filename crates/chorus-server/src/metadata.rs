@@ -108,7 +108,8 @@ pub struct SourceArgs {
     /// the list of everything that came out, for the new releases of artists people here like. On by default
     /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz
     /// ids of the library's artists and of artists played here at least five times, one id a request: no
-    /// user names, listens, counts, times or tokens.
+    /// user names, listens, counts, times or tokens. With a Last.fm API account, Last.fm is asked about the same
+    /// artists, by name where it doesn't know the id.
     #[arg(
         long,
         global = true,
@@ -282,17 +283,18 @@ pub fn gathering(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
-/// Find the library's neighbours in the background: similar artists, and those sharing songs in the
-/// catalogue (each nothing while its sources are off).
+/// Find the library's neighbours in the background: similar artists, those sharing songs in the catalogue, and whom
+/// Last.fm's listeners play (each nothing while its sources are off).
 pub fn relating(metadata: Metadata, every: Duration) -> Job {
     Job::new("neighbouring artists", every, move || {
         let metadata = metadata.clone();
         async move {
             let similar = metadata.neighbours_pass(PER_PASS).await;
             let shared = metadata.shared_songs_pass(PER_PASS).await;
-            // Both were tried: one failing is no reason to skip the other.
-            let (similar, shared) = (similar?, shared?);
-            Ok(similar.is_full(PER_PASS) || shared.is_full(PER_PASS))
+            let liked = metadata.liked_pass(PER_PASS).await;
+            // All were tried: one failing is no reason to skip the others.
+            let passes = [similar?, shared?, liked?];
+            Ok(passes.iter().any(|p| p.is_full(PER_PASS)))
         }
     })
     .when_due()

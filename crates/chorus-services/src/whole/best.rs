@@ -115,6 +115,7 @@ impl Whole<'_> {
         }
         Ok(match self.provider_artist(&row.name, &ours).await {
             Some(page) => {
+                crate::metadata::neighbours::page_names_soon(self.store, id, &page);
                 let from = page.target.provider();
                 (heard(page.songs, from), ListFrom::Provider(from))
             }

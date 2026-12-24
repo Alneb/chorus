@@ -517,9 +517,25 @@ or the map did, the apps say "people who play X and Y play them too". For a band
 they say "because you play X".
 
 **Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library
-who share people with them, then artists near them: played by the same people (ListenBrainz) or credited on the same songs (the catalogue).
+who share people with them, then artists near them: played by the same people (ListenBrainz, Last.fm, YouTube Music) or
+credited on the same songs (the catalogue).
 
-`--similar-artists false` (`CHORUS_SIMILAR_ARTISTS`) turns off the questions to ListenBrainz about artists and new releases.
+- **Their order:** each source says how near an artist is, and the words of several add up. ListenBrainz' counts whole,
+  Last.fm's 0.8, the catalogue's and YouTube Music's half. So an artist whom two sources name usually comes before one
+  whom a single source names.
+- **Last.fm** is asked in the background, once a month for each artist, when the server has an
+  [API account](SCROBBLES.md#the-lastfm-api-account) whose owner has Last.fm Pro. Without one nothing is asked. Its answers
+  are forgotten after 30 days.
+- **YouTube Music** is never asked for this. Its artist pages name related artists, and chorus keeps those of the pages it
+  reads anyway: for a picture, an artist nobody else has albums of, or a page somebody opens.
+- **Who is meant:** a MusicBrainz id leads. A name counts only when it means one artist among the library's and those the
+  sources with ids name. Anybody else is left out.
+- An artist whom the user dismissed, left out of recommendations or gave one star isn't listed as near. A band's member stays.
+
+In the suggestions Last.fm and YouTube Music count as much as MusicBrainz and the catalogue, a quarter of ListenBrainz. That
+is a cautious guess: neither was measured, as no public data has their lists.
+
+`--similar-artists false` (`CHORUS_SIMILAR_ARTISTS`) turns off the questions to ListenBrainz about artists and new releases, and those to Last.fm about artists.
 
 <a id="who-one-likes"></a>
 ### Who one likes
@@ -762,7 +778,7 @@ Rules:
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - The searches of the Subsonic and Jellyfin APIs give songs of the services, but no albums or artists [G-179].
-- Related artists don't come from YouTube Music or Last.fm [G-181].
+- YouTube Music's related artists are known only of artists whose page was read for something else.
 - Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs to try need a ListenBrainz account, and the weekly playlists are ListenBrainz' own: the map has no say in those.
 - Songs heard in other apps can't be captured into chorus [G-185].

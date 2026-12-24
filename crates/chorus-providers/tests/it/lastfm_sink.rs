@@ -10,7 +10,7 @@ use chorus_domain::outbox::Outcome;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
-use chorus_providers::lastfm::{ApiAccount, LastFm, Titled, sign};
+use chorus_providers::lastfm::{ApiAccount, LastFm, SimilarArtist, Titled, Whom, sign};
 use chorus_providers::scrobble::{ScrobbleSink, SinkListen};
 use mock::{Mock, Seen, ok};
 
@@ -244,4 +244,28 @@ async fn unknown_music_has_no_tags_and_a_key_without_pro_is_refused() {
     let e = c.top_tags("Burial", None).await.unwrap_err();
     assert_eq!(e.class, RetryClass::Auth);
     assert!(e.message.contains("error 33") && !e.message.contains("test-api-key"), "{}", e.message);
+}
+
+#[tokio::test]
+async fn similar_artists_are_asked_by_id_or_name_and_read_with_what_they_have() {
+    let m = Mock::start(|s| match (s.param("mbid").as_deref(), s.param("artist").as_deref()) {
+        (Some("an-id"), None) => ok(r#"{"similarartists":{"artist":[{"name":"Kode9","mbid":"k","match":"1"},
+            {"name":" Actress ","mbid":"","match":0.25},{"name":"Far","match":"0"},{"mbid":"x","match":"1"}],"@attr":{"artist":"Burial"}}}"#),
+        (None, Some("Burial")) => ok(r#"{"similarartists":{"artist":{"name":"Kode9","match":"0.5"}}}"#),
+        (Some("no-pro"), _) => ok(r#"{"error":33,"message":"Pro Required"}"#),
+        _ => ok(r#"{"error":6,"message":"The artist you supplied could not be found"}"#),
+    })
+    .await;
+    let c = client(&m, false);
+    let near = |name: &str, mbid: Option<&str>, near| SimilarArtist {
+        name: name.to_owned(),
+        mbid: mbid.map(str::to_owned),
+        near,
+    };
+    let by_id = c.similar(Whom::Id("an-id")).await.unwrap();
+    assert_eq!(by_id, [near("Kode9", Some("k"), 1.0), near("Actress", None, 0.25)]);
+    assert_eq!(c.similar(Whom::Name("Burial")).await.unwrap(), [near("Kode9", None, 0.5)], "one alone is no list");
+    assert_eq!(c.similar(Whom::Id("another")).await.unwrap(), []);
+    assert_eq!(c.similar(Whom::Id("no-pro")).await.unwrap_err().class, RetryClass::Auth);
+    assert!(m.seen().iter().all(|s| s.method == "GET" && s.param("api_sig").is_none() && s.param("sk").is_none()));
 }

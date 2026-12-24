@@ -479,7 +479,8 @@ fn metadata_sweeps(
     }
     // Always: a Last.fm key can be entered, or go, while the server runs.
     let words = Arc::new(chorus_server::lastfm_words::LastFmWords::new(accounts.clone()));
-    sweeps.push(chorus_server::metadata::genres(metadata.clone().with_words(words), every));
+    let metadata = metadata.with_words(words);
+    sweeps.push(chorus_server::metadata::genres(metadata.clone(), every));
     if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) {
         sweeps.push(chorus_server::metadata::relating(metadata, every));
     }

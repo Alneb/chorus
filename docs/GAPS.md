@@ -59,7 +59,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | partial | M8 | B | The searches of the Subsonic and Jellyfin APIs return songs of the streaming providers, but no albums or artists. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
-| G-181 | partial | M9 | B | Related artists come from MusicBrainz, ListenBrainz and the catalogue's shared credits; YouTube Music and Last.fm are not used. | [DISCOVERY](design/DISCOVERY.md) |
+| G-181 | done | M9 | B | Related artists come from MusicBrainz, ListenBrainz, the catalogue's shared credits, Last.fm (with an API account) and the YouTube Music pages that are read anyway. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | done | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. The radio and the songs to try have a control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-184 | partial | M9 | B | Artists are suggested by listeners with similar taste. Songs to try need a ListenBrainz account; Bandcamp, music blogs and radio stations are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
@@ -455,12 +455,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 48 | 11 | 3 | 62 |
+| B: discovery and streaming | 49 | 10 | 3 | 62 |
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 6 | 6 | 62 |
 | F: later | 20 | 9 | 19 | 48 |
-| **all** | 292 | 42 | 32 | 366 |
+| **all** | 293 | 41 | 32 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -472,7 +472,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |
-| M9 | 3 | 3 | 1 | 7 |
+| M9 | 4 | 2 | 1 | 7 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 1 | 5 | 10 |

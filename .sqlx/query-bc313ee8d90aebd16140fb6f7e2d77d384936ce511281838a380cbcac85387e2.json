@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.external_id AS \"from!: String\", r.source AS \"source!: String\", e.relation AS \"relation!: String\",\n                      e.to_mbid AS \"to!: String\", e.name AS \"name!: String\", e.share AS \"share!: f64\"\n               FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'\n                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')\n               JOIN artist_edge e ON e.record_id = r.id\n               ORDER BY r.id, e.share DESC, e.to_mbid",
+  "query": "SELECT r.external_id AS \"from!: String\", r.source AS \"source!: String\", e.relation AS \"relation!: String\",\n                      e.to_mbid AS \"to!: String\", e.name AS \"name!: String\", e.share AS \"share!: f64\"\n               FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'\n                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue', 'lastfm', 'ytmusic')\n               JOIN artist_edge e ON e.record_id = r.id\n               ORDER BY r.id, e.share DESC, e.to_mbid",
   "describe": {
     "columns": [
       {
@@ -82,5 +82,5 @@
       false
     ]
   },
-  "hash": "a1184929df11e8df2fb2e73587dd133f6cfa88e495d7306bf53d28f44c4fa99a"
+  "hash": "bc313ee8d90aebd16140fb6f7e2d77d384936ce511281838a380cbcac85387e2"
 }
