@@ -9,24 +9,15 @@
   const { user, admin }: { user: string; admin: boolean } = $props();
   let current = $state("");
   let fresh = $state("");
-  /** A second press would be told that the password it just changed is wrong. */
-  let changing = $state(false);
 
   const methods = async (): Promise<boolean> => must(await api.GET("/api/auth/methods")).methods.includes("password");
 
-  async function change(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    if (changing) return;
-    changing = true;
-    try {
-      const answer = await api.PUT("/api/me/password", { body: { current, new: fresh } });
-      if (answer.response.status === 401) throw new Refused("“Password now” isn’t right.", 401);
-      mustBeDone(answer);
-      current = fresh = "";
-      notices.say("Your password is changed.");
-    } finally {
-      changing = false;
-    }
+  async function change(): Promise<void> {
+    const answer = await api.PUT("/api/me/password", { body: { current, new: fresh } });
+    if (answer.response.status === 401) throw new Refused("“Password now” isn’t right.", 401);
+    mustBeDone(answer);
+    current = fresh = "";
+    notices.say("Your password is changed.");
   }
 
   async function everywhere(): Promise<void> {
@@ -46,11 +37,11 @@
   <Load load={methods}>
     {#snippet children(has)}
       {#if has}
-        <details><summary>Change the password</summary><form onsubmit={(e) => { notices.attempt(change(e)); }}>
+        <details><summary>Change the password</summary><form onsubmit={(e) => { notices.submit(e, () => change()); }}>
           <input hidden name="username" autocomplete="username" value={user} />
           <input class="field" type="password" aria-label="Password now" placeholder="Password now" autocomplete="current-password" bind:value={current} />
           <input class="field" type="password" aria-label="New password" placeholder="New password" autocomplete="new-password" bind:value={fresh} />
-          <button type="submit" class="quiet" disabled={fresh === "" || changing}>Change password</button>
+          <button type="submit" class="quiet" disabled={fresh === ""}>Change password</button>
         </form></details>
       {/if}
     {/snippet}

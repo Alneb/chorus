@@ -8,14 +8,13 @@
   let title = $state("");
   let by = $state("");
 
-  async function split(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function split(): Promise<void> {
     const made = must(await api.POST("/api/library/recordings/{id}/copies/split", { params: { path: { id: song } }, body: { copies: [copy], title: title.trim(), artists: credits(by) } }));
     done(made.id);
   }
 </script>
 
-<form onsubmit={(e) => { notices.attempt(split(e)); }}>
+<form onsubmit={(e) => { notices.submit(e, () => split()); }}>
   <label><small>What it plays</small><input class="field" required placeholder="Title" bind:value={title} /></label>
   <label><small>By</small><input class="field" placeholder={artist} title="Several artists: One; another" bind:value={by} /></label>
   <button type="submit" class="go" disabled={title.trim() === ""}>Make it that song</button>

@@ -30,8 +30,7 @@
     return () => { current = false; clearTimeout(wait); };
   });
 
-  async function save(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function save(): Promise<void> {
     if (said === undefined) return;
     await setRules(id, said);
     close();
@@ -40,7 +39,7 @@
 
 <section aria-label="Rules">
   <h2>Rules <button type="button" class="round" aria-label="Close the rules" onclick={close}><Icon name="close" size={16} /></button></h2>
-  <form onsubmit={(e) => { notices.attempt(save(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => save()); }}>
     <p>
       Songs that meet
       <select class="field" aria-label="How many rules a song has to meet" bind:value={() => draft.meets ?? "all", (meets) => { draft = { ...draft, meets }; }}>

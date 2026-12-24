@@ -23,8 +23,7 @@
     return found.map((f, i) => ({ name: f.name, join: whole.slice(f.end, found[i + 1]?.start ?? whole.length) }));
   }
 
-  async function add(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function add(): Promise<void> {
     const each = names.split("\n").map((n) => n.trim()).filter((n) => n !== "");
     let body;
     try {
@@ -42,7 +41,7 @@
 
 <Load {load}>
   <ul>{#each rules as r (r.text)}<li><span class="what"><b>{r.text}</b><small>{r.parts.map((p) => p.name).join(" and ")}</small></span></li>{/each}</ul>
-  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
     <input class="field" aria-label="The line as the files have it" placeholder="The line, as the files have it" bind:value={text} />
     <textarea class="field" rows="2" aria-label="The artists in it, one per line" placeholder="The artists in it, one per line" bind:value={names}></textarea>
     <button type="submit" class="quiet" disabled={text.trim() === "" || names.trim() === ""}>Add</button>

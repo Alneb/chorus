@@ -7,8 +7,7 @@
   import { notices } from "../../notices.svelte";
 
   let dir = $state("");
-  async function bring(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function bring(): Promise<void> {
     const r = must(await api.POST("/api/admin/playlists/imports", { body: { dir: dir.trim() } }));
     changes.saw("playlists");
     notices.say(`${count(r.created, "playlist")} brought in, ${r.refreshed.toLocaleString()} brought up to date`);
@@ -21,7 +20,7 @@
   }
 </script>
 
-<form onsubmit={(e) => { notices.attempt(bring(e)); }}>
+<form onsubmit={(e) => { notices.submit(e, () => bring()); }}>
   <input class="field" aria-label="A folder of playlists on the server" placeholder="Bring in a folder of playlists" spellcheck="false" bind:value={dir} />
   <button type="submit" class="quiet" disabled={dir.trim() === ""}>Bring in</button>
 </form>

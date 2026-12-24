@@ -62,8 +62,7 @@
     await load();
   }
 
-  async function addToken(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function addToken(): Promise<void> {
     const server = url.trim();
     must(await api.PUT("/api/sinks/listenbrainz/token", { body: { token: token.trim(), url: server === "" ? null : server } }));
     token = url = "";
@@ -76,8 +75,7 @@
     window.open(begun.url, "_blank", "noopener");
   }
 
-  async function setApp(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function setApp(): Promise<void> {
     mustBeDone(await api.PUT("/api/admin/lastfm", { body: { api_key: appKey.trim(), shared_secret: appSecret.trim() } }));
     appKey = appSecret = "";
     await load();
@@ -90,8 +88,7 @@
   }
 
   /** The server reads the files after the answer; its progress is asked for until it is done. */
-  async function bring(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function bring(): Promise<void> {
     if (files === undefined) return;
     const form = new FormData();
     for (const f of files) form.append("file", f);
@@ -146,7 +143,7 @@
 
 {#snippet byToken()}
   <p>Copy your token from <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">your ListenBrainz settings page</a>.</p>
-  <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => addToken()); }}>
     <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
     <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
     <details><summary>It is another server than listenbrainz.org</summary><input class="field" type="url" aria-label="Address of the server" placeholder="https://" bind:value={url} /></details>
@@ -168,7 +165,7 @@
     {:else if all !== undefined}
       {#if admin}
         <p>One step first, once for everybody here: this server needs a key of its own. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Make one at Last.fm</a> (any name will do) and copy its key and shared secret here.</p>
-        <form onsubmit={(e) => { notices.attempt(setApp(e)); }}>
+        <form onsubmit={(e) => { notices.submit(e, () => setApp()); }}>
           <input class="field" type="text" aria-label="Last.fm API key" placeholder="API key" autocomplete="off" bind:value={appKey} />
           <input class="field" type="password" aria-label="Last.fm shared secret" placeholder="Shared secret" autocomplete="off" bind:value={appSecret} />
           <button type="submit" class="quiet" disabled={appKey.trim() === "" || appSecret.trim() === ""}>Save</button>
@@ -189,7 +186,7 @@
     <details>
     <summary>Bring in your history <small>from Last.fm, Spotify, YouTube Music and others</small></summary>
     <p>What you heard before chorus, from an export of another service. What is already here is not added twice.</p>
-    <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
+    <form onsubmit={(e) => { notices.submit(e, () => bring()); }}>
       <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
       <label class="choice"><input type="checkbox" bind:checked={forward} /><span>Send them to your connected accounts too<small> only what they don’t have from elsewhere: an account they came from would get them twice</small></span></label>

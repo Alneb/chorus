@@ -11,6 +11,7 @@ class Notices {
   /** What can still be done about it: "Undo". */
   offer: Offer | undefined = $state.raw();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #sending = new WeakSet<HTMLFormElement>();
 
   say(text: string, offer?: Offer): void {
     this.text = text;
@@ -60,6 +61,16 @@ class Notices {
       else control.value = String(was);
       throw e;
     }));
+  };
+
+  /** [`attempt`] for a form: pressed again before the answer is here, it isn't sent twice. The second would make
+   *  another of the same, or be told that the name is taken. */
+  readonly submit = (e: SubmitEvent & { currentTarget: HTMLFormElement }, send: () => Promise<unknown>): void => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    if (this.#sending.has(form)) return;
+    this.#sending.add(form);
+    this.attempt(send().finally(() => { this.#sending.delete(form); }));
   };
 
   readonly accept = (): void => {

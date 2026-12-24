@@ -35,8 +35,7 @@
     secret = { name: d.name, user: p.username, password: p.app_password };
   }
 
-  async function add(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function add(): Promise<void> {
     const made = must(await api.POST("/api/devices", { body: { name: name.trim(), kind } }));
     if (made.app_password === null || made.app_password === undefined) secret = { name: made.device_name, key: made.api_key };
     else await show({ id: made.device_id, name: made.device_name });
@@ -101,7 +100,7 @@
 {#if !standing.guest}<fieldset>
   <legend>Connect another app</legend>
   <p><small>Other music apps (Symfonium, Feishin, Tempo…) sign in with your user name and a password made here, one for each app.</small></p>
-  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
     <input class="field" aria-label="Name of the app" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
     <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app</option><option value="scrobbler">Scrobbler (gets a key)</option></select>
     <button type="submit" class="quiet" disabled={name.trim() === ""}>Make a password</button>

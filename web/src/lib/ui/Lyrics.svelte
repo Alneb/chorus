@@ -134,7 +134,7 @@
         {/if}
         {#if writing?.of === track.recording}
           {@const w = writing}
-          <form class="write" onsubmit={(e) => { e.preventDefault(); notices.attempt(write(w.of, w.raw ? w.text : shownTimes(w))); }}>
+          <form class="write" onsubmit={(e) => { notices.submit(e, () => write(w.of, w.raw ? w.text : shownTimes(w))); }}>
             <textarea class="field" class:raw={w.raw} aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" {@attach (el) => { el.focus(); }} bind:value={writing.text}></textarea>
             <p id="how-words">{w.raw ? "Each line starts with its time, as in [01:23.50]." : w.lines.length > 0 ? "Only you see your words. The lines keep their times." : "Only you see your words."}</p>
             <div>

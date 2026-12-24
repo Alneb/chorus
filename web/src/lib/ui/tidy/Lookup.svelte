@@ -49,7 +49,7 @@
   {#snippet children(list)}
     {#if from === undefined}<p><small>No source to ask is turned on at this server.</small></p>{:else}
       {@const s = from}
-      <form onsubmit={(e) => { e.preventDefault(); notices.attempt(ask(s)); }}>
+      <form onsubmit={(e) => { notices.submit(e, () => ask(s)); }}>
         <select class="field" aria-label="Ask" bind:value={from}>{#each list as x (x)}<option value={x}>{source(x)}</option>{/each}</select>
         {#if s !== "acoustid"}
           <input class="field" aria-label={of.kind === "artist" ? "Name" : "Title"} bind:value={title} />

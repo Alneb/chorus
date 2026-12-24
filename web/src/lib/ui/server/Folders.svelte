@@ -34,8 +34,7 @@
     curation.scan = must(await api.DELETE("/api/admin/scans")).running ?? null;
   }
 
-  async function add(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function add(): Promise<void> {
     must(await api.POST("/api/admin/library-dirs", { body: { path: path.trim() } }));
     path = "";
     await load();
@@ -86,7 +85,7 @@
           </li>
         {:else}<li><small>None yet: name the folder with your music, as the server sees it.</small></li>{/each}
       </ul>
-      <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+      <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
         <input class="field" aria-label="Folder on the server" placeholder="/srv/music" autocomplete="off" spellcheck="false" bind:value={path} />
         <button type="submit" class="quiet" disabled={path.trim() === ""}>Add folder</button>
       </form>

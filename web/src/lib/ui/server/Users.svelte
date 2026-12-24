@@ -30,8 +30,7 @@
   const load = async (): Promise<void> => { users = must(await api.GET("/api/admin/users")); };
   const at = (u: User): { params: { path: { user: User["id"] } } } => ({ params: { path: { user: u.id } } });
 
-  async function add(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function add(): Promise<void> {
     const made = must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest: kind === "guest" } }));
     added = { name: made.name, password };
     name = password = "";
@@ -39,8 +38,7 @@
     await load();
   }
 
-  async function setPassword(e: SubmitEvent, u: User): Promise<void> {
-    e.preventDefault();
+  async function setPassword(u: User): Promise<void> {
     mustBeDone(await api.PUT("/api/admin/users/{user}/password", { ...at(u), body: { password: next } }));
     changing = undefined;
     next = "";
@@ -142,7 +140,7 @@
             <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
           {/if}
           {#if changing === u.id}
-            <form onsubmit={(e) => { notices.attempt(setPassword(e, u)); }}>
+            <form onsubmit={(e) => { notices.submit(e, () => setPassword(u)); }}>
               <input class="field" type="password" aria-label="New password for {u.name}" placeholder="New password" autocomplete="new-password" bind:value={next} />
               <button type="submit" class="quiet" disabled={next === ""}>Set</button>
             </form>
@@ -154,7 +152,7 @@
 </fieldset>
 <fieldset>
   <legend>Add a person</legend>
-  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
     <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
     <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
     <label class="choice kind"><input type="radio" name="kind" value="guest" bind:group={kind} /><span><b>A guest, for a friend</b><small>{GUEST_CAN} {GUEST_CANNOT} {GUEST_COSTS}</small></span></label>

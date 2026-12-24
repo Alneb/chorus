@@ -9,13 +9,12 @@
   const values = new SvelteMap(untrack(() => fields).map((f) => [f.key, f.now]));
   const changed = $derived(fields.filter((f) => values.get(f.key)?.trim() !== f.now));
 
-  async function send(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function send(): Promise<void> {
     await save(Object.fromEntries(changed.map((f) => { const v = values.get(f.key)?.trim() ?? ""; return [f.key, v === "" ? null : v]; })));
   }
 </script>
 
-<form onsubmit={(e) => { notices.attempt(send(e)); }}>
+<form onsubmit={(e) => { notices.submit(e, () => send()); }}>
   {#each fields as f (f.key)}
     <label><small>{f.label}</small>
       {#if f.of === undefined}<input class="field" value={values.get(f.key)} placeholder={f.hint} oninput={(e) => { values.set(f.key, e.currentTarget.value); }} />

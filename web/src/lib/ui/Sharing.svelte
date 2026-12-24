@@ -11,8 +11,7 @@
   const ROLES: Record<Role, string> = { viewer: "can listen", editor: "can change it" };
   let user = $state("");
 
-  async function add(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function add(): Promise<void> {
     await share(id, user.trim(), "viewer");
     user = "";
   }
@@ -41,7 +40,7 @@
       <li><small>Nobody yet. Add someone who has an account on this server.</small></li>
     {/each}
   </ul>
-  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+  <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
     <input class="field" aria-label="User name" placeholder="User name" autocomplete="off" bind:value={user} />
     <button type="submit" class="quiet" disabled={user.trim() === ""}>Share</button>
   </form>
