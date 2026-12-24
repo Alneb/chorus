@@ -180,7 +180,7 @@ None.
 ### Files over 1000 lines (5)
 
 - `crates/chorus-store/src/catalog.rs 1342 lines`
-- `crates/chorus-store/src/library.rs 1754 lines`
+- `crates/chorus-store/src/library.rs 1303 lines`
 - `crates/chorus-store/src/scrobble.rs 1458 lines`
 - `crates/chorus-tui/src/app.rs 1868 lines`
 - `crates/chorus-api/tests/it/edits.rs 1031 lines`
