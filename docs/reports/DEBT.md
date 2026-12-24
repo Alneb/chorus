@@ -134,7 +134,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-services/src/metadata/matching_tests.rs:88 clippy::unused_async_trait_impl`
 - `crates/chorus-services/src/scrobble/links_tests.rs:49 clippy::unused_async_trait_impl`
-- `crates/chorus-services/src/scrobble/tests.rs:448 clippy::unused_async_trait_impl`
+- `crates/chorus-services/src/scrobble/tests.rs:449 clippy::unused_async_trait_impl`
 - `crates/chorus-subsonic/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-tui/tests/render.rs:5 clippy::unwrap_used, clippy::expect_used`
 
@@ -317,7 +317,7 @@ None.
 | `crates/chorus-providers/src/import/listenbrainz.rs` | 1 |
 | `crates/chorus-services/src/library_files/moves.rs` | 1 |
 | `crates/chorus-services/src/playlists.rs` | 1 |
-| `crates/chorus-store/src/links.rs` | 1 |
+| `crates/chorus-store/src/links/decisions.rs` | 1 |
 | `crates/chorus-store/src/mark.rs` | 1 |
 | `docs/scripts/debt.py` | 1 |
 
@@ -326,7 +326,7 @@ None.
 - `crates/chorus-api/src/moves.rs:46-63 = crates/chorus-api/src/tag_writes.rs:91-108 (18 lines)`
 - `crates/chorus-client-core/src/journal.rs:236-251 = crates/chorus-metadata/src/rules/mod.rs:182-197 (16 lines)`
 - `crates/chorus-client-core/src/cover.rs:418-428 = crates/chorus-services/src/art.rs:561-571 (11 lines)`
-- `crates/chorus-store/src/journal/sides.rs:140-150 = crates/chorus-store/src/journal/sides.rs:187-197 (11 lines)`
+- `crates/chorus-store/src/journal/sides.rs:155-165 = crates/chorus-store/src/journal/sides.rs:202-212 (11 lines)`
 - `crates/chorus-api/src/per_user.rs:329-337 = crates/chorus-api/src/per_user.rs:346-354 (9 lines)`
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:245-253 = crates/chorus-providers/src/lrclib.rs:85-93 (9 lines)`
@@ -366,7 +366,7 @@ None.
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
-- `crates/chorus-store/src/links.rs:403-408 = crates/chorus-store/src/links.rs:465-470 (6 lines)`
+- `crates/chorus-store/src/links/decisions.rs:56-61 = crates/chorus-store/src/links/decisions.rs:118-123 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
@@ -433,7 +433,7 @@ None.
 - `App::on_event crates/chorus-tui/src/app.rs:568 (CCN 56)`
 - `TagField::spec crates/chorus-domain/src/tags.rs:144 (CCN 53)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:526 (CCN 44)`
-- `release::judge_release crates/chorus-metadata/src/rules/release.rs:192 (CCN 35)`
+- `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:137 (CCN 31)`
 - `ui::draw_player crates/chorus-tui/src/ui/mod.rs:298 (CCN 30)`

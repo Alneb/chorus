@@ -115,7 +115,7 @@ private fun Track(track: Printed) = Row(Modifier.fillMaxWidth().padding(GUTTER, 
   val soft = LocalColours.current.soft
   if (!track.heading) Text(track.position, Modifier.widthIn(min = 32.dp), color = soft)
   Column(Modifier.weight(1f)) {
-    Text(withLatin(track.title), style = if (track.heading) Type.strong else Type.body)
+    Text(withLatin(track.title), style = if (track.heading) Type.strong else Type.text)
     if (track.credits != "") Text(track.credits, style = Type.small, color = soft)
   }
   Text(track.length, color = soft)
@@ -151,7 +151,7 @@ private fun rows(at: String): Rows {
 private fun LazyListScope.listed(list: Rows) {
   items(list.rows) { row ->
     val nav = LocalNav.current
-    Line(withLatin(row.title), row.note, { nav.go(Screen.Discogs(row.at)) }, whole = true)
+    Line(row.title, row.note, { nav.go(Screen.Discogs(row.at)) }, whole = true)
   }
   item("more") {
     when {

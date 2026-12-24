@@ -4,36 +4,26 @@
 //! * Reports: unlinked keys grouped with their listen counts (Alistral's `unlinked`), and every
 //!   automatic link with its text and recording, for the services to score ("possibly wrong",
 //!   Alistral's `wrong-mapping`).
-//! * A person's decisions: link a key to a recording (`manual`, never overwritten by the
-//!   resolver) or unlink it, optionally keeping it unlinked (`listen_link_block`). Every listen
-//!   with the key is logged as changed, so clients sync; likes that followed the old link follow
-//!   the new one, and ListenBrainz hears about it (feedback moves to the new MBID).
-//! * `mb_lookup`: one row per text MusicBrainz was asked about, so it is never asked twice
-//!   (a miss is asked again after a doubling wait, a day to 32 days).
+//! * What a person decides, and what the resolver changes its mind about, is in [`decisions`].
+//! * What MusicBrainz said of each text is kept in [`musicbrainz`].
 
 use std::collections::HashMap;
 
-use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, ListenId, Mbid, RecordingId, UserId};
-use chorus_domain::link::{Link, LinkMethod, StreamLookup, TextState};
+use chorus_domain::link::{LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
-use chorus_domain::matching::MbRecording;
 use chorus_domain::time::{DurationMs, UnixMs};
 
+use musicbrainz::mb_cached;
+
 use crate::scrobble::{corrupt, duration, raw_text};
-use crate::{RecordingNames, Result, Store, UnlinkedKey, WriteTx};
+use crate::{RecordingNames, Result, Store, UnlinkedKey};
 
-/// A miss is asked about again after a day, doubling per miss…
-const MB_RETRY_FIRST_MS: i64 = 24 * 3_600_000;
-/// …up to 32 days (ListenBrainz's mapper backoff).
-const MB_RETRY_MAX_MS: i64 = 32 * 24 * 3_600_000;
+mod decisions;
+mod musicbrainz;
 
-/// What MusicBrainz said about a text, as cached.
-#[derive(Debug, Clone, PartialEq)]
-pub enum MbCached {
-    Matched { hit: MbRecording, score: f64, why: String },
-    NoMatch { misses: u32, check_again_at: UnixMs },
-}
+pub use decisions::Relinked;
+pub use musicbrainz::MbCached;
 
 /// An unlinked key with its listens counted (newest text shown).
 #[derive(Debug, Clone, PartialEq)]
@@ -96,17 +86,6 @@ pub struct RecordingFacts {
     pub mbid: Option<Mbid<chorus_domain::entity::Recording>>,
 }
 
-/// What a person's link or unlink changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Relinked {
-    /// The recording the key pointed at before.
-    pub before: Option<RecordingId>,
-    /// Listens with the key (each logged as changed).
-    pub listens: u64,
-    /// Likes that moved with the key.
-    pub likes: u64,
-}
-
 fn key_of(s: &str) -> Result<MessyKey> {
     MessyKey::from_stored(s).ok_or_else(|| corrupt("listen", "messy_key", s))
 }
@@ -144,29 +123,6 @@ impl FactsRow {
             mbid,
         })
     }
-}
-
-fn mb_cached(
-    outcome: Option<&str>,
-    hit: Option<String>,
-    score: Option<f64>,
-    why: Option<String>,
-    misses: Option<i64>,
-    again: Option<i64>,
-) -> Result<Option<MbCached>> {
-    Ok(match outcome {
-        None => None,
-        Some("matched") => {
-            let hit = hit.ok_or_else(|| corrupt("mb_lookup", "hit", "NULL"))?;
-            let hit: MbRecording = serde_json::from_str(&hit).map_err(|_| corrupt("mb_lookup", "hit", hit))?;
-            Some(MbCached::Matched { hit, score: score.unwrap_or(0.0), why: why.unwrap_or_default() })
-        }
-        Some("no_match") => Some(MbCached::NoMatch {
-            misses: u32::try_from(misses.unwrap_or(0)).unwrap_or(0),
-            check_again_at: UnixMs(again.unwrap_or(0)),
-        }),
-        Some(o) => return Err(corrupt("mb_lookup", "outcome", o)),
-    })
 }
 
 impl Store {
@@ -338,21 +294,6 @@ impl Store {
         rows.into_iter().map(|r| Ok((Id::from_raw(r.id), r.into_facts()?))).collect()
     }
 
-    /// MusicBrainz's cached answer about this text.
-    pub async fn mb_cached(&self, key: &MessyKey) -> Result<Option<MbCached>> {
-        let k = key.as_str();
-        let r = sqlx::query!(
-            r#"SELECT outcome, hit, score, why, misses, check_again_at FROM mb_lookup WHERE messy_key = ?"#,
-            k
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        match r {
-            Some(r) => mb_cached(Some(&r.outcome), r.hit, r.score, r.why, Some(r.misses), r.check_again_at),
-            None => Ok(None),
-        }
-    }
-
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
     /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
@@ -409,196 +350,5 @@ impl Store {
                 Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
-    }
-}
-
-impl WriteTx {
-    /// Whether a person keeps `key` unlinked for `user`.
-    pub(crate) async fn kept_unlinked(&mut self, user: UserId, key: &MessyKey) -> Result<bool> {
-        let (u, k) = (user.raw(), key.as_str());
-        let n = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM listen_link_block WHERE user_id = ? AND messy_key = ?) AS "b!: bool""#,
-            u,
-            k
-        )
-        .fetch_one(self.conn())
-        .await?;
-        Ok(n)
-    }
-
-    async fn listen_ids(&mut self, user: UserId, key: &MessyKey) -> Result<Vec<i64>> {
-        let (u, k) = (user.raw(), key.as_str());
-        Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM listen WHERE user_id = ? AND messy_key = ?"#, u, k)
-            .fetch_all(self.conn())
-            .await?)
-    }
-
-    /// A person links `key` to `recording` (method `manual`: the resolver never changes it, and
-    /// a "keep unlinked" mark is lifted). Every listen with the key is logged as changed; likes
-    /// that followed the old link move to the new recording, and unlinked likes of the text are
-    /// linked. `None` when the user has nothing with this key.
-    pub async fn link_manually(
-        &mut self,
-        user: UserId,
-        key: &MessyKey,
-        recording: RecordingId,
-        why: &str,
-    ) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
-        let link =
-            Link::new(recording, LinkMethod::Manual, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
-        let before = self.linked(user, key).await?;
-        let likes = match before {
-            Some(old) if old != recording => self.move_key_likes(user, key, old, Some(recording)).await?,
-            _ => 0,
-        };
-        self.link_key(user, key, &link).await?;
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
-    }
-
-    /// The resolver found a better answer for `key` than `from`: the link moves, and likes that followed it
-    /// too. Nothing changes when the link isn't the resolver's own any more, or no longer points at `from`.
-    pub async fn move_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId, link: &Link) -> Result<bool> {
-        if !self.take_own_link(user, key, from).await? {
-            return Ok(false);
-        }
-        self.move_key_likes(user, key, from, Some(link.found.target)).await?;
-        self.link_key(user, key, link).await
-    }
-
-    /// The resolver no longer takes `from` for `key`'s song: the link goes, the likes that followed it are
-    /// unlinked likes again, and the text is looked up anew. Nothing changes as in [`Self::move_link`].
-    pub async fn drop_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
-        if !self.take_own_link(user, key, from).await? {
-            return Ok(false);
-        }
-        self.move_key_likes(user, key, from, None).await?;
-        sqlx::query("DELETE FROM listen_lookup WHERE user_id = ? AND messy_key = ?")
-            .bind(user.raw())
-            .bind(key.as_str())
-            .execute(self.conn())
-            .await?;
-        for id in self.listen_ids(user, key).await? {
-            self.record(Change::Listen { user, id: Id::from_raw(id), op: Op::Upsert });
-        }
-        Ok(true)
-    }
-
-    /// Delete the link of `key` to `from`, when the resolver made it.
-    async fn take_own_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
-        let gone = sqlx::query(
-            "DELETE FROM listen_link WHERE user_id = ? AND messy_key = ? AND recording_id = ?
-               AND method NOT IN ('manual', 'library')",
-        )
-        .bind(user.raw())
-        .bind(key.as_str())
-        .bind(from.raw())
-        .execute(self.conn())
-        .await?;
-        Ok(gone.rows_affected() > 0)
-    }
-
-    /// A person removes `key`'s link. With `keep`, the key is also kept unlinked (the resolver
-    /// won't link it again); without, the resolver may find a link on its next pass. Likes that
-    /// followed the link become unlinked likes again. `None` when the user has nothing with this
-    /// key.
-    pub async fn unlink(&mut self, user: UserId, key: &MessyKey, keep: bool) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
-        let (u, k, now) = (user.raw(), key.as_str(), self.now().0);
-        let before = self.linked(user, key).await?;
-        sqlx::query!("DELETE FROM listen_link WHERE user_id = ? AND messy_key = ?", u, k).execute(self.conn()).await?;
-        if keep {
-            sqlx::query!(
-                "INSERT OR IGNORE INTO listen_link_block (user_id, messy_key, decided_at) VALUES (?, ?, ?)",
-                u,
-                k,
-                now
-            )
-            .execute(self.conn())
-            .await?;
-        } else {
-            sqlx::query!("DELETE FROM listen_link_block WHERE user_id = ? AND messy_key = ?", u, k)
-                .execute(self.conn())
-                .await?;
-        }
-        let likes = match before {
-            Some(old) => self.move_key_likes(user, key, old, None).await?,
-            None => 0,
-        };
-        if before.is_some() {
-            for id in &ids {
-                self.record(Change::Listen { user, id: Id::from_raw(*id), op: Op::Upsert });
-            }
-        }
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
-    }
-
-    async fn key_has_likes(&mut self, user: UserId, key: &MessyKey) -> Result<bool> {
-        let (u, k) = (user.raw(), key.as_str());
-        Ok(sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM liked WHERE user_id = ? AND messy_key = ?) AS "b!: bool""#,
-            u,
-            k
-        )
-        .fetch_one(self.conn())
-        .await?)
-    }
-
-    /// Cache MusicBrainz's accepted recording for this text, and send the loves that waited for it.
-    pub async fn put_mb_match(&mut self, key: &MessyKey, hit: &MbRecording, score: f64, why: &str) -> Result<()> {
-        let (k, m, now) = (key.as_str(), hit.mbid.to_string(), self.now().0);
-        let json = serde_json::to_string(hit).map_err(|e| corrupt("mb_lookup", "hit", e.to_string()))?;
-        sqlx::query!(
-            r#"INSERT INTO mb_lookup (messy_key, outcome, recording_mbid, hit, score, why, misses, looked_up_at, check_again_at)
-               VALUES (?1, 'matched', ?2, ?3, ?4, ?5, 0, ?6, NULL)
-               ON CONFLICT (messy_key) DO UPDATE SET outcome = 'matched', recording_mbid = ?2, hit = ?3, score = ?4, why = ?5,
-                   misses = 0, looked_up_at = ?6, check_again_at = NULL"#,
-            k,
-            m,
-            json,
-            score,
-            why,
-            now
-        )
-        .execute(self.conn())
-        .await?;
-        self.tell_lb_about_match(key, hit.mbid).await
-    }
-
-    /// Cache that MusicBrainz had nothing good enough for this text; ask again after a day,
-    /// doubling per miss up to 32 days. Returns when.
-    pub async fn put_mb_miss(&mut self, key: &MessyKey) -> Result<UnixMs> {
-        let k = key.as_str();
-        let now = self.now().0;
-        let misses = sqlx::query_scalar!(
-            r#"SELECT misses AS "m!: i64" FROM mb_lookup WHERE messy_key = ? AND outcome = 'no_match'"#,
-            k
-        )
-        .fetch_optional(self.conn())
-        .await?
-        .unwrap_or(0)
-            + 1;
-        let shift = u32::try_from((misses - 1).clamp(0, 6)).unwrap_or(6);
-        let wait = MB_RETRY_FIRST_MS.saturating_mul(1 << shift).min(MB_RETRY_MAX_MS);
-        let again = now.saturating_add(wait);
-        sqlx::query!(
-            r#"INSERT INTO mb_lookup (messy_key, outcome, recording_mbid, hit, score, why, misses, looked_up_at, check_again_at)
-               VALUES (?1, 'no_match', NULL, NULL, NULL, NULL, ?2, ?3, ?4)
-               ON CONFLICT (messy_key) DO UPDATE SET outcome = 'no_match', recording_mbid = NULL, hit = NULL, score = NULL,
-                   why = NULL, misses = ?2, looked_up_at = ?3, check_again_at = ?4"#,
-            k,
-            misses,
-            now,
-            again
-        )
-        .execute(self.conn())
-        .await?;
-        Ok(UnixMs(again))
     }
 }
