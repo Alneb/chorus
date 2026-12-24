@@ -115,6 +115,12 @@ key. It is shown once.
 Replace the address with your server's. Then disconnect ListenBrainz and Last.fm in that app: otherwise every play reaches
 them twice.
 
+Pano Scrobbler also shows your history, loves, charts and listening activity from chorus, only to you. Two things don't
+come from chorus:
+
+- Covers are the Cover Art Archive's, so an album MusicBrainz doesn't know has none.
+- Artist pictures come from the source set in Pano itself.
+
 Music apps that play from chorus, such as OpenSubsonic and Jellyfin apps, need no key for this. Switch on scrobbling to
 the server in the app.
 

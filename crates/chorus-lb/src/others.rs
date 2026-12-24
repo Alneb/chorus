@@ -27,7 +27,7 @@ pub(crate) fn router() -> Router<Arc<LbState>> {
         .route("/1/playing-now/delete", post(stop_playing))
         .route("/1/search/users", get(users))
         .route("/1/search/users/", get(users))
-        .route("/1/latest-import", get(latest_import))
+        .route("/1/latest-import", get(latest_import).post(keep_import))
         .route("/1/status/service-status", get(service_status))
         .route("/1/status/playlist-status", get(playlist_status))
 }
@@ -151,6 +151,11 @@ async fn latest_import(Scrobbler(d): Scrobbler, Query(q): Query<ImportQuery>) ->
         return Err(LbError::not_found(&user));
     }
     Ok(axum::Json(json!({ "musicbrainz_id": d.user.name, "latest_import": 0 })).into_response())
+}
+
+/// `POST /1/latest-import`: refused, so that no importer goes on from a time chorus forgot.
+async fn keep_import(Scrobbler(_): Scrobbler) -> LbError {
+    LbError::not_offered("chorus keeps no time of the latest import; a listen sent twice is kept once.")
 }
 
 /// `GET /1/status/service-status`: a listen is stored as it comes and statistics are counted when asked,
