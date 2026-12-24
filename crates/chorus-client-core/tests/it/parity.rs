@@ -465,7 +465,8 @@ async fn the_mirror_answers_like_the_server() {
         f.tags.album = "Rounds".into();
         f.tags.artists = vec![chorus_store::testutil::artist("Four Tet")];
         f.tags.album_artists = f.tags.artists.clone();
-        f.tags.composers = vec![chorus_store::testutil::artist("Kieran Hebden")];
+        f.tags.people =
+            vec![(chorus_domain::catalog::CreditRole::Composer, chorus_store::testutil::artist("Kieran Hebden"))];
         f.tags.genres =
             if n == 1 { vec!["Folktronica".into(), "Electronic".into()] } else { vec!["Electronic".into()] };
         add_file(&server.store, &f).await;

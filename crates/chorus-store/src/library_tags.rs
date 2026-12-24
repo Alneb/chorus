@@ -2,6 +2,7 @@
 //! (docs/design/TAGS-AND-RENAMER.md §The mapping, "filled by Library"), and which files a person
 //! means by a song, an edition or an album.
 
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::entity::{Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::loudness::Loudness;
@@ -100,10 +101,17 @@ pub struct LibraryTags {
     pub status: Option<String>,
     pub country: Option<String>,
     pub barcode: Option<String>,
-    /// By name; the same person once.
-    pub composers: Vec<String>,
+    /// Who did what besides the artists, by name; the same person once for each thing.
+    pub people: Vec<(CreditRole, String)>,
     /// Measured on this very file; `None` until then.
     pub loudness: Option<Loudness>,
+}
+
+impl LibraryTags {
+    /// The people who did `role`.
+    pub fn named(&self, role: CreditRole) -> impl Iterator<Item = &str> {
+        self.people.iter().filter(move |(r, _)| *r == role).map(|(_, name)| name.as_str())
+    }
 }
 
 fn list<T: for<'de> Deserialize<'de>>(column: &'static str, json: &str) -> Result<Vec<T>> {
@@ -152,16 +160,18 @@ impl Store {
         }))
     }
 
-    /// The composers of a file's song, each once, the first named first.
-    async fn composers_of_file(&self, file: i64) -> Result<Vec<String>> {
-        Ok(sqlx::query_scalar(
-            "SELECT al.text FROM copy c JOIN credit_role cr ON cr.recording_id = c.recording_id AND cr.role = 'composer'
+    /// The people named on a file's song, each once for what they did, the first named first.
+    async fn people_of_file(&self, file: i64) -> Result<Vec<(CreditRole, String)>> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT cr.role, al.text FROM copy c JOIN credit_role cr ON cr.recording_id = c.recording_id
              JOIN artist_alias al ON al.artist_id = cr.artist_id AND al.is_primary = 1
-             WHERE c.file_id = ? GROUP BY cr.artist_id ORDER BY MIN(cr.id)",
+             WHERE c.file_id = ? GROUP BY cr.role, cr.artist_id ORDER BY MIN(cr.id)",
         )
         .bind(file)
         .fetch_all(self.reader())
-        .await?)
+        .await?;
+        // The schema admits only the roles there are.
+        Ok(rows.into_iter().filter_map(|(role, name)| Some((CreditRole::parse(&role)?, name))).collect())
     }
 
     /// The present audio files of `scope`, by directory and path.
@@ -265,7 +275,7 @@ impl Store {
             status: r.status,
             country: r.country,
             barcode: r.barcode,
-            composers: self.composers_of_file(file).await?,
+            people: self.people_of_file(file).await?,
             loudness: crate::loudness::loudness_of(r.loudness)?,
         }))
     }

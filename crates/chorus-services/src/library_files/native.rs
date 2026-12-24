@@ -15,8 +15,8 @@ use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::file::{AudioFile, FileType};
 use lofty::flac::FlacFile;
 use lofty::id3::v2::{
-    AttachedPictureFrame, CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, TextInformationFrame,
-    TimestampFrame, UniqueFileIdentifierFrame,
+    AttachedPictureFrame, CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, KeyValueFrame,
+    TextInformationFrame, TimestampFrame, UniqueFileIdentifierFrame,
 };
 use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
@@ -256,7 +256,37 @@ fn is_frame(f: &Frame<'_>, key: NativeKey) -> bool {
     }
 }
 
+/// Who did what, as the `TIPL` frame lists it.
+fn involved(t: &Id3v2Tag) -> Vec<(String, String)> {
+    t.into_iter()
+        .filter_map(|f| match f {
+            Frame::KeyValue(f) if f.id().as_str() == "TIPL" => Some(&f.key_value_pairs),
+            _ => None,
+        })
+        .flat_map(|list| list.iter().map(|(did, who)| (did.to_string(), who.to_string())))
+        .collect()
+}
+
+/// Name `who` for `did`; what the others did stays, in its order.
+fn id3_set_involved(t: &mut Id3v2Tag, did: &str, who: &[String]) {
+    let mut list = involved(t);
+    let spelt =
+        list.iter().find(|(d, _)| d.eq_ignore_ascii_case(did)).map_or_else(|| did.to_owned(), |(d, _)| d.clone());
+    list.retain(|(d, _)| !d.eq_ignore_ascii_case(did));
+    list.extend(who.iter().map(|w| (spelt.clone(), w.clone())));
+    t.retain(|f| f.id_str() != "TIPL");
+    if !list.is_empty() {
+        let list: Vec<(Cow<'static, str>, Cow<'static, str>)> =
+            list.into_iter().map(|(d, w)| (d.into(), w.into())).collect();
+        t.insert(Frame::KeyValue(KeyValueFrame::new(frame("TIPL"), TextEncoding::UTF8, list)));
+    }
+}
+
 fn id3_get(t: &Id3v2Tag, key: NativeKey) -> Vec<String> {
+    if let NativeKey::Involved(did) = key {
+        let named = involved(t).into_iter().filter(|(d, _)| d.eq_ignore_ascii_case(did));
+        return named.flat_map(|(_, who)| who.split('\0').map(str::to_owned).collect::<Vec<_>>()).collect();
+    }
     let mut out = Vec::new();
     for f in t.into_iter().filter(|f| is_frame(f, key)) {
         let text: Cow<'_, str> = match f {
@@ -276,6 +306,10 @@ fn id3_get(t: &Id3v2Tag, key: NativeKey) -> Vec<String> {
 }
 
 fn id3_set(t: &mut Id3v2Tag, key: NativeKey, values: &[String]) -> Result<(), String> {
+    if let NativeKey::Involved(did) = key {
+        id3_set_involved(t, did, values);
+        return Ok(());
+    }
     // What the old frame said besides its value stays: its spelling, its language.
     let old = (&*t).into_iter().find(|f| is_frame(f, key)).cloned();
     let text = match key {
@@ -323,7 +357,10 @@ fn id3_frame(key: NativeKey, old: Option<&Frame<'_>>, text: String) -> Result<Fr
             };
             Frame::Comment(CommentFrame::new(UTF8, language, "", text))
         }
-        NativeKey::Vorbis(_) | NativeKey::Atom(_) | NativeKey::Freeform(..) => return Err("not an ID3 field".into()),
+        // The list of people is set whole (`id3_set_involved`).
+        NativeKey::Involved(_) | NativeKey::Vorbis(_) | NativeKey::Atom(_) | NativeKey::Freeform(..) => {
+            return Err("not an ID3 field".into());
+        }
     })
 }
 
@@ -445,6 +482,7 @@ fn mp4_set(t: &mut Ilst, field: TagField, key: NativeKey, values: &[String]) -> 
         NativeKey::Frame(_)
         | NativeKey::UserText(_)
         | NativeKey::FileId(_)
+        | NativeKey::Involved(_)
         | NativeKey::CommentFrame
         | NativeKey::Vorbis(_) => return Err("not an MP4 field".into()),
     };

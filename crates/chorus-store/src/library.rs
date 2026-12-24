@@ -27,6 +27,7 @@ use std::collections::HashMap;
 
 use chorus_domain::asset::{CopyKind, FileKind, Origin, Provenance, Service};
 use chorus_domain::audio::Codec;
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
@@ -74,8 +75,8 @@ pub struct TagFacts {
     pub release_mbid: Option<Mbid<Release>>,
     /// Every ISRC the tags carry (one recording may have several).
     pub isrcs: Vec<Isrc>,
-    /// Who wrote the song; empty when the tags don't say.
-    pub composers: Vec<TagArtist>,
+    /// Who did what besides the artists: wrote it, produced it…; empty when the tags don't say.
+    pub people: Vec<(CreditRole, TagArtist)>,
     /// The genre field's values, as written (several per file are common).
     pub genres: Vec<String>,
 }
@@ -261,7 +262,7 @@ impl WriteTx {
         let origin = Origin::infer(&f.path, f.codec);
         self.upsert_whole_file_copy(f, file, rec, track, origin).await?;
         self.own(rec, track).await?;
-        self.set_composers(rec, &f.tags.composers).await?;
+        self.set_people(rec, &f.tags.people).await?;
         self.put_file_claims(f, file, &Placed { release: rel, recording: rec, track }).await?;
 
         self.record(Change::Assets { recording });
@@ -434,7 +435,7 @@ impl WriteTx {
                ON CONFLICT (dir_id, path) DO UPDATE SET
                   root_id = excluded.root_id, kind = excluded.kind, size = excluded.size,
                   mtime_ms = excluded.mtime_ms, seen_scan = excluded.seen_scan,
-                  missing_since = NULL, scanned_at = excluded.scanned_at
+                  missing_since = NULL, scanned_at = excluded.scanned_at, reread = 0
                RETURNING id AS "id!: i64""#,
             dir,
             root,
@@ -621,16 +622,19 @@ impl WriteTx {
 
 impl Store {
     /// Every indexed file of a directory: its size and mtime, keyed by its path in that
-    /// directory (the scanner's fast path). At 100k files this is ~10 MB, read once per scan.
+    /// directory (the scanner's fast path). A file whose tags are due to be read again has an mtime no file has. At 100k files this is ~10 MB, read once per scan.
     pub async fn fingerprints(&self, dir: chorus_domain::id::LibraryDirId) -> Result<HashMap<String, FileFingerprint>> {
         let d = dir.raw();
-        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM file WHERE dir_id = ?"#, d)
-            .fetch_all(self.reader())
-            .await?;
+        let rows = sqlx::query!(
+            r#"SELECT path, size, iif(reread, -1, mtime_ms) AS "mtime!: i64" FROM file WHERE dir_id = ?"#,
+            d
+        )
+        .fetch_all(self.reader())
+        .await?;
         Ok(rows
             .into_iter()
             .map(|r| {
-                let fp = FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime_ms) };
+                let fp = FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) };
                 (r.path, fp)
             })
             .collect())

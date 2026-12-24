@@ -212,13 +212,12 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
         TagField::ArtistMbids => mbids(&t.credit),
         TagField::AlbumArtistMbids => mbids(&t.album_credit),
         TagField::ChorusRecording => one(&t.recording_uuid),
-        TagField::Composer => t.composers.clone(),
         TagField::TrackGain => t.loudness.map(|l| l.track.gain_tag()).into_iter().collect(),
         TagField::TrackPeak => t.loudness.map(|l| l.track.peak_tag()).into_iter().collect(),
         TagField::AlbumGain => album.map(Level::gain_tag).into_iter().collect(),
         TagField::AlbumPeak => album.map(Level::peak_tag).into_iter().collect(),
         // The library doesn't know, or (the totals) knows only what is here.
-        _ => Vec::new(),
+        _ => field.role().map(|r| t.named(r).map(str::to_owned).collect()).unwrap_or_default(),
     };
     // A value the field can't take (a hand-typed barcode…) is one the library has nothing for.
     field.check(&raw).unwrap_or_default()

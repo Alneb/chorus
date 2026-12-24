@@ -7,7 +7,7 @@ export type Row = Pick<Schemas["FileTagsDto"], "file" | "tags">;
 export type Each = Schemas["TagWriteEach"];
 
 /** Tags that often have several values, typed with a semicolon between them. */
-export const MANY: ReadonlySet<Tag> = new Set<Tag>(["genre", "composer", "label", "catalog_number", "release_type"]);
+export const MANY: ReadonlySet<Tag> = new Set<Tag>(["genre", "composer", "lyricist", "producer", "arranger", "engineer", "mixer", "dj_mixer", "remixer", "conductor", "label", "catalog_number", "release_type"]);
 
 /** The values in what was typed for a tag; `several`: the file had more than one already. */
 export function valuesOf(tag: Tag, text: string, several = false): string[] {

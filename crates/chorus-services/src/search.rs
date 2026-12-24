@@ -270,7 +270,7 @@ mod tests {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
-                composers: Vec::new(),
+                people: Vec::new(),
                 genres: Vec::new(),
             },
         }
