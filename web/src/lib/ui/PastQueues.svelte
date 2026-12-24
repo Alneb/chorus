@@ -46,7 +46,8 @@
     font-weight: 700;
   }
   button {
-    display: flex;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     width: 100%;
