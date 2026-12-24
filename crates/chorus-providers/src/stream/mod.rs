@@ -147,6 +147,9 @@ pub struct RemoteHit {
     pub album_type: Option<String>,
     /// How often YouTube Music says it was played: a weak popularity prior for ranking.
     pub plays: Option<u64>,
+    /// The page of each of `artists` at YouTube Music, for a song whose artists all have one; else empty. A page's id is
+    /// the same whatever language its name is told in.
+    pub pages: Vec<String>,
 }
 
 impl RemoteHit {
@@ -328,6 +331,12 @@ pub trait StreamProvider: Send + Sync + Debug {
 
 /// A sidecar row as a hit of `provider`: `None` when its id doesn't validate (dropped, counted
 /// by the caller's log) or it's of a kind the provider doesn't serve.
+/// The artists' pages, when every artist has one. A page of another kind (an album, a podcast) starts otherwise.
+fn pages_of(item: &Item) -> Vec<String> {
+    let page = |a: &crate::extract::protocol::ItemArtist| a.id.clone().filter(|id| id.starts_with("UC"));
+    item.artists.iter().map(page).collect::<Option<_>>().unwrap_or_default()
+}
+
 pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteHit> {
     use chorus_domain::stream::{RemoteKind, TrackKind, VideoId};
     let target = match item.kind {
@@ -369,6 +378,11 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         explicit: item.explicit,
         album_type: item.album_type.clone(),
         plays: item.plays,
+        pages: if provider == ProviderId::YtMusic && item.kind == RemoteKind::Song {
+            pages_of(item)
+        } else {
+            Vec::new()
+        },
     })
 }
 

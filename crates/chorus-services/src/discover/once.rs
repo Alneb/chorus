@@ -116,6 +116,7 @@ mod tests {
             explicit: false,
             album_type: None,
             plays: None,
+            pages: Vec::new(),
         }
     }
 

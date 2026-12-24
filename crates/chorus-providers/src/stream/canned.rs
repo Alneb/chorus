@@ -58,6 +58,7 @@ impl Canned {
                     version: Title::parse(title).version(),
                     album_type: None,
                     plays: None,
+                    pages: Vec::new(),
                 })
             })
             .collect();
@@ -98,6 +99,7 @@ fn page_row(target: RemoteRef, title: &str) -> RemoteHit {
         explicit: false,
         album_type: None,
         plays: None,
+        pages: Vec::new(),
     }
 }
 

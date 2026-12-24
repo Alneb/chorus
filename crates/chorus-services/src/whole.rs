@@ -770,6 +770,7 @@ impl Listed {
                     explicit: false,
                     album_type: None,
                     plays: None,
+                    pages: Vec::new(),
                 });
                 let facts = Facts {
                     title: Some(s.title.clone()),

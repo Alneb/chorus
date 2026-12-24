@@ -21,6 +21,7 @@ mod album_order;
 mod album_save;
 mod artist_find;
 mod artist_graph;
+mod artist_page;
 mod artist_taste;
 mod artist_top;
 mod audio_facts;

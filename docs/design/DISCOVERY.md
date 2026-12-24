@@ -262,6 +262,8 @@ A background job looks for streams of the playlist songs that the library lacks,
   is asked once more in that language (`Tongue`). The two answers are one song where they have one id.
   The song keeps the title it was asked for by, and the artist and album the names of the English answer, so that no
   second artist or album comes of it.
+- An artist is also known by the page YouTube Music links, which is the same in every language (`artist_page.rs`). A name
+  nobody has here, with a known page, is another name of that artist. A name somebody has stays theirs.
 - After an update the kept guesses are judged once more from the rows they came from. No service is asked.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
@@ -654,7 +656,8 @@ Rules:
 - YouTube Music's moods, charts and new releases aren't used [G-162].
 - A song written in Chinese characters only is asked for in Japanese too, which may not help a Chinese
   song.
-- When only the answer in Japanese or Korean has a song, its artist can become a second one beside the English name.
+- An artist whose page at YouTube Music isn't known here yet can become a second one when a song is found by a name in
+  another script. Pages are learned as songs are found.
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - Subsonic's `search3` gives no songs from the services [G-179].

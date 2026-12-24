@@ -424,6 +424,8 @@ mod tests {
             assert_eq!((top.title.as_str(), top.duration_s), (title, Some(secs)));
             assert_eq!(top.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [artist]);
             assert_eq!(top.album.as_ref().unwrap().name, title);
+            let hits = crate::stream::hits_from_items(chorus_domain::stream::ProviderId::YtMusic, &items);
+            assert!(hits[0].pages.len() == 1 && hits[0].pages[0].starts_with("UC"), "{:?}", hits[0].pages);
             assert!(items.iter().all(|i| !i.artists.is_empty() && i.duration_s.is_some()));
         }
         let two = song_by(&[("久石 譲", Some("UC1")), ("、", None), ("ロンドン交響楽団", Some("UC2"))]);
