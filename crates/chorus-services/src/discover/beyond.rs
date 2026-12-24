@@ -1,5 +1,5 @@
 //! Songs of the stream providers for apps that know nothing but a library [G-179] (DISCOVERY.md §9,
-//! SUBSONIC.md): they follow the library's own answer to a search, and get a row when an app first uses one.
+//! SUBSONIC.md, JELLYFIN.md): they follow the library's own answer to a search, and get a row when an app first uses one.
 //!
 //! * **The library doesn't wait for long.** Such an app shows nothing before the whole answer: a new question
 //!   waits [`SETTLE`] and [`WAIT`] at most. A provider that is late has its answer in the cache for the same
@@ -84,7 +84,7 @@ pub enum Beyond {
 /// What is remembered between the requests of these apps.
 #[derive(Debug)]
 pub(super) struct Memory {
-    shown: AnswerCache<StreamRef, RemoteHit>,
+    pub(super) shown: AnswerCache<StreamRef, RemoteHit>,
     /// What each device asked for last.
     typed: Mutex<HashMap<DeviceId, String>>,
     /// Held while a provider is asked for one song: a player opens it several times at once.

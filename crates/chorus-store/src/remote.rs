@@ -741,6 +741,19 @@ impl Store {
         Ok(())
     }
 
+    /// Every stream of `provider` that has its place here.
+    pub async fn streams_at(&self, provider: ProviderId) -> Result<Vec<StreamRef>> {
+        let name = provider.as_str();
+        let keys = sqlx::query_scalar!(
+            r#"SELECT provider_ref AS "key!: String" FROM copy
+               WHERE provider = ? AND provider_ref IS NOT NULL AND file_id IS NULL"#,
+            name
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(keys.iter().filter_map(|key| StreamRef::parse(provider, key).ok()).collect())
+    }
+
     /// The streams of songs somebody loves, has in a playlist or on a loved album: the server keeps
     /// what it has of them.
     pub async fn streams_to_keep(&self) -> Result<Vec<StreamRef>> {

@@ -320,6 +320,13 @@ pub fn sign_token(key: &ServerKey, purpose: &str, payload: &[u8]) -> String {
     format!("{}.{}", TOKEN_BASE64.encode(payload), hex::encode(&mac[..20]))
 }
 
+/// 128 bits only this server can make of `payload`, the same every time: the check inside an id that has no room for
+/// a whole token.
+pub fn mark(key: &ServerKey, purpose: &str, payload: &[u8]) -> u128 {
+    let mac = key.mac(&[b"mark", purpose.as_bytes(), payload]);
+    mac[..16].iter().fold(0, |n, byte| (n << 8) | u128::from(*byte))
+}
+
 /// The payload of a token [`sign_token`] made for `purpose`; `None` when it isn't one of ours.
 pub fn open_token(key: &ServerKey, purpose: &str, token: &str) -> Option<Vec<u8>> {
     let payload = TOKEN_BASE64.decode(token.split_once('.')?.0).ok()?;
