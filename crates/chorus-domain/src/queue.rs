@@ -130,7 +130,7 @@ pub enum Layer {
 pub struct TrackFacts {
     pub artist: Option<ArtistUid>,
     pub album: Option<ReleaseGroupUid>,
-    pub weight: Weight,
+    pub taste: shuffle::Taste,
     /// Kept out of shuffle (the user's "exclude from shuffle/radio" on the song, its album or its
     /// main artist): left out by every algorithm.
     pub excluded: bool,
@@ -141,13 +141,13 @@ pub trait Facts {
     fn facts(&self, track: TrackUid) -> TrackFacts;
 }
 
-/// Nothing known: each track is its own artist and album, weight neutral, nothing excluded.
+/// Nothing known: each track is its own artist and album, no taste, nothing excluded.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoFacts;
 
 impl Facts for NoFacts {
     fn facts(&self, _: TrackUid) -> TrackFacts {
-        TrackFacts { artist: None, album: None, weight: Weight::NEUTRAL, excluded: false }
+        TrackFacts { artist: None, album: None, taste: shuffle::Taste::default(), excluded: false }
     }
 }
 
@@ -947,9 +947,9 @@ fn shuffled(
             let f = facts.facts(e.track);
             let own = e.track.uuid().as_u128();
             let excluded = f.excluded && Some(slot) != first;
-            let weight = if f.excluded { Weight::NEVER } else { f.weight };
-            // Pure and spread leave excluded entries out; weighted gets weight 0 (never).
-            (!excluded || algorithm == Algorithm::Weighted).then(|| shuffle::Entry {
+            let weight = if f.excluded { Weight::NEVER } else { f.taste.weight_in(algorithm) };
+            // Chance leaves excluded entries out; the others get weight 0 (never).
+            (!excluded || algorithm != Algorithm::Pure).then(|| shuffle::Entry {
                 id: slot,
                 artist: f.artist.map_or(own, |a| a.uuid().as_u128()),
                 album: f.album.map_or(own, |a| a.uuid().as_u128()),

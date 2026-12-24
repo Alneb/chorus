@@ -13,7 +13,7 @@ use crate::{Result, Store, WriteTx};
 /// The user's taste for a track row, as SQL columns: feeling, the track's, album's and main
 /// artist's stars, an inherited star, the shuffle/radio exclusion, then the play statistics:
 /// the last counted listen's start, plays heard to the end and early skips since the window's
-/// start. The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
+/// start, all counted listens. The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
 /// as `?5` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
 /// `p`. A macro, so every query that reads taste stays one checked-at-a-glance literal
 /// ([`taste_at`] decodes it).
@@ -34,7 +34,9 @@ macro_rules! taste_columns {
          (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
              AND y.started_at >= ?4 AND y.ended = 'completed'),
          (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
-             AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5)"
+             AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5),
+         (SELECT COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+           WHERE k.user_id = ?2 AND k.recording_id = t.recording_id)"
     };
 }
 
@@ -78,6 +80,7 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
         heard_ago_ms: heard.map(|h| u64::try_from(binds.now.saturating_sub(h)).unwrap_or(0)),
         done: count(r.try_get(at + 7)?),
         skips: count(r.try_get(at + 8)?),
+        heard: count(r.try_get(at + 9)?),
     };
     Ok((taste, r.try_get(at + 5)?))
 }
@@ -235,7 +238,7 @@ impl WriteTx {
             let artist = r.try_get::<Option<String>, _>(1)?.map(|u| crate::browse::uid_of("artist", u)).transpose()?;
             let album = crate::browse::uid_of("release_group", r.try_get::<String, _>(2)?)?;
             let (taste, excluded) = taste_at(&r, 3, binds)?;
-            out.insert(track, TrackFacts { artist, album: Some(album), weight: taste.weight(), excluded });
+            out.insert(track, TrackFacts { artist, album: Some(album), taste, excluded });
         }
         Ok(ShuffleFacts(out))
     }

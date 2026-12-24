@@ -293,12 +293,7 @@ fn a_v1_queue_reads_as_one_context() {
 fn op() -> impl Strategy<Value = QueueOp> {
     let tracks = prop::collection::vec((1i64..20).prop_map(t), 0..6);
     let id = (0u64..40).prop_map(EntryId);
-    let algo = prop_oneof![
-        Just(None),
-        Just(Some(Algorithm::Pure)),
-        Just(Some(Algorithm::Spread)),
-        Just(Some(Algorithm::Weighted))
-    ];
+    let algo = prop_oneof![Just(None), prop::sample::select(Algorithm::ALL.to_vec()).prop_map(Some),];
     prop_oneof![
         (tracks.clone(), prop::option::of(0usize..6), any::<u64>())
             .prop_map(|(tracks, start, seed)| QueueOp::PlayContext { source: ContextRef::Tracks, tracks, start, seed }),

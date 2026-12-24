@@ -207,7 +207,10 @@ fn draw(candidates: &[(&MixCandidate, (Pool, f64))], size: usize, seed: Seed) ->
         Entry { id: c.track, artist: by(c), album: c.album, weight }
     };
     let entries: Vec<Entry<i64, i64>> = candidates.iter().map(entry).collect();
-    shuffle::mix(&shuffle::pick(&entries, size, seed), size, Algorithm::Spread, seed)
+    // The taste drew them; it has no say in how they are laid out.
+    let drawn: Vec<_> =
+        shuffle::pick(&entries, size, seed).into_iter().map(|e| Entry { weight: Weight::NEUTRAL, ..e }).collect();
+    shuffle::mix(&drawn, size, Algorithm::Spread, seed)
 }
 
 fn sums<K: Eq + Hash>(of: impl Iterator<Item = (K, f64)>) -> HashMap<K, f64> {

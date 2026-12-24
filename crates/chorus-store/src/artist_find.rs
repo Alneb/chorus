@@ -59,8 +59,8 @@ impl Store {
     pub async fn artists_heard_as(&self) -> Result<Vec<(Id<Artist>, String)>> {
         let rows: Vec<HeardAs> = sqlx::query_as(
             "SELECT DISTINCT a.id, n.text, l.artist, json_extract(l.artist_mbids, '$[0]')
-             FROM listen l
-             JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+             FROM listen_link k
+             JOIN listen l ON l.messy_key = k.messy_key AND l.user_id = k.user_id
              JOIN recording c ON c.id = k.recording_id
              JOIN artist_credit_part p ON p.credit_id = c.credit_id
              JOIN artist a ON a.id = p.artist_id AND a.hidden = 0

@@ -90,9 +90,11 @@ async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
 }
 
 export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
-  ["spread", "Keep an artist's songs apart"],
-  ["weighted", "Favourites more often"],
-  ["pure", "Plain chance"],
+  ["spread", "Balanced"],
+  ["weighted", "Favourites"],
+  ["forgotten", "Not heard in a long time"],
+  ["unplayed", "Never played"],
+  ["pure", "Fully random"],
 ];
 
 /** How to shuffle, on a right click of the shuffle button. */

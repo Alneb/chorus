@@ -380,7 +380,7 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Repeat::All => "repeat all",
         Repeat::One => "repeat one",
     };
-    // "⇄ spread · repeat all" while shuffle is on (SHUFFLE.md: the player bar shows it).
+    // "⇄ balanced · repeat all" while shuffle is on (SHUFFLE.md: the player bar shows it).
     let repeat = match app.snapshot.queue.shuffle() {
         Some(a) => format!("⇄ {} · {repeat_word}", a.name()),
         None => repeat_word.to_owned(),

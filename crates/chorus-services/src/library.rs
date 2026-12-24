@@ -234,7 +234,7 @@ impl Library<'_> {
 
     /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
     /// (Settings) over the library within `years` and `genre`, first `size` of its order. Songs hidden from
-    /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
+    /// shuffle never appear; all but chance never pick a hated one. `seed` repeats a mix; without one,
     /// a fresh one is drawn (and answered, so the client can repeat it).
     pub async fn mix(
         &self,
@@ -268,7 +268,7 @@ impl Library<'_> {
                 // its own negated id, which no artist has.
                 artist: c.artist.unwrap_or(-c.track),
                 album: c.album,
-                weight: c.taste.weight().times(c.artist.map_or(1.0, by_artist)),
+                weight: c.taste.weight_in(algorithm).times(c.artist.map_or(1.0, by_artist)),
             })
             .collect();
         Ok(((algorithm, seed), shuffle::mix(&entries, size, algorithm, seed)))

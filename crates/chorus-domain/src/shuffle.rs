@@ -3,8 +3,10 @@
 //! clock, no global RNG: the same inputs give the same order on every device and forever.
 //!
 //! - [`Algorithm::Pure`]: a uniform Fisher–Yates permutation.
-//! - [`Algorithm::Spread`] (the default): artists, then albums inside an artist, spread apart
-//!   (Spotify 2014's dithering as a hierarchy), then the no-adjacent pass.
+//! - [`Algorithm::Spread`] ("Balanced", the default): artists, then albums inside an artist, spread
+//!   apart (Spotify 2014's dithering as a hierarchy), leaning a little to the user's taste, then the
+//!   no-adjacent pass. [`Algorithm::Forgotten`] and [`Algorithm::Unplayed`] are the same with other
+//!   weights (owner, 2026-12-24: five shuffles).
 //! - [`Algorithm::Weighted`]: Efraimidis–Spirakis's exponential race over taste weights
 //!   ([`Weight`]; weight 0 never plays), then the no-adjacent pass (owner: also avoids the same
 //!   artist twice in a row).
@@ -28,18 +30,28 @@ use rand_pcg::rand_core::{Rng, SeedableRng};
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Algorithm {
     Pure,
+    /// Shown as "Balanced"; the word stays, for apps and settings that know it.
     #[default]
     Spread,
     Weighted,
+    /// What was heard long ago, the most heard and loved of it first.
+    Forgotten,
+    /// What was never heard; then, what wasn't for longest.
+    Unplayed,
 }
 
 impl Algorithm {
-    /// The word a client shows ("⇄ spread").
+    /// In the order a client offers them.
+    pub const ALL: [Self; 5] = [Self::Spread, Self::Weighted, Self::Forgotten, Self::Unplayed, Self::Pure];
+
+    /// The word a client shows ("⇄ balanced").
     pub const fn name(self) -> &'static str {
         match self {
             Self::Pure => "random",
-            Self::Spread => "spread",
-            Self::Weighted => "weighted",
+            Self::Spread => "balanced",
+            Self::Weighted => "favourites",
+            Self::Forgotten => "forgotten",
+            Self::Unplayed => "never played",
         }
     }
 }
@@ -98,6 +110,17 @@ pub const P_MIN: f64 = 0.8;
 pub const P_EARLY_MS: u64 = 30_000;
 /// Plays older than this no longer count for P.
 pub const P_WINDOW_MS: u64 = 90 * DAY_MS;
+/// The balanced shuffle leans by the square root of the taste, and never more than this either way.
+pub const LEAN_MAX: f64 = 2.0;
+/// Favourites: a song that is neither loved nor rated high counts this much unheard, and in full once it
+/// was heard `KNOWN_AT` times. Without it, the unknown songs of a big library outweigh the favourites.
+pub const UNKNOWN: f64 = 0.05;
+pub const KNOWN_AT: f64 = 10.0;
+/// Forgotten: nothing heard in the last month is; what wasn't heard for a year is altogether.
+pub const FORGOTTEN_FROM_DAYS: f64 = 30.0;
+pub const FORGOTTEN_AT_DAYS: f64 = 365.0;
+/// How much what a shuffle isn't about weighs: enough to come after all the rest.
+const LAST: f64 = 1e-6;
 const DAY_MS: u64 = 86_400_000;
 
 /// A song's taste, as the weighted shuffle reads it.
@@ -118,6 +141,8 @@ pub struct Taste {
     pub done: u32,
     /// Its plays skipped before [`P_EARLY_MS`] within [`P_WINDOW_MS`].
     pub skips: u32,
+    /// All the user's counted listens of it.
+    pub heard: u32,
 }
 
 impl Taste {
@@ -126,6 +151,42 @@ impl Taste {
         if self.hated {
             return Weight::NEVER;
         }
+        Weight((self.marks() * self.recency() * self.played()).min(W_MAX))
+    }
+
+    /// What this song weighs in a shuffle of this kind.
+    pub fn weight_in(self, algorithm: Algorithm) -> Weight {
+        if self.hated {
+            return Weight::NEVER;
+        }
+        let w = match algorithm {
+            Algorithm::Pure => 1.0,
+            Algorithm::Spread => self.weight().0.sqrt().clamp(1.0 / LEAN_MAX, LEAN_MAX),
+            Algorithm::Weighted => self.weight().0 * self.known(),
+            Algorithm::Forgotten => self.forgotten(),
+            Algorithm::Unplayed if self.heard_ago_ms.is_none() => self.marks(),
+            Algorithm::Unplayed => LAST * self.forgotten(),
+        };
+        Weight(w.min(W_MAX))
+    }
+
+    /// How much of a favourite it can be: all of one if marked so, else by how often it was heard.
+    fn known(self) -> f64 {
+        let marked = self.loved || self.starred || self.stars.is_some_and(|s| s > 3);
+        if marked { 1.0 } else { (f64::from(self.heard) / KNOWN_AT).clamp(UNKNOWN, 1.0) }
+    }
+
+    /// Long unheard, once heard often. Never heard isn't forgotten.
+    fn forgotten(self) -> f64 {
+        let Some(ago) = self.heard_ago_ms else { return LAST };
+        #[expect(clippy::cast_precision_loss, reason = "ages in ms fit f64's 53 bits for 285,000 years")]
+        let days = ago as f64 / DAY_MS as f64;
+        let gone = ((days - FORGOTTEN_FROM_DAYS) / (FORGOTTEN_AT_DAYS - FORGOTTEN_FROM_DAYS)).clamp(LAST, 1.0);
+        gone * self.marks() * f64::from(self.heard.max(1)).sqrt()
+    }
+
+    /// L · S: what the user said of it.
+    fn marks(self) -> f64 {
         let rating = |s: u8| W_RATING[usize::from(s.clamp(1, 5) - 1)];
         let l = if self.loved {
             W_LOVE
@@ -140,7 +201,7 @@ impl Taste {
             (None, None, Some(artist)) => rating(artist).sqrt(),
             (None, None, None) => 1.0,
         };
-        Weight((l * s * self.recency() * self.played()).min(W_MAX))
+        l * s
     }
 
     /// R: `1 − (1 − R_FLOOR) · exp(−age / TAU)`; 1 for a song never heard.
@@ -158,8 +219,8 @@ impl Taste {
 }
 
 /// One entry of the context to shuffle: its id, its artist and album keys (Spread spreads by
-/// them; every algorithm's no-adjacent pass and the pass boundary use the artist), and its weight
-/// (Weighted only).
+/// them; every algorithm's no-adjacent pass and the pass boundary use the artist), and its weight in
+/// this algorithm ([`Taste::weight_in`]; chance alone reads none).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Entry<T, K> {
     pub id: T,
@@ -251,29 +312,29 @@ where
     let prev_artist = previous.and_then(<[T]>::last).and_then(|t| artist_of.get(t).copied());
 
     let mut fallback = None;
+    let nothing = first.is_none() && entries.iter().all(|e| e.weight.get() <= 0.0);
     let mut out: Vec<Entry<T, K>> = match algorithm {
+        _ if algorithm != Algorithm::Pure && nothing => {
+            fallback = Some(Fallback::AllExcludedInOrder);
+            rest
+        }
         Algorithm::Pure => {
             let mut v = rest;
             fisher_yates(&mut rng, &mut v);
             v
         }
-        Algorithm::Spread => {
+        Algorithm::Spread | Algorithm::Forgotten | Algorithm::Unplayed => {
             // One artist (an artist page): its albums are what must not repeat back to back.
             let one_artist = entries.windows(2).all(|w| w[0].artist == w[1].artist);
             let key = if one_artist { |e: &Entry<T, K>| e.album } else { |e: &Entry<T, K>| e.artist };
-            let spread = spread(&mut rng, rest, 0);
+            let spread = lean(spread(&mut rng, rest, 0));
             let lead = first.map(|f| key(&f)).or(if one_artist { None } else { prev_artist });
             no_adjacent(spread, lead, key)
         }
         Algorithm::Weighted => {
-            if first.is_none() && entries.iter().all(|e| e.weight.get() <= 0.0) {
-                fallback = Some(Fallback::AllExcludedInOrder);
-                rest
-            } else {
-                let raced = race(&mut rng, rest);
-                let lead = first.map(|f| f.artist).or(prev_artist);
-                no_adjacent(raced, lead, |e| e.artist)
-            }
+            let raced = race(&mut rng, rest);
+            let lead = first.map(|f| f.artist).or(prev_artist);
+            no_adjacent(raced, lead, |e| e.artist)
         }
     };
     if fallback.is_none()
@@ -289,7 +350,7 @@ where
 
 /// A random mix [G-246]: up to `n` of `entries` in the order `algorithm` gives (Subsonic's
 /// `getRandomSongs`, the native random tracks). The caller leaves out what the user hid from
-/// shuffle; weighted also never picks a weight-0 (hated) entry, and gives nothing when every
+/// shuffle; all but chance also never pick a weight-0 (hated) entry, and give nothing when every
 /// entry is weight 0 (a mix has no "in order" to fall back to).
 pub fn mix<T, K>(entries: &[Entry<T, K>], n: usize, algorithm: Algorithm, seed: Seed) -> Vec<T>
 where
@@ -340,6 +401,20 @@ fn spread<T: Copy, K: Copy + Eq + Hash>(rng: &mut Pcg64Mcg, items: Vec<Entry<T, 
     }
     placed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     placed.into_iter().map(|(_, _, e)| e).collect()
+}
+
+/// A spread order moved by the weights: the race of [`race`], with each entry's place in the order as its
+/// draw. Equal weights leave the order as it is; a weight-0 entry is left out.
+fn lean<T: Copy, K: Copy>(items: Vec<Entry<T, K>>) -> Vec<Entry<T, K>> {
+    let n = float(items.len());
+    let mut keyed: Vec<(f64, Entry<T, K>)> = items
+        .into_iter()
+        .enumerate()
+        .filter(|(_, e)| e.weight.get() > 0.0)
+        .map(|(i, e)| (-(1.0 - (float(i) + 0.5) / n).ln() / e.weight.get(), e))
+        .collect();
+    keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    keyed.into_iter().map(|(_, e)| e).collect()
 }
 
 /// Groups in order of first appearance (deterministic, unlike a map's iteration order).
@@ -487,7 +562,7 @@ mod tests {
 
     #[test]
     fn small_sets() {
-        for a in [Algorithm::Pure, Algorithm::Spread, Algorithm::Weighted] {
+        for a in Algorithm::ALL {
             assert_eq!(order::<u32, u32>(&[], None, a, Seed(1), 0, None).ids, Vec::<u32>::new());
             assert_eq!(order(&flat(1), None, a, Seed(1), 0, None).ids, vec![0]);
             let both: HashSet<Vec<u32>> = (0..64).map(|s| order(&flat(2), None, a, Seed(s), 0, None).ids).collect();
@@ -518,6 +593,45 @@ mod tests {
         assert!((w(Taste { skips: 2, ..Taste::default() }) - 0.9025).abs() < 1e-12);
         assert!((w(Taste { skips: 50, ..Taste::default() }) - P_MIN).abs() < 1e-12, "floored");
         assert_eq!(w(Taste { hated: true, done: 20, ..Taste::default() }), 0.0, "hated stays never");
+    }
+
+    #[test]
+    fn each_shuffle_weighs_what_it_is_about() {
+        let day = |d: u64| Some(d * DAY_MS);
+        let heard = |ago, heard| Taste { heard_ago_ms: day(ago), heard, ..Taste::default() };
+        let w = |t: Taste, a| t.weight_in(a).get();
+        let new = Taste::default();
+        assert!(w(heard(200, 12), Algorithm::Weighted) > 10.0 * w(new, Algorithm::Weighted), "known before unknown");
+        assert!(w(Taste { loved: true, ..new }, Algorithm::Weighted) > w(heard(200, 12), Algorithm::Weighted));
+        assert!(w(heard(400, 20), Algorithm::Forgotten) > 2.0 * w(heard(400, 2), Algorithm::Forgotten));
+        assert!(w(heard(400, 2), Algorithm::Forgotten) > 100.0 * w(heard(10, 90), Algorithm::Forgotten), "lately");
+        assert!(w(heard(10, 90), Algorithm::Forgotten) >= w(new, Algorithm::Forgotten), "never heard: not forgotten");
+        assert!(w(new, Algorithm::Unplayed) > 1_000.0 * w(heard(900, 90), Algorithm::Unplayed));
+        assert!(w(heard(1, 1), Algorithm::Unplayed) > 0.0, "last, but there");
+        for t in [Taste { loved: true, stars: Some(5), ..heard(900, 90) }, heard(0, 1), new] {
+            assert!((1.0 / LEAN_MAX..=LEAN_MAX).contains(&w(t, Algorithm::Spread)), "a little");
+        }
+        for a in Algorithm::ALL {
+            assert_eq!(w(Taste { hated: true, ..new }, a), 0.0);
+        }
+    }
+
+    #[test]
+    fn a_balanced_order_leans_and_keeps_artists_apart() {
+        // 20 artists of 10 songs; one song in ten is a favourite: they come earlier, not all first.
+        let items: Vec<_> = (0..200)
+            .map(|i| Entry {
+                weight: Weight::new(if i % 10 == 0 { 1.7 } else { 1.0 }).unwrap(),
+                ..e(i, i % 20, i % 20)
+            })
+            .collect();
+        let mut early = 0;
+        for s in 0..200 {
+            let ids = order(&items, None, Algorithm::Spread, Seed(s), 0, None).ids;
+            assert_eq!(adjacent_pairs(&ids, |id| id % 20), 0);
+            early += ids[..50].iter().filter(|id| **id % 10 == 0).count();
+        }
+        assert!((1_200..2_400).contains(&early), "1,000 by chance, 4,000 at most: {early}");
     }
 
     #[test]
@@ -584,11 +698,11 @@ mod tests {
         let mut items = flat(40);
         items[3].weight = Weight::NEVER;
         let seed = Seed(9);
-        for algorithm in [Algorithm::Pure, Algorithm::Spread, Algorithm::Weighted] {
+        for algorithm in Algorithm::ALL {
             let all = order(&items, None, algorithm, seed, 0, None).ids;
             let ten = mix(&items, 10, algorithm, seed);
             assert_eq!(ten, all[..10], "{algorithm:?}: the first n of the same order");
-            assert_eq!(mix(&items, 500, algorithm, seed).len(), if algorithm == Algorithm::Weighted { 39 } else { 40 });
+            assert_eq!(mix(&items, 500, algorithm, seed).len(), if algorithm == Algorithm::Pure { 40 } else { 39 });
         }
         assert!(!mix(&items, 40, Algorithm::Weighted, seed).contains(&3));
         let hated: Vec<_> = items.iter().map(|e| Entry { weight: Weight::NEVER, ..*e }).collect();
@@ -618,7 +732,7 @@ mod tests {
     }
 
     fn algorithms() -> impl Strategy<Value = Algorithm> {
-        prop_oneof![Just(Algorithm::Pure), Just(Algorithm::Spread), Just(Algorithm::Weighted)]
+        prop::sample::select(Algorithm::ALL.to_vec())
     }
 
     proptest! {
@@ -640,10 +754,11 @@ mod tests {
         }
 
         #[test]
-        fn zero_weight_never_appears(items in arb_items(), seed: u64, zero in prop::collection::vec(any::<bool>(), 120)) {
+        fn zero_weight_never_appears(items in arb_items(), a in algorithms(), seed: u64, zero in prop::collection::vec(any::<bool>(), 120)) {
             let items: Vec<_> = items.into_iter().enumerate()
                 .map(|(i, x)| if zero[i] { Entry { weight: Weight::NEVER, ..x } } else { x }).collect();
-            let o = order(&items, None, Algorithm::Weighted, Seed(seed), 0, None);
+            prop_assume!(a != Algorithm::Pure);
+            let o = order(&items, None, a, Seed(seed), 0, None);
             if o.fallback.is_none() {
                 for id in &o.ids {
                     prop_assert!(!zero[*id as usize], "weight 0 played: {}", id);

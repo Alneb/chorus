@@ -74,7 +74,7 @@ fn close(out: &mut [Row], at: usize) {
     }
 }
 
-/// A heading's text: "Next from: Abbey Road · ⇄ spread (12)".
+/// A heading's text: "Next from: Abbey Road · ⇄ balanced (12)".
 pub fn heading_line(section: Section, count: usize, context: &str, shuffle: Option<Algorithm>) -> String {
     match section {
         Section::Played => format!("Played ({count})"),
@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(rows(&Queue::default()), []);
         assert_eq!(
             heading_line(Section::From, 3, "Abbey Road", Some(Algorithm::Spread)),
-            "Next from: Abbey Road · ⇄ spread (3)"
+            "Next from: Abbey Road · ⇄ balanced (3)"
         );
         assert_eq!(heading_line(Section::Next, 1, "", None), "Next in queue (1)");
         assert_eq!(context_label(Some(&ContextRef::Liked), &Library::default()), "liked songs");
