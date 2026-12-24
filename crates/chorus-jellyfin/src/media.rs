@@ -3,8 +3,9 @@
 //! * `/Items/{id}/File` and `/Download`: the original file, with `Range`.
 //! * `/Audio/{id}/stream`, `/Audio/{id}/stream.{ext}`, `/Audio/{id}/universal`: the original when
 //!   the app can take it, else a transcode ([`wish_of`]).
-//! * `/Audio/{id}/main.m3u8`: HLS, for apps that only transcode that way (Finamp). The playlist has
-//!   one segment, the whole song as MP3: the format chorus makes that HLS allows without wrapping.
+//! * `/Audio/{id}/main.m3u8`: HLS, for apps that only transcode that way (Finamp): MP3, the format chorus
+//!   makes that HLS allows without wrapping, in pieces of ten seconds (`hls1/main/{n}.mp3`,
+//!   [`pieces`]). An MP3 that is sent as it is comes whole.
 //! * Covers are answered without a credential, as Jellyfin does: apps put their addresses in plain
 //!   image tags. The id in one is random, so only somebody who was told it can ask.
 
@@ -18,7 +19,7 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::id::UserId;
 use chorus_domain::lyrics::Lyrics;
 use chorus_services::model::{DeviceRow, Named, TrackRow};
-use chorus_services::playback::{self, PlaybackError, StreamWish};
+use chorus_services::playback::{self, Media, PlaybackError, StreamWish, pieces};
 use serde_json::{Value, json};
 use tracing::warn;
 use uuid::Uuid;
@@ -131,6 +132,29 @@ fn wish_of(call: &Call, t: &TrackRow, ext: Option<&str>) -> (Option<&'static str
     (target, max, false)
 }
 
+/// What a listener on `device` gets in `format`.
+fn wish<'a>(device: &DeviceRow, format: Option<&'a str>, max_kbps: Option<u32>) -> StreamWish<'a> {
+    StreamWish {
+        format,
+        max_kbps,
+        offset_secs: None,
+        original_only: false,
+        // As for Subsonic: these apps don't say their network, and most are on a phone.
+        network: Network::Any,
+        preset_network: Network::Mobile,
+        device: Some(device.id),
+    }
+}
+
+/// A stream that can't be given, as the app hears it.
+fn no_stream(e: &PlaybackError) -> Refused {
+    if matches!(e, PlaybackError::NotFound) {
+        return Refused::NotFound("file");
+    }
+    warn!(error = %e, "a stream for a Jellyfin app failed");
+    e.again_after().map_or(Refused::Internal, Refused::NotNow)
+}
+
 pub(crate) async fn stream(
     app: &JellyfinState,
     call: Call,
@@ -140,7 +164,8 @@ pub(crate) async fn stream(
     let t = song(app, path[1]).await?;
     let (format, max_kbps, original_only) = match *path {
         ["items", ..] => (None, None, true),
-        ["audio", _, "main.m3u8" | "master.m3u8"] => return Ok(hls(&call, &t)),
+        ["audio", _, "main.m3u8" | "master.m3u8"] => return hls(app, &call, device, &t).await,
+        ["audio", _, "hls1", "main", file] => return piece(app, &call, device, &t, file).await,
         ["audio", _, "stream" | "universal"] => wish_of(&call, &t, None),
         ["audio", _, file] => match file.split_once('.') {
             Some(("stream", ext)) => wish_of(&call, &t, Some(ext)),
@@ -148,42 +173,63 @@ pub(crate) async fn stream(
         },
         _ => return Err(Refused::NotFound("stream")),
     };
-    let wish = StreamWish {
-        format,
-        max_kbps,
-        offset_secs: call.start_secs(),
-        original_only,
-        // As for Subsonic: these apps don't say their network, and most are on a phone.
-        network: Network::Any,
-        preset_network: Network::Mobile,
-        device: Some(device.id),
-    };
-    match app.svc().library().plan_stream(app.media(), t.id, Some(device.user.id), wish).await {
-        Ok(planned) => Ok(playback::http::respond(planned, call.without_body()).await),
-        Err(PlaybackError::NotFound) => Err(Refused::NotFound("file")),
-        Err(e) => {
-            warn!(error = %e, "a stream for a Jellyfin app failed");
-            Err(e.again_after().map_or(Refused::Internal, Refused::NotNow))
-        }
-    }
+    let wish = StreamWish { offset_secs: call.start_secs(), original_only, ..wish(device, format, max_kbps) };
+    let planned = app.svc().library().plan_stream(app.media(), t.id, Some(device.user.id), wish).await;
+    Ok(playback::http::respond(planned.map_err(|e| no_stream(&e))?, call.without_body()).await)
 }
 
-/// An HLS playlist of one segment: the song as MP3 at the bitrate asked for.
-fn hls(call: &Call, t: &TrackRow) -> Response {
-    let millis = t.duration_ms.unwrap_or(0).max(1);
-    let (secs, rest) = (millis / 1_000, millis % 1_000);
-    let longest = millis.div_ceil(1_000);
-    let rate = kbps(call).unwrap_or(320).saturating_mul(1_000);
-    let mut out = format!(
-        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:{longest}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:{secs}.{rest:03},\nstream.mp3?audioCodec=mp3&audioBitRate={rate}"
-    );
-    // Players fetch the segment without the playlist's headers, so its address carries the key as the
+/// The HLS playlist of a song as MP3 at the bitrate asked for: its pieces, or the whole when it is an MP3
+/// already and is sent as it is.
+async fn hls(app: &JellyfinState, call: &Call, device: &DeviceRow, t: &TrackRow) -> Result<Response, Refused> {
+    let kbps = kbps(call).unwrap_or(320);
+    let mp3 = wish(device, Some("mp3"), Some(kbps));
+    let playing = app.svc().library().playing(t.id, Some(device.user.id), mp3).await?;
+    let millis = t.duration_ms.unwrap_or(0);
+    let made = playing.is_some_and(|p| p.quality.is_some());
+    let lengths = if made { pieces::lengths(millis) } else { vec![millis.max(1)] };
+    // Players fetch a piece without the playlist's headers, so its address carries the key as the
     // playlist's did (chorus's log never has a query).
-    if let Some(token) = Credential::of(call).token.filter(|t| t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-    {
-        let _ = write!(out, "&ApiKey={token}");
+    let token = Credential::of(call).token.filter(|t| t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+    let query = format!("audioCodec=mp3&audioBitRate={}", kbps.saturating_mul(1_000));
+    let query = token.map_or_else(|| query.clone(), |t| format!("{query}&ApiKey={t}"));
+    let longest = lengths.iter().max().map_or(1, |ms| ms.div_ceil(1_000));
+    let mut out = format!(
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:{longest}\n#EXT-X-MEDIA-SEQUENCE:0\n"
+    );
+    for (n, ms) in lengths.iter().enumerate() {
+        let file = if made { format!("hls1/main/{n}.mp3") } else { "stream.mp3".to_owned() };
+        let _ = writeln!(out, "#EXTINF:{}.{:03},\n{file}?{query}", ms / 1_000, ms % 1_000);
     }
-    out.push_str("\n#EXT-X-ENDLIST\n");
-    ([(header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), (header::CACHE_CONTROL, "no-store")], out)
-        .into_response()
+    out.push_str("#EXT-X-ENDLIST\n");
+    let headers = [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), (header::CACHE_CONTROL, "no-store")];
+    Ok((headers, out).into_response())
+}
+
+/// One piece of [`hls`]'s playlist.
+async fn piece(
+    app: &JellyfinState,
+    call: &Call,
+    device: &DeviceRow,
+    t: &TrackRow,
+    file: &str,
+) -> Result<Response, Refused> {
+    let missing = Refused::NotFound("piece of the song");
+    let Some(n) = file.strip_suffix(".mp3").and_then(|n| n.parse().ok()) else { return Err(missing) };
+    let millis = t.duration_ms.unwrap_or(0);
+    if n >= pieces::lengths(millis).len() {
+        return Err(missing);
+    }
+    let transcoder = app.transcoder.at_once();
+    let media = Media { transcoder: &transcoder, ..app.media() };
+    let mp3 = wish(device, Some("mp3"), Some(kbps(call).unwrap_or(320)));
+    let planned = app.svc().library().plan_stream(media, t.id, Some(device.user.id), mp3).await;
+    let planned = planned.map_err(|e| no_stream(&e))?;
+    match pieces::cut(planned, millis, n).await {
+        Ok(Some(audio)) => Ok(([(header::CONTENT_TYPE, "audio/mpeg")], audio).into_response()),
+        Ok(None) => Err(missing),
+        Err(e) => {
+            warn!(error = %e, "a piece of a song for a Jellyfin app failed");
+            Err(Refused::Internal)
+        }
+    }
 }

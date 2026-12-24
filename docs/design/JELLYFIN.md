@@ -56,8 +56,9 @@ playlists, in what was played, and on an artist's or album's own page. A random 
 device gets pages without repeats, and the deck is forgotten after ten quiet minutes.
 
 **Audio.** The original is sent when the app lists its format and the bit rate fits. Otherwise chorus makes Opus or MP3,
-whichever is nearer to what the app named; a request for AAC gets MP3. HLS is served as one segment that holds the whole
-song as MP3. A service that is paused after failures answers `503` with `Retry-After`.
+whichever is nearer to what the app named; a request for AAC gets MP3. HLS is MP3 in pieces of ten seconds, cut
+out of one conversion while it is made, so a jump waits only until the conversion got there. An MP3 that is sent as it
+is comes as one piece. A service that is paused after failures answers `503` with `Retry-After`.
 
 **Plays.** The app reports a position every few seconds. chorus turns that into events (started, paused, resumed, seeked,
 ended) and decides by its own rule whether it was a [listen](SCROBBLES.md). A claimed position is not time heard.
@@ -77,5 +78,4 @@ the song by `PlaylistItemId`; Finamp sends only what comes after the song, and o
 
 ## Limitations
 
-- A jump in a converted song waits for the whole file, because HLS is not cut into short pieces [G-460].
 - Remote control and moving the queue have not been tested with Finamp itself [G-461].

@@ -177,7 +177,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this needs more testing; search always goes through the server. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
-| G-460 | missing | M14 | F | HLS streams of the Jellyfin API have one segment for the whole song. | [JELLYFIN](design/JELLYFIN.md) |
 | G-461 | partial | M14 | F | Remote control of Finamp and moving the queue to and from it have not been tried with the app itself. | [JELLYFIN](design/JELLYFIN.md) |
 | G-476 | missing | M14 | F | The artist page does not list concerts from YouTube or from the user's own videos. | [ROADMAP](ROADMAP.md) |
 
@@ -430,6 +429,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-457 | done | M2 | A | A scrobble service that asks to wait is left alone for as long as it says. | [SCROBBLES](design/SCROBBLES.md) |
 | G-458 | done | M1 | A | Skipping quickly through songs loads only the last one, and playback stops after several songs that fail. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-459 | done | M14 | F | Finamp and other Jellyfin apps can play from chorus. | [JELLYFIN](design/JELLYFIN.md) |
+| G-460 | done | M14 | F | HLS streams of the Jellyfin API come in short pieces, so jumping in a converted song need not wait for the whole. | [JELLYFIN](design/JELLYFIN.md) |
 | G-462 | done | M14 | F | Jellyfin apps can find the server on the local network (`--jellyfin-discovery`). | [JELLYFIN](design/JELLYFIN.md) |
 | G-470 | done | M1 | A | All loved songs are kept offline, however many there are. | [MIRROR](design/MIRROR.md) |
 | G-471 | done | M1 | A | A playlist created offline can be deleted before it reaches the server. | [MIRROR](design/MIRROR.md) |
@@ -458,8 +458,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 42 | 9 | 11 | 62 |
-| F: later | 17 | 10 | 21 | 48 |
-| **all** | 273 | 48 | 44 | 365 |
+| F: later | 18 | 10 | 20 | 48 |
+| **all** | 274 | 48 | 43 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -475,7 +475,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
-| M14 | 3 | 1 | 6 | 10 |
+| M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->
