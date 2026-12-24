@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chorus_domain::entity::Genre;
-use chorus_domain::genre::{GenreKey, TagSource, split_genres};
+use chorus_domain::genre::{GenreKey, TagSource, genre_weight, split_genres, takes_any_word};
 use chorus_domain::id::{Id, ReleaseUid, TrackUid, Uid};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, Share, Source};
@@ -86,16 +86,31 @@ impl Store {
 
 impl WriteTx {
     /// Make an entity's tags what its current genre claims say: one row per genre and source, with
-    /// the strongest share any of the source's claims gives it. Rows still true keep their id.
+    /// the strongest share any of the source's claims gives it, by what the source's word counts. Rows still true keep their id.
     pub(crate) async fn settle_tags(&mut self, field: FieldId, id: i64) -> Result<()> {
+        self.settle_tags_of(field, id).await?;
+        if field.entity() == EntityKind::Artist {
+            // Their genres may have been set or given back by hand.
+            for (field, id) in self.given_by_free_words(id).await? {
+                self.settle_tags_of(field, id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn settle_tags_of(&mut self, field: FieldId, id: i64) -> Result<()> {
         let column = target(field.entity());
         let mut wanted: BTreeMap<(i64, TagSource), f64> = BTreeMap::new();
-        for claim in read_claims(self.conn(), field.entity(), id, Some(field)).await? {
+        let mut claims = read_claims(self.conn(), field.entity(), id, Some(field)).await?;
+        if claims.iter().any(|c| takes_any_word(c.source)) && self.genres_by_hand(field.entity(), id).await? {
+            claims.retain(|c| !takes_any_word(c.source));
+        }
+        for claim in claims {
             let Some(key) = GenreKey::new(&claim.value) else { continue };
             let source = TagSource::of(claim.source);
             let tag = self.tag_of(&key, &claim.value, source).await?;
             let weight = wanted.entry((tag, source)).or_default();
-            *weight = weight.max(claim.confidence.get());
+            *weight = weight.max(claim.confidence.get() * genre_weight(claim.source));
         }
         let have = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT id, tag_id, source, weight FROM entity_tag WHERE {column} = ? AND source <> 'user'"

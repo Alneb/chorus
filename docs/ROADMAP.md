@@ -16,8 +16,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 **Library**
 1. **A tag editor for many songs at once,** with a preview and undo [G-199].
 2. **Naming patterns:** saved templates for folders and files [G-193].
-3. **Genres from more sources** [G-330].
-4. **Relations from MusicBrainz:** covers by others, samples, and who played in which band [G-018] [G-019].
+3. **Relations from MusicBrainz:** covers by others, samples, and who played in which band [G-018] [G-019].
 
 ## Later
 - Bandcamp purchases as FLAC [G-219], and songs caught from other apps [G-185].

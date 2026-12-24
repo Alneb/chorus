@@ -9,6 +9,7 @@ use tracing::debug;
 
 use super::{Discover, StreamError};
 use crate::error::Result;
+use crate::metadata::words::song_page_says;
 use crate::services::write;
 
 /// Once every song was asked about, the ones whose service gave no length are asked again after this long.
@@ -52,6 +53,7 @@ pub async fn fill(
         }
         match discover.audio(&stream).await {
             Ok(audio) => {
+                song_page_says(store, &stream, audio.resolved()).await;
                 if let Some(ms) = audio.resolved().duration_ms {
                     let new = write(store, async |tx| tx.learn_stream_length(copy, DurationMs(ms)).await).await?;
                     learned += u32::from(new);

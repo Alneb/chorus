@@ -482,6 +482,7 @@ async fn deliver_stream(
         w.fetching(None);
     }
     let sent = audio.resolved();
+    crate::metadata::words::song_page_says_soon(store, stream, sent);
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
     }

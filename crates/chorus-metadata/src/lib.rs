@@ -17,6 +17,7 @@
 //! | [`hearing`] | the port of sources that know a recording by its sound (`AudioLookup`) |
 //! | [`picture`] | the port of sources with pictures (`PictureSource`) |
 //! | [`weblink`] | links to pages about an artist or album, as claim values |
+//! | [`words`] | the port of services where people tag music with any word (`PeoplesWords`) |
 //!
 //! **Facade first, move last** (METADATA.md §12): until C-day (G-306) the existing rule files stay
 //! in `chorus-domain` and are re-exported here; new code imports them from here.
@@ -33,3 +34,4 @@ pub mod picture;
 pub mod relations;
 pub mod rules;
 pub mod weblink;
+pub mod words;

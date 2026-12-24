@@ -138,6 +138,7 @@ impl StreamProvider for YtMusic {
                 album_type: a.album_type,
                 thumbnail: a.thumbnail,
                 tracks: hits_from_items(ID, &a.tracks),
+                tags: Vec::new(),
             })
         })
     }

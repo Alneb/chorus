@@ -406,7 +406,7 @@ async fn serve(
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
-    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources, &sink_config);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
     sweeps.extend(sign_in_again.map(|(after, issuer)| idp::signing_in_again(api.clone(), after, issuer)));
     let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
@@ -444,6 +444,7 @@ fn metadata_sweeps(
     metadata: chorus_services::metadata::Metadata,
     musicbrainz: &MusicBrainzArgs,
     sources: &chorus_server::metadata::SourceArgs,
+    accounts: &Arc<sinks::SinkConfig>,
 ) -> Vec<Job> {
     let (every, catalogue) = (secs(musicbrainz.musicbrainz_sweep_secs), sources.catalogue.is_some());
     let mut sweeps = Vec::new();
@@ -461,9 +462,9 @@ fn metadata_sweeps(
     if catalogue {
         sweeps.push(chorus_server::metadata::linking(metadata.clone(), every));
     }
-    if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) || catalogue {
-        sweeps.push(chorus_server::metadata::genres(metadata.clone(), every));
-    }
+    // Always: a Last.fm key can be entered, or go, while the server runs.
+    let words = Arc::new(chorus_server::lastfm_words::LastFmWords::new(accounts.clone()));
+    sweeps.push(chorus_server::metadata::genres(metadata.clone().with_words(words), every));
     if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) {
         sweeps.push(chorus_server::metadata::relating(metadata, every));
     }

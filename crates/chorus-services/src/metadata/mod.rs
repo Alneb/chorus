@@ -9,6 +9,7 @@
 //! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
+//! * [`words`]: genres from the words people tag music with.
 //! * [`about`]: who and what a page outside the library is, and the text about it.
 //!
 //! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
@@ -43,6 +44,9 @@ pub mod relations;
 pub mod songs;
 #[cfg(test)]
 mod songs_tests;
+pub mod words;
+#[cfg(test)]
+mod words_tests;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -54,6 +58,7 @@ use chorus_metadata::aliases::{AliasBook, Relation};
 use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError, Together};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_metadata::relations::Relations;
+use chorus_metadata::words::PeoplesWords;
 use chorus_store::{Store, StoreError};
 use tracing::warn;
 
@@ -152,6 +157,7 @@ pub struct Metadata {
     sources: Vec<Arc<dyn AnySource>>,
     gallery: Option<pictures::Gallery>,
     identifier: Option<identify::Identifier>,
+    words: Option<Arc<dyn PeoplesWords>>,
     /// Lists of albums and editions, which no source document holds.
     lists: Arc<AnswerCache<RecordRef, Vec<Record>>>,
     /// Whose the pages outside the library are, by [`about`]'s keys.
@@ -167,7 +173,8 @@ impl std::fmt::Debug for Metadata {
 
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
-        Self { store, sources, gallery: None, identifier: None, lists: Arc::default(), known: Arc::default() }
+        let (lists, known) = Default::default();
+        Self { store, sources, gallery: None, identifier: None, words: None, lists, known }
     }
 
     /// The sources that are on, the picture and sound ones included.

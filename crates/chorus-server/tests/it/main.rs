@@ -9,6 +9,7 @@
 // The providers' mock LB/Last.fm servers, shared by e2e and sinks (declared once: clippy duplicate_mod).
 mod e2e;
 mod import;
+mod lastfm_words;
 #[path = "../../../chorus-providers/tests/it/mock/mod.rs"]
 mod mock;
 mod read_only;

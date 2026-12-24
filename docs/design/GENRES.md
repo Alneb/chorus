@@ -13,8 +13,32 @@ side; none replaces another.
 | MusicBrainz | Recordings, albums, artists | From matched entities. The votes become a share of the most voted genre; genres voted down are left out |
 | ListenBrainz | Recordings, albums, artists | For anything with a MusicBrainz id, 25 ids a request, each again after 180 days. Only tags that are genres. Follows `--similar-artists` |
 | The [catalogue file](CATALOGUE.md) | Artists | All genres count alike |
+| Bandcamp | Recordings, albums | The tags on the page of a song or an album, whenever chorus reads that page for something in the library; at most once a day |
+| Last.fm | Recordings, albums, artists | The top tags, only with the server's [API account](SCROBBLES.md#the-lastfm-api-account), and only for music that nobody gives a genre |
 
 Discogs is not used, because its answers may not be stored.
+
+### Where people write any word
+
+On Bandcamp and Last.fm people tag with whatever they like: places, moods, names, "seen live". A word counts as a genre
+only when MusicBrainz, ListenBrainz or the catalogue file already gives that genre to something in this library, compared
+by the key below. The rest is dropped and not stored. A server without any of the three gets no genres from here. Of
+Last.fm's tags, one used less than a tenth as often as the most used genre is dropped too.
+
+**They count for less** than the others when a song's genres are ranked: a share is multiplied by the source's prior
+([Metadata §5.2](METADATA.md)), 0.6 for Bandcamp and 0.3 for Last.fm. The other sources count whole.
+
+**Bandcamp** is asked nothing for this. The pages are read when a person plays, saves, downloads or looks at the music,
+or for a missing length. An artist's page on Bandcamp has no tags.
+
+**Last.fm** is asked last. Once the other sources have nothing left to answer, chorus asks about albums that were added
+over a day ago and have no genre, then about artists, then about songs: up to 50 of each every ten minutes, one a second.
+
+- Its terms allow no lasting copy. What it said is forgotten after 30 days and asked again if still needed, and
+  everything goes when the API account is removed.
+- It gives tags only to an API account whose owner has Last.fm Pro. When it refuses, the log says so and chorus asks again
+  a day later, or at once with another account.
+- It is sent the names of artists, albums and songs. No person's account is involved.
 
 ## The tables
 
@@ -38,7 +62,8 @@ The view `track_genre` answers, in this order:
 3. only if that is silent too, what is said of the **main artist**.
 
 An artist's genres can be set by hand ([Manual edits](MANUAL-EDITS.md)). They then stand in the place of what every
-source says of the artist, for everybody, and can be taken back.
+source says of the artist, for everybody, and can be taken back. They also stand before what Bandcamp and Last.fm say of
+that artist's songs and albums.
 
 **Why** the levels aren't mixed: an artist's "electronic" must not be added to a song whose file says "ambient".
 
@@ -67,5 +92,4 @@ MusicBrainz's genres and votes are licensed CC BY-NC-SA 3.0. Each server fetches
 
 ## Limitations
 
-- Genres from Last.fm and Bandcamp are not used [G-330].
 - Genres can't be renamed, hidden or merged, and only an artist's can be set by hand [G-331].

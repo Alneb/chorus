@@ -11,7 +11,7 @@ use chorus_domain::outbox::Outcome;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
-use chorus_providers::lastfm::{ApiAccount, LastFm, sign};
+use chorus_providers::lastfm::{ApiAccount, LastFm, Titled, sign};
 use chorus_providers::scrobble::{ScrobbleSink, SinkListen};
 use mock::{Mock, Seen, ok};
 
@@ -234,4 +234,41 @@ async fn recent_tracks_pages_feed_the_importer() {
     let report = chorus_providers::import::lastfm::parse_page(&raw, &mut |_| n += 1).unwrap();
     assert_eq!((report.listens, n), (2, 2));
     assert_eq!(chorus_providers::import::lastfm::total_pages(&raw), Some(3));
+}
+
+#[tokio::test]
+async fn top_tags_are_unsigned_reads_with_how_much_each_is_used() {
+    let m = Mock::start(|s| match s.param("method").as_deref() {
+        Some("artist.getTopTags") => ok(r#"{"toptags":{"tag":[{"count":100,"name":"electronic","url":"x"},
+            {"count":"87","name":" dubstep "},{"count":0,"name":"nobody uses it"},{"name":"no count"}],"@attr":{"artist":"Burial"}}}"#),
+        Some("album.getTopTags") => ok(r#"{"toptags":{"tag":{"count":100,"name":"2-step"},"@attr":{"artist":"Burial"}}}"#),
+        _ => ok(r#"{"toptags":{"tag":[],"@attr":{"artist":"Burial"}}}"#),
+    })
+    .await;
+    let c = client(&m, false);
+    let tags = |of: &[(&str, u32)]| of.iter().map(|(t, n)| ((*t).to_owned(), *n)).collect::<Vec<_>>();
+    assert_eq!(c.top_tags("Burial", None).await.unwrap(), tags(&[("electronic", 100), ("dubstep", 87)]));
+    assert_eq!(c.top_tags("Burial", Some(Titled::Album("Untrue"))).await.unwrap(), tags(&[("2-step", 100)]));
+    assert_eq!(c.top_tags("Burial", Some(Titled::Track("Archangel"))).await.unwrap(), []);
+    let seen = m.seen();
+    assert!(seen.iter().all(|s| s.method == "GET" && s.param("api_sig").is_none() && s.param("sk").is_none()));
+    assert_eq!(
+        (seen[1].param("artist").as_deref(), seen[1].param("album").as_deref()),
+        (Some("Burial"), Some("Untrue"))
+    );
+    assert_eq!(seen[2].param("track").as_deref(), Some("Archangel"));
+}
+
+#[tokio::test]
+async fn unknown_music_has_no_tags_and_a_key_without_pro_is_refused() {
+    let m = Mock::start(|s| match s.param("artist").as_deref() {
+        Some("Nobody") => ok(r#"{"error":6,"message":"The artist you supplied could not be found"}"#),
+        _ => ok(r#"{"error":33,"message":"Pro Required"}"#),
+    })
+    .await;
+    let c = client(&m, false);
+    assert_eq!(c.top_tags("Nobody", None).await.unwrap(), []);
+    let e = c.top_tags("Burial", None).await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Auth);
+    assert!(e.message.contains("error 33") && !e.message.contains("test-api-key"), "{}", e.message);
 }

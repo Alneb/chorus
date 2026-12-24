@@ -21,6 +21,7 @@ use crate::discover::hits::{credit, hit_cover, open_hit, sign_listed};
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
+use crate::metadata::words::album_page_says;
 
 /// Between two tries while a provider doesn't answer, and how many tries: two days in all.
 const AGAIN: Duration = Duration::from_secs(2 * 3600);
@@ -220,6 +221,9 @@ impl Whole<'_> {
         }
         tx.commit().await?;
         if let (Some(release), false) = (here, parts.streams.is_empty()) {
+            if let AlbumAt::Provider(page) = &album.at {
+                album_page_says(self.store, self.discover, release, page).await;
+            }
             if let Some(metadata) = self.metadata {
                 metadata.learn_soon(release);
             }
