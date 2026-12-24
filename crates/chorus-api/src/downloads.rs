@@ -12,6 +12,7 @@ use chorus_domain::naming::{EXAMPLE, NamePattern};
 use chorus_domain::scope::{AdminScope, CurateScope};
 use chorus_services::budget::{self, What, Who};
 use chorus_services::downloads::{self, Progress, Step};
+use chorus_services::invidious;
 use chorus_services::model::DownloadState;
 use chorus_wire::downloads::{
     AskDownloads, ClearDownloads, DownloadDto, DownloadNowDto, DownloadPauseDto, DownloadStateDto, DownloadStepDto,
@@ -71,7 +72,13 @@ pub(crate) async fn now(state: &ApiState) -> Result<Option<DownloadNowDto>, ApiE
 fn pause() -> Option<DownloadPauseDto> {
     let youtube = budget::shared()?;
     let until = youtube.shut(Who::Later, What::Play)?;
-    let says = if youtube.spent().paused_until.is_some() {
+    let refused = youtube.spent().paused_until.is_some();
+    // Then the Invidious sites are asked, if there are any.
+    let until = match invidious::shared().filter(|_| refused) {
+        Some(sites) => until.min(sites.shut(Who::Later)?),
+        None => until,
+    };
+    let says = if refused {
         "YouTube refuses this server for now, so downloads from it wait. Songs you play go first."
     } else {
         "YouTube was asked enough for this hour, so downloads from it wait a little."

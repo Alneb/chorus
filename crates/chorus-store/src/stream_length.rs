@@ -10,6 +10,19 @@ use chorus_domain::time::DurationMs;
 use crate::{Result, Store, WriteTx};
 
 impl Store {
+    /// The length of the stream itself, as its service told it.
+    pub async fn stream_length(&self, stream: &StreamRef) -> Result<Option<DurationMs>> {
+        let ms: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT duration_ms FROM copy
+              WHERE provider = ? AND provider_ref = ? AND ifnull(segment_start_ms, -1) = -1 AND file_id IS NULL",
+        )
+        .bind(stream.provider().as_str())
+        .bind(stream.key())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(ms.flatten().and_then(|ms| u64::try_from(ms).ok()).filter(|ms| *ms > 0).map(DurationMs))
+    }
+
     /// Streams of songs without a length, behind the copy `after`, oldest first. YouTube's searches tell
     /// lengths, and it is asked as little as can be: its streams are left out.
     pub async fn streams_without_length(&self, after: i64, limit: u32) -> Result<Vec<(Id<Copy>, StreamRef)>> {
