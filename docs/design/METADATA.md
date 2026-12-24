@@ -286,12 +286,14 @@ picture ids. See [Catalogue](CATALOGUE.md).
 
 ### 9.3 AcoustID
 
-Names a song by its sound, only when a person asks. See [Fingerprints](FINGERPRINTS.md).
+Names a song by its sound: when a person asks, and for [files without tags](TAGS-AND-RENAMER.md#files-without-tags) that
+nobody knows by name. See [Fingerprints](FINGERPRINTS.md).
 
 ### 9.4 Discogs
 
-Asked only when a person looks: from the sources view, and from its own pages. Its answers are shown live and never
-stored; only the link that a person makes is kept.
+Asked when a person looks: from the sources view, and from its own pages. In the background it is asked only whether an
+album has the song of a [file without tags](TAGS-AND-RENAMER.md#files-without-tags). Its answers are shown live and never
+stored; only the id of the page is kept.
 
 An artist or album page leads to its Discogs page: an album with its editions, an edition with its labels, pressing,
 matrix numbers and credits, an artist with their records, a label with its own. Every name leads on to the next page.
@@ -388,6 +390,7 @@ The rule files stay in `chorus-domain` (`key.rs`, `title.rs`, `split.rs`, `relea
 | `--cover-art-archive` | off | Covers for albums without one |
 | `--info-languages` | `en` | Languages for texts, in order |
 | `--fanart-key-file`, `--discogs-token-file`, `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding a key. One that can't be read stops the start |
+| `--identify-untagged` | off | AcoustID and Discogs are asked about [files without tags](TAGS-AND-RENAMER.md#files-without-tags) in the background |
 
 Every option can also be set by environment or in the settings file; see [Deployment](../DEPLOY.md).
 
@@ -398,6 +401,7 @@ Every option can also be set by environment or in the settings file; see [Deploy
 | Matching editions | A longer wait after each miss |
 | Reading linked records again | 90 days, ten per pass |
 | Texts and pictures | 30 days for a record that is asked for; a week, then longer, for "nothing found" |
+| Files without tags | A week for one nobody knows, then longer; 25 per pass |
 | Relations | 180 days |
 | Genres | 180 days; from Last.fm 30 days |
 
@@ -447,6 +451,6 @@ A name in another script can be shown in Latin letters beside the original.
   discovery no expected list of versions [G-307].
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of
   `lookup_cache` [G-306].
-- Agreement between several services does not make a proposal by itself [G-134], and the scorer is not learned from
-  decisions [G-229].
+- The answers of several sources are combined only for [files without tags](TAGS-AND-RENAMER.md#files-without-tags)
+  [G-134], and the scorer is not learned from decisions [G-229].
 - An album list of one genre places names in other scripts after the Latin ones, not by their readings.

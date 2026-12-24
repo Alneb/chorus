@@ -31,7 +31,7 @@ const MOST_REFS: usize = 2_000;
 /// Files per page.
 const PAGE: u32 = 200;
 
-fn op_err(e: OpError) -> ApiError {
+pub(crate) fn op_err(e: OpError) -> ApiError {
     match e {
         OpError::NotFound => ApiError::NotFound("tag write"),
         OpError::ReadOnly => ApiError::Conflict(

@@ -1,7 +1,8 @@
 //! Changing the music files themselves (docs/design/TAGS-AND-RENAMER.md): never by itself, only when a
 //! person asks, and never at the risk of a file. So far the tags: [`native`] knows the formats
 //! [G-190], [`rewrite`] changes one file [G-191], [`ops`] plans, applies, logs and takes back;
-//! [`table`] reads what each file holds [G-199]. [`moves`] does the same with where
+//! [`table`] reads what each file holds [G-199]; [`proposed`] writes what the
+//! sources say of a file without tags, once a person said yes [G-134]. [`moves`] does the same with where
 //! the files are and what they are called.
 
 mod ape;
@@ -16,6 +17,9 @@ pub mod native;
 pub mod ops;
 #[cfg(test)]
 mod ops_tests;
+pub mod proposed;
+#[cfg(test)]
+mod proposed_tests;
 mod replaced;
 pub mod rewrite;
 pub mod table;

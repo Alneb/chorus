@@ -471,6 +471,7 @@ fn metadata_sweeps(
         sweeps.push(chorus_server::metadata::relations(metadata.clone(), every));
     }
     sweeps.push(chorus_server::metadata::numbering(metadata.clone(), every));
+    sweeps.push(chorus_server::metadata::untagged(metadata.clone(), every));
     if metadata.gathers() {
         sweeps.push(chorus_server::metadata::gathering(metadata.clone(), every));
     }

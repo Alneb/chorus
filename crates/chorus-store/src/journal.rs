@@ -17,6 +17,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
 use crate::merge::{Actor, LinkCandidate, link_candidates};
+use crate::untagged::TagProposal;
 use crate::{Result, ScanFound, Store, StoreError};
 
 mod sides;
@@ -41,8 +42,11 @@ pub struct ReviewRow {
     /// The two subjects' uuids, as the item was opened (they may have been merged since).
     pub subjects: Vec<String>,
     pub evidence: Vec<Evidence>,
-    /// The source's records the subject may be, the likeliest first (`match_mb` only).
+    /// The source's records the subject may be, the likeliest first (`match_mb`), or those that say what song a
+    /// file is (`identify_file`).
     pub candidates: Vec<LinkCandidate>,
+    /// What accepting writes into a file (`identify_file` only).
+    pub writes: Option<TagProposal>,
     pub confidence: Option<f64>,
     pub scorer: Option<String>,
     pub created_at: UnixMs,
@@ -146,19 +150,25 @@ fn uid<T>(table: &'static str, text: Option<String>) -> Result<Option<Uid<T>>> {
 
 /// The review item columns every review query selects (`r` = `review_item`).
 const REVIEW_COLUMNS: &str = "r.id, r.uuid, r.kind, r.state, r.subjects, r.evidence, r.confidence, r.scorer, \
-     r.created_at, r.decided_at, CASE r.kind WHEN 'match_mb' THEN r.features END AS candidates, (SELECT e.uuid FROM event e WHERE e.id = r.event_id) AS event_uuid";
+     r.created_at, r.decided_at, CASE WHEN r.kind IN ('match_mb', 'identify_file') THEN r.features END AS candidates, (SELECT e.uuid FROM event e WHERE e.id = r.event_id) AS event_uuid";
 
 fn review_row(row: &SqliteRow) -> Result<ReviewRow> {
     let kind: String = row.try_get("kind")?;
+    let kind = ReviewKind::parse(&kind).ok_or_else(|| corrupt("review_item", "kind", kind))?;
     let state: String = row.try_get("state")?;
     let subjects: String = row.try_get("subjects")?;
     let uuid: String = row.try_get("uuid")?;
     let candidates: Option<String> = row.try_get("candidates")?;
     Ok(ReviewRow {
+        writes: candidates
+            .as_deref()
+            .filter(|_| kind == ReviewKind::IdentifyFile)
+            .map(TagProposal::read)
+            .transpose()?,
         candidates: candidates.map_or_else(|| Ok(Vec::new()), |c| link_candidates(&c))?,
         id: Id::from_raw(row.try_get("id")?),
         uid: Uid::parse(&uuid).map_err(|_| corrupt("review_item", "uuid", uuid.clone()))?,
-        kind: ReviewKind::parse(&kind).ok_or_else(|| corrupt("review_item", "kind", kind.clone()))?,
+        kind,
         state: ReviewState::parse(&state).ok_or_else(|| corrupt("review_item", "state", state.clone()))?,
         subjects: serde_json::from_str(&subjects).map_err(|_| corrupt("review_item", "subjects", subjects.clone()))?,
         evidence: evidence(&row.try_get::<String, _>("evidence")?, "review_item")?,

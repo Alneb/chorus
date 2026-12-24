@@ -186,8 +186,8 @@ mod source_link;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
-pub(crate) use source_link::link_candidates;
 pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
+pub(crate) use source_link::{link_candidates, stored_candidate};
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]

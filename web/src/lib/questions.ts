@@ -20,6 +20,7 @@ const ASKS: Partial<Record<Schemas["ReviewKind"], Ask>> = {
   group_editions: { ask: "Are these editions of one album?", yes: "Show them as one album", no: "Keep them apart" },
   merge_artists: { ask: "Is this one artist?", yes: "Make them one artist", no: "Keep them apart" },
   match_mb: { ask: "Is your album this one?", yes: "Yes, that’s my album", no: "No, another album" },
+  identify_file: { ask: "Is your file this song?", yes: "Write these tags", no: "No, another song" },
 };
 
 export const asks = (kind: Schemas["ReviewKind"]): Ask => ASKS[kind] ?? { ask: "Is this right?", yes: "Yes", no: "No" };
@@ -52,6 +53,13 @@ function sortOf(r: Review): Sort {
     return songs !== undefined && songs.of > 0 && songs.agreeing === songs.of
       ? { key: "album-every", title: "Every song fits, but not the name or the rest", why: "" }
       : { key: "album-some", title: "Some songs fit", why: "It may be another edition, or another album." };
+  }
+  if (r.kind === "identify_file") {
+    const by = new Set(r.evidence.flatMap((e) => (e.kind === "claim" ? [e.source] : [])));
+    if (by.has("acoustid")) return { key: "file-sound", title: "It sounds like this song", why: "" };
+    return by.size > 1
+      ? { key: "file-several", title: "Its name and length fit, at more than one place", why: "" }
+      : { key: "file-one", title: "Its name and length fit, at one place", why: "" };
   }
   if (r.kind === "merge_releases") return { key: "edition", title: "Files without an album name", why: "chorus put them with the album in the same folder." };
   if (r.kind === "group_editions") return { key: "group", title: "The names agree", why: "" };
@@ -113,6 +121,7 @@ const DOES: Partial<Record<Kind, string>> = {
   group_editions: "One album with two editions. No song changes.",
   merge_artists: "One page, with the albums and plays of both.",
   match_mb: "Your album takes its dates, label and picture. Your files don’t change.",
+  identify_file: "Only the tags your file is missing are filled in. Undo it under Changes.",
 };
 export const does = (kind: Kind): string => DOES[kind] ?? "";
 

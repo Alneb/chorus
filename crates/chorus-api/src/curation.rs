@@ -126,6 +126,7 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
         state: row.state,
         sides,
         candidates: row.candidates.iter().map(|c| proposal_dto(&state.key, c)).collect(),
+        writes: row.writes.map(|w| w.tags).unwrap_or_default(),
         evidence: row.evidence,
         confidence: row.confidence,
         scorer: row.scorer,
@@ -181,7 +182,7 @@ async fn decide_all(
     user: UserId,
 ) -> Result<Vec<(Decided, Option<i64>)>, ApiError> {
     let rows: Vec<_> = items.iter().map(|&((id, _), verdict)| (id, verdict)).collect();
-    let outcomes = state.svc().curation().decide_reviews(&rows, user).await.map_err(service_err)?;
+    let outcomes = state.scans.decide_reviews(&state.art, &rows, user).await.map_err(crate::tag_writes::op_err)?;
     Ok(items
         .iter()
         .zip(outcomes)
@@ -197,12 +198,14 @@ async fn event_uid(state: &ApiState, event: Option<i64>) -> Result<Option<EventU
     }
 }
 
-/// Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for
-/// good) one review item.
+/// Accept (merge the two, link to the first candidate, or write the tags proposed into the file, as the
+/// caller) or reject (keep apart for good) one review item. Tags are written in the background, as one change
+/// to the files among `GET /api/tag-writes`, where it is taken back.
 #[utoipa::path(post, path = "/api/reviews/{id}", tag = "curation", operation_id = "decide_review",
     params(("id" = ReviewUid, Path)), request_body = Decide, security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = Decided), (status = 400, body = ErrorBody, description = "already decided, or a kind that can't be decided yet"),
-        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "the file has tags by now or can't be written, or the library is read-only; nothing was decided")))]
 pub async fn decide(
     auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
@@ -220,7 +223,8 @@ pub async fn decide(
 #[utoipa::path(post, path = "/api/reviews/batch", tag = "curation", operation_id = "decide_reviews",
     request_body = DecideBatch, security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = BatchDecided), (status = 400, body = ErrorBody, description = "one item refused; nothing was decided"),
-        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "a file has tags by now or can't be written, or the library is read-only; nothing was decided")))]
 pub async fn decide_batch(
     auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,

@@ -9,6 +9,7 @@
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
+//! * [`untagged`]: which song a file without tags is.
 //! * [`pictures`]: articles, covers and portraits.
 //! * [`words`]: genres from the words people tag music with.
 //! * [`about`]: who and what a page outside the library is, and the text about it.
@@ -47,6 +48,7 @@ pub mod relations;
 pub mod songs;
 #[cfg(test)]
 mod songs_tests;
+pub mod untagged;
 pub mod words;
 #[cfg(test)]
 mod words_tests;
@@ -161,6 +163,8 @@ pub struct Metadata {
     gallery: Option<pictures::Gallery>,
     identifier: Option<identify::Identifier>,
     words: Option<Arc<dyn PeoplesWords>>,
+    /// AcoustID and Discogs are asked about files without tags too, by themselves: only where the owner chose it.
+    untagged_outside: bool,
     /// Lists of albums and editions, which no source document holds.
     lists: Arc<AnswerCache<RecordRef, Vec<Record>>>,
     /// Whose the pages outside the library are, by [`about`]'s keys.
@@ -177,7 +181,7 @@ impl std::fmt::Debug for Metadata {
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
         let (lists, known) = Default::default();
-        Self { store, sources, gallery: None, identifier: None, words: None, lists, known }
+        Self { store, sources, gallery: None, identifier: None, words: None, untagged_outside: false, lists, known }
     }
 
     /// The sources that are on, the picture and sound ones included.

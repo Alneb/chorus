@@ -39,6 +39,8 @@ use crate::musicbrainz::MusicBrainzArgs;
 
 /// Releases asked about per pass: about two minutes at one request a second.
 const PER_PASS: u32 = 50;
+/// Files without tags asked about per pass: a few requests each.
+const UNTAGGED_PER_PASS: usize = 25;
 /// Covers, portraits and articles asked for per pass.
 const GATHERED_PER_PASS: u32 = 200;
 /// Songs linked to the catalogue per pass.
@@ -139,6 +141,20 @@ pub struct SourceArgs {
     /// File holding an AcoustID user key: the service asks for one too from 2027-01-01.
     #[arg(long, global = true, env = "CHORUS_ACOUSTID_USER_KEY_FILE", requires = "acoustid_key_file")]
     pub acoustid_user_key_file: Option<PathBuf>,
+    /// Ask AcoustID and Discogs, where their keys are set, about files without tags too, by itself in the
+    /// background: AcoustID gets such a file's fingerprint, Discogs the artist and album its folders name. Off by
+    /// default: the two are asked only when a person asks.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_IDENTIFY_UNTAGGED",
+        default_value_t = false,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub identify_untagged: bool,
 }
 
 impl SourceArgs {
@@ -267,7 +283,7 @@ pub async fn sources(
     if let Some(d) = args.discogs(agent)? {
         on.push(Arc::new(d));
     }
-    let metadata = Metadata::new(store.clone(), on);
+    let metadata = Metadata::new(store.clone(), on).asking_about_untagged(args.identify_untagged);
     Ok(match art {
         Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata, catalogue)?),
         None => metadata,
@@ -392,6 +408,18 @@ pub fn numbering(metadata: Metadata, every: Duration) -> Job {
         async move {
             let r = metadata.number_pass(PER_PASS).await?;
             Ok(r.stopped.is_none() && r.albums >= PER_PASS)
+        }
+    })
+    .when_due()
+}
+
+/// Look for the songs of files without tags; what is found waits in Tidy up for a yes [G-134].
+pub fn untagged(metadata: Metadata, every: Duration) -> Job {
+    Job::new("files without tags", every, move || {
+        let metadata = metadata.clone();
+        async move {
+            let r = metadata.identify_untagged(UNTAGGED_PER_PASS).await?;
+            Ok(r.stopped.is_none() && r.left > 0)
         }
     })
     .when_due()

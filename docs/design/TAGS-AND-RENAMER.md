@@ -312,6 +312,44 @@ room they take. A file is left out when its length differs from the lossless one
 somebody pinned it for a song or in a playlist. chorus deletes none of them: whoever does it deletes them on disk, and
 the next scan finds them gone; loves, playlists and listens belong to the song and stay.
 
+## Files without tags
+
+A file whose tags name no artist is looked up in the background, 25 files per pass. Placeholders such as "Track 03" and
+"Unknown Artist" count as no tag. What is found becomes a question in Tidy up ("Is your file this song?") that shows the
+tags a yes writes. **Nothing is written before that yes.** Then the change goes the way of every other: planned, logged
+and undone as described above. In a read-only library no file is looked up.
+
+The sources are asked in this order, and later ones only when the ones before know nothing:
+
+1. The local catalogue and MusicBrainz, by the song's and the artist's name as the file and its folders give them.
+2. With `--identify-untagged`, AcoustID by the sound (needs a key and `--fpcalc`). The song it names is then read from MusicBrainz and the catalogue.
+3. With `--identify-untagged`, Discogs (needs a token): whether the album whose folder the file is in has the song.
+
+`--identify-untagged` is off by default, because AcoustID is then sent the fingerprints of such files, and Discogs the
+artist and album in their folders' names, without a person asking.
+
+**What counts as an answer.** By name: the same artists, title and version, and a length within 2 seconds. By sound: a
+score of at least 0.9 when the file's name says the same song, 0.95 when it says nothing; none when it says another.
+
+**Who wins each field:**
+
+| Field | Value |
+|---|---|
+| Title, artist | MusicBrainz's, then the catalogue's. Where only Discogs vouches for the song, the file's own words |
+| Album, its artist | Only an album that the folder (or tag) names and a source has the song on |
+| Date | With the album, when all who tell one agree |
+| Track and disc number | With the album: the number in the file's name, unless the sources tell another; else theirs, when they agree |
+| MusicBrainz id | When a single recording fits |
+| ISRC | When MusicBrainz and the catalogue both have it |
+
+- If two answers are different songs, nothing is proposed.
+- A field that the file already has is never proposed. If somebody filled one in before the yes, the yes is refused.
+- Each file is asked about once. One that nobody knows is due again after a week, then after twice as long each time. A
+  file that was changed or moved, or a new source, makes it a new question.
+- A "no" is remembered.
+
+`crates/chorus-metadata/src/rules/untagged.rs` holds the rule, `crates/chorus-services/src/metadata/untagged.rs` asks.
+
 ## API
 
 | Route | Does |
@@ -335,6 +373,8 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - A file with an APE tag that was scanned before chorus read the pictures in such tags shows its cover only once the file
   is read again, for example after a tag is written.
+- A file that has an artist but no title isn't looked up, and covers and genres aren't proposed for files without tags
+  [G-134].
 - Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].

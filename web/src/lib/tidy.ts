@@ -16,6 +16,10 @@ export function words(id: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What a tag is called, where its own name says too little. */
+const TAG_NAMES: Partial<Record<Schemas["TagField"], string>> = { cover: "The album’s cover", artists: "Each artist", catalog_number: "Catalogue number", isrc: "ISRC", mixer: "Mixing engineer", dj_mixer: "DJ who mixed it", track_gain: "Loudness of the song", track_peak: "Loudest moment of the song", album_gain: "Loudness of the album", album_peak: "Loudest moment of the album", recording_mbid: "MusicBrainz song", release_mbid: "MusicBrainz edition", release_group_mbid: "MusicBrainz album", artist_mbids: "MusicBrainz artists", album_artist_mbids: "MusicBrainz album artists", chorus_recording: "chorus’s own id" };
+export const tagName = (t: Schemas["TagField"]): string => TAG_NAMES[t] ?? words(t);
+
 /** "A; B; C" as a credit, printed "A, B & C". */
 export function credits(text: string): Schemas["CreditPartIn"][] {
   const names = text.split(";").map((n) => n.trim()).filter((n) => n !== "");

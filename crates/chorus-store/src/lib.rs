@@ -128,6 +128,7 @@ mod title_key;
 mod track_order;
 mod uid;
 mod unkept;
+mod untagged;
 mod versions;
 mod write;
 
@@ -241,6 +242,7 @@ pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use taste::{MixCandidate, SongHistory, Years, one_each, one_of_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
+pub use untagged::{TagProposal, UntaggedFile};
 pub use versions::{RelatedHere, VersionHere};
 pub use write::WriteTx;
 

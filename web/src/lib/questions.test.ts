@@ -23,8 +23,18 @@ void test("questions are put together by why they are asked", () => {
   assert.deepEqual(groups.map((g) => [g.key, g.items.length]), [["song-length", 2], ["song-code", 1], ["song-unknown", 1], ["song-live", 1], ["album-every", 1], ["album-some", 1], ["artist-id", 1], ["artist-spelling", 1]]);
 });
 
+void test("files without tags are put together by who knows them", () => {
+  const claim = (source: Schemas["Source"]): Review["evidence"][number] => ({ kind: "claim", source, value: "Tide — Ana Ruiz" });
+  const groups = alike([
+    review("identify_file", length(300), claim("musicbrainz")),
+    review("identify_file", length(300), claim("musicbrainz"), claim("catalogue")),
+    review("identify_file", claim("acoustid"), claim("musicbrainz")),
+  ]);
+  assert.deepEqual(groups.map((g) => g.key), ["file-one", "file-several", "file-sound"]);
+});
+
 void test("nothing a person reads names an internal code", () => {
-  const kinds: Review["kind"][] = ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb"];
+  const kinds: Review["kind"][] = ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb", "identify_file"];
   for (const k of kinds) {
     const [g] = alike([review(k)]);
     const { ask, yes, no } = asks(k);
@@ -44,7 +54,7 @@ void test("what differs comes first, what is equal is only named, what nobody kn
 });
 
 void test("every question that can be answered says what a yes does", () => {
-  for (const kind of ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb"] as const) assert.notEqual(does(kind), "");
+  for (const kind of ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb", "identify_file"] as const) assert.notEqual(does(kind), "");
 });
 
 void test("an answer is suggested only where what is known gives one", () => {
