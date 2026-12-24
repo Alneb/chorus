@@ -216,8 +216,11 @@ impl Recommend<'_> {
     ) -> Result<usize> {
         let taste = self.artist_taste(user, now).await?;
         let lately = self.store.suggested_since(user, SuggestionKind::Song, day_of(now) - RESTED).await?;
+        let known = self.known_among(user, proposed.iter().flat_map(|p| &p.1)).await?;
         let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
-        let welcome = |s: &SongToTry| s.artist_mbid.and_then(|a| taste.get(&a)).is_none_or(|t| !t.is_no());
+        let welcome = |s: &SongToTry| {
+            !known.contains(&s.mbid) && s.artist_mbid.and_then(|a| taste.get(&a)).is_none_or(|t| !t.is_no())
+        };
         let voices: Vec<_> = proposed
             .iter()
             .map(|(source, songs)| {
@@ -254,6 +257,25 @@ impl Recommend<'_> {
         let n = self.keep(user, SuggestionKind::Song, now, &list).await?;
         info!(user = user.raw(), songs = n, "songs to try");
         Ok(n)
+    }
+
+    /// Those of `songs` that are nothing to try: the user heard them, whichever recording, or turned them away.
+    async fn known_among<'s>(
+        &self,
+        user: UserId,
+        songs: impl Iterator<Item = &'s SongToTry> + Clone,
+    ) -> Result<HashSet<String>> {
+        let ids: Vec<&str> = songs.clone().map(|s| s.mbid.as_str()).collect();
+        let artists: Vec<Mbid<Artist>> = songs.clone().filter_map(|s| s.artist_mbid).collect();
+        let met = self.store.already_met(user, &ids, &artists).await?;
+        let recordings: HashSet<&str> = met.iter().filter_map(|m| m.recording.as_deref()).collect();
+        let key = |title: &str| Title::parse(title).core_key();
+        let titles: HashSet<_> =
+            met.iter().filter_map(|m| Some((m.artist?, key(&m.title)))).filter(|(_, t)| !t.is_empty()).collect();
+        let known = |s: &&SongToTry| {
+            recordings.contains(s.mbid.as_str()) || s.artist_mbid.is_some_and(|a| titles.contains(&(a, key(&s.title))))
+        };
+        Ok(songs.filter(known).map(|s| s.mbid.clone()).collect())
     }
 
     /// The albums last found for the user, the first `most`.
@@ -335,6 +357,42 @@ mod tests {
         // A day without an answer leaves the last good one.
         assert_eq!(svc.prepare_songs(None, me, UnixMs(tomorrow.0 + DAY_MS), Vec::new()).await.unwrap(), 0);
         assert_eq!(titles().await.len(), 3);
+    }
+
+    /// The shelf says "you never played these".
+    #[tokio::test]
+    async fn a_song_that_was_heard_is_nothing_to_try() {
+        use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+        let (store, _dir) = store().await;
+        let artist: Mbid<Artist> = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
+        let recording = "44444444-4444-4444-8444-444444444444";
+        let mut tx = store.write().await.unwrap();
+        let (me, client) = chorus_store::testutil::scrobbler(&mut tx).await;
+        for (n, title, id) in [(1, "Paper Moon", None), (2, "As it was once called", Some(recording))] {
+            let mut text = ListenText::new("Moth Choir", title, None).unwrap();
+            text.artist_mbids = vec![artist];
+            text.recording_mbid = id.map(|i| Mbid::parse(i).unwrap());
+            let at = UnixMs(1_700_000_000_000 + n * 3_600_000);
+            let l = NewListen { user: me, at, text, origin: ListenOrigin::External { client }, recording: None };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let song = |mbid: &str, title: &str| SongToTry {
+            mbid: mbid.into(),
+            title: title.into(),
+            artist: "Moth Choir".into(),
+            artist_mbid: Some(artist),
+            album: None,
+            duration_ms: None,
+            thumbnail: None,
+            row: String::new(),
+        };
+        let songs = vec![song("a", "Paper Moon (Remastered)"), song(recording, "Renamed"), song("c", "Never Heard")];
+        let svc = Services::new(&store).recommend();
+        let now = UnixMs(20_000 * DAY_MS);
+        svc.prepare_songs(None, me, now, vec![(SongVoice::OfArtists, songs)]).await.unwrap();
+        let left: Vec<String> = svc.songs_to_try(me, 10).await.unwrap().into_iter().map(|s| s.title).collect();
+        assert_eq!(left, ["Never Heard"]);
     }
 
     /// Looking for a song when it is played makes its start wait [G-378].
