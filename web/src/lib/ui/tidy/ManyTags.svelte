@@ -30,7 +30,7 @@
     return out.length === 0 ? undefined : out;
   });
 
-  const refs = $derived([...new Set(tagging.songs.map((t) => t.recording))].map((id): Ref => ({ kind: "recording", id })));
+  const refs = $derived(tagging.album !== undefined ? [tagging.album] : [...new Set(tagging.songs.map((t) => t.recording))].map((id): Ref => ({ kind: "recording", id })));
 
   let apart = $state(false);
   /** What is typed in the table, kept while the changes are looked at. */
@@ -48,10 +48,10 @@
 {/snippet}
 
 {#if refs[0] === undefined}
-  <p>Pick songs in any list, open their menu and choose “Edit the tags in the files”. They come here, and you give them all the same album, year, genre and so on.</p>
+  <p>Pick songs in any list, or an album, open the menu and choose “Edit the tags in the files”. They come here, and you give them all the same album, year, genre and so on.</p>
 {:else}
   {@const [first, ...others] = refs}
-  <p>{count(refs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>
+  <p>{count(tagging.songs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>
   <div class="segments" role="group" aria-label="What to write">
     <button type="button" aria-pressed={!apart} onclick={() => { apart = false; }}>The same into all</button>
     <button type="button" aria-pressed={apart} onclick={() => { apart = true; }}>Each file its own</button>
@@ -75,7 +75,7 @@
       {/snippet}
     </WriteTags>
   {/key}
-  <button type="button" class="quiet small" onclick={() => { tagging.songs = []; cells.clear(); each = []; }}>Choose other songs</button>
+  <button type="button" class="quiet small" onclick={() => { tagging.pick([]); cells.clear(); each = []; }}>Choose other songs</button>
 {/if}
 
 <style>

@@ -52,6 +52,10 @@
     display: block;
     overflow-wrap: anywhere;
   }
+  /* Under its name, past the arrow. */
+  summary small {
+    margin-left: 16px;
+  }
   .folder {
     overflow-wrap: anywhere;
   }

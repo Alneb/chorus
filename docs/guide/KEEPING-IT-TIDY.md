@@ -64,7 +64,7 @@ The tags in your files stay as they are until you write to them. You see every c
 **For one album or song**, choose **Correct it…** and go to **Tags in the files**. This writes what chorus shows,
 corrections included. **Which tags** narrows it.
 
-**To type the tags yourself**, choose **Edit the tags in the files…** in a song's menu. For many songs at once, open
+**To type the tags yourself**, choose **Edit the tags in the files…** in the menu of a song or an album. For many songs at once, open
 **Tidy up → Files**, and pick them under **Tags of many songs**. **The same into all** writes one album, year or genre
 into every file. **Each file its own** shows a table of what each file says now, where you change single cells. You can
 paste a list of titles down a column, or a part of a spreadsheet. **Number them 1, 2, 3…** gives the files their track
