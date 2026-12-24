@@ -329,3 +329,132 @@ async fn a_guests_radio_is_made_of_what_they_reached() {
     let taste = s.ok("GET", "/api/taste", None).await;
     assert_eq!(taste["hidden"][0]["title"], song["title"]);
 }
+
+/// Looking at the queue again changes nothing by itself: the radio knows what it began around, and what the queue had.
+#[tokio::test]
+async fn a_radio_after_a_list_or_a_song_stays_as_it_was_chosen() {
+    let s = Server::start(false).await;
+    s.ok("PATCH", "/api/me/settings", Some(json!({"keep_playing": true}))).await;
+    let titles = ["Alder 1", "Birch 1", "Cedar 1", "Dogwood 1"];
+    let mut list = Vec::new();
+    for t in titles {
+        list.push(s.track(t).await);
+    }
+    for (source, tracks) in
+        [(json!({"kind": "liked"}), &list[..]), (json!({"kind": "search", "query": "a"}), &list[..1])]
+    {
+        let last = tracks.len() - 1;
+        s.edit(json!({"op": "play_context", "source": source, "tracks": tracks, "start": last, "seed": 1})).await;
+        s.until("songs follow", async |s| s.queue().await.len() > 5).await;
+        // New music would change the later songs.
+        s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
+        let chosen = s.queue().await;
+        for t in tracks {
+            assert_eq!(chosen.iter().filter(|c| *c == t).count(), usize::from(*t == tracks[last]), "{chosen:?}");
+        }
+        s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
+        assert_eq!(s.queue().await, chosen);
+        // Nor do songs of the list come later.
+        for _ in 0..12 {
+            s.ends("completed", 200).await;
+            s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
+            let next = s.queue().await;
+            assert!(!next.iter().any(|t| tracks.contains(t)), "{next:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_song_the_listener_adds_isnt_played_again_by_the_radio() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    let last = s.queue().await.pop().unwrap();
+    s.edit(json!({"op": "append", "tracks": [last]})).await;
+    s.until("the radio chooses another one", async |s| {
+        let all = s.queue().await;
+        all.iter().filter(|t| **t == last).count() == 1 && all.len() > 9
+    })
+    .await;
+}
+
+/// Asking what plays used to write down the radio it had read a moment before, over what was chosen meanwhile.
+#[tokio::test]
+async fn asking_for_the_radio_writes_nothing() {
+    let s = Server::start(false).await;
+    let song = s.track("Alder 1").await;
+    let plan = s.ok("POST", "/api/radio", Some(json!({"item": song}))).await;
+    let user = s.store.user_by_name("owner").await.unwrap().unwrap().id;
+    let tracks = serde_json::from_value(plan["tracks"].clone()).unwrap();
+    let op = chorus_domain::queue::QueueOp::Replace { tracks, start: 0 };
+    let version = s.store.queue(user).await.unwrap().queue.version();
+    let mut tx = s.store.write().await.unwrap();
+    tx.edit_queue(user, version, op).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
+    let before = s.store.radio(user).await.unwrap();
+    assert_eq!(s.ok("GET", "/api/radio", None).await["radio"]["of"]["name"], "Alder 1", "the planned one plays");
+    s.ok("GET", "/api/taste", None).await;
+    assert_eq!(s.store.radio(user).await.unwrap(), before);
+}
+
+/// With fewer artists than a radio starts with, it still follows what is hidden.
+#[tokio::test]
+async fn what_is_hidden_goes_however_few_are_left() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    s.until("only four artists are left, and nobody hidden", async |s| {
+        let mut all_gone = true;
+        for t in &s.queue().await[1..] {
+            let song = s.ok("GET", &format!("/api/library/tracks/{t}"), None).await;
+            if !ARTISTS[..4].contains(&song["artist"].as_str().unwrap()) {
+                all_gone = false;
+                let who = song["artist_id"].as_str().unwrap();
+                s.ok("PUT", &format!("/api/exclusions/artist/{who}"), None).await;
+            }
+        }
+        all_gone
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_radio_from_a_song_begins_with_it_however_many_the_artist_has() {
+    let s = Server::start(false).await;
+    for n in 6..=60 {
+        let mut f = file(&format!("Sync/Alder/{n}.opus"), &format!("Alder {n}"), n, Codec::Opus);
+        f.tags.artists = vec![artist("Alder")];
+        f.tags.album_artists = vec![artist("Alder")];
+        f.tags.album = "Rings 0".to_owned();
+        add_file(&s.store, &f).await;
+    }
+    let song = s.track("Alder 60").await;
+    let plan = s.ok("POST", "/api/radio", Some(json!({"item": song}))).await;
+    assert_eq!(plan["tracks"][0], json!(song));
+}
+
+#[tokio::test]
+async fn nobody_turned_away_is_looked_for() {
+    let s = Server::start(false).await;
+    let birch = s.ok("GET", &format!("/api/library/tracks/{}", s.track("Birch 1").await), None).await;
+    s.ok("PUT", &format!("/api/exclusions/artist/{}", birch["artist_id"].as_str().unwrap()), None).await;
+    s.play(&s.track("Alder 1").await).await;
+    let titles = async |s: &Server| -> BTreeSet<String> {
+        s.store.tracks_page(200, 0).await.unwrap().into_iter().map(|t| t.title).collect()
+    };
+    // The nearest of those nobody here has come first; Birch would be before them all.
+    s.until("new music is found", async |s| titles(s).await.contains("Ivy Song")).await;
+    s.ok("PUT", "/api/radio", Some(json!({"wander": 50, "fresh": 100, "language": 0}))).await;
+    s.until("all of it", async |s| titles(s).await.contains("Nettle Song")).await;
+    assert!(!titles(&s).await.contains("Birch Song"));
+}
+
+/// Songs queued by themselves, with no list behind them: the radio's are in the user queue then.
+#[tokio::test]
+async fn a_radio_behind_queued_songs_follows_too() {
+    let s = Server::start(false).await;
+    s.ok("PATCH", "/api/me/settings", Some(json!({"keep_playing": true}))).await;
+    s.edit(json!({"op": "append", "tracks": [s.track("Alder 1").await]})).await;
+    s.until("songs follow", async |s| s.queue().await.len() > 5).await;
+    let before = s.queue().await;
+    s.ends("completed", 200).await;
+    s.until("a song is added for the one that played", async |s| s.queue().await.len() >= before.len()).await;
+}

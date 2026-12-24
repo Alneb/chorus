@@ -13,7 +13,7 @@ use chorus_domain::time::UnixMs;
 use chorus_services::ServiceError;
 use chorus_services::model::{HiddenThing, StoredQueue};
 use chorus_services::playlists::Finder;
-use chorus_services::radio::{Map, RadioOf};
+use chorus_services::radio::{GoesOn, Map, RadioOf};
 use chorus_wire::radio::{
     HiddenDto, RadioDto, RadioOfDto, RadioPlan, RadioSongDto, RadioStart, RadioState, SayGenreIn, SayIn, TasteArtist,
     TasteDto, TasteGenre,
@@ -31,8 +31,19 @@ use crate::{ApiError, ApiState, ErrorBody, Open};
 pub struct Desk {
     /// The map of music, when this server has one.
     pub map: Option<Map>,
-    /// One look at a user's radio at a time: the last one sees everything that happened.
-    turns: Mutex<HashMap<UserId, Arc<tokio::sync::Mutex<()>>>>,
+    turns: Mutex<HashMap<UserId, Arc<Turns>>>,
+}
+
+/// What of a user's radio happens one after another. Looking for music asks services and may take a minute, so
+/// whoever turns a control or stops the radio doesn't wait for it.
+#[derive(Debug, Default)]
+struct Turns {
+    /// Choosing songs: the last one sees everything that happened.
+    choose: tokio::sync::Mutex<()>,
+    /// Planning one to play.
+    plan: tokio::sync::Mutex<()>,
+    /// Looking for new music: nothing is looked for twice.
+    look: tokio::sync::Mutex<()>,
 }
 
 impl Desk {
@@ -40,7 +51,7 @@ impl Desk {
         Self { map, turns: Mutex::default() }
     }
 
-    fn turn(&self, user: UserId) -> Arc<tokio::sync::Mutex<()>> {
+    fn turns(&self, user: UserId) -> Arc<Turns> {
         self.turns.lock().unwrap_or_else(PoisonError::into_inner).entry(user).or_default().clone()
     }
 }
@@ -79,24 +90,35 @@ pub fn follow(state: &Arc<ApiState>, user: UserId) {
 
 async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceError> {
     let desk = &state.ports.radio;
-    let turn = desk.turn(user);
+    let (map, turns) = (desk.map.as_ref(), desk.turns(user));
     let radio = state.svc().radio();
-    let steered = {
-        let _mine = turn.lock().await;
-        match radio.steer(desk.map.as_ref(), user, now()).await? {
-            Some(q) => Some(q),
-            None => radio.go_on(desk.map.as_ref(), user, finder(state)).await?,
-        }
+    let choose = async |looked: bool| -> Result<bool, ServiceError> {
+        let _mine = turns.choose.lock().await;
+        let changed = match radio.steer(map, user, now()).await? {
+            Some(q) => q,
+            None => match radio.go_on(map, user, looked, now()).await? {
+                GoesOn::With(q) => *q,
+                GoesOn::No => return Ok(false),
+                GoesOn::Short => return Ok(true),
+            },
+        };
+        crate::queue::told(state, user, &changed);
+        Ok(false)
     };
-    if let Some(q) = steered {
-        crate::queue::told(state, user, &q);
+    if choose(false).await? {
+        {
+            let _mine = turns.look.lock().await;
+            radio.gather(map, user, finder(state)).await?;
+        }
+        choose(true).await?;
     }
     // New music comes in while the songs before it play; most of all when what is known there runs out.
-    if radio.stock(desk.map.as_ref(), user, finder(state)).await? {
-        let _mine = turn.lock().await;
-        if let Some(q) = radio.steer(desk.map.as_ref(), user, now()).await? {
-            crate::queue::told(state, user, &q);
-        }
+    let found = {
+        let _mine = turns.look.lock().await;
+        radio.stock(map, user, finder(state)).await?
+    };
+    if found {
+        choose(true).await?;
     }
     Ok(())
 }
@@ -142,8 +164,8 @@ pub async fn start(
 ) -> Result<Json<RadioPlan>, ApiError> {
     let user = auth.principal.user().id;
     let desk = &state.ports.radio;
-    let turn = desk.turn(user);
-    let _mine = turn.lock().await;
+    let turns = desk.turns(user);
+    let _mine = turns.plan.lock().await;
     let plan = state.svc().radio().plan(desk.map.as_ref(), user, body.item, body.controls, finder(&state)).await;
     let plan = plan.map_err(service_err)?.ok_or(ApiError::NotFound("music around it"))?;
     Ok(Json(RadioPlan { of: of(plan.of), controls: plan.controls, tracks: plan.tracks }))
@@ -160,9 +182,9 @@ pub async fn control(
 ) -> Result<Json<RadioState>, ApiError> {
     let user = auth.principal.user().id;
     let desk = &state.ports.radio;
-    let turn = desk.turn(user);
+    let turns = desk.turns(user);
     {
-        let _mine = turn.lock().await;
+        let _mine = turns.choose.lock().await;
         let changed =
             state.svc().radio().control(desk.map.as_ref(), user, controls, now()).await.map_err(service_err)?;
         told(&state, user, changed);
@@ -181,8 +203,8 @@ pub async fn stop(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<RadioState>, ApiError> {
     let user = auth.principal.user().id;
-    let turn = state.ports.radio.turn(user);
-    let _mine = turn.lock().await;
+    let turns = state.ports.radio.turns(user);
+    let _mine = turns.choose.lock().await;
     let changed = state.svc().radio().stop(user).await.map_err(service_err)?;
     told(&state, user, changed);
     state_of(&state, user).await
