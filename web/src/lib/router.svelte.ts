@@ -20,6 +20,8 @@ export type Route =
   | { page: "song"; id: Schemas["RecordingUid"] }
   | { page: "genre"; id: Schemas["GenreUid"] }
   | { page: "composer"; id: Schemas["ArtistUid"] }
+  /** A record label, by its name. */
+  | { page: "label"; name: string }
   | { page: "edit"; of: Schemas["LibraryRef"] }
   /** An album or artist in full by its address anywhere: `ytmusic:…`, `musicbrainz:…`. */
   /** The plays having these words. */
@@ -76,6 +78,7 @@ export function parse(path: string): Route {
   if (first === "song" && isUid<Schemas["RecordingUid"]>(second)) return { page: "song", id: second };
   if (first === "composer" && isUid<Schemas["ArtistUid"]>(second)) return { page: "composer", id: second };
   if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
+  if (first === "label") return { page: "label", name: decoded(second) };
   if (first === "history") return { page: "history", find: decoded(second) };
   if (first === "found" && (second === "album" || second === "artist") && third !== "") return { page: "found", what: second, at: decoded(third) };
   if (first === "discogs") return second === "search" || /^\d+$/.test(third) ? { page: "discogs", at: `${second}/${decoded(third)}` } : { page: "lost" };
@@ -98,6 +101,7 @@ export function href(r: Route): string {
   if (r.page === "server" && "tab" in r) return r.tab === "library" ? "/server" : `/server/${r.tab}`;
   if (r.page === "discogs") return `/discogs/${r.at.split("/", 1)[0] ?? ""}/${encodeURIComponent(r.at.slice(r.at.indexOf("/") + 1))}`;
   if (r.page === "history" && "find" in r) return `/history/${encodeURIComponent(r.find)}`;
+  if (r.page === "label") return `/label/${encodeURIComponent(r.name)}`;
   if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
   return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;
 }

@@ -165,6 +165,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
+| The albums on a label, from an album that names it | `on_label` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
 | Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |

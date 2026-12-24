@@ -1713,6 +1713,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labels/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The albums of the library that came out on a label, the latest first. Empty for a label no album here is on. */
+        get: operations["label_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/albums": {
         parameters: {
             query?: never;
@@ -7484,6 +7501,8 @@ export interface components {
                 /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
                 hidden?: boolean;
                 id: components["schemas"]["ReleaseGroupUid"];
+                /** @description The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's. */
+                labels?: string[];
                 /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
                 owned?: boolean;
                 primary_type?: components["schemas"]["PrimaryType"] | null;
@@ -8393,6 +8412,8 @@ export interface components {
             /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
             hidden?: boolean;
             id: components["schemas"]["ReleaseGroupUid"];
+            /** @description The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's. */
+            labels?: string[];
             /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
             owned?: boolean;
             primary_type?: components["schemas"]["PrimaryType"] | null;
@@ -15309,6 +15330,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    label_albums: {
+        parameters: {
+            query: {
+                /** @description Its name, as an album says it. Case, spaces and punctuation make no difference. */
+                name: string;
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AlbumDto"];
                 };
             };
         };

@@ -72,6 +72,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | Many reads in one request | `batch` | n/a (Subsonic has no such call) | n/a (it reads its mirror; the app passes the web page's own through) | n/a (it reads the mirror) | n/a (no page of its own: every page reads through it) | |
 | Browse by genre | `genres`, `genre_tracks`, `genre_albums`, `genre_index` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | `Genres`, `Genre` | G-200 |
 | Browse by composer (the files' tags) | `composers`, `composer_tracks` | n/a (no such call) | `composers`, `composer_tracks`, `composer_line` | `Composers` | `Genres`, `Genre` | G-119 |
+| The albums on a label, from an album that names it | `label_albums` | n/a (no such call) | `label_albums` | n/a (frozen) | `Label` | G-057 |
 | Browse by year and decade | `album_years`, `albums` | `getAlbumList2`, `getAlbumList` | `album_years`, `arranged` | `Sort`, `view:Library` | `Grid` | G-120 |
 | Albums some of whose songs have no file here | `holed_albums` | n/a (no such call) | `holed_albums` | n/a (frozen) | `Tidy` | G-176 |
 | Albums that are here in lossy files alone | `lossy_albums` | n/a (no such call) | `lossy_albums` | n/a (frozen) | `Tidy` | G-176 |

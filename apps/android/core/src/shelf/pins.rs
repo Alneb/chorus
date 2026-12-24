@@ -64,6 +64,7 @@ pub fn pin(place: &Place) -> Option<Pin> {
         | Place::Genre { .. }
         | Place::Composer { .. }
         | Place::Decade { .. }
+        | Place::Label { .. }
         | Place::Edition { .. } => {
             return None;
         }

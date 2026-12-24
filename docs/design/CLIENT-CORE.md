@@ -464,6 +464,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `composers` | `GET /api/composers` | derived | `composers` |
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | derived | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
+| `label_albums` | `GET /api/labels/albums` | online | `label_albums` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
 | `spare_files` | `GET /api/library/spare` | online | `spare_files` |

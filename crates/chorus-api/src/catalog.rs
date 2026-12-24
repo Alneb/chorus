@@ -77,6 +77,7 @@ fn group_dto(state: &ApiState, urls: &Urls, g: &GroupRow) -> ReleaseGroupDto {
         hidden: g.hidden,
         owned: g.owned,
         added_at: Some(g.added),
+        labels: g.labels.clone(),
     }
 }
 

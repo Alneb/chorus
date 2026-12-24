@@ -233,6 +233,16 @@ export const gridArtists = Object.assign(
   { last: (all: boolean) => firstArtists.last(all ? "all" : "server") },
 );
 
+async function labelRows(name: string, offset: number): Promise<Album[]> {
+  return must(await api.GET("/api/labels/albums", { params: { query: { name, limit: GRID, offset } } })).items;
+}
+const firstOnLabel = kept("library", (name: string) => labelRows(name, 0), { listing: true, lasting: "labelAlbums" });
+/** A page of the albums on a label, the latest first. */
+export const labelAlbums = Object.assign(
+  (name: string, offset: number) => (offset === 0 ? firstOnLabel(name) : labelRows(name, offset)),
+  { last: (name: string) => firstOnLabel.last(name) },
+);
+
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
