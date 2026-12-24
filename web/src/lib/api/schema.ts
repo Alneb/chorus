@@ -5285,6 +5285,8 @@ export interface components {
              *     when this copy can't be streamed yet (segments, remote, missing).
              */
             stream_url?: string | null;
+            /** @description A stream's public page, when its id alone tells it. */
+            web_url?: string | null;
         };
         CopyEdit: {
             provenance?: components["schemas"]["Provenance"] | null;

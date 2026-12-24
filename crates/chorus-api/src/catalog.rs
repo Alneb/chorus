@@ -148,6 +148,7 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         segment_end_ms: c.segment.and_then(|s| s.1),
         path: c.path,
         provider: c.provider,
+        web_url: c.web_url,
         found_on_track: c.found_on.map(|f| f.0),
         found_on_edition: c.found_on.map(|f| f.1),
         added_at: c.added_at,

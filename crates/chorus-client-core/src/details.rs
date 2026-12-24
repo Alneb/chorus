@@ -222,6 +222,8 @@ pub struct CopyDetail {
     pub id: CopyUid,
     /// The track it was found on (what "play this copy" queues) [G-213].
     pub track: Option<chorus_domain::id::TrackUid>,
+    /// Its public page at the service it streams from.
+    pub web_url: Option<String>,
     /// The user chose this copy on every edition.
     pub pinned: bool,
     /// The edition whose tags named this copy (where "pin on its edition" pins it) [G-212].
@@ -264,6 +266,7 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
         copies: copies
             .iter()
             .map(|c| CopyDetail {
+                web_url: c.web_url.clone(),
                 id: c.id,
                 track: c.found_on_track,
                 pinned: c.pinned,
@@ -369,6 +372,7 @@ mod tests {
             segment_end_ms: None,
             path: Some("Artist/Album/01 Song.flac".into()),
             provider: None,
+            web_url: None,
             found_on_track: None,
             found_on_edition: None,
             added_at: 951_782_400_000,

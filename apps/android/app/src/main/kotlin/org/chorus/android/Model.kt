@@ -1,6 +1,7 @@
 package org.chorus.android
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -323,6 +324,13 @@ class Model(private val context: Context) : Listener {
   fun then(work: suspend () -> Unit, done: () -> Unit) = slowly {
     work()
     withContext(Dispatchers.Main) { done() }
+  }
+
+  /** Offer a song's name, and its public address when it streams, to the phone's other apps. */
+  fun tell(song: String) = attempt {
+    val words = core.told(song)
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words)
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   }
 
   /** Another order; the same one again turns round. */

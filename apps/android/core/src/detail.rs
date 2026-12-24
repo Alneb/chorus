@@ -95,6 +95,15 @@ impl Chorus {
         .await
     }
 
+    /// What another app is told of a song: its name, who it is by, and where anybody can hear it, when it streams.
+    pub async fn told(self: Arc<Self>, song: String) -> Result<String, Trouble> {
+        let (live, id) = self.recorded(&song)?;
+        self.on_core(async move {
+            song_page(live.session.client.reads(), id).await.map(|p| told_of(&p)).map_err(Trouble::of)
+        })
+        .await
+    }
+
     /// Play this copy of a song from now on; `None`: the best one, as chorus sees it.
     pub async fn choose_copy(self: Arc<Self>, song: String, copy: Option<String>) -> Result<Details, Trouble> {
         let (live, id) = self.recorded(&song)?;
@@ -130,6 +139,12 @@ impl Chorus {
         let id = recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
         Ok((live, id))
     }
+}
+
+fn told_of(p: &SongPage) -> String {
+    let link = p.copies.iter().find_map(|c| c.web_url.as_deref());
+    let words = format!("{} – {}", p.title, p.credit);
+    link.map_or_else(|| words.clone(), |at| format!("{words}\n{at}"))
 }
 
 /// What each copy is called: several are told apart by the album each is from.
@@ -237,6 +252,7 @@ mod tests {
         let copy = |n: u128, edition: Option<u128>| CopyDetail {
             id: Uid::from_u128(n),
             track: None,
+            web_url: None,
             pinned: false,
             edition: edition.map(Uid::from_u128),
             pinned_on_edition: false,
