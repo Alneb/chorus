@@ -1,7 +1,7 @@
 <script lang="ts">
   // The apps' way in (docs/design/APP.md §5), one step to a screen; the Kotlin app has the same (SignIn.kt).
   //   address: the server, and headers for a login page that lets apps through by a token. A login page
-  //            that answers instead of chorus opens that part by itself.
+  //            that answers instead of chorus opens the app's own login where it is an Authelia, else that part.
   //   ways:    the browser first (the login people know: Authelia, or chorus's own page), a name and
   //            password where the server keeps its own, a code for another device, a device key.
   //   wait:    until the browser, or somebody signed in, has said yes. The core checks and stores the key.
@@ -10,7 +10,9 @@
   import { onDestroy } from "svelte";
   import { ADMIN, headerLines, waysIn, type Header, type Offers, type WayIn } from "./signing";
   import { copyText } from "./copied";
+  import GateLogin from "./GateLogin.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Problem from "./ui/Problem.svelte";
 
   interface Connect {
     offers: Offers;
@@ -28,6 +30,10 @@
   let headers: Header[] = $state([]);
   /** A login page answered: the headers are what gets past it. */
   let gated = $state(false);
+  /** The Authelia in front of the server, while its login is open. */
+  let authelia: { host: string } | undefined = $state();
+  /** The header that login gave. */
+  let passed = $state("");
   let connect: Connect | undefined = $state();
   let way: WayIn | undefined = $state();
   let name = $state("");
@@ -42,7 +48,7 @@
   let problem: string | undefined = $state();
 
   const ways = $derived(connect === undefined ? [] : waysIn(connect.offers));
-  const gate = $derived(headerLines(headers));
+  const gate = $derived(headerLines(passed === "" ? headers : [...headers, { name: "", value: passed }]));
 
   function said(e: unknown): string {
     if (typeof e === "string") return e;
@@ -50,8 +56,10 @@
     return "Something went wrong.";
   }
 
-  async function look(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
+  async function look(event?: SubmitEvent): Promise<void> {
+    event?.preventDefault();
+    // What another server's login page gave stays there.
+    if (event !== undefined) passed = "";
     busy = true;
     problem = undefined;
     try {
@@ -60,6 +68,8 @@
       way = undefined;
     } catch (e) {
       if (typeof e === "object" && e !== null && "kind" in e && e.kind === "gated") {
+        if (gate === null) authelia = await atGate();
+        if (authelia !== undefined) return;
         problem = gate === null ? undefined : "The login page still answers. Check the header and its token.";
         gated = true;
         if (headers.length === 0) headers = [{ name: "", value: "" }];
@@ -67,6 +77,30 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function atGate(): Promise<{ host: string } | undefined> {
+    return await invoke<{ host: string } | null>("gate_find", { server }).then((found) => found ?? undefined, () => undefined);
+  }
+
+  /** Past the login page: on with the server itself. */
+  async function pass(header: string): Promise<string | undefined> {
+    passed = header;
+    await look();
+    if (connect !== undefined) {
+      authelia = undefined;
+      return undefined;
+    }
+    passed = "";
+    return problem ?? "The login page still answers.";
+  }
+
+  /** The other way past it. */
+  function byToken(): void {
+    authelia = undefined;
+    problem = undefined;
+    gated = true;
+    if (headers.length === 0) headers = [{ name: "", value: "" }];
   }
 
   function pick(w: WayIn): void {
@@ -136,10 +170,6 @@
   }
 </script>
 
-{#snippet wrong()}
-  {#if problem !== undefined}<p class="problem" role="alert">{problem}</p>{/if}
-{/snippet}
-
 {#snippet title(text: string)}
   <div class="title">
     <button type="button" class="round" aria-label="Back" disabled={busy && shown === undefined} onclick={shown === undefined ? back : cancel}><Icon name="back" /></button>
@@ -147,7 +177,12 @@
   </div>
 {/snippet}
 
-{#if connect === undefined}
+{#if authelia !== undefined}
+  <div class="sign-in">
+    <GateLogin host={authelia.host} {pass} />
+    <button type="button" class="quiet small" onclick={byToken}>Use a token instead</button>
+  </div>
+{:else if connect === undefined}
   <form class="sign-in" onsubmit={(e) => void look(e)}>
     <label>
       Your server's address
@@ -170,7 +205,7 @@
         {/each}
       </fieldset>
     {/if}
-    {@render wrong()}
+    <Problem says={problem} />
     <button type="submit" class="go" disabled={busy}>{busy ? "Looking…" : "Continue"}</button>
     <button type="button" class="quiet small" onclick={() => { headers.push({ name: "", value: "" }); }}>
       <Icon name="plus" size={16} />{headers.length === 0 ? "Custom headers" : "Another header"}
@@ -186,7 +221,7 @@
       <p class="soft">On a phone or computer where you are signed in, open <b>{shown.page}</b></p>
     {/if}
     <button type="button" class="code figures" title="Copy" onclick={() => void copy()}>{shown.code}</button>
-    {@render wrong()}
+    <Problem says={problem} />
     {#if way?.kind === "browser"}<button type="button" class="go" onclick={open}><Icon name="globe" />Open the browser again</button>{/if}
     <p class="soft" role="status">
       {copied ? "Copied. " : ""}{left > 0 ? "Waiting for your approval…" : "The code ran out."}
@@ -206,13 +241,13 @@
         <small>Made on the web under Settings → Apps and devices.</small>
       </label>
     {/if}
-    {@render wrong()}
+    <Problem says={problem} />
     <button type="submit" class="go" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
   </form>
 {:else}
   <div class="sign-in">
     {@render title(connect.host)}
-    {@render wrong()}
+    <Problem says={problem} />
     <ul class="ways">
       {#each ways as w, i (w.kind)}
         <li>
@@ -276,11 +311,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
     align-items: center;
     gap: 8px;
-  }
-  .problem {
-    padding: 10px 14px;
-    border-radius: var(--radius-control);
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
   }
   .ways {
     display: grid;
