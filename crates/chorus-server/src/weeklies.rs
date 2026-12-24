@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_api::ApiState;
 use chorus_auth::seal::Sealer;
 use chorus_domain::id::UserId;
 use chorus_domain::outbox::Sink;
@@ -11,6 +12,7 @@ use chorus_domain::time::UnixMs;
 use chorus_providers::listenbrainz::{ListenBrainz, MadePlaylist};
 use chorus_services::background::{Job, WEEKLIES};
 use chorus_services::playlist_files::made;
+use chorus_services::scrobble::now;
 use chorus_store::{SinkAccount, Store};
 use tracing::{info, warn};
 
@@ -19,6 +21,25 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How long a week's list stays in the lists (owner).
 const WEEKLY_MS: i64 = 12 * 7 * 24 * 3600 * 1000;
 const FOLDER: &str = "ListenBrainz";
+/// How soon a playlist changed here is changed at ListenBrainz too, and how often a followed one may be due.
+const PASS: Duration = Duration::from_secs(10 * 60);
+
+/// People's playlists at ListenBrainz [G-069]: theirs kept up to date there, and those they follow here.
+pub fn keeping(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
+    Job::new("ListenBrainz playlists", PASS, move || {
+        let (api, sealer) = (api.clone(), sealer.clone());
+        async move {
+            let base = api.ports.links.default_url(Sink::ListenBrainz);
+            let lists = api.svc().listenbrainz(&sealer, &base);
+            // Two things: one that fails doesn't keep the other from its turn.
+            let (sent, read) = (lists.keep_up(now()).await, lists.refresh(now()).await);
+            sent?;
+            read?;
+            Ok(false)
+        }
+    })
+    .when_due()
+}
 
 pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Job {
     Job::new(WEEKLIES, EVERY, move || {
@@ -32,7 +53,7 @@ pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Job {
 }
 
 async fn pass(store: &Store, sealer: &Sealer) -> anyhow::Result<()> {
-    let now = chorus_services::scrobble::now();
+    let now = now();
     let mut tx = store.write().await?;
     let retired = tx.retire_playlists(now).await?;
     tx.commit().await?;

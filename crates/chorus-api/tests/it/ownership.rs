@@ -121,6 +121,7 @@ impl World {
             ("POST /api/playlists/{id}/entries/remove", json!({"entries": [&entry]})),
             ("PUT /api/playlists/{id}/members", json!({"user": "bob", "role": "editor"})),
             ("PUT /api/playlists/{id}/owner", json!({"user": "bob"})),
+            ("PUT /api/playlists/{id}/listenbrainz", json!({"public": true})),
             ("POST /api/playlists/{id}/copy", json!({})),
             ("PUT /api/devices/{id}/stream-quality", json!({"quality": {"wifi": "low", "mobile": "low"}})),
             ("POST /api/devices/{id}/admin", json!({"admin": false})),

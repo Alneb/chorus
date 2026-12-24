@@ -16,7 +16,7 @@ use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Ro
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,
-    PlaylistRow, StoreError, TrackRow, TransferBy,
+    PlaylistFollow, PlaylistOnLb, PlaylistRow, StoreError, TrackRow, TransferBy,
 };
 
 use crate::archive::{Archive, Numbers};
@@ -149,6 +149,10 @@ impl Playlists<'_> {
         fn entry_lookups(entries: &[PlaylistEntryId]) -> HashMap<PlaylistEntryId, StreamLookup>;
         /// The best guesses kept for these entries.
         fn entry_guesses(entries: &[PlaylistEntryId]) -> HashMap<PlaylistEntryId, KeptGuess>;
+        /// Those of these playlists that are followed from ListenBrainz.
+        fn playlist_follows(playlists: &[PlaylistId]) -> Vec<PlaylistFollow>;
+        /// How a playlist stands at ListenBrainz: for its owner only.
+        fn playlist_on_lb(playlist: PlaylistId) -> Option<PlaylistOnLb>;
         /// What the caller may do with a playlist; `None` if they can't see it.
         fn playlist_access(user: UserId, playlist: PlaylistId) -> Option<Access>;
         /// Entry edits by people, newest first, before the event `before`.
@@ -308,7 +312,10 @@ impl Playlists<'_> {
             return Ok(FoundEntry::NotFound(NotFound::NoResult));
         };
         let kept = self.store.playlist_access(user, playlist).await?.is_some_and(Access::edits_entries);
-        if kept {
+        if kept && self.store.playlist_follow(playlist).await?.is_some() {
+            // Which song it is isn't an edit of somebody else's list.
+            write(self.store, async |tx| tx.set_entry_match(entry, EntryMatch::Resolved(recording)).await).await?;
+        } else if kept {
             self.match_playlist_entry(user, playlist, entry, recording).await?;
         }
         Ok(FoundEntry::Plays { recording, kept })

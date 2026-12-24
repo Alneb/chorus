@@ -82,6 +82,38 @@ Listens before October 2002 or over 10,240 bytes are refused without asking.
 What is sent: artist, title, album, and in `additional_info` the names `chorus` and its version, the player, the length,
 the track number, MusicBrainz ids, the ISRC, and the page and service it was heard at.
 
+### Playlists at ListenBrainz
+
+A person can keep a playlist of theirs at ListenBrainz too, and follow a public one of somebody else here
+(`crates/chorus-services/src/listenbrainz.rs`). Both are in the web app. The playlists that ListenBrainz itself makes for
+people are another matter ([Discover](DISCOVERY.md#12-listenbrainzs-playlists)).
+
+**Kept there** (`PUT /api/playlists/{id}/listenbrainz`)
+
+- Only by its owner's choice, playlist by playlist, with their own account at the server's ListenBrainz address. It is
+  private there unless they say that anyone may see it.
+- ListenBrainz holds MusicBrainz recordings only. A song without a recording id is left out, and the page says how many
+  are. A playlist without a single one is refused.
+- It is made at once. Afterwards a pass every 10 minutes sends the name and songs when they are not the ones last sent,
+  which a hash tells without asking. A change is one look, at most one deletion, and additions of 100 songs each.
+- What somebody changes there is undone by the next change here. Whether it is public there stays, as do the people it is
+  shared with there.
+- One that was deleted there isn't made again by itself. The playlist's page says so and offers it.
+- Taking it off asks whether the copy there stays. When it can't be deleted there, it stays on. Deleting the playlist in
+  chorus leaves the copy; bringing the playlist back goes on with it. A new owner of the playlist starts without one.
+
+**Followed here** (`POST /api/playlists/follow`)
+
+- It takes the address of the playlist's page. Only the id in it is used: the playlist is asked for from the server's own
+  ListenBrainz address, without an account. A private one can't be told from a missing one.
+- It becomes an `external` playlist in the folder `ListenBrainz`, its songs matched as those of any import. Nobody changes
+  its songs in chorus, nor through its files; its name and folder are its owner's.
+- It is read again every 12 hours. An entry that is still in it stays the same entry, so what was found for its song
+  stays. One that is gone or no longer public keeps its songs, says so, and is asked for once a week.
+
+**Failures.** One that fails is tried again after 10 minutes, then twice as long each time, a day at most. A pass ends when
+ListenBrainz says to wait or doesn't answer. A refused token (401) stops the account and raises its alert, as with listens.
+
 ## Last.fm
 
 | Topic | What chorus does |

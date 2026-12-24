@@ -16,7 +16,7 @@ const at = (id: Uid): { path: { id: Uid } } => ({ path: { id } });
 
 /** One's playlists apart from those a service or the server makes: every week another two. */
 export function byMaker(lists: readonly Playlist[]): { own: Playlist[]; made: Playlist[] } {
-  const isMade = (p: Playlist): boolean => p.kind === "external" || p.kind === "generated";
+  const isMade = (p: Playlist): boolean => (p.kind === "external" && (p.follows ?? null) === null) || p.kind === "generated";
   return { own: lists.filter((p) => !isMade(p)), made: lists.filter(isMade) };
 }
 
@@ -61,6 +61,25 @@ export async function copy(id: Uid, name: string): Promise<Playlist> {
   const made = must(await api.POST("/api/playlists/{id}/copy", { params: at(id), body: { name } }));
   changes.saw("playlists");
   return made;
+}
+
+/** A read-only playlist here with the songs of a public one at ListenBrainz. */
+export async function follow(address: string): Promise<Playlist> {
+  const made = must(await api.POST("/api/playlists/follow", { body: { address } }));
+  changes.saw("playlists");
+  return made;
+}
+
+/** Keep a playlist at ListenBrainz too, or say anew who sees it there. */
+export async function putOnListenBrainz(id: Uid, open: boolean): Promise<Schemas["OnListenBrainz"]> {
+  const on = must(await api.PUT("/api/playlists/{id}/listenbrainz", { params: at(id), body: { public: open } }));
+  changes.saw("playlists");
+  return on;
+}
+
+export async function takeOffListenBrainz(id: Uid, copyToo: boolean): Promise<void> {
+  mustBeDone(await api.DELETE("/api/playlists/{id}/listenbrainz", { params: { ...at(id), query: { delete: copyToo } } }));
+  changes.saw("playlists");
 }
 
 export async function erase(id: Uid): Promise<void> {

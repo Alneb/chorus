@@ -62,6 +62,9 @@ For a ListenBrainz-compatible server of your own, use **It is another server tha
 **Bring in the playlists ListenBrainz makes for me**, under **Settings → Playing**, adds its weekly playlists to yours. On
 Android it is **ListenBrainz's weekly playlists** under **More settings**.
 
+To keep a playlist of yours at ListenBrainz too, or to follow somebody else's, see
+[Playlists and ListenBrainz](LIBRARY.md#playlists-and-listenbrainz).
+
 ## Connect Last.fm
 The server needs an API account of its own first. An administrator does this once: open **Settings → Scrobbling &
 history**, follow the link to Last.fm, enter the **API key** and the **Shared secret**, and press **Save**. Then everybody

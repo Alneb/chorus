@@ -32,6 +32,7 @@ pub mod info;
 pub mod library;
 pub mod library_files;
 pub mod library_writes;
+pub mod listenbrainz;
 pub mod listing;
 pub mod loudness;
 pub mod lyrics;

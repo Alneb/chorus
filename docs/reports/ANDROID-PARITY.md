@@ -3,10 +3,11 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 64 done, 0 partial, 0 missing, of 64; and 36 left to the web on purpose.
+**98 %** of what the phone should do (a partial feature counts half): 64 done, 0 partial, 1 missing, of 65; and 36 left to the web on purpose.
 
-## Missing (0)
+## Missing (1)
 
+- Keep a playlist at ListenBrainz, and follow one of there: both; a followed one shows like any other playlist
 
 ## Partial (0)
 

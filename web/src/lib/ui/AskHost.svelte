@@ -21,7 +21,7 @@
           <Dialog.Title level={2} class="ask-title">{q.title}</Dialog.Title>
           {#if q.text !== undefined}<p>{q.text}</p>{/if}
           {#if q.name !== undefined}
-            <input aria-label="Name" bind:value={typed} maxlength="200" autocomplete="off" onfocus={(e) => { e.currentTarget.select(); }} />
+            <input aria-label={q.what ?? "Name"} bind:value={typed} maxlength="200" autocomplete="off" onfocus={(e) => { e.currentTarget.select(); }} />
           {/if}
           <div class="acts">
             <button type="button" class="quiet" onclick={() => { ask.answer(undefined); }}>Cancel</button>

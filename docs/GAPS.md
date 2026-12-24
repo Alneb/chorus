@@ -143,7 +143,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
-| G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-069 | partial | M9 | F | In the web a playlist can be kept at ListenBrainz, and a public ListenBrainz playlist followed. The phone and terminal apps show a followed one but can do neither, and neither was tried against the real ListenBrainz. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-071 | missing | M12 | F | The desktop app does not implement the MPRIS `TrackList` and `Playlists` interfaces. | [APP](design/APP.md) |
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-123 | missing | — | F | Internet radio stations are not supported. | [ROADMAP](ROADMAP.md) |
@@ -458,8 +458,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 6 | 6 | 62 |
-| F: later | 20 | 8 | 20 | 48 |
-| **all** | 291 | 41 | 33 | 365 |
+| F: later | 20 | 9 | 19 | 48 |
+| **all** | 291 | 42 | 32 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -471,7 +471,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |
-| M9 | 2 | 2 | 2 | 6 |
+| M9 | 2 | 3 | 1 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 1 | 5 | 10 |

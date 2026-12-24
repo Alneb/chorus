@@ -29,6 +29,7 @@ mod library_dirs;
 mod library_model;
 mod likes;
 mod links;
+mod listenbrainz;
 mod metadata;
 mod modes;
 mod openapi;
