@@ -58,14 +58,24 @@ async fn artists(conn: &mut SqliteConnection) -> Result<Vec<Candidate<Known>>> {
                   WHERE n.artist_id = a.id AND n.kind IN ('name', 'credited_as')) AS names
          FROM artist a ORDER BY a.id",
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
+    let mut pages: HashMap<i64, Vec<String>> = HashMap::new();
+    for (id, page) in crate::artist_page::artist_pages(&mut *conn).await? {
+        pages.entry(id).or_default().push(page);
+    }
     let known = |r: Row| -> Result<Candidate<Known>> {
         let mut mbids = linked.remove(&r.id).unwrap_or_default();
         let has_mbid = r.mbid.is_some();
         mbids.extend(r.mbid);
         let names = serde_json::from_str(&r.names).map_err(|e| crate::merge::corrupt("artist_alias", &e))?;
-        let facts = ArtistFacts { names, mbids, told_apart: r.told_apart, ..ArtistFacts::default() };
+        let facts = ArtistFacts {
+            names,
+            mbids,
+            pages: pages.remove(&r.id).unwrap_or_default(),
+            told_apart: r.told_apart,
+            ..ArtistFacts::default()
+        };
         Ok(Candidate { id: r.id, uuid: r.uuid, facts: Known { facts, has_mbid, owned: r.owned } })
     };
     rows.into_iter().map(known).collect()
@@ -82,6 +92,69 @@ struct Listed {
 #[derive(Deserialize)]
 struct ListedName {
     name: String,
+}
+
+/// What the kept MusicBrainz record of an artist says it is called: its name, and the others marked as names. The
+/// rest are misspellings, a character's name or a nickname ("Zelda" for the composer of its music).
+#[derive(Deserialize)]
+struct Called {
+    name: String,
+    #[serde(default)]
+    aliases: Vec<CalledToo>,
+}
+
+#[derive(Deserialize)]
+struct CalledToo {
+    name: String,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+/// The names a kept record marks as the artist's own; none when it can't be read.
+fn own_names(payload: &[u8]) -> Vec<String> {
+    let record = crate::packed::unpack(payload).and_then(|t| serde_json::from_str::<Called>(&t).ok());
+    let Some(Called { name, aliases }) = record else { return Vec::new() };
+    let too = aliases.into_iter().filter(|a| a.kind.as_deref() == Some("Artist name")).map(|a| a.name);
+    std::iter::once(name).chain(too).collect()
+}
+
+/// Every name MusicBrainz lists for the artists it knows here, but for one that two artists have: then it tells
+/// neither.
+async fn read_names(conn: &mut SqliteConnection, cands: &mut [Candidate<Known>]) -> Result<()> {
+    let mut of: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, c) in cands.iter().enumerate() {
+        c.facts.facts.mbids.iter().for_each(|m| of.entry(m).or_default().push(i));
+    }
+    let ids = serde_json::to_string(&of.keys().collect::<Vec<_>>()).unwrap_or_default();
+    let records: Vec<(String, Vec<u8>)> = sqlx::query_as(
+        "SELECT external_id, payload FROM source_record WHERE source = 'musicbrainz' AND kind = 'artist'
+            AND external_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    let mut called: Vec<(usize, String)> = Vec::new();
+    // Whose each name is: a MusicBrainz id.
+    let mut owners: HashMap<String, HashSet<String>> = HashMap::new();
+    for (mbid, payload) in records {
+        for name in own_names(&payload) {
+            owners.entry(loose_name(&name)).or_default().insert(mbid.clone());
+            called.extend(of.get(mbid.as_str()).into_iter().flatten().map(|i| (*i, name.clone())));
+        }
+    }
+    for c in cands.iter() {
+        let facts = &c.facts.facts;
+        for name in &facts.names {
+            if let Some(owners) = owners.get_mut(&loose_name(name)) {
+                owners.extend(facts.mbids.iter().cloned());
+            }
+        }
+    }
+    called.retain(|(_, name)| owners.get(&loose_name(name)).is_some_and(|o| o.len() == 1));
+    for (i, name) in called {
+        cands[i].facts.facts.goes_by.push(name);
+    }
+    Ok(())
 }
 
 /// The names MusicBrainz has for the artists that are there more than once, from the records kept of them.
@@ -140,15 +213,24 @@ async fn read_works(conn: &mut SqliteConnection, cands: &mut [Candidate<Known>],
     Ok(())
 }
 
-/// Every artist, judged against those of a like name or of one MusicBrainz id.
+/// Every artist, judged against those of a like name, of one MusicBrainz id or of one page at YouTube Music.
 pub(crate) async fn artists_judged(conn: &mut SqliteConnection) -> Result<Read<Known>> {
     let mut cands = artists(&mut *conn).await?;
+    read_names(&mut *conn, &mut cands).await?;
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, c) in cands.iter().enumerate() {
         let facts = &c.facts.facts;
-        let names =
-            facts.names.iter().map(|n| loose_name(n)).filter(|n| !n.is_empty()).map(|n| format!("name\u{1f}{n}"));
-        let keys: HashSet<String> = names.chain(facts.mbids.iter().map(|m| format!("mb\u{1f}{m}"))).collect();
+        let names = facts
+            .names
+            .iter()
+            .chain(&facts.goes_by)
+            .map(|n| loose_name(n))
+            .filter(|n| !n.is_empty())
+            .map(|n| format!("name\u{1f}{n}"));
+        let keys: HashSet<String> = names
+            .chain(facts.mbids.iter().map(|m| format!("mb\u{1f}{m}")))
+            .chain(facts.pages.iter().map(|p| format!("page\u{1f}{p}")))
+            .collect();
         for key in keys {
             buckets.entry(key).or_default().push(i);
         }
@@ -248,6 +330,51 @@ mod tests {
             tx.commit().await.unwrap();
             let r = identify(&store).await;
             assert_eq!((r.artists_merged, r.reviews_opened), (merged, asked), "{listed}");
+        }
+    }
+
+    /// Only one of the two is known to MusicBrainz, whose record names the other. 16 pairs of a real library
+    /// (2026-12-24), all right; by names of other kinds ("Zelda" for a composer) some were wrong.
+    #[tokio::test]
+    async fn a_name_in_another_script_that_musicbrainz_lists_is_the_same_artist() {
+        let id = "31e7b30b-f960-408f-908b-c8e277308eab";
+        for (kind, twice, merged) in [
+            (Some("Artist name"), false, 1),
+            (Some("Search hint"), false, 0),
+            (None, false, 0),
+            (Some("Artist name"), true, 0),
+        ] {
+            let (store, _dir) = store().await;
+            add_file(&store, &by("加藤 花", "A/1.opus", "Puerto", "Marea", 200_000)).await;
+            add_file(&store, &by("Hana Kato", "B/1.opus", "Faro", "Niebla", 230_000)).await;
+            add_file(&store, &by("Somebody Else", "C/1.opus", "Mar", "Arena", 210_000)).await;
+            let mut tx = store.write().await.unwrap();
+            let other = "f27ec8db-af05-4f36-916e-3d57f91ecf5e";
+            for (name, mbid) in [("加藤 花", id), ("Somebody Else", other)].into_iter().take(1 + usize::from(twice))
+            {
+                sqlx::query(
+                    "UPDATE artist SET mbid = ? WHERE id = (SELECT artist_id FROM artist_alias WHERE text = ?)",
+                )
+                .bind(mbid)
+                .bind(name)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+                let record =
+                    serde_json::json!({"id": mbid, "name": name, "aliases": [{"name": "Hana Kato", "type": kind}]});
+                sqlx::query(
+                    "INSERT INTO source_record (source, kind, external_id, payload, fetched_at)
+                     VALUES ('musicbrainz', 'artist', ?, ?, 0)",
+                )
+                .bind(mbid)
+                .bind(crate::packed::pack(&record.to_string()))
+                .execute(tx.conn())
+                .await
+                .unwrap();
+            }
+            tx.commit().await.unwrap();
+            let r = identify(&store).await;
+            assert_eq!((r.artists_merged, r.reviews_opened), (merged, 0), "{kind:?}, listed twice: {twice}");
         }
     }
 

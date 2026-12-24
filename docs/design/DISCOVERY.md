@@ -267,7 +267,8 @@ A background job looks for streams of the playlist songs that the library lacks,
   The song keeps the title it was asked for by, and the artist and album the names of the English answer, so that no
   second artist or album comes of it.
 - An artist is also known by the page YouTube Music links, which is the same in every language (`artist_page.rs`). A name
-  nobody has here, with a known page, is another name of that artist. A name somebody has stays theirs.
+  nobody has here, with a known page, is another name of that artist. A name somebody has stays theirs; two artists with one
+  page are judged like others that may be one ([IDENTITY](IDENTITY.md#5-artists-one-entity-many-names)).
 - After an update the kept guesses are judged once more from the rows they came from. No service is asked.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
