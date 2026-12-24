@@ -122,6 +122,13 @@ fn unopened(provider: ProviderId, e: FetchError) -> PlaybackError {
 const FAILED_FOR: Duration = Duration::from_secs(30);
 
 impl PlaybackError {
+    /// What the player shows: a service that rests says until when.
+    pub fn said(&self) -> String {
+        let Self::Stream(StreamError::CircuitOpen(provider, _)) = self else { return self.to_string() };
+        let minutes = self.again_after().map_or(1, |wait| wait.as_secs().div_ceil(60));
+        format!("{} gives this server no songs right now; try again in {minutes} min", provider.display_name())
+    }
+
     /// The song can't be had now but may be later: when to ask again. `None`: asking again won't help.
     pub fn again_after(&self) -> Option<Duration> {
         let e = match self {
@@ -553,6 +560,14 @@ mod tests {
 
     use super::*;
     use crate::transcode::Profile;
+
+    #[test]
+    fn a_service_that_rests_says_for_how_long() {
+        let until = chorus_domain::time::UnixMs(chorus_providers::http::now().0 + 90_000);
+        let e = PlaybackError::Stream(StreamError::CircuitOpen(ProviderId::YtMusic, until));
+        assert_eq!(e.said(), "YouTube Music gives this server no songs right now; try again in 2 min");
+        assert_eq!(PlaybackError::NotFound.said(), "no playable file for this track");
+    }
 
     fn wish(format: Option<&str>, max_kbps: Option<u32>) -> StreamWish<'_> {
         StreamWish {
