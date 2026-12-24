@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT rec.id AS \"rec!: i64\", rec.uuid AS \"rec_uuid!: String\", rec.mbid AS \"rec_mbid: String\", rec.isrc AS \"isrc: String\",\n                      t.id AS \"track!: i64\",\n                      -- A song renamed by hand; a track keeps what its file prints.\n                      COALESCE((SELECT al.text FROM recording_alias al WHERE al.recording_id = rec.id AND al.is_primary = 1\n                                 AND al.source = 'user'), t.title) AS \"title!: String\", t.position AS \"position: i64\",\n                      t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\",\n                      m.position AS \"disc!: i64\", m.title AS \"disc_title: String\", m.format AS \"media: String\",\n                      (SELECT COUNT(*) FROM track x WHERE x.medium_id = m.id) AS \"track_total!: i64\",\n                      (SELECT COUNT(*) FROM medium x WHERE x.release_id = r.id) AS \"disc_total!: i64\",\n                      ra.text AS \"album!: String\", r.id AS \"release!: i64\", r.mbid AS \"release_mbid: String\",\n                      r.status AS \"status: String\", r.country AS \"country: String\", r.barcode AS \"barcode: String\",\n                      r.date_year, r.date_month, r.date_day,\n                      g.id AS \"grp!: i64\", g.mbid AS \"group_mbid: String\", g.primary_type AS \"primary_type: String\",\n                      g.secondary_types AS \"secondary_types!: String\"\n               FROM copy c JOIN recording rec ON rec.id = c.recording_id\n               JOIN track t ON t.id = c.track_id\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN release_group g ON g.id = r.release_group_id\n               WHERE c.file_id = ? AND c.segment_start_ms IS NULL LIMIT 1",
+  "query": "SELECT rec.id AS \"rec!: i64\", rec.uuid AS \"rec_uuid!: String\", rec.mbid AS \"rec_mbid: String\", rec.isrc AS \"isrc: String\",\n                      t.id AS \"track!: i64\",\n                      -- A song renamed by hand; a track keeps what its file prints.\n                      COALESCE((SELECT al.text FROM recording_alias al WHERE al.recording_id = rec.id AND al.is_primary = 1\n                                 AND al.source = 'user'), t.title) AS \"title!: String\", t.position AS \"position: i64\",\n                      t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\",\n                      m.position AS \"disc!: i64\", m.title AS \"disc_title: String\", m.format AS \"media: String\",\n                      (SELECT COUNT(*) FROM track x WHERE x.medium_id = m.id) AS \"track_total!: i64\",\n                      (SELECT COUNT(*) FROM medium x WHERE x.release_id = r.id) AS \"disc_total!: i64\",\n                      ra.text AS \"album!: String\", r.id AS \"release!: i64\", r.mbid AS \"release_mbid: String\",\n                      r.status AS \"status: String\", r.country AS \"country: String\", r.barcode AS \"barcode: String\",\n                      r.date_year, r.date_month, r.date_day,\n                      g.id AS \"grp!: i64\", g.mbid AS \"group_mbid: String\", g.primary_type AS \"primary_type: String\",\n                      g.secondary_types AS \"secondary_types!: String\", c.loudness AS \"loudness: String\"\n               FROM copy c JOIN recording rec ON rec.id = c.recording_id\n               JOIN track t ON t.id = c.track_id\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN release_group g ON g.id = r.release_group_id\n               WHERE c.file_id = ? AND c.segment_start_ms IS NULL LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -284,6 +284,17 @@
             "name": "secondary_types"
           }
         }
+      },
+      {
+        "name": "loudness: String",
+        "ordinal": 27,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "loudness"
+          }
+        }
       }
     ],
     "parameters": {
@@ -316,8 +327,9 @@
       false,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "2c6e8d1c0f04e94db3f2ccd569f3a6809f550027a13fa88714638eab726b3677"
+  "hash": "9492191e1db9196bba58df44131ca53ad40bd8f9ecbccd420d968714e8d48af1"
 }

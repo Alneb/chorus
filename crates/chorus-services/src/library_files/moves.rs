@@ -162,7 +162,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
     let Some(t) = said(store, f.file).await? else {
         return Ok(draft(None, Some("the library has no song for it".into())));
     };
-    let composer = store.first_composer(f.file).await?;
+    let composer = t.composers.first().cloned();
     let soundtrack = t.secondary_types.contains(&SecondaryType::Soundtrack);
     let filed_under = composer
         .as_deref()

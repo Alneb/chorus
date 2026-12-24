@@ -70,6 +70,9 @@ async fn tags_are_written_and_taken_back_in_every_format() {
             change(TagField::TrackNumber, &["3"]),
             change(TagField::TrackTotal, &["12"]),
             change(TagField::ReleaseMbid, &["5b11f4ce-a62d-471e-81fc-a69a8278c7da"]),
+            change(TagField::TrackGain, &["-8.20 dB"]),
+            change(TagField::TrackPeak, &["1.047129"]),
+            change(TagField::Composer, &["Bach"]),
         ];
         let now = rewrite_tags(&permit, &ears, (&path, before), "a", &there)
             .await
@@ -90,6 +93,9 @@ async fn tags_are_written_and_taken_back_in_every_format() {
             change(TagField::TrackTotal, &[]),
             change(TagField::TrackNumber, &[]),
             change(TagField::ReleaseMbid, &[]),
+            change(TagField::TrackGain, &[]),
+            change(TagField::TrackPeak, &[]),
+            change(TagField::Composer, &[]),
         ];
         if let Err(e) = rewrite_tags(&permit, &ears, (&path, now), "b", &back).await {
             panic!("{kind:?}: {e}");
