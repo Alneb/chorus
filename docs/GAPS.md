@@ -124,6 +124,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
+| G-483 | missing | M13 | E | Audio CDs cannot be copied to the library. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
@@ -458,9 +459,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 49 | 10 | 3 | 62 |
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 50 | 6 | 6 | 62 |
+| E: library quality | 50 | 6 | 7 | 63 |
 | F: later | 20 | 9 | 19 | 48 |
-| **all** | 293 | 41 | 32 | 366 |
+| **all** | 293 | 41 | 33 | 367 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -476,6 +477,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 1 | 5 | 10 |
+| M13 | 0 | 0 | 1 | 1 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

@@ -45,6 +45,7 @@ struct Root {
     asks: UnboundedSender<Request>,
 }
 
+#[expect(clippy::unused_self, reason = "properties of the interface")]
 #[interface(name = "org.mpris.MediaPlayer2")]
 impl Root {
     fn raise(&self) {
@@ -52,7 +53,6 @@ impl Root {
     }
 
     // Allowed to do nothing: `CanQuit` says so.
-    #[expect(clippy::unused_self, reason = "a method of the interface")]
     fn quit(&self) {}
 
     #[zbus(property)]
@@ -144,6 +144,7 @@ impl Player {
         self.ask(self.told(|t| seek_by(t.position(), offset, t.now.duration)));
     }
 
+    #[expect(clippy::needless_pass_by_value, reason = "the interface hands it over")]
     fn set_position(&self, track_id: ObjectPath<'_>, position: i64) {
         let to = self.told(|t| (t.track() == track_id.as_str()).then(|| seek_to(position, t.now.duration)).flatten());
         if let Some(to) = to {
@@ -151,8 +152,8 @@ impl Player {
         }
     }
 
-    fn open_uri(&self, _uri: &str) -> zbus::fdo::Result<()> {
-        Err(zbus::fdo::Error::NotSupported("chorus opens no addresses".into()))
+    fn open_uri(&self, uri: &str) -> zbus::fdo::Result<()> {
+        Err(zbus::fdo::Error::NotSupported(format!("chorus opens no addresses: {uri}")))
     }
 
     #[zbus(signal)]
@@ -209,7 +210,9 @@ impl Player {
 
     // The speed is set in chorus: a desktop is told that it can't change it.
     #[zbus(property)]
-    fn set_rate(&self, _rate: f64) {}
+    fn set_rate(&self, rate: f64) {
+        tracing::debug!(rate, "a desktop asked for another speed");
+    }
 
     #[zbus(property)]
     fn minimum_rate(&self) -> f64 {

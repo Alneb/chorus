@@ -1,7 +1,7 @@
 {
-  "android_missing": 1,
+  "android_missing": 0,
   "capability_gaps": 0,
-  "clippy_allows": 58,
+  "clippy_allows": 57,
   "complex_functions": 43,
   "duplicate_blocks": 40,
   "idle_schema": 5,
