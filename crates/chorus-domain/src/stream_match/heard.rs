@@ -131,35 +131,50 @@ impl Pair<'_> {
         if plain || text_key(self.text.title()) == text_key(title) || ours.is_the_remaster_of(&theirs) {
             return Take::Same;
         }
+        let (ours_is, theirs_is) = (wanted_version(self.text.title(), self.text.release()), self.version_of(title));
+        if ours_is == theirs_is {
+            self.take_of_one_kind(&ours, &theirs)
+        } else {
+            self.take_of_two_kinds(ours_is, theirs_is)
+        }
+    }
+
+    /// The version `title` is: its own, or a concert's when every album it is on says so.
+    fn version_of(&self, title: &str) -> Is {
         let albums = &self.song.releases;
-        let live = |v: Is| {
-            if v == Is::Original && !albums.is_empty() && albums.iter().all(|a| mentions_live(a)) {
-                Is::Live
-            } else {
-                v
-            }
-        };
-        match (wanted_version(self.text.title(), self.text.release()), live(wanted_version(title, None))) {
-            (a, b) if a == b => {
-                let (said, told) = (ours.take_words(), theirs.take_words());
-                if !self.near && !said.is_subset(&told) && !told.is_subset(&said) {
-                    // "Live in Lake Hall" and "Live at the Mill".
-                    Take::Another
-                } else if self.near || self.on_it || share_a_word(&ours, &theirs) {
-                    Take::Same
-                } else {
-                    Take::Unsure
-                }
-            }
+        match wanted_version(title, None) {
+            Is::Original if !albums.is_empty() && albums.iter().all(|a| mentions_live(a)) => Is::Live,
+            v => v,
+        }
+    }
+
+    /// Two remixes, or two concerts: "Live in Lake Hall" is not "Live at the Mill".
+    fn take_of_one_kind(&self, ours: &Title, theirs: &Title) -> Take {
+        let (said, told) = (ours.take_words(), theirs.take_words());
+        if self.near {
+            Take::Same
+        } else if !said.is_subset(&told) && !told.is_subset(&said) {
+            Take::Another
+        } else if self.on_it || share_a_word(ours, theirs) {
+            Take::Same
+        } else {
+            Take::Unsure
+        }
+    }
+
+    fn take_of_two_kinds(&self, ours: Is, theirs: Is) -> Take {
+        let either = |v: Is| ours == v || theirs == v;
+        // Nobody knows whether an album that isn't named is a concert.
+        let album_unknown =
+            ours == Is::Live && self.song.releases.is_empty() || theirs == Is::Live && self.text.release().is_none();
+        if self.on_it && either(Is::Other) && either(Is::Original) {
             // The album's own mix is the mono or the stereo one.
-            (Is::Other, Is::Original) | (Is::Original, Is::Other) if self.on_it => Take::Same,
+            Take::Same
+        } else if self.near || album_unknown || either(Is::Edit) || either(Is::Other) {
             // Many songs are known by their single version only, and nothing says so.
-            (Is::Edit | Is::Other, _) | (_, Is::Edit | Is::Other) => Take::Unsure,
-            _ if self.near => Take::Unsure,
-            // Nobody knows whether an album that isn't named is a concert.
-            (Is::Live, _) if albums.is_empty() => Take::Unsure,
-            (_, Is::Live) if self.text.release().is_none() => Take::Unsure,
-            _ => Take::Another,
+            Take::Unsure
+        } else {
+            Take::Another
         }
     }
 
