@@ -76,6 +76,7 @@ const MAP_NAME: &str = "music-map.db";
 
 /// The sources' flags besides MusicBrainz's.
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches of the command line")]
 pub struct SourceArgs {
     /// The Spotify catalogue file prepared by docs/scripts/catalogue-prepare.py (read only; off
     /// without it, and off with a warning when the file can't be opened).
