@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::State;
-use chorus_domain::entity::Genre;
-use chorus_domain::id::{GenreUid, Id, ReleaseUid};
+use chorus_domain::entity::{Genre, Recording, ReleaseGroup};
+use chorus_domain::id::{GenreUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_services::genres::GenreContents;
 use chorus_services::model::GenreRow;
-use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs, shown_album};
+use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs, GenresOf, shown_album};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -73,6 +73,32 @@ pub async fn hidden_genres(
 ) -> Result<Json<Vec<GenreDto>>, ApiError> {
     let rows = state.svc().genres().hidden_genres().await.map_err(service_err)?;
     Ok(Json(rows.into_iter().map(genre_dto).collect()))
+}
+
+/// A song's genres, and whether a person set them: what a correction (`PATCH /api/library/recordings/{id}`) begins with.
+#[utoipa::path(get, path = "/api/library/recordings/{id}/genres", tag = "curation", operation_id = "recording_genres",
+    params(("id" = RecordingUid, Path)), security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = GenresOf), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn recording_genres(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+) -> Result<Json<GenresOf>, ApiError> {
+    let (genres, by_hand) = state.svc().genres().genres_of_song(id).await.map_err(service_err)?;
+    Ok(Json(GenresOf { genres, by_hand }))
+}
+
+/// An album's genres, and whether a person set them (`PATCH /api/library/release-groups/{id}`).
+#[utoipa::path(get, path = "/api/library/release-groups/{id}/genres", tag = "curation", operation_id = "release_group_genres",
+    params(("id" = ReleaseGroupUid, Path)), security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = GenresOf), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn release_group_genres(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<ReleaseGroup>,
+) -> Result<Json<GenresOf>, ApiError> {
+    let (genres, by_hand) = state.svc().genres().genres_of_album(id).await.map_err(service_err)?;
+    Ok(Json(GenresOf { genres, by_hand }))
 }
 
 fn genre_dto(g: GenreRow) -> GenreDto {

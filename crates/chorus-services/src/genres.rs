@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::Genre;
+use chorus_domain::entity::{Genre, Recording, ReleaseGroup};
 use chorus_domain::id::{Id, ReleaseUid, TrackUid, Uid};
 use chorus_store::{AlbumRow, GenreRow, StoreError, TrackRow};
 
@@ -20,6 +20,10 @@ impl Genres<'_> {
         fn genres() -> Vec<GenreRow>;
         /// The genres somebody hid, that some song has.
         fn hidden_genres() -> Vec<GenreRow>;
+        /// The genres of a song, and whether a person set them.
+        fn genres_of_song(song: Id<Recording>) -> (Vec<String>, bool);
+        /// The genres of an album, and whether a person set them.
+        fn genres_of_album(album: Id<ReleaseGroup>) -> (Vec<String>, bool);
         /// The public id and name of every shown genre.
         fn genre_ids() -> Vec<(Uid<Genre>, String)>;
         /// The genre a person means by `name`, in any spelling.

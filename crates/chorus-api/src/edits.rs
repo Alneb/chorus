@@ -14,7 +14,7 @@ use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, Id, RecordingUid, ReleaseG
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_services::model::{Actor, Edit, HasUid, Relation, Separate, SeparateCopies};
+use chorus_services::model::{Actor, Edit, GenresFor, HasUid, Relation, Separate, SeparateCopies};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::curation::EventDto;
 use chorus_wire::edits::{
@@ -103,7 +103,7 @@ pub async fn edit_artist(
         edits.push(Edit::Relate { about: id, relation: Relation { from, kind: r.kind, to }, holds: r.holds });
     }
     if let Some(g) = body.genres {
-        edits.push(Edit::ArtistGenres(id, g));
+        edits.push(Edit::Genres(GenresFor::Artist(id), g));
     }
     apply(&state, &auth, edits).await?;
     Ok(Json(artist_profile_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
@@ -179,6 +179,7 @@ pub async fn edit_release_group(
         let parts = parts.into_iter().map(|p| NamePart { name: p.name, join: p.join }).collect();
         edits.push(Edit::GroupArtists(id, parts));
     }
+    edits.extend(body.genres.map(|g| Edit::Genres(GenresFor::Album(id), g)));
     if let Some(pick) = body.default_edition {
         let release = match pick {
             Some(uid) => Some(release_row(&state, uid).await?),
@@ -208,6 +209,7 @@ pub async fn edit_recording(
     if let Some(v) = body.version {
         edits.push(Edit::RecordingVersion(id, v));
     }
+    edits.extend(body.genres.map(|g| Edit::Genres(GenresFor::Song(id), g)));
     if let Some(h) = body.hidden {
         edits.push(Edit::HideRecording(id, h));
     }

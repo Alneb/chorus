@@ -235,6 +235,8 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
     seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
     seen.note(&api.hidden_genres().await);
+    seen.note(&api.recording_genres(fake.cast()).await);
+    seen.note(&api.release_group_genres(fake.cast()).await);
     seen.note(&api.edit_genre(fake.cast(), &de(json!({}))).await);
     seen.note(&api.composers().await);
     seen.note(&api.composer_tracks(artist, 0, 10).await);
@@ -679,6 +681,13 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     let listen = NewListen { user: server.user, at, text, origin: ListenOrigin::External { client }, recording: None };
     tx.insert_listen(&listen, None, None).await.unwrap();
     tx.commit().await.unwrap();
+
+    api.edit_recording(rec, &de(json!({"genres": ["Ambient"]}))).await.unwrap();
+    let own = api.recording_genres(rec).await.unwrap();
+    assert!(own.by_hand && own.genres == ["Ambient"], "{own:?}");
+    api.edit_recording(rec, &de(json!({"genres": null}))).await.unwrap();
+    let album = api.release_groups(0, 5).await.unwrap().items[0].id;
+    api.release_group_genres(album).await.unwrap();
 
     let genre = api.genres().await.unwrap()[0].id;
     api.genre_tracks(genre, 0, 10).await.unwrap();

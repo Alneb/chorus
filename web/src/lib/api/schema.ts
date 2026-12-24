@@ -2018,6 +2018,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A song's genres, and whether a person set them: what a correction (`PATCH /api/library/recordings/{id}`) begins with. */
+        get: operations["recording_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -2179,6 +2196,23 @@ export interface paths {
         head?: never;
         /** Correct an album's primary type or its artist, or pin its default edition. */
         patch: operations["edit_release_group"];
+        trace?: never;
+    };
+    "/api/library/release-groups/{id}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An album's genres, and whether a person set them (`PATCH /api/library/release-groups/{id}`). */
+        get: operations["release_group_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/library/release-groups/{id}/info": {
@@ -6189,6 +6223,13 @@ export interface components {
          * @description A Genre's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         GenreUid: Brand<string, "GenreUid">;
+        /** @description The genres of one song or album, to show and to correct. */
+        GenresOf: {
+            /** @description A person set them, on the song or the album itself. */
+            by_hand: boolean;
+            /** @description The strongest first. */
+            genres: string[];
+        };
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
             epoch?: components["schemas"]["Epoch"];
@@ -8154,6 +8195,8 @@ export interface components {
             source: components["schemas"]["Source"];
         };
         RecordingEdit: {
+            /** @description The main genre first; `null`: what the sources say. */
+            genres?: string[] | null;
             /** @description `true` hides the song from everyone who doesn't show hidden rows; `false` shows it again. */
             hidden?: boolean | null;
             title?: string | null;
@@ -8283,6 +8326,11 @@ export interface components {
             /** @description Who the album is by, on every edition of it. Its songs keep their own artists. */
             artists?: components["schemas"]["CreditPartIn"][] | null;
             default_edition?: components["schemas"]["ReleaseUid"] | null;
+            /**
+             * @description What its songs are, the main genre first, except a song with genres by hand of its own; `null`: what the sources
+             *     say.
+             */
+            genres?: string[] | null;
             primary_type?: components["schemas"]["PrimaryType"] | null;
         };
         /** @description `GET /api/library/release-groups/{id}`. */
@@ -10326,6 +10374,7 @@ export type SchemaGenreEdit = components['schemas']['GenreEdit'];
 export type SchemaGenreIndex = components['schemas']['GenreIndex'];
 export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
+export type SchemaGenresOf = components['schemas']['GenresOf'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
 export type SchemaHeardArtist = components['schemas']['HeardArtist'];
@@ -15975,6 +16024,43 @@ export interface operations {
             };
         };
     };
+    recording_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenresOf"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_recording_lyrics: {
         parameters: {
             query?: never;
@@ -16432,6 +16518,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    release_group_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseGroupUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenresOf"];
                 };
             };
             403: {

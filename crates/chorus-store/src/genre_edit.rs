@@ -6,14 +6,58 @@
 //!
 //! A child of `merge`: it shares the undo log and the merge itself.
 
-use chorus_domain::entity::Genre;
+use chorus_domain::entity::{Artist, Genre, Recording, ReleaseGroup};
 use chorus_domain::genre::{GenreKey, TagSource};
 use chorus_domain::id::Id;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::edit::Place;
 use super::{Edit, LATER, MergeKind, Step, corrupt};
 use crate::{Result, StoreError, WriteTx};
+
+/// Whose genres an edit sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GenresFor {
+    Artist(Id<Artist>),
+    /// Its songs have them, whatever their files say, except a song with genres by hand of its own.
+    Album(Id<ReleaseGroup>),
+    Song(Id<Recording>),
+}
+
+impl GenresFor {
+    /// `user_override.entity` and `.id`.
+    pub(super) const fn row(self) -> (&'static str, i64) {
+        match self {
+            Self::Artist(id) => ("artist", id.raw()),
+            Self::Album(id) => ("release_group", id.raw()),
+            Self::Song(id) => ("recording", id.raw()),
+        }
+    }
+}
+
+/// The genres somebody set for an artist, an album or a song, spelled anew.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Respelled {
+    /// `user_override.entity`. Before songs and albums could have their own, only artists did.
+    #[serde(default = "artist")]
+    entity: String,
+    #[serde(alias = "artist")]
+    id: i64,
+    before: String,
+    after: String,
+}
+
+fn artist() -> String {
+    "artist".into()
+}
+
+impl Respelled {
+    /// Put back what was there, unless it was set again since.
+    pub(super) async fn undo(&self, tx: &mut WriteTx) -> Result<()> {
+        tx.put_genres_by_hand(&self.entity, self.id, &self.after, &self.before).await
+    }
+}
 
 impl WriteTx {
     /// Write what an edit sets, and its lock. A genre's new name takes more than its own row.
@@ -64,7 +108,7 @@ impl WriteTx {
         let used: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM tag_genre m JOIN entity_tag e ON e.tag_id = m.tag_id WHERE m.genre_id = ?1)
                  OR EXISTS (SELECT 1 FROM user_override o, json_each(o.value) j
-                            WHERE o.entity = 'artist' AND o.field = 'genre'
+                            WHERE o.field = 'genre'
                               AND j.value = (SELECT name FROM genre WHERE id = ?1))",
         )
         .bind(holder)
@@ -80,18 +124,18 @@ impl WriteTx {
         Ok(sqlx::query_scalar("SELECT name FROM genre WHERE id = ?").bind(genre).fetch_optional(self.conn()).await?)
     }
 
-    /// The genres somebody set for an artist are kept by name: those that say `was` say `now` instead, each once.
-    /// The artists, with what their row held and holds.
-    pub(crate) async fn respell_by_hand(&mut self, was: &str, now: &str) -> Result<Vec<(i64, String, String)>> {
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT o.id, o.value FROM user_override o WHERE o.entity = 'artist' AND o.field = 'genre'
+    /// The genres somebody set for an artist, an album or a song are kept by name: those that say `was` say `now`
+    /// instead, each once. What each was set for, with what its row held and holds.
+    pub(crate) async fn respell_by_hand(&mut self, was: &str, now: &str) -> Result<Vec<Respelled>> {
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(
+            "SELECT o.entity, o.id, o.value FROM user_override o WHERE o.field = 'genre'
                AND EXISTS (SELECT 1 FROM json_each(o.value) j WHERE j.value = ?)",
         )
         .bind(was)
         .fetch_all(self.conn())
         .await?;
         let mut changed = Vec::with_capacity(rows.len());
-        for (artist, before) in rows {
+        for (entity, id, before) in rows {
             let names: Vec<String> = serde_json::from_str(&before).map_err(|_| StoreError::Corrupt {
                 table: "user_override",
                 column: "value",
@@ -104,33 +148,30 @@ impl WriteTx {
                 }
             }
             let after = json!(kept).to_string();
-            self.put_artist_genres(artist, &before, &after).await?;
-            changed.push((artist, before, after));
+            self.put_genres_by_hand(&entity, id, &before, &after).await?;
+            changed.push(Respelled { entity, id, before, after });
         }
         Ok(changed)
     }
 
-    /// An artist's genres set by hand, when they are still `held`.
-    pub(super) async fn put_artist_genres(&mut self, artist: i64, held: &str, new: &str) -> Result<()> {
-        sqlx::query(
-            "UPDATE user_override SET value = ? WHERE entity = 'artist' AND field = 'genre' AND id = ? AND value = ?",
-        )
-        .bind(new)
-        .bind(artist)
-        .bind(held)
-        .execute(self.conn())
-        .await?;
+    /// The genres set by hand for one artist, album or song, when they are still `held`.
+    pub(super) async fn put_genres_by_hand(&mut self, entity: &str, id: i64, held: &str, new: &str) -> Result<()> {
+        sqlx::query("UPDATE user_override SET value = ? WHERE entity = ? AND field = 'genre' AND id = ? AND value = ?")
+            .bind(new)
+            .bind(entity)
+            .bind(id)
+            .bind(held)
+            .execute(self.conn())
+            .await?;
         Ok(())
     }
 
-    /// Before `from` goes into `into`: artists set to the one are of the other.
+    /// Before `from` goes into `into`: what was set to the one is of the other.
     pub(super) async fn move_genre_by_hand(&mut self, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
         let (Some(was), Some(now)) = (self.genre_name(from).await?, self.genre_name(into).await?) else {
             return Err(StoreError::NotFound("genre"));
         };
-        for (artist, before, after) in self.respell_by_hand(&was, &now).await? {
-            steps.push(Step::Respelled { artist, before, after });
-        }
+        steps.extend(self.respell_by_hand(&was, &now).await?.into_iter().map(Step::Respelled));
         Ok(())
     }
 
@@ -377,23 +418,113 @@ mod tests {
         assert_eq!(listed(&store).await, list(&[("Jazz", 1), ("Podcast", 1)]));
     }
 
-    /// `track_genre` and the radio read what somebody set for an artist by the genres' names.
+    /// An artist's genres by hand: known spellings, in the place of the sources', and undone.
     #[tokio::test]
-    async fn an_artists_own_genres_follow_a_rename_and_a_merge() {
+    async fn an_artists_genres_can_be_set_by_hand_and_taken_back() {
+        let (store, _dir) = store().await;
+        let (_, track) = add_file(&store, &file("B/1.opus", "Archangel", 1, Codec::Opus)).await;
+        let who = store.track(track).await.unwrap().unwrap().artist_id.unwrap();
+        let genres = async || store.track(track).await.unwrap().unwrap().genres;
+        let set = async |genres: &[&str]| {
+            let mut tx = store.write().await.unwrap();
+            let edit = Edit::Genres(GenresFor::Artist(who), Some(genres.iter().map(|g| (*g).to_owned()).collect()));
+            let event = tx.edit(&edit, &Actor::Auto).await;
+            tx.commit().await.unwrap();
+            event
+        };
+        set(&["Hip Hop"]).await.unwrap();
+        let event = set(&["Dubstep", "hip-hop", "dubstep "]).await.unwrap();
+        assert_eq!(genres().await, ["Dubstep", "Hip Hop"], "in their order, each once, as it was first spelled");
+        assert_eq!(store.genres_shown(&[who]).await.unwrap()[&who], ["Dubstep", "Hip Hop"]);
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(genres().await, ["Hip Hop"]);
+        assert!(matches!(set(&[" "]).await, Err(StoreError::Refused(_))));
+
+        let mut tx = store.write().await.unwrap();
+        tx.edit(&Edit::Genres(GenresFor::Artist(who), None), &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(genres().await, [""; 0], "as the sources say: nothing");
+    }
+
+    /// What a person says of a song comes first, then of its album, then what its file says.
+    #[tokio::test]
+    async fn a_songs_and_an_albums_genres_can_be_set_by_hand() {
+        let (store, _dir) = store().await;
+        let mut tracks = Vec::new();
+        for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+            let mut f = file(&format!("B/{n}.opus"), title, n, Codec::Opus);
+            f.tags.genres = vec!["Dubstep".into()];
+            tracks.push(add_file(&store, &f).await);
+        }
+        let [(song, one), (_, other)] = tracks[..] else { unreachable!("two songs") };
+        let album = Id::from_raw(
+            sqlx::query_scalar("SELECT r.release_group_id FROM track t JOIN release r ON r.id = t.release_id LIMIT 1")
+                .fetch_one(store.reader())
+                .await
+                .unwrap(),
+        );
+        let both = async || {
+            let of = async |t| store.track(t).await.unwrap().unwrap().genres;
+            (of(one).await, of(other).await)
+        };
+        let edit = async |edit: Edit| {
+            let mut tx = store.write().await.unwrap();
+            let event = tx.edit(&edit, &Actor::Auto).await.unwrap();
+            tx.commit().await.unwrap();
+            event
+        };
+        let named = |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_owned()).collect() };
+        assert_eq!(store.genres_of_album(album).await.unwrap(), (named(&["Dubstep"]), false));
+
+        let set = edit(Edit::Genres(GenresFor::Album(album), Some(named(&["Garage", "dubstep"])))).await;
+        assert_eq!(both().await, (named(&["Garage", "Dubstep"]), named(&["Garage", "Dubstep"])));
+        assert_eq!(store.genres_of_album(album).await.unwrap(), (named(&["Garage", "Dubstep"]), true));
+        edit(Edit::Genres(GenresFor::Song(song), Some(named(&["Ambient"])))).await;
+        assert_eq!(both().await, (named(&["Ambient"]), named(&["Garage", "Dubstep"])));
+        assert_eq!(store.genres_of_song(song).await.unwrap(), (named(&["Ambient"]), true));
+
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(set, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(both().await, (named(&["Ambient"]), named(&["Dubstep"])));
+        edit(Edit::Genres(GenresFor::Song(song), None)).await;
+        assert_eq!(both().await, (named(&["Dubstep"]), named(&["Dubstep"])), "as the file says");
+        assert_eq!(store.genres_of_song(song).await.unwrap(), (named(&["Dubstep"]), false));
+    }
+
+    /// The history of a server from before songs and albums could have genres of their own.
+    #[test]
+    fn a_respelling_from_before_is_read_as_an_artists() {
+        let old = r#"{"artist":7,"before":"[]","after":"[]"}"#;
+        let read: Respelled = serde_json::from_str(old).unwrap();
+        assert_eq!((read.entity.as_str(), read.id), ("artist", 7));
+    }
+
+    /// `track_genre` and the radio read what somebody set for an artist by the genres' names; an album's and a song's
+    /// too.
+    #[tokio::test]
+    async fn genres_set_by_hand_follow_a_rename_and_a_merge() {
         let (store, _dir) = store().await;
         for (n, genre) in [(1, "Dub"), (2, "Ska"), (3, "Reggae")] {
             song(&store, n, &[genre]).await;
         }
-        sqlx::query("INSERT INTO user_override (entity, id, field, value) VALUES ('artist', 1, 'genre', ?)")
-            .bind(r#"["Ska","Dub"]"#)
-            .execute(&store.writer)
-            .await
-            .unwrap();
-        let held = async || -> String {
-            sqlx::query_scalar("SELECT value FROM user_override WHERE entity = 'artist' AND field = 'genre'")
-                .fetch_one(store.reader())
+        for entity in ["artist", "recording", "release_group"] {
+            sqlx::query("INSERT INTO user_override (entity, id, field, value) VALUES (?, 1, 'genre', ?)")
+                .bind(entity)
+                .bind(r#"["Ska","Dub"]"#)
+                .execute(&store.writer)
                 .await
-                .unwrap()
+                .unwrap();
+        }
+        let held = async || -> String {
+            let all: Vec<String> = sqlx::query_scalar("SELECT value FROM user_override WHERE field = 'genre'")
+                .fetch_all(store.reader())
+                .await
+                .unwrap();
+            assert!(all.len() == 3 && all.iter().all(|v| *v == all[0]), "the same for each: {all:?}");
+            all[0].clone()
         };
         let renamed = rename(&store, "Dub", "Dub Music").await.unwrap();
         assert_eq!(held().await, r#"["Ska","Dub Music"]"#);

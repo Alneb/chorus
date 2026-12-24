@@ -4,7 +4,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::entity::Track;
 
 use super::*;
-use crate::merge::{Actor, Edit};
+use crate::merge::{Actor, Edit, GenresFor};
 use crate::testutil::{add_file, file, store};
 
 const LASTFM: Source = Source::LastFm;
@@ -125,7 +125,7 @@ async fn a_genre_set_by_hand_beats_free_words() {
     assert_eq!(both().await, sources);
 
     let mut tx = store.write().await.unwrap();
-    let event = tx.edit(&Edit::ArtistGenres(who, Some(vec!["Ska".into()])), &Actor::Auto).await.unwrap();
+    let event = tx.edit(&Edit::Genres(GenresFor::Artist(who), Some(vec!["Ska".into()])), &Actor::Auto).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(both().await, by_hand);
     say(&store, BANDCAMP, WordsAbout::Album(album), &[("garage", 1)]).await;

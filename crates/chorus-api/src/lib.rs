@@ -281,6 +281,8 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(genres::genres))
         .routes(routes!(genres::genre_index))
         .routes(routes!(genres::hidden_genres))
+        .routes(routes!(genres::recording_genres))
+        .routes(routes!(genres::release_group_genres))
         .routes(routes!(edits::edit_genre))
         .routes(routes!(genres::genre_tracks))
         .routes(routes!(genres::genre_albums))

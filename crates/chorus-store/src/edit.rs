@@ -21,7 +21,7 @@ use chorus_domain::title::RecordingVersion;
 use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
-use super::{Actor, Decision, Relation, Step, audited, corrupt};
+use super::{Actor, Decision, GenresFor, Relation, Step, audited, corrupt};
 use crate::library::TagArtist;
 use crate::{Result, StoreError, WriteTx};
 
@@ -61,8 +61,8 @@ pub enum Edit {
         /// `false` takes back what a person stated.
         holds: bool,
     },
-    /// What the artist plays, the main genre first, in the place of what the sources say; `None`: as they say.
-    ArtistGenres(Id<Artist>, Option<Vec<String>>),
+    /// What genres it has, the main one first, in the place of what the sources say; `None`: as they say.
+    Genres(GenresFor, Option<Vec<String>>),
     /// `true` hides the recording; `false` shows it again.
     HideRecording(Id<Recording>, bool),
     /// What a genre is called, whatever a source calls it. The name of another genre is refused while something
@@ -156,7 +156,7 @@ impl Edit {
             Self::ArtistSortName(..) => ("artist", "sort_name"),
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
             Self::Relate { .. } => ("artist", "relation"),
-            Self::ArtistGenres(..) => ("artist", "genre"),
+            Self::Genres(whose, _) => (whose.row().0, "genre"),
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::RenameGenre(..) => ("genre", "name"),
             Self::HideGenre(..) => ("genre", "hidden"),
@@ -233,7 +233,7 @@ impl Edit {
                 p(entity, self.subject(), vec![(field, json!(i64::from(*hide)))], hide.then_some(Value::Bool(true)))
             }
             // No column of its own: `track_genre` reads the lock.
-            Self::ArtistGenres(id, genres) => p("artist", id.raw(), Vec::new(), genres.as_ref().map(|g| json!(g))),
+            Self::Genres(whose, genres) => p(entity, whose.row().1, Vec::new(), genres.as_ref().map(|g| json!(g))),
             Self::RenameGenre(id, name) => {
                 let v = text(clean(Some(name), "the name")?.as_deref());
                 p("genre", id.raw(), vec![("name", v.clone())], Some(v))
@@ -256,7 +256,6 @@ impl Edit {
             | Self::ArtistKind(id, _)
             | Self::ArtistSortName(id, _)
             | Self::ArtistDisambiguation(id, _)
-            | Self::ArtistGenres(id, _)
             | Self::Relate { about: id, .. } => id.raw(),
             Self::RenameRelease(id, _)
             | Self::ReleaseDate(id, _)
@@ -265,6 +264,7 @@ impl Edit {
             | Self::ReleaseBarcode(id, _) => id.raw(),
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) | Self::GroupArtists(id, _) => id.raw(),
+            Self::Genres(whose, _) => whose.row().1,
             Self::CopyProvenance(id, _) | Self::CopyService(id, _) => id.raw(),
             Self::RenameGenre(id, _) | Self::HideGenre(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
@@ -408,8 +408,8 @@ impl WriteTx {
     /// The edit with its genres as they are spelled here; another one as it is.
     async fn as_spelled<'e>(&mut self, edit: &'e Edit) -> Result<Cow<'e, Edit>> {
         Ok(match edit {
-            Edit::ArtistGenres(id, Some(genres)) => {
-                Cow::Owned(Edit::ArtistGenres(*id, Some(self.genres_named(genres).await?)))
+            Edit::Genres(whose, Some(genres)) => {
+                Cow::Owned(Edit::Genres(*whose, Some(self.genres_named(genres).await?)))
             }
             _ => Cow::Borrowed(edit),
         })
@@ -428,7 +428,11 @@ impl WriteTx {
                 }
             }
         }
-        if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) | Edit::GroupArtists(id, _) = edit {
+        if let Edit::GroupPrimaryType(id, _)
+        | Edit::PinDefaultEdition(id, _)
+        | Edit::Genres(GenresFor::Album(id), _)
+        | Edit::GroupArtists(id, _) = edit
+        {
             // Clients see an album through its editions' changes.
             for r in self.group_releases(id.raw()).await? {
                 self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
@@ -891,36 +895,6 @@ mod tests {
     use super::*;
     use crate::AlbumOrder;
     use crate::testutil::{add_file, artist, file, store};
-
-    /// An artist's genres by hand: known spellings, in the place of the sources', and undone.
-    #[tokio::test]
-    async fn an_artists_genres_can_be_set_by_hand_and_taken_back() {
-        let (store, _dir) = store().await;
-        let (_, track) = add_file(&store, &file("B/1.opus", "Archangel", 1, Codec::Opus)).await;
-        let who = store.track(track).await.unwrap().unwrap().artist_id.unwrap();
-        let genres = async || store.track(track).await.unwrap().unwrap().genres;
-        let set = async |genres: &[&str]| {
-            let mut tx = store.write().await.unwrap();
-            let edit = Edit::ArtistGenres(who, Some(genres.iter().map(|g| (*g).to_owned()).collect()));
-            let event = tx.edit(&edit, &Actor::Auto).await;
-            tx.commit().await.unwrap();
-            event
-        };
-        set(&["Hip Hop"]).await.unwrap();
-        let event = set(&["Dubstep", "hip-hop", "dubstep "]).await.unwrap();
-        assert_eq!(genres().await, ["Dubstep", "Hip Hop"], "in their order, each once, as it was first spelled");
-        assert_eq!(store.genres_shown(&[who]).await.unwrap()[&who], ["Dubstep", "Hip Hop"]);
-        let mut tx = store.write().await.unwrap();
-        tx.undo_event(event, &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(genres().await, ["Hip Hop"]);
-        assert!(matches!(set(&[" "]).await, Err(StoreError::Refused(_))));
-
-        let mut tx = store.write().await.unwrap();
-        tx.edit(&Edit::ArtistGenres(who, None), &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(genres().await, [""; 0], "as the sources say: nothing");
-    }
 
     /// The last track moved out of an album: the emptied edition was deleted, and the undo failed on it.
     #[tokio::test]

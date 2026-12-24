@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chorus_domain::entity::Genre;
+use chorus_domain::entity::{Genre, Recording, ReleaseGroup};
 use chorus_domain::genre::{GenreKey, TagSource, genre_weight, split_genres, takes_any_word};
 use chorus_domain::id::{Id, ReleaseUid, TrackUid, Uid};
 use chorus_domain::time::UnixMs;
@@ -275,6 +275,42 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         Ok(by_id(rows.into_iter().map(|r| (r.album, r.name))))
+    }
+
+    /// The genres of a song, and whether a person set them.
+    pub async fn genres_of_song(&self, song: Id<Recording>) -> Result<(Vec<String>, bool)> {
+        self.genres_or_by_hand("recording", song.raw(), "SELECT id FROM track WHERE recording_id = ?").await
+    }
+
+    /// The genres of an album, whatever the edition, and whether a person set them.
+    pub async fn genres_of_album(&self, album: Id<ReleaseGroup>) -> Result<(Vec<String>, bool)> {
+        let songs = "SELECT t.id FROM track t JOIN release r ON r.id = t.release_id WHERE r.release_group_id = ?";
+        self.genres_or_by_hand("release_group", album.raw(), songs).await
+    }
+
+    /// `songs`: the query for the tracks that say it when no person does.
+    async fn genres_or_by_hand(&self, entity: &str, id: i64, songs: &'static str) -> Result<(Vec<String>, bool)> {
+        let own: Option<String> =
+            sqlx::query_scalar("SELECT value FROM user_override WHERE entity = ? AND id = ? AND field = 'genre'")
+                .bind(entity)
+                .bind(id)
+                .fetch_optional(self.reader())
+                .await?;
+        if let Some(value) = own {
+            let names = serde_json::from_str(&value).map_err(|_| StoreError::Corrupt {
+                table: "user_override",
+                column: "value",
+                value,
+            })?;
+            return Ok((names, true));
+        }
+        let sql = format!(
+            "SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+              WHERE tg.track_id IN ({songs}) GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT ?"
+        );
+        let shown = i64::try_from(SHOWN).unwrap_or(i64::MAX);
+        let names = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).bind(shown).fetch_all(self.reader()).await?;
+        Ok((names, false))
     }
 
     /// Every genre some song here has, by name. Hidden genres and hidden songs are left out.

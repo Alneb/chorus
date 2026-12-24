@@ -138,7 +138,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
-| G-331 | partial | M4 | E | People cannot add genres of their own to a song or an album. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -371,6 +370,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-320 | done | M3 | C | Every list in the terminal app has a sort menu. | [TUI](design/TUI.md) |
 | G-321 | done | M3 | C | The terminal app shows the format, bitrate and source of songs. | [TUI](design/TUI.md) |
 | G-330 | done | M4 | E | Bandcamp's tags and, with an API account whose owner has Last.fm Pro, Last.fm's count for genres. | [GENRES](design/GENRES.md) |
+| G-331 | done | M4 | E | Genres can be corrected by hand: a genre itself, and those of an artist, an album or a song. | [GENRES](design/GENRES.md) |
 | G-332 | done | M6 | D | Genres and composers can be browsed offline. | [GENRES](design/GENRES.md) |
 | G-333 | done | M4 | E | Subsonic's artist and album information includes image addresses. | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | done | M4 | F | Kept source records are refreshed when they grow old. | [ARTIST-INFO](design/ARTIST-INFO.md) |
@@ -457,16 +457,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 45 | 9 | 7 | 61 |
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 39 | 12 | 11 | 62 |
+| E: library quality | 40 | 11 | 11 | 62 |
 | F: later | 16 | 10 | 22 | 48 |
-| **all** | 268 | 51 | 46 | 365 |
+| **all** | 269 | 50 | 46 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 46 | 5 | 4 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
-| M4 | 34 | 8 | 4 | 46 |
+| M4 | 35 | 7 | 4 | 46 |
 | M5 | 10 | 5 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

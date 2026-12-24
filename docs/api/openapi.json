@@ -7924,6 +7924,64 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/genres": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "A song's genres, and whether a person set them: what a correction (`PATCH /api/library/recordings/{id}`) begins with.",
+        "operationId": "recording_genres",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenresOf"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}/lyrics": {
       "get": {
         "tags": [
@@ -8661,6 +8719,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/release-groups/{id}/genres": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "An album's genres, and whether a person set them (`PATCH /api/library/release-groups/{id}`).",
+        "operationId": "release_group_genres",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenresOf"
                 }
               }
             }
@@ -24043,6 +24159,27 @@
         "format": "uuid",
         "description": "A Genre's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "GenresOf": {
+        "type": "object",
+        "description": "The genres of one song or album, to show and to correct.",
+        "required": [
+          "genres",
+          "by_hand"
+        ],
+        "properties": {
+          "by_hand": {
+            "type": "boolean",
+            "description": "A person set them, on the song or the album itself."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The strongest first."
+          }
+        }
+      },
       "Handoff": {
         "oneOf": [
           {
@@ -30304,6 +30441,16 @@
       "RecordingEdit": {
         "type": "object",
         "properties": {
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The main genre first; `null`: what the sources say."
+          },
           "hidden": {
             "type": [
               "boolean",
@@ -30766,6 +30913,16 @@
                 "type": "null"
               }
             ]
+          },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What its songs are, the main genre first, except a song with genres by hand of its own; `null`: what the sources\nsay."
           },
           "primary_type": {
             "oneOf": [

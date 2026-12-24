@@ -22,17 +22,17 @@ page, it is the events.
 | Route | Fields |
 |---|---|
 | `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation`, `genres`, `relation` |
-| `PATCH /api/library/release-groups/{id}` | `primary_type`, `artists`, `default_edition` |
+| `PATCH /api/library/release-groups/{id}` | `primary_type`, `artists`, `genres`, `default_edition` |
 | `PATCH /api/library/releases/{id}` | `title`, `date`, `status`, `country` (two capital letters), `barcode` |
-| `PATCH /api/library/recordings/{id}` | `title`, `version`, `hidden` |
+| `PATCH /api/library/recordings/{id}` | `title`, `version`, `genres`, `hidden` |
 | `PATCH /api/library/copies/{id}` | `provenance`, `service` |
 | `PATCH /api/genres/{id}` | `name`, `hidden` ([Genres](GENRES.md#correcting-a-genre)) |
 
 - **`artists`** says who an album is by, on all of its editions: `[{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]`.
   Its songs keep their own artists.
-- **`genres`** says what an artist plays, the main genre first: `["ska", "punk rock"]`. `null` goes back to what the
-  sources say. A song or an album that has genres of its own keeps them, unless they
-  come from Last.fm or Bandcamp ([Genres](GENRES.md)).
+- **`genres`** says what an artist, an album or a song is, the main genre first: `["ska", "punk rock"]`. `null` goes
+  back to what the sources say. A song's go before its album's, and an album's before what the files say. An artist's
+  count for songs and albums that nothing else gives a genre, or only Last.fm or Bandcamp ([Genres](GENRES.md)).
 - **`default_edition`** is the edition that the album shows first. It must be one of the album's; `null` lets chorus
   choose again ([Identity](IDENTITY.md)).
 - **`relation`** says how two artists belong together: `{"kind": "member_of", "outgoing": true, "artist": "<uuid>",

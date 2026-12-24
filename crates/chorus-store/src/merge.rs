@@ -305,6 +305,8 @@ mod credit_rule;
 pub use credit_rule::CreditRuleRow;
 #[path = "genre_edit.rs"]
 mod genre_edit;
+pub use genre_edit::GenresFor;
+use genre_edit::Respelled;
 #[path = "mark.rs"]
 mod mark;
 #[path = "server_settings.rs"]
@@ -334,8 +336,9 @@ pub(crate) enum Step {
     /// A manual edit changed this row (found by `key`); `before` holds the old values of the
     /// columns it changed (MANUAL-EDITS.md).
     Updated { table: String, key: Map<String, Value>, before: Map<String, Value> },
-    /// The genres somebody set for this artist name another one since a merge. Set again later, they stay.
-    Respelled { artist: i64, before: String, after: String },
+    /// The genres somebody set for an artist, an album or a song name another one since a merge. Set again later, they
+    /// stay.
+    Respelled(Respelled),
 }
 
 /// A table's columns, as `pragma_table_info` sees them (generated columns are not listed, which
@@ -1210,7 +1213,7 @@ impl WriteTx {
                 }
                 q.execute(self.conn()).await?;
             }
-            Step::Respelled { artist, before, after } => self.put_artist_genres(*artist, after, before).await?,
+            Step::Respelled(it) => it.undo(self).await?,
             Step::Deleted { table, row } => {
                 let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
                 let shape = self.shape(t).await?;

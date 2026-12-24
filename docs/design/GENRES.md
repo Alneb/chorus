@@ -73,11 +73,18 @@ For people who may curate. Every change is one event in the history and can be u
 
 ## Which genres a song has
 
-The view `track_genre` answers, in this order:
+The view `track_genre` answers with the first of these that says something:
 
-1. what any source says of the **recording**;
-2. only if there is nothing, what is said of the **album**;
-3. only if that is silent too, what is said of the **main artist**.
+1. what a person set for the **song**;
+2. what a person set for the **album**;
+3. what any source says of the **recording**;
+4. what is said of the **album**;
+5. what is said of the **main artist**.
+
+**By hand.** The genres of a song or an album stand in the place of what every source says, for everybody, and can be
+taken back ([Manual edits](MANUAL-EDITS.md)). An album's go before what the files say of its songs: nearly every file
+names a genre, so they would change nothing otherwise. They are kept as names, and follow a genre that is renamed or
+merged.
 
 An artist's genres can be set by hand ([Manual edits](MANUAL-EDITS.md)). They then stand in the place of what every
 source says of the artist, for everybody, and can be taken back. They also stand before what Bandcamp and Last.fm say of
@@ -96,6 +103,7 @@ five genres at most, strongest first.
 | `GET /api/genres/index` | Every genre with the ids of its songs and albums, for a client to keep |
 | `GET /api/genres/hidden` | The hidden ones, for curators |
 | `PATCH /api/genres/{id}` | `name`, `hidden`. Answers the event of each change |
+| `GET /api/library/recordings/{id}/genres`, `…/release-groups/{id}/genres` | Those of one song or album, and whether they are by hand. For curators |
 | `GET /api/genres/{id}/tracks`, `…/albums` | Pages: `offset`, and `limit` (default 50, at most 500) |
 | `GET /api/library/random-tracks?genre=` | A mix of one genre |
 | OpenSubsonic `getGenres`, `getSongsByGenre`, `getAlbumList` and `getAlbumList2` with `type=byGenre`, `getRandomSongs?genre=` | By name, in any spelling. An unknown genre gives an empty answer |
@@ -109,7 +117,3 @@ server.
 ## Licence of the data
 
 MusicBrainz's genres and votes are licensed CC BY-NC-SA 3.0. Each server fetches them for its own use; chorus ships none.
-
-## Limitations
-
-- People can't add genres of their own to a song or an album [G-331].

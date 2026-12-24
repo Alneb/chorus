@@ -20,14 +20,21 @@ const STATUSES = ["official", "promotion", "bootleg", "pseudo", "withdrawn", "ex
 const ARTISTS = ["person", "group", "orchestra", "choir", "character", "other"] as const;
 
 const credited = (c: readonly Schemas["CreditPartDto"][]): string => c.map((p) => p.credited_as + p.join).join("");
+const genresField = (now: readonly string[]): Field => ({ key: "genres", label: "Genres", now: now.join("; "), hint: "Ska; punk rock. Empty: what the sources say" });
+/** What a form's text says of genres and artists, as the server takes it. */
+const taken = (body: Record<string, unknown>): Record<string, unknown> => ({
+  ...body,
+  ...(typeof body["genres"] === "string" ? { genres: body["genres"].split(";").map((g) => g.trim()).filter((g) => g !== "") } : {}),
+  ...(typeof body["artists"] === "string" ? { artists: credits(body["artists"]) } : {}),
+});
 const none = { editions: [], pinned: undefined, media: [], appearances: [], copies: [], hidden: false, albums: [], relations: [] };
 
 export async function editing(it: Ref): Promise<Editing> {
   switch (it.kind) {
     case "recording": {
-      const [r, files] = await Promise.all([recording(it.id), copies(it.id)]);
+      const [r, files, g] = await Promise.all([recording(it.id), copies(it.id), api.GET("/api/library/recordings/{id}/genres", { params: { path: { id: it.id } } }).then(must)]);
       return { ...none, title: r.title, artist: credited(r.credit), appearances: r.appearances, copies: files, hidden: r.hidden ?? false,
-        fields: [{ key: "title", label: "Title", now: r.title }, { key: "version", label: "Version", now: r.version ?? "", of: VERSIONS }] };
+        fields: [{ key: "title", label: "Title", now: r.title }, { key: "version", label: "Version", now: r.version ?? "", of: VERSIONS }, genresField(g.genres)] };
     }
     case "release": {
       const { edition: e, media } = await edition(it.id);
@@ -36,8 +43,8 @@ export async function editing(it: Ref): Promise<Editing> {
         { key: "barcode", label: "Barcode", now: e.barcode ?? "" }, { key: "status", label: "Status", now: e.status ?? "", of: STATUSES }] };
     }
     case "release_group": {
-      const g = await group(it.id);
-      return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }] };
+      const [g, said] = await Promise.all([group(it.id), api.GET("/api/library/release-groups/{id}/genres", { params: { path: { id: it.id } } }).then(must)]);
+      return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }, genresField(said.genres)] };
     }
     case "genre": {
       const g = await genreOf(it.id);
@@ -48,7 +55,7 @@ export async function editing(it: Ref): Promise<Editing> {
       return { ...none, title: a.name, artist: a.name, relations: a.relations, albums: a.groups.filter((g) => g.credit.some((c) => c.artist === it.id)), fields: [
         { key: "name", label: "Name", now: a.name }, { key: "sort_name", label: "Sorted as", now: a.sort_name ?? "", hint: "Beatles, The" },
         { key: "disambiguation", label: "Which one", now: a.disambiguation ?? "", hint: "US grunge band" }, { key: "kind", label: "Kind", now: a.kind ?? "", of: ARTISTS },
-        { key: "genres", label: "Genres", now: (a.genres ?? []).join("; "), hint: "Ska; punk rock. Empty: what the sources say" }] };
+        genresField(a.genres ?? [])] };
     }
   }
 }
@@ -59,12 +66,13 @@ async function undoAll(events: readonly Schemas["EventDto"][]): Promise<void> {
 }
 
 /** Answers how to take it back at once, where the server tells which changes it made. */
-export async function saveEdit(of: Ref, body: Record<string, unknown>): Promise<(() => Promise<void>) | undefined> {
+export async function saveEdit(of: Ref, typed: Record<string, unknown>): Promise<(() => Promise<void>) | undefined> {
+  const body = taken(typed);
   switch (of.kind) {
     case "recording": must(await api.PATCH("/api/library/recordings/{id}", { params: { path: { id: of.id } }, body })); break;
     case "release": must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: of.id } }, body })); break;
-    case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body: typeof body["artists"] === "string" ? { ...body, artists: credits(body["artists"]) } : body })); break;
-    case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body: typeof body["genres"] === "string" ? { ...body, genres: body["genres"].split(";").map((g) => g.trim()).filter((g) => g !== "") } : body })); break;
+    case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body })); break;
+    case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body })); break;
     case "genre": {
       const events = must(await api.PATCH("/api/genres/{id}", { params: { path: { id: of.id } }, body }));
       return () => undoAll(events);

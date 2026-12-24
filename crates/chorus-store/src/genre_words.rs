@@ -52,6 +52,8 @@ const UNPLACED: &str = "unplaced AS (
      WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
        AND NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.release_group_id = r.release_group_id AND x.source <> 'user')
        AND NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.artist_id = p.artist_id AND x.source <> 'user')
+       AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = t.recording_id AND o.field = 'genre')
+       AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'release_group' AND o.id = r.release_group_id AND o.field = 'genre')
        AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'artist' AND o.id = p.artist_id AND o.field = 'genre'))";
 
 impl Store {

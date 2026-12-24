@@ -70,6 +70,10 @@ pub struct ReleaseGroupEdit {
     /// Who the album is by, on every edition of it. Its songs keep their own artists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artists: Option<Vec<CreditPartIn>>,
+    /// What its songs are, the main genre first, except a song with genres by hand of its own; `null`: what the sources
+    /// say.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Option<Vec<String>>>,
     /// Pin this edition (one of the album's) as the default; `null` lets the rule pick again.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub default_edition: Option<Option<ReleaseUid>>,
@@ -82,6 +86,9 @@ pub struct RecordingEdit {
     pub title: Option<String>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub version: Option<Option<RecordingVersion>>,
+    /// The main genre first; `null`: what the sources say.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Option<Vec<String>>>,
     /// `true` hides the song from everyone who doesn't show hidden rows; `false` shows it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,

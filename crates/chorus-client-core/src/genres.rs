@@ -2,9 +2,9 @@
 //! answers; without it, [`Client`]'s methods read the mirror: the composers from every song's credits, the
 //! genres from the index the sync asks for now and then ([`Api::genre_index`]) [G-332].
 
-use chorus_domain::id::{ArtistUid, GenreUid};
+use chorus_domain::id::{ArtistUid, GenreUid, RecordingUid, ReleaseGroupUid};
 use chorus_wire::curation::EventDto;
-use chorus_wire::genres::{ComposerDto, GenreDto, GenreEdit, GenreIndex, YearDto};
+use chorus_wire::genres::{ComposerDto, GenreDto, GenreEdit, GenreIndex, GenresOf, YearDto};
 use chorus_wire::library::{AlbumDto, HoledAlbumDto, LossyAlbumDto, Page, SparesDto, TrackDto};
 use reqwest::Method;
 
@@ -35,6 +35,16 @@ impl Api {
     pub async fn genre_index(&self, version: Option<&str>) -> Result<GenreIndex, Failure> {
         let held = version.map(|v| format!("?version={v}")).unwrap_or_default();
         self.get(&format!("api/genres/index{held}")).await
+    }
+
+    /// A song's genres, and whether a person set them (`edit_recording` does).
+    pub async fn recording_genres(&self, song: RecordingUid) -> Result<GenresOf, Failure> {
+        self.get(&format!("api/library/recordings/{song}/genres")).await
+    }
+
+    /// An album's genres, and whether a person set them (`edit_release_group` does).
+    pub async fn release_group_genres(&self, album: ReleaseGroupUid) -> Result<GenresOf, Failure> {
+        self.get(&format!("api/library/release-groups/{album}/genres")).await
     }
 
     /// The genres somebody hid (curators), to show one again.

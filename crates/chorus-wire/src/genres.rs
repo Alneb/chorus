@@ -30,6 +30,16 @@ pub struct GenreEdit {
     pub hidden: Option<bool>,
 }
 
+/// The genres of one song or album, to show and to correct.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GenresOf {
+    /// The strongest first.
+    pub genres: Vec<String>,
+    /// A person set them, on the song or the album itself.
+    pub by_hand: bool,
+}
+
 /// Every genre with its songs, for a device that browses them without the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
