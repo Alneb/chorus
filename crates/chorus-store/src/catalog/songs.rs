@@ -1,0 +1,203 @@
+//! A recording with its appearances and roles.
+
+use std::collections::HashMap;
+
+use chorus_domain::catalog::{CreditRole, FactSource, HiddenRows};
+use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup, Track};
+use chorus_domain::id::{Id, Uid};
+use chorus_domain::title::RecordingVersion;
+
+use super::{CreditPartRow, opt_wire, raw_ids, take_in_order, u64_of, wire};
+use crate::browse::{id_list, u32_of, uid_of};
+use crate::{RelatedHere, Result, Store, VersionHere};
+
+/// A recording with where it appears and who did what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingDetail {
+    pub id: Id<Recording>,
+    pub uid: Uid<Recording>,
+    pub title: String,
+    pub credit: Vec<CreditPartRow>,
+    pub duration_ms: Option<u64>,
+    pub isrc: Option<String>,
+    pub mbid: Option<String>,
+    pub version: Option<RecordingVersion>,
+    pub hidden: bool,
+    /// A file of it is here.
+    pub owned: bool,
+    pub appearances: Vec<AppearanceRow>,
+    pub roles: Vec<RoleRow>,
+    /// The song it is a version of, and the other versions here.
+    pub versions: Vec<VersionHere>,
+    /// The songs here it was made from, or that were made from it.
+    pub related: Vec<RelatedHere>,
+}
+
+/// A recording on one edition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppearanceRow {
+    pub track_uid: Uid<Track>,
+    pub release_uid: Uid<Release>,
+    pub release_title: String,
+    pub group_uid: Uid<ReleaseGroup>,
+    pub disc: u32,
+    pub position: Option<u32>,
+    pub number: Option<String>,
+    /// The title as this edition prints it.
+    pub title: String,
+}
+
+/// "Who did what" on a recording.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleRow {
+    pub artist_uid: Uid<Artist>,
+    pub name: String,
+    pub role: CreditRole,
+    pub credited_as: Option<String>,
+    pub source: FactSource,
+}
+
+impl Store {
+    /// A recording with its appearances (editions the read shows) and roles.
+    pub async fn recording_detail(&self, id: Id<Recording>, hidden: HiddenRows) -> Result<Option<RecordingDetail>> {
+        Ok(self.recording_details(&[id], hidden).await?.into_iter().next())
+    }
+
+    /// [`Self::recording_detail`] for many recordings, in the order given and in a fixed number
+    /// of queries; absent (or hidden, unless included) ones are skipped.
+    pub async fn recording_details(&self, ids: &[Id<Recording>], hidden: HiddenRows) -> Result<Vec<RecordingDetail>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
+        let heads = sqlx::query!(
+            r#"SELECT rec.id AS "id!: i64", rec.uuid AS "uid!: String", al.text AS "title!: String", rec.credit_id AS "credit!: i64",
+                      rec.duration_ms, rec.isrc, rec.mbid, rec.version, rec.hidden AS "hidden!: bool", rec.owned AS "owned!: bool"
+               FROM recording rec JOIN recording_alias al ON al.recording_id = rec.id AND al.is_primary = 1
+               WHERE rec.id IN (SELECT value FROM json_each(?1))"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let heads: Vec<_> = heads.into_iter().filter(|r| hidden.shows(r.hidden)).collect();
+        if heads.is_empty() {
+            return Ok(Vec::new());
+        }
+        let shown = id_list(&heads.iter().map(|r| r.id).collect::<Vec<_>>())?;
+        let mut appearances: HashMap<i64, Vec<AppearanceRow>> = HashMap::new();
+        for a in sqlx::query!(
+            r#"SELECT t.recording_id AS "rec!: i64", t.uuid AS "track!: String", rel.uuid AS "release!: String",
+                      ra.text AS "release_title!: String", g.uuid AS "group_uid!: String", m.position AS "disc!: i64",
+                      t.position, t.number, t.title AS "title!: String"
+               FROM track t
+               JOIN release rel ON rel.id = t.release_id
+               JOIN release_group g ON g.id = rel.release_group_id
+               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1
+               JOIN medium m ON m.id = t.medium_id
+               WHERE t.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rel.hidden = 0)
+               ORDER BY t.recording_id, lower(ra.text) = lower(t.title), rel.date_year IS NULL, rel.date_year, rel.id, t.id"#,
+            shown,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        {
+            appearances.entry(a.rec).or_default().push(AppearanceRow {
+                track_uid: uid_of("track", a.track)?,
+                release_uid: uid_of("release", a.release)?,
+                release_title: a.release_title,
+                group_uid: uid_of("release_group", a.group_uid)?,
+                disc: u32_of(a.disc),
+                position: a.position.map(u32_of),
+                number: a.number,
+                title: a.title,
+            });
+        }
+        let mut roles = self.roles_of(&shown, all).await?;
+        let mut versions = self.versions_here(&shown, all).await?;
+        let mut related = self.related_here(&shown, all).await?;
+        let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
+        let mut out = HashMap::with_capacity(heads.len());
+        for r in heads {
+            let (versions, related) = crate::versions::said_once(
+                versions.remove(&r.id).unwrap_or_default(),
+                related.remove(&r.id).unwrap_or_default(),
+            );
+            let detail = RecordingDetail {
+                id: Id::from_raw(r.id),
+                uid: uid_of("recording", r.uid)?,
+                title: r.title,
+                credit: credits.get(&r.credit).cloned().unwrap_or_default(),
+                duration_ms: r.duration_ms.map(u64_of),
+                isrc: r.isrc,
+                mbid: r.mbid,
+                version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
+                hidden: r.hidden,
+                owned: r.owned,
+                appearances: appearances.remove(&r.id).unwrap_or_default(),
+                roles: roles.remove(&r.id).unwrap_or_default(),
+                versions,
+                related,
+            };
+            out.insert(detail.id, detail);
+        }
+        Ok(take_in_order(ids, out))
+    }
+
+    /// Who did what on these recordings (a JSON list of row ids), by row id.
+    async fn roles_of(&self, shown: &str, all: bool) -> Result<HashMap<i64, Vec<RoleRow>>> {
+        let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
+        for x in sqlx::query!(
+            r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
+                      cr.role AS "role!: String", cr.credited_as, cr.source AS "source!: String"
+               FROM credit_role cr
+               JOIN artist a ON a.id = cr.artist_id
+               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
+               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"#,
+            shown,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        {
+            let role = RoleRow {
+                artist_uid: uid_of("artist", x.uid)?,
+                name: x.name,
+                role: wire("credit_role", "role", x.role, CreditRole::parse)?,
+                credited_as: x.credited_as,
+                source: wire("credit_role", "source", x.source, FactSource::parse)?,
+            };
+            // Every file of a song names its composer: once is enough.
+            let known = roles.entry(x.rec).or_default();
+            if !known.contains(&role) {
+                known.push(role);
+            }
+        }
+        Ok(roles)
+    }
+
+    /// The recordings among `ids` the read shows (hidden ones only with `Include`), with their
+    /// public ids: the cheap existence check of a copy list.
+    pub async fn recordings_shown(
+        &self,
+        ids: &[Id<Recording>],
+        hidden: HiddenRows,
+    ) -> Result<HashMap<Id<Recording>, Uid<Recording>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
+        sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid AS "uid!: String" FROM recording
+               WHERE id IN (SELECT value FROM json_each(?1)) AND (?2 OR hidden = 0)"#,
+            list,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        .into_iter()
+        .map(|r| Ok((Id::from_raw(r.id), uid_of("recording", r.uid)?)))
+        .collect()
+    }
+}

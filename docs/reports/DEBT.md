@@ -10,8 +10,8 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 14 | 14 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
-| Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
+| Functions over 80 lines (production code) | 13 | 13 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
@@ -160,14 +160,13 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (14)
+### Functions over 80 lines (production code) (13)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:305 serve (119 lines)`
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
-- `crates/chorus-store/src/catalog.rs:994 artist_profiles (91 lines)`
 - `crates/chorus-store/src/review.rs:106 decide_review (81 lines)`
 - `crates/chorus-store/src/scrobble.rs:585 append_play_events (101 lines)`
 - `crates/chorus-store/src/scrobble.rs:782 insert_listen (83 lines)`
@@ -177,9 +176,8 @@ None.
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
 
-### Files over 1000 lines (5)
+### Files over 1000 lines (4)
 
-- `crates/chorus-store/src/catalog.rs 1342 lines`
 - `crates/chorus-store/src/library.rs 1303 lines`
 - `crates/chorus-store/src/scrobble.rs 1458 lines`
 - `crates/chorus-tui/src/app.rs 1868 lines`
@@ -285,7 +283,6 @@ None.
 | File | Count |
 |---|---:|
 | `crates/chorus-api/src/per_user.rs` | 5 |
-| `crates/chorus-store/src/catalog.rs` | 3 |
 | `crates/chorus-api/src/moves.rs` | 2 |
 | `crates/chorus-store/src/browse.rs` | 2 |
 | `crates/chorus-api/src/status.rs` | 2 |
@@ -299,12 +296,15 @@ None.
 | `crates/chorus-metadata-sources/src/musicbrainz/mod.rs` | 1 |
 | `crates/chorus-services/src/playlist_files/jspf.rs` | 1 |
 | `crates/chorus-api/src/lyrics.rs` | 1 |
+| `crates/chorus-store/src/catalog/copies.rs` | 1 |
 | `crates/chorus-store/src/claim.rs` | 1 |
 | `crates/chorus-api/src/curation.rs` | 1 |
 | `crates/chorus-api/src/likes.rs` | 1 |
 | `crates/chorus-auth/src/lib.rs` | 1 |
 | `crates/chorus-client-core/Cargo.toml` | 1 |
 | `crates/chorus-lb/src/audioscrobbler.rs` | 1 |
+| `crates/chorus-store/src/catalog.rs` | 1 |
+| `crates/chorus-store/src/catalog/artists.rs` | 1 |
 | `crates/chorus-store/src/families.rs` | 1 |
 | `crates/chorus-api/src/accounts.rs` | 1 |
 | `crates/chorus-api/src/genres.rs` | 1 |
@@ -331,7 +331,7 @@ None.
 - `crates/chorus-api/src/lyrics.rs:87-94 = crates/chorus-api/src/lyrics.rs:113-118 (8 lines)`
 - `crates/chorus-store/src/browse.rs:331-338 = crates/chorus-store/src/browse.rs:381-388 (8 lines)`
 - `crates/chorus-store/src/browse.rs:487-494 = crates/chorus-store/src/browse.rs:516-523 (8 lines)`
-- `crates/chorus-store/src/catalog.rs:201-208 = crates/chorus-wire/src/catalog.rs:267-274 (8 lines)`
+- `crates/chorus-store/src/catalog/copies.rs:37-44 = crates/chorus-wire/src/catalog.rs:267-274 (8 lines)`
 - `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:717-724 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
@@ -339,8 +339,8 @@ None.
 - `crates/chorus-auth/src/lib.rs:110-116 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
 - `crates/chorus-client-core/Cargo.toml:69-75 = crates/chorus-tui/Cargo.toml:36-42 (7 lines)`
 - `crates/chorus-lb/src/audioscrobbler.rs:279-285 = crates/chorus-subsonic/src/response.rs:149-155 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:650-656 = crates/chorus-store/src/catalog.rs:873-879 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:719-725 = crates/chorus-store/src/catalog.rs:994-1000 (7 lines)`
+- `crates/chorus-store/src/catalog.rs:514-520 = crates/chorus-store/src/catalog/copies.rs:81-87 (7 lines)`
+- `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:68-74 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`
 - `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
 - `crates/chorus-api/src/genres.rs:135-140 = crates/chorus-api/src/genres.rs:150-155 (6 lines)`
