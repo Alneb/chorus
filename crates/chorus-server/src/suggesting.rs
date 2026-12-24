@@ -62,7 +62,9 @@ fn picturing(api: Arc<ApiState>) -> Job {
             let now = chorus_services::scrobble::now();
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
             for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
-                let artists = api.svc().recommend().artists_for(u.user.id, now, ARTISTS_SHOWN).await?;
+                let recommend = api.svc().recommend();
+                let artists =
+                    recommend.artists_to_try(api.ports.radio.map.as_ref(), u.user.id, now, ARTISTS_SHOWN).await?;
                 whole.picture_artists(&artists).await;
             }
             Ok(false)

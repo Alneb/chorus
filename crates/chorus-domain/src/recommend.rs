@@ -200,11 +200,11 @@ pub fn vary<T, G: Eq + Hash>(list: Vec<T>, row: usize, most: usize, side: impl F
         }
         let first: HashSet<usize> = taken.iter().copied().collect();
         let others = (0..left.len()).filter(|i| !first.contains(i)).take(row.saturating_sub(first.len()));
-        let these: HashSet<usize> = others.chain(first.iter().copied()).collect();
+        let chosen: HashSet<usize> = others.chain(first.iter().copied()).collect();
         let mut i = 0;
         let (now, later): (Vec<T>, Vec<T>) = left.into_iter().partition(|_| {
             i += 1;
-            these.contains(&(i - 1))
+            chosen.contains(&(i - 1))
         });
         out.extend(now);
         left = later;
