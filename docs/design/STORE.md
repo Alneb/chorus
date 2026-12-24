@@ -47,8 +47,8 @@ these are the types `Id<T>` and `Uid<T>`, so mixing them up does not compile.
 
 ## The writer
 
-There is one connection that writes, and a pool of 8 that read. Readers never wait for the writer (WAL mode), and writers
-queue instead of failing. The reasons are in [ADR 0008](../adr/0008-single-writer-pool-and-offline-sqlx.md).
+There is one connection that writes, a pool of 8 that read for what people ask, and one of 4 that read for the
+background jobs. Readers never wait for the writer (WAL mode), and writers queue instead of failing. The reasons are in [ADR 0008](../adr/0008-single-writer-pool-and-offline-sqlx.md).
 
 | Setting | Value |
 |---|---|
@@ -56,6 +56,9 @@ queue instead of failing. The reasons are in [ADR 0008](../adr/0008-single-write
 | `foreign_keys` | on |
 | Busy timeout | 5 s |
 | `mmap_size`, page cache | 256 MB, 16 MB per connection |
+
+**The jobs read through connections of their own** (`behind`), so that no page waits for them. After days switched off
+every job is due at once; with one pool for all, a read then waited up to 30 seconds.
 
 **One writer makes "check, then write" safe.** Rules that no index can express rely on it: recognising a repeated listen
 within a time window, and the version check of the queue.

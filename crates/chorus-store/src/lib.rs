@@ -294,23 +294,37 @@ pub type Result<T, E = StoreError> = std::result::Result<T, E>;
 /// Tuning that rarely changes; defaults are chosen for a home server on an SSD.
 #[derive(Debug, Clone)]
 pub struct StoreOptions {
-    /// Read connections. Reads are cheap in WAL; a handful covers API + jobs.
+    /// Read connections for what somebody waits for.
     pub readers: u32,
+    /// Read connections for the background jobs ([`behind`]).
+    pub behind: u32,
     /// Memory-mapped I/O size (bytes). Reads of hot pages skip a copy.
     pub mmap_size: u64,
 }
 
 impl Default for StoreOptions {
     fn default() -> Self {
-        Self { readers: 8, mmap_size: 256 * 1024 * 1024 }
+        Self { readers: 8, behind: 4, mmap_size: 256 * 1024 * 1024 }
     }
 }
 
-/// The store: a write pool of one connection, a read pool, and the change-log notifier.
+tokio::task_local! {
+    static BEHIND: ();
+}
+
+/// Run `work` as a background job: its reads have connections of their own, so that nobody's page waits for them.
+/// After days switched off every job is due at once, and a read waited up to 30 s for one of the shared connections
+/// (measured 2026-12-24). A task marker, which isn't passed on to a task spawned inside.
+pub async fn behind<F: Future>(work: F) -> F::Output {
+    BEHIND.scope((), work).await
+}
+
+/// The store: a write pool of one connection, the read pools, and the change-log notifier.
 #[derive(Debug, Clone)]
 pub struct Store {
     writer: SqlitePool,
     reader: SqlitePool,
+    behind: SqlitePool,
     signals: write::Signals,
 }
 
@@ -359,14 +373,16 @@ impl Store {
         let reader = SqlitePoolOptions::new()
             .max_connections(readers)
             .min_connections(readers)
-            .connect_with(base.read_only(true))
+            .connect_with(base.clone().read_only(true))
             .await?;
+        let behind =
+            SqlitePoolOptions::new().max_connections(opts.behind.max(1)).connect_with(base.read_only(true)).await?;
 
         let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
             .fetch_one(&reader)
             .await?;
         let signals = write::Signals { latest_seq: watch::Sender::new(seq), downloads: watch::Sender::new(0) };
-        Ok(Self { writer, reader, signals })
+        Ok(Self { writer, reader, behind, signals })
     }
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
@@ -396,9 +412,9 @@ impl Store {
         self.signals.downloads.subscribe()
     }
 
-    /// The read pool (repositories' read methods use it).
+    /// The read pool (repositories' read methods use it): the jobs' own inside [`behind`].
     pub(crate) fn reader(&self) -> &SqlitePool {
-        &self.reader
+        if BEHIND.try_with(|()| ()).is_ok() { &self.behind } else { &self.reader }
     }
 
     /// The database file on disk (`None` in memory): its size on the Server page.
@@ -409,8 +425,9 @@ impl Store {
         Ok(row.map(|(f,)| f).filter(|f| !f.is_empty()).map(std::path::PathBuf::from))
     }
 
-    /// Close both pools (flushes WAL, runs `PRAGMA optimize` on the writer).
+    /// Close the pools (flushes WAL, runs `PRAGMA optimize` on the writer).
     pub async fn close(&self) {
+        self.behind.close().await;
         self.reader.close().await;
         self.writer.close().await;
     }
@@ -438,6 +455,30 @@ mod private_tests {
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o640)).unwrap();
         Store::open(&at, &StoreOptions::default()).await.unwrap();
         assert_eq!(rights("chorus.db"), 0o640);
+    }
+}
+
+#[cfg(test)]
+mod behind_tests {
+    use super::*;
+
+    /// Every connection of the jobs is taken; what a person asks for is answered, and one more job waits.
+    #[tokio::test]
+    async fn nobody_waits_for_the_background_jobs() {
+        let (store, _dir) = testutil::store_with_lib().await;
+        let taken = behind(async {
+            let mut taken = Vec::new();
+            for _ in 0..StoreOptions::default().behind {
+                taken.push(store.reader().acquire().await.unwrap());
+            }
+            taken
+        })
+        .await;
+        store.counts().await.unwrap();
+        let one_more = tokio::time::timeout(Duration::from_millis(200), behind(store.counts())).await;
+        assert!(one_more.is_err(), "the jobs have connections of their own only");
+        drop(taken);
+        behind(store.counts()).await.unwrap();
     }
 }
 

@@ -468,11 +468,6 @@ pub async fn album(
     Ok(Json(AlbumPage {
         album: album_dto(&state, &urls, &a),
         tracks: tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
-        lyrics: lyrics
-            .iter()
-            .map(|hit| LyricsHitDto { track: track_dto(&state, &urls, &hit.track), line: hit.line.clone() })
-            .collect(),
-        guessed,
     }))
 }
 
@@ -624,5 +619,10 @@ pub async fn search(
         artists: artists.iter().map(|a| artist_dto(&state, &urls, a)).collect(),
         albums: albums.iter().map(|a| album_dto(&state, &urls, a)).collect(),
         tracks: tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
+        lyrics: lyrics
+            .iter()
+            .map(|hit| LyricsHitDto { track: track_dto(&state, &urls, &hit.track), line: hit.line.clone() })
+            .collect(),
+        guessed,
     }))
 }

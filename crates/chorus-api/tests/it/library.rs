@@ -8,6 +8,7 @@ use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, Signer, new_api_key, sign};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_metadata::lookup::{Record, Stated};
@@ -160,11 +161,35 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let (_, body) = get(&app, "/api/search?q=odes", Some(&key), None).await;
     let found: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(found["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!((found["guessed"].as_bool(), found.get("lyrics")), (Some(false), None));
+    search_guesses_and_knows_the_lyrics(&app, &store, &key, track["recording"].as_str().unwrap()).await;
     let mut tx = store.write().await.unwrap();
     tx.revoke_device(tui).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(get(&app, &stream_url, None, None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// A typing mistake is looked past and said to be a guess; a line of the lyrics finds its song.
+async fn search_guesses_and_knows_the_lyrics(app: &axum::Router, store: &Store, key: &str, recording: &str) {
+    let find = async |q: &str| -> Value {
+        let (_, body) = get(app, &format!("/api/search?q={q}"), Some(key), None).await;
+        serde_json::from_slice(&body).unwrap()
+    };
+    let near = find("odezsa").await;
+    assert_eq!((near["guessed"].as_bool(), near["tracks"][0]["title"].as_str()), (Some(true), Some("Odessa")));
+
+    let uid = recording.parse::<chorus_domain::id::RecordingUid>().unwrap();
+    let song = store.resolve_uid(uid).await.unwrap().id().unwrap();
+    let words = "[00:01.00]Taking off tonight\n[00:05.00]The ground is far below";
+    let version = Version::from_text(words, LyricsKind::Original, None).unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.replace_fetched_lyrics(song, LyricsSource::Lrclib, &[version]).await.unwrap();
+    tx.commit().await.unwrap();
+    let sung = find("ground%20is%20far").await;
+    assert_eq!(sung["tracks"], serde_json::json!([]));
+    assert_eq!(sung["lyrics"][0]["line"], "The ground is far below");
+    assert_eq!(sung["lyrics"][0]["track"]["title"], "Odessa");
 }
 
 /// The files themselves in one ZIP; somebody else's playlist is not there.

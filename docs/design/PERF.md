@@ -136,8 +136,8 @@ The time of a scan goes to the processor, not to the disk.
 
 The memory budget is checked against PSS, not RSS.
 
-SQLite maps the database into memory, and each of the store's nine connections has a mapping of its own. RSS counts a
-page once for every mapping that touched it, so the same page can count nine times. These pages are the system's file
+SQLite maps the database into memory, and each of the store's connections (13 at most) has a mapping of its own. RSS counts
+a page once for every mapping that touched it, so the same page can count 13 times. These pages are the system's file
 cache, which it can drop at any time. PSS divides a shared page between its mappings, so the sum is right.
 
 The report also shows peak RSS and the memory that is chorus's own (anonymous), so a change in either is visible.
