@@ -192,8 +192,9 @@ impl Library<'_> {
         track: Id<Track>,
         who: (UserId, Standing),
         device: Option<DeviceId>,
+        as_it_is: bool,
     ) -> Result<Option<LookUp>> {
-        Ok(playback::look_up(self.store, discover, track, who, device).await?)
+        Ok(playback::look_up(self.store, discover, track, who, device, as_it_is).await?)
     }
 
     /// Plan the delivery of `track`: its best file for `user`, original or transcoded.

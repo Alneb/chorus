@@ -256,13 +256,15 @@ pub struct LookUp {
 
 /// What `user`'s app may get by itself when `track` plays. `None` where the server does better: a
 /// file or a kept stream plays, the listener's quality wants a transcode, or no light client works. A guest isn't
-/// told of the first two: `who` they are decides.
+/// told of the first two: `who` they are decides. `as_it_is`: the quality is no reason, because the app takes the
+/// stream as it comes. Whether this server may ask the provider now doesn't matter: the app asks from its own address.
 pub async fn look_up(
     store: &Store,
     discover: &Discover,
     track: Id<Track>,
     (user, who): (UserId, Standing),
     device: Option<DeviceId>,
+    as_it_is: bool,
 ) -> Result<Option<LookUp>, StoreError> {
     let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), Network::Any).await? else {
         return Ok(None);
@@ -274,7 +276,7 @@ pub async fn look_up(
     let Some(video) = s.stream.video() else { return Ok(None) };
     let preset = store.stream_quality(user, device).await?.on(Network::Any);
     let wish = StreamWish { device, ..StreamWish::default() };
-    if !matches!(choose(s.codec, s.bitrate_kbps, &wish, Some(preset)), Delivery::Original) {
+    if !as_it_is && !matches!(choose(s.codec, s.bitrate_kbps, &wish, Some(preset)), Delivery::Original) {
         return Ok(None);
     }
     let clients = discover.look_up_clients(&s.stream);

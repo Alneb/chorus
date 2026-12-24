@@ -289,6 +289,8 @@ async fn an_app_is_told_how_to_look_a_stream_up_by_itself() {
     let quality = |q: &str| Some(json!({"stream_quality": {"wifi": q, "mobile": q}}));
     call("PATCH", "/api/me/settings", quality("mp3_low")).await;
     assert_eq!(call("GET", &look_up, None).await, ask_the_server, "the server makes the MP3");
+    let as_it_is = format!("{look_up}?as_it_is=true");
+    assert_eq!(call("GET", &as_it_is, None).await, by_itself, "unless the app takes it as it is");
     call("PATCH", "/api/me/settings", quality("original")).await;
     assert_eq!(call("GET", &look_up, None).await, by_itself);
 
