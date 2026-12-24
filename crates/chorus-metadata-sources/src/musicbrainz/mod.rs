@@ -32,6 +32,12 @@
 //!   little longer than the last ([`SHIFT`]) so that they don't all meet the same part; giving up after
 //!   three had ended nearly every pass after a few songs.
 //!
+//! **Asked less, and in order.** One request can hold many questions ([`MusicBrainz::search_any`]; the source's
+//! `candidates_of_any`): of the songs people stream, nine in ten aren't there, and one answer says so of ten of
+//! them. Somebody who waits goes before what chorus does by itself, of which only one request at a time stands at
+//! the gate, and never while it waits to try again. An error of the server itself (500, 502, 504) or a broken
+//! connection is tried again after a while ([`FAILURES`]): each had ended the pass it happened in.
+//!
 //! **Why not the `musicbrainz_rs` crate** (MIT, maintained by Alistral's author): it brings its
 //! own HTTP stack (`api_bindium`) and global client configuration, while every provider here
 //! shares one reqwest stack, one error classification and per-instance base URLs (tests point at a
@@ -43,7 +49,7 @@ use std::time::Duration;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::matching::MbRecording;
-use chorus_domain::retry::classify_http;
+use chorus_domain::retry::{RetryClass, classify_http};
 use chorus_domain::time::{DurationMs, UnixMs};
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -51,6 +57,7 @@ use tokio::time::Instant;
 use tracing::{debug, info};
 
 use chorus_providers::http::{self, Answer, ProviderError, now, retry_after};
+use chorus_providers::stream::budget::{self, Who};
 
 mod document;
 mod records;
@@ -69,6 +76,9 @@ const OVERLOADED: Duration = Duration::from_secs(120);
 pub const MAX_RETRIES: u32 = 3;
 /// The same when the limit all clients share was reached (module docs).
 pub const SHARED_RETRIES: u32 = 10;
+/// Tries again after an error of the server or the connection, and those while somebody waits.
+pub const FAILURES: u32 = 3;
+const FAILURES_WAITED_FOR: u32 = 1;
 /// Added to the wait once more per retry of the shared limit, starting over after [`SHIFTS`].
 const SHIFT: Duration = Duration::from_millis(300);
 const SHIFTS: u32 = 4;
@@ -80,6 +90,11 @@ pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 pub const SEARCH_LIMIT: u32 = 10;
 /// Recordings asked for by id in one request (a search answers at most 100).
 pub const IDS_ASKED: usize = 50;
+/// The search server's page limit.
+const MAX_PAGE: u32 = 100;
+/// The longest query of several questions, in bytes: each may take three in the address, and 8 KiB is the usual
+/// limit of one.
+const MAX_QUERY: usize = 2000;
 /// Web pages asked about in one request.
 const PAGES_ASKED: usize = 25;
 /// Release titles kept per recording (a hit on 200 compilations needs only a few to compare).
@@ -94,6 +109,8 @@ pub struct MusicBrainz {
     interval: Duration,
     /// When the last answer arrived; held across a request so calls go one at a time.
     gate: Mutex<Option<Instant>>,
+    /// Where all but one of the requests nobody waits for stand, so that few are ahead of a person's.
+    behind: Mutex<()>,
     /// Set by a long `Retry-After`: calls before then are refused without a request.
     blocked_until: std::sync::Mutex<Option<UnixMs>>,
 }
@@ -106,6 +123,7 @@ impl MusicBrainz {
             base: base.trim_end_matches('/').to_owned(),
             interval,
             gate: Mutex::new(None),
+            behind: Mutex::new(()),
             blocked_until: std::sync::Mutex::new(None),
         })
     }
@@ -117,6 +135,19 @@ impl MusicBrainz {
         let body = self.find("recording", &query, SEARCH_LIMIT).await?;
         let page: SearchPage = parse(&body)?;
         Ok(page.recordings.into_iter().filter_map(WsRecording::into_domain).collect())
+    }
+
+    /// What [`Self::search`] would find for any of these songs (artist, title), all of it in one request. `None`
+    /// when that is more than one page holds: ask about fewer.
+    pub async fn search_any(&self, songs: &[(String, String)]) -> Result<Option<Vec<MbRecording>>, ProviderError> {
+        let of =
+            |(artist, title): &(String, String)| format!("(recording:{} AND artist:{})", phrase(title), phrase(artist));
+        let Some(query) = any_of(&songs.iter().map(of).collect::<Vec<_>>()) else { return Ok(None) };
+        let page: SearchPage = parse(&self.find("recording", &query, MAX_PAGE).await?)?;
+        if !is_whole(page.count, page.recordings.len()) {
+            return Ok(None);
+        }
+        Ok(Some(page.recordings.into_iter().filter_map(WsRecording::into_domain).collect()))
     }
 
     /// The recording with this MBID (following merges), or `None` if MusicBrainz has none.
@@ -203,16 +234,20 @@ impl MusicBrainz {
 
     /// Send one GET through the gate. `Ok(None)` for a 404 (no such entity).
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Option<String>, ProviderError> {
-        let mut last = self.gate.lock().await;
-        if let Some(until) = self.blocked()
-            && until > now()
-        {
-            return Err(ProviderError::rate_limited(until, format!("{SERVICE}: asked to wait (Retry-After)")));
-        }
-        let mut attempt = 0;
+        let waited_for = budget::who() == Who::Person;
+        let _behind = if waited_for { None } else { Some(self.behind.lock().await) };
+        let failures = if waited_for { FAILURES_WAITED_FOR } else { FAILURES };
+        let (mut attempt, mut failed) = (0, 0);
         let mut req = req;
         let mut moved = false;
         loop {
+            // Taken anew for each try: somebody who came meanwhile goes first.
+            let mut last = self.gate.lock().await;
+            if let Some(until) = self.blocked()
+                && until > now()
+            {
+                return Err(ProviderError::rate_limited(until, format!("{SERVICE}: asked to wait (Retry-After)")));
+            }
             if let Some(t) = *last {
                 tokio::time::sleep_until(t + self.interval).await;
             }
@@ -220,13 +255,20 @@ impl MusicBrainz {
             let sent = req
                 .try_clone()
                 .ok_or_else(|| ProviderError::permanent(format!("{SERVICE}: request can't be repeated")))?;
-            let resp = sent.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
-            let status = resp.status().as_u16();
-            let headers = resp.headers().clone();
-            let body = http::read_body(resp, Answer::Catalogue, SERVICE).await?;
+            let answer = answered(sent).await;
             // Space from the answer, not the send: a slow connect delays this request's arrival,
             // and the next one must still reach MusicBrainz at least `interval` after it.
             *last = Some(Instant::now());
+            let (status, headers, body) = match answer {
+                Err(e) if e.class == RetryClass::Transient && failed < failures => {
+                    drop(last);
+                    failed += 1;
+                    debug!(failed, error = %e.message, "MusicBrainz failed; trying again");
+                    tokio::time::sleep(self.interval * 2u32.pow(failed)).await;
+                    continue;
+                }
+                answer => answer?,
+            };
             match status {
                 200..=299 => return Ok(Some(body)),
                 404 => return Ok(None),
@@ -237,6 +279,7 @@ impl MusicBrainz {
                 }
                 300..=399 => return Err(http::redirected(SERVICE, status)),
                 503 if is_shared(&headers) && attempt < SHARED_RETRIES => {
+                    drop(last);
                     tokio::time::sleep(self.interval.min(SHIFT) * (attempt % SHIFTS)).await;
                     attempt += 1;
                 }
@@ -301,6 +344,28 @@ impl MusicBrainz {
     }
 }
 
+/// One request's status, headers and body. An error of the server itself is no answer.
+async fn answered(req: reqwest::RequestBuilder) -> Result<(u16, reqwest::header::HeaderMap, String), ProviderError> {
+    let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+    let (status, headers) = (resp.status().as_u16(), resp.headers().clone());
+    let body = http::read_body(resp, Answer::Catalogue, SERVICE).await?;
+    if matches!(status, 500 | 502 | 504) {
+        return Err(ProviderError::transient(format!("{SERVICE} answered {status}: {}", error_text(&body))));
+    }
+    Ok((status, headers, body))
+}
+
+/// One query for everything these ask, unless it gets too long.
+fn any_of(terms: &[String]) -> Option<String> {
+    let query = terms.join(" OR ");
+    (query.len() <= MAX_QUERY).then_some(query)
+}
+
+/// Whether a page of `got` hits is all there are; `count` is what the server says there are.
+fn is_whole(count: Option<usize>, got: usize) -> bool {
+    count.map_or(got < MAX_PAGE as usize, |all| all <= got)
+}
+
 /// Whether a 503 is about the limit all of MusicBrainz's clients share, not about this one (module docs).
 fn is_shared(headers: &reqwest::header::HeaderMap) -> bool {
     headers.get("x-ratelimit-zone").is_some_and(|zone| zone == "global" || zone == "search")
@@ -362,6 +427,7 @@ struct WsArtistId {
 
 #[derive(Debug, Deserialize)]
 struct SearchPage {
+    count: Option<usize>,
     #[serde(default)]
     recordings: Vec<WsRecording>,
 }

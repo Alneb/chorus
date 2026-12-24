@@ -198,7 +198,8 @@ fetches the sound with ranges and passes it on.
 - An HLS stream is first made one file, also for a transcode.
 - The song that plays and the one after it are resolved ahead. A search resolves nothing.
 - When a service refuses a song, or gives an address that refuses the sound, another service's stream plays in its place, if the match is sure (§10). It keeps that
-  place for 3 hours, so all parts of a song come from one recording.
+  place for 3 hours, so all parts of a song come from one recording. The service that refused isn't searched for it. When all
+  others answered and none has the song, it isn't looked for again for 15 minutes; one that failed is asked again at once.
 - Which copy plays, when there are several, is in [COPY-RULES](COPY-RULES.md).
 
 **Skipping parts that aren't music.** With `--sponsorblock`, chorus asks SponsorBlock about a YouTube video while it resolves

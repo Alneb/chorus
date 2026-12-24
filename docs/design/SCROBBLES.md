@@ -163,6 +163,7 @@ A part missing on either side is left out. Case, accents and punctuation are ign
 
 Answers are kept once for everyone. "Not found" is asked again after a day, then at doubling intervals of up to 32 days. A
 failure is never kept as an answer. If MusicBrainz asks to wait more than a minute, the pass stops and goes on later.
+Texts that need a search are searched for ten at a time ([METADATA](METADATA.md) §9.1).
 
 ### Texts not in the library
 

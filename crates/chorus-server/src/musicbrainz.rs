@@ -86,6 +86,9 @@ impl RecordingLookup for MbLookup {
     async fn search(&self, artist: &str, title: &str) -> Result<Vec<MbRecording>, LookupError> {
         self.0.search(artist, title).await.map_err(lookup_error)
     }
+    async fn search_any(&self, songs: &[(String, String)]) -> Result<Option<Vec<MbRecording>>, LookupError> {
+        self.0.search_any(songs).await.map_err(lookup_error)
+    }
     async fn recording(&self, mbid: Mbid<Recording>) -> Result<Option<MbRecording>, LookupError> {
         self.0.recording(mbid).await.map_err(lookup_error)
     }

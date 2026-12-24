@@ -10,7 +10,7 @@ use chorus_providers::http::ProviderError;
 
 use super::document::{Artist, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage};
 use super::ties::{artist_ties, recording_ties};
-use super::{MusicBrainz, phrase};
+use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
 
 /// Genres come along (CC BY-NC-SA, used by this server only) so MD4 needn't ask again.
 const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups+media+genres";
@@ -19,8 +19,6 @@ const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
 const GROUP_INC: &str = "url-rels+genres";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
-/// The search server's page limit.
-const MAX_PAGE: u32 = 100;
 
 impl MetadataSource for MusicBrainz {
     fn source(&self) -> Source {
@@ -90,6 +88,27 @@ impl MetadataSource for MusicBrainz {
             Some(q) => self.find_releases(&q, limit).await,
             None => Ok(Vec::new()),
         }
+    }
+
+    async fn candidates_of_any(&self, queries: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
+        let all = |kind: RecordKind| queries.iter().all(|q| q.kind == kind);
+        let words = |of: fn(&Facts) -> Option<String>| {
+            let terms: Option<Vec<String>> = queries.iter().map(|q| Some(format!("({})", of(&q.facts)?))).collect();
+            any_of(&terms?)
+        };
+        if all(RecordKind::Release) {
+            let Some(query) = words(text_query) else { return Ok(None) };
+            let page = self.releases_page(&query, MAX_PAGE).await?;
+            let whole = is_whole(page.count, page.releases.len());
+            return Ok(whole.then(|| page.releases.into_iter().filter_map(Release::record).collect()));
+        }
+        if all(RecordKind::Recording) {
+            let Some(query) = words(recording_query) else { return Ok(None) };
+            let page = self.recordings_page(&query, MAX_PAGE).await?;
+            let whole = is_whole(page.count, page.recordings.len());
+            return Ok(whole.then(|| page.recordings.into_iter().filter_map(Recording::record).collect()));
+        }
+        Ok(None)
     }
 
     /// An artist's albums are its release groups; an album's editions are its releases.
@@ -214,22 +233,25 @@ impl MusicBrainz {
 
     async fn find_releases(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
         let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
-        let body = self.find("release", query, limit).await.map_err(failed)?;
-        let page: ReleasePage = super::parse(&body).map_err(failed)?;
-        Ok(page.releases.into_iter().filter_map(Release::record).collect())
+        Ok(self.releases_page(query, limit).await?.releases.into_iter().filter_map(Release::record).collect())
+    }
+
+    async fn releases_page(&self, query: &str, limit: u32) -> Result<ReleasePage, SourceError> {
+        super::parse(&self.find("release", query, limit).await.map_err(failed)?).map_err(failed)
+    }
+
+    async fn recordings_page(&self, query: &str, limit: u32) -> Result<RecordingPage, SourceError> {
+        super::parse(&self.find("recording", query, limit).await.map_err(failed)?).map_err(failed)
     }
 
     async fn find_recordings(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
         let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
-        let body = self.find("recording", query, limit).await.map_err(failed)?;
-        let page: RecordingPage = super::parse(&body).map_err(failed)?;
-        Ok(page.recordings.into_iter().filter_map(Recording::record).collect())
+        Ok(self.recordings_page(query, limit).await?.recordings.into_iter().filter_map(Recording::record).collect())
     }
 
     /// The releases holding the most of these tracks, from one recording search.
     async fn releases_by_track_ids(&self, ids: &[String], limit: usize) -> Result<Vec<Record>, SourceError> {
-        let body = self.find("recording", &ids.join(" OR "), MAX_PAGE).await.map_err(failed)?;
-        let page: RecordingPage = super::parse(&body).map_err(failed)?;
+        let page = self.recordings_page(&ids.join(" OR "), MAX_PAGE).await?;
         // By id, so equal counts keep one order.
         let mut found: BTreeMap<String, (usize, Release)> = BTreeMap::new();
         for r in page.recordings.into_iter().flat_map(|r| r.releases) {

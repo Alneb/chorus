@@ -116,11 +116,23 @@ impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+        self.search_at(|_| true, text, kinds, limit, deadline).await
+    }
+
+    /// [`Self::search`] at some of the providers.
+    pub(super) async fn search_at(
+        &self,
+        at: impl Fn(ProviderId) -> bool + Send,
+        text: &str,
+        kinds: Kinds,
+        limit: u8,
+        deadline: Duration,
+    ) -> Result<SearchAnswer> {
         let q = SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))?;
         let until = Instant::now() + deadline.min(MAX_DEADLINE);
         // Start everything first, so the providers run in parallel.
         let mut started: Vec<(ProviderId, Started)> = Vec::new();
-        for p in &self.inner.providers {
+        for p in self.inner.providers.iter().filter(|p| at(p.id())) {
             started.push((p.id(), self.start(p, &q, kinds)));
         }
         let mut hits = Vec::new();

@@ -63,6 +63,9 @@ const FRESH_MS: i64 = 30 * 24 * 3_600_000;
 /// A boxed answer of a source.
 pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, SourceError>> + Send + 'a>>;
 
+/// The hits several questions share.
+type Hits = Arc<Vec<Record>>;
+
 /// Any [`MetadataSource`], object-safe.
 pub trait AnySource: Send + Sync {
     fn name(&self) -> Source;
@@ -70,6 +73,7 @@ pub trait AnySource: Send + Sync {
     fn fetch<'a>(&'a self, reference: &'a RecordRef) -> Answer<'a, Option<Record>>;
     fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>>;
+    fn find_any<'a>(&'a self, queries: &'a [Query]) -> Answer<'a, Option<Vec<Record>>>;
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
@@ -92,6 +96,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.candidates(query, limit))
+    }
+    fn find_any<'a>(&'a self, queries: &'a [Query]) -> Answer<'a, Option<Vec<Record>>> {
+        Box::pin(self.candidates_of_any(queries))
     }
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.contents(of, limit))
@@ -190,6 +197,25 @@ impl Metadata {
             tx.commit().await?;
         }
         Ok(Some(record))
+    }
+
+    /// Ask several questions in few requests: for each, every hit any of those asked with it had; `None` for one
+    /// that must be asked by itself. When the source fails, so are the rest.
+    async fn find_together(&self, source: Source, queries: &[Query]) -> Result<Vec<Option<Hits>>, MetadataError> {
+        let source = self.source(source)?;
+        let mut told: Vec<Option<Hits>> = vec![None; queries.len()];
+        let mut parts = Together::of(queries.len());
+        while let Some(part) = parts.take() {
+            match source.find_any(&queries[part.clone()]).await {
+                Ok(Some(hits)) => told[part].fill(Some(Arc::new(hits))),
+                Ok(None) => parts.halve(&part),
+                Err(e) if e.class == RetryClass::Permanent => {
+                    warn!(error = %e, "the source refused several questions together; they are asked one by one");
+                }
+                Err(_) => break,
+            }
+        }
+        Ok(told)
     }
 
     /// Other spellings and band members, from the artist records kept (METADATA.md §8.1). The

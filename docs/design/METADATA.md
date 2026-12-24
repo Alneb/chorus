@@ -247,6 +247,15 @@ The main source for ids, editions, credits, relations and genres. On by default,
 address can be set, which MusicBrainz uses to reach whoever runs the server. For a mirror of your own, set its address and
 a shorter interval.
 
+One request a second is little for a library of streamed songs, so chorus asks for less and in order:
+
+- **Ten questions in one request.** Most streamed songs aren't in MusicBrainz, and one answer says so of ten of them. If the
+  answer is longer than one page (100 hits), the ten are halved. Questions by id, barcode or ISRC still go one release at a time.
+- **Only albums with our title are read whole.** No other can be ours.
+- **People first.** What somebody waits for goes before the background's requests.
+- **Failures are tried again:** three times in the background, once while somebody waits. **Why:** MusicBrainz often answers
+  with an error of its own (500, 504), and each one used to end the pass.
+
 ### 9.2 The catalogue file
 
 A local file with Spotify's catalogue, read without asking anybody. It gives ISRCs, barcodes, popularity, genres and

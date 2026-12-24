@@ -479,3 +479,37 @@ async fn a_love_of_a_song_not_owned_reaches_listenbrainz_by_musicbrainz_id() {
     matched(&quiet, "aaaaaaaa-0000-4000-8000-000000000002").await;
     assert_eq!(loves().await.len(), 1, "a love kept here stays here");
 }
+
+/// Ten texts nobody published cost one request, not one each; what is found among them links as before.
+#[tokio::test]
+async fn texts_are_searched_for_together() {
+    struct Many(FakeMb);
+    impl RecordingLookup for Many {
+        async fn search(&self, artist: &str, title: &str) -> Result<Vec<MbRecording>, LookupError> {
+            self.0.search(artist, title).await
+        }
+        fn search_any(
+            &self,
+            songs: &[(String, String)],
+        ) -> impl Future<Output = Result<Option<Vec<MbRecording>>, LookupError>> + Send {
+            std::future::ready(self.0.answer(format!("any {}", songs.len()), Some(self.0.hits.clone())))
+        }
+        async fn recording(
+            &self,
+            mbid: Mbid<chorus_domain::entity::Recording>,
+        ) -> Result<Option<MbRecording>, LookupError> {
+            self.0.recording(mbid).await
+        }
+        async fn by_isrc(&self, isrc: &Isrc) -> Result<Vec<MbRecording>, LookupError> {
+            self.0.by_isrc(isrc).await
+        }
+    }
+    let w = world().await;
+    for (n, title) in ["Archangel (2007 Remaster)", "Home Tape", "Another Tape", "Third Tape"].into_iter().enumerate() {
+        listen(&w, 1_000_000 + i64::try_from(n).unwrap() * 1000, "Burial", title, Some(201)).await;
+    }
+    let mb = Many(FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]));
+    let r = sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.matched, r.linked), (4, 1, 1), "{r:?}");
+    assert_eq!(mb.0.calls(), ["any 5"], "the title without its decoration goes along");
+}

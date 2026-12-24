@@ -30,6 +30,8 @@ struct Scripted {
     fetched: AtomicU32,
     searched: AtomicU32,
     down: Mutex<bool>,
+    /// Questions asked together.
+    together: AtomicU32,
     /// The album is by somebody else there.
     of_another: bool,
 }
@@ -104,6 +106,43 @@ impl MetadataSource for Scripted {
         self.searched.fetch_add(1, Ordering::Relaxed);
         Ok(vec![Record { tracks: vec![], ..self.album() }])
     }
+    async fn candidates_of_any(&self, _: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
+        self.answer()?;
+        self.together.fetch_add(1, Ordering::Relaxed);
+        Ok(Some(vec![Record { tracks: vec![], ..self.album() }]))
+    }
+}
+
+/// Streamed songs of albums nobody filed are asked about in one request, and the hits of another title aren't
+/// read; the one that is there is found all the same.
+#[tokio::test]
+async fn streamed_songs_are_asked_about_together() {
+    let (store, _dir) = store().await;
+    for (id, title, album) in [
+        ("4IJI6soiQhI", "Near Dark", "Untrue"),
+        ("4IJI6soiQh2", "Demo", "Demo"),
+        ("4IJI6soiQh3", "Another", "Another Demo"),
+    ] {
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&chorus_store::NewStream {
+            stream: format!("ytmusic:{id}").parse().unwrap(),
+            title: title.into(),
+            artists: vec![chorus_store::testutil::artist("Burial")],
+            album: Some(album.into()),
+            year: None,
+            duration: Some(DurationMs(200_000)),
+            place: chorus_store::TrackPlace::default(),
+        })
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let source = Arc::new(Scripted { tracks: same(), ..Scripted::default() });
+    let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.asked, r.linked, r.none), (3, 1, 2), "{r:?}");
+    let count = |n: &AtomicU32| n.load(Ordering::Relaxed);
+    assert_eq!((count(&source.together), count(&source.searched), count(&source.fetched)), (1, 0, 1));
 }
 
 /// Our album: three songs of 200 s, and a source that has `tracks`.
