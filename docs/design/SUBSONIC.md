@@ -37,7 +37,7 @@ The route is `/rest/{method}`, with or without `.view`. Scopes are those of the 
 | `getIndexes`, `getMusicDirectory` | The same library as folders: artist, album, songs. These are not the folders on disk |
 | `getMusicFolders` | See [One music folder](#one-music-folder) |
 | `getAlbumList2`, `getAlbumList` | `newest`, `recent`, `frequent`, `random`, `starred`, `highest`, `byGenre`, `byYear`, `alphabeticalByName`, `alphabeticalByArtist`. Pages of one random list belong together for ten minutes |
-| `search3`, `search2`, `search` | Every word must match the start of a word; accents are ignored. `search3` with an empty query lists everything, which apps use to sync |
+| `search3`, `search2`, `search` | Every word must match the start of a word; accents are ignored. `search3` with an empty query lists everything, which apps use to sync. Songs of the streaming services follow the library's ([below](#songs-of-the-streaming-services)) |
 | `getGenres`, `getSongsByGenre` | See [Genres](GENRES.md) |
 | `getRandomSongs` | By the person's shuffle setting, never a song hidden from shuffle. `size` 10 by default, 500 at most |
 | `getSimilarSongs`, `getSimilarSongs2` | A mix around an artist, an album or a song ([Shuffle](SHUFFLE.md)) |
@@ -98,13 +98,30 @@ XML is the default, `f=json` and `f=jsonp` are supported. Errors come with HTTP 
 A stream whose provider is paused after failures answers HTTP `503` with `Retry-After`.
 
 Ids carry their kind: `ar-`, `al-`, `tr-` and `pl-`, followed by the public UUID. An album's id where a song is expected
-is "not found".
+is "not found". A song that only a streaming service has so far is `st-<service>.<its id there>`.
 
 ## Songs that only stream
 
 Streamed songs and albums appear in searches, among starred things, in `recent` and `frequent`, on an artist's or album's
 own page, and in playlists. The full lists hold what is here as files. A stream's `size` is 0, because it is not known
 before the song is fetched.
+
+### Songs of the streaming services
+
+`search3`, `search2` and `search` fill the first page of songs up with those of the streaming services, 20 at most. A
+device needs the `stream` scope for them. Songs only: albums and artists of the services aren't listed [G-179].
+
+- **No song twice.** One that is among the library's answer is left out: same title, version and artist, and nearly the
+  same length. One that is here but wasn't found by the words is listed as the library's own.
+- **The library's answer never waits long**, 1.2 s at most, and never fails because of a service. A late service is
+  there for the same search a moment later.
+- **Few questions.** Apps search with every letter. The services are asked once the app has asked nothing else for 0.4 s,
+  for three letters or more (two in Chinese, Japanese or Korean). An empty query, a full page and a later page ask nobody.
+- **A row on the first use.** A song that is only shown isn't stored. It gets its place in the library when an app
+  streams, downloads, stars, rates, scrobbles, bookmarks or queues it, or puts it into a playlist. Its `st-` id stays
+  valid beside the `tr-` id it has from then on.
+- Before that, `getSong` and `getCoverArt` answer from what the search said, which the server remembers for a day and
+  until it restarts. After that, a song that is used is looked up at its service.
 
 ## Playlists
 

@@ -1,0 +1,150 @@
+//! Songs of the streaming providers in a Subsonic app [G-179]: they follow the library's in a search, and get
+//! a row when the app uses one.
+
+use std::sync::Arc;
+
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::IntoResponse;
+use chorus_auth::{ServerKey, app_password};
+use chorus_domain::device::DeviceKind;
+use chorus_domain::scope::Scope;
+use chorus_domain::stream::StreamRef;
+use chorus_domain::user::UserName;
+use chorus_services::discover::{Canned, Discover};
+use serde_json::{Value, json};
+
+use crate::http::{fixture_over, get, json};
+
+const OTHER: &str = "st-ytmusic.4IJI6soiQh2";
+
+/// "Odessa" by Caribou is in the library too.
+fn canned() -> Canned {
+    Canned::ytmusic(&[
+        ("4IJI6soiQh1", "Odessa (Official Video)", "Caribou", 306),
+        ("4IJI6soiQh2", "Odessa Steps", "Somebody", 200),
+        ("4IJI6soiQh3", "Swim", "Caribou", 240),
+    ])
+}
+
+fn discover(canned: Canned) -> Discover {
+    Discover::new(vec![Arc::new(canned)], None)
+}
+
+fn titles(songs: &Value) -> Vec<&str> {
+    songs.as_array().map(|all| all.iter().filter_map(|s| s["title"].as_str()).collect()).unwrap_or_default()
+}
+
+fn stream(id: &str) -> StreamRef {
+    format!("ytmusic:{id}").parse().unwrap()
+}
+
+#[tokio::test]
+async fn found_songs_follow_the_librarys_in_every_search() {
+    let (app, _dir, auth, _, scrobbles) = fixture_over(discover(canned())).await;
+    let ask = async |call: &str| json(&app, &format!("/rest/{call}&{auth}")).await;
+    let page = ask("search3?query=odessa").await;
+    let songs = &page["searchResult3"]["song"];
+    assert_eq!(titles(songs), ["Odessa", "Odessa Steps"], "{page}");
+    let found = &songs[1];
+    assert_eq!((&found["id"], &found["coverArt"]), (&json!(OTHER), &json!(OTHER)));
+    assert_eq!((&found["artist"], &found["duration"]), (&json!("Somebody"), &json!(200)));
+    assert_eq!((found.get("albumId"), found.get("parent")), (None, None), "{found}");
+    assert_eq!(titles(&ask("search2?query=odessa").await["searchResult2"]["song"]), ["Odessa", "Odessa Steps"]);
+    let old = ask("search?any=odessa").await;
+    assert_eq!(titles(&old["searchResult"]["match"]), ["Odessa", "Odessa Steps"], "{old}");
+    assert_eq!(old["searchResult"]["totalHits"], 2);
+
+    // No room, a later page, and the empty query apps read the library with: the library alone.
+    assert_eq!(titles(&ask("search3?query=odessa&songCount=1").await["searchResult3"]["song"]), ["Odessa"]);
+    assert!(titles(&ask("search3?query=odessa&songCount=0").await["searchResult3"]["song"]).is_empty());
+    assert!(titles(&ask("search3?query=odessa&songOffset=1").await["searchResult3"]["song"]).is_empty());
+    assert_eq!(titles(&ask("search3?query=%22%22&songCount=500").await["searchResult3"]["song"]), ["Odessa"]);
+
+    // Read about, it has no row still. One that was never shown isn't known.
+    assert_eq!(ask(&format!("getSong?id={OTHER}")).await["song"], *found);
+    assert_eq!(ask("getSong?id=st-ytmusic.4IJI6soiQh9").await["error"]["code"], 70);
+    assert_eq!(ask(&format!("getCoverArt?id={OTHER}")).await["error"]["code"], 70, "this one has no picture");
+    assert_eq!(scrobbles.store().track_of_stream(&stream("4IJI6soiQh2")).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_found_song_is_loved_listed_and_scrobbled_like_any_other() {
+    let (app, _dir, auth, _, scrobbles) = fixture_over(discover(canned())).await;
+    let ask = async |call: &str| json(&app, &format!("/rest/{call}&{auth}")).await;
+    ask("search3?query=odessa").await;
+    assert_eq!(ask(&format!("star?id={OTHER}")).await["status"], "ok");
+    let loved = ask("getStarred2?").await;
+    let song = &loved["starred2"]["song"][0];
+    assert_eq!(song["title"], "Odessa Steps", "{loved}");
+    let row = song["id"].as_str().unwrap();
+    assert!(row.starts_with("tr-"), "it has its row now: {row}");
+    // The id the app kept names the same song.
+    assert_eq!(ask(&format!("getSong?id={OTHER}")).await["song"]["id"], *row);
+    assert_eq!(ask(&format!("unstar?id={OTHER}")).await["status"], "ok");
+    assert!(titles(&ask("getStarred2?").await["starred2"]["song"]).is_empty());
+
+    // A song nobody searched for since the server started is asked for by its id.
+    let made = ask(&format!("createPlaylist?name=Night&songId={OTHER}&songId=st-ytmusic.4IJI6soiQh3")).await;
+    assert_eq!(titles(&made["playlist"]["entry"]), ["Odessa Steps", "Swim"], "{made}");
+    let list = made["playlist"]["id"].as_str().unwrap();
+    let added = ask(&format!("updatePlaylist?playlistId={list}&songIdToAdd=st-ytmusic.4IJI6soiQh1")).await;
+    assert_eq!(added["status"], "ok", "{added}");
+    let entries = ask(&format!("getPlaylist?id={list}")).await;
+    assert_eq!(entries["playlist"]["songCount"], 3, "{entries}");
+
+    assert_eq!(ask(&format!("scrobble?id={OTHER}&submission=true")).await["status"], "ok");
+    let track = scrobbles.store().track_of_stream(&stream("4IJI6soiQh2")).await.unwrap().unwrap();
+    assert!(scrobbles.store().track(track).await.unwrap().is_some());
+    let gone = ask("star?id=st-ytmusic.4IJI6soiQh9").await;
+    assert_eq!(gone["error"]["code"], 70, "{gone}");
+}
+
+/// A file server on this machine: `bytes`, whole or from a place on.
+async fn serve(bytes: Vec<u8>) -> String {
+    let file = move |headers: HeaderMap| {
+        let bytes = bytes.clone();
+        async move {
+            let range =
+                headers.get(header::RANGE).and_then(|r| r.to_str().ok()?.strip_prefix("bytes=")?.split_once('-'));
+            let Some((from, to)) = range else { return bytes.into_response() };
+            let last = bytes.len() - 1;
+            let (from, to) = (from.parse::<usize>().unwrap(), to.parse::<usize>().map_or(last, |t| t.min(last)));
+            let place = format!("bytes {from}-{to}/{}", bytes.len());
+            (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, place)], bytes[from..=to].to_vec()).into_response()
+        }
+    };
+    let app = axum::Router::new().route("/song.webm", axum::routing::get(file));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/song.webm", socket.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(socket, app).await });
+    url
+}
+
+#[tokio::test]
+async fn a_found_song_plays_when_pressed() {
+    let sound: Vec<u8> = (0..60_000_u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
+    let url = serve(sound.clone()).await;
+    let (app, _dir, auth, _, _) = fixture_over(discover(canned().playing(url, "webm", Vec::new()))).await;
+    json(&app, &format!("/rest/search3?{auth}&query=odessa")).await;
+    let uri = format!("/rest/stream?{auth}&id={OTHER}&format=raw");
+    assert_eq!(get(&app, &uri, None).await, (StatusCode::OK, sound.clone()));
+    let part = get(&app, &uri, Some("bytes=40000-")).await;
+    assert_eq!(part, (StatusCode::PARTIAL_CONTENT, sound[40_000..].to_vec()));
+}
+
+#[tokio::test]
+async fn a_device_that_may_not_stream_gets_the_library_alone() {
+    let (app, dir, _, _, scrobbles) = fixture_over(discover(canned())).await;
+    let store = scrobbles.store();
+    let mut tx = store.write().await.unwrap();
+    let bob = tx.create_user(&UserName::parse("bob").unwrap(), false).await.unwrap();
+    let scopes = [Scope::Library, Scope::Playlists];
+    let device = tx.create_device(bob, "list", DeviceKind::SubsonicApp, &scopes, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let password = app_password(&key, &store.device(device).await.unwrap().unwrap());
+    let auth = format!("u=bob&p={}&v=1.16.1&c=t&f=json", password.expose());
+    let page = json(&app, &format!("/rest/search3?{auth}&query=odessa")).await;
+    assert_eq!(titles(&page["searchResult3"]["song"]), ["Odessa"], "{page}");
+    assert_eq!(json(&app, &format!("/rest/star?{auth}&id={OTHER}")).await["error"]["code"], 70);
+}
