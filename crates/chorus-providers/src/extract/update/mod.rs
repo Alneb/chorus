@@ -6,7 +6,8 @@
 //! 2. **download + verify**: each wheel against the SHA-256 PyPI publishes (none = failure);
 //! 3. **install**: a new venv per version set ([`install`]), dependencies pinned with hashes;
 //! 4. **canary**: a second sidecar on the new set answers known questions ([`canary`]); a probe
-//!    that fails on the old set too is the target's fault, not the update's;
+//!    that fails on the old set too is the target's fault, not the update's; one that takes much longer
+//!    than on the old set fails;
 //! 5. **swap**: `current` renamed atomically ([`layout`]), the live sidecar relaunched (drained);
 //! 6. **watch**: for 30 minutes the live failure and degraded rates are compared with the old
 //!    set's; `Broken`, or a rate above twice the old one, rolls back and marks the set failed
@@ -34,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use tracing::{info, warn};
 
-use self::canary::{Probes, Report};
+use self::canary::{Asked, Probes, Report};
 use self::install::Installer;
 use self::layout::{EnvName, EnvSpec, Layout};
 use self::pypi::{Channel, Package, PkgVersion, Pypi};
@@ -456,22 +457,22 @@ impl Updater {
         Ok(())
     }
 
-    /// The canary on `name`; a failed probe that fails on the active set too is excused. It
-    /// shares the live sidecar's cache (yt-dlp writes it atomically): a cold player cache would
-    /// make the first resolve slow for reasons unrelated to the update.
+    /// The canary on `name`. The active set is asked too what `name` failed or was slow at: what both fail doesn't
+    /// count, and what got much slower does. It shares the live sidecar's cache (yt-dlp writes it atomically): a cold
+    /// player cache would make the first resolve slow for reasons unrelated to the update. The first to ask may still
+    /// have filled it for the other, so `name` is asked once more before it is called slow.
     async fn canary(&self, name: &EnvName) -> Report {
         let probes = Probes::load(&self.cfg.layout.root);
-        let mut report = canary::run(self.launch_for(name), &probes, &self.cfg.http).await;
-        if report.passed() {
-            return report;
-        }
+        let ask = |launch, asked| canary::run(launch, &probes, &self.cfg.http, asked);
+        let mut report = ask(self.launch_for(name), Asked::ALL).await;
+        let Some(doubted) = report.doubted(probes.slow_ms) else { return report };
         info!(stage = "canary", env = name.as_str(), "{}; asking the active set the same", report.summary());
-        let before = canary::run(self.extractor.launch(), &probes, &self.cfg.http).await;
-        for p in &mut report.probes {
-            if !p.passed && before.probes.iter().any(|b| b.probe == p.probe && !b.passed) {
-                p.passed = true;
-                p.excused = true;
-            }
+        let broken = matches!(self.extractor.status().health, ExtractorHealth::Broken { .. });
+        let before = ask(self.extractor.launch(), doubted).await;
+        report.excuse(&before, broken);
+        if !broken && report.passed() && !report.slower(&before, probes.slow_ms).is_empty() {
+            let again = ask(self.launch_for(name), doubted).await;
+            report.judge_speed(&again, &before, probes.slow_ms);
         }
         report
     }

@@ -155,8 +155,6 @@ pub struct Song {
     pub known: Known,
     /// Its own weight for the user, 1 neutral: loved more, heard an hour ago less.
     pub weight: f64,
-    /// How it sounds, each number about 1 wide.
-    pub sound: Option<Vec<f32>>,
     /// What it is called, as a number: another recording of a song isn't another song ([`Self::called`]).
     pub name: u64,
 }
@@ -348,7 +346,6 @@ struct Walk {
     /// The artists the way goes on from, the newest last.
     trail: Vec<usize>,
     known: Vec<f64>,
-    here: Option<usize>,
     since: usize,
     due: usize,
     len: usize,
@@ -484,13 +481,6 @@ fn is_metal(a: &Around) -> bool {
     a.genres.iter().any(|g| g.contains("metal"))
 }
 
-fn apart(a: Option<&Vec<f32>>, b: Option<&Vec<f32>>) -> f64 {
-    match (a, b) {
-        (Some(a), Some(b)) => a.iter().zip(b).map(|(x, y)| f64::from((x - y).abs())).sum(),
-        _ => 1.2,
-    }
-}
-
 #[expect(clippy::cast_precision_loss, reason = "a radio's length and its counts are small")]
 const fn count(n: usize) -> f64 {
     n as f64
@@ -522,7 +512,6 @@ impl Radio<'_> {
             last: HashMap::new(),
             trail: self.world.start.clone(),
             known: Vec::new(),
-            here: None,
             since: 0,
             due: self.due(0),
             len: 0,
@@ -553,7 +542,6 @@ impl Radio<'_> {
         walk.last.insert(s.artist, walk.len);
         walk.len += 1;
         walk.known.push(s.known.share());
-        walk.here = Some(song);
         if back || self.world.start.contains(&s.artist) {
             walk.since = 0;
             walk.due = self.due(walk.len);
@@ -583,7 +571,6 @@ impl Radio<'_> {
         let open = (at / 38.0_f64.mul_add(-self.wander, 45.0)).mul_add(1.0, 0.25).min(1.0);
         let had = walk.known.iter().rev().take(6).copied().collect::<Vec<_>>();
         let had = if had.is_empty() { 0.5 } else { had.iter().sum::<f64>() / count(had.len()) };
-        let here = walk.here.and_then(|s| self.world.songs.get(s)).and_then(|s| s.sound.as_ref());
         let artists: Vec<f64> = (0..self.world.artists.len())
             .map(|b| if back { self.at_the_start(b) } else { self.artist(walk, b, open, rests) })
             .collect();
@@ -601,7 +588,7 @@ impl Radio<'_> {
             let pull = 3.0_f64.mul_add(want - 0.5, 6.0_f64.mul_add(want - had, far * open));
             let know = if back { 1.0 } else { ((s.known.share() - 0.5) * pull).exp() };
             let once = if s.known == Known::Once { 1.15 } else { 1.0 };
-            let q = e * know * once * s.weight.sqrt() * (-0.35 * apart(s.sound.as_ref(), here)).exp();
+            let q = e * know * once * s.weight.sqrt();
             // Among songs that fit alike, another one each time: a radio started twice isn't the same.
             let q = q * self.wobble(s.name);
             let b = best.entry(s.artist).or_insert((q, i));

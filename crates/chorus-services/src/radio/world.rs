@@ -149,7 +149,7 @@ impl Radio<'_> {
                 c.taste.heard_ago_ms.map(|ms| u32::try_from(ms / DAY_MS.unsigned_abs()).unwrap_or(u32::MAX)),
                 of_artist.get(&at).copied().unwrap_or(0),
             );
-            let song = Song { artist: at, known, weight: c.taste.weight().get(), sound: None, name: 0 };
+            let song = Song { artist: at, known, weight: c.taste.weight().get(), name: 0 };
             each.entry(at).or_default().push((c, song));
         }
         for songs in each.values_mut() {
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_song_that_must_be_there_is_however_little_it_was_played() {
-        let song = Song { artist: 0, known: radio::Known::New, weight: 1.0, sound: None, name: 0 };
+        let song = Song { artist: 0, known: radio::Known::New, weight: 1.0, name: 0 };
         let left = |start: &Start| -> Vec<i64> {
             // Ten are played, the others never.
             let all = (1..=100).map(|i| candidate(i, i, if i <= 10 { 2 } else { 0 }));

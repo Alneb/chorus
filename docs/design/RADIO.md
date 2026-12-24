@@ -36,7 +36,7 @@ The rules are pure code in `chorus-domain/src/radio.rs`. For every artist around
 | Language | Another one than the start's counts less, by the control |
 | How the user stands to the artist | From -3 to 2, see below |
 
-The best song of each artist then counts by how well the user knows it, how it sounds next to the last one, and its own
+The best song of each artist then counts by how well the user knows it, and its own
 weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at random. The draw depends only on the radio's
 seed and the place in it, so choosing again changes nothing by itself. The radio keeps the artists it began around, so
 changing or deleting the playlist it came from doesn't move it.
@@ -135,6 +135,6 @@ only the first.
 
 - Suggestions on Discover use what the radio learned (see [Outside the radio](#outside-the-radio)), but not the map: checked
   against what one listener later came to play, the map suggested no better than the similar artists of ListenBrainz.
-- How a song sounds is not known for most songs, so genres and listeners decide alone there.
+- How a song sounds plays no part: see [what was tried](TASTE-MODEL.md#what-sound-tells).
 - A radio learns from plays by the app's clock. One up to a day behind the server's still counts; further back it doesn't.
 - Artists that few people of the public data play have few neighbours.

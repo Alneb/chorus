@@ -41,7 +41,6 @@ fn world() -> World {
         artist: i / SONGS_EACH,
         known: if (i / SONGS_EACH) % 2 == 1 || i < SONGS_EACH { Known::Often } else { Known::New },
         weight: 1.0,
-        sound: None,
         name: i as u64,
     };
     World {
@@ -106,7 +105,7 @@ fn the_same_radio_gives_the_same_plan_and_another_one_differs() {
 fn where_a_song_stands_in_the_world_changes_nothing() {
     let w = world();
     let mut moved = world();
-    moved.songs.insert(0, Song { artist: 30, known: Known::New, weight: 0.0, sound: None, name: 9999 });
+    moved.songs.insert(0, Song { artist: 30, known: Known::New, weight: 0.0, name: 9999 });
     for seed in 0..10 {
         let names = |w: &World, first: usize| -> Vec<u64> {
             let past = [Step { song: first, back: false, went: Went::Heard }];

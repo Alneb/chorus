@@ -134,7 +134,7 @@ The native apps can ask YouTube themselves, from their own address ([CLIENT-LOOK
 ## 5. Extractor updates
 
 Services change, so the server keeps yt-dlp, yt-dlp-ejs and ytmusicapi current by itself. A new set runs only after it was
-tested. Updates need `uv`.
+tested [G-161]. Updates need `uv`.
 
 1. **Layout.** Each set of versions has its own folder, `<data>/extract/envs/<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>/`. The link
    `current` names the running one and `previous` the one before.
@@ -150,9 +150,13 @@ tested. Updates need `uv`.
    | YouTube Music search | the expected song is found, with an album and the right length |
    | YouTube stream | an Opus stream is found and its first 64 KiB can be read |
    | SoundCloud search | at least one song that can play is found |
+   | SoundCloud stream | one of the first two songs found can be read |
+   | Bandcamp stream | yt-dlp, the way out when chorus can't read a page itself, finds a known song, and it can be read |
    | Warnings | none that predicts breakage |
 
-   A probe that also fails on the running set doesn't count against the new one. The questions can be replaced in
+   The running set is asked only what the new one failed, or took more than 6 seconds for. What both fail doesn't count
+   against the new one. What takes the new one more than twice as long, also when it is asked again, does. While YouTube
+   plays for nobody, neither speed nor SoundCloud nor Bandcamp keeps a new set out. The questions can be replaced in
    `<data>/extract/canary.json`. While YouTube refuses the server or the budget is used up, the update waits.
 5. **Swap.** `current` is changed in one step. The old sidecar finishes its requests, for up to 10 s.
 6. **Watch.** For 30 minutes the failures and warnings are compared with those of the old set. If the extractor breaks, or a
@@ -643,7 +647,6 @@ Rules:
 
 ## Limitations
 
-- The update test covers no Bandcamp and compares no speeds [G-161].
 - YouTube Music's moods, charts and new releases aren't used [G-162].
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].

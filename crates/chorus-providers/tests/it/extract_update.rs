@@ -15,6 +15,7 @@ use chorus_domain::stream::ExtractorHealth;
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{Launch, Sandbox, which};
 use chorus_providers::extract::protocol::{Search, SearchScope, SidecarProvider};
+use chorus_providers::extract::update::canary::Probes;
 use chorus_providers::extract::update::install::Installer;
 use chorus_providers::extract::update::layout::{EnvName, Layout};
 use chorus_providers::extract::update::pypi::{Channel, Package, Pypi, Sha256Hex};
@@ -272,6 +273,41 @@ async fn a_probe_failing_on_the_old_set_too_is_the_targets_fault() {
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
     let canary = r.updater.status().await.history.into_iter().find(|s| s.stage == Stage::Canary).unwrap();
     assert!(canary.ok && canary.detail.contains("youtube resolve excused"), "{}", canary.detail);
+}
+
+/// What the running set can't do either, or while YouTube plays for nobody, isn't worth staying behind for.
+#[tokio::test]
+async fn a_set_that_loses_bandcamp_is_kept_out() {
+    let r = rig().await;
+    r.pypi.publish("2026.12.6");
+    *r.installer.next_mode.lock().unwrap() = "nobandcamp".into();
+    let Outcome::CanaryFailed { report, .. } = r.updater.update_now().await.unwrap() else { panic!("canary") };
+    assert_eq!(report.failures().iter().map(|p| p.probe.as_str()).collect::<Vec<_>>(), ["bandcamp resolve"]);
+
+    r.pypi.publish("2026.12.7");
+    std::fs::write(r.extractor.launch().env_dir.join("mode"), "broken").unwrap();
+    for _ in 0..3 {
+        search(&r.extractor).await;
+    }
+    assert!(matches!(r.extractor.status().health, ExtractorHealth::Broken { .. }));
+    assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
+}
+
+#[tokio::test]
+async fn a_much_slower_set_is_kept_out_unless_the_service_is_slow() {
+    let r = rig().await;
+    r.pypi.publish("2026.12.6");
+    let probes = Probes { slow_ms: 1500, ..Probes::default() };
+    std::fs::create_dir_all(&r.layout.root).unwrap();
+    std::fs::write(r.layout.root.join("canary.json"), serde_json::to_vec(&probes).unwrap()).unwrap();
+    *r.installer.next_mode.lock().unwrap() = "slow".into();
+    let Outcome::CanaryFailed { report, .. } = r.updater.update_now().await.unwrap() else { panic!("canary") };
+    let slow: Vec<&str> = report.failures().iter().map(|p| p.probe.as_str()).collect();
+    assert_eq!(slow, ["youtube resolve", "soundcloud resolve", "bandcamp resolve"], "{}", report.summary());
+
+    r.pypi.publish("2026.12.7");
+    std::fs::write(r.extractor.launch().env_dir.join("mode"), "slow").unwrap();
+    assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }), "it is as slow today");
 }
 
 #[tokio::test]
