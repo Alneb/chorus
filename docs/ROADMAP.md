@@ -9,13 +9,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 
 ## Next
 **Discovery**
-1. **A model of your taste** [G-183]. It learns from what you play, skip, love and keep. It works on your server, says why it suggests a song,
-   and has a control from familiar to adventurous. The design is in [Taste model](design/TASTE-MODEL.md).
-2. **Suggestions from people:** listeners with similar taste, Bandcamp, blogs and radio stations [G-184].
-
-**Library**
-1. **A tag editor for many songs at once,** with a preview and undo [G-199].
-2. **Relations from MusicBrainz:** covers by others, samples, and who played in which band [G-018] [G-019].
+- **Suggestions from people:** listeners with similar taste, Bandcamp, blogs and radio stations [G-184].
 
 ## Later
 - Bandcamp purchases as FLAC [G-219], and songs caught from other apps [G-185].

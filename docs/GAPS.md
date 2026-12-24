@@ -109,7 +109,6 @@ The web app, which is also the interface of the desktop app.
 |---|---|---|---|---|---|
 | G-001 | done | M1 | D | A deleted user can be restored for 30 days and is then erased by a daily job; every table that names a user is checked for it (`crates/chorus-store/src/leaving.rs`). | [API-ADMIN](design/API-ADMIN.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
-| G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
 
 ### E: Library quality
@@ -446,6 +445,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
 | G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
 | G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
+| G-342 | done | M4 | D | The web app has a layout for wide screens and one for phones; every page, menu and dialog was looked at 390 px wide. | [STYLE](design/STYLE.md) |
 
 ## Totals
 

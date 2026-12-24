@@ -36,7 +36,7 @@ Right-click it, or press the button with three dots. On a phone, use that button
 | **Love** | Puts a song in **Loved songs** and makes shuffles and radios prefer it |
 | **Hate this song** | Keeps it out of shuffles, radios and smart playlists |
 | **Don't play this again**, **No more of this artist** | Plays it only when you choose it yourself. Take it back in the same menu, or under **History → What it learned** |
-| **Rate…**, or the stars in the menu on Android | Gives it up to five stars. Five stars also love a song, and one star hates it |
+| The stars in the menu | Gives it up to five stars. Five stars also love a song, and one star hates it |
 | **Keep out of shuffle** | The same for a whole album or artist |
 | **Start radio** | See [Radio](PLAYING.md#radio) |
 | **Download to the server** | See [Downloads](DOWNLOADS-AND-OFFLINE.md). Only for people who may tidy the library |

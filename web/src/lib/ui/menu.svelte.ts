@@ -1,4 +1,5 @@
 // The one open menu: any button can fill it (Shell draws it).
+import type { Target } from "../marks.svelte";
 import type { IconName } from "./icons";
 
 export interface Item {
@@ -13,6 +14,8 @@ export interface Item {
   group?: string;
   /** One of the usual ones: an icon in the row on top. */
   quick?: boolean;
+  /** Five stars for this in place of a line; the menu stays open. */
+  stars?: Target;
   act: () => void;
 }
 

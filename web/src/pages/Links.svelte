@@ -160,16 +160,16 @@
     {:else if progress !== undefined}
       <p>
         {progress.linked.toLocaleString()} of {count(all, "song")} found{progress.guessed > 0 ? `, ${progress.guessed.toLocaleString()} more with a best guess` : ""}{progress.waiting > 0 ? `; ${progress.waiting.toLocaleString()} still to look for` : ""}.
-        <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button>
       </p>
       <div class="bar" aria-hidden="true"><i style:width={part(progress.linked)}></i><i class="maybe" style:width={part(progress.guessed)}></i></div>
+      <button type="button" class="quiet small again" onclick={() => { notices.attempt(again()); }}>Look again</button>
     {/if}
   </section>
   {#if !none}<Load waiting="Checking what is linked. This can take a few seconds…" load={() => untrack(check)}>
     {#if suspects.length > 0}
       <section>
         <h2>Is this the same song? <small>{suspects.length.toLocaleString()}{capped ? " or more" : ""}</small></h2>
-        <p>chorus linked these itself and has a doubt. “Same song” keeps the link. “Another song” takes it off: those listens then play nothing until you choose a song.</p>
+        <p>chorus linked these itself and isn’t sure. “Another song” takes the link off.</p>
         <ul>
           {#each suspects.slice(0, drawn) as s (s.key)}
             <Paired sent={[s]} song={s.track ?? undefined}>
@@ -251,6 +251,9 @@
     overflow: hidden;
     border-radius: 4px;
     background: var(--hover);
+  }
+  .again {
+    margin-top: 14px;
   }
   .bar i {
     background: var(--accent);

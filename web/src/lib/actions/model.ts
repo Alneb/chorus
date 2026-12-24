@@ -96,7 +96,7 @@ export const ACTIONS = {
   love: { label: "Love", icon: "heart", section: "library" },
   hate: { label: "Hate this song", icon: "close", section: "library" },
   refuse: { label: "No more of this artist", icon: "close", section: "library" },
-  rate: { label: "Rate…", icon: "discover", section: "library", asks: true },
+  rate: { label: "Rate", icon: "discover", section: "library" },
   refuseArtist: { label: "No more of this artist", icon: "close", section: "play" },
   hide: { label: "Keep out of shuffle", icon: "minus", section: "play" },
   keepHere: { label: "Download to this device", icon: "keep", section: "library" },

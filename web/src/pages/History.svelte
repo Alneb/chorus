@@ -266,7 +266,11 @@
   }
   @media (max-width: 720px) {
     .tools {
+      flex: 1 1 auto;
       flex-direction: row;
+    }
+    .tools > :global(.find) {
+      flex: 1 1 auto;
     }
     section,
     p {

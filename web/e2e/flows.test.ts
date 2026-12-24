@@ -517,7 +517,7 @@ void test("an artist turned away is on the page of what was learned, and comes b
     await page.getByRole("button", { name: "Bring back" }).click();
     await page.getByRole("heading", { name: "Never played unasked" }).waitFor({ state: "detached" });
     await page.reload();
-    await page.getByText("Nothing is ever hidden unless you say so.").waitFor();
+    await page.getByText("Nothing is hidden unless you say so.").waitFor();
     assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
   }));
 

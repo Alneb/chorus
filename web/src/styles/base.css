@@ -563,12 +563,18 @@ textarea.field {
   line-height: 1.45;
 }
 
+/* A box to tick, also outside the settings: a long text beside it doesn't press it small. */
+input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
 /* On or off. */
 :is(.sections, .switched) input[type='checkbox'] {
   appearance: none;
   position: relative;
-  /* A long text beside it doesn't press it into a dot. */
-  flex: none;
   width: 46px;
   height: 28px;
   border-radius: 14px;

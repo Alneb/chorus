@@ -124,7 +124,7 @@
     {#each artists as a (a.id)}<ArtistCard artist={a} />{/each}
   {/if}
 </div>
-{#if where === "device"}{#if deviceMusic.songs.length === 0}<p>Nothing is on this device yet. Open an album, an artist or a playlist and press the arrow: its songs then play without a connection.</p>{/if}
+{#if where === "device"}{#if deviceMusic.songs.length === 0}<p>Nothing is on this device yet. Press the arrow of an album, an artist or a playlist.</p>{/if}
 {:else}<ListEnd waiting={!done && albums.length + artists.length === 0} {trouble} again={() => { void reading(pages.more()); }} nothing={done && albums.length + artists.length === 0 ? nothing : undefined} />{/if}
 <div bind:this={end}></div>
 

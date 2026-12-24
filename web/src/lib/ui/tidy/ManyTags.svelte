@@ -48,7 +48,7 @@
 {/snippet}
 
 {#if refs[0] === undefined}
-  <p>Pick songs in any list, or an album, open the menu and choose “Edit the tags in the files”. They come here, and you give them all the same album, year, genre and so on.</p>
+  <p>Pick songs or an album, open the menu and choose “Edit the tags in the files”.</p>
 {:else}
   {@const [first, ...others] = refs}
   <div class="which"><p>{count(tagging.songs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>

@@ -16,7 +16,7 @@ import { api, type Schemas } from "../api/client";
 import { downloadAlbum, placed } from "../found";
 import { guestLink } from "../guest";
 import { identify, itIsRight } from "../listening";
-import { marks, STARS, type Target } from "../marks.svelte";
+import { marks, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
 import { turned } from "../undoing";
 import { offline, type PinKind } from "../offline.svelte";
@@ -64,14 +64,6 @@ export const NEW_LISTS: Item[] = [
   { label: "New playlist…", icon: "list", act: (): void => { notices.attempt(newPlaylist()); } },
   { label: "New smart playlist…", icon: "settings", act: (): void => { notices.attempt(newSmartPlaylist()); } },
 ];
-
-function chooseStars(e: MouseEvent, t: Target): void {
-  const given = marks.stars(t);
-  menu.open(e, [
-    ...STARS.toReversed().map((n): Item => ({ label: count(n, "star"), checked: n === given, act: () => { marks.rate(t, n); } })),
-    ...(given === undefined ? [] : [{ label: "No rating", split: true, act: () => { marks.rate(t, undefined); } }]),
-  ], "Rate");
-}
 
 /** Which files of this artist or album play, when a song has several. */
 async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
@@ -363,8 +355,8 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (artist !== undefined) refuse({ kind: "artist", id: artist }, true);
       return;
     }
+    // The stars in the menu do it.
     case "rate":
-      if (of !== undefined) chooseStars(e, of);
       return;
     case "hide":
       if (of !== undefined) hide(of, !marks.hidden(of));
@@ -492,12 +484,8 @@ function checked(a: Action, s: Subject, of: Target | undefined): boolean | undef
 }
 
 /** "Love" a song, "Love 3 songs": a menu of many says how many. */
-function label(a: Action, s: Subject, of: Target | undefined): string {
+function label(a: Action, s: Subject): string {
   const base: string = ACTIONS[a].label;
-  if (a === "rate" && of !== undefined) {
-    const given = marks.stars(of);
-    return given === undefined ? base : `Rate… (${count(given, "star")})`;
-  }
   // Of a song it is one song; of an album or artist all of theirs.
   if (a === "hide" && s.kind === "songs") return "Don’t play this again";
   if (a === "pasteSongs") return `Paste ${count(clip.tracks.length, "song")}`;
@@ -516,15 +504,16 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
 
 /** The menu of this thing, from the model. */
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
-  const list = actionsFor(s, can(s, of));
+  const list = actionsFor(s, can(s, of)).filter((a) => a !== "rate" || of !== undefined);
   const more = s.kind === "songs" && s.place.in === "playing" ? [sleepItem(e)] : [];
   return list.map((a, i): Item => {
     const spec = specOf(a);
     const on = checked(a, s, of);
     return {
-      label: label(a, s, of),
+      label: label(a, s),
       ...(spec.icon === undefined ? {} : { icon: spec.icon }),
       ...(on === undefined ? {} : { checked: on }),
+      ...(a === "rate" && of !== undefined ? { stars: of } : {}),
       ...(sectionOf(a, s.kind) === "quick" ? { quick: true } : startsSection(list, i, s.kind) ? { split: true, group: SECTION_NAMES[sectionOf(a, s.kind)] } : {}),
       act: () => { run(a, s, e, of); },
     };

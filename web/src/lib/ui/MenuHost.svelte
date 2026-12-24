@@ -4,6 +4,7 @@
   // Music's and Symfonium's long-press menus), over a dimmed page that closes it.
   import { DropdownMenu } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
+  import { marks, STARS } from "../marks.svelte";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
 
@@ -45,6 +46,20 @@
               {#each rest as item, i (i)}
                 {#if item.group !== undefined && item.group !== ""}<p class="group">{item.group}</p>
                 {:else if item.split === true && (i > 0 || quick.length > 0)}<DropdownMenu.Separator class="split" />{/if}
+                {#if item.stars !== undefined}
+                  {@const of = item.stars}
+                  {@const given = marks.stars(of) ?? 0}
+                  <!-- The star already given takes the rating away. -->
+                  <div class="stars" role="group" aria-label={item.label}>
+                    {#each STARS as n (n)}
+                      <DropdownMenu.Item closeOnSelect={false} onSelect={() => { marks.rate(of, n === given ? undefined : n); }} textValue="{n} of 5">
+                        {#snippet child({ props: row })}
+                          <div {...row} class="star" class:on={n <= given} role="menuitemradio" aria-checked={n === given} aria-label="{n} of 5"><Icon name="discover" fill={n <= given} size={20} /></div>
+                        {/snippet}
+                      </DropdownMenu.Item>
+                    {/each}
+                  </div>
+                {:else}
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
@@ -53,6 +68,7 @@
                     </div>
                   {/snippet}
                 </DropdownMenu.Item>
+                {/if}
               {/each}
             </div>
           </div>
@@ -109,6 +125,28 @@
     padding: 9px 12px 3px;
     color: var(--ink-soft);
     font-size: var(--size-small);
+  }
+  .stars {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .star {
+    display: grid;
+    place-items: center;
+    min-height: 38px;
+    border-radius: 9px;
+    color: var(--ink-soft);
+    cursor: default;
+    outline: none;
+  }
+  .star:global([data-highlighted]) {
+    background: var(--hover);
+  }
+  .star.on {
+    color: var(--accent);
+  }
+  .sheet .star {
+    min-height: 50px;
   }
   .item {
     display: flex;

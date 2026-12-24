@@ -84,7 +84,7 @@
 <Load waiting="Loading…" on={changes.history} load={read}>
   {#if taste !== undefined}
     <div class="page">
-      <p class="about">Songs you hear to the end bring more of the same to a radio, skipped ones a little less. Nothing is ever hidden unless you say so.</p>
+      <p class="about">What you hear to the end brings more of the same. Nothing is hidden unless you say so.</p>
       {#if taste.hidden.length > 0}
         <section>
           <h2>Never played unasked</h2>
