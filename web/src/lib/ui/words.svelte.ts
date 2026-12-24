@@ -1,6 +1,8 @@
 // What is being searched for; kept while the user moves between pages, and in the address so a
 // reload or a shared link finds the same.
-const asked = new URLSearchParams(window.location.search).get("q") ?? "";
+import { wanted } from "../searched";
+
+const asked = window.location.pathname === "/search" ? wanted(window.location.search) : "";
 
 class Words {
   text = $state(asked);
