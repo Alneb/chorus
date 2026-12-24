@@ -250,3 +250,24 @@ async fn uploads_of_one_name_and_another_length_are_two_songs() {
     assert_eq!(tx.replace_stream(&upload("aIOBLlehkpA", 480_000)).await.unwrap(), None);
     tx.commit().await.unwrap();
 }
+
+/// YouTube Music names one song in English and in Japanese. The one kept first stays, and so does its artist.
+#[tokio::test]
+async fn a_stream_found_by_its_names_in_another_language_is_the_same_song() {
+    let (store, _dir) = store().await;
+    let on = |album: &str, s: NewStream| NewStream { album: Some(album.into()), ..s };
+    let english = on("Bakebake", hit("3coZho08LJ4", "kensuke ushio", "夜明け前 - before the dawn", 119_000));
+    let kept = take(&store, &english).await;
+    let own = on("ばけばけ", hit("3coZho08LJ4", "牛尾憲輔", "夜明け前", 119_000));
+    let again = take(&store, &own).await;
+    assert_eq!((again.recording, again.track, again.placed), (kept.recording, kept.track, Placed::Known));
+    // Another song of the album, as the search gives it: its own title, the names the artist and album have here.
+    take(&store, &on("Bakebake", hit("Auk6Q8zcNwo", "kensuke ushio", "もう一つの歌", 200_000))).await;
+    for (table, there) in [("artist", 1), ("release", 1), ("recording", 2)] {
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(count, there, "{table}");
+    }
+}

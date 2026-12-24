@@ -258,6 +258,10 @@ A background job looks for streams of the playlist songs that the library lacks,
 - A guess needs a reason: a title like the song's, and with it the artist, the album or the length. A title in other
   words passes when all three of those agree; one in another script, when the artist and the length do. A row without
   that is no answer, and an old guess goes with it.
+- YouTube Music tells a song's names in English. When that isn't sure and the song is written in Japanese or Korean, it
+  is asked once more in that language (`Tongue`). The two answers are one song where they have one id.
+  The song keeps the title it was asked for by, and the artist and album the names of the English answer, so that no
+  second artist or album comes of it.
 - After an update the kept guesses are judged once more from the rows they came from. No service is asked.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
@@ -648,6 +652,9 @@ Rules:
 ## Limitations
 
 - YouTube Music's moods, charts and new releases aren't used [G-162].
+- A song written in Chinese characters only is asked for in Japanese too, which may not help a Chinese
+  song.
+- When only the answer in Japanese or Korean has a song, its artist can become a second one beside the English name.
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - Subsonic's `search3` gives no songs from the services [G-179].

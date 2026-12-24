@@ -28,6 +28,7 @@ use std::time::Duration;
 use args::{Res, value};
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::protocol::{self as p, SearchScope, SidecarProvider};
+use chorus_providers::stream::SearchQuery;
 use chorus_providers::stream::innertube::{DEFAULT_BASE, Innertube};
 
 /// Rows asked per page: a whole page (YouTube Music sends 20).
@@ -134,7 +135,8 @@ async fn capture_page(
         return Ok(());
     }
     count.asked += 1;
-    match native.search(query, scope, ROWS).await {
+    let q = SearchQuery::new(query, ROWS).ok_or("an empty query")?;
+    match native.search(&q, scope).await {
         Ok(items) => write(path, &serde_json::to_value(&items)?)?,
         Err(e) => {
             count.failed += 1;

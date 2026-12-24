@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::stream::ProviderId;
-use chorus_providers::stream::{Kinds, SearchQuery};
+use chorus_providers::stream::{Kinds, SearchQuery, Tongue};
 
 /// How long an answer is reused.
 pub const TTL: Duration = Duration::from_secs(10 * 60);
@@ -30,6 +30,7 @@ pub struct Key {
     text: String,
     kinds: (bool, bool, bool),
     limit: u8,
+    tongue: Option<Tongue>,
 }
 
 impl Key {
@@ -39,6 +40,7 @@ impl Key {
             text: q.text().to_lowercase(),
             kinds: (kinds.tracks, kinds.albums, kinds.artists),
             limit: q.limit(),
+            tongue: q.tongue(),
         }
     }
 }

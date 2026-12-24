@@ -42,16 +42,21 @@ impl YtMusic {
 
     async fn page(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<RemoteHit>, StreamError> {
         if let Some(n) = &self.native {
-            match n.search(q.text(), scope, q.limit()).await {
+            match n.search(q, scope).await {
                 Ok(items) => return Ok(hits_from_items(ID, &items)),
                 // Refused for asking too much: the sidecar would only ask once more from the same address.
                 Err(e) if super::budget::refuses(&e.to_string()) => {
                     return Err(StreamError::Unavailable(ID, e.to_string()));
                 }
+                // The sidecar only knows English, which was asked before.
+                Err(e) if q.tongue().is_some() => return Err(StreamError::Unavailable(ID, e.to_string())),
                 Err(e) => {
                     tracing::warn!(provider = %ID, scope = ?scope, error = %e, "native search failed; the sidecar answers");
                 }
             }
+        }
+        if q.tongue().is_some() {
+            return Ok(Vec::new());
         }
         self.sidecar_page(q, scope).await
     }

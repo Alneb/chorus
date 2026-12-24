@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::budget::{self, Who};
-use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider};
+use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
 use tokio::sync::oneshot;
 use tracing::{debug, info};
 
@@ -121,6 +121,10 @@ enum Started {
     Running(Pending),
 }
 
+fn query(text: &str, limit: u8) -> Result<SearchQuery> {
+    SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))
+}
+
 impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
@@ -137,7 +141,29 @@ impl Discover {
         limit: u8,
         deadline: Duration,
     ) -> Result<SearchAnswer> {
-        let q = SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))?;
+        let q = query(text, limit)?;
+        self.ask(at, q, kinds, deadline).await
+    }
+
+    /// The songs YouTube Music has for `text`, with their names in `tongue`. No other service translates names.
+    pub(super) async fn songs_told_in(
+        &self,
+        tongue: Tongue,
+        text: &str,
+        limit: u8,
+        deadline: Duration,
+    ) -> Result<SearchAnswer> {
+        let q = query(text, limit)?;
+        self.ask(|p| p == ProviderId::YtMusic, q.told_in(tongue), Kinds::TRACKS, deadline).await
+    }
+
+    async fn ask(
+        &self,
+        at: impl Fn(ProviderId) -> bool + Send,
+        q: SearchQuery,
+        kinds: Kinds,
+        deadline: Duration,
+    ) -> Result<SearchAnswer> {
         let until = Instant::now() + deadline.min(MAX_DEADLINE);
         // Start everything first, so the providers run in parallel.
         let mut started: Vec<(ProviderId, Started)> = Vec::new();

@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use crate::extract::protocol::{Item, ItemAlbum, ItemArtist, SearchScope};
 use crate::http::{Answer, read_body};
+use crate::stream::{SearchQuery, Tongue};
 
 /// Where YouTube Music answers.
 pub const DEFAULT_BASE: &str = "https://music.youtube.com";
@@ -83,11 +84,13 @@ impl Innertube {
         r.map(drop).map_err(|e| NativeError::Transport(e.to_string()))
     }
 
-    /// One filtered search page (songs, albums, artists or videos), at most `limit` rows.
-    pub async fn search(&self, query: &str, scope: SearchScope, limit: u8) -> Result<Vec<Item>, NativeError> {
+    /// One filtered search page (songs, albums, artists or videos), at most `limit` rows, in English unless the
+    /// query says otherwise. Only of songs is everything but the names read alike in every language.
+    pub async fn search(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<Item>, NativeError> {
+        let hl = q.tongue().map_or("en", Tongue::code);
         let body = json!({
-            "context": { "client": { "clientName": "WEB_REMIX", "clientVersion": client_version(), "hl": "en" }, "user": {} },
-            "query": query,
+            "context": { "client": { "clientName": "WEB_REMIX", "clientVersion": client_version(), "hl": hl }, "user": {} },
+            "query": q.text(),
             "params": filter_params(scope),
         });
         let url = format!("{}/youtubei/v1/search?alt=json", self.base);
@@ -100,7 +103,7 @@ impl Innertube {
         }
         let v: Value = serde_json::from_str(&text).map_err(|e| NativeError::Shape(format!("not JSON: {e}")))?;
         let mut items = parse_search(&v, scope)?;
-        items.truncate(usize::from(limit));
+        items.truncate(usize::from(q.limit()));
         Ok(items)
     }
 }
@@ -216,7 +219,7 @@ fn year(s: &str) -> Option<i32> {
 
 /// The words that join credited artists inside one group.
 fn is_joiner(t: &str) -> bool {
-    matches!(t.trim(), "" | "&" | "," | "and" | "x" | "X" | "feat." | "ft." | "with")
+    matches!(t.trim(), "" | "&" | "," | "and" | "x" | "X" | "feat." | "ft." | "with" | "、" | "と" | "및")
 }
 
 fn artists(g: &[Run<'_>]) -> Vec<ItemArtist> {
@@ -408,6 +411,23 @@ mod tests {
         assert_eq!(top.plays, Some(265_000_000));
         assert!(top.thumbnail.is_some());
         assert!(items.iter().all(|i| !i.artists.is_empty() && i.duration_s.is_some()), "every song row is complete");
+    }
+
+    /// Asked on 2026-12-24 for "YOASOBI 夜に駆ける" in Japanese and "아이유 밤편지" in Korean.
+    #[test]
+    fn songs_told_in_another_language_are_read_the_same() {
+        for (file, title, artist, secs) in
+            [("songs-ja", "夜に駆ける", "YOASOBI", 262), ("songs-ko", "밤편지", "아이유(IU)", 254)]
+        {
+            let items = parse_search(&fixture(file), SearchScope::Songs).unwrap();
+            let top = &items[0];
+            assert_eq!((top.title.as_str(), top.duration_s), (title, Some(secs)));
+            assert_eq!(top.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [artist]);
+            assert_eq!(top.album.as_ref().unwrap().name, title);
+            assert!(items.iter().all(|i| !i.artists.is_empty() && i.duration_s.is_some()));
+        }
+        let two = song_by(&[("久石 譲", Some("UC1")), ("、", None), ("ロンドン交響楽団", Some("UC2"))]);
+        assert_eq!(two.artists.len(), 2);
     }
 
     #[test]
