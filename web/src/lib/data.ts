@@ -248,6 +248,9 @@ export const versions = kept("library", async (id: Schemas["RecordingUid"]) =>
 
 const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")), { listing: true });
 export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
+/** The genres somebody hid: only curators may ask. */
+const hiddenLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres/hidden")), { listing: true });
+export const hiddenGenres = (): Promise<Schemas["GenreDto"][]> => hiddenLists("all");
 const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), { listing: true });
 export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 

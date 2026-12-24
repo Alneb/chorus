@@ -5722,6 +5722,48 @@
         ]
       }
     },
+    "/api/genres/hidden": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The genres somebody hid, by name, with how many songs and albums have them.",
+        "operationId": "hidden_genres",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GenreDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres/index": {
       "get": {
         "tags": [
@@ -5754,6 +5796,87 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/genres/{id}": {
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Rename a genre, hide it from everybody or show it again. Answers the event each change made, to undo it by.\nTwo genres are made one like anything else (`POST /api/merges`).",
+        "operationId": "edit_genre",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenreEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "nothing to change, or the name of another genre that something is of",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -11638,7 +11761,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
+        "summary": "Merge two recordings, release groups, releases, artists or genres by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
         "operationId": "merge_entities",
         "requestBody": {
           "content": {
@@ -12414,7 +12537,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "The rules that say where files belong, and the ones chorus comes with.",
+        "summary": "The rules that say where files belong, the ones chorus comes with, and those kept under a name.",
         "operationId": "move_rules",
         "responses": {
           "200": {
@@ -22181,6 +22304,17 @@
           "credit"
         ],
         "properties": {
+          "also_streams": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider that has it too, when a file here plays [G-396]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "credit": {
             "type": "array",
             "items": {
@@ -23816,12 +23950,31 @@
           },
           "name": {
             "type": "string",
-            "description": "MusicBrainz's spelling when it names the genre, else the first one a file used."
+            "description": "The name somebody gave it; else MusicBrainz's spelling when it names the genre, else the first one a file used."
           },
           "songs": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "GenreEdit": {
+        "type": "object",
+        "description": "What to correct of a genre; what is absent stays as it is.",
+        "properties": {
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: in no list, and no song shows it."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -24740,7 +24893,8 @@
           "artist",
           "release_group",
           "release",
-          "recording"
+          "recording",
+          "genre"
         ]
       },
       "LibraryRef": {
@@ -24813,6 +24967,24 @@
                 "type": "string",
                 "enum": [
                   "recording"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/GenreUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "genre"
                 ]
               }
             }
@@ -26730,6 +26902,13 @@
           },
           "rules": {
             "type": "string"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "The ones kept under a name, to try or to take up again."
           }
         }
       },
@@ -27703,6 +27882,22 @@
               "$ref": "#/components/schemas/TrackUid"
             },
             "description": "In the order they played."
+          }
+        }
+      },
+      "PathRuleSet": {
+        "type": "object",
+        "description": "Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`.",
+        "required": [
+          "name",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
           }
         }
       },
@@ -31902,7 +32097,8 @@
           "download_pattern",
           "download_format",
           "lyrics_lookup",
-          "path_rules"
+          "path_rules",
+          "path_rule_sets"
         ]
       },
       "ServerSettingsDto": {
@@ -31963,6 +32159,13 @@
             "format": "int32",
             "description": "Seconds between outbox passes (1–3600); a new listen also starts a pass at once.",
             "minimum": 0
+          },
+          "path_rule_sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "Rules kept under a name; also in `GET /api/moves/rules`."
           },
           "path_rules": {
             "type": [
@@ -32088,6 +32291,16 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "path_rule_sets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            },
+            "description": "All of them: one left out is forgotten. At most 20; each is checked (400 with the reason)."
           },
           "path_rules": {
             "type": [
@@ -32290,7 +32503,7 @@
           },
           "before": {
             "$ref": "#/components/schemas/SettingValue",
-            "description": "A flag, a number, a path or `null`, by key."
+            "description": "A flag, a number, a path or `null`, or named rules, by key."
           },
           "key": {
             "$ref": "#/components/schemas/ServerSettingKey"
@@ -32360,9 +32573,15 @@
               "string",
               "null"
             ]
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathRuleSet"
+            }
           }
         ],
-        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,\nby key."
+        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, an optional text (`null` = unset): a path, a name pattern or a choice, or\nnamed sets of rules, by key."
       },
       "Shelf": {
         "oneOf": [
@@ -35051,6 +35270,10 @@
           "comment",
           "copyright",
           "encoded_by",
+          "track_gain",
+          "track_peak",
+          "album_gain",
+          "album_peak",
           "recording_mbid",
           "track_mbid",
           "release_mbid",
@@ -35724,6 +35947,17 @@
           },
           "album_id": {
             "$ref": "#/components/schemas/ReleaseUid"
+          },
+          "also_streams": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider that has it too, when a file here plays [G-396]."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "artist": {
             "type": "string"

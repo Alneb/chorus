@@ -8,6 +8,7 @@
   import Load from "../Load.svelte";
   import { canUndo, Plan, type Work } from "./plan.svelte";
   import PlanActs from "./PlanActs.svelte";
+  import RuleSets from "./RuleSets.svelte";
   type File = Schemas["MoveFileDto"];
   /** `admin`: may save the rules for good. */
   const { admin }: { admin: boolean } = $props();
@@ -53,7 +54,7 @@
     must(await api.PATCH("/api/admin/settings", { body: { path_rules: rules } }));
     saved = must(await api.GET("/api/moves/rules"));
     draft = saved.rules;
-    notices.say("Rules saved");
+    notices.say("These rules are used from now on");
   }
 </script>
 
@@ -61,13 +62,19 @@
   {#if saved !== undefined}
     {@const start = saved.default}
     {#if plan.work === undefined}
-      <p>chorus can put your music files in tidy folders and give them tidy names. First you see where each file would go, and nothing is touched until you say so. No file is ever written over, and you can put everything back afterwards. Plays, loves and playlists stay with their songs.</p>
-      {#if draft === start}<p>As chorus comes, it puts what it downloaded itself where downloads go now, and the other files in the folders Spotify and YTMusic in order (artist, then year and album, then the song). It leaves all others alone, and names that differ only in capitals or in characters like <code>:</code> and <code>?</code> too. You can change that with rules.</p>{/if}
+      <p>Puts your files in tidy folders with tidy names. You see every move first, and can put it all back.</p>
+      {#if draft === start}
+        <details>
+          <summary>What moves without rules of your own</summary>
+          <p>Downloads go where new ones go now. Files in the folders Spotify and YTMusic go into artist, then year and album. All others stay, and so do names that differ only in capitals or in characters like <code>:</code> and <code>?</code>.</p>
+        </details>
+      {/if}
       <details open={draft !== start || problem !== undefined}>
         <summary>The rules</summary>
         <label class="rules"><small>They are read from the top: the first one that fits a file says where it goes</small>
           <textarea class="field" rows="13" spellcheck="false" autocapitalize="off" wrap="off" bind:value={draft} aria-invalid={problem !== undefined} aria-describedby="rules-problem"></textarea></label>
         <p id="rules-problem" role="status">{#if problem !== undefined}Line {wrong?.line ?? 1}: {problem}{/if}</p>
+        <RuleSets sets={saved.sets ?? []} bind:draft inForce={saved.rules} sound={problem === undefined} {admin} saved={(sets) => { if (saved !== undefined) saved = { ...saved, sets }; }} />
         <details>
           <summary>What the rules can say</summary>
           <p>A rule is <code>when</code>, a condition and <code>:</code>, and under it <code>keep</code> (the file stays), <code>as downloads</code> (where a download of it would go now) or <code>path</code> and where it goes. The ending (.flac) is added for you.</p>
@@ -78,7 +85,7 @@
       </details>
       <div class="plan-acts">
         <button type="button" class="go" disabled={plan.looking || problem !== undefined} onclick={() => { notices.attempt(look()); }}>{plan.looking ? "Looking at the files…" : "See what would move"}</button>
-        {#if admin && draft !== saved.rules}<button type="button" class="quiet" disabled={problem !== undefined} onclick={() => { notices.attempt(save(draft)); }}>Save these rules</button>{/if}
+        {#if admin && draft !== saved.rules}<button type="button" class="quiet" disabled={problem !== undefined} onclick={() => { notices.attempt(save(draft)); }}>Use these from now on</button>{/if}
         {#if draft !== start}<button type="button" class="quiet" onclick={() => { draft = start; }}>Start from chorus’s own</button>{/if}
       </div>
     {:else}

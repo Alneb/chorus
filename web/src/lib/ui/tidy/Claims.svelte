@@ -10,7 +10,7 @@
   import Discogs from "./Discogs.svelte";
   import Lookup from "./Lookup.svelte";
   import SideBySide from "./SideBySide.svelte";
-  const { of, start }: { of: Ref; start: { title: string; artist: string } } = $props();
+  const { of, start }: { of: Exclude<Ref, { kind: "genre" }>; start: { title: string; artist: string } } = $props();
   const path = $derived({ kind: of.kind, id: of.id });
   let it: Schemas["EntitySources"] | undefined = $state.raw();
   let looking = $state(false);

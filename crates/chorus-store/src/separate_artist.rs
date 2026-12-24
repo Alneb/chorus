@@ -15,10 +15,11 @@ use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::Id;
 use chorus_domain::key::NameKey;
+use chorus_metadata::model::EntityKind;
 use serde_json::{Value, json};
 
+use super::Step;
 use super::edit::{Place, obj};
-use super::{MergeKind, Step};
 use crate::library::{TagArtist, TagFacts, credit_key_of, recording_key};
 use crate::{Result, StoreError, WriteTx};
 
@@ -289,7 +290,7 @@ impl WriteTx {
                 self.record(Change::Artist { id: Id::from_raw(id), op: Op::Delete });
             }
         }
-        self.touch_claimed(MergeKind::Artist.claimed(), payload["from"].as_i64().unwrap_or_default()).await
+        self.touch_claimed(EntityKind::Artist, payload["from"].as_i64().unwrap_or_default()).await
     }
 }
 

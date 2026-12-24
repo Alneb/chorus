@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { date, day, playedLine, spelt } from "./format.ts";
+import { date, day, playedLine, span, spelt } from "./format.ts";
 
 void test("the API's names are spelt as people write them", () => {
   assert.deepEqual(["re_recording", "dj_mix", "a_cappella", "live"].map(spelt), ["re-recording", "DJ mix", "a cappella", "live"]);
@@ -20,4 +20,9 @@ void test("a day to come is named by its date, with the year when it is another 
   assert.equal(date(new Date(2026, 11, 30).getTime(), now), "30 December");
   assert.equal(date(new Date(2027, 0, 22).getTime(), now), "22 January 2027");
   assert.equal(day(new Date(2026, 10, 3).getTime(), now), "3 November");
+});
+
+void test("a length keeps its minutes while they matter", () => {
+  const minutes = (n: number): string => span(n * 60_000);
+  assert.deepEqual([1, 59, 60, 75, 119, 600, 24 * 60 + 20].map(minutes), ["1 minute", "59 minutes", "1 hour", "1 h 15 min", "1 h 59 min", "10 hours", "24 hours"]);
 });

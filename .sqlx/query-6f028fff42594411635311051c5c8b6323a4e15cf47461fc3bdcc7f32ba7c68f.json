@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT tg.genre_id AS \"genre!: i64\", r.uuid AS \"uid!: String\"\n               FROM track_genre tg\n               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n               JOIN track t ON t.id = tg.track_id\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               GROUP BY tg.genre_id, r.id\n               ORDER BY tg.genre_id, ra.text COLLATE NOCASE, r.id",
+  "query": "SELECT tg.genre_id AS \"genre!: i64\", r.uuid AS \"uid!: String\"\n               FROM track_genre tg\n               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n               JOIN track t ON t.id = tg.track_id\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               GROUP BY tg.genre_id, r.id\n               ORDER BY tg.genre_id, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "21029f56c00a73be6fe5ca7e28a369c659d763ae8b190fb9b2377144fb1d21b6"
+  "hash": "6f028fff42594411635311051c5c8b6323a4e15cf47461fc3bdcc7f32ba7c68f"
 }

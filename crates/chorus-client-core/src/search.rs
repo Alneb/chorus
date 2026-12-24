@@ -138,8 +138,8 @@ mod tests {
         let t: TrackUid = id(30);
         let mut lib = Library {
             artists: vec![
-                Artist { id: a1, name: "B".into(), albums: vec![g] },
-                Artist { id: a2, name: "A".into(), albums: vec![] },
+                Artist { id: a1, name: "B".into(), sorts_as: "B".into(), albums: vec![g] },
+                Artist { id: a2, name: "A".into(), sorts_as: "A".into(), albums: vec![] },
             ],
             ..Library::default()
         };
@@ -172,6 +172,7 @@ mod tests {
                 disc: None,
                 duration_ms: None,
                 streamed: None,
+                also_streams: None,
                 edition: None,
             },
         );
@@ -203,6 +204,7 @@ mod tests {
             codec_known: true,
             bitrate_kbps: None,
             streamed: None,
+            also_streams: None,
             loudness: None,
             cover_url: None,
             stream_url: None,

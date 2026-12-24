@@ -131,6 +131,7 @@ impl Shelf {
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
                 streams: t.streamed.map(service),
+                also_streams: t.also_streams.map(service),
                 own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
                 kept_with: self.covered.get(&id).map(ToString::to_string),
@@ -159,6 +160,7 @@ impl Shelf {
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
             streams: t.streamed.map(service),
+            also_streams: t.also_streams.map(service),
             own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
             kept_with: self.covered.get(&t.id).map(ToString::to_string),
@@ -353,7 +355,7 @@ impl Shelf {
 
     pub fn artists(&self, how: &Sorting, at: Where) -> Vec<Artist> {
         let keys = |a: &library::Artist| Keys {
-            artist: Some(a.name.clone()),
+            artist: Some(a.sorts_as.clone()),
             songs: i64::try_from(a.albums.len()).ok(),
             ..Keys::default()
         };
@@ -542,6 +544,7 @@ pub mod tests {
                     disc: None,
                     duration_ms: Some(60_000),
                     streamed: None,
+                    also_streams: None,
                     edition: None,
                 },
             );
@@ -564,7 +567,12 @@ pub mod tests {
                 },
             );
         }
-        library.artists.push(library::Artist { id: n(1), name: "Someone".into(), albums: vec![n(2), n(1)] });
+        library.artists.push(library::Artist {
+            id: n(1),
+            name: "Someone".into(),
+            sorts_as: "Someone".into(),
+            albums: vec![n(2), n(1)],
+        });
         library.likes.insert(n(2), Feeling::Love);
         library.likes.insert(n(1), Feeling::Hate);
         let mut shelf = Shelf::default();

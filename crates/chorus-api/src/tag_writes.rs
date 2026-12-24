@@ -51,7 +51,9 @@ pub(crate) async fn scope(state: &ApiState, of: LibraryRef) -> Result<FileScope,
         LibraryRef::ReleaseGroup(g) => FileScope::Group(named(state, g, "album").await?),
         LibraryRef::Release(r) => FileScope::Release(named(state, r, "edition").await?),
         LibraryRef::Recording(r) => FileScope::Recording(named(state, r, "song").await?),
-        LibraryRef::Artist(_) => return Err(ApiError::Invalid("pick an album or a song".into())),
+        LibraryRef::Artist(_) | LibraryRef::Genre(_) => {
+            return Err(ApiError::Invalid("pick an album or a song".into()));
+        }
     })
 }
 

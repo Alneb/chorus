@@ -35,7 +35,7 @@ const fn marks_of(kind: MergeKind) -> Option<&'static str> {
              UNION SELECT 'exclusion', user_id, artist_id FROM exclusion WHERE artist_id = ?1
              UNION SELECT 'rule', user_id, artist_id FROM copy_rule WHERE artist_id = ?1"
         }
-        MergeKind::Track => return None,
+        MergeKind::Track | MergeKind::Genre => return None,
     })
 }
 
@@ -49,7 +49,9 @@ impl WriteTx {
             let target = match kind {
                 MergeKind::ReleaseGroup => Target::ReleaseGroup(Id::from_raw(on)),
                 MergeKind::Artist => Target::Artist(Id::from_raw(on)),
-                MergeKind::Recording | MergeKind::Release | MergeKind::Track => Target::Recording(Id::from_raw(on)),
+                MergeKind::Recording | MergeKind::Release | MergeKind::Track | MergeKind::Genre => {
+                    Target::Recording(Id::from_raw(on))
+                }
             };
             self.record(match (mark.as_str(), target) {
                 ("like", _) => Change::Like { user, recording: Id::from_raw(on), op },

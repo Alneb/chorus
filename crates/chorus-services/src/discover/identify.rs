@@ -13,7 +13,7 @@ use chorus_domain::stream_match::{
     StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
-use chorus_store::Store;
+use chorus_store::{Store, StoreError};
 
 use super::{Discover, SearchStatus};
 use crate::error::Result;
@@ -26,7 +26,7 @@ const OFFERED: usize = 6;
 
 /// Tell `names` what else the library calls the artist of this name: a service may write them in another
 /// script, or by a name of before.
-pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut Aliases) -> Result<()> {
+pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut Aliases) -> Result<(), StoreError> {
     for other in store.artist_names(artist).await? {
         names.add(artist, &other, AliasRelation::Same, AliasSource::Library);
     }

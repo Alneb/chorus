@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
+use chorus_domain::loudness::Level;
 use chorus_domain::path::{FileLoc, LibDirs, LibPath};
 use chorus_domain::release::PrimaryType;
 use chorus_domain::tags::{TagChange, TagField, TagSet};
@@ -138,6 +139,7 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
     let maybe = |v: &Option<String>| v.iter().cloned().collect();
     let number = |n: Option<u32>| n.map(|n| n.to_string()).into_iter().collect();
     let mbids = |c: &[chorus_store::CreditName]| c.iter().filter_map(|p| p.mbid().map(str::to_owned)).collect();
+    let album = t.loudness.and_then(|l| l.album);
     let raw = match field {
         TagField::Title => one(&t.title),
         TagField::Artist => one(&printed(&t.credit)),
@@ -149,6 +151,8 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
         TagField::DiscNumber => number(t.disc.filter(|d| *d > 1 || t.disc_total.is_some_and(|n| n > 1))),
         TagField::DiscSubtitle => maybe(&t.disc_title),
         TagField::Media => t.media.map(|m| m.as_str().to_owned()).into_iter().collect(),
+        TagField::Label => t.labels.clone(),
+        TagField::CatalogNumber => t.catalog_numbers.clone(),
         TagField::Date => t.date.map(|d| d.to_string()).into_iter().collect(),
         TagField::OriginalDate => t.original_date.map(|d| d.to_string()).into_iter().collect(),
         TagField::ReleaseType => t
@@ -169,6 +173,11 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
         TagField::ArtistMbids => mbids(&t.credit),
         TagField::AlbumArtistMbids => mbids(&t.album_credit),
         TagField::ChorusRecording => one(&t.recording_uuid),
+        TagField::Composer => t.composers.clone(),
+        TagField::TrackGain => t.loudness.map(|l| l.track.gain_tag()).into_iter().collect(),
+        TagField::TrackPeak => t.loudness.map(|l| l.track.peak_tag()).into_iter().collect(),
+        TagField::AlbumGain => album.map(Level::gain_tag).into_iter().collect(),
+        TagField::AlbumPeak => album.map(Level::peak_tag).into_iter().collect(),
         // The library doesn't know, or (the totals) knows only what is here.
         _ => Vec::new(),
     };

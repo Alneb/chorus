@@ -295,8 +295,8 @@ impl Raw {
         }
         if let Some(c) = &self.community {
             let rated = format!("{:.2} of 5, by {}", c.rating.average, c.rating.count);
-            facts.text("Rating", Some(rated).filter(|_| c.rating.count > 0));
-            facts.text("Collectors", Some(format!("{} have it, {} want it", c.have, c.want)).filter(|_| c.have > 0));
+            facts.text("Rating", (c.rating.count > 0).then_some(rated));
+            facts.text("Collectors", (c.have > 0).then(|| format!("{} have it, {} want it", c.have, c.want)));
         }
     }
 
@@ -305,7 +305,7 @@ impl Raw {
         facts.text("Real name", self.realname.clone());
         for (what, all) in [("Members", &self.members), ("Member of", &self.groups), ("Also", &self.aliases)] {
             for a in all {
-                facts.add(what, a.artist(Some("no longer").filter(|_| a.active == Some(false))));
+                facts.add(what, a.artist((a.active == Some(false)).then_some("no longer")));
             }
         }
         facts.text("Also written", Some(self.namevariations.join(", ")));

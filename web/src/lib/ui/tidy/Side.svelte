@@ -4,7 +4,7 @@
   import { album, group, recording, track } from "../../data";
   import { clock, count } from "../../format";
   import { player } from "../../player";
-  import { KINDS, named, type Ref } from "../../tidy";
+  import { KINDS, named, origin, type Ref } from "../../tidy";
   import Cover from "../Cover.svelte";
   import Icon from "../Icon.svelte";
   const { it }: { it: Schemas["SideDto"] } = $props();
@@ -30,7 +30,8 @@
         const to = (await group(ref.id)).group.default_edition;
         return to === null || to === undefined ? { songs: [] } : await shown({ kind: "release", id: to });
       }
-      case "artist": return { songs: [] };
+      case "artist":
+      case "genre": return { songs: [] };
     }
   }
 
@@ -41,7 +42,7 @@
     const f = it.now;
     if (f === null || f === undefined) return [];
     const length = f.duration_ms === null || f.duration_ms === undefined ? "" : clock(f.duration_ms);
-    const songs = f.id.kind === "release" || f.id.kind === "artist" ? count(f.count, "song") : f.id.kind === "release_group" ? count(f.count, "edition") : "";
+    const songs = f.id.kind === "recording" ? "" : count(f.count, "song");
     return [f.year === null || f.year === undefined ? "" : String(f.year), songs, length].filter((x) => x !== "");
   });
 </script>
@@ -53,10 +54,11 @@
     </button>
   {/await}
   <div class="what">
+    {#if it.now !== null && it.now !== undefined && origin(it.now) !== ""}<small class="from">{origin(it.now)}</small>{/if}
     {#if it.now === null || it.now === undefined}<b>It isn’t in the library any more</b>{:else}
       {#await link}<b>{name}</b>{:then l}{#if l === undefined}<b>{name}</b>{:else}<a href={l.to}><b>{name}</b></a>{/if}{/await}
       {#if typeof it.now.artist === "string"}<span>{it.now.artist}</span>{/if}
-      {#if it.now.albums.length > 0}<small>on {it.now.albums.join(", ")}</small>{/if}
+      {#if it.now.albums.length > 0}<small>{at.kind === "artist" ? "Albums:" : "on"} {it.now.albums.join(", ")}</small>{/if}
       <small class="figures">{facts.join(" · ")}</small>
     {/if}
   </div>
@@ -89,6 +91,9 @@
     display: grid;
     gap: 2px;
     overflow-wrap: anywhere;
+  }
+  .from {
+    color: var(--ink-soft);
   }
   a:hover {
     text-decoration: underline;

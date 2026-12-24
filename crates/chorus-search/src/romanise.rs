@@ -6,6 +6,8 @@
 //! script through any_ascii's tables. Han characters alone are read as Japanese unless kakasi says
 //! they can't be: the owner's library has no Chinese, and a Japanese title is often all kanji.
 
+use std::borrow::Cow;
+
 use kakasi::IsJapanese;
 
 /// Letters of a script other than Latin.
@@ -35,6 +37,17 @@ pub fn romanise(text: &str) -> Option<String> {
     words.chars().any(char::is_alphanumeric).then(|| first.to_uppercase().chain(letters).collect())
 }
 
+/// What `name` is sorted by: itself when it is in Latin letters; else the first of the `known` Latin names given for
+/// it (the owner's, MusicBrainz's), else how it reads.
+pub fn reading<'a>(name: &'a str, known: impl IntoIterator<Item = &'a str>) -> Cow<'a, str> {
+    if !name.chars().any(foreign) {
+        return Cow::Borrowed(name);
+    }
+    let latin = |s: &&str| s.chars().any(char::is_alphabetic) && !s.chars().any(foreign);
+    let given = known.into_iter().find(latin).map(Cow::Borrowed);
+    given.or_else(|| romanise(name).map(Cow::Owned)).unwrap_or(Cow::Borrowed(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,6 +65,13 @@ mod tests {
         ] {
             assert_eq!(romanise(name).as_deref(), Some(latin), "{name}");
         }
+    }
+
+    #[test]
+    fn a_name_sorts_by_a_given_latin_name_before_its_reading() {
+        assert_eq!(reading("Мария Волна", ["Мария", "Volna, Maria"]), "Volna, Maria");
+        assert_eq!(reading("Волна", []), "Volna");
+        assert_eq!(reading("Björk", ["Other"]), "Björk", "Latin letters sort as written");
     }
 
     #[test]

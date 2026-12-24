@@ -67,6 +67,9 @@ pub struct TrackDto {
     /// parts to skip (`GET /api/library/tracks/{id}/skips`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streamed: Option<ProviderId>,
+    /// The provider that has it too, when a file here plays [G-396].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also_streams: Option<ProviderId>,
     /// How loud it and its album are, once the server measured them: the player levels with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loudness: Option<Loudness>,

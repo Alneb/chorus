@@ -127,6 +127,8 @@ pub struct EditionTrackRow {
     pub playable: bool,
     /// The provider it plays from; `None` when a file here does.
     pub streamed: Option<ProviderId>,
+    /// The provider that has it too, when a file here plays.
+    pub also_streams: Option<ProviderId>,
 }
 
 /// A recording with where it appears and who did what.
@@ -328,16 +330,16 @@ impl Store {
     /// One page of release groups, by title (offset paging; hidden ones as `hidden` says).
     pub async fn release_groups_page(&self, limit: u32, offset: u32, hidden: HiddenRows) -> Result<Vec<GroupRow>> {
         let (limit, offset, all) = (i64::from(limit), i64::from(offset), hidden.include());
-        let ids = sqlx::query_scalar!(
-            r#"SELECT g.id AS "id!: i64" FROM release_group g
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT g.id FROM release_group g
                JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (v.hidden = 0 OR (?3 AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))))
-               ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"#,
-            limit,
-            offset,
-            all
+               ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2",
         )
+        .bind(limit)
+        .bind(offset)
+        .bind(all)
         .fetch_all(self.reader())
         .await?;
         self.group_rows(&ids, hidden).await
@@ -656,9 +658,9 @@ impl Store {
                       t.position, t.number, t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       COALESCE(t.duration_ms, rec.duration_ms) AS "duration?: i64", rec.hidden AS "hidden!: bool",
                       EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool",
-                      (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.provider IS NOT NULL
-                         AND NOT EXISTS (SELECT 1 FROM track_copy l WHERE l.track_id = t.id AND l.playable = 1 AND l.kind = 'local')
-                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streamed?: String"
+                      EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'local') AS "file_here!: bool",
+                      (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'remote'
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streams?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
@@ -685,6 +687,7 @@ impl Store {
                     tracks: Vec::new(),
                 });
             }
+            let streams = opt_wire("copy", "provider", r.streams, ProviderId::parse)?;
             let track = EditionTrackRow {
                 id: Id::from_raw(r.id),
                 uid: uid_of("track", r.uid)?,
@@ -696,7 +699,8 @@ impl Store {
                 duration_ms: r.duration.map(u64_of),
                 hidden: r.hidden,
                 playable: r.playable,
-                streamed: opt_wire("copy", "provider", r.streamed, ProviderId::parse)?,
+                streamed: streams.filter(|_| !r.file_here),
+                also_streams: streams.filter(|_| r.file_here),
             };
             if let Some(m) = media.last_mut() {
                 m.tracks.push(track);

@@ -5,7 +5,7 @@ back. For curators and for developers.
 
 Everything here needs the scope `curate`, except for a person's own marks and playlists. An edit changes the database
 only; files are changed separately, in [Tags and files](TAGS-AND-RENAMER.md). In the web app, edits are on the edit page of
-an artist, album or song.
+an artist, album, song or genre.
 
 ## How an edit is kept
 
@@ -16,7 +16,8 @@ an artist, album or song.
 ## Editing fields
 
 `PATCH` with the fields to change. A field that is left out stays, and `null` clears one. Several fields in one request
-make one event each, so each can be undone alone. The answer is the page as `GET` returns it.
+make one event each, so each can be undone alone. The answer is the page as `GET` returns it; for a genre, which has no
+page, it is the events.
 
 | Route | Fields |
 |---|---|
@@ -25,6 +26,7 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 | `PATCH /api/library/releases/{id}` | `title`, `date`, `status`, `country` (two capital letters), `barcode` |
 | `PATCH /api/library/recordings/{id}` | `title`, `version`, `hidden` |
 | `PATCH /api/library/copies/{id}` | `provenance`, `service` |
+| `PATCH /api/genres/{id}` | `name`, `hidden` ([Genres](GENRES.md#correcting-a-genre)) |
 
 - **`artists`** says who an album is by, on all of its editions: `[{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]`.
   Its songs keep their own artists.
@@ -40,7 +42,7 @@ An artist's picture is set as described in [Cover art](COVER-ART.md).
 
 ## Merging
 
-`POST /api/merges` joins two artists, albums, editions or recordings:
+`POST /api/merges` joins two artists, albums, editions, recordings or genres:
 
 ```json
 { "from": { "kind": "artist", "id": "<uuid>" }, "into": { "kind": "artist", "id": "<uuid>" } }
@@ -113,6 +115,7 @@ A person's likes, stars, ratings and exclusions have a journal of their own.
 - Changes made through any interface are in it, OpenSubsonic included.
 - Undoing a like also takes it back at Last.fm and ListenBrainz.
 - An undo is refused when the mark has changed since. It is an entry itself, so it can be undone.
+- An entry that can't be undone any more is kept for a year.
 - Nobody else sees it, and the library's history doesn't list it.
 
 ## A playlist's history

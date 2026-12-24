@@ -46,12 +46,30 @@ over a day ago and have no genre, then about artists, then about songs: up to 50
 |---|---|
 | `tag` | Each spelling's key, once |
 | `genre` | The genres that people see |
-| `tag_genre` | Which genre a tag means |
+| `tag_genre` | Which genre a tag means. The tag spelled like a genre's name always means that genre |
 | `entity_tag` | An entity's tags with their source and share. Derived: it is rebuilt from the claims whenever they change |
 
 The key is the [name key](METADATA.md) without spaces, so "Hip Hop", "hip-hop" and "HipHop" are one genre, and so are
 "R&B" and "R and B". A tag heard for the first time makes its own genre. MusicBrainz's spelling names a genre when it is
 known, otherwise the first spelling heard does.
+
+## Correcting a genre
+
+For people who may curate. Every change is one event in the history and can be undone ([Manual edits](MANUAL-EDITS.md)).
+
+| Change | What it does |
+|---|---|
+| Rename | The genre gets the new name, in every list and app. Its tags stay with it, so a file with the old name still counts |
+| Hide | It is in no list, and no song shows it. Its songs stay |
+| Merge | The tags of one genre go to the other. The old id leads to the one that stayed |
+
+- **They hold.** Sources only say tags, and which genre a tag means is kept apart. So nothing a scan or a source brings
+  later changes a correction: a name given by hand is not respelled by MusicBrainz either.
+- **A name is taken** while something is of the genre that has it: the rename is refused, and the two can be merged
+  instead. A name that nothing is of any more is taken over.
+- **What names a genre follows it:** the genres set by hand for an artist are respelled, and a smart playlist's rule goes
+  on matching by the old name.
+- **Undo goes backwards.** A rename can't be undone while a later rename or merge of the genre stands.
 
 ## Which genres a song has
 
@@ -76,6 +94,8 @@ five genres at most, strongest first.
 |---|---|
 | `GET /api/genres` | All genres with song and album counts |
 | `GET /api/genres/index` | Every genre with the ids of its songs and albums, for a client to keep |
+| `GET /api/genres/hidden` | The hidden ones, for curators |
+| `PATCH /api/genres/{id}` | `name`, `hidden`. Answers the event of each change |
 | `GET /api/genres/{id}/tracks`, `…/albums` | Pages: `offset`, and `limit` (default 50, at most 500) |
 | `GET /api/library/random-tracks?genre=` | A mix of one genre |
 | OpenSubsonic `getGenres`, `getSongsByGenre`, `getAlbumList` and `getAlbumList2` with `type=byGenre`, `getRandomSongs?genre=` | By name, in any spelling. An unknown genre gives an empty answer |
@@ -92,4 +112,4 @@ MusicBrainz's genres and votes are licensed CC BY-NC-SA 3.0. Each server fetches
 
 ## Limitations
 
-- Genres can't be renamed, hidden or merged, and only an artist's can be set by hand [G-331].
+- People can't add genres of their own to a song or an album [G-331].

@@ -27,6 +27,10 @@ fn fill(out: &mut ServerSettings, key: &str, value: &str) -> Result<()> {
             tracing::warn!(value, "the stored download pattern can't be used; the default is: {why}");
             Ok(())
         }
+        Err(BadSetting::RuleSets(why)) => {
+            tracing::warn!("the rules kept under a name can't be used, and are left out: {why}");
+            Ok(())
+        }
         other => other.map_err(|_| bad()),
     }
 }

@@ -798,6 +798,7 @@ dependencies = [
  "chorus-auth",
  "chorus-client-core",
  "chorus-domain",
+ "chorus-search",
  "chorus-services",
  "chorus-store",
  "chorus-wire",

@@ -246,6 +246,10 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
             RowSource::File { .. } => None,
             RowSource::Stream(provider) => Some(provider),
         },
+        also_streams: match t.source {
+            RowSource::File { also, .. } => also,
+            RowSource::Stream(_) => None,
+        },
         loudness: t.loudness,
         cover_url: urls.signed(state, SignedKind::Cover, t.album_uid),
         stream_url: urls.signed(state, SignedKind::Stream, t.uid),

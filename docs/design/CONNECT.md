@@ -196,5 +196,4 @@ becomes the player, and playback can't be moved to it. chorus keeps what it repo
 ## Limitations
 
 - The queue can't be moved between an app of another API and a chorus device [G-461].
-- The queue names tracks by id only. Clients read the details from the library routes or their mirror [G-014].
 - The live session is in the memory of one server process. Two processes can't share a user's session.

@@ -16,7 +16,7 @@ pub struct SideFacts {
     pub artist: Option<String>,
     pub year: Option<i64>,
     pub duration_ms: Option<i64>,
-    /// Recordings: the albums it is on (at most [`SIDE_ALBUMS`]). Releases and groups: empty.
+    /// Recordings: the albums it is on, artists: some of theirs (at most [`SIDE_ALBUMS`]). Releases and groups: empty.
     pub albums: Vec<String>,
     /// Releases and groups: their tracks. Recordings: their files. Artists: their
     /// songs.
@@ -25,7 +25,8 @@ pub struct SideFacts {
     pub version: Option<String>,
     /// The codecs of its copies, the best first ("flac", "opus").
     pub codecs: Vec<String>,
-    /// Where its best copy is: the file's folder, or the provider it streams from.
+    /// Where its best copy is: the file's folder, or the provider it streams from. Of an artist or an album, a
+    /// file's when one of its songs has one.
     pub folder: Option<String>,
     pub provider: Option<String>,
     /// The ids that tell two apart: a recording's ISRC, a release's barcode, and MusicBrainz's.
@@ -55,6 +56,8 @@ impl Store {
             LibraryEntity::Release => self.holder::<Release>(&mut conn, uuid).await?,
             LibraryEntity::ReleaseGroup => self.holder::<ReleaseGroup>(&mut conn, uuid).await?,
             LibraryEntity::Artist => self.holder::<Artist>(&mut conn, uuid).await?,
+            // No review asks about genres.
+            LibraryEntity::Genre => return Ok(None),
         };
         let Some(id) = holder else { return Ok(None) };
         match entity {
@@ -62,12 +65,25 @@ impl Store {
             LibraryEntity::Release => self.release_side(id).await,
             LibraryEntity::ReleaseGroup => self.group_side(id).await,
             LibraryEntity::Artist => self.artist_side(id).await,
+            LibraryEntity::Genre => Ok(None),
         }
     }
 
     async fn holder<T: crate::HasUid>(&self, conn: &mut sqlx::SqliteConnection, uuid: &str) -> Result<Option<i64>> {
         let Ok(public) = Uid::<T>::parse(uuid) else { return Ok(None) };
         Ok(crate::uid::resolve_in(conn, public).await?.id().map(Id::raw))
+    }
+
+    /// The best copy among the songs `songs` selects by `?1`, a file before a stream: its path and its provider.
+    async fn best_copy(&self, songs: &str, id: i64) -> Result<(Option<String>, Option<String>)> {
+        let sql = format!(
+            "SELECT f.path, copy.provider FROM copy LEFT JOIN file f ON f.id = copy.file_id
+              WHERE copy.status = 'present' AND copy.recording_id IN ({songs})
+              ORDER BY f.id IS NULL, copy.pick_rank DESC, copy.id LIMIT 1"
+        );
+        let found: Option<(Option<String>, Option<String>)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(self.reader()).await?;
+        Ok(found.unwrap_or_default())
     }
 
     /// An artist: its name, what tells it from another, some albums and how many songs.
@@ -95,6 +111,8 @@ impl Store {
         .bind(SIDE_ALBUMS)
         .fetch_optional(self.reader())
         .await?;
+        let songs = "SELECT r.id FROM recording r JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE p.artist_id = ?1";
+        let (path, provider) = self.best_copy(songs, id).await?;
         row.map(|r| {
             Ok(SideFacts {
                 holder: r.uuid,
@@ -106,8 +124,8 @@ impl Store {
                 count: r.songs,
                 version: r.version,
                 codecs: Vec::new(),
-                folder: None,
-                provider: None,
+                folder: folder_of(path.as_deref()),
+                provider,
                 code: None,
                 mbid: r.mbid,
             })
@@ -223,6 +241,9 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
+        let songs =
+            "SELECT t.recording_id FROM track t JOIN release r ON r.id = t.release_id WHERE r.release_group_id = ?1";
+        let (path, provider) = self.best_copy(songs, id).await?;
         Ok(r.map(|r| SideFacts {
             holder: r.uuid,
             title: r.title,
@@ -233,8 +254,8 @@ impl Store {
             count: r.tracks,
             version: None,
             codecs: Vec::new(),
-            folder: None,
-            provider: None,
+            folder: folder_of(path.as_deref()),
+            provider,
             code: None,
             mbid: r.mbid,
         }))

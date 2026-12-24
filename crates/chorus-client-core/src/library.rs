@@ -16,6 +16,7 @@ use chorus_domain::matching::typed_for;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::stream::ProviderId;
 use chorus_domain::stream_match::text_key;
+use chorus_search::reading;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
@@ -25,6 +26,7 @@ use crate::cover::Of;
 use crate::format::{credit, sort_key};
 use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
+use crate::sorting::sorts_as;
 
 mod lists;
 
@@ -37,6 +39,8 @@ pub const SEARCH_LIMIT: u32 = 60;
 pub struct Artist {
     pub id: ArtistUid,
     pub name: String,
+    /// The name lists sort them by (`sorting::sorts_as`).
+    pub sorts_as: String,
     /// Newest first.
     pub albums: Vec<ReleaseGroupUid>,
 }
@@ -77,6 +81,8 @@ pub struct Track {
     pub duration_ms: Option<u64>,
     /// The service it streams from; `None` when a file on the server plays.
     pub streamed: Option<ProviderId>,
+    /// The service that has it too, when a file on the server plays.
+    pub also_streams: Option<ProviderId>,
     /// The edition whose cover is its own, for a track the mirror doesn't have ([`Library::note`]).
     pub edition: Option<ReleaseUid>,
 }
@@ -171,6 +177,7 @@ impl Library {
                         disc,
                         duration_ms: t.duration_ms,
                         streamed: t.streamed,
+                        also_streams: t.also_streams,
                         edition: None,
                     },
                 );
@@ -231,6 +238,7 @@ impl Library {
             disc: None,
             duration_ms: t.duration_ms,
             streamed: t.streamed,
+            also_streams: t.also_streams,
             edition: Some(t.album_id),
         };
         self.outside.insert(t.id, track);
@@ -436,23 +444,27 @@ fn artists_of(
         }
         own.sort_by_key(|g| std::cmp::Reverse(year(g)));
         placed.extend(own.iter().copied());
-        out.push((
-            sort_key(p.sort_name.as_deref().unwrap_or(&p.name)),
-            Artist { id: p.id, name: p.name.clone(), albums: own },
-        ));
+        let sorts_as = sorts_as(p).into_owned();
+        let by = if sorts_as == p.name { p.sort_name.as_deref().unwrap_or(&p.name) } else { sorts_as.as_str() };
+        out.push((sort_key(by), Artist { id: p.id, name: p.name.clone(), sorts_as, albums: own }));
     }
     let mut orphans: HashMap<ArtistUid, Artist> = HashMap::new();
     for g in groups.iter().filter(|g| g.group.owned == owned && !placed.contains(&g.group.id)) {
         let Some(first) = g.group.credit.first() else { continue };
         orphans
             .entry(first.artist)
-            .or_insert_with(|| Artist { id: first.artist, name: first.name.clone(), albums: Vec::new() })
+            .or_insert_with(|| Artist {
+                id: first.artist,
+                name: first.name.clone(),
+                sorts_as: reading(&first.name, []).into_owned(),
+                albums: Vec::new(),
+            })
             .albums
             .push(g.group.id);
     }
     for (_, mut a) in orphans {
         a.albums.sort_by_key(|g| std::cmp::Reverse(year(g)));
-        out.push((sort_key(&a.name), a));
+        out.push((sort_key(&a.sorts_as), a));
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out.into_iter().map(|(_, a)| a).collect()

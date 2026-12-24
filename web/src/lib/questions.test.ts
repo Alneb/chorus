@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schemas } from "./api/client";
-import { alike, asks, compare, does } from "./questions.ts";
+import { advice, alike, asks, compare, does, type Asked } from "./questions.ts";
 
 type Review = Pick<Schemas["ReviewDto"], "kind" | "evidence">;
 const review = (kind: Review["kind"], ...evidence: Review["evidence"]): Review => ({ kind, evidence });
@@ -17,12 +17,14 @@ void test("questions are put together by why they are asked", () => {
     review("merge_recordings", length(300), { kind: "live_album" }),
     review("match_mb", { kind: "tracks", agreeing: 9, of: 9 }),
     review("match_mb", { kind: "tracks", agreeing: 5, of: 9 }),
+    review("merge_artists", { kind: "mbid", value: "x" }),
+    review("merge_artists", { kind: "text", core: "losfaroles" }),
   ]);
-  assert.deepEqual(groups.map((g) => [g.key, g.items.length]), [["song-length", 2], ["song-code", 1], ["song-unknown", 1], ["song-live", 1], ["album-every", 1], ["album-some", 1]]);
+  assert.deepEqual(groups.map((g) => [g.key, g.items.length]), [["song-length", 2], ["song-code", 1], ["song-unknown", 1], ["song-live", 1], ["album-every", 1], ["album-some", 1], ["artist-id", 1], ["artist-spelling", 1]]);
 });
 
 void test("nothing a person reads names an internal code", () => {
-  const kinds: Review["kind"][] = ["merge_recordings", "merge_releases", "group_editions", "match_mb"];
+  const kinds: Review["kind"][] = ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb"];
   for (const k of kinds) {
     const [g] = alike([review(k)]);
     const { ask, yes, no } = asks(k);
@@ -42,5 +44,24 @@ void test("what differs comes first, what is equal is only named, what nobody kn
 });
 
 void test("every question that can be answered says what a yes does", () => {
-  for (const kind of ["merge_recordings", "merge_releases", "group_editions", "match_mb"] as const) assert.notEqual(does(kind), "");
+  for (const kind of ["merge_recordings", "merge_releases", "group_editions", "merge_artists", "match_mb"] as const) assert.notEqual(does(kind), "");
+});
+
+void test("an answer is suggested only where what is known gives one", () => {
+  const side = (title: string, artist: string | null, count: number): Asked["sides"][number] => ({ now: { title, artist, count } });
+  const verdict = (kind: Asked["kind"], sides: Asked["sides"], evidence: Asked["evidence"] = [], album?: [string, number]): string | undefined => advice({
+    kind, sides, evidence,
+    candidates: album === undefined ? [] : [{ title: album[0], tracks: album[1] }],
+  })?.verdict;
+  assert.equal(verdict("merge_artists", [side("Los Fároles", null, 3), side("Los Faroles", null, 1)]), "accept");
+  assert.equal(verdict("merge_artists", [side("加藤花", null, 3), side("Hana Kato", null, 1)]), undefined);
+  assert.equal(verdict("merge_artists", [side("加藤花", null, 3), side("Hana Kato", null, 1)], [{ kind: "mbid", value: "x" }]), "accept");
+  assert.equal(verdict("merge_recordings", [side("Tide", "Ana Ruiz", 1), side("Tide", "Ana Ruiz with The Harbour Orchestra", 1)]), "reject");
+  assert.equal(verdict("merge_recordings", [side("Tide", "Ana Ruiz", 1), side("Tide", "Ana Ruiz", 1)]), undefined, "listen to both");
+  assert.equal(verdict("group_editions", [side("Harbour", "Ana Ruiz", 1), side("Harbour", "Ana Ruiz", 12)]), "reject");
+  const best = [side("The Best of Ana", "Ana Ruiz", 9)];
+  assert.equal(verdict("match_mb", best, [{ kind: "tracks", agreeing: 6, of: 9 }], ["Harbour", 12]), "reject");
+  assert.equal(verdict("match_mb", best, [{ kind: "tracks", agreeing: 3, of: 3 }], ["Harbour", 12]), "reject");
+  assert.equal(verdict("match_mb", best, [{ kind: "tracks", agreeing: 9, of: 9 }], ["Harbour", 9]), undefined);
+  assert.equal(verdict("match_mb", best, [{ kind: "tracks", agreeing: 6, of: 9 }], ["The Best Of Ana", 9]), undefined);
 });

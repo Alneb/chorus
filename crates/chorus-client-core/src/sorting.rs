@@ -5,13 +5,17 @@
 //! A list keeps its own order (the playlist's, the search's ranking) as [`Order::Own`]. Rows that
 //! lack the value sorted by come last in both directions; ties keep the list's own order.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
 
 use crate::arrange::Sort;
 use crate::library::{Album, Library, Playlist, Track};
+use chorus_domain::credit::AliasKind;
 use chorus_domain::key::{KeyKind, sort_key};
+use chorus_search::reading;
+use chorus_wire::catalog::ArtistProfile;
 
 /// A list that can be sorted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -293,7 +297,8 @@ pub fn order(rows: &[Keys], choice: Choice) -> Vec<usize> {
 }
 
 /// The letter a row stands under when its list is sorted `by` a name: A to Z without accents or an
-/// artist's article, "#" for digits and signs, "…" for the letters of other scripts. `None`: `by` is no name.
+/// artist's article, "#" for digits and signs, a name in another script under its
+/// reading's ("…" for one nothing reads). `None`: `by` is no name.
 pub fn letter(row: &Keys, by: Order) -> Option<String> {
     let (name, kind) = match by {
         Order::Title => (&row.title, KeyKind::Text),
@@ -317,9 +322,17 @@ pub fn letter(row: &Keys, by: Order) -> Option<String> {
     })
 }
 
-/// Without accents and an artist's article; a name of signs only ("!!!") sorts as written.
+/// The name an artist is sorted by, as on the server (chorus-store `sorts_as.rs`): their own, or of one in another
+/// script the Latin one somebody gave, else its reading.
+pub fn sorts_as(artist: &ArtistProfile) -> Cow<'_, str> {
+    let romanised = artist.aliases.iter().find(|a| a.kind == AliasKind::Romanised).map(|a| a.text.as_str());
+    reading(&artist.name, artist.sort_name.as_deref().into_iter().chain(romanised))
+}
+
+/// Without accents and an artist's article, another script by its reading; a name of signs only ("!!!") sorts as
+/// written.
 fn text_key(s: &str, kind: KeyKind) -> Option<String> {
-    let key = sort_key(s, kind);
+    let key = sort_key(&reading(s, []), kind);
     let key = if key.is_empty() { s.trim().to_lowercase() } else { key };
     (!key.is_empty()).then_some(key)
 }
@@ -369,6 +382,8 @@ mod tests {
         let by = |by| order(&rows, Choice { by, reversed: false });
         assert_eq!(by(Order::Artist), [2, 0, 1]);
         assert_eq!(by(Order::Title), [2, 1, 0]);
+        let rows = names(&["Zebra", "Волна", "Umber"]);
+        assert_eq!(order(&rows, Choice { by: Order::Artist, reversed: false }), [2, 1, 0], "read as Volna");
     }
 
     #[test]
@@ -376,7 +391,7 @@ mod tests {
         let under =
             |s: &str, by| letter(&Keys { title: Some(s.into()), artist: Some(s.into()), ..Keys::default() }, by);
         let artists = ["The Cure", "Ólafur", "!!!", "2814", "東京"].map(|s| under(s, Order::Artist).unwrap());
-        assert_eq!(artists, ["C", "O", "#", "#", "…"]);
+        assert_eq!(artists, ["C", "O", "#", "#", "T"]);
         assert_eq!(under("The Wall", Order::Title).as_deref(), Some("T"));
         assert_eq!((under("x", Order::Year), under("x", Order::Album)), (None, None));
     }

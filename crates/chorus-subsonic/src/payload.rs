@@ -96,8 +96,9 @@ fn index_letter(name: &str) -> String {
 
 pub fn artist_index(artists: &[ArtistRow], st: &Personal) -> ArtistsId3 {
     let mut index: Vec<IndexId3> = Vec::new();
-    let mut sorted: Vec<(String, &ArtistRow)> = artists.iter().map(|a| (index_letter(&a.name), a)).collect();
-    sorted.sort_by_cached_key(|(letter, a)| (letter.clone(), sort_name(&a.name).to_lowercase()));
+    let by = |a: &ArtistRow| a.sorts_as.as_deref().unwrap_or(&a.name).to_owned();
+    let mut sorted: Vec<(String, &ArtistRow)> = artists.iter().map(|a| (index_letter(&by(a)), a)).collect();
+    sorted.sort_by_cached_key(|(letter, a)| (letter.clone(), sort_name(&by(a)).to_lowercase()));
     for (letter, a) in sorted {
         match index.last_mut() {
             Some(last) if last.name == letter => last.artist.push(artist(a, st)),
@@ -254,7 +255,7 @@ const fn content_type(c: Codec) -> &'static str {
 
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
     let (path, size) = match &t.source {
-        RowSource::File { path, size } => (path.clone(), *size),
+        RowSource::File { path, size, .. } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
         RowSource::Stream(provider) => (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0),
     };
@@ -455,17 +456,18 @@ mod tests {
             id: Id::from_raw(id),
             uid: chorus_domain::id::Uid::from_u128(0x7e57_0011),
             name: name.into(),
+            sorts_as: (name == "Волна").then(|| "volna".to_owned()),
             album_count: 1,
             has_image: false,
             image_mark: None,
             cover: None,
         };
         let idx = artist_index(
-            &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],
+            &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes"), row(5, "Волна")],
             &Personal::default(),
         );
         let names: Vec<_> = idx.index.iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(names, ["#", "A", "B"]);
+        assert_eq!(names, ["#", "A", "B", "V"]);
         assert_eq!(idx.index[2].artist.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["The Beatles", "Burial"]);
     }
 }

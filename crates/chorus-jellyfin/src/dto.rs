@@ -12,6 +12,7 @@ use chorus_domain::rating::Stars;
 use chorus_domain::time::UnixMs;
 use chorus_services::listing::Marks;
 use chorus_services::model::{AlbumRow, ArtistRow, GenreRow, PlaylistRow, RowSource, TrackRow};
+use chorus_services::romanise::reading;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -102,7 +103,7 @@ impl Look<'_> {
         let lead_id = of_album.map_or(t.artist_uid, |a| a.artist_uid);
         let mut out = json!({
             "Name": t.title, "ServerId": self.server, "Id": id, "Type": "Audio", "MediaType": "Audio", "IsFolder": false,
-            "SortName": sort_key(&t.title, KeyKind::Text), "CanDownload": true, "LocationType": "FileSystem",
+            "SortName": sort_key(&reading(&t.title, []), KeyKind::Text), "CanDownload": true, "LocationType": "FileSystem",
             "RunTimeTicks": ticks(t.duration_ms.unwrap_or(0)), "Container": container(t),
             "Album": t.album, "AlbumId": album, "ParentId": album, "AlbumPrimaryImageTag": album,
             "AlbumArtist": lead, "AlbumArtists": credited(lead, lead_id.map(Uid::uuid)),
@@ -135,7 +136,7 @@ impl Look<'_> {
         let artists = credited(&a.artist, a.artist_uid.map(Uid::uuid));
         let mut out = json!({
             "Name": a.name, "ServerId": self.server, "Id": id, "Type": "MusicAlbum", "IsFolder": true,
-            "SortName": sort_key(&a.name, KeyKind::Text), "DateCreated": UnixMs(a.created_ms).iso8601(),
+            "SortName": sort_key(&reading(&a.name, []), KeyKind::Text), "DateCreated": UnixMs(a.created_ms).iso8601(),
             "ParentId": guid(LIBRARY), "ChildCount": a.song_count, "RecursiveItemCount": a.song_count,
             "RunTimeTicks": ticks(a.duration_ms), "CumulativeRunTimeTicks": ticks(a.duration_ms),
             "AlbumArtist": a.artist, "AlbumArtists": artists, "Artists": [a.artist], "ArtistItems": artists,
@@ -151,9 +152,10 @@ impl Look<'_> {
     pub fn artist(&self, a: &ArtistRow) -> Value {
         let id = guid(a.uid.uuid());
         let p = &self.marks.personal;
+        let sorts_as = a.sorts_as.clone().unwrap_or_else(|| sort_key(&a.name, KeyKind::Artist));
         json!({
             "Name": a.name, "ServerId": self.server, "Id": id, "Type": "MusicArtist", "IsFolder": true,
-            "SortName": sort_key(&a.name, KeyKind::Artist), "ParentId": guid(LIBRARY),
+            "SortName": sorts_as, "ParentId": guid(LIBRARY),
             "ChildCount": a.album_count, "AlbumCount": a.album_count,
             "ImageTags": if a.has_image { json!({ "Primary": id }) } else { json!({}) }, "BackdropImageTags": [],
             "UserData": user_data(&id, p.artists.contains_key(&a.id), p.artist_ratings.get(&a.id).copied(), None),

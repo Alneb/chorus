@@ -88,7 +88,7 @@ Every change to the library is an event: merges, splits, edits, credit rules, li
 {"from": {"kind": "recording", "id": "<uuid>"}, "into": {"kind": "recording", "id": "<uuid>"}}
 ```
 
-Recordings, releases, release groups and artists can be merged. Two kinds in one request, or two ids that are one entity
+Recordings, releases, release groups, artists and genres can be merged. Two kinds in one request, or two ids that are one entity
 already, are refused. The merged-away id keeps answering with a redirect to the survivor.
 
 ## Scans

@@ -11,7 +11,7 @@ use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
-use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Track};
+use chorus_domain::entity::{Artist, Copy, Genre, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
@@ -58,6 +58,11 @@ pub enum Edit {
     ArtistGenres(Id<Artist>, Option<Vec<String>>),
     /// `true` hides the recording; `false` shows it again.
     HideRecording(Id<Recording>, bool),
+    /// What a genre is called, whatever a source calls it. The name of another genre is refused while something
+    /// is of that one.
+    RenameGenre(Id<Genre>, String),
+    /// `true`: in no list, and no song shows it; `false`: shown again.
+    HideGenre(Id<Genre>, bool),
     CopyProvenance(Id<Copy>, Provenance),
     /// The service a download or a purchase came from (`None`: none, or not known). Like
     /// [`Self::CopyProvenance`], it makes the copy's whole origin the owner's: no scan or
@@ -145,6 +150,8 @@ impl Edit {
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
             Self::ArtistGenres(..) => ("artist", "genre"),
             Self::HideRecording(..) => ("recording", "hidden"),
+            Self::RenameGenre(..) => ("genre", "name"),
+            Self::HideGenre(..) => ("genre", "hidden"),
             Self::CopyProvenance(..) => ("copy", "provenance"),
             Self::CopyService(..) => ("copy", "service"),
             Self::MoveTrack { .. } => ("track", "release"),
@@ -208,18 +215,18 @@ impl Edit {
                 let v = text(k.map(ArtistKind::as_str));
                 p("artist", id.raw(), vec![("kind", v.clone())], Some(v))
             }
-            Self::ArtistSortName(id, s) => {
-                let v = text(clean(s.as_ref(), "sort_name")?.as_deref());
-                p("artist", id.raw(), vec![("sort_name", v.clone())], Some(v))
+            Self::ArtistSortName(id, s) | Self::ArtistDisambiguation(id, s) => {
+                let v = text(clean(s.as_ref(), field)?.as_deref());
+                p("artist", id.raw(), vec![(field, v.clone())], Some(v))
             }
-            Self::ArtistDisambiguation(id, s) => {
-                let v = text(clean(s.as_ref(), "disambiguation")?.as_deref());
-                p("artist", id.raw(), vec![("disambiguation", v.clone())], Some(v))
+            Self::HideRecording(_, hide) | Self::HideGenre(_, hide) => {
+                p(entity, self.subject(), vec![(field, json!(i64::from(*hide)))], hide.then_some(Value::Bool(true)))
             }
             // No column of its own: `track_genre` reads the lock.
             Self::ArtistGenres(id, genres) => p("artist", id.raw(), Vec::new(), genres.as_ref().map(|g| json!(g))),
-            Self::HideRecording(id, hide) => {
-                p("recording", id.raw(), vec![("hidden", json!(i64::from(*hide)))], hide.then_some(Value::Bool(true)))
+            Self::RenameGenre(id, name) => {
+                let v = text(clean(Some(name), "the name")?.as_deref());
+                p("genre", id.raw(), vec![("name", v.clone())], Some(v))
             }
             Self::CopyProvenance(id, prov) => {
                 let v = Value::String(prov.as_str().to_owned());
@@ -248,6 +255,7 @@ impl Edit {
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) | Self::GroupArtists(id, _) => id.raw(),
             Self::CopyProvenance(id, _) | Self::CopyService(id, _) => id.raw(),
+            Self::RenameGenre(id, _) | Self::HideGenre(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
             Self::CreditRule { .. } => 0,
         }
@@ -256,7 +264,9 @@ impl Edit {
     /// The journal's event kind.
     const fn kind(&self) -> &'static str {
         match self {
-            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) => "rename",
+            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) | Self::RenameGenre(..) => {
+                "rename"
+            }
             Self::CreditRule { .. } => "credit_rule",
             _ => "set_override",
         }
@@ -354,7 +364,7 @@ impl WriteTx {
                 let text = payload.to_string();
                 sqlx::query!("UPDATE event SET payload = ? WHERE id = ?", text, event).execute(self.conn()).await?;
             }
-            (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
+            (_, _, Some(place)) => self.set_edited(edit, &place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
         self.save_steps(event, &steps).await?;
@@ -783,6 +793,9 @@ impl WriteTx {
         }
         if let Some(c) = change_of(entity, id) {
             self.record(c);
+        }
+        if entity == "genre" && payload["field"] == "name" {
+            self.after_genre_rename_undo(id, payload).await?;
         }
         self.touch_named(entity, payload["field"].as_str().unwrap_or_default(), id);
         self.record_releases(payload);

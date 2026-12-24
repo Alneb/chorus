@@ -81,7 +81,7 @@ pub async fn list(
     Ok(Json(ops.into_iter().map(dto).collect()))
 }
 
-/// The rules that say where files belong, and the ones chorus comes with.
+/// The rules that say where files belong, the ones chorus comes with, and those kept under a name.
 #[utoipa::path(get, path = "/api/moves/rules", tag = "curation", operation_id = "move_rules",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = MoveRules), (status = 403, body = ErrorBody)))]
@@ -90,7 +90,8 @@ pub async fn rules(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<MoveRules>, ApiError> {
     let rules = state.svc().moves().rules().await.map_err(service_err)?;
-    Ok(Json(MoveRules { rules: rules.as_str().to_owned(), default: DEFAULT_RULES.to_owned() }))
+    let sets = state.svc().moves().rule_sets().await.map_err(service_err)?;
+    Ok(Json(MoveRules { rules: rules.as_str().to_owned(), default: DEFAULT_RULES.to_owned(), sets }))
 }
 
 /// Whether rules can be read, and at which line they can't. For an editor, as they are typed.

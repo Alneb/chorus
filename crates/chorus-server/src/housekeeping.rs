@@ -120,6 +120,24 @@ pub fn erasing(store: Store) -> Job {
     .whole()
 }
 
+/// How long an entry of a person's own journal stays once it can't be undone any more.
+const MARKS_KEPT_FOR: Duration = Duration::from_secs(365 * 24 * 3600);
+
+/// Drop the old entries of people's own journals that nothing can be undone with, once a day [G-042].
+pub fn journals(store: Store) -> Job {
+    Job::new("old journal entries", Duration::from_secs(24 * 3600), move || {
+        let store = store.clone();
+        async move {
+            let dropped = store.drop_spent_marks(MARKS_KEPT_FOR).await?;
+            if dropped > 0 {
+                info!(dropped, "old entries of people's own journals dropped");
+            }
+            Ok(false)
+        }
+    })
+    .when_due()
+}
+
 /// The transcode and art caches' limits, in bytes.
 fn cache_limits(s: &ServerSettings) -> (u64, u64) {
     let bytes = |mib: u32| u64::from(mib) * 1024 * 1024;

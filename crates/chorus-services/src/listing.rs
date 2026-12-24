@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use chorus_domain::id::{ArtistId, DeviceId, Id, ReleaseId, TrackId, UserId};
 use chorus_domain::key::{KeyKind, sort_key};
+use chorus_search::reading;
 use chorus_store::{ListFacts, ListScope, Personal, PlayCounts};
 
 use crate::Services;
@@ -327,7 +328,8 @@ fn ordered(facts: Vec<ListFacts>, kind: ListKind, wish: &ListWish, marks: &Marks
     let without: HashSet<i64> = wish.without.iter().copied().collect();
     let names = &wish.names;
     let of_name = if matches!(kind, ListKind::Artists { .. }) { KeyKind::Artist } else { KeyKind::Text };
-    let key = |s: &Option<String>| s.as_deref().map(|s| sort_key(s, KeyKind::Text)).filter(|s| !s.is_empty());
+    let key =
+        |s: &Option<String>| s.as_deref().map(|s| sort_key(&reading(s, []), KeyKind::Text)).filter(|s| !s.is_empty());
     let (starts, from, below) = (key(&names.starts_with), key(&names.from), key(&names.below));
     let wants = |s: ListSort| wish.sorts.iter().any(|(w, _)| *w == s);
     let (by_artist, by_album, dice) = (wants(ListSort::Artist), wants(ListSort::Album), RandomState::new());

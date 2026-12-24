@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **274**
-- called by client-core: **232 of 274 (85 %)**
-- reached from the TUI (through client-core): **110 of 274 (40 %)** certain, at most 130 counting ambiguous names
-- called by the web: **264 of 274 (96 %)**
-- client-core public functions the TUI reaches: **391 of 893 (44 %)** certain, at most 666
-- client code: client-core 30,107 lines, chorus-tui 12,205 lines; TUI files that never touch the terminal: 13 (2,611 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **276**
+- called by client-core: **234 of 276 (85 %)**
+- reached from the TUI (through client-core): **111 of 276 (40 %)** certain, at most 131 counting ambiguous names
+- called by the web: **266 of 276 (96 %)**
+- client-core public functions the TUI reaches: **391 of 896 (44 %)** certain, at most 666
+- client code: client-core 30,173 lines, chorus-tui 12,205 lines; TUI files that never touch the terminal: 13 (2,611 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -114,7 +114,9 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/exclusions/{kind}/{id}` | `exclude` | — | — | yes |
 | `POST /api/file-tags` | `file_tags` | `Api::file_tags` | — | yes |
 | `GET /api/genres` | `genres` | `Api::genres` | maybe | yes |
+| `GET /api/genres/hidden` | `hidden_genres` | `Api::genre_index`, `Api::hidden_genres` | yes | yes |
 | `GET /api/genres/index` | `genre_index` | `Api::genre_index` | yes | yes |
+| `PATCH /api/genres/{id}` | `edit_genre` | `Api::edit_genre` | — | yes |
 | `GET /api/genres/{id}/albums` | `genre_albums` | `Api::genre_albums`, `Api::genre_index` | yes | yes |
 | `GET /api/genres/{id}/tracks` | `genre_tracks` | `Api::genre_tracks`, `Api::genre_index` | yes | yes |
 | `GET /api/history` | `list_history` | `Api::history` | yes | yes |

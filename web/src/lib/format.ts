@@ -2,10 +2,14 @@ import type { Track } from "./data";
 
 export { clock } from "./view.ts";
 
-/** "33 minutes", "5 hours". */
+/** Up to here the minutes of the hours are told: of an album they matter, of days of music they don't. */
+const EXACT_MINUTES = 10 * 60;
+
+/** "33 minutes", "1 h 15 min", "24 hours". */
 export function span(ms: number): string {
   const minutes = Math.round(ms / 60_000);
   if (minutes < 60) return count(minutes, "minute");
+  if (minutes < EXACT_MINUTES) return minutes % 60 === 0 ? count(minutes / 60, "hour") : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
   return count(Math.round(minutes / 60), "hour");
 }
 
