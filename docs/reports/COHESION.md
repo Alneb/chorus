@@ -221,7 +221,7 @@ shared things too (the store's seams).
 | `crates/chorus-store/src/playlist_journal.rs` | 325 | 2 | 1 | 3 | 0.21 |  | 83 % |  |
 | `crates/chorus-services/src/scrobble/reports.rs` | 367 | 1 | 0 | 2 | 0.20 |  | 71 % |  |
 | `crates/chorus-store/src/playlist_folder.rs` | 345 | 3 | 2 | 5 | 0.20 |  | 39 % |  |
-| `crates/chorus-services/src/connect.rs` | 729 | 4 | 3 | 6 | 0.20 |  | 45 % |  |
+| `crates/chorus-services/src/connect.rs` | 732 | 4 | 3 | 6 | 0.20 |  | 45 % |  |
 | `crates/chorus-tui/src/page.rs` | 330 | 2 | 1 | 4 | 0.19 |  | 57 % |  |
 | `crates/chorus-services/src/suggestions.rs` | 501 | 2 | 1 | 4 | 0.18 |  | 77 % |  |
 | `crates/chorus-store/src/delivery.rs` | 314 | 2 | 1 | 3 | 0.17 |  | 72 % |  |
