@@ -19,7 +19,7 @@ use chorus_services::lyrics::ShownLyrics;
 use chorus_services::model::TrackRow;
 use serde::Serialize;
 
-use crate::ids::SubsonicId;
+use crate::ids;
 use crate::response::{Format, SubsonicError, ok, to_value};
 use crate::{Params, internal};
 
@@ -136,9 +136,7 @@ pub(crate) async fn by_song_id(
     p: &Params,
     f: Format,
 ) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("song"));
-    };
+    let id = ids::song(svc, p.require("id")?).await?;
     let t = svc.library().track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
     let enhanced = p.get("enhanced") == Some("true");
     let mut shown = versions(svc, &t, user).await?;

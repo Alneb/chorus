@@ -35,8 +35,8 @@
   });
   const small = new MediaQuery("max-width: 720px");
 
-  async function mix(): Promise<void> {
-    player.play({ kind: "mix" }, await everything());
+  async function shuffle(): Promise<void> {
+    player.play({ kind: "library" }, await everything());
   }
 
   /** Asked for in place of the first ones picked. */
@@ -50,10 +50,10 @@
   <h1 {@attach pageName.is("Home")}>{greeting}</h1>
   {#if small.current}
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
-    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" size={22} /></button>
+    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={22} /></button>
     <button type="button" class="round" aria-haspopup="menu" aria-label="You: settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={22} /></button>
   {:else}
-    <button type="button" class="go" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" />Shuffle everything</button>
+    <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
 </header>
 

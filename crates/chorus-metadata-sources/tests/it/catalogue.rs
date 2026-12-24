@@ -133,6 +133,35 @@ async fn songs_are_found_by_isrc_id_and_text() {
 }
 
 #[tokio::test]
+async fn a_song_of_somebody_with_very_many_is_found_by_its_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalogue.db");
+    write(&path, "2").await;
+    let db = SqlitePool::connect_with(SqliteConnectOptions::new().filename(&path)).await.unwrap();
+    // 1,100 more they only play on, led by the other; one of a namesake with their words in the name.
+    sqlx::raw_sql(
+        "INSERT INTO artist VALUES (3, zeroblob(16), 'Burial Choir', 'burial choir', 1, 1);
+         WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+         INSERT INTO track SELECT i, zeroblob(16), NULL, 'Piece ' || i, 'piece ' || i, 1000, 2, 1, i, 1, 0 FROM n;
+         INSERT INTO track_artist SELECT rowid, 2, 0 FROM track WHERE rowid >= 100;
+         INSERT INTO track_artist SELECT rowid, 1, 1 FROM track WHERE rowid >= 100;
+         INSERT INTO track_fts (rowid, title, artist) SELECT rowid, name_key, 'four tet' FROM track WHERE rowid >= 100;
+         INSERT INTO track VALUES (9, zeroblob(16), NULL, 'Moth', 'moth', 1000, 2, 1, 9, 99, 0);
+         INSERT INTO track_artist VALUES (9, 3, 0);
+         INSERT INTO track_fts (rowid, title, artist) VALUES (9, 'moth', 'burial choir');",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    db.close().await;
+    let c = Catalogue::open(&path).await.unwrap();
+    let found = c.candidates(&song("Moth", "Burial"), 10).await.unwrap();
+    assert_eq!(found.iter().map(|r| r.facts.artists.clone()).collect::<Vec<_>>(), [["Burial", "Four Tet"]]);
+    // One they don't lead is found as well.
+    assert_eq!(c.candidates(&song("Piece 700", "Burial"), 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn an_album_has_its_tracks_and_an_artist_their_own_albums() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("catalogue.db");

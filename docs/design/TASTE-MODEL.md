@@ -1,6 +1,6 @@
 # Taste model
 
-This page describes a planned design; nothing on it is built [G-183]. The model would learn what a person likes and
+This page describes a planned design [G-183]. Of it, the [radio](RADIO.md) and its map of artists are built. The model would learn what a person likes and
 propose artists and songs they don't know. It would join today's blend of outside sources
 ([DISCOVERY](DISCOVERY.md) §11) as one more source. The page is for developers.
 
@@ -54,9 +54,7 @@ and not played rests for two weeks. Each song names the ones of the user's it li
 | 6 | new songs by artists they have barely heard |
 | 6 | unheard songs by artists they know well |
 
-**Radio.** A radio starts at an artist, a song, an album or a group and picks one song after another. Three independent
-controls steer it: how far it wanders, how much is new, and whether the language stays the same. Shared listeners decide
-what is near; genres keep a step from jumping. Refused artists and songs never play.
+**Radio.** Built, with a map of artists: [Radio](RADIO.md).
 
 ## Where it would run
 

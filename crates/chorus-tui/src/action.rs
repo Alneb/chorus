@@ -172,7 +172,8 @@ actions! {
     Rate5 = "rate-5", "rate 5★ (also loves)";
     Unrate = "unrate", "clear the rating";
     StarAlbum = "star-album", "star the album (again: unstar)";
-    Hide = "hide", "hide from shuffle (again: show)";
+    Hide = "hide", "don't play this song again (once more: it may)";
+    HideArtist = "hide-artist", "no more of this artist (once more: they may play)";
     EnqueueMode = "enqueue-mode", "enqueue mode (Enter adds)";
     Up = "up", "up";
     Down = "down", "down";
@@ -227,7 +228,8 @@ actions! {
     Shuffle = "shuffle", "shuffle on / off";
     ShuffleAll = "shuffle-all", "shuffle all the library";
     PlayMix = "play-mix", "play a mix: random songs by your shuffler (needs the server)";
-    MixAround = "mix-around", "play music like the selected song, album or artist (needs the server)";
+    MixAround = "mix-around", "start a radio around the selected song, album, artist or playlist (needs the server)";
+    StopRadio = "stop-radio", "stop the radio after this song";
     Genres = "genres", "genres: browse them, play one or a mix of it (needs the server)";
     Download = "download", "own the streamed song: fetch its file into the library (needs the server)";
     Composers = "composers", "composers: who wrote your songs, and play them (needs the server)";
@@ -255,6 +257,7 @@ const fn group_of(a: Action) -> Group {
         | A::ShuffleAll
         | A::PlayMix
         | A::MixAround
+        | A::StopRadio
         | A::SleepTimer
         | A::Devices => Group::Playback,
         A::ShowNow
@@ -293,7 +296,8 @@ const fn group_of(a: Action) -> Group {
         | A::Unrate
         | A::StarAlbum
         | A::Download
-        | A::Hide => Group::Marks,
+        | A::Hide
+        | A::HideArtist => Group::Marks,
         A::Up
         | A::Down
         | A::MarkUp
@@ -516,6 +520,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Unrate, &[&[c('s'), c('0')]]),
     b(G, A::StarAlbum, &[&[c('S')]]),
     b(G, A::Hide, &[&[c('H')]]),
+    b(G, A::HideArtist, &[&[c('g'), c('H')]]),
     b(G, A::EnqueueMode, &[&[c('i')]]),
     b(Li, A::Up, &[&[c('k')], &[k(KeyCode::Up)]]),
     b(Li, A::Down, &[&[c('j')], &[k(KeyCode::Down)]]),
@@ -554,8 +559,9 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     // `g m`: "go mix" [G-259], next to `g r`.
     b(G, A::PlayMix, &[&[c('g'), c('m')]]),
-    // `g M`: a mix around the selection [G-248].
+    // `g M`: a radio around the selection [G-248]; `g X` ends it.
     b(G, A::MixAround, &[&[c('g'), c('M')]]),
+    b(G, A::StopRadio, &[&[c('g'), c('X')]]),
     // `g e`: "gEnres" [G-245] (`g g` is the top of a list).
     b(G, A::Genres, &[&[c('g'), c('e')]]),
     // `g c`: "composers" [G-119].

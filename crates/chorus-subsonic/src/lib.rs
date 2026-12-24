@@ -23,6 +23,7 @@
 //! and needs the `curate` scope no Subsonic app has by default.
 
 mod audio;
+mod bookmarks;
 mod deciding;
 mod folders;
 mod genres;
@@ -73,6 +74,8 @@ pub struct SubsonicState {
     pub transcoder: Transcoder,
     /// The stream providers: a kept stream plays in Subsonic apps too (G-007).
     pub discover: Discover,
+    /// Which songs most people play of an artist (docs/design/RADIO.md).
+    pub map: Option<Map>,
     /// Cover art copies and thumbnails (chorus-services `art`).
     pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
@@ -87,6 +90,7 @@ pub struct SubsonicState {
 
 use chorus_services::discover::Discover;
 use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Lists};
+use chorus_services::radio::Map;
 
 impl SubsonicState {
     /// The state over these parts, with an empty per-user marks cache.
@@ -94,13 +98,25 @@ impl SubsonicState {
         store: Store,
         search: chorus_services::search::Search,
         auth: Authenticator,
-        media: (Transcoder, chorus_services::art::ArtCache, Discover),
+        media: (Transcoder, chorus_services::art::ArtCache, Discover, Option<Map>),
         scrobbles: chorus_services::scrobble::Scrobbles,
         scans: chorus_services::scans::Scans,
     ) -> Self {
-        let (transcoder, art, discover) = media;
+        let (transcoder, art, discover, map) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, auth, transcoder, discover, art, scrobbles, personal, lists: Lists::default(), scans }
+        Self {
+            store,
+            search,
+            auth,
+            transcoder,
+            discover,
+            map,
+            art,
+            scrobbles,
+            personal,
+            lists: Lists::default(),
+            scans,
+        }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
@@ -171,6 +187,10 @@ enum Method {
     SavePlayQueue {
         by_index: bool,
     },
+    /// Places in songs [G-030].
+    GetBookmarks,
+    CreateBookmark,
+    DeleteBookmark,
 }
 
 impl Method {
@@ -229,6 +249,9 @@ impl Method {
             "getPlayQueueByIndex" => Self::GetPlayQueue { by_index: true },
             "savePlayQueue" => Self::SavePlayQueue { by_index: false },
             "savePlayQueueByIndex" => Self::SavePlayQueue { by_index: true },
+            "getBookmarks" => Self::GetBookmarks,
+            "createBookmark" => Self::CreateBookmark,
+            "deleteBookmark" => Self::DeleteBookmark,
             _ => return None,
         })
     }
@@ -267,8 +290,12 @@ impl Method {
             | Self::GetPlaylists
             | Self::UpdatePlaylist
             | Self::DeletePlaylist
+            | Self::CreateBookmark
+            | Self::DeleteBookmark
             | Self::SavePlayQueue { .. } => Kind::Personal,
-            Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } => Kind::PersonalSongs,
+            Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } | Self::GetBookmarks => {
+                Kind::PersonalSongs
+            }
             Self::Stream
             | Self::GetTranscodeDecision
             | Self::GetTranscodeStream
@@ -566,17 +593,13 @@ async fn dispatch(
         Method::GetSimilarSongs2 => {
             similar::songs(svc, p, f, "similarSongs2", need_device(device, "a mix needs a user")?, &st).await?
         }
-        Method::GetTopSongs => similar::top(svc, p, f, need_device(device, "plays need a user")?, &st).await?,
+        Method::GetTopSongs => similar::top(app, p, f, need_device(device, "plays need a user")?, &st).await?,
         Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo", &pictures).await?,
         Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2", &pictures).await?,
         Method::GetAlbumInfo => info::album(svc, p, f, &pictures).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
-        Method::Star | Method::Unstar => {
-            star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
-            ok(f, None, None)
-        }
-        Method::SetRating => {
-            set_rating(app, p, need_device(device, "setRating needs a device")?).await?;
+        Method::Star | Method::Unstar | Method::SetRating | Method::CreateBookmark | Method::DeleteBookmark => {
+            mark(app, method, p, need_device(device, "marks are a user's")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
@@ -603,7 +626,19 @@ async fn dispatch(
         Method::GetPlayQueue { .. } | Method::SavePlayQueue { .. } => {
             queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
         }
+        Method::GetBookmarks => bookmarks::list(svc, f, need_device(device, "bookmarks are a user's")?, &st).await?,
     })
+}
+
+/// A method that changes something of the user's own and answers nothing.
+async fn mark(app: &SubsonicState, method: Method, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    match method {
+        Method::Star | Method::Unstar => star(app, p, device, method == Method::Star).await,
+        Method::SetRating => set_rating(app, p, device).await,
+        Method::CreateBookmark => bookmarks::put(app.svc(), p, device).await,
+        Method::DeleteBookmark => bookmarks::remove(app.svc(), p, device).await,
+        _ => Err(SubsonicError::new(ErrorCode::Generic, "not a mark")),
+    }
 }
 
 /// An album with its songs.

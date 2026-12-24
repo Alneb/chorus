@@ -7,7 +7,7 @@
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
   import { player } from "../lib/player";
-  import type { Route } from "../lib/router.svelte";
+  import { href, type Route } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
@@ -74,7 +74,7 @@
     {#snippet head(url: string | null | undefined)}
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
         <PageHead title={a.name} picture={portrait}>
-          <p class="soft">{[a.disambiguation ?? "", count(owned.length, "album")].filter((x) => x !== "").join(" · ")}</p>
+          <p class="soft">{#if (a.disambiguation ?? "") !== ""}{a.disambiguation} · {/if}<a href={href({ page: "edit", of: { kind: "artist", id: a.id } })} title="Change genres">{(a.genres ?? []).length === 0 ? "Add genres" : (a.genres ?? []).slice(0, 3).join(", ")}</a> · {count(owned.length, "album")}</p>
           <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}

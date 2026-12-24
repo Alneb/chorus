@@ -37,7 +37,12 @@ impl App {
                 page::Row::Entry(i) => p.entries.get(*i),
                 _ => None,
             });
-            (p.id, steps.map(|e| Step { entry: e.entry, track: e.track, wanted: !e.matched }).collect())
+            (
+                p.id,
+                steps
+                    .map(|e| Step { entry: e.entry, track: e.track, wanted: !e.matched && e.track.is_none() })
+                    .collect(),
+            )
         }) else {
             return QueueOp::Replace { tracks, start };
         };

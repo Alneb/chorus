@@ -344,6 +344,9 @@ pub struct ArtistProfile {
     /// Tells two artists of one name apart.
     pub disambiguation: Option<String>,
     pub mbid: Option<String>,
+    /// What they play, the strongest first (GENRES.md).
+    #[serde(default)]
+    pub genres: Vec<String>,
     /// The primary first.
     pub aliases: Vec<AliasDto>,
     pub relations: Vec<RelationDto>,

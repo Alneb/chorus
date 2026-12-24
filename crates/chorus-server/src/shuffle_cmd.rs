@@ -35,7 +35,7 @@ pub async fn run(store: &Store, args: &ShuffleMetricsArgs) -> anyhow::Result<()>
     let user = store.user_by_name(&args.user).await?.with_context(|| format!("no user named {}", args.user))?;
     let candidates = store.mix_candidates(user.id, Years::default(), None).await?;
     anyhow::ensure!(!candidates.is_empty(), "{} has no playable track to shuffle", args.user);
-    let entries: Vec<Entry<i64, i64>> = candidates.iter().map(entry).collect();
+    let entries: Vec<Entry<i64, i64>> = candidates.iter().map(|c| entry(c, Algorithm::Pure)).collect();
     let artists = entries.iter().map(|e| e.artist).collect::<HashSet<_>>().len();
     let albums = entries.iter().map(|e| e.album).collect::<HashSet<_>>().len();
     println!(
@@ -44,18 +44,18 @@ pub async fn run(store: &Store, args: &ShuffleMetricsArgs) -> anyhow::Result<()>
         args.runs,
         args.seed
     );
-    let rows: Vec<Row> = [Algorithm::Pure, Algorithm::Spread, Algorithm::Weighted]
+    let rows: Vec<Row> = Algorithm::ALL
         .into_iter()
-        .map(|a| measure(&entries, a, args))
+        .map(|a| measure(&candidates.iter().map(|c| entry(c, a)).collect::<Vec<_>>(), a, args))
         .collect();
     println!(
-        "{:<9} {:<6} {:>15} {:>11} {:>9} {:>10} {:>9}",
+        "{:<12} {:<6} {:>15} {:>11} {:>9} {:>10} {:>9}",
         "algorithm", "key", "adjacent", "run", "gap", "10-windows", "ms/order"
     );
     for r in &rows {
         for (key, s) in [("artist", &r.artist), ("album", &r.album)] {
             println!(
-                "{:<9} {key:<6} {:>15} {:>11} {:>9} {:>10} {:>9.2}",
+                "{:<12} {key:<6} {:>15} {:>11} {:>9} {:>10} {:>9.2}",
                 r.algorithm.name(),
                 format!("{:.1} / {}", s.adjacent_mean, s.adjacent_worst),
                 format!("{:.2} / {}", s.run_mean, s.run_worst),
@@ -72,8 +72,8 @@ pub async fn run(store: &Store, args: &ShuffleMetricsArgs) -> anyhow::Result<()>
 }
 
 /// A candidate as the shufflers take it; a track with no credit is its own artist.
-fn entry(c: &MixCandidate) -> Entry<i64, i64> {
-    Entry { id: c.track, artist: c.artist.unwrap_or(-c.track), album: c.album, weight: c.taste.weight() }
+fn entry(c: &MixCandidate, algorithm: Algorithm) -> Entry<i64, i64> {
+    Entry { id: c.track, artist: c.artist.unwrap_or(-c.track), album: c.album, weight: c.taste.weight_in(algorithm) }
 }
 
 fn measure(entries: &[Entry<i64, i64>], algorithm: Algorithm, args: &ShuffleMetricsArgs) -> Row {

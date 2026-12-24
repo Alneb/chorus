@@ -31,8 +31,9 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::found::{follow, uid_map};
+use crate::guests::{guest, within_reach};
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {
     auth.principal.user().id
@@ -254,31 +255,67 @@ pub struct ScopeQuery {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [ExclusionDto]), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn exclusions(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<ScopeQuery>,
 ) -> Result<Json<Vec<ExclusionDto>>, ApiError> {
+    let user = auth.principal.user().id;
     let scopes = q.scope.map_or_else(|| ExclusionScope::ALL.to_vec(), |s| vec![s]);
     let mut rows = Vec::new();
     for scope in scopes {
-        let targets = state.svc().per_user().exclusions(me(&auth), scope).await.map_err(service_err)?;
+        let targets = state.svc().per_user().exclusions(user, scope).await.map_err(service_err)?;
         rows.extend(targets.into_iter().map(|t| (scope, t)));
+    }
+    if guest(&auth.principal).is_some() {
+        // Of what they hid as a member, only what they reached since.
+        let mut theirs = Vec::with_capacity(rows.len());
+        for row in rows {
+            if reached(&state, &auth.principal, row.1).await? {
+                theirs.push(row);
+            }
+        }
+        rows = theirs;
     }
     let targets: Vec<Target> = rows.iter().map(|(_, t)| *t).collect();
     let names = refs(&state, &targets).await?;
     Ok(Json(rows.into_iter().filter_map(|(scope, t)| Some(ExclusionDto { scope, target: *names.get(&t)? })).collect()))
 }
 
+/// Whether a guest reached what `target` names.
+async fn reached(state: &ApiState, caller: &Principal, target: Target) -> Result<bool, ApiError> {
+    match target {
+        Target::Recording(r) => match within_reach(state, caller, &[r]).await {
+            Ok(()) => Ok(true),
+            Err(ApiError::NotFound(_)) => Ok(false),
+            Err(e) => Err(e),
+        },
+        Target::Artist(a) => state.svc().radio().guest_met(caller.user().id, a).await.map_err(service_err),
+        Target::ReleaseGroup(_) => Ok(false),
+    }
+}
+
 async fn set_exclusion(
-    state: &ApiState,
-    user: UserId,
+    state: &Arc<ApiState>,
+    caller: &Principal,
     uri: &Uri,
     (kind, id): (TargetKind, String),
     scope: ExclusionScope,
     on: bool,
 ) -> Result<ExclusionOut, ApiError> {
-    let target = target_of(state, uri, kind, &id).await?;
+    let user = caller.user().id;
+    let target = match target_of(state, uri, kind, &id).await {
+        // That it was merged is no news for a guest.
+        Err(ApiError::Moved { .. }) if guest(caller).is_some() => return Err(ApiError::NotFound("item")),
+        found => found?,
+    };
+    // An answer would say what the library has.
+    if guest(caller).is_some() && !reached(state, caller, target).await? {
+        return Err(ApiError::NotFound("item"));
+    }
     let changed = state.svc().per_user().set_exclusion(user, scope, target, on).await.map_err(service_err)?;
+    if changed {
+        crate::radio::follow(state, user);
+    }
     Ok(ExclusionOut { scope, target: one_ref(state, target).await?, excluded: on, changed })
 }
 
@@ -290,14 +327,14 @@ async fn set_exclusion(
     responses((status = 200, body = ExclusionOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
         (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn exclude(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     uri: Uri,
     Path(path): Path<(TargetKind, String)>,
     Query(q): Query<ScopeQuery>,
 ) -> Result<Json<ExclusionOut>, ApiError> {
     let scope = q.scope.unwrap_or(ExclusionScope::ShuffleRadio);
-    set_exclusion(&state, me(&auth), &uri, path, scope, true).await.map(Json)
+    set_exclusion(&state, &auth.principal, &uri, path, scope, true).await.map(Json)
 }
 
 /// Let shuffle and radio pick it again.
@@ -307,14 +344,14 @@ pub async fn exclude(
     responses((status = 200, body = ExclusionOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
         (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn include(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     uri: Uri,
     Path(path): Path<(TargetKind, String)>,
     Query(q): Query<ScopeQuery>,
 ) -> Result<Json<ExclusionOut>, ApiError> {
     let scope = q.scope.unwrap_or(ExclusionScope::ShuffleRadio);
-    set_exclusion(&state, me(&auth), &uri, path, scope, false).await.map(Json)
+    set_exclusion(&state, &auth.principal, &uri, path, scope, false).await.map(Json)
 }
 
 // ───────────────────────────── the caller's own journal ─────────────────────────────

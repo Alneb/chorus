@@ -362,7 +362,8 @@ async fn serve(
     // reason logged, when no extractor environment is found.
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let measuring = loudness.measuring(store, &ffmpeg, &discover);
-    let media = (transcoder.clone(), art.clone(), discover.clone());
+    let map = sources.map().await;
+    let media = (transcoder.clone(), art.clone(), discover.clone(), map.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
     let state =
         Arc::new(SubsonicState::new(store.clone(), search.clone(), auth, media, scrobbles.clone(), scans.clone()));
@@ -394,15 +395,14 @@ async fn serve(
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
             .with_metadata(metadata.clone())
-            .with_discogs(sources.discogs_pages(&musicbrainz.agent())?),
+            .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
+            .with_map(map),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
     });
-    if let Some(address) = told {
-        chorus_server::found_by::start(address, api.server_id()).await?;
-    }
+    chorus_server::found_by::start(told, api.server_id()).await?;
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
@@ -570,7 +570,7 @@ impl Beside {
     ) -> Self {
         let store = api.store.clone();
         // Expired sessions and the playlist-entry re-match, hourly.
-        api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
+        api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone(), api.discover.clone()));
         let (of, art) = (store.clone(), api.art.clone());
         let covers = tokio::spawn(chorus_services::background::kept_alive("covers", move || {
             chorus_services::art::marks::keep(of.clone(), art.clone())

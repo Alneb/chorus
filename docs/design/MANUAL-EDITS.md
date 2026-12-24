@@ -20,7 +20,7 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 
 | Route | Fields |
 |---|---|
-| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation` |
+| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation`, `genres` |
 | `PATCH /api/library/release-groups/{id}` | `primary_type`, `artists`, `default_edition` |
 | `PATCH /api/library/releases/{id}` | `title`, `date`, `status`, `country` (two capital letters), `barcode` |
 | `PATCH /api/library/recordings/{id}` | `title`, `version`, `hidden` |
@@ -28,6 +28,8 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 
 - **`artists`** says who an album is by, on all of its editions: `[{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]`.
   Its songs keep their own artists.
+- **`genres`** says what an artist plays, the main genre first: `["ska", "punk rock"]`. `null` goes back to what the
+  sources say. A song or an album that has genres of its own keeps them ([Genres](GENRES.md)).
 - **`default_edition`** is the edition that the album shows first. It must be one of the album's; `null` lets chorus
   choose again ([Identity](IDENTITY.md)).
 - **`hidden`** takes a song out of lists. A person's marks on it stay.

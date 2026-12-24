@@ -59,15 +59,15 @@ def library(p: Phone) -> None:
 
 
 def slide_tabs(p: Phone, start: int, end: int) -> None:
-    """Drag the library's tabs sideways, wherever the row is: it moves down with the status bar."""
-    shown = (p.find(t) for t in ("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades"))
+    """Drag the library's or the history's tabs sideways, wherever the row is: it moves down with the status bar."""
+    shown = (p.find(t) for t in ("Statistics", "Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades"))
     row = next((n.y for n in shown if n is not None), 283)
     p.shell(f"input swipe {start} {row} {end} {row} 300")
     time.sleep(0.5)
 
 
 def library_tab(p: Phone, tab: str) -> None:
-    """One of the library's lists; the tabs that don't fit are past the right edge."""
+    """One of the library's lists, or a page of the history; the tabs that don't fit are past the right edge."""
     if p.find(tab) is None:
         slide_tabs(p, 900, 200)
     p.tap(tab)
@@ -839,7 +839,25 @@ def pages_that_need_the_server(p: Phone) -> None:
 
 
 @step
-def a_songs_mix_begins_with_it(p: Phone) -> None:
+def an_artist_turned_away_comes_back(p: Phone) -> None:
+    """From the page of what was learned, in the history."""
+    library(p)
+    library_tab(p, "Artists")
+    p.scroll_tap("Harbour Lights")
+    p.tap("More about Harbour Lights")
+    p.scroll_tap("No more of this artist")
+    home(p)
+    p.tap("History", last=True)
+    library_tab(p, "What it learned")
+    p.see("Never played unasked")
+    p.see("Harbour Lights")
+    look(p, "learned")
+    p.tap("Bring back")
+    p.gone("Never played unasked")
+
+
+@step
+def a_songs_radio_begins_with_it(p: Phone) -> None:
     """Also while shuffle is on; two songs, as chance could begin with one. Near the end, for it leaves shuffle on."""
     album(p, "First Light")
     p.tap("Shuffle")
@@ -849,15 +867,24 @@ def a_songs_mix_begins_with_it(p: Phone) -> None:
         album(p, "First Light")
         p.reach(f"More about {song}")
         p.tap(f"More about {song}")
-        p.scroll_tap("Start a mix")
+        p.scroll_tap("Start radio")
         until = time.monotonic() + 20
         while p.song() != f"{song}, Harbour Lights, First Light":
             if time.monotonic() > until:
-                raise Missing(f"a mix around {song} began with “{p.song()}”")
+                raise Missing(f"a radio around {song} began with “{p.song()}”")
             time.sleep(0.5)
         playing(p)
     open_player(p, "Drift")
-    look(p, "mix")
+    p.see("Radio · Drift")
+    look(p, "radio")
+    # Its controls are over what comes next, and so is its end.
+    p.tap("Queue")
+    p.see("Radio · Drift")
+    p.tap("Radio controls")
+    p.see("Stays close")
+    look(p, "radio-controls")
+    p.tap("Stop the radio")
+    p.gone("Radio · Drift")
 
 
 @step

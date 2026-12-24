@@ -21,6 +21,7 @@ pub mod hits;
 pub mod identify;
 pub mod length;
 pub mod once;
+pub mod portraits;
 pub mod search;
 pub mod stand_in;
 pub mod stream_cache;

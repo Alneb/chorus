@@ -55,6 +55,11 @@ pub const MAX_HISTORY: usize = 100;
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EntryId(u64);
 
+impl EntryId {
+    /// Of a song that isn't in the queue yet: no entry has it.
+    pub const NONE: Self = Self(u64::MAX);
+}
+
 /// The queue's edit counter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -125,7 +130,7 @@ pub enum Layer {
 pub struct TrackFacts {
     pub artist: Option<ArtistUid>,
     pub album: Option<ReleaseGroupUid>,
-    pub weight: Weight,
+    pub taste: shuffle::Taste,
     /// Kept out of shuffle (the user's "exclude from shuffle/radio" on the song, its album or its
     /// main artist): left out by every algorithm.
     pub excluded: bool,
@@ -136,13 +141,13 @@ pub trait Facts {
     fn facts(&self, track: TrackUid) -> TrackFacts;
 }
 
-/// Nothing known: each track is its own artist and album, weight neutral, nothing excluded.
+/// Nothing known: each track is its own artist and album, no taste, nothing excluded.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoFacts;
 
 impl Facts for NoFacts {
     fn facts(&self, _: TrackUid) -> TrackFacts {
-        TrackFacts { artist: None, album: None, weight: Weight::NEUTRAL, excluded: false }
+        TrackFacts { artist: None, album: None, taste: shuffle::Taste::default(), excluded: false }
     }
 }
 
@@ -498,6 +503,21 @@ impl Queue {
     /// What plays is the last there is: nothing comes after it, nor again.
     pub fn at_the_end(&self) -> bool {
         self.now.is_some() && self.repeat == Repeat::Off && self.user.is_empty() && self.context_left() == 0
+    }
+
+    /// One song that was played by itself, from no list: found by a search, in all songs, in the history.
+    pub fn is_loose(&self) -> bool {
+        let from_a_list = |s: &ContextRef| {
+            matches!(
+                s,
+                ContextRef::Album { .. }
+                    | ContextRef::AlbumGroup { .. }
+                    | ContextRef::Playlist { .. }
+                    | ContextRef::Artist { .. }
+                    | ContextRef::Liked
+            )
+        };
+        self.context.as_ref().is_some_and(|c| c.entries.len() == 1 && !from_a_list(&c.source))
     }
 
     /// The edit that has `tracks` follow everything: at the end of the context, or queued when there is none.
@@ -942,9 +962,9 @@ fn shuffled(
             let f = facts.facts(e.track);
             let own = e.track.uuid().as_u128();
             let excluded = f.excluded && Some(slot) != first;
-            let weight = if f.excluded { Weight::NEVER } else { f.weight };
-            // Pure and spread leave excluded entries out; weighted gets weight 0 (never).
-            (!excluded || algorithm == Algorithm::Weighted).then(|| shuffle::Entry {
+            let weight = if f.excluded { Weight::NEVER } else { f.taste.weight_in(algorithm) };
+            // Chance leaves excluded entries out; the others get weight 0 (never).
+            (!excluded || algorithm != Algorithm::Pure).then(|| shuffle::Entry {
                 id: slot,
                 artist: f.artist.map_or(own, |a| a.uuid().as_u128()),
                 album: f.album.map_or(own, |a| a.uuid().as_u128()),

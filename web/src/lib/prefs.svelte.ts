@@ -45,8 +45,8 @@ class Prefs {
   equaliser = $state("Off");
   /** How fast songs play, in percent. */
   speed = $state(100);
-  /** The sidebar's playlists: in their folders, or one list. */
-  playlistFolders = $state(true);
+  /** Playlists in their folders. Usually they are one list (owner, 2026-12-24). */
+  inFolders = $state(false);
   /** Artist and search pages leave out what isn't in the library. */
   ownedOnly = $state(false);
   where: Where = $state("all");
@@ -67,7 +67,7 @@ class Prefs {
     this.crossfade = typeof s["crossfade"] === "number" ? Math.min(12, Math.max(0, s["crossfade"])) : 0;
     this.equaliser = typeof s["equaliser"] === "string" ? s["equaliser"] : "Off";
     this.speed = typeof s["speed"] === "number" ? Math.min(200, Math.max(50, s["speed"])) : 100;
-    this.playlistFolders = s["playlistFolders"] !== false;
+    this.inFolders = s["inFolders"] === true;
     this.ownedOnly = s["ownedOnly"] === true;
     this.where = one(WHERES, s["where"], "all");
   }
@@ -79,8 +79,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly, where } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly, where }));
+      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, ownedOnly, where } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, ownedOnly, where }));
     });
   }
 }

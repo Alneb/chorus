@@ -14,8 +14,8 @@ use chorus_store::{AlbumRow, Editions, KnownArtist, Store};
 
 use super::pictures::record_picture;
 use super::{
-    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, SEARCH_WAIT, SOON,
-    Whole, in_time, quietly, unanswered, unknown,
+    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, NEWER_WAIT,
+    SEARCH_WAIT, SOON, Whole, in_time, quietly, unanswered, unknown, within,
 };
 use crate::discover::cover::Picture;
 use crate::discover::search::SearchStatus;
@@ -192,7 +192,13 @@ impl Whole<'_> {
                 m.albums_of_record(&record).await
             };
             let (answer, since) = match patience {
-                Patience::Page => tokio::try_join!(in_time(asked), in_time(since))?,
+                Patience::Page => {
+                    let since = tokio::spawn(since);
+                    let answer = in_time(asked).await?;
+                    // Only the catalogue's list is completed with it.
+                    let wanted = matches!(&answer, Some(Some((_, Source::Catalogue))));
+                    (answer, if wanted { within(NEWER_WAIT, since).await? } else { None })
+                }
                 Patience::Background => (quietly(asked.await)?, quietly(since.await)?),
             };
             let cards = |albums: Vec<Record>| albums.into_iter().filter_map(record_card).collect::<Vec<_>>();

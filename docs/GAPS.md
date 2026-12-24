@@ -63,7 +63,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
-| G-183 | partial | M9 | B | Suggestions do not learn from their outcome, and there is no control between familiar and adventurous. | [TASTE-MODEL](design/TASTE-MODEL.md) |
+| G-183 | partial | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. They have no control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-184 | missing | M9 | B | Suggestions do not use listeners with similar taste, Bandcamp, music blogs or radio stations. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
@@ -72,10 +72,9 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
-| G-377 | missing | M8 | B | History and playlists in the terminal app show streamed songs as plain text. | [TUI](design/TUI.md) |
-| G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
+| G-378 | done | M8 | B | Suggested songs are looked up when the day's list is made, so they start without a search (`Whole::ready` in `crates/chorus-services/src/whole/pictures.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
-| G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
+| G-384 | done | M8 | B | Looking up a song of an artist with very many tracks in the catalogue file asks the word index first. | [CATALOGUE](design/CATALOGUE.md) |
 | G-385 | done | M8 | B | Of several entries of the catalogue file that fit a song, the one on our album is taken, not the most popular. | [CATALOGUE](design/CATALOGUE.md) |
 | G-387 | missing | M8 | B | Suggestions do not use the catalogue's audio features. | [DISCOVERY](design/DISCOVERY.md) |
 | G-420 | missing | M8 | B | The terminal app has no Downloads screen. | [TUI](design/TUI.md) |
@@ -127,7 +126,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
-| G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
+| G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits and samples; medleys are not shown there. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
@@ -148,7 +147,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
-| G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
+| G-331 | partial | M4 | E | An artist's genres can be set by hand. Genres cannot be renamed, hidden or merged, and a song's or album's cannot be set. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -160,16 +159,16 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-030 | missing | M1 | F | OpenSubsonic bookmarks are not supported. | [SUBSONIC](design/SUBSONIC.md) |
+| G-030 | done | M1 | F | Subsonic apps can keep a place in a song (`crates/chorus-subsonic/src/bookmarks.rs`). | [SUBSONIC](design/SUBSONIC.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) are not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-036 | missing | M9 | F | Mixes do not use audio analysis or embeddings of the songs' sound. | [DISCOVERY](design/DISCOVERY.md) |
-| G-037 | missing | M10 | F | The release radar lists recent releases only, not upcoming ones. | [DISCOVERY](design/DISCOVERY.md) |
+| G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
 | G-042 | missing | M1 | F | Old listening-mark events in the journal are kept without a retention limit. | [STORE](design/STORE.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
-| G-047 | missing | M2 | F | Audioscrobbler 1.2, browser sign-in for Last.fm clients and ListenBrainz's `listen-count` are not served. | [SCROBBLES](design/SCROBBLES.md) |
+| G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-071 | missing | M12 | F | The desktop app does not implement the MPRIS `TrackList` and `Playlists` interfaces. | [APP](design/APP.md) |
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
@@ -179,7 +178,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-139 | missing | M2 | F | A confirmed link between a listen and a song applies to one user and is not shared with the others. | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
-| G-248 | partial | M9 | F | Top songs of an artist nobody has played yet are missing, because ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
+| G-248 | partial | M9 | F | Without a map of music, an artist nobody has played yet has no top songs in Subsonic apps: ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
 | G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
@@ -455,25 +454,25 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 37 | 15 | 10 | 62 |
+| B: discovery and streaming | 39 | 15 | 7 | 61 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 35 | 15 | 12 | 62 |
-| F: later | 13 | 10 | 25 | 48 |
-| **all** | 250 | 61 | 55 | 366 |
+| E: library quality | 35 | 16 | 11 | 62 |
+| F: later | 15 | 10 | 23 | 48 |
+| **all** | 254 | 62 | 49 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 44 | 5 | 6 | 55 |
+| M1 | 45 | 5 | 5 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
-| M4 | 31 | 10 | 5 | 46 |
+| M4 | 31 | 11 | 4 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
 | M6 | 43 | 2 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 38 | 15 | 9 | 62 |
+| M8 | 40 | 15 | 6 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
-| M10 | 1 | 0 | 1 | 2 |
+| M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
 | M14 | 3 | 1 | 6 | 10 |

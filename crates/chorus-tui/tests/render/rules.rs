@@ -42,7 +42,7 @@ pub async fn fill_a_playlist(app: &mut App, inputs: &mut Inputs) {
     key(app, KeyCode::Enter);
     let made = |a: &App| a.library.playlists.iter().position(|p| p.name == "By its name");
     pump(app, inputs, "the smart playlist", |a| made(a).is_some()).await;
-    assert!(app.library.playlists[made(app).unwrap()].smart);
+    assert!(app.library.playlists[made(app).unwrap()].smart());
 
     app.playlist_list.select(made(app));
     key(app, KeyCode::Char('b'));

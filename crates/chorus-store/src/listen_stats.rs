@@ -55,6 +55,15 @@ pub struct ListenStats {
 }
 
 impl Store {
+    /// How many listens the user has.
+    pub async fn listen_count(&self, user: UserId) -> Result<u32> {
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM listen WHERE user_id = ?")
+            .bind(user.raw())
+            .fetch_one(self.reader())
+            .await?;
+        Ok(count(n))
+    }
+
     pub async fn listen_stats(&self, user: UserId, q: StatsQuery) -> Result<ListenStats> {
         let (u, ahead) = (user.raw(), i64::from(q.utc_offset_minutes) * 60_000);
         let day = |at: i64| (at + ahead).div_euclid(DAY_MS) * DAY_MS - ahead;

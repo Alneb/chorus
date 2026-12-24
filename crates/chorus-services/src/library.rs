@@ -10,6 +10,7 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Copy, Genre, Playlist, Release, Track};
 use chorus_domain::id::{ArtistId, DeviceId, Id, Uid, UserId};
 use chorus_domain::key::{KeyKind, sort_key};
+use chorus_domain::radio::nudge;
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
@@ -122,6 +123,23 @@ impl Library<'_> {
         looks_up: bool,
         guest: UserId,
     ) -> Result<Materialised> {
+        let done = self.place_for_guest(discover, key, hit, now, guest).await?;
+        // The owner's file plays: the provider needn't be asked.
+        if self.store.guest_file(guest, done.track).await?.is_none() {
+            prepare(discover, open_hit(key, hit, now)?.stream, looks_up);
+        }
+        Ok(done)
+    }
+
+    /// [`Self::materialise_for_guest`] of a song that isn't played yet: its stream isn't asked for.
+    pub(crate) async fn place_for_guest(
+        &self,
+        discover: &Discover,
+        key: &ServerKey,
+        hit: &str,
+        now: UnixMs,
+        guest: UserId,
+    ) -> Result<Materialised> {
         let song = guest_song(key, hit, now)?;
         let stream = open_hit(key, hit, now)?.stream;
         let _counting = COUNTING.lock().await;
@@ -132,10 +150,6 @@ impl Library<'_> {
         }
         let done = discover.materialise(self.store, key, hit, now).await?;
         write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
-        // The owner's file plays: the provider needn't be asked.
-        if self.store.guest_file(guest, done.track).await?.is_none() {
-            prepare(discover, stream, looks_up);
-        }
         Ok(done)
     }
 
@@ -222,7 +236,7 @@ impl Library<'_> {
 
     /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
     /// (Settings) over the library within `years` and `genre`, first `size` of its order. Songs hidden from
-    /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
+    /// shuffle never appear; all but chance never pick a hated one. `seed` repeats a mix; without one,
     /// a fresh one is drawn (and answered, so the client can repeat it).
     pub async fn mix(
         &self,
@@ -246,6 +260,8 @@ impl Library<'_> {
     ) -> Result<((Algorithm, Seed), Vec<i64>)> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
+        let leans = crate::radio::leans(self.store, user, crate::scrobble::now()).await?;
+        let by_artist = |a: i64| leans.get(&Id::from_raw(a)).map_or(1.0, |l| nudge(l.0));
         let entries: Vec<shuffle::Entry<i64, i64>> = songs
             .iter()
             .map(|c| shuffle::Entry {
@@ -254,7 +270,7 @@ impl Library<'_> {
                 // its own negated id, which no artist has.
                 artist: c.artist.unwrap_or(-c.track),
                 album: c.album,
-                weight: c.taste.weight(),
+                weight: c.taste.weight_in(algorithm).times(c.artist.map_or(1.0, by_artist)),
             })
             .collect();
         Ok(((algorithm, seed), shuffle::mix(&entries, size, algorithm, seed)))

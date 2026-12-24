@@ -48,7 +48,8 @@ import uniffi.chorus.PlayedTimes
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
-private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated")
+private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated", "What it learned")
+private const val LEARNED = 4
 /** Older listens are asked for when this many rows are left. */
 private const val AHEAD = 25
 /** The history is asked once the typing rests. */
@@ -98,13 +99,14 @@ fun HistoryScreen() {
   val view = nav.past
   Column(Modifier.fillMaxSize()) {
     Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp).semantics { heading() }, style = Type.title)
-    // What it adds up to is made with the library.
-    if (LocalGuest.current) return@Column Played()
-    Chips(VIEWS, view, Modifier.padding(vertical = 8.dp)) { nav.past = it }
+    // What it adds up to is made with the library: a guest has the plays, and what the radio learned from them.
+    val views = if (LocalGuest.current) listOf(0, LEARNED) else VIEWS.indices.toList()
+    Chips(views.map { VIEWS[it] }, views.indexOf(view), Modifier.padding(vertical = 8.dp)) { nav.past = views[it] }
     when (view) {
       0 -> Played()
       1 -> StatisticsView()
       2 -> RecapView()
+      LEARNED -> LearnedView()
       else -> MyChanges()
     }
   }
@@ -131,6 +133,10 @@ private fun Played() {
     }
   }
   var words by rememberSaveable { mutableStateOf("") }
+  LaunchedEffect(nav.seek) {
+    nav.seek?.let { words = it }
+    nav.seek = null
+  }
   val seeking = words.isNotBlank()
   // Found before: there at once, and asked for again.
   val keep = "history ${words.trim()}"

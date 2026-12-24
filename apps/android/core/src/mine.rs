@@ -75,10 +75,12 @@ pub struct Linking {
     pub token: String,
 }
 
-const SHUFFLERS: [(Algorithm, &str); 3] = [
-    (Algorithm::Spread, "Artists and albums kept apart"),
-    (Algorithm::Weighted, "What you love and rate high, more often"),
-    (Algorithm::Pure, "Plain chance"),
+const SHUFFLERS: [(Algorithm, &str); 5] = [
+    (Algorithm::Spread, "Balanced"),
+    (Algorithm::Weighted, "Favourites"),
+    (Algorithm::Forgotten, "Not heard in a long time"),
+    (Algorithm::Unplayed, "Never played"),
+    (Algorithm::Pure, "Fully random"),
 ];
 
 #[uniffi::export]

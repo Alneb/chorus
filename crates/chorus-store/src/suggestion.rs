@@ -16,6 +16,8 @@ chorus_domain::wire_enum! {
         Song = "song",
         /// A new release of an artist the user likes.
         Release = "release",
+        /// One that isn't out yet.
+        Coming = "coming",
     }
 }
 

@@ -3617,6 +3617,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/radio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The radio the caller's queue is playing, and why each of its songs comes. */
+        get: operations["radio"];
+        /** Turn the radio's controls. The songs after the next three follow at once. */
+        put: operations["turn_radio"];
+        /**
+         * Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server
+         *     keeps songs coming, and those after the next three follow what is heard and skipped.
+         */
+        post: operations["start_radio"];
+        /** End the radio: this song is its last. */
+        delete: operations["stop_radio"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ratings": {
         parameters: {
             query?: never;
@@ -4190,6 +4213,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/taste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller's plays say of their taste, what they set by hand, and what they hid. */
+        get: operations["taste"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/taste/artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Hear more or less of an artist. Nobody is hidden by this: `PUT /api/exclusions/artist/…` does that. */
+        put: operations["say_artist"];
+        post?: never;
+        /** Start again with an artist: what the plays said of them so far no longer counts. The history stays. */
+        delete: operations["forget_artist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/taste/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Hear more or less of a genre, in every radio. */
+        put: operations["say_genre"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artist-image/{id}": {
         parameters: {
             query?: never;
@@ -4513,7 +4588,7 @@ export interface components {
          * @description Which shuffler. Spread is the default (owner, 2026-12-11).
          * @enum {string}
          */
-        Algorithm: "pure" | "spread" | "weighted";
+        Algorithm: "pure" | "spread" | "weighted" | "forgotten" | "unplayed";
         /** @description One spelling of an artist's name. */
         AliasDto: {
             kind: components["schemas"]["AliasKind"];
@@ -4593,6 +4668,8 @@ export interface components {
         };
         ArtistEdit: {
             disambiguation?: string | null;
+            /** @description What they play, the main genre first; `null`: what the sources say. */
+            genres?: string[] | null;
             kind?: components["schemas"]["ArtistKind"] | null;
             /** @description The new primary name (the old one stays as an alias). */
             name?: string | null;
@@ -4610,6 +4687,8 @@ export interface components {
             aliases: components["schemas"]["AliasDto"][];
             /** @description Tells two artists of one name apart. */
             disambiguation?: string | null;
+            /** @description What they play, the strongest first (GENRES.md). */
+            genres?: string[];
             /** @description Albums whose editions credit the artist, oldest first. */
             groups: components["schemas"]["ReleaseGroupDto"][];
             /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
@@ -4988,6 +5067,24 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "tracks";
+        };
+        /** @description The three controls, 0 to 100. */
+        Controls: {
+            /**
+             * Format: int32
+             * @description 0 plays what the user knows, 100 what they never met.
+             */
+            fresh: number;
+            /**
+             * Format: int32
+             * @description 0: any language. 100: the start's.
+             */
+            language: number;
+            /**
+             * Format: int32
+             * @description 0 stays close to the start, 100 is a journey.
+             */
+            wander: number;
         };
         /** @description One copy of a recording: a row of the format selector. */
         CopyDto: {
@@ -6089,6 +6186,19 @@ export interface components {
             plays: number;
             track: components["schemas"]["TrackDto"];
         };
+        /** @description Something the user never wants to hear unasked. */
+        HiddenDto: {
+            artist: string;
+            id: components["schemas"]["RecordingUid"];
+            /** @enum {string} */
+            kind: "song";
+            title: string;
+        } | {
+            id: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            kind: "artist";
+            name: string;
+        };
         HoleDto: {
             /** Format: int32 */
             disc: number;
@@ -6285,6 +6395,8 @@ export interface components {
         };
         /** @enum {string} */
         Kin: "same" | "version" | "cover";
+        /** @enum {string} */
+        Known: "often" | "once" | "little" | "artist" | "new";
         /** @description This server's Last.fm API account (last.fm/api/account/create). Never sent back. */
         LastFmAppIn: {
             api_key: string;
@@ -7888,6 +8000,45 @@ export interface components {
          * @description The queue's edit counter.
          */
         QueueVersion: number;
+        RadioDto: {
+            controls: components["schemas"]["Controls"];
+            of: components["schemas"]["RadioOfDto"];
+            songs: components["schemas"]["RadioSongDto"][];
+        };
+        /** @enum {string} */
+        RadioFrom: "song" | "album" | "artist" | "playlist" | "genre" | "queue";
+        /** @description What a radio is around. */
+        RadioOfDto: {
+            /** @description The song, album, artist, playlist or genre; of a queue that went on, the song it went on from. */
+            item: string;
+            kind: components["schemas"]["RadioFrom"];
+            /** @description Its name as shown; of a queue that went on, the artist's. */
+            name: string;
+        };
+        /** @description A radio to play: queue its songs like any mix's, and the server keeps it going. */
+        RadioPlan: {
+            controls: components["schemas"]["Controls"];
+            of: components["schemas"]["RadioOfDto"];
+            /** @description The first songs. */
+            tracks: components["schemas"]["TrackUid"][];
+        };
+        /** @description One of its songs that are still to come. */
+        RadioSongDto: {
+            entry: components["schemas"]["EntryId"];
+            /** @description It stays, whatever is skipped before it. */
+            fixed: boolean;
+            known: components["schemas"]["Known"];
+            why: components["schemas"]["Reason"];
+        };
+        RadioStart: {
+            controls?: components["schemas"]["Controls"] | null;
+            /** @description A song, album, artist, playlist or genre. */
+            item: string;
+        };
+        /** @description What the queue is: a radio, or not. */
+        RadioState: {
+            radio?: components["schemas"]["RadioDto"] | null;
+        };
         /**
          * @description A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and
          *     seed that picked them (send the seed back to get the same mix while the library is unchanged).
@@ -7914,6 +8065,17 @@ export interface components {
             changed: boolean;
             stars?: components["schemas"]["Stars"] | null;
             target: components["schemas"]["TargetRef"];
+        };
+        /** @description Why a song is next. */
+        Reason: {
+            /** @enum {string} */
+            kind: "back";
+            to: string;
+        } | {
+            both: string[];
+            from: string;
+            /** @enum {string} */
+            kind: "near";
         };
         /** @description A source's record, normalised for display. */
         RecordDto: {
@@ -8346,6 +8508,16 @@ export interface components {
         SaveAlbum: {
             at: string;
         };
+        SayGenreIn: {
+            genre: string;
+            /** Format: int32 */
+            say: number;
+        };
+        /** @description More (1), less (-1), or as the plays say (0). */
+        SayIn: {
+            /** Format: int32 */
+            say: number;
+        };
         /** @description Where a scan is. */
         ScanProgress: {
             /**
@@ -8637,6 +8809,10 @@ export interface components {
         } | {
             albums: components["schemas"]["SuggestedAlbumDto"][];
             /** @enum {string} */
+            kind: "coming_releases";
+        } | {
+            albums: components["schemas"]["SuggestedAlbumDto"][];
+            /** @enum {string} */
             kind: "albums_for_you";
         } | {
             /** @enum {string} */
@@ -8789,6 +8965,8 @@ export interface components {
                 aliases: components["schemas"]["AliasDto"][];
                 /** @description Tells two artists of one name apart. */
                 disambiguation?: string | null;
+                /** @description What they play, the strongest first (GENRES.md). */
+                genres?: string[];
                 /** @description Albums whose editions credit the artist, oldest first. */
                 groups: components["schemas"]["ReleaseGroupDto"][];
                 /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
@@ -9571,6 +9749,52 @@ export interface components {
             /** @enum {string} */
             kind: "artist";
         };
+        TasteArtist: {
+            /**
+             * Format: int32
+             * @description Songs of theirs heard and skipped, of late.
+             */
+            heard: number;
+            id: components["schemas"]["ArtistUid"];
+            /**
+             * Format: double
+             * @description -3 (much less) to 2 (more).
+             */
+            lean: number;
+            name: string;
+            picture_url?: string | null;
+            /**
+             * Format: int32
+             * @description Set by hand: 1 more, -1 less, 0 as the plays say.
+             */
+            say: number;
+            /** Format: int32 */
+            skipped: number;
+        };
+        /**
+         * @description What the plays say of the user's taste, and what they set themselves. `DELETE /api/exclusions/…` brings back
+         *     what is hidden.
+         */
+        TasteDto: {
+            /** @description The most liked first. */
+            artists: components["schemas"]["TasteArtist"][];
+            genres: components["schemas"]["TasteGenre"][];
+            hidden: components["schemas"]["HiddenDto"][];
+        };
+        TasteGenre: {
+            /** Format: int32 */
+            heard: number;
+            /**
+             * Format: double
+             * @description -1 (less) to 1 (more), in the radio that plays.
+             */
+            lean: number;
+            name: string;
+            /** Format: int32 */
+            say: number;
+            /** Format: int32 */
+            skipped: number;
+        };
         /**
          * @description How a name is compared; case, accents and punctuation don't count.
          * @enum {string}
@@ -9913,6 +10137,7 @@ export type SchemaConnectFailure = components['schemas']['ConnectFailure'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaContext = components['schemas']['Context'];
 export type SchemaContextRef = components['schemas']['ContextRef'];
+export type SchemaControls = components['schemas']['Controls'];
 export type SchemaCopyDto = components['schemas']['CopyDto'];
 export type SchemaCopyEdit = components['schemas']['CopyEdit'];
 export type SchemaCopyKind = components['schemas']['CopyKind'];
@@ -10028,6 +10253,7 @@ export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
 export type SchemaHeardArtist = components['schemas']['HeardArtist'];
 export type SchemaHeardSong = components['schemas']['HeardSong'];
+export type SchemaHiddenDto = components['schemas']['HiddenDto'];
 export type SchemaHoleDto = components['schemas']['HoleDto'];
 export type SchemaHoledAlbumDto = components['schemas']['HoledAlbumDto'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
@@ -10047,6 +10273,7 @@ export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaKeptIn = components['schemas']['KeptIn'];
 export type SchemaKin = components['schemas']['Kin'];
+export type SchemaKnown = components['schemas']['Known'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
@@ -10196,10 +10423,18 @@ export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
+export type SchemaRadioDto = components['schemas']['RadioDto'];
+export type SchemaRadioFrom = components['schemas']['RadioFrom'];
+export type SchemaRadioOfDto = components['schemas']['RadioOfDto'];
+export type SchemaRadioPlan = components['schemas']['RadioPlan'];
+export type SchemaRadioSongDto = components['schemas']['RadioSongDto'];
+export type SchemaRadioStart = components['schemas']['RadioStart'];
+export type SchemaRadioState = components['schemas']['RadioState'];
 export type SchemaRandomTracks = components['schemas']['RandomTracks'];
 export type SchemaRatingDto = components['schemas']['RatingDto'];
 export type SchemaRatingIn = components['schemas']['RatingIn'];
 export type SchemaRatingOut = components['schemas']['RatingOut'];
+export type SchemaReason = components['schemas']['Reason'];
 export type SchemaRecordDto = components['schemas']['RecordDto'];
 export type SchemaRecordRefDto = components['schemas']['RecordRefDto'];
 export type SchemaRecordingEdit = components['schemas']['RecordingEdit'];
@@ -10242,6 +10477,8 @@ export type SchemaRomaniseOut = components['schemas']['RomaniseOut'];
 export type SchemaRule = components['schemas']['Rule'];
 export type SchemaRuleTargetDto = components['schemas']['RuleTargetDto'];
 export type SchemaSaveAlbum = components['schemas']['SaveAlbum'];
+export type SchemaSayGenreIn = components['schemas']['SayGenreIn'];
+export type SchemaSayIn = components['schemas']['SayIn'];
 export type SchemaScanProgress = components['schemas']['ScanProgress'];
 export type SchemaScanReportDto = components['schemas']['ScanReportDto'];
 export type SchemaScanStage = components['schemas']['ScanStage'];
@@ -10345,6 +10582,9 @@ export type SchemaTagWriteUndoFiles = components['schemas']['TagWriteUndoFiles']
 export type SchemaTargetKind = components['schemas']['TargetKind'];
 export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
+export type SchemaTasteArtist = components['schemas']['TasteArtist'];
+export type SchemaTasteDto = components['schemas']['TasteDto'];
+export type SchemaTasteGenre = components['schemas']['TasteGenre'];
 export type SchemaText = components['schemas']['Text'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTextProgressDto = components['schemas']['TextProgressDto'];
@@ -16834,7 +17074,7 @@ export interface operations {
             query?: {
                 /**
                  * @description Only those whose title, artist or album has every one of these words, whatever their case and
-                 *     accents; excludes `order`.
+                 *     accents; words in "quotes" stand together. Excludes `order`.
                  */
                 q?: string;
                 /** @description Only listens strictly before this time (Unix ms); the next page starts at the last `at`. */
@@ -19601,6 +19841,130 @@ export interface operations {
             };
         };
     };
+    radio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    turn_radio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Controls"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_radio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadioStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioPlan"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stop_radio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RadioState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     ratings: {
         parameters: {
             query?: never;
@@ -21189,6 +21553,144 @@ export interface operations {
             };
             /** @description changed since, taken back already, or a read-only library */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    taste: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    say_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SayIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    say_genre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SayGenreIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

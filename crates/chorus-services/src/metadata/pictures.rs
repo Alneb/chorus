@@ -7,6 +7,7 @@
 //!   every edition without one.
 //! * An artist no source knows yet is looked for by name, and taken only when an album of theirs here
 //!   tells them from their namesakes (the source's own check).
+//! * One the listens name with a MusicBrainz id is linked to it as a guess, which joins no two artists.
 //! * An artist's portrait comes from the first source that has one, in the order they are wired.
 //! * "None" is remembered and asked again later (`lookup_cache`). A source that is down or refuses
 //!   us is left alone for the rest of the pass; the others go on.
@@ -16,7 +17,7 @@ use std::sync::Arc;
 
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{Query, SourceError};
+use chorus_metadata::lookup::{Query, Related, SourceError};
 use chorus_metadata::model::{ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_metadata::picture::{Picture, PictureSource};
@@ -62,6 +63,9 @@ impl Gallery {
 
 /// How sure a name with one of their albums is: an album may share its title with a namesake's.
 const BY_NAME: f64 = 0.9;
+/// How sure the id of the listens is of an artist (measured, `Store::artists_heard_as`: 99 of 100; some
+/// room is left for a library with more namesakes).
+const HEARD_AS: f64 = 0.95;
 
 /// Titles sent with an artist's name (said in docs/DEPLOY.md).
 const ALBUMS_SENT: usize = 3;
@@ -108,6 +112,9 @@ impl Metadata {
     /// `limit` questions together.
     pub async fn gather_pass(&self, limit: u32) -> Result<GatherReport, MetadataError> {
         let mut report = GatherReport::default();
+        if self.source(Source::MusicBrainz).is_ok() {
+            self.follow_listens(limit, &mut report).await?;
+        }
         if self.source(Source::Wikidata).is_ok() {
             self.follow_items(limit, &mut report).await?;
             self.find_by_name(limit, &mut report).await?;
@@ -129,6 +136,23 @@ impl Metadata {
             );
         }
         Ok(report)
+    }
+
+    /// What MusicBrainz says of the artists it isn't linked to, by the id their listens came with.
+    async fn follow_listens(&self, limit: u32, report: &mut GatherReport) -> Result<(), MetadataError> {
+        for (artist, id) in self.store.artists_heard_as().await? {
+            if report.is_full(limit) {
+                return Ok(());
+            }
+            let Ok(record) = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id) else { continue };
+            report.asked += 1;
+            let (entity, id, method) = (EntityKind::Artist, artist.raw(), LinkMethod::Text);
+            let link = SourceLink { entity, id, record, method, confidence: HEARD_AS };
+            if !self.keep_item(&link, report).await? {
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     /// Link artists and albums to the Wikidata items their MusicBrainz records name, with what the
@@ -164,7 +188,7 @@ impl Metadata {
         };
         let mut tx = self.store.write().await?;
         if link.entity == EntityKind::Artist && link.method == LinkMethod::Record {
-            tx.drop_item_found_by_name(Id::from_raw(link.id)).await?;
+            tx.drop_artist_guess(Id::from_raw(link.id), link.record.source).await?;
         }
         tx.link_unjournaled(link).await?;
         if let Some(record) = record {
@@ -293,13 +317,35 @@ impl Metadata {
                 continue;
             }
             // What MusicBrainz names besides: the Spotify page, for the catalogue's portrait.
-            let Some(mb) = known.iter().find(|r| r.source == Source::MusicBrainz) else { continue };
-            let more: Vec<RecordRef> = self.stand_ins(mb).await.into_iter().filter(|r| !known.contains(r)).collect();
+            let mut more = match known.iter().find(|r| r.source == Source::MusicBrainz) {
+                Some(mb) => self.stand_ins(mb).await,
+                None => Vec::new(),
+            };
+            more.extend(self.on_songs(&a.name, &a.songs).await);
+            more.retain(|r| !known.contains(r));
+            more.dedup();
             if self.ask_pictures(g, PictureOf::Artist(a.artist), &more, report).await? {
                 report.portraits += 1;
             }
         }
         Ok(())
+    }
+
+    /// The artist of this name as the catalogue credits it on `songs`. The song is known to be the same one, so
+    /// a namesake isn't meant: most artists who are only streamed have a name and nothing else.
+    async fn on_songs(&self, name: &str, songs: &[String]) -> Vec<RecordRef> {
+        let name = NameKey::artist(name);
+        let mut found = Vec::new();
+        for id in songs {
+            let Ok(song) = RecordRef::new(Source::Catalogue, RecordKind::Track, id.clone()) else { continue };
+            let record = self.record(&song).await.unwrap_or_else(|e| {
+                debug!(error = %e, "a song of the catalogue can't be read; its artist gets no picture through it");
+                None
+            });
+            let credited = record.iter().flat_map(|r| r.related(Related::CreditedArtist));
+            found.extend(credited.filter(|a| NameKey::artist(&a.name) == name).map(|a| a.reference.clone()));
+        }
+        found
     }
 
     /// [`Metadata::ask_picture`] for each record in turn, until one has a picture; whether one did.

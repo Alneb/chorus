@@ -193,6 +193,8 @@ pub struct Ports {
     pub metadata: Option<chorus_services::metadata::Metadata>,
     /// Discogs, with a token ([`Ports::with_discogs`]).
     pub discogs: Option<Arc<dyn DiscogsPages>>,
+    /// The radios' map of music and their turns (`chorusd` opens the map: [`Ports::with_map`]).
+    pub radio: crate::radio::Desk,
     /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
     pub log: crate::status::LogRing,
     /// Last.fm web-auths started, by request token.
@@ -213,6 +215,7 @@ impl Ports {
             spool: std::env::temp_dir().join("chorus-imports"),
             metadata: None,
             discogs: None,
+            radio: crate::radio::Desk::default(),
             log: crate::status::LogRing::default(),
             lastfm_pending: Mutex::default(),
         }
@@ -236,6 +239,13 @@ impl Ports {
     #[must_use]
     pub fn with_discogs(mut self, discogs: Option<Arc<dyn DiscogsPages>>) -> Self {
         self.discogs = discogs;
+        self
+    }
+
+    /// Radios go by this map of music; without one, by what the metadata sources say of the library's artists.
+    #[must_use]
+    pub fn with_map(mut self, map: Option<chorus_services::radio::Map>) -> Self {
+        self.radio = crate::radio::Desk::new(map);
         self
     }
 

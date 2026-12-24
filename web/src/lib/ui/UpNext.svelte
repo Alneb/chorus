@@ -22,6 +22,7 @@
   import { QueuePicks } from "./queuePicks.svelte";
   import QueueSong from "./QueueSong.svelte";
   import { Reorder } from "./reorder.svelte";
+  import RadioBar from "./RadioBar.svelte";
   import { swipe } from "./swipe";
 
   const ROW = 56;
@@ -210,9 +211,11 @@
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if entries.length === 0}
+  <RadioBar />
   <div class="head"><h3 aria-level="2">Next</h3><span></span>{@render ofAll()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
+  <RadioBar />
   <div
     class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="grid" aria-label="Next songs" aria-rowcount={rows.length} aria-multiselectable="true" tabindex="0"
     aria-activedescendant={picks.at !== undefined && picks.picked.has(picks.at) ? rowId(picks.at) : undefined}

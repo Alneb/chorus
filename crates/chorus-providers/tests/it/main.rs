@@ -15,4 +15,5 @@ mod genius_client;
 mod lastfm_sink;
 mod listenbrainz_sink;
 mod lrclib_client;
+mod soundcloud_cover;
 mod stream_fetch;

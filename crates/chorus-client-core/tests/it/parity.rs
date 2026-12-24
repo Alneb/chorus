@@ -124,6 +124,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("track_ids", "the library in the server's order, for a long queue: online-only"),
     ("shuffled", "the library in the server's shuffled order: online-only"),
     ("mix_around", "a mix around something is drawn from the whole library by the server: online-only"),
+    ("radio", "the server chooses the songs of a radio: online-only"),
+    ("taste", "worked out by the server from all the plays: online-only"),
     ("past_queues", "queues left before are the server's to remember: online-only"),
     ("past_queue", "see past_queues"),
     ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api, type Schemas } from "../lib/api/client";
   import { learn, must, playingNow, recentListens, type Track } from "../lib/data";
   import { apps } from "../lib/apps.svelte";
@@ -18,6 +19,7 @@
   import HistoryRow from "../lib/ui/HistoryRow.svelte";
   import { playingOn } from "../lib/ui/devices";
   import { near } from "../lib/ui/near";
+  import { router } from "../lib/router.svelte";
   import SongNames from "../lib/ui/SongNames.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
@@ -55,8 +57,8 @@
     return page;
   }
   /** Words typed; asked for once the typing rests: the plays having them, the newest first. */
-  let typed = $state("");
-  let sought = $state("");
+  let typed = $derived(router.route.page === "history" && "find" in router.route ? router.route.find : "");
+  let sought = $state(untrack(() => typed));
   const finding = $derived(sought !== "");
   $effect(() => {
     const now = typed.trim();
@@ -180,7 +182,7 @@
       {/each}
     {:else}
       <section>
-        <h2>{q === "" ? "Every listen" : `Having “${q}”`} <small>{count(all.length, "listen")}{whole ? "" : " shown"}</small></h2>
+        <h2>{q === "" ? "Every listen" : `Having “${q.replaceAll("\"", "")}”`} <small>{count(all.length, "listen")}{whole ? "" : " shown"}</small></h2>
         <ol>{#each all as l (l.id)}<HistoryRow {l} byDay={false} bind:looking {gone} />{/each}</ol>
       </section>
     {/if}

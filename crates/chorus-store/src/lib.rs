@@ -25,6 +25,7 @@ mod artist_taste;
 mod audio_facts;
 mod auth;
 mod background_run;
+mod bookmark;
 mod browse;
 mod browser_device;
 mod catalog;
@@ -77,6 +78,7 @@ mod origin;
 mod packed;
 mod past_queue;
 mod picture;
+mod picture_wanted;
 mod playlist;
 mod playlist_access;
 mod playlist_create;
@@ -85,6 +87,7 @@ mod playlist_entry;
 mod playlist_folder;
 mod playlist_mirror;
 mod queue;
+mod radio;
 mod rating;
 mod recap;
 mod refused;
@@ -92,6 +95,7 @@ mod relations;
 mod release_facts;
 mod remote;
 mod review;
+mod said;
 mod same_cover;
 mod scan;
 mod scrobble;
@@ -133,6 +137,7 @@ pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
 pub use background_run::BackgroundRun;
+pub use bookmark::Bookmark;
 pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
@@ -179,7 +184,8 @@ pub use merge::{
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
-pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture, StreamToPicture};
+pub use picture::{KeptPicture, NewPicture, PictureOf};
+pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};
 pub use playlist::{DeletedImport, PlaylistRow};
 pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;
@@ -187,10 +193,12 @@ pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
+pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
+pub use said::{ArtistSay, HiddenThing};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,

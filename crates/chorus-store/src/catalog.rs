@@ -256,6 +256,8 @@ pub struct ArtistProfileRow {
     pub hidden: bool,
     /// An owned release credits them: they are in the library's artist list.
     pub owned: bool,
+    /// What they play, the strongest first.
+    pub genres: Vec<String>,
     pub aliases: Vec<AliasRow>,
     pub relations: Vec<RelationRow>,
     /// The albums whose editions credit the artist, oldest first.
@@ -1054,6 +1056,7 @@ impl Store {
                 albums.entry(c.artist).or_default().push(g.clone());
             }
         }
+        let mut genres = self.genres_shown(&heads.iter().map(|a| Id::from_raw(a.id)).collect::<Vec<_>>()).await?;
         let mut out = HashMap::with_capacity(heads.len());
         for a in heads {
             let row = ArtistProfileRow {
@@ -1066,6 +1069,7 @@ impl Store {
                 mbid: a.mbid,
                 hidden: a.hidden,
                 owned: a.owned,
+                genres: genres.remove(&Id::from_raw(a.id)).unwrap_or_default(),
                 aliases: aliases.remove(&a.id).unwrap_or_default(),
                 relations: relations.remove(&a.id).unwrap_or_default(),
                 groups: albums.remove(&a.id).unwrap_or_default(),
