@@ -79,7 +79,8 @@ impl NativeTags {
         as_is = as_is.implicit_conversions(false);
         // An ID3 tag beside an APE one isn't written, so one with a blank year is no reason to refuse. What was skipped
         // in the APE tag itself, `ApeTags::of` finds out.
-        let lenient = opts.parsing_mode(ParsingMode::Relaxed);
+        let mut lenient = opts;
+        lenient = lenient.parsing_mode(ParsingMode::Relaxed);
         let err = |e: &dyn std::fmt::Display| format!("its tags can't be read in full: {e}");
         Ok(match file {
             FileType::Mpeg => {
