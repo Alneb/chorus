@@ -45,7 +45,7 @@ drift (the gate's rustfmt stage already fails on any).
 | `crates/chorus-client-core/src/queue_sync.rs` | 1 |
 | `crates/chorus-domain/src/matching.rs` | 1 |
 | `crates/chorus-services/src/lyrics_fetch.rs` | 1 |
-| `crates/chorus-store/src/edit.rs` | 1 |
+| `crates/chorus-store/src/edit/albums.rs` | 1 |
 | `crates/chorus-store/src/lib.rs` | 1 |
 | `crates/chorus-store/src/merge.rs` | 1 |
 | `crates/chorus-store/src/separate.rs` | 1 |
@@ -101,7 +101,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:123 clippy::cast_precision_loss`
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
-- `crates/chorus-store/src/edit.rs:524 clippy::too_many_arguments`
+- `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
 - `crates/chorus-store/src/lib.rs:422 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
@@ -111,7 +111,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-tui/src/ui/mod.rs:349 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-wire/src/accounts.rs:93 clippy::struct_excessive_bools, reason = "four independent facts of an account, as the API names them"`
 - `crates/chorus-wire/src/catalog.rs:256 clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them"`
-- `crates/chorus-api/src/testutil.rs:3 clippy::unwrap_used`
+- `crates/chorus-api/src/testutil.rs:3 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/edits.rs:105 clippy::too_many_lines`
 - `crates/chorus-api/tests/it/edits.rs:400 clippy::too_many_lines`
@@ -174,7 +174,7 @@ None.
 
 ### Files over 1000 lines (4)
 
-- `crates/chorus-store/src/library.rs 1307 lines`
+- `crates/chorus-store/src/library.rs 1306 lines`
 - `crates/chorus-store/src/scrobble.rs 1194 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`
 - `crates/chorus-api/tests/it/edits.rs 1055 lines`
@@ -434,7 +434,7 @@ None.
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:535 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:204 (CCN 24)`
-- `Edit::label crates/chorus-store/src/edit.rs:142 (CCN 24)`
+- `Edit::label crates/chorus-store/src/edit.rs:143 (CCN 24)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:129 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:410 (CCN 21)`
@@ -462,7 +462,7 @@ None.
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
-- `Edit::place crates/chorus-store/src/edit.rs:171 (CCN 16)`
+- `Edit::place crates/chorus-store/src/edit.rs:172 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
 
 </details>

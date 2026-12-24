@@ -10,20 +10,21 @@ use std::borrow::Cow;
 use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::change::{Change, Op};
-use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{Artist, Copy, Genre, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
-use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::release::{PartialDate, PrimaryType, ReleaseStatus};
 use chorus_domain::split::NamePart;
 use chorus_domain::title::RecordingVersion;
-use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
-use super::{Actor, Decision, GenresFor, Relation, Step, audited, corrupt};
-use crate::library::TagArtist;
+use super::{Actor, Decision, GenresFor, Relation, Step, corrupt};
 use crate::{Result, StoreError, WriteTx};
+
+#[path = "edit/albums.rs"]
+mod albums;
+#[path = "edit/fields.rs"]
+mod fields;
 
 /// The tables an edit's undo log may name (beside the merge ones).
 pub(super) const TABLES: &[&str] =
@@ -441,360 +442,11 @@ impl WriteTx {
         Ok(())
     }
 
-    /// The album's artists and its editions'; the credits before and after, for the sync changes.
-    /// An artist or credit made for it stays after an undo (another album may name it by then); without
-    /// an album it is in no list.
-    pub(super) async fn set_group_artists(
-        &mut self,
-        group: Id<ReleaseGroup>,
-        parts: &[NamePart],
-        event: i64,
-        steps: &mut Vec<Step>,
-    ) -> Result<Vec<i64>> {
-        let g = group.raw();
-        let names: Vec<TagArtist> = parts
-            .iter()
-            .map(|p| TagArtist { name: p.name.trim().to_owned(), join: p.join.clone(), mbid: None })
-            .collect();
-        if names.is_empty() || names.iter().any(|n| n.name.is_empty()) {
-            return Err(StoreError::Refused("an album needs an artist (\"Various Artists\" when it has many)".into()));
-        }
-        let before = sqlx::query_scalar!(
-            r#"SELECT credit_id AS "c!: i64" FROM release_group WHERE id = ?1
-               UNION SELECT credit_id FROM release WHERE release_group_id = ?1"#,
-            g
-        )
-        .fetch_all(self.conn())
-        .await?;
-        if before.is_empty() {
-            return Err(StoreError::NotFound("release_group"));
-        }
-        let artists = self.resolve_artists(&names, AliasSource::User).await?;
-        let credit = self.credit_for(&names, &artists).await?;
-        if before == [credit] {
-            return Err(StoreError::Refused("that is its artist already".into()));
-        }
-        let lock = json!(printed(parts));
-        let rows = std::iter::once(("release_group", g))
-            .chain(self.group_releases(g).await?.into_iter().map(|r| ("release", r)));
-        for (table, id) in rows.collect::<Vec<_>>() {
-            let columns = vec![("credit_id", json!(credit))];
-            let place = Place { table, id, entity: table, field: "credit", columns, lock: Some(lock.clone()) };
-            self.set_field(&place, event, steps).await?;
-        }
-        let touched: Vec<i64> = before.into_iter().chain([credit]).collect();
-        for c in &touched {
-            self.record_credit_users(*c).await?;
-        }
-        Ok(touched)
-    }
-
-    /// Where the track is now; refused when the edition already has its recording.
-    pub(super) async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
-        let t = track.raw();
-        let at = sqlx::query!(
-            r#"SELECT release_id AS "release!: i64", medium_id AS "medium!: i64", recording_id AS "recording!: i64"
-               FROM track WHERE id = ?"#,
-            t
-        )
-        .fetch_optional(self.conn())
-        .await?
-        .ok_or(StoreError::NotFound("track"))?;
-        let r = release.raw();
-        let has = sqlx::query!(
-            r#"SELECT (SELECT COUNT(*) FROM release WHERE id = ?1) AS "exists!: i64",
-                      (SELECT COUNT(*) FROM track WHERE release_id = ?1 AND recording_id = ?2 AND id <> ?3) AS "twin!: i64""#,
-            r,
-            at.recording,
-            t
-        )
-        .fetch_one(self.conn())
-        .await?;
-        if has.exists == 0 {
-            return Err(StoreError::NotFound("release"));
-        }
-        if has.twin > 0 {
-            return Err(StoreError::Refused("that edition already has this song: merge the two tracks instead".into()));
-        }
-        Ok(TrackAt { release: at.release, medium: at.medium, recording: at.recording })
-    }
-
-    /// The move: the disc (created if the edition lacks it), the track's place, its lock; an
-    /// old disc left empty goes. Each step is logged.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) async fn move_track(
-        &mut self,
-        track: Id<Track>,
-        at: &TrackAt,
-        release: Id<Release>,
-        disc: u32,
-        position: Option<u32>,
-        event: i64,
-        steps: &mut Vec<Step>,
-    ) -> Result<()> {
-        let (t, r, d) = (track.raw(), release.raw(), i64::from(disc));
-        let found =
-            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM medium WHERE release_id = ? AND position = ?"#, r, d)
-                .fetch_optional(self.conn())
-                .await?;
-        let medium = if let Some(m) = found {
-            m
-        } else {
-            let m = sqlx::query_scalar!(
-                r#"INSERT INTO medium (release_id, position) VALUES (?, ?) RETURNING id AS "id!: i64""#,
-                r,
-                d
-            )
-            .fetch_one(self.conn())
-            .await?;
-            steps.push(Step::Inserted { table: "medium".into(), keys: vec![obj(&[("id", json!(m))])] });
-            m
-        };
-        let pos =
-            match position {
-                Some(p) => i64::from(p),
-                None => sqlx::query_scalar!(
-                    r#"SELECT COALESCE(MAX(position), 0) + 1 AS "p!: i64" FROM track WHERE medium_id = ? AND id <> ?"#,
-                    medium,
-                    t
-                )
-                .fetch_one(self.conn())
-                .await?,
-            };
-        let place = Place {
-            table: "track",
-            id: t,
-            entity: "track",
-            field: "release",
-            columns: vec![
-                ("release_id", json!(r)),
-                ("medium_id", json!(medium)),
-                ("position", json!(pos)),
-                ("number", json!(pos.to_string())),
-            ],
-            lock: Some(json!(r)),
-        };
-        self.set_field(&place, event, steps).await?;
-        if at.medium != medium {
-            self.drop_empty_disc(at.medium, steps).await?;
-        }
-        Ok(())
-    }
-
-    /// A disc its last track left goes, as a step: `settle_library` would take it unsaid, and an undo would
-    /// have no disc to put the track back on.
-    pub(crate) async fn drop_empty_disc(&mut self, medium: i64, steps: &mut Vec<Step>) -> Result<()> {
-        let sql = "DELETE FROM medium WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE medium_id = medium.id) RETURNING ";
-        let shape = self.shape("medium").await?;
-        for row in self.fetch_objects(&format!("{sql}{}", shape.row_json()), &[json!(medium)]).await? {
-            steps.push(Step::Deleted { table: "medium".into(), row });
-        }
-        Ok(())
-    }
-
-    /// Both editions of a track move (also on its undo).
-    pub(super) fn record_releases(&mut self, payload: &Value) {
-        for r in payload["releases"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
-            self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
-        }
-    }
-
-    /// A song hidden or shown again changes the page of every album it is on.
-    async fn record_albums_of(&mut self, recording: i64) -> Result<()> {
-        for r in self.releases_of(&[recording]).await? {
-            self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
-        }
-        Ok(())
-    }
-
-    /// A pin must name one of the album's own editions.
-    async fn require_edition_of(&mut self, group: Id<ReleaseGroup>, release: Id<Release>) -> Result<()> {
-        let (g, r) = (group.raw(), release.raw());
-        let of: Option<i64> =
-            sqlx::query_scalar!(r#"SELECT release_group_id AS "g!: i64" FROM release WHERE id = ?"#, r)
-                .fetch_optional(self.conn())
-                .await?;
-        match of {
-            Some(x) if x == g => Ok(()),
-            Some(_) => Err(StoreError::Refused("that edition belongs to another album".into())),
-            None => Err(StoreError::NotFound("release")),
-        }
-    }
-
     async fn copy_recording(&mut self, copy: i64) -> Result<i64> {
         sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM copy WHERE id = ?"#, copy)
             .fetch_optional(self.conn())
             .await?
             .ok_or(StoreError::NotFound("copy"))
-    }
-
-    pub(super) async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
-        Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ?"#, group)
-            .fetch_all(self.conn())
-            .await?)
-    }
-
-    /// An edited field's shown source is recomputed with the claims (`claim.rs`); edits of what no
-    /// source states (a hidden song, a pinned edition) have none.
-    fn touch_named(&mut self, entity: &str, field: &str, id: i64) {
-        if let Some(f) = EntityKind::parse(entity).and_then(|e| FieldId::parse(e, field)) {
-            self.touch_field(f, id);
-        }
-    }
-
-    /// One row as a JSON object over `columns` (`None`: no such row).
-    async fn row_values(
-        &mut self,
-        table: &'static str,
-        id: i64,
-        columns: &[&str],
-    ) -> Result<Option<Map<String, Value>>> {
-        let parts: Vec<String> = columns.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
-        let sql = format!("SELECT json_object({}) FROM \"{table}\" WHERE id = ?", parts.join(", "));
-        let text: Option<String> = sqlx::query_scalar(audited(sql)).bind(id).fetch_optional(self.conn()).await?;
-        text.map(|t| match serde_json::from_str::<Value>(&t) {
-            Ok(Value::Object(m)) => Ok(m),
-            _ => Err(corrupt("event", &t)),
-        })
-        .transpose()
-    }
-
-    /// A scalar edit: the column(s), then the lock (any old lock is replaced, and logged).
-    pub(super) async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
-        self.touch_named(place.entity, place.field, place.id);
-        let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
-        let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
-        if !names.is_empty() {
-            steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
-            let set = names.iter().map(|c| format!("\"{c}\" = ?")).collect::<Vec<_>>().join(", ");
-            let sql = format!("UPDATE \"{}\" SET {set} WHERE id = ?", place.table);
-            let mut q = sqlx::query(audited(sql));
-            for (_, v) in &place.columns {
-                q = super::rows::bind_value(q, v, false);
-            }
-            q.bind(place.id).execute(self.conn()).await.map_err(refused_by_check)?;
-        }
-
-        let old = sqlx::query!(
-            r#"SELECT value AS "value!: String", event_id FROM user_override WHERE entity = ? AND id = ? AND field = ?"#,
-            place.entity,
-            place.id,
-            place.field
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        if let Some(o) = old {
-            steps.push(Step::Deleted {
-                table: "user_override".into(),
-                row: obj(&[
-                    ("entity", json!(place.entity)),
-                    ("id", json!(place.id)),
-                    ("field", json!(place.field)),
-                    ("value", json!(o.value)),
-                    ("event_id", json!(o.event_id)),
-                ]),
-            });
-            sqlx::query!(
-                "DELETE FROM user_override WHERE entity = ? AND id = ? AND field = ?",
-                place.entity,
-                place.id,
-                place.field
-            )
-            .execute(self.conn())
-            .await?;
-        }
-        if let Some(lock) = &place.lock {
-            let v = lock.to_string();
-            sqlx::query!(
-                "INSERT INTO user_override (entity, id, field, value, event_id) VALUES (?, ?, ?, ?, ?)",
-                place.entity,
-                place.id,
-                place.field,
-                v,
-                event
-            )
-            .execute(self.conn())
-            .await?;
-            steps.push(Step::Inserted {
-                table: "user_override".into(),
-                keys: vec![obj(&[
-                    ("entity", json!(place.entity)),
-                    ("id", json!(place.id)),
-                    ("field", json!(place.field)),
-                ])],
-            });
-        }
-        Ok(())
-    }
-
-    /// A rename: the new name becomes the primary alias with source `user`; the old one stays.
-    pub(super) async fn rename(&mut self, edit: &Edit, steps: &mut Vec<Step>) -> Result<()> {
-        let (table, owner, id, name) = match edit {
-            Edit::RenameArtist(id, n) => ("artist_alias", "artist_id", id.raw(), n),
-            Edit::RenameRelease(id, n) => ("release_alias", "release_id", id.raw(), n),
-            Edit::RenameRecording(id, n) => ("recording_alias", "recording_id", id.raw(), n),
-            _ => return Err(corrupt("event", &"rename of a field")),
-        };
-        let name = clean(Some(name), "the name")?.unwrap_or_default();
-        let owner_table = table.trim_end_matches("_alias");
-        if self.row_values(owner_table_static(owner_table), id, &["id"]).await?.is_none() {
-            return Err(StoreError::NotFound(owner_table_static(owner_table)));
-        }
-        let user = AliasSource::User.as_str();
-        // The current primary, if any, steps down.
-        let sql = format!("SELECT text, source FROM \"{table}\" WHERE \"{owner}\" = ? AND is_primary = 1");
-        let current: Option<(String, String)> =
-            sqlx::query_as(audited(sql)).bind(id).fetch_optional(self.conn()).await?;
-        if let Some((text, source)) = &current {
-            if *text == name && source == user {
-                return Err(StoreError::Refused("it already has that name".into()));
-            }
-            steps.push(Step::Updated {
-                table: table.into(),
-                key: obj(&[(owner, json!(id)), ("text", json!(text))]),
-                before: obj(&[("is_primary", json!(1))]),
-            });
-            let sql = format!("UPDATE \"{table}\" SET is_primary = 0 WHERE \"{owner}\" = ? AND is_primary = 1");
-            sqlx::query(audited(sql)).bind(id).execute(self.conn()).await?;
-        }
-        // The new name: promote an existing alias of that text, or add one.
-        let sql = format!("SELECT source, is_primary FROM \"{table}\" WHERE \"{owner}\" = ? AND text = ?");
-        let existing: Option<(String, i64)> =
-            sqlx::query_as(audited(sql)).bind(id).bind(&name).fetch_optional(self.conn()).await?;
-        if let Some((source, primary)) = existing {
-            steps.push(Step::Updated {
-                table: table.into(),
-                key: obj(&[(owner, json!(id)), ("text", json!(name))]),
-                before: obj(&[("source", json!(source)), ("is_primary", json!(primary))]),
-            });
-            let sql = format!("UPDATE \"{table}\" SET source = ?, is_primary = 1 WHERE \"{owner}\" = ? AND text = ?");
-            sqlx::query(audited(sql)).bind(user).bind(id).bind(&name).execute(self.conn()).await?;
-        } else {
-            if table == "artist_alias" {
-                let key = NameKey::artist(&name);
-                let (key, sort, kind) = (key.as_str(), sort_key(&name, KeyKind::Artist), AliasKind::Name.as_str());
-                sqlx::query!(
-                    "INSERT INTO artist_alias (artist_id, text, key, sort_key, kind, source, is_primary) VALUES (?, ?, ?, ?, ?, ?, 1)",
-                    id,
-                    name,
-                    key,
-                    sort,
-                    kind,
-                    user
-                )
-                .execute(self.conn())
-                .await?;
-            } else {
-                let sql =
-                    format!("INSERT INTO \"{table}\" (\"{owner}\", text, source, is_primary) VALUES (?, ?, ?, 1)");
-                sqlx::query(audited(sql)).bind(id).bind(&name).bind(user).execute(self.conn()).await?;
-            }
-            steps.push(Step::Inserted {
-                table: table.into(),
-                keys: vec![obj(&[(owner, json!(id)), ("text", json!(name))])],
-            });
-        }
-        Ok(())
     }
 
     /// After an edit's undo: the scan's rules run again (a lifted hide), and clients refetch.
@@ -854,27 +506,8 @@ fn created_artists(steps: &[Step]) -> Value {
         .collect()
 }
 
-/// The owner tables of the alias tables, as `'static` names (never from data).
-fn owner_table_static(t: &str) -> &'static str {
-    match t {
-        "artist" => "artist",
-        "release" => "release",
-        _ => "recording",
-    }
-}
-
 pub(super) fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
-}
-
-/// A CHECK constraint refusing a value is the caller's mistake.
-fn refused_by_check(e: sqlx::Error) -> StoreError {
-    match &e {
-        sqlx::Error::Database(d) if d.message().contains("CHECK") => {
-            StoreError::Refused(format!("the value is not allowed: {}", d.message()))
-        }
-        _ => StoreError::Db(e),
-    }
 }
 
 impl crate::Store {
@@ -885,46 +518,5 @@ impl crate::Store {
             .fetch_optional(self.reader())
             .await?
             .ok_or(StoreError::NotFound("copy"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chorus_domain::audio::Codec;
-
-    use super::*;
-    use crate::AlbumOrder;
-    use crate::testutil::{add_file, artist, file, store};
-
-    /// The last track moved out of an album: the emptied edition was deleted, and the undo failed on it.
-    #[tokio::test]
-    async fn the_last_track_moved_out_of_an_album_can_come_back() {
-        let (store, _dir) = store().await;
-        let mut lone = file("A/1.opus", "Shell of Light", 1, Codec::Opus);
-        lone.tags.album = "Lone".into();
-        lone.tags.album_artists = vec![artist("Various Artists")];
-        let (_, track) = add_file(&store, &lone).await;
-        add_file(&store, &file("B/1.opus", "Archangel", 1, Codec::Opus)).await;
-        let from = store.track(track).await.unwrap().unwrap().album_id;
-        let albums = async || -> Vec<(String, u32)> {
-            let rows = store.albums(AlbumOrder::AlphabeticalByName, crate::Editions::Every, 0, 10).await.unwrap();
-            rows.into_iter().map(|a| (a.name, a.song_count)).collect()
-        };
-        let before = albums().await;
-        assert_eq!(before, [("Lone".to_owned(), 1), ("Untrue".to_owned(), 1)]);
-        let rows = store.albums(AlbumOrder::AlphabeticalByName, crate::Editions::Every, 0, 10).await.unwrap();
-        let into = rows.iter().find(|a| a.id != from).unwrap().id;
-
-        let mut tx = store.write().await.unwrap();
-        let edit = Edit::MoveTrack { track, release: into, disc: 1, position: None };
-        let event = tx.edit(&edit, &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(albums().await, [("Untrue".to_owned(), 2)], "the emptied album is in no list");
-
-        let mut tx = store.write().await.unwrap();
-        tx.undo_event(event, &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(albums().await, before);
-        assert_eq!(store.track(track).await.unwrap().unwrap().album_id, from);
     }
 }
