@@ -7,10 +7,10 @@ use chorus_domain::audio::Codec;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::DurationMs;
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Share, Source};
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{add_file, file, store};
-use chorus_store::{Actor, Store};
+use chorus_store::{Actor, Decision, SourceLink, Store};
 
 use super::Metadata;
 
@@ -286,4 +286,22 @@ async fn collections_with_our_song_dont_hide_its_album() {
             "{songs}: of another title only as many as may be asked about"
         );
     }
+}
+
+/// A person says which edition ours is. The album and its songs are linked from that record at the next pass, once.
+#[tokio::test]
+async fn the_edition_a_person_told_names_the_album_and_its_songs() {
+    let (_, _, store, _dir) = setup(vec![]).await;
+    let source = Arc::new(Scripted { tracks: same(), of_another: true, ..Scripted::default() });
+    let metadata = Metadata::new(store.clone(), vec![source]);
+    assert_eq!(metadata.match_pass(Source::MusicBrainz, 10).await.unwrap().reviews, 1);
+    let (entity, id, record) = (EntityKind::Release, 1, reference(RecordKind::Release, R));
+    let told = SourceLink { entity, id, record, method: LinkMethod::User, confidence: 1.0 };
+    let mut tx = store.write().await.unwrap();
+    tx.link_source((entity, id), &[told], &Decision::by_hand(&Actor::Auto)).await.unwrap();
+    tx.commit().await.unwrap();
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.asked, r.linked, r.reviews), (1, 1, 0), "{r:?}");
+    assert_eq!(store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap()[0].link.record.external_id(), G);
+    assert_eq!(store.source_links(EntityKind::Recording, 1).await.unwrap()[0].link.record.external_id(), song_id(1));
 }

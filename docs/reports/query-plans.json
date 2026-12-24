@@ -479,6 +479,13 @@
   ],
   "query": "SELECT q.id AS \"id!: i64\", q.left_at, q.source, q.tracks, q.at, CASE json_extract(q.source, '$.kind') WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 WHERE r.uuid = json_extract(q.source, '$.id')) WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release r ON r.release_group_id = g.id JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 WHERE g.uuid = json_extract(q.source, '$.id') ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id')) WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1 WHERE a.uuid = json_extract(q.source, '$.id')) END AS \"name?: String\" FROM past_queue q WHERE q.user_id = ? ORDER BY q.left_at DESC, q.id DESC"
  },
+ "716f132dc60b": {
+  "plan": [
+   "scan release",
+   "sort"
+  ],
+  "query": "SELECT q.id AS \"id!: i64\", q.key AS \"key!: String\" FROM ( SELECT r.id, r.mbid, ?1 = 'musicbrainz' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'match_mb' AND i.state = 'open' AND i.scorer IS NOT ?5 AND i.subjects = json_array(r.uuid)) AS stale, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale OR EXISTS (SELECT 1 FROM source_link l WHERE l.release_id = q.id AND l.source = ?1 AND l.state = 'linked' AND l.method = 'user' AND l.decided_at >= c.looked_up_at) ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"
+ },
  "7281710a1c48": {
   "plan": [
    "scan listen by an index"
@@ -522,13 +529,6 @@
    "sort"
   ],
   "query": "SELECT artist_id AS \"artist!: i64\", text AS \"text!: String\", kind AS \"kind!: String\", source AS \"source!: String\", is_primary AS \"primary!: bool\" FROM artist_alias WHERE artist_id IN (SELECT value FROM json_each(?1)) ORDER BY artist_id, is_primary DESC, sort_key, text"
- },
- "7a5e50677e8e": {
-  "plan": [
-   "scan release",
-   "sort"
-  ],
-  "query": "SELECT q.id AS \"id!: i64\", q.key AS \"key!: String\" FROM ( SELECT r.id, r.mbid, ?1 = 'musicbrainz' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'match_mb' AND i.state = 'open' AND i.scorer IS NOT ?5 AND i.subjects = json_array(r.uuid)) AS stale, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"
  },
  "7c811ebf5192": {
   "plan": [
@@ -1030,12 +1030,6 @@
    "scan recording"
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.version, r.owned AS \"owned!: bool\", EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'version') AS \"held!: bool\", (SELECT MIN(e.date_year) FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id) AS \"year?: i64\" FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1))"
- },
- "e2584f7f1c8b": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT cr.recording_id AS \"rec!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\", cr.role AS \"role!: String\", cr.credited_as, cr.source AS \"source!: String\" FROM credit_role cr JOIN artist a ON a.id = cr.artist_id JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0) ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"
  },
  "e7ec19403ee7": {
   "plan": [
