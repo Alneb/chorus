@@ -577,6 +577,10 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);
     seen.note(&api.set_member(pl, "nobody", None).await);
     seen.note(&api.transfer_playlist(pl, "nobody").await);
+    // Without an account there, and with no address at all: nobody outside is asked.
+    seen.note(&api.put_on_listenbrainz(pl, false).await);
+    seen.note(&api.take_off_listenbrainz(pl, false).await);
+    seen.note(&api.follow_playlist("nowhere").await);
     let folder = api.create_folder("Folder", None).await.unwrap().id;
     seen.note(&api.patch_folder(folder, &de(json!({}))).await);
     seen.note(&api.delete_folder(folder, de(json!("keep"))).await);
@@ -751,6 +755,18 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     api.transfer_playlist(list, "friend").await.unwrap();
 }
 
+/// A playlist kept at ListenBrainz and one followed there, with the server's stand-in for it.
+async fn call_with_playlists_at_listenbrainz(server: &support::Server) {
+    let api = server.api();
+    api.set_listenbrainz_token("good", AccountTarget::default()).await.unwrap();
+    let list = api.create_playlist("For everybody", None).await.unwrap().id;
+    let on = api.put_on_listenbrainz(list, true).await.unwrap();
+    assert!(on.public);
+    api.take_off_listenbrainz(list, true).await.unwrap();
+    let address = "https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c";
+    assert_eq!(api.follow_playlist(address).await.unwrap().name, "Rain");
+}
+
 /// What takes an open question in the inbox, or a scrobble account.
 async fn call_with_a_question_and_an_account(server: &support::Server) {
     let api = server.api();
@@ -846,6 +862,7 @@ async fn every_2xx_answer_decodes_in_client_core() {
     let mut seen = Box::pin(call_every_method(&server)).await;
     seen.calls += changes.calls;
     Box::pin(call_with_more_in_the_library(&server)).await;
+    Box::pin(call_with_playlists_at_listenbrainz(&server)).await;
     Box::pin(call_with_a_question_and_an_account(&server)).await;
     Box::pin(sign_in_to_the_end(&server)).await;
     assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);

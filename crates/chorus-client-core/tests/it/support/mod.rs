@@ -43,9 +43,10 @@ pub struct Server {
     pub answers: Answers,
 }
 
-/// ListenBrainz and Last.fm, without either: the token `good` is valid, every approval is given.
+/// ListenBrainz (at this address, [`listenbrainz`]) and Last.fm, without either: the token `good` is valid, every
+/// approval is given.
 #[derive(Debug)]
-struct Links;
+struct Links(BaseUrl);
 
 impl SinkLinks for Links {
     fn lastfm_available(&self) -> bool {
@@ -53,7 +54,7 @@ impl SinkLinks for Links {
     }
 
     fn default_url(&self, protocol: Sink) -> BaseUrl {
-        protocol.default_url()
+        if protocol == Sink::ListenBrainz { self.0.clone() } else { protocol.default_url() }
     }
 
     fn check_lb_token<'a>(
@@ -120,7 +121,26 @@ fn low_water() -> DiscogsRow {
 
 /// A server that can link scrobble accounts ([`Links`]).
 pub async fn start_linked() -> Server {
-    start_with(Arc::new(Links), None).await
+    start_with(Arc::new(Links(listenbrainz().await)), None).await
+}
+
+/// In ListenBrainz' place: every playlist is one song long, and it takes whatever it is sent.
+async fn listenbrainz() -> BaseUrl {
+    let said = serde_json::json!({
+        "status": "ok",
+        "playlist_mbid": "32eb8dad-da2e-4f70-bddf-be573556ae6c",
+        "playlist": { "title": "Rain", "creator": "ann", "track": [{
+            "identifier": ["https://musicbrainz.org/recording/13dd61c7-ce73-4e97-9f0c-9f0e53144411"],
+            "title": "Closer",
+            "creator": "Nine Inch Nails",
+        }] },
+    })
+    .to_string();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = BaseUrl::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let app = axum::Router::new().fallback(move || std::future::ready(said.clone()));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    base
 }
 
 fn untrue() -> chorus_services::metadata::fixed::FixedSource {
