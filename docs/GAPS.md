@@ -153,6 +153,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
+| G-485 | missing | M12 | F | The desktop app does not read the CD in the computer's own drive: it cannot be played, nor copied to the server. | [ROADMAP](ROADMAP.md) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
@@ -460,8 +461,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 20 | 9 | 19 | 48 |
-| **all** | 298 | 39 | 30 | 367 |
+| F: later | 20 | 9 | 20 | 49 |
+| **all** | 298 | 39 | 31 | 368 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -476,7 +477,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 4 | 2 | 1 | 7 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 4 | 1 | 5 | 10 |
+| M12 | 4 | 1 | 6 | 11 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
