@@ -25,7 +25,7 @@ use tokio::time::{Instant, sleep, sleep_until};
 use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::connect::ConnectView;
-use crate::cover::Of;
+use crate::cover::CoverError;
 use crate::flat;
 use crate::player::{Command, Snapshot, Transport};
 use crate::session::Session;
@@ -34,6 +34,8 @@ use crate::session::Session;
 const NAMES_WITHIN: Duration = Duration::from_secs(2);
 /// A song or cover that couldn't be had is asked for again after this, doubling.
 const AGAIN: Duration = Duration::from_secs(5);
+/// The side, in pixels, of a cover that isn't an edition's.
+const EDGE: u32 = 512;
 /// Further than this from where the song should be by now is a seek.
 const JUMP_MS: u64 = 1_500;
 
@@ -307,18 +309,19 @@ async fn learn(session: Session, track: TrackUid, learnt: mpsc::UnboundedSender<
         }
         again().await;
     };
-    let edition = song.album_id;
-    let mut facts = Facts { track, song, cover: session.covers.kept(edition, None) };
+    let mut facts = Facts { track, cover: session.covers.kept_of_song(&song, EDGE), song };
     let _ = learnt.send(facts.clone());
     loop {
-        match session.covers.file(Of::Edition(edition)).await {
-            Ok(Some((path, _))) => {
+        match session.covers.of_song(&facts.song, EDGE).await {
+            Ok(Some(path)) => {
                 facts.cover = Some(path);
                 let _ = learnt.send(facts);
                 return;
             }
             // A new song's comes a little after the song.
             Ok(None) => {}
+            // A guest's song without a picture: nobody will be told of one.
+            Err(CoverError::Api(e)) if e.is_closed() => return,
             Err(e) => tracing::debug!(%track, error = %e, "the system's player: no cover yet"),
         }
         again().await;
