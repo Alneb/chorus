@@ -124,7 +124,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-062 | missing | M5 | E | The review inbox decides merges and MusicBrainz matches; other kinds of question cannot be decided there. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-190 | partial | M5 | E | Tags cannot be written to APE files. A picture in a file cannot be replaced by another. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |

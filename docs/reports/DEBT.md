@@ -102,7 +102,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:424 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:425 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -177,7 +177,7 @@ None.
 - `crates/chorus-store/src/library.rs 1306 lines`
 - `crates/chorus-store/src/scrobble.rs 1194 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`
-- `crates/chorus-api/tests/it/edits.rs 1057 lines`
+- `crates/chorus-api/tests/it/edits.rs 1059 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (54)
 
@@ -343,7 +343,7 @@ None.
 - `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
 - `crates/chorus-api/src/apps.rs:76-81 = crates/chorus-api/src/apps.rs:95-100 (6 lines)`
 - `crates/chorus-api/src/genres.rs:135-140 = crates/chorus-api/src/genres.rs:150-155 (6 lines)`
-- `crates/chorus-api/src/moves.rs:148-153 = crates/chorus-api/src/tag_writes.rs:191-196 (6 lines)`
+- `crates/chorus-api/src/moves.rs:148-153 = crates/chorus-api/src/tag_writes.rs:195-200 (6 lines)`
 - `crates/chorus-api/src/per_user.rs:146-151 = crates/chorus-api/src/per_user.rs:161-166 (6 lines)`
 - `crates/chorus-api/src/per_user.rs:215-220 = crates/chorus-api/src/per_user.rs:231-236 (6 lines)`
 - `crates/chorus-api/src/per_user.rs:324-329 = crates/chorus-api/src/per_user.rs:341-346 (6 lines)`
@@ -357,7 +357,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
-- `crates/chorus-services/src/library_files/moves.rs:723-728 = crates/chorus-services/src/library_files/ops.rs:451-456 (6 lines)`
+- `crates/chorus-services/src/library_files/moves.rs:723-728 = crates/chorus-services/src/library_files/ops.rs:489-494 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
@@ -430,7 +430,7 @@ None.
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:530 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
-- `ops::library_value crates/chorus-services/src/library_files/ops.rs:176 (CCN 32)`
+- `ops::library_value crates/chorus-services/src/library_files/ops.rs:189 (CCN 32)`
 - `App::activate crates/chorus-tui/src/app.rs:1324 (CCN 29)`
 - `Key::parse crates/chorus-tui/src/action.rs:377 (CCN 27)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`

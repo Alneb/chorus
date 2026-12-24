@@ -64,7 +64,9 @@ Plays, loves and playlist entries come together. To separate them again, undo it
 The tags in your files stay as they are until you write to them. You see every change before it is made.
 
 **For one album or song**, choose **Correct it…** and go to **Tags in the files**. This writes what chorus shows,
-corrections included. **Which tags** narrows it, or adds more: tick **The album’s cover** to put it into the files that have no picture.
+corrections included. **Which tags** narrows it, or adds more: tick **The album’s cover** to put it into the files that
+have no picture, and **Also over a picture the file has** to put it into all of them. The old pictures are kept, so you
+can take that back too.
 
 **To type the tags yourself**, choose **Edit the tags in the files…** in the menu of a song or an album. For many songs at once, open
 **Tidy up → Files**, and pick them under **Tags of many songs**. **The same into all** writes one album, year or genre

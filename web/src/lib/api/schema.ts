@@ -9891,6 +9891,11 @@ export interface components {
             fields?: components["schemas"]["TagField"][] | null;
             /** @description A song (all its files), an edition or an album. */
             of: components["schemas"]["LibraryRef"];
+            /**
+             * @description With `cover` among `fields`: the album's cover also takes the place of the one a file has, which is kept, so
+             *     that it can be taken back. Without this only files that have no picture get it.
+             */
+            replace_cover?: boolean;
             /** @description Values typed by the person, the same for every file, instead of what the library says. */
             set?: components["schemas"]["TagSet"][] | null;
         };

@@ -24,6 +24,7 @@ use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst, Mp4File};
 use lofty::mpeg::MpegFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
+use lofty::picture::{Picture, PictureInformation, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::items::Timestamp;
 use lofty::tag::{Accessor, TagExt};
@@ -115,7 +116,7 @@ impl NativeTags {
     /// The field's values as the tag holds them (none: not there).
     pub fn get(&self, field: TagField) -> Vec<String> {
         if field == TagField::Cover {
-            return self.pictures();
+            return self.pictures().into_iter().map(hash_of).collect();
         }
         let key = field.native(self.format());
         let values = match self {
@@ -149,18 +150,31 @@ impl NativeTags {
         }
     }
 
-    /// The hash of every picture.
-    fn pictures(&self) -> Vec<String> {
+    /// The bytes of the picture named `hash`.
+    pub(super) fn picture(&self, hash: &str) -> Option<&[u8]> {
+        self.pictures().into_iter().find(|p| hash_of(p) == hash).map(Picture::data)
+    }
+
+    /// The picture that is the file's cover: the first that says it is the front, or the only one. An MP4
+    /// file doesn't say what its pictures are; players show the first.
+    pub(super) fn front(&self) -> Option<usize> {
+        let all = self.pictures();
+        let front = all.iter().position(|p| p.pic_type() == PictureType::CoverFront);
+        front.or((all.len() == 1 || matches!(self, Self::Mp4(_)) && !all.is_empty()).then_some(0))
+    }
+
+    /// Every picture, in the order of the file.
+    fn pictures(&self) -> Vec<&Picture> {
         match self {
             Self::Id3(t) => t
                 .into_iter()
                 .filter_map(|f| match f {
-                    Frame::Picture(f) => Some(hash_of(&f.picture)),
+                    Frame::Picture(f) => Some(&*f.picture),
                     _ => None,
                 })
                 .collect(),
-            Self::Vorbis(t) => t.pictures().iter().map(|(p, _)| hash_of(p)).collect(),
-            Self::Mp4(t) => t.pictures().into_iter().flatten().map(hash_of).collect(),
+            Self::Vorbis(t) => t.pictures().iter().map(|(p, _)| p).collect(),
+            Self::Mp4(t) => t.pictures().into_iter().flatten().collect(),
         }
     }
 
@@ -189,6 +203,62 @@ impl NativeTags {
                 t.insert_picture(cover, None).map_err(|e| format!("the cover can't be used: {e}"))?;
             }
             Self::Mp4(t) => t.insert_picture(cover),
+        }
+        Ok(())
+    }
+
+    /// Another picture, behind those that are there.
+    #[cfg(test)]
+    pub(super) fn add_picture(&mut self, cover: &Cover) -> Result<(), String> {
+        let mut picture = cover.picture.clone();
+        picture.set_pic_type(PictureType::CoverBack);
+        match self {
+            Self::Id3(t) => {
+                t.insert(Frame::Picture(AttachedPictureFrame::new(TextEncoding::UTF8, picture)));
+            }
+            Self::Vorbis(t) => {
+                t.insert_picture(picture, None).map_err(|e| e.to_string())?;
+            }
+            Self::Mp4(t) => t.insert_picture(picture),
+        }
+        Ok(())
+    }
+
+    /// Put `cover` where the picture number `at` is. The others stay, and so do that one's kind and
+    /// description.
+    ///
+    /// # Errors
+    /// Its size can't be read, which FLAC and Ogg store with it, or there is no such picture.
+    pub(super) fn swap_picture(&mut self, at: usize, cover: &Cover) -> Result<(), String> {
+        let new = cover.in_place_of(self.pictures().get(at).ok_or("the file has no such picture")?);
+        match self {
+            Self::Id3(t) => {
+                let mut frames: Vec<_> = t
+                    .into_iter()
+                    .filter_map(|f| match f {
+                        Frame::Picture(p) => Some(p.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                frames[at].picture = Cow::Owned(new);
+                t.retain(|f| !matches!(f, Frame::Picture(_)));
+                for frame in frames {
+                    t.insert(Frame::Picture(frame));
+                }
+            }
+            Self::Vorbis(t) => {
+                let info =
+                    PictureInformation::from_picture(&new).map_err(|e| format!("the cover can't be used: {e}"))?;
+                t.set_picture(at, new, info);
+            }
+            Self::Mp4(t) => {
+                let mut all: Vec<Picture> = t.pictures().into_iter().flatten().cloned().collect();
+                all[at] = new;
+                t.remove_pictures();
+                for picture in all {
+                    t.insert_picture(picture);
+                }
+            }
         }
         Ok(())
     }

@@ -170,7 +170,11 @@ pub async fn preview(
     State(state): State<Arc<ApiState>>,
     Json(mut body): Json<TagWriteIn>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let fill = fill(&mut body)?;
+    let mut fill = fill(&mut body)?;
+    if body.replace_cover {
+        let why = "`replace_cover` goes with `cover` among `fields`";
+        fill = fill.replacing().ok_or_else(|| ApiError::Invalid(why.into()))?;
+    }
     let scopes = scopes(&state, body.of, body.also).await?;
     let op =
         state.svc().tag_writes().plan(&state.art, auth.principal.user().id, &scopes, &fill).await.map_err(op_err)?;

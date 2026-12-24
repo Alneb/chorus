@@ -21,6 +21,7 @@ use tracing::{info, warn};
 
 use super::covers::{Cover, Covers, Shelf};
 use super::native::{NativeTags, type_of};
+use super::replaced::{self, swapped};
 use super::rewrite::{
     Seen, WriteRefusal, copy_path, fingerprint, pictured, put, raw_tags, rewrite_tags, same, writable,
 };
@@ -69,10 +70,22 @@ pub(super) static WRITING: Mutex<()> = Mutex::const_new(());
 pub enum Fill {
     /// What the library says of these fields; one it knows nothing of stays as it is.
     Library(Vec<TagField>),
+    /// The same, and the album's cover takes the place of the one a file has.
+    Replacing(Vec<TagField>),
     /// What a person typed, the same for every file; no value takes the field out.
     Typed(Vec<TagSet>),
     /// What a person typed for each of these files; the others are left out.
     Each(HashMap<i64, Vec<TagSet>>),
+}
+
+impl Fill {
+    /// The same with the album's cover over the pictures files have; `None`: the cover is not in it.
+    pub fn replacing(self) -> Option<Self> {
+        match self {
+            Self::Library(fields) if fields.contains(&TagField::Cover) => Some(Self::Replacing(fields)),
+            _ => None,
+        }
+    }
 }
 
 /// The files of `scopes`, each once.
@@ -116,7 +129,7 @@ async fn plan_for(shelf: Shelf<'_>, user: UserId, mut files: Vec<IndexedFile>, f
     let store = shelf.store;
     let all = match fill {
         Fill::Typed(sets) => typed(sets)?,
-        Fill::Library(_) | Fill::Each(_) => Vec::new(),
+        Fill::Library(_) | Fill::Replacing(_) | Fill::Each(_) => Vec::new(),
     };
     if let Fill::Each(sets) = fill {
         files.retain(|f| sets.contains_key(&f.file));
@@ -129,7 +142,7 @@ async fn plan_for(shelf: Shelf<'_>, user: UserId, mut files: Vec<IndexedFile>, f
     for f in files {
         let mut cover = None;
         let wanted = match fill {
-            Fill::Library(fields) => match said(store, f.file).await? {
+            Fill::Library(fields) | Fill::Replacing(fields) => match said(store, f.file).await? {
                 Some(t) => {
                     if fields.contains(&TagField::Cover) {
                         cover = covers.of(shelf, t.release).await?;
@@ -144,7 +157,7 @@ async fn plan_for(shelf: Shelf<'_>, user: UserId, mut files: Vec<IndexedFile>, f
             Fill::Each(sets) => typed(sets.get(&f.file).map_or(&[], Vec::as_slice))
                 .map_err(|e| OpError::Refused(format!("{}: {e}", f.at.path().as_path().display())))?,
         };
-        items.push(looked_at(f, wanted, cover).await?);
+        items.push(looked_at(f, wanted, (cover, matches!(fill, Fill::Replacing(_)))).await?);
     }
     keep(store, OpKind::TagWrite, user, None, &items).await
 }
@@ -223,11 +236,24 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
     field.check(&raw).unwrap_or_default()
 }
 
-/// One file of a plan: what its tags hold now next to `wanted`.
+/// The file's pictures with `cover` in the place of its front one; `None`: that is what it has, or none of its
+/// pictures is surely the front.
+fn with_cover(tags: &NativeTags, cover: &Cover) -> Option<Vec<String>> {
+    let at = tags.front()?;
+    let mut held = tags.get(TagField::Cover);
+    if [&cover.hash, &cover.from].contains(&&held[at]) {
+        return None;
+    }
+    held[at].clone_from(&cover.hash);
+    Some(held)
+}
+
+/// One file of a plan: what its tags hold now next to `wanted`. `cover`: the picture among it, and whether it takes
+/// the place of the one the file has.
 async fn looked_at(
     f: IndexedFile,
     wanted: Vec<(TagField, Vec<String>)>,
-    cover: Option<Arc<Cover>>,
+    (cover, over): (Option<Arc<Cover>>, bool),
 ) -> Result<NewItem, OpError> {
     let path = f.at.abs();
     let read = move || -> Result<(Seen, Vec<TagChange>), WriteRefusal> {
@@ -236,10 +262,11 @@ async fn looked_at(
         let mut tags =
             NativeTags::read(&path, type_of(&path).map_err(WriteRefusal::Tags)?).map_err(WriteRefusal::Tags)?;
         let mut changes = Vec::new();
-        for (field, after) in wanted {
-            // A picture somebody put into the file is never replaced.
+        for (field, mut after) in wanted {
+            // A picture somebody put into the file is replaced only when that was asked.
             if field == TagField::Cover && pictured(&raw) {
-                continue;
+                let Some(new) = cover.as_deref().filter(|_| over).and_then(|c| with_cover(&tags, c)) else { continue };
+                after = new;
             }
             let before = tags.get(field);
             if !same(field, &before, &after) {
@@ -319,10 +346,13 @@ async fn run(shelf: Shelf<'_>, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
             (_, None) => Outcome::Failed("its tags weren't read".into()),
             (Some(permit), Some(tags)) => {
                 let seen = Seen { fp: i.item.seen.fp, tags };
-                let cover = cover_in(shelf, &mut covers, i.item.file, changes).await?;
-                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, changes, cover).await {
-                    Ok(now) => Outcome::Done(FileSeen { fp: now.fp, tags: Some(now.tags) }),
-                    Err(why) => Outcome::Failed(why.to_string()),
+                let cover = cover_in(shelf, &mut covers, (op, i.item.file), changes).await?;
+                match replaced::keep(shelf.art, &path, changes).await {
+                    Err(why) => Outcome::Failed(why),
+                    Ok(()) => match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, changes, cover).await {
+                        Ok(now) => Outcome::Done(FileSeen { fp: now.fp, tags: Some(now.tags) }),
+                        Err(why) => Outcome::Failed(why.to_string()),
+                    },
                 }
             }
         };
@@ -332,19 +362,27 @@ async fn run(shelf: Shelf<'_>, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
 }
 
 /// The picture `changes` put into `file`: its album's cover, which may be another one by now; writing then refuses.
+/// Taking a write back puts in the one that was there.
 async fn cover_in(
     shelf: Shelf<'_>,
     covers: &mut Covers,
-    file: i64,
+    (op, file): (&OpRow, i64),
     changes: &[TagChange],
 ) -> Result<Option<Arc<Cover>>, OpError> {
     if !changes.iter().any(|c| c.field == TagField::Cover && !c.after.is_empty()) {
         return Ok(None);
     }
-    match said(shelf.store, file).await? {
-        Some(t) => Ok(covers.of(shelf, t.release).await?),
-        None => Ok(None),
+    let old = changes.iter().find_map(swapped).filter(|_| op.undoes.is_some()).map(|(_, old)| old);
+    if let Some(old) = old
+        && let Some(cover) = replaced::kept(shelf.art, old).await
+    {
+        return Ok(Some(Arc::new(cover)));
     }
+    let shown = match said(shelf.store, file).await? {
+        Some(t) => covers.of(shelf, t.release).await?,
+        None => None,
+    };
+    Ok(shown.filter(|c| old.is_none_or(|old| c.hash == old)))
 }
 
 /// The tags an item changes; a move changes none.

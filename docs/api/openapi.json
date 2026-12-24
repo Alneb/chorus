@@ -36018,6 +36018,10 @@
             "$ref": "#/components/schemas/LibraryRef",
             "description": "A song (all its files), an edition or an album."
           },
+          "replace_cover": {
+            "type": "boolean",
+            "description": "With `cover` among `fields`: the album's cover also takes the place of the one a file has, which is kept, so\nthat it can be taken back. Without this only files that have no picture get it."
+          },
           "set": {
             "type": [
               "array",

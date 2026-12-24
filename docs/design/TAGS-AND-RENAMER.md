@@ -63,7 +63,7 @@ the other fields are written only with values you type.
 | `mixer`, `dj_mixer` | in `TIPL`: `mix`, `DJ-mix` | `MIXER`, `DJMIXER` | `MIXER`, `DJMIXER` | yes |
 | `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | once measured |
 | `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
-| `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | yes, when chosen, into files without a picture; it can't be typed |
+| `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | yes, when chosen; it can't be typed |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
 These can be typed but are not filled from the library: the sort names, `script`, `language`,
@@ -85,11 +85,18 @@ haven't changed.
 ### Covers
 
 The album's own cover, the one chorus shows for that edition, goes in as the front cover. Another edition's cover is
-never used. A file that holds any picture keeps it and gets no other.
+never used. A file that holds any picture keeps it and gets no other, unless `replace_cover` is asked. Then the cover
+takes the place of the file's front picture, or of its only one; its other pictures, and the kind and description of the
+replaced one, stay. A file with several pictures of which none is the front is left alone. In an MP4 file, which doesn't
+say what its pictures are, the first one counts as the front.
 
 JPEG and PNG up to 8 MiB are written as they are. Another kind, or a larger picture, becomes a JPEG with sides of at most
 1,500 pixels. A plan names the picture by the hash of its bytes; if the album shows another cover by the time the file is
-written, that file is left alone. Undo takes the picture out again.
+written, that file is left alone. Undo takes the picture out again, or puts the old one back.
+
+The old picture is kept, byte for byte, before its file is written: in `replaced/` in the art cache's directory, each
+picture once. The cache's size limit and **Empty** don't touch it. If you delete that directory, those writes can't be
+taken back: the undo leaves the file alone and says why.
 
 ## Writing a file safely
 
@@ -145,6 +152,7 @@ songs or whole folders of the library.
 chorusd tags show /music/Burial/Untrue --fields title,genre
 chorusd tags preview /music/Burial/Untrue                       # what the library knows
 chorusd tags preview /music/Burial/Untrue --set genre=Dubstep   # one value for every file
+chorusd tags preview /music/Burial/Untrue --fields cover --replace-cover   # over the pictures they have
 chorusd tags apply ID
 chorusd tags undo ID
 ```
@@ -308,7 +316,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 ## Limitations
 
-- APE tags are not written, and a picture in a file is not replaced by another [G-190].
+- APE tags are not written [G-190].
 - Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].

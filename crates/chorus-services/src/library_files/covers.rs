@@ -1,5 +1,5 @@
-//! An album's cover, to be written into its files that have no picture
-//! (docs/design/TAGS-AND-RENAMER.md §Covers). A plan names it by its hash; the bytes are looked up
+//! An album's cover, to be written into its files: those that have no picture, or, when asked, in the
+//! place of the one they have (docs/design/TAGS-AND-RENAMER.md §Covers). A plan names it by its hash; the bytes are looked up
 //! again when the file is written, and must still be the ones the person saw.
 
 use std::io::Cursor;
@@ -34,12 +34,15 @@ pub struct Shelf<'a> {
 pub(super) struct Cover {
     /// Blake3 in hex, as the raw tags name a picture.
     pub hash: String,
+    /// The hash of the picture it was made from; the same unless it was made anew.
+    pub from: String,
     pub picture: Picture,
 }
 
 impl Cover {
     /// JPEG and PNG, which every player shows, stay as they are; another kind becomes a JPEG.
     pub(super) fn of(bytes: Vec<u8>) -> Option<Self> {
+        let from = blake3::hash(&bytes).to_hex().to_string();
         let (bytes, mime) = match art::mime_of(&bytes) {
             Some("image/jpeg") if bytes.len() <= LARGEST => (bytes, MimeType::Jpeg),
             Some("image/png") if bytes.len() <= LARGEST => (bytes, MimeType::Png),
@@ -47,7 +50,27 @@ impl Cover {
             None => return None,
         };
         let picture = Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(mime).build();
-        Some(Self { hash: hash_of(&picture), picture })
+        Some(Self { hash: hash_of(&picture), from, picture })
+    }
+
+    /// A picture taken out of a file, to go back as it is, whatever it is.
+    pub(super) fn as_it_was(bytes: Vec<u8>) -> Self {
+        let mime = art::mime_of(&bytes).map(MimeType::from_str);
+        let mut picture = Picture::unchecked(bytes).pic_type(PictureType::CoverFront);
+        if let Some(mime) = mime {
+            picture = picture.mime_type(mime);
+        }
+        let picture = picture.build();
+        let hash = hash_of(&picture);
+        Self { from: hash.clone(), hash, picture }
+    }
+
+    /// This picture under the description and the kind that `old` has in its file.
+    pub(super) fn in_place_of(&self, old: &Picture) -> Picture {
+        let mut new = self.picture.clone();
+        new.set_pic_type(old.pic_type());
+        new.set_description(old.description().map(str::to_owned));
+        new
     }
 }
 

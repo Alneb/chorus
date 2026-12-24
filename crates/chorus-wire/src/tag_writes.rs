@@ -17,6 +17,10 @@ pub struct TagWriteIn {
     /// Which tags; without it the usual ones (title, artist, album, its artist, numbers, date).
     #[serde(default)]
     pub fields: Option<Vec<TagField>>,
+    /// With `cover` among `fields`: the album's cover also takes the place of the one a file has, which is kept, so
+    /// that it can be taken back. Without this only files that have no picture get it.
+    #[serde(default)]
+    pub replace_cover: bool,
     /// More of them, written in the same go.
     #[serde(default)]
     pub also: Vec<LibraryRef>,

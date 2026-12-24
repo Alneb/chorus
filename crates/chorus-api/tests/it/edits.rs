@@ -831,6 +831,8 @@ async fn the_tags_of_each_file_are_read_and_typed() {
         (json!({"of": of, "each": [one, one]}), StatusCode::BAD_REQUEST),
         (json!({"of": of, "each": []}), StatusCode::BAD_REQUEST),
         (json!({"of": of, "each": [one], "set": set}), StatusCode::BAD_REQUEST),
+        (json!({"of": of, "fields": ["title"], "replace_cover": true}), StatusCode::BAD_REQUEST),
+        (json!({"of": of, "fields": ["cover"], "replace_cover": true}), StatusCode::CREATED),
         (json!({"of": of, "each": [{"file": 999_999, "set": set}]}), StatusCode::CONFLICT),
     ] {
         assert_eq!(w.call("POST", "/api/tag-writes", Some(bad.clone())).await.0, says, "{bad}");

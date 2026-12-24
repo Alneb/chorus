@@ -49,6 +49,10 @@ enum TagsCmd {
         /// `disc_number` and date.
         #[arg(long, value_delimiter = ',', value_parser = parse_field, conflicts_with = "set")]
         fields: Vec<TagField>,
+        /// With `cover` among the fields: put the album's cover in the place of the one a file has, too. The old one is
+        /// kept, and `undo` puts it back.
+        #[arg(long, requires = "fields")]
+        replace_cover: bool,
         /// Write this value into every file instead: `genre=Dubstep`. Twice for two values of a tag; nothing after
         /// the `=` takes the tag out.
         #[arg(long, value_name = "TAG=VALUE", value_parser = parse_set)]
@@ -105,6 +109,10 @@ fn sets(given: Vec<(TagField, String)>) -> Vec<TagSet> {
     out
 }
 
+fn over(fill: Fill) -> anyhow::Result<Fill> {
+    fill.replacing().context("--replace-cover needs `cover` among the --fields")
+}
+
 fn whole(paths: &[PathBuf]) -> anyhow::Result<Vec<PathBuf>> {
     paths.iter().map(|p| std::path::absolute(p).with_context(|| format!("reading the path {}", p.display()))).collect()
 }
@@ -119,12 +127,13 @@ pub async fn run(store: &Store, art_dir: &Path, args: TagsArgs) -> anyhow::Resul
     let tags = services.tag_writes();
     match args.cmd {
         TagsCmd::Show { paths, fields } => show(&tags, &whole(&paths)?, &fields).await,
-        TagsCmd::Preview { paths, fields, set, by } => {
+        TagsCmd::Preview { paths, fields, replace_cover, set, by } => {
             let fill = match (set.is_empty(), fields.is_empty()) {
                 (false, _) => Fill::Typed(sets(set)),
                 (true, true) => Fill::Library(USUAL.to_vec()),
                 (true, false) => Fill::Library(fields),
             };
+            let fill = if replace_cover { over(fill)? } else { fill };
             let op = tags.plan_under(&art, user_id(store, &by).await?, &whole(&paths)?, &fill).await?;
             log(&tags, &op).await?;
             if op.counts.planned > 0 {

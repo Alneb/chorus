@@ -12,7 +12,7 @@ use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 
-use super::covers::Shelf;
+use super::covers::{Cover, Shelf};
 use super::native::{NativeTags, type_of};
 use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo, way_back};
 use super::rewrite::copy_path;
@@ -362,6 +362,50 @@ async fn a_cover_is_written_only_where_there_is_none() {
 
     let typed = Fill::Typed(vec![TagSet { field: TagField::Cover, values: vec!["0".repeat(64)] }]);
     assert!(matches!(plan(b.shelf(), b.user, &[b.album().await], &typed).await, Err(OpError::Refused(_))));
+}
+
+/// Asked for, the album's cover takes the place of another picture; the old one is kept and goes back.
+#[tokio::test]
+async fn a_cover_takes_the_place_of_another_only_when_asked() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let mut other = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(8, 8).write_to(&mut other, image::ImageFormat::Png).unwrap();
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set_cover(&Cover::of(other.into_inner()).unwrap()).unwrap();
+    tags.save(&two).unwrap();
+    b.scan().await;
+    let of = |path: &Path| NativeTags::read(path, type_of(path).unwrap()).unwrap().get(TagField::Cover);
+    let pictures = || [of(&b.file), of(&two)];
+    let was = pictures();
+    assert_ne!(was[0], was[1]);
+
+    let keeps = Fill::Library(vec![TagField::Cover]);
+    assert_eq!(plan(b.shelf(), b.user, &[b.album().await], &keeps).await.unwrap().counts.planned, 0);
+    let fill = Fill::Replacing(vec![TagField::Cover]);
+    let write = async || {
+        let p = plan(b.shelf(), b.user, &[b.album().await], &fill).await.unwrap();
+        assert_eq!((p.counts.planned, p.counts.unchanged), (1, 1), "one has the album's already");
+        assert_eq!(pictures(), was, "only looked at");
+        let done = apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+        assert_eq!((done.counts.done, done.counts.failed), (1, 0));
+        b.scan().await;
+        let now = pictures();
+        assert_eq!(now[0], now[1]);
+        p.uuid
+    };
+    let first = write().await;
+    assert_eq!(undo(b.shelf(), &b.ears, b.user, &first).await.unwrap().counts.done, 1);
+    assert_eq!(pictures(), was);
+    b.scan().await;
+
+    // Without the old picture nothing is written.
+    let second = write().await;
+    std::fs::remove_dir_all(b.art.dir().join("replaced")).unwrap();
+    let now = pictures();
+    let back = undo(b.shelf(), &b.ears, b.user, &second).await.unwrap();
+    assert_eq!((back.counts.done, back.counts.failed), (0, 1));
+    assert_eq!(pictures(), now);
 }
 
 /// `chorusd tags`: files named by where they lie, written and waited for.

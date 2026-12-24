@@ -16,6 +16,7 @@ use tracing::{debug, warn};
 use super::covers::Cover;
 use super::disk::{has_room, may_write, plain};
 use super::native::{NativeTags, type_of};
+use super::replaced::{one_apart, swapped};
 use crate::hearing::Ears;
 use crate::library_writes::{self, LibraryWrite};
 use crate::rawtags::{RawTagsJson, read_raw};
@@ -178,7 +179,8 @@ fn write_copy(
     Ok(Seen { fp: fingerprint(copy)?, tags: after.hash })
 }
 
-/// Set `field` to `values`; a picture among them is `cover`.
+/// Set `field` to `values`. Of pictures, `cover` is the one that isn't in the file: its only one, or in the
+/// place of another.
 pub(super) fn put(
     tags: &mut NativeTags,
     field: TagField,
@@ -186,9 +188,13 @@ pub(super) fn put(
     cover: Option<&Cover>,
 ) -> Result<(), String> {
     match (field, values) {
-        (TagField::Cover, [hash]) => {
-            let cover = cover.filter(|c| c.hash == *hash).ok_or("its album shows another cover now: look again")?;
-            tags.set_cover(cover)
+        (TagField::Cover, [_, ..]) => {
+            let cover = cover.ok_or("chorus no longer has the picture to write")?;
+            let held = tags.get(field);
+            let at = if held.is_empty() && values.len() == 1 { Some(0) } else { one_apart(&held, values) };
+            let at =
+                at.filter(|at| values[*at] == cover.hash).ok_or("its album shows another cover now: look again")?;
+            if held.is_empty() { tags.set_cover(cover) } else { tags.swap_picture(at, cover) }
         }
         _ => tags.set(field, values),
     }
@@ -228,11 +234,15 @@ pub(super) fn others(raw: &RawTagsJson, format: TagFormat, changes: &[TagChange]
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let mut out = Vec::new();
     // A picture that is put in or taken out; any other stays, in its order.
-    let ours = |p: &&Value| {
-        let mut asked =
-            changes.iter().filter(|c| c.field == TagField::Cover).flat_map(|c| c.before.iter().chain(&c.after));
-        asked.any(|hash| p["hash"] == **hash)
-    };
+    let asked: Vec<&str> = changes
+        .iter()
+        .filter(|c| c.field == TagField::Cover)
+        .flat_map(|c| match swapped(c) {
+            Some((old, new)) => vec![old, new],
+            None => c.before.iter().chain(&c.after).map(String::as_str).collect(),
+        })
+        .collect();
+    let ours = |p: &&Value| p["hash"].as_str().is_some_and(|hash| asked.contains(&hash));
     for (n, p) in list(&all["pictures"]).iter().filter(|p| !ours(p)).enumerate() {
         out.push(format!("picture {n} {p}"));
     }

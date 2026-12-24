@@ -15,6 +15,7 @@ pub mod native;
 pub mod ops;
 #[cfg(test)]
 mod ops_tests;
+mod replaced;
 pub mod rewrite;
 pub mod table;
 #[cfg(test)]
