@@ -37,7 +37,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | curation | 45 | 43 | 2 | 0 | 0 |
 | discover | 13 | 12 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
-| library | 39 | 34 | 5 | 0 | 0 |
+| library | 39 | 33 | 5 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 9 | 3 | 6 | 0 | 0 |
 | personal | 24 | 23 | 1 | 0 | 0 |
