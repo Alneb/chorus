@@ -18,7 +18,7 @@ itself.
 | Every device hears of the new queue as of any other edit | [Connect](CONNECT.md) |
 
 - **Ten songs are shown. The next three stay**, whatever is skipped before them. Only something hidden leaves at once.
-  The apps write the later ones in softer letters, and after each artist why the song comes: "near …", "back again".
+  The apps write the later ones in softer letters. Why a song comes ("near …", "back again") is in its menu, so that the list stays plain.
 - **A song played by itself goes on as a radio** around it, for every app: a context of one song that comes from no album,
   playlist, artist or loved songs. It plays at once; the others follow a moment later.
 - When the queue ends and the user has `keep_playing` on, it goes on as a radio around its last songs.
