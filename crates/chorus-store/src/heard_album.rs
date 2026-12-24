@@ -10,7 +10,8 @@
 //!   listens, most of the playlist entries.
 //! * It is no collection, concert or single, and not called like the song.
 //! * An album of that artist and name that is here is used, if it lacks the song and the list kept of it does not
-//!   say otherwise. A new one is made only for a name no other artist's songs are said to be on.
+//!   say otherwise. A new one is made only for a name no other artist's songs are said to be on, and only when
+//!   two witnesses speak for it: listens and playlist entries, counted over all the songs that would go there.
 //! * Nobody edited the song or took it back from where this put it.
 //!
 //! Each move is one undoable event. A provider that names the song's album afterwards is believed
@@ -78,6 +79,9 @@ impl Album {
     }
 }
 
+/// The listens and playlist entries that must name an album before one is made.
+const WITNESSES: i64 = 2;
+
 /// Where a song goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Onto {
@@ -127,8 +131,8 @@ fn names_an_album(album: &str, song: &NameKey) -> bool {
         && Title::parse(album).core_key() != *song
 }
 
-/// The album `said` surely puts the song on, as most of them spell it.
-fn album_said<'a>(song: &Name, said: &'a [Said]) -> Option<&'a str> {
+/// The album `said` surely puts the song on, as most of them spell it, and how many of them do.
+fn album_said<'a>(song: &Name, said: &'a [Said]) -> Option<(&'a str, i64)> {
     let mut listens = 0;
     let mut entries = 0;
     let mut votes: BTreeMap<String, (i64, i64)> = BTreeMap::new();
@@ -144,11 +148,11 @@ fn album_said<'a>(song: &Name, said: &'a [Said]) -> Option<&'a str> {
         vote.1 += i64::from(is_entry);
         *spelled.entry(album).or_default() += s.listens.max(1);
     }
-    let (key, _) = votes.into_iter().find(|(_, (heard, listed))| {
+    let (key, (heard, listed)) = votes.into_iter().find(|(_, (heard, listed))| {
         if listens > 0 { heard * 2 > listens && heard + listed.min(&1) >= 2 } else { listed * 2 > entries }
     })?;
     let name = spelled.into_iter().filter(|(name, _)| album_key(name) == key).max_by_key(|(_, n)| *n)?.0;
-    names_an_album(name, &song.core).then_some(name)
+    names_an_album(name, &song.core).then_some((name, heard + listed))
 }
 
 /// The songs that stand alone because nobody said what album they are on. `YouTube` and `SoundCloud` never say;
@@ -252,11 +256,12 @@ async fn plan(conn: &mut SqliteConnection) -> Result<Vec<Move>> {
         return Ok(Vec::new());
     }
     let said = said(&mut *conn).await?;
-    let named: Vec<(Lone, String)> = songs
+    let named: Vec<(Lone, String, i64)> = songs
         .into_iter()
         .filter_map(|song| {
-            let album = album_said(&Name::of(&song.title, &song.who), said.get(&song.recording)?)?.to_owned();
-            Some((song, album))
+            let (album, witnesses) = album_said(&Name::of(&song.title, &song.who), said.get(&song.recording)?)?;
+            let album = album.to_owned();
+            Some((song, album, witnesses))
         })
         .collect();
     if named.is_empty() {
@@ -267,8 +272,9 @@ async fn plan(conn: &mut SqliteConnection) -> Result<Vec<Move>> {
     let mut new: HashMap<(i64, String), String> = HashMap::new();
     // Two recordings of one song don't both go on it.
     let mut together = HashSet::new();
+    let mut witnesses: HashMap<(i64, String), i64> = HashMap::new();
     let mut out = Vec::new();
-    for (song, name) in named {
+    for (song, name, says) in named {
         let key = album_key(&name);
         let own: Vec<&Album> = here.get(&key).into_iter().flatten().filter(|a| a.artist == song.artist).collect();
         let onto = if own.is_empty() {
@@ -287,10 +293,15 @@ async fn plan(conn: &mut SqliteConnection) -> Result<Vec<Move>> {
             }
             Onto::Here(best.release)
         };
-        if together.insert((song.artist, key, Title::parse(&song.title).core_key().into_string())) {
+        if together.insert((song.artist, key.clone(), Title::parse(&song.title).core_key().into_string())) {
+            *witnesses.entry((song.artist, key)).or_default() += says;
             out.push(Move { song, onto });
         }
     }
+    out.retain(|m| match &m.onto {
+        Onto::Here(_) => true,
+        Onto::New { name, .. } => witnesses.get(&(m.song.artist, album_key(name))).is_some_and(|n| *n >= WITNESSES),
+    });
     Ok(out)
 }
 

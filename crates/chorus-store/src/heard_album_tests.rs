@@ -68,6 +68,10 @@ impl World {
 
     /// A playlist's entry of Burial's Archangel that names this album.
     async fn list_on(&self, m: Materialised, album: &str) {
+        self.list(m, "Archangel", album).await;
+    }
+
+    async fn list(&self, m: Materialised, title: &str, album: &str) {
         let mut tx = self.store.write().await.unwrap();
         let playlist: i64 = sqlx::query_scalar(
             "INSERT INTO playlist (uuid, owner_id, name, created_at, updated_at) VALUES (?, ?, 'p', 1, 1) RETURNING id",
@@ -84,7 +88,7 @@ impl World {
         .bind(crate::library::public_id())
         .bind(playlist)
         .bind(m.recording.raw())
-        .bind(json!({"title": "Archangel", "artist": "Burial", "album": album}).to_string())
+        .bind(json!({"title": title, "artist": "Burial", "album": album}).to_string())
         .execute(tx.conn())
         .await
         .unwrap();
@@ -177,6 +181,24 @@ async fn a_playlists_entry_stands_for_a_listen() {
     w.list_on(m, "Untrue").await;
     w.list_on(m, "Kindred").await;
     assert_eq!(w.place().await, 0, "two lists that differ");
+}
+
+#[tokio::test]
+async fn a_new_album_needs_two_witnesses() {
+    let w = world().await;
+    let one = w.take(&lone(ID, "Burial", "Archangel")).await;
+    w.list_on(one, "Untrue").await;
+    assert_eq!(w.place().await, 0, "one entry makes no album");
+    let two = w.take(&lone("S6xFAJoDCns", "Burial", "Near Dark")).await;
+    w.list(two, "Near Dark", "Untrue").await;
+    assert_eq!(w.place().await, 2, "one entry for each of two songs");
+    assert_eq!((w.album(one).await, w.album(two).await), ("Untrue".into(), "Untrue".into()));
+
+    let w = world().await;
+    let m = w.take(&lone(ID, "Burial", "Archangel")).await;
+    w.list_on(m, "Untrue").await;
+    w.list_on(m, "Untrue").await;
+    assert_eq!(w.place().await, 1, "two entries for one song");
 }
 
 #[tokio::test]

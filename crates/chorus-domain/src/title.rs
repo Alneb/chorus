@@ -370,6 +370,7 @@ const COMPILATION: &[&str] = &[
     " anthology ",
     " collection ",
     " grandes exitos ",
+    " obras cumbres ",
     " lo mejor de ",
     " antologia ",
     " recopilatorio ",
@@ -657,7 +658,13 @@ mod tests {
         for t in ["1984", "2112: Overture", "1999-2009: The Singles", "2020-01-01"] {
             assert!(!mentions_live(t), "{t}");
         }
-        for t in ["Greatest Hits", "Lo Mejor de Camarón", "The Very Best of Nina Simone", "Grandes Éxitos"] {
+        for t in [
+            "Greatest Hits",
+            "Lo Mejor de Camarón",
+            "The Very Best of Nina Simone",
+            "Grandes Éxitos",
+            "Obras Cumbres (Parte 2)",
+        ] {
             assert!(names_compilation(t) && !mentions_live(t), "{t}");
         }
         for t in ["Live Wire", "Hitsville", "In the Court of the Crimson King", "Alive"] {

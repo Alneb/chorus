@@ -47,7 +47,8 @@ service:
 - Most of them must name one album: at least two, or one and a playlist entry. Without listens, most of the entries.
 - It is never a collection, a concert, a single or an album called like the song.
 - An album of that artist that is here is used, unless it has the song already or its kept list lacks it. A new album is
-  made only for a name that no other artist's songs are said to be on.
+  made only for a name that no other artist's songs are said to be on, and only when two listens or playlist entries
+  name it, counted over all the songs that would go there.
 - The move is one event in the journal and can be undone. A song somebody moved, or whose move they undid, is left
   alone. When its provider names an album afterwards, the song goes there.
 
