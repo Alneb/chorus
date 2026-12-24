@@ -17,6 +17,13 @@ void test("this device comes first, the others by name", () => {
   assert.deepEqual(deviceOrder([d("Living room"), d("Phone", true), d("Kitchen")]).map((x) => x.name), ["Phone", "Kitchen", "Living room"]);
 });
 
+void test("devices of one name are told apart, the same way each time", () => {
+  const [one, two, three] = [d("Chrome on Linux"), d("Chrome on Linux", true), d("Chrome on Linux")];
+  const names = (all: Device[]): string[] => deviceOrder(all).map((x) => `${String(x.id - one.id)} ${x.name}`);
+  assert.deepEqual(names([three, two, one]), ["1 Chrome on Linux", "0 Chrome on Linux 2", "2 Chrome on Linux 3"]);
+  assert.deepEqual(names([one, three, two]), names([three, two, one]));
+});
+
 void test("the button names the chosen device", () => {
   assert.equal(playingOn([d("Phone", true), { ...d("Kitchen"), chosen: true }], true), "Kitchen");
   assert.equal(playingOn([], false), "This device");

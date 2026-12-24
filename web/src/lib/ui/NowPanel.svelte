@@ -55,7 +55,7 @@
               <dt>Artist</dt><dd><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></dd>
             {:else if r.credit.length > 0}
               <dt>Artists</dt>
-              <dd>{#each r.credit as c (c.artist)}<a href={href({ page: "artist", id: c.artist })}>{c.credited_as}</a>{c.join}{/each}</dd>
+              <dd>{#each r.credit as c, i (i)}<a href={href({ page: "artist", id: c.artist })}>{c.credited_as}</a>{c.join}{/each}</dd>
             {/if}
             {#if t.loudness !== null && t.loudness !== undefined}
               <dt>Loudness</dt><dd>{(t.loudness.track.lufs_x100 / 100).toFixed(1)} LUFS</dd>

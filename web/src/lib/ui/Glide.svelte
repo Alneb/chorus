@@ -33,7 +33,9 @@
         { duration: ms, iterations: Infinity, direction: "alternate" },
       );
       // Only an end with more behind it fades: neither the first letter at rest nor the last one.
-      const fades = Math.min(0.5, FADE / over) * (1 - (2 * RESTS) / ms);
+      // Short of the middle, where the two would meet: by a rounding the first could come after the second, which
+      // the browser refuses.
+      const fades = Math.min(0.49, FADE / over) * (1 - (2 * RESTS) / ms);
       const [off, on] = ["0px", `${String(FADE)}px`];
       edges = line.animate(
         [
