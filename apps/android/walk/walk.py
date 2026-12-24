@@ -53,8 +53,10 @@ def library(p: Phone) -> None:
     p.tap("Library", last=True)
     if p.find("Your library") is None:
         p.tap("Library", last=True)
-    # Its tabs may be scrolled to the last ones.
-    if p.find("Albums") is None:
+    # Its tabs may be scrolled to the last ones, and one drag doesn't always bring back the first.
+    for _ in range(3):
+        if p.find("Albums") is not None:
+            break
         slide_tabs(p, 200, 1000)
 
 
@@ -68,7 +70,9 @@ def slide_tabs(p: Phone, start: int, end: int) -> None:
 
 def library_tab(p: Phone, tab: str) -> None:
     """One of the library's lists, or a page of the history; the tabs that don't fit are past the right edge."""
-    if p.find(tab) is None:
+    for _ in range(3):
+        if p.find(tab) is not None:
+            break
         slide_tabs(p, 900, 200)
     p.tap(tab)
 
