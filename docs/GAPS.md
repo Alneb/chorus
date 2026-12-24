@@ -131,7 +131,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and the credits besides the composer are not written to any format. A picture in a file cannot be replaced by another. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-197 | partial | M5 | E | `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
@@ -440,6 +439,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-477 | done | M1 | A | Replaced queues can be opened again, from the queue's menu. | [CONNECT](design/CONNECT.md) |
 | G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
+| G-197 | done | M5 | E | `chorusd tags` shows, previews, writes and takes back the tags of files from the server's shell. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
@@ -457,9 +457,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 45 | 9 | 7 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 41 | 10 | 11 | 62 |
+| E: library quality | 42 | 9 | 11 | 62 |
 | F: later | 17 | 10 | 21 | 48 |
-| **all** | 272 | 49 | 44 | 365 |
+| **all** | 273 | 48 | 44 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
 | M4 | 36 | 6 | 4 | 46 |
-| M5 | 10 | 5 | 6 | 21 |
+| M5 | 11 | 4 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 45 | 10 | 6 | 61 |

@@ -22,6 +22,7 @@ use crate::art::ArtCache;
 use crate::hearing::Ears;
 use crate::scanner::Scanner;
 use crate::scans::Scans;
+use crate::services::Services;
 
 struct Bench {
     store: Store,
@@ -361,4 +362,30 @@ async fn a_cover_is_written_only_where_there_is_none() {
 
     let typed = Fill::Typed(vec![TagSet { field: TagField::Cover, values: vec!["0".repeat(64)] }]);
     assert!(matches!(plan(b.shelf(), b.user, &[b.album().await], &typed).await, Err(OpError::Refused(_))));
+}
+
+/// `chorusd tags`: files named by where they lie, written and waited for.
+#[tokio::test]
+async fn files_are_named_by_their_place_from_the_shell() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let tags = Services::new(&b.store).tag_writes();
+    let mood = Fill::Typed(vec![TagSet { field: TagField::Mood, values: vec!["Night".into()] }]);
+    let plan = async |paths: &[PathBuf]| tags.plan_under(&b.art, b.user, paths, &mood).await;
+
+    assert_eq!(plan(&[b.root.join("Burial"), two.clone()]).await.unwrap().counts.planned, 2, "each file once");
+    let nowhere = plan(&[two.clone(), b.root.join("Buri")]).await;
+    assert!(matches!(nowhere, Err(OpError::Refused(why)) if why.contains("Buri")), "a folder's whole name");
+
+    let p = plan(std::slice::from_ref(&two)).await.unwrap();
+    assert_eq!(tags.write(&b.art, &b.ears, &p.uuid).await.unwrap().counts.done, 1);
+    let held = async || {
+        let held = tags.held_under(&[b.root.clone()], &[TagField::Mood]).await.unwrap();
+        held.into_iter().filter(|h| !h.tags.is_empty()).map(|h| h.path).collect::<Vec<_>>()
+    };
+    assert_eq!(held().await.iter().map(|p| b.root.join(p.as_path())).collect::<Vec<_>>(), [two]);
+
+    let back = tags.plan_back(b.user, &p.uuid, None).await.unwrap();
+    assert_eq!(tags.write(&b.art, &b.ears, &back.uuid).await.unwrap().undoes.as_deref(), Some(p.uuid.as_str()));
+    assert!(held().await.is_empty());
 }

@@ -166,7 +166,7 @@ None.
 
 - `crates/chorus-api/src/lib.rs:178 documented (87 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:305 serve (119 lines)`
+- `crates/chorus-server/src/main.rs:308 serve (119 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-subsonic/src/lib.rs:526 dispatch (90 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
@@ -355,7 +355,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
-- `crates/chorus-services/src/library_files/moves.rs:722-727 = crates/chorus-services/src/library_files/ops.rs:433-438 (6 lines)`
+- `crates/chorus-services/src/library_files/moves.rs:722-727 = crates/chorus-services/src/library_files/ops.rs:452-457 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
@@ -428,7 +428,7 @@ None.
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:526 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
-- `ops::library_value crates/chorus-services/src/library_files/ops.rs:157 (CCN 33)`
+- `ops::library_value crates/chorus-services/src/library_files/ops.rs:176 (CCN 33)`
 - `App::activate crates/chorus-tui/src/app.rs:1324 (CCN 29)`
 - `Key::parse crates/chorus-tui/src/action.rs:377 (CCN 27)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`

@@ -122,6 +122,32 @@ A tag write or a move is an operation with one entry per file, kept in `library_
 - An operation that was running when the server stopped is closed as `stopped` at the next start. What it had done can be
   undone.
 
+## From the server's shell
+
+`chorusd tags` does the same as the web app, with the same preview, journal and undo. Files are named by where they lie:
+songs or whole folders of the library.
+
+```sh
+chorusd tags show /music/Burial/Untrue --fields title,genre
+chorusd tags preview /music/Burial/Untrue                       # what the library knows
+chorusd tags preview /music/Burial/Untrue --set genre=Dubstep   # one value for every file
+chorusd tags apply ID
+chorusd tags undo ID
+```
+
+| Command | Does |
+|---|---|
+| `show PATH…` | Prints what the files hold now, up to 300 of them. `--fields` names the tags |
+| `preview PATH…` | Says what would change and prints an id. `--fields a,b` writes these from the library, `--set tag=value` a value of yours; an empty one takes the tag out |
+| `apply ID` | Writes the preview, scans the library and prints how each file went |
+| `undo ID` | Takes a write back. `--file N` does it in one file, by its number in `log` |
+| `list`, `log ID` | The newest 50 writes, and one of them file by file |
+
+- `--db` must name the server's database, `--art-cache` its art cache if that isn't beside it. Run it as the user the
+  server runs as, so the files keep an owner that the server can work with.
+- It works while the server runs. It waits for nobody: while another change to the files is under way, it is refused.
+- When it is cut off, its log is closed at the server's next start, and what it had written can be undone.
+
 ## Moves
 
 A move brings files to the place that the rules give them. It never overwrites a file, and a file never leaves its own
@@ -270,5 +296,4 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - APE tags and the credits besides the composer are not written [G-190].
 - The undo of a move can't be limited to some of its files.
-- There is no `chorusd` command for tags [G-197].
 - The terminal app has no screens for tags or moves [G-198].
