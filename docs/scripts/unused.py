@@ -45,9 +45,8 @@ def mentions() -> tuple[list[tuple[Fn, Path]], dict[str, list[tuple[str, int, bo
         state: dict = {}
         for no, line in enumerate(raw, 1):
             in_test = whole_test or any(a <= no <= b for a, b in test_spans)
-            words = set(WORD.findall(code_only(line, dict(state))))
+            words = set(WORD.findall(code_only(line, state)))  # and on to the next line's comment or raw string
             words |= {w for s in STRING.findall(line) for w in WORD.findall(s)}
-            code_only(line, state)  # advance the comment/raw-string state once
             for w in words:
                 seen[w].append((rel, no, in_test))
         pubs += [(f, scan.path) for f in scan.fns if not f.test and not whole_test and is_bare_pub(f, raw)]

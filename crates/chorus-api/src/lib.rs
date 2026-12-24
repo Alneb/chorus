@@ -224,6 +224,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))
+        .routes(routes!(tag_writes::undo_files))
         .routes(routes!(moves::list, moves::preview))
         .routes(routes!(moves::rules))
         .routes(routes!(moves::check))

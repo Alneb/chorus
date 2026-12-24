@@ -3,6 +3,7 @@
   import { inApp } from "../app";
   import { live } from "../live.svelte";
   import { offline } from "../offline.svelte";
+  import { unreached } from "../trouble";
   /** A connection that breaks and is back in a moment isn't worth a word. The app's core has made sure before. */
   const PATIENCE = inApp ? 0 : 4000;
   let said = $state(false);
@@ -14,7 +15,7 @@
 </script>
 
 <div role="status">
-  {#if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : "No connection to the server. Trying again…"}</p>{/if}
+  {#if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : `${unreached()} Trying again…`}</p>{/if}
 </div>
 
 <style>

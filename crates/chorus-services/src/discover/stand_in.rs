@@ -12,6 +12,7 @@ use chorus_providers::stream::{Kinds, RemoteHit, StreamError};
 
 use super::Discover;
 use super::identify::{Identified, judge};
+use super::search::SearchStatus;
 
 /// Longer than any one song plays with a few pauses.
 const KEEPS_FOR: Duration = Duration::from_secs(3 * 3600);
@@ -108,11 +109,15 @@ impl Discover {
             return None;
         }
         let words = format!("{} {}", song.artist, song.title);
-        let answer = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
-        let others: Vec<RemoteHit> =
-            answer.hits.into_iter().filter(|h| house(h.target.provider()) != house(stream.provider())).collect();
+        // Not the one that refused: it was told to be left alone.
+        let other = |p| house(p) != house(stream.provider());
+        let answer = self.search_at(other, &words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
+        let others: Vec<RemoteHit> = answer.hits.into_iter().filter(|h| other(h.target.provider())).collect();
         let Identified::Sure(hit) = judge(&wanted, &chorus_domain::stream_match::Aliases::default(), &others) else {
-            self.inner.stand_ins.put_nobody(asked);
+            // One that was late or failed may have it: the next try asks it again.
+            if answer.providers.iter().all(|p| matches!(p.status, SearchStatus::Ok { .. })) {
+                self.inner.stand_ins.put_nobody(asked);
+            }
             return None;
         };
         let RemoteRef::Track { stream: by, .. } = hit.target else { return None };
@@ -124,14 +129,62 @@ impl Discover {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
-    use chorus_domain::stream::TrackKind;
+    use chorus_domain::stream::{AlbumRef, ArtistRef, TrackKind};
     use chorus_providers::stream::canned::Canned;
+    use chorus_providers::stream::{
+        BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved, SearchQuery, StreamProvider,
+    };
 
     use super::*;
 
     const fn song(ms: u64) -> Song<'static> {
         Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(ms) }
+    }
+
+    /// A service that failed may have the song: it is asked again, and the one that refused never is.
+    #[tokio::test]
+    async fn a_service_that_failed_is_asked_again() {
+        #[derive(Debug, Default)]
+        struct Down(AtomicU32);
+        impl StreamProvider for Down {
+            fn id(&self) -> ProviderId {
+                ProviderId::SoundCloud
+            }
+            fn search<'a>(
+                &'a self,
+                _: &'a SearchQuery,
+                _: Kinds,
+            ) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Box::pin(async { Err(StreamError::Unavailable(ProviderId::SoundCloud, "down".into())) })
+            }
+            fn resolve<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+                Box::pin(async { Err(StreamError::NotFound) })
+            }
+            fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+                Box::pin(async { Err(StreamError::NotFound) })
+            }
+            fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+                Box::pin(async { Err(StreamError::NotFound) })
+            }
+            fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+                let health = ProviderHealth { provider: self.id(), state: ProviderState::Ok, extractor: None };
+                Box::pin(async { health })
+            }
+        }
+        let down = Arc::new(Down::default());
+        let refused = StreamRef::parse(ProviderId::YouTube, "tIOBLlehkpA").unwrap();
+        let d = Discover::new(vec![down.clone()], None);
+        for times in 1..=2 {
+            assert_eq!(d.find_stand_in(&refused, song(264_000)).await, None);
+            assert_eq!(down.0.load(Ordering::Relaxed), times);
+        }
+        // Its own refusal: nobody is left to ask.
+        let cloud = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+        assert_eq!(d.find_stand_in(&cloud, song(264_000)).await, None);
+        assert_eq!(down.0.load(Ordering::Relaxed), 2);
     }
 
     #[tokio::test]

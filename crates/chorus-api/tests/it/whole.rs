@@ -318,6 +318,11 @@ async fn an_artist_known_by_name_has_one_page() {
         page["albums"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
     titles.sort_unstable();
     assert_eq!(titles, ["Tunes", "Untrue"], "each album once: {page}");
+    let songs = common::call(&app, req("GET", "/api/discover/artist/songs?at=name:Burial", &key, None)).await;
+    assert_eq!(songs.0, StatusCode::OK, "{}", songs.1);
+    let songs = json_of(&songs.1);
+    let titles: Vec<_> = songs["songs"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Archangel", "Raver"], "by the name too: {songs}");
     let (status, _) = common::call(&app, req("GET", "/api/discover/artist?at=name:Nobody", &key, None)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

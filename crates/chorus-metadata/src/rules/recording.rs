@@ -13,19 +13,27 @@ use crate::lookup::Record;
 use crate::model::Facts;
 use crate::normal::{NameKey, Title, mentions_remaster};
 
-/// The best of `records` (the source's order: the most popular first) for our song.
+/// The best of `records` (the source's order: the most popular first) for our song. Of several that fit, the one on
+/// our album: the same recording is also on compilations, which may be the better known.
 pub fn best_recording(ours: &Facts, records: &[Record], book: &AliasBook) -> Option<(usize, Verdict, Vec<Evidence>)> {
     by_isrc(ours, records).or_else(|| {
-        let candidates: Vec<RecordingFacts<NameKey>> =
-            records.iter().map(|r| facts(&r.facts, agreed_artists(ours, &r.facts, book))).collect();
-        best_match(&facts(ours, keys(&ours.artists)), &candidates)
+        let on_ours = |r: &Record| album(&r.facts).is_some() && album(&r.facts) == album(ours);
+        let mut order: Vec<usize> = (0..records.len()).collect();
+        order.sort_by_cached_key(|i| !on_ours(&records[*i]));
+        let theirs = |i: &usize| facts(&records[*i].facts, agreed_artists(ours, &records[*i].facts, book));
+        let candidates: Vec<RecordingFacts<NameKey>> = order.iter().map(theirs).collect();
+        let (i, verdict, evidence) = best_match(&facts(ours, keys(&ours.artists)), &candidates)?;
+        Some((order[i], verdict, evidence))
     })
+}
+
+fn album(f: &Facts) -> Option<NameKey> {
+    f.release_title.as_deref().map(|t| Title::parse(t).core_key())
 }
 
 /// A shared ISRC, unless the lengths say it was registered twice. The copy on our album first: the
 /// same recording is also on compilations.
 fn by_isrc(ours: &Facts, records: &[Record]) -> Option<(usize, Verdict, Vec<Evidence>)> {
-    let album = |f: &Facts| f.release_title.as_deref().map(|t| Title::parse(t).core_key());
     let shared = |f: &Facts| ours.isrcs.iter().find(|i| f.isrcs.contains(i)).cloned();
     let plausible = |f: &Facts| match (ours.length, f.length) {
         (Some(a), Some(b)) => LengthProfile::Listen.fit(a, b) != LengthFit::Far,

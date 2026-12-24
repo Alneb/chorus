@@ -9,6 +9,8 @@
 //! [`by_id`]: MetadataSource::by_id
 //! [`candidates`]: MetadataSource::candidates
 
+use std::ops::Range;
+
 use chorus_domain::retry::RetryClass;
 
 use crate::model::{Facts, FieldId, RecordKind, RecordRef, Share, Source};
@@ -121,6 +123,38 @@ pub struct SourceError {
 /// A genre as a source names it, and how strongly.
 pub type GenreShare = (String, Share);
 
+/// Many questions, some at a time, for a service that answers several in one request but tells only so many
+/// things at once. A part whose answers don't fit is halved; a question left alone is asked the ordinary way.
+#[derive(Debug, Clone)]
+pub struct Together(Vec<Range<usize>>);
+
+impl Together {
+    /// Questions in one request.
+    pub const AT_ONCE: usize = 10;
+
+    /// The parts of `n` questions.
+    pub fn of(n: usize) -> Self {
+        Self((0..n).step_by(Self::AT_ONCE).rev().map(|from| from..(from + Self::AT_ONCE).min(n)).collect())
+    }
+
+    /// The next questions to ask in one request, two at least.
+    pub fn take(&mut self) -> Option<Range<usize>> {
+        while let Some(part) = self.0.pop() {
+            if part.len() > 1 {
+                return Some(part);
+            }
+        }
+        None
+    }
+
+    /// The answers to these didn't fit.
+    pub fn halve(&mut self, part: &Range<usize>) {
+        let middle = part.start + part.len() / 2;
+        self.0.push(middle..part.end);
+        self.0.push(part.start..middle);
+    }
+}
+
 /// One metadata source.
 pub trait MetadataSource: Send + Sync {
     fn source(&self) -> Source;
@@ -133,6 +167,14 @@ pub trait MetadataSource: Send + Sync {
     /// allows is asked (barcode, then the tracks' ids, then text); a caller that wants a weaker
     /// one asks again without those facts. Candidates may be partial (no tracks).
     fn candidates(&self, query: &Query, limit: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send;
+    /// Every candidate of any of these queries, all of one kind, by their texts, in one request. `None`: the
+    /// source can't, or there are too many to be told at once (see [`Together`]).
+    fn candidates_of_any(
+        &self,
+        _queries: &[Query],
+    ) -> impl Future<Output = Result<Option<Vec<Record>>, SourceError>> + Send {
+        std::future::ready(Ok(None))
+    }
     /// What a record holds, as partial records (no tracks), at most `limit`: an artist's own albums,
     /// an album's editions. Nothing by default: the source has no such list.
     fn contents(
@@ -173,5 +215,25 @@ pub trait MetadataSource: Send + Sync {
         _ids: &[String],
     ) -> impl Future<Output = Result<Vec<(String, Vec<GenreShare>)>, SourceError>> + Send {
         std::future::ready(Ok(Vec::new()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Together;
+
+    #[test]
+    fn a_part_that_is_too_much_is_halved_until_one_is_left() {
+        let mut parts = Together::of(13);
+        let first = parts.take().unwrap();
+        assert_eq!(first, 0..10);
+        parts.halve(&first);
+        assert_eq!(parts.take(), Some(0..5));
+        parts.halve(&(0..5));
+        assert_eq!(parts.take(), Some(0..2));
+        parts.halve(&(0..2));
+        let rest: Vec<_> = std::iter::from_fn(|| parts.take()).collect();
+        assert_eq!(rest, [2..5, 5..10, 10..13], "0 and 1 are each alone now");
+        assert_eq!((Together::of(0).take(), Together::of(1).take()), (None, None));
     }
 }

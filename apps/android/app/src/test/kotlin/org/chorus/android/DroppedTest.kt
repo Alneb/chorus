@@ -19,19 +19,19 @@ class DroppedTest {
   private fun queue(vararg parts: Pair<Int, Part>) = queueLines(parts.map { (n, part) -> Queued(n.toULong(), part, song(n)) })
   private fun List<QueueLine>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 
-  // Played 1 | Now 2 | Next 3 | From 4 5
-  private val all = queue(1 to Part.PLAYED, 2 to Part.NOW, 3 to Part.NEXT, 4 to Part.FROM, 5 to Part.FROM)
+  // Now 2 | Next 3 | From 4 5
+  private val all = queue(2 to Part.NOW, 3 to Part.NEXT, 4 to Part.FROM, 5 to Part.FROM)
 
   @Test fun headingsStandOverEachPart() {
-    assertEquals(listOf("head PLAYED", "1", "head NOW", "2", "head NEXT", "3", "head FROM", "4", "5"), all.map { it.key })
-    assertEquals(4, firstPlace(all))
+    assertEquals(listOf("head NOW", "2", "head NEXT", "3", "head FROM", "4", "5"), all.map { it.key })
+    assertEquals(2, firstPlace(all))
   }
 
-  @Test fun beneathASongItFollowsIt() = assertEquals(Drop(5u, 3u, true), dropped(all.moved(8, 6), 6))
+  @Test fun beneathASongItFollowsIt() = assertEquals(Drop(5u, 3u, true), dropped(all.moved(6, 4), 4))
 
-  @Test fun underAHeadingItComesFirst() = assertEquals(Drop(3u, 4u, false), dropped(all.moved(5, 6), 6))
+  @Test fun underAHeadingItComesFirst() = assertEquals(Drop(3u, 4u, false), dropped(all.moved(3, 4), 4))
 
-  @Test fun rightAfterWhatPlaysItIsFirstOfTheNextPart() = assertEquals(Drop(5u, 3u, false), dropped(all.moved(8, 4), 4))
+  @Test fun rightAfterWhatPlaysItIsFirstOfTheNextPart() = assertEquals(Drop(5u, 3u, false), dropped(all.moved(6, 2), 2))
 
   @Test fun aloneItFollowsWhatPlays() {
     val two = queue(2 to Part.NOW, 4 to Part.FROM)
@@ -39,10 +39,10 @@ class DroppedTest {
   }
 
   @Test fun aStepGoesOverAHeadingAndEndsWhereTheListDoes() {
-    assertEquals(Drop(4u, 3u, true), stepped(all, 7, -1))
-    assertEquals(Drop(3u, 4u, false), stepped(all, 5, 1))
-    assertEquals(null, stepped(all, 5, -1))
-    assertEquals(null, stepped(all, 8, 1))
+    assertEquals(Drop(4u, 3u, true), stepped(all, 5, -1))
+    assertEquals(Drop(3u, 4u, false), stepped(all, 3, 1))
+    assertEquals(null, stepped(all, 3, -1))
+    assertEquals(null, stepped(all, 6, 1))
     assertEquals(listOf(listOf(2, 1), null, null), listOf(listOf(1, 2).stepped(1, -1), listOf(1, 2).stepped(0, -1), listOf(1, 2).stepped(1, 1)))
   }
 

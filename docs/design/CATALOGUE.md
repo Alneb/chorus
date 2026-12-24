@@ -96,7 +96,8 @@ in it.
 | By title and artist | The artist's key, then the artist's tracks whose key holds every word of the title | 0.5 ms |
 | By title and artist, unknown or huge artist | `track_fts` without `ORDER BY rank` | 1 ms, 17 ms at worst |
 
-- At most 200 candidates are read, the most popular first.
+- At most 200 candidates are read, the most popular first. Of several that fit, the track on our album is taken: a
+  compilation is sometimes the better known.
 - An artist is huge from 20,000 credited tracks ("Various Artists").
 - Never sort the full-text matches by `rank`: that scores every match, and a common word then takes seconds.
 - The first lookups after a start read from disk and take ten to a hundred times longer.

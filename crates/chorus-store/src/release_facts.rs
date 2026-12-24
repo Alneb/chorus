@@ -271,6 +271,20 @@ impl Store {
         .await?)
     }
 
+    /// The ISRCs of the catalogue's record of this song, while it is linked.
+    pub async fn catalogue_isrcs(&self, recording: i64) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT c.value FROM claim c
+             WHERE c.recording_id = ?1 AND c.field = 'isrc' AND c.source = 'catalogue' AND c.superseded_at IS NULL
+               AND EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = ?1 AND l.source = 'catalogue'
+                             AND l.state = 'linked')
+             ORDER BY c.value",
+        )
+        .bind(recording)
+        .fetch_all(self.reader())
+        .await?)
+    }
+
     /// One song as a question. `release_title` is the album that says "remastered", if one does:
     /// the merge rule reads that word from any of them.
     pub async fn recording_facts_of(&self, recording: i64) -> Result<Option<Facts>> {

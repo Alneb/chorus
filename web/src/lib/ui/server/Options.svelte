@@ -68,7 +68,7 @@
     <fieldset>
       <legend>Lyrics</legend>
       {@render turn("lyrics_lookup", o)}
-      <small>At LRCLIB, a free collection: it is sent the artist, title, album and length of a song.</small>
+      <small>At LRCLIB, a free collection: it is sent the artist, title, album and length of a song. When it has none, from the song’s page at Genius.</small>
     </fieldset>
     <fieldset>
       <details>

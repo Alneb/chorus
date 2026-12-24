@@ -15,7 +15,9 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from gate import Gate
 from phone import APP, Missing, Phone
 
 Step = Callable[[Phone], None]
@@ -607,12 +609,12 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     p.see("Tin Orchard")
     p.tap("Search", last=True)
     look_for(p, "zzxqzzxq")
-    p.see("Nothing in your library has those words.", 20)
+    p.see("Not in your library.", 20)
     look(p, "nothing-found")
     p.tap("Playlists")
-    p.see("No playlists in your library have those words.")
+    p.see("No playlists in your library.")
     p.tap("Search everything")
-    p.see("Nothing in your library has those words.")
+    p.see("Not in your library.")
     home(p)
     play_album(p, "First Light", "Drift")
     open_player(p, "Drift")
@@ -627,7 +629,7 @@ def search(p: Phone) -> None:
     look_for(p, "Lantern")
     p.see("Marrow", 20)
     p.tap("Albums")
-    p.see("No albums in your library have those words.")
+    p.see("No albums in your library.")
     p.tap("All")
     look(p, "search")
     # What a search led to makes it worth offering again.
@@ -820,8 +822,8 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.see("Nothing to suggest right now", 20)
         look(p, "suggestions-offline")
         look_for(p, "zzxqzzxq")
-        p.see("Nothing in your library has those words.", 20)
-        p.see("The streaming services are asked once your server can be reached.")
+        p.see("Not in your library.", 20)
+        p.see("Offline: only your library was searched.")
         look(p, "search-offline")
         # The keyboard has the tabs' place.
         p.back()
@@ -838,7 +840,7 @@ def pages_that_need_the_server(p: Phone) -> None:
 
 @step
 def a_songs_mix_begins_with_it(p: Phone) -> None:
-    """Also while shuffle is on; two songs, as chance could begin with one. The last step, for it leaves shuffle on."""
+    """Also while shuffle is on; two songs, as chance could begin with one. Near the end, for it leaves shuffle on."""
     album(p, "First Light")
     p.tap("Shuffle")
     playing(p)
@@ -858,18 +860,68 @@ def a_songs_mix_begins_with_it(p: Phone) -> None:
     look(p, "mix")
 
 
+@step
+def a_login_page_in_front_of_the_server(p: Phone) -> None:
+    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
+    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
+    with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
+        p.tap("Settings")
+        p.scroll_tap("Sign out")
+        p.tap("Sign out", last=True)
+        p.type("Server address", f"http://10.0.2.2:{gate.port}")
+        p.tap("Continue")
+        p.see("A web page answers at this address", 20)
+        look(p, "gate-found")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
+        with_password(p)
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        look(p, "gate-in-the-way")
+        p.tap("A login page is in the way")
+        look(p, "gate-settings")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
+        p.gone("A login page is in the way", 30)
+        look(p, "gate-passed")
+        # The same at an Authelia, whose login the app does itself.
+        gate.authelia = True
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        p.tap("A login page is in the way")
+        p.tap("Open the login page")
+        p.see("Stay signed in", 40)
+        look(p, "authelia")
+        p.type("User name", "owner")
+        p.type("Password", "gate-password")
+        p.tap("Sign in", last=True)
+        p.type("One-time code", "123456")
+        look(p, "authelia-code")
+        p.tap("Send the code")
+        p.gone("A login page is in the way", 30)
+
+
 def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
+    with_password(p)
+    # Later on, what was played stands above it.
+    p.see("Newly added", 40)
+    look(p, "home")
+
+
+def with_password(p: Phone) -> None:
     p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
     p.type("User name", "owner")
     look(p, "sign-in")
     p.type("Password", "demo-password", last=True)
     p.tap("Sign in", last=True)
     p.see("Shuffle everything", 40)
-    p.see("Newly added", 40)
-    look(p, "home")
 
 
 def part(which: int, of: int) -> list[str]:

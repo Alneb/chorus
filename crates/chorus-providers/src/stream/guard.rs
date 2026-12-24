@@ -33,8 +33,8 @@ use super::budget::{self, Budget, What};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
-    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider,
+    BoxFuture, Cause, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, StreamProvider,
 };
 
 /// When a breaker opens and for how long.
@@ -398,7 +398,8 @@ impl<P: StreamProvider> Guarded<P> {
         let id = self.shared.inner.id();
         let admitted = lock(breaker).admit(Instant::now());
         if let Admit::Refuse { until } = admitted {
-            return Err(StreamError::CircuitOpen(id, wall(until)));
+            let cause = lock(breaker).last_failure().map_or(Cause::Unknown, Cause::of);
+            return Err(StreamError::CircuitOpen(id, wall(until), cause));
         }
         let mut ticket = ProbeTicket::new(breaker, admitted);
         let waited_from = Instant::now();
@@ -409,13 +410,20 @@ impl<P: StreamProvider> Guarded<P> {
             };
             if self.priority == Priority::Interactive && waited_from.elapsed() + wait > MAX_RATE_WAIT {
                 // Not a provider failure: the breaker isn't told.
-                return Err(StreamError::Unavailable(id, "too many requests right now".into()));
+                return Err(StreamError::CircuitOpen(id, wall(Instant::now() + wait), Cause::HoldsBack));
             }
             tokio::time::sleep(wait).await;
         }
         if let Some(b) = &self.budget {
             // Not a provider failure: the breaker isn't told.
-            b.turn(budget::who(), what).await.map_err(|until| StreamError::CircuitOpen(id, until))?;
+            let cause = || {
+                if b.spent().paused_until.or(b.spent().plays_until).is_some() {
+                    Cause::Limited
+                } else {
+                    Cause::HoldsBack
+                }
+            };
+            b.turn(budget::who(), what).await.map_err(|until| StreamError::CircuitOpen(id, until, cause()))?;
         }
         ticket.asked();
         let out = call.await;

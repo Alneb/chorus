@@ -209,7 +209,12 @@ pub async fn artist_songs(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<ArtistSongsDto>, ApiError> {
-    let known = whole_for(&state, &auth.principal).best_known(&page(&p.at)?, now()).await.map_err(service_err)?;
+    let whole = whole_for(&state, &auth.principal);
+    let known = match p.at.strip_prefix("name:") {
+        Some(name) => whole.best_known_named(name, now()).await,
+        None => whole.best_known(&page(&p.at)?, now()).await,
+    };
+    let known = known.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
     let songs = known.songs.into_iter().map(|(song, picture)| {
         let cover = match &song.play {

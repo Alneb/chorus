@@ -44,6 +44,17 @@ impl Bench {
         Some(b)
     }
 
+    /// Another song of the album, in the library too.
+    async fn second_song(&self) -> PathBuf {
+        let two = self.root.join("Burial/Untrue/two.flac");
+        std::fs::copy(&self.file, &two).unwrap();
+        let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+        tags.set(TagField::Title, &["Other".to_owned()]).unwrap();
+        tags.save(&two).unwrap();
+        self.scan().await;
+        two
+    }
+
     async fn scan(&self) {
         Scanner::new(self.store.clone(), LibRoot::new(&self.root).unwrap()).scan().await.unwrap();
     }
@@ -178,16 +189,11 @@ async fn a_name_that_stands_in_is_never_written() {
 #[tokio::test]
 async fn half_an_undo_can_be_finished() {
     let Some(b) = Bench::new().await else { return };
-    let two = b.root.join("Burial/Untrue/two.flac");
-    std::fs::copy(&b.file, &two).unwrap();
-    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
-    tags.set(TagField::Title, &["Other".to_owned()]).unwrap();
-    tags.save(&two).unwrap();
-    b.scan().await;
+    let two = b.second_song().await;
     let typed = Fill::Typed(vec![TagSet { field: TagField::Genre, values: vec!["Dub".into()] }]);
     let p = plan(&b.store, b.user, &[FileScope::Everything], &typed).await.unwrap();
     assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
-    let half = way_back(&b.store, b.user, &p.uuid).await.unwrap();
+    let half = way_back(&b.store, b.user, &p.uuid, None).await.unwrap();
     // One is touched after the undo was planned.
     let touch = |ahead| {
         let at = std::time::SystemTime::now() + std::time::Duration::from_secs(ahead);
@@ -205,6 +211,32 @@ async fn half_an_undo_can_be_finished() {
     let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
     assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
     assert!(undo(&b.store, &b.ears, b.user, &p.uuid).await.is_err(), "once");
+}
+
+/// Some files of a write go back, the others keep what was written, and can go back later.
+#[tokio::test]
+async fn some_files_of_a_write_are_taken_back() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let genre = |file: &Path| NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre);
+    let typed = Fill::Typed(vec![TagSet { field: TagField::Genre, values: vec!["Dub".into()] }]);
+    let p = plan(&b.store, b.user, &[FileScope::Everything], &typed).await.unwrap();
+    let op = apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    let items = b.store.library_op_items(op.id, None, None, 10).await.unwrap();
+    let second = items.iter().find(|i| i.item.path.as_path().ends_with("two.flac")).unwrap();
+
+    let only = [second.seq];
+    let some = way_back(&b.store, b.user, &p.uuid, Some(&only)).await.unwrap();
+    assert_eq!(apply(&b.store, &b.ears, &some.uuid, &some.plan_hash).await.unwrap().counts.done, 1);
+    assert_eq!((genre(&b.file), genre(&two)), (vec!["Dub".to_owned()], vec![]));
+    assert_eq!(b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by, None, "not all of it");
+    assert!(way_back(&b.store, b.user, &p.uuid, Some(&only)).await.is_err(), "once");
+    assert!(way_back(&b.store, b.user, &p.uuid, Some(&[99])).await.is_err(), "no such file");
+
+    let rest = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    assert_eq!((rest.counts.done, genre(&b.file)), (1, vec![]));
+    let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
+    assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
 }
 
 #[tokio::test]

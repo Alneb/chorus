@@ -125,6 +125,7 @@ and which ones need a key, is in [SERVICES](design/SERVICES.md).
 | [Discogs](https://www.discogs.com) | Its API terms; credited and linked, pictures shown live only | Release details, on request |
 | [AcoustID](https://acoustid.org) by Lukáš Lalinský | Free for non-commercial use | Identification by sound |
 | [LRCLIB](https://lrclib.net) | Its own terms | Lyrics |
+| [Genius](https://genius.com) | Its own terms; pages read one at a time, on request | Lyrics nobody else has |
 | [SponsorBlock](https://sponsor.ajay.app) | CC BY-NC-SA 4.0; asked only when an administrator turns it on | Segments of videos that are not music |
 | Spotify catalogue file, prepared from a public Parquet mirror of a metadata scrape | No licence assigned; a local file supplied by the administrator, never redistributed | Optional lookups ([CATALOGUE](design/CATALOGUE.md)) |
 

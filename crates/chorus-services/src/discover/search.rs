@@ -64,6 +64,15 @@ pub struct SearchAnswer {
 }
 
 type Answer = (std::result::Result<Vec<RemoteHit>, StreamError>, Duration);
+
+/// How a provider that gave no rows did, in words for a person.
+fn stopped(e: &StreamError) -> SearchStatus {
+    let reason = e.said();
+    match *e {
+        StreamError::CircuitOpen(_, until, _) => SearchStatus::Paused { until, reason },
+        _ => SearchStatus::Failed { reason },
+    }
+}
 type Pending = oneshot::Receiver<Answer>;
 
 /// One question to one provider. Who asks is part of it: one that somebody waits for may be let through
@@ -116,11 +125,23 @@ impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+        self.search_at(|_| true, text, kinds, limit, deadline).await
+    }
+
+    /// [`Self::search`] at some of the providers.
+    pub(super) async fn search_at(
+        &self,
+        at: impl Fn(ProviderId) -> bool + Send,
+        text: &str,
+        kinds: Kinds,
+        limit: u8,
+        deadline: Duration,
+    ) -> Result<SearchAnswer> {
         let q = SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))?;
         let until = Instant::now() + deadline.min(MAX_DEADLINE);
         // Start everything first, so the providers run in parallel.
         let mut started: Vec<(ProviderId, Started)> = Vec::new();
-        for p in &self.inner.providers {
+        for p in self.inner.providers.iter().filter(|p| at(p.id())) {
             started.push((p.id(), self.start(p, &q, kinds)));
         }
         let mut hits = Vec::new();
@@ -130,10 +151,7 @@ impl Discover {
                 Started::Cached(rows) => (SearchStatus::Ok { took: Duration::ZERO, cached: true }, rows),
                 Started::Running(rx) => match tokio::time::timeout_at(until.into(), rx).await {
                     Ok(Ok((Ok(rows), took))) => (SearchStatus::Ok { took, cached: false }, rows),
-                    Ok(Ok((Err(StreamError::CircuitOpen(_, until)), _))) => {
-                        (SearchStatus::Paused { until, reason: "paused for a while".into() }, Vec::new())
-                    }
-                    Ok(Ok((Err(e), _))) => (SearchStatus::Failed { reason: e.to_string() }, Vec::new()),
+                    Ok(Ok((Err(e), _))) => (stopped(&e), Vec::new()),
                     Ok(Err(_)) => (SearchStatus::Failed { reason: "the search task ended".into() }, Vec::new()),
                     Err(_) => (SearchStatus::Late, Vec::new()),
                 },

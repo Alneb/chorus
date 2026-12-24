@@ -10,6 +10,8 @@
 //! * **Doubtful** → one review item with the candidates.
 //! * Nothing → asked again later (`lookup_cache`).
 
+use std::collections::HashMap;
+
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
@@ -18,15 +20,16 @@ use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
 use chorus_metadata::normal::{NameKey, fold};
-use chorus_metadata::rules::release::{Decision, Judged, SureMatch, TrackFit, decide, judge_release};
+use chorus_metadata::rules::release::{Decision, Judged, SureMatch, TrackFit, decide, judge_release, same_title};
 use chorus_metadata::rules::{Evidence, RULE_SET};
+use chorus_providers::stream::budget::{self, Who};
 use chorus_store::{
     Actor, Decision as Reason, LinkCandidate, Linked, LookupAnswer, ReleaseFacts, ReleaseToAsk, SourceLink,
 };
 use serde_json::{Value, json};
 use tracing::{debug, info, warn};
 
-use super::{AnySource, Metadata, MetadataError};
+use super::{AnySource, Hits, Metadata, MetadataError};
 
 /// Full records fetched for one release, whatever the questions return.
 const MAX_LOOKUPS: usize = 5;
@@ -79,6 +82,15 @@ struct Looked {
     decision: Decision,
 }
 
+/// Which hits of the question by text are read whole.
+#[derive(Debug, Clone, Copy)]
+enum Read<'a> {
+    /// The likeliest: a person looks at them.
+    Any,
+    /// Those with our title: no other can be linked. Among these, when the question was asked already.
+    Titled(Option<&'a [Record]>),
+}
+
 /// The questions, exact to vague.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ask {
@@ -121,6 +133,7 @@ impl Metadata {
         source: &dyn AnySource,
         ours: &mut ReleaseFacts,
         book: &AliasBook,
+        read: Read<'_>,
     ) -> Result<Looked, MetadataError> {
         let refused = self.refused(ours, source.name()).await?;
         let mut seen: Vec<RecordRef> = Vec::new();
@@ -132,6 +145,7 @@ impl Metadata {
                     reference.map(|r| vec![r]).unwrap_or_default()
                 }
                 _ => match ask.query(&ours.query) {
+                    Some(q) if ask == Ask::Text => by_text(source, &ours.query, &q, read).await?,
                     Some(q) => worth_reading(&ours.query, source.find(&q, MAX_HITS).await?),
                     None => continue,
                 },
@@ -178,12 +192,12 @@ impl Metadata {
         &self,
         source: Source,
         ask: &ReleaseToAsk,
-        book: &AliasBook,
+        (book, told): (&AliasBook, Option<&[Record]>),
         report: &mut MatchReport,
     ) -> Result<(), MetadataError> {
         // Gone since the list was made: nothing to ask.
         let Some(mut ours) = self.store.release_facts(ask.release).await? else { return Ok(()) };
-        let found = match self.look(self.source(source)?, &mut ours, book).await {
+        let found = match self.look(self.source(source)?, &mut ours, book, Read::Titled(told)).await {
             Ok(l) => l,
             Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
                 warn!(error = %e, release = ask.release, "the source refused a question; treated as nothing found");
@@ -230,7 +244,7 @@ impl Metadata {
         let asked = self.source(source)?;
         let mut ours = self.store.release_facts(release).await?.ok_or(MetadataError::NotFound("release"))?;
         let book = self.alias_book().await?;
-        let looked = self.look(asked, &mut ours, &book).await?;
+        let looked = self.look(asked, &mut ours, &book, Read::Any).await?;
         let decision = match looked.decision {
             Decision::Sure(_) => "sure",
             Decision::Review(_) => "review",
@@ -252,7 +266,7 @@ impl Metadata {
     /// through them their pictures), so it has them while it plays. The sweep asks again if this fails.
     pub fn learn_soon(&self, release: Id<Release>) {
         let metadata = self.clone();
-        tokio::spawn(async move {
+        tokio::spawn(budget::asked_by(Who::Later, async move {
             match metadata.match_now(Source::MusicBrainz, release).await {
                 Ok(_) | Err(MetadataError::Off(_)) => {}
                 Err(e) => info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again"),
@@ -261,7 +275,7 @@ impl Metadata {
             if let Err(e) = metadata.number_album(release).await {
                 info!(error = %e, "a streamed song's number can't be looked up now; the sweep asks again");
             }
-        });
+        }));
     }
 
     /// Ask about one release now, if it is due: a song somebody just began to stream shouldn't wait
@@ -270,7 +284,7 @@ impl Metadata {
         let mut report = MatchReport::default();
         if let Some(ask) = self.store.release_to_ask(source, crate::scrobble::now(), release).await? {
             let book = self.alias_book().await?;
-            self.match_release(source, &ask, &book, &mut report).await?;
+            self.match_release(source, &ask, (&book, None), &mut report).await?;
         }
         Ok(report)
     }
@@ -282,8 +296,10 @@ impl Metadata {
         let due = self.store.releases_to_ask(source, crate::scrobble::now(), limit).await?;
         if !due.is_empty() {
             let book = self.alias_book().await?;
+            let told = self.texts_together(source, &due).await?;
             for ask in &due {
-                match self.match_release(source, ask, &book, &mut report).await {
+                let told = told.get(&ask.release).map(|hits| hits.as_slice());
+                match self.match_release(source, ask, (&book, told), &mut report).await {
                     Ok(()) => {}
                     Err(e) if e.is_passing() => {
                         report.stopped = Some(e.to_string());
@@ -316,6 +332,26 @@ impl Metadata {
             );
         }
         Ok(report)
+    }
+
+    /// The questions by text of the releases that have no better one, several in one request: most are one streamed
+    /// song each, and most of those aren't there.
+    async fn texts_together(&self, source: Source, due: &[ReleaseToAsk]) -> Result<HashMap<i64, Hits>, MetadataError> {
+        let mut asks = Vec::new();
+        for ask in due {
+            let Some(ours) = self.store.release_facts(ask.release).await? else { continue };
+            let known = |a: Ask| a.query(&ours.query).is_some();
+            if ours.query.facts.mbid.is_none()
+                && !known(Ask::Barcode)
+                && !known(Ask::TrackIds)
+                && let Some(q) = Ask::Text.query(&ours.query)
+            {
+                asks.push((ask.release, q));
+            }
+        }
+        let (releases, queries): (Vec<i64>, Vec<Query>) = asks.into_iter().unzip();
+        let told = self.find_together(source, &queries).await?;
+        Ok(releases.into_iter().zip(told).filter_map(|(r, hits)| Some((r, hits?))).collect())
     }
 
     /// A few of the records kept longest, asked for again: a date put right, a new band member [G-334].
@@ -383,8 +419,24 @@ impl Metadata {
     }
 }
 
+/// The hits of the question by text that are read whole.
+async fn by_text(
+    source: &dyn AnySource,
+    ours: &Query,
+    asked: &Query,
+    read: Read<'_>,
+) -> Result<Vec<RecordRef>, MetadataError> {
+    let titled = |h: &Record| same_title(&ours.facts, &h.facts);
+    let hits = match read {
+        Read::Any => source.find(asked, MAX_HITS).await?,
+        Read::Titled(Some(told)) => told.iter().filter(|h| titled(h)).cloned().collect(),
+        Read::Titled(None) => source.find(asked, MAX_HITS).await?.into_iter().filter(titled).collect(),
+    };
+    Ok(worth_reading(ours, hits))
+}
+
 /// The hits worth a full fetch, the likeliest first: our title, then about as many tracks as ours.
-/// The source's own order breaks ties.
+/// Those by one of our artists go before the rest; the source's own order breaks ties.
 fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
     let core = |f: &Facts| {
         let title = chorus_metadata::normal::Title::parse(f.title.as_deref().unwrap_or_default());
@@ -392,13 +444,16 @@ fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
     };
     let wanted = core(&ours.facts);
     let count = u32::try_from(ours.tracks.len()).unwrap_or(u32::MAX);
+    let key = |a: &String| fold(NameKey::artist(a).as_str());
+    let artists: Vec<String> = ours.facts.artists.iter().map(key).collect();
     let mut hits: Vec<Record> = hits;
     hits.sort_by_key(|h| {
         let theirs = h.facts.track_count.unwrap_or(count);
         // Fewer tracks than ours can't be our edition.
         // How many of its songs were streamed says nothing about the album.
         let apart = if ours.partial { 0 } else { theirs.abs_diff(count) };
-        (core(&h.facts) != wanted, theirs < count, apart)
+        let by_ours = h.facts.artists.iter().any(|a| artists.contains(&key(a)));
+        (core(&h.facts) != wanted, !by_ours, theirs < count, apart)
     });
     hits.into_iter().map(|h| h.reference).collect()
 }

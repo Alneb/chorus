@@ -80,6 +80,11 @@ Every failure is classified once, in `api::Failure`. Everything that sends somet
 While the server is away, reads aren't sent. Changes are still tried or queued, so a wrong verdict loses nothing. When
 the server is back, the outboxes are sent and a sync runs at once.
 
+**An app says whose trouble it is:** this device has no network, chorus can't be reached, only the proxy in front of it
+answers, a login page answers instead, or chorus is there and says itself what failed (a streaming service that limits
+it, mostly). `Failure`'s words and the player's come from one place (`api/failure.rs`); the web's are in
+`web/src/lib/trouble.ts`.
+
 A slow connection isn't an absent one. A read that hasn't begun to answer after 3 s is asked over a new connection too,
 because a phone's old connection may have died without a word.
 
@@ -348,6 +353,7 @@ document must be in it exactly once, so a new route needs a row.
 | `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
 | `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
 | `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |
+| `undo_tag_write_files` | `POST /api/tag-writes/{id}/undo-files` | online | `undo_tag_write_files` |
 | `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
 | `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
 | `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |

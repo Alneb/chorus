@@ -10,6 +10,7 @@ For administrators, integrators and developers.
 | A file beside the song | `.lrc`, `.elrc`, `.txt`, `.srt`, `.ttml` | At every scan |
 | The song's tags | Plain or timed lyrics | At every scan |
 | LRCLIB | Timed or plain lyrics from the internet | For songs without timed lyrics (§8) |
+| Genius | Plain lyrics from the song's page | For songs that have no words from anywhere else, when somebody looks at them (§8) |
 | A person | Words they wrote themselves | §7 |
 
 chorus never writes lyrics into the library. What it fetches stays in the database.
@@ -33,7 +34,7 @@ A recording can have several versions, in the table `lyrics`:
 | `sync` | `none`, `line`, `word` |
 | `format` | `plain`, `lrc`, `enhanced_lrc`, `ttml` |
 | `language` | A language tag such as `en` or `ja-Latn`, or none when it is unknown |
-| `source` | `file`, `embedded`, `lrclib`, `user`, and names reserved for other services |
+| `source` | `file`, `embedded`, `lrclib`, `genius`, `user`, and names reserved for other services |
 | `body` | The text as the source gave it, with uniform line ends |
 
 The text is stored rather than the parsed lines, so a better parser needs no migration. `sync` and `format` come from
@@ -90,7 +91,7 @@ service is asked and clients show nothing.
 1. the version that the person chose, or else their own words;
 2. the kind: original, romanised, translation;
 3. the timing: words, lines, plain, instrumental;
-4. the source: `user`, `file`, `embedded`, `lrclib`;
+4. the source: `user`, `file`, `embedded`, `lrclib`, `genius`;
 5. the newest.
 
 The same text from two sources is shown once.
@@ -100,7 +101,7 @@ The same text from two sources is shown once.
 | Route | Scope | Does |
 |---|---|---|
 | `GET /api/library/recordings/{id}/lyrics` | `library` | All versions, best first |
-| `POST /api/library/recordings/{id}/lyrics/fetch` | `library` | Asks LRCLIB now (§8) |
+| `POST /api/library/recordings/{id}/lyrics/fetch` | `library` | Asks LRCLIB now, then Genius (§8) |
 | `PUT /api/library/recordings/{id}/lyrics` | `playlists` | The caller's timing and first choice: `{"version", "offset_ms", "first"}`. A minute at most either way |
 | `PUT /api/library/recordings/{id}/lyrics/own` | `playlists` | The caller's own words: `{"text"}`, plain or LRC, 100 kB at most. Without `text` they are taken back |
 
@@ -132,6 +133,7 @@ text is asked about too. The fetched timed version is then shown first, and the 
 | `--lrclib-url` | lrclib.net | The server to ask |
 | `--lrclib-interval-ms` | 1000 | Between requests |
 | `--lrclib-sweep-secs` | 600 | Between background passes |
+| `--genius` | on | Ask Genius last, on demand |
 
 The server setting `lyrics_lookup` turns new lookups off without a restart.
 
@@ -141,6 +143,18 @@ The server setting `lyrics_lookup` turns new lookups off without a restart.
   take. A song without a known length isn't asked about.
 - An answer stands for 30 days, "not found" too. A failure is not an answer and is tried again.
 - When LRCLIB says "wait", chorus waits.
+
+**Genius** (`chorus_providers::genius`) comes last: only on demand, and only for a song with no words at all when LRCLIB
+has none or can't answer.
+
+- Its robots rules leave the song pages open and close its search and its API, so chorus uses neither. The address
+  follows from the artist and the title. When the whole title has no page, the title without a note such as "(Live)" or
+  "Remastered" is tried.
+- The page must name the same artist and title, or it isn't read.
+- One page every two seconds at most, under chorus's own name. When Genius refuses, it is left alone for an hour.
+- The words have no times. Names of parts such as "[Chorus]" are left out. LRCLIB is still asked again after 30 days, and
+  a timed version it then has comes first.
+- Names without Latin letters aren't found, as Genius writes those addresses in its own way.
 
 The fetch route answers `outcome` and `lyrics`, the list after the call:
 
@@ -168,4 +182,4 @@ trait, which another service would implement too.
 
 ## Limitations
 
-- LRCLIB is the only service. Musixmatch, Genius, NetEase and QQ Music are not supported [G-097].
+- Musixmatch, NetEase and QQ Music are not supported [G-097].

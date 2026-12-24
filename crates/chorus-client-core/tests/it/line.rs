@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use chorus_client_core::api::{Api, Failure};
+use chorus_client_core::gate::Gate;
 use chorus_client_core::line::{Reach, Why};
 use reqwest::Method;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -55,9 +56,10 @@ async fn server() -> (Api, Arc<Front>) {
                     if buffer[..n].starts_with(b"GET /api/late") {
                         tokio::time::sleep(Duration::from_secs(5)).await;
                     }
+                    let passed = String::from_utf8_lossy(&buffer[..n]).contains("cookie: gate=ok");
                     let (status, kind, body) = match front.mode.load(Ordering::SeqCst) {
                         PROXY => ("502 Bad Gateway", "text/html", "<html>502"),
-                        GATE => ("200 OK", "text/html", "<html>Sign in"),
+                        GATE if !passed => ("200 OK", "text/html", "<html>Sign in"),
                         _ => ("200 OK", "application/json", "{}"),
                     };
                     let head =
@@ -175,4 +177,15 @@ async fn without_a_network_the_server_is_away_at_once_and_back_with_it() {
     // A platform that is wrong about it is found out.
     api.line().connected(false);
     becomes(&api, Reach::Here).await;
+}
+
+#[tokio::test]
+async fn a_login_page_is_passed_from_the_moment_the_app_knows_how() {
+    let (api, front) = server().await;
+    front.be(GATE);
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Away(Why::LoginPage)).await;
+    api.line().regate(Some(Gate::parse("Cookie: gate=ok").unwrap()));
+    becomes(&api, Reach::Here).await;
+    assert_eq!(read(&api).await.unwrap(), 200);
 }

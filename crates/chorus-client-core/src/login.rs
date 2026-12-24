@@ -41,7 +41,7 @@ const TRY_AGAIN: Duration = Duration::from_secs(2);
 pub enum LoginError {
     #[error("{0} is not a valid server URL (use https://host[:port])")]
     BadUrl(String),
-    #[error("the server can't be reached: {}", crate::api::plainly(.0))]
+    #[error("chorus can't be reached: {}", crate::api::plainly(.0))]
     Http(#[from] reqwest::Error),
     #[error("the server answered {status}: {message}")]
     Refused { status: StatusCode, message: String },

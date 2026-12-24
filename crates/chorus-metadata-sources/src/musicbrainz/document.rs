@@ -6,6 +6,7 @@ use super::WsIsrc;
 
 #[derive(Debug, Deserialize)]
 pub(super) struct ReleasePage {
+    pub(super) count: Option<usize>,
     #[serde(default)]
     pub(super) releases: Vec<Release>,
 }
@@ -20,6 +21,7 @@ pub(super) struct GroupPage {
 
 #[derive(Debug, Deserialize)]
 pub(super) struct RecordingPage {
+    pub(super) count: Option<usize>,
     #[serde(default)]
     pub(super) recordings: Vec<Recording>,
 }

@@ -29,8 +29,7 @@ pub struct Gate(Vec<(HeaderName, HeaderValue)>);
 impl std::fmt::Debug for Gate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // The values are credentials: never in logs.
-        let names: Vec<_> = self.0.iter().map(|(name, _)| name.as_str()).collect();
-        write!(f, "Gate({}: …)", names.join(", "))
+        write!(f, "Gate({}: …)", self.names().join(", "))
     }
 }
 
@@ -77,6 +76,11 @@ impl Gate {
             g.put(&mut headers);
         }
         headers
+    }
+
+    /// The headers' names; what they hold is secret.
+    pub fn names(&self) -> Vec<&str> {
+        self.0.iter().map(|(name, _)| name.as_str()).collect()
     }
 
     fn lines(&self) -> String {

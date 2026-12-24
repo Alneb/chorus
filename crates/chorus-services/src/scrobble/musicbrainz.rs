@@ -12,8 +12,9 @@
 //! [`RecordingLookup`] is the seam: chorus-providers' HTTP client implements it in chorus-server;
 //! tests use a scripted fake or a local mock server.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::sync::Arc;
 
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Isrc, Mbid, UserId};
@@ -21,6 +22,7 @@ use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::ListenText;
 use chorus_domain::matching::{self, MbRecording, Score, detune};
 use chorus_domain::retry::RetryClass;
+use chorus_metadata::lookup::Together;
 use chorus_store::{MbCached, Store, UnlinkedKey};
 use tracing::{debug, info, warn};
 
@@ -37,6 +39,14 @@ pub struct LookupError {
 pub trait RecordingLookup: Send + Sync {
     /// Recordings matching this artist and title, MusicBrainz's relevance order.
     fn search(&self, artist: &str, title: &str) -> impl Future<Output = Result<Vec<MbRecording>, LookupError>> + Send;
+    /// What `search` would find for any of these (artist, title), in one request. `None`: it can't, or it is
+    /// too much for one answer; fewer are asked about then.
+    fn search_any(
+        &self,
+        _songs: &[(String, String)],
+    ) -> impl Future<Output = Result<Option<Vec<MbRecording>>, LookupError>> + Send {
+        std::future::ready(Ok(None))
+    }
     /// The recording with this MBID (following merges), if MusicBrainz has it.
     fn recording(&self, mbid: Mbid<Recording>)
     -> impl Future<Output = Result<Option<MbRecording>, LookupError>> + Send;
@@ -57,16 +67,74 @@ const TIE: f64 = 0.02;
 /// A submitted MBID is trusted unless MusicBrainz's names for it are this far from the text
 /// (a client that sent the wrong MBID).
 const SUBMITTED_MBID_FLOOR: f64 = 0.6;
-/// Keys looked up over the network per user and pass (about two minutes at one a second, plus
-/// detuned retries). The next pass continues.
+/// Keys looked up over the network per user and pass (about two minutes at one a second when none can be asked
+/// about together). The next pass continues.
 pub const NETWORK_PER_PASS: u32 = 100;
 /// Keys that carry an MBID looked up together per user and pass: ten requests.
 const BY_ID_PER_PASS: usize = 500;
 /// Keys read at once: cached matches, page by page to the last, and the next ones to ask about.
 const LOCAL_PER_PASS: u32 = 5_000;
 
+/// What searches asked together found, by their words (artist, title).
+type Told = HashMap<(String, String), Arc<Vec<MbRecording>>>;
+
+/// The words a text is searched by, and ListenBrainz's second chance: without the decorations.
+fn words(text: &ListenText) -> ((String, String), Option<(String, String)>) {
+    let first = (text.artist().to_owned(), text.title().to_owned());
+    let (a, t) = (detune(text.artist(), true), detune(text.title(), false));
+    let second = (a.is_some() || t.is_some())
+        .then(|| (a.unwrap_or_else(|| first.0.clone()), t.unwrap_or_else(|| first.1.clone())));
+    (first, second)
+}
+
+/// Search for these texts several at a time: most were never published, and one answer says so of ten. Those it
+/// can't tell of, or not now, are left out and searched for by themselves.
+async fn search_together<L: RecordingLookup>(l: &L, keys: &[&UnlinkedKey]) -> Told {
+    let mut songs: Vec<(String, String)> = Vec::new();
+    // An ISRC is asked about first, and mostly answers.
+    for k in keys.iter().filter(|k| k.text.isrc.is_none()) {
+        let (first, second) = words(&k.text);
+        for w in std::iter::once(first).chain(second) {
+            if !songs.contains(&w) {
+                songs.push(w);
+            }
+        }
+    }
+    let mut told = Told::new();
+    let mut parts = Together::of(songs.len());
+    while let Some(part) = parts.take() {
+        match l.search_any(&songs[part.clone()]).await {
+            Ok(Some(hits)) => {
+                let hits = Arc::new(hits);
+                told.extend(songs[part].iter().map(|w| (w.clone(), hits.clone())));
+            }
+            Ok(None) => parts.halve(&part),
+            Err(e) if e.class == RetryClass::Permanent => {
+                debug!(error = %e.message, "MusicBrainz refused several texts together; they are asked one by one");
+            }
+            Err(_) => break,
+        }
+    }
+    told
+}
+
+async fn search<L: RecordingLookup>(
+    l: &L,
+    told: &Told,
+    words: &(String, String),
+) -> Result<Vec<MbRecording>, LookupError> {
+    match told.get(words) {
+        Some(hits) => Ok(hits.to_vec()),
+        None => l.search(&words.0, &words.1).await,
+    }
+}
+
 /// What MusicBrainz says a text is: the accepted hits, best first, with the reason.
-async fn ask<L: RecordingLookup>(l: &L, text: &ListenText) -> Result<Vec<(MbRecording, Score)>, LookupError> {
+async fn ask<L: RecordingLookup>(
+    l: &L,
+    text: &ListenText,
+    told: &Told,
+) -> Result<Vec<(MbRecording, Score)>, LookupError> {
     if let Some(m) = text.recording_mbid
         && let Some(hit) = l.recording(m).await?
     {
@@ -88,18 +156,14 @@ async fn ask<L: RecordingLookup>(l: &L, text: &ListenText) -> Result<Vec<(MbReco
                 .collect());
         }
     }
-    let hits = l.search(text.artist(), text.title()).await?;
+    let (first, second) = words(text);
+    let hits = search(l, told, &first).await?;
     let found = owned(matching::accepted(text, &hits));
     if !found.is_empty() {
         return Ok(found);
     }
-    // ListenBrainz's second chance: search again without the decorations.
-    let (a, t) = (detune(text.artist(), true), detune(text.title(), false));
-    if a.is_none() && t.is_none() {
-        return Ok(Vec::new());
-    }
-    let (a, t) = (a.unwrap_or_else(|| text.artist().to_owned()), t.unwrap_or_else(|| text.title().to_owned()));
-    let hits = l.search(&a, &t).await?;
+    let Some(second) = second else { return Ok(Vec::new()) };
+    let hits = search(l, told, &second).await?;
     Ok(owned(matching::accepted(text, &hits)))
 }
 
@@ -331,10 +395,12 @@ pub async fn sweep_user<L: RecordingLookup>(
             return Ok(r);
         }
     };
-    let rest = due.iter().filter(|k| !done.contains(k.key.as_str())).take(network_limit as usize);
+    let rest: Vec<&UnlinkedKey> =
+        due.iter().filter(|k| !done.contains(k.key.as_str())).take(network_limit as usize).collect();
+    let told = search_together(lookup, &rest).await;
     for k in rest {
         r.looked_up += 1;
-        match ask(lookup, &k.text).await {
+        match ask(lookup, &k.text, &told).await {
             Ok(hits) if hits.is_empty() => {
                 r.no_match += 1;
                 let mut tx = store.write().await?;

@@ -392,6 +392,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.tag_write(&write, None).await);
     seen.note(&api.apply_tag_write(&write, &de(json!({"plan_hash": plan}))).await);
     seen.note(&api.undo_tag_write(&write).await);
+    seen.note(&api.undo_tag_write_files(&write, &de(json!({"files": [0]}))).await);
     seen.note(&api.copy_rules().await);
     let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
     seen.note(&rule);
@@ -752,6 +753,7 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     ("oidc_device_exchange", "token"),
     // The fixture's songs are only rows: nothing is written, so nothing is taken back.
     ("undo_tag_write", "apply_tag_write"),
+    ("undo_tag_write_files", "apply_tag_write"),
 ];
 
 /// The type an operation answers with when it succeeds, as the document names it.

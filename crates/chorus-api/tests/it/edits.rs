@@ -760,12 +760,15 @@ async fn tags_are_previewed_before_they_are_written() {
     let (_, page) = w.call("GET", &uri, None).await;
     assert_eq!(page["files"].as_array().unwrap().len(), 2);
     assert!(page["files"][0]["note"].is_string(), "{page}");
+    assert_eq!((page["files"][1]["seq"].as_u64(), page["files"][1]["taken_back"].as_bool()), (Some(1), Some(false)));
 
     let hash = json!({"plan_hash": "another"});
     assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::CONFLICT);
     let hash = json!({"plan_hash": plan["plan_hash"]});
     assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::ACCEPTED);
     assert_eq!(w.call("POST", &format!("{uri}/undo"), None).await.0, StatusCode::CONFLICT, "nothing was written");
+    let some = json!({"files": [0]});
+    assert_eq!(w.call("POST", &format!("{uri}/undo-files"), Some(some)).await.0, StatusCode::CONFLICT);
     assert_eq!(w.call("GET", "/api/tag-writes/nothing", None).await.0, StatusCode::NOT_FOUND);
     let (_, listed) = w.call("GET", "/api/tag-writes", None).await;
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");

@@ -5,6 +5,9 @@
 //! the artist, title, album and duration of songs the files have no lyrics for to lrclib.net.
 //! `--lrclib false` (`CHORUS_LRCLIB=false`) turns it off. What comes back goes into the database
 //! only; the library is never written.
+//!
+//! **Genius** is asked last, for a song somebody looks at that has no words at all and that LRCLIB has none of; never
+//! for the library in the background. `--genius false` (`CHORUS_GENIUS=false`) turns it off.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,10 +16,11 @@ use chorus_api::ports::{BoxFuture, LyricsFetch};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::lyrics::LyricsSource;
+use chorus_providers::genius::{self, Genius};
 use chorus_providers::lrclib::{self, Found, Lrclib, Query};
 use chorus_services::background::Job;
 use chorus_services::lyrics_fetch::{
-    Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_now, sweep,
+    Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_in_turn, sweep,
 };
 use chorus_store::Store;
 use tracing::info;
@@ -47,6 +51,18 @@ pub struct LrclibArgs {
     /// Seconds between background passes.
     #[arg(long, env = "CHORUS_LRCLIB_SWEEP_SECS", default_value_t = 600)]
     pub lrclib_sweep_secs: u64,
+    /// Read the words of a song from its page at genius.com when it is looked at, has none, and LRCLIB has none
+    /// (its artist and title make the address; one page every two seconds). `--genius false` turns it off.
+    #[arg(
+        long,
+        env = "CHORUS_GENIUS",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub genius: bool,
 }
 
 impl LrclibArgs {
@@ -63,6 +79,33 @@ impl LrclibArgs {
         let c = Lrclib::new(&self.lrclib_url, interval)?;
         info!(url = %self.lrclib_url, interval_ms = interval.as_millis(), "LRCLIB lyrics lookups are on");
         Ok(Some(Arc::new(LrclibLookup(c))))
+    }
+}
+
+impl LrclibArgs {
+    /// The one asked last, unless `--genius false`.
+    pub fn last(&self) -> anyhow::Result<Option<GeniusLookup>> {
+        let client = || Genius::new(genius::DEFAULT_BASE_URL, genius::MIN_INTERVAL);
+        Ok(self.genius.then(client).transpose()?.map(GeniusLookup))
+    }
+}
+
+/// Genius's pages as the core's seam.
+#[derive(Debug)]
+pub struct GeniusLookup(Genius);
+
+impl LyricsLookup for GeniusLookup {
+    fn source(&self) -> LyricsSource {
+        LyricsSource::Genius
+    }
+
+    async fn get(&self, s: &SongFacts) -> Result<Fetched, LookupError> {
+        match self.0.words(&s.artist, &s.title).await {
+            Ok(genius::Found::Words(words)) => Ok(Fetched::Lyrics { synced: None, plain: Some(words) }),
+            Ok(genius::Found::Instrumental) => Ok(Fetched::Instrumental),
+            Ok(genius::Found::NotFound) => Ok(Fetched::NotFound),
+            Err(e) => Err(LookupError { class: e.class, message: e.message }),
+        }
     }
 }
 
@@ -98,22 +141,23 @@ impl LyricsLookup for LrclibLookup {
 pub struct OnDemand {
     pub store: Store,
     pub lookup: Option<Arc<LrclibLookup>>,
+    pub last: Option<GeniusLookup>,
 }
 
 /// The API's lookup, with the sweep's own client.
 #[must_use]
-pub fn on_demand(store: &Store, lookup: Option<&Arc<LrclibLookup>>) -> Arc<OnDemand> {
-    Arc::new(OnDemand { store: store.clone(), lookup: lookup.cloned() })
+pub fn on_demand(store: &Store, lookup: Option<&Arc<LrclibLookup>>, last: Option<GeniusLookup>) -> Arc<OnDemand> {
+    Arc::new(OnDemand { store: store.clone(), lookup: lookup.cloned(), last })
 }
 
 impl LyricsFetch for OnDemand {
     fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
         Box::pin(async move {
-            let lookup = self.lookup.as_ref()?;
             if !wanted(&self.store).await {
                 return None;
             }
-            Some(lookup_now(&self.store, lookup.as_ref(), recording).await.map_err(|e| e.to_string()))
+            let asked = lookup_in_turn(&self.store, self.lookup.as_deref(), self.last.as_ref(), recording).await;
+            asked.map_err(|e| e.to_string()).transpose()
         })
     }
 }

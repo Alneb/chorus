@@ -68,6 +68,9 @@ An error body is `{"error": "…"}`: what went wrong and, where possible, how to
 | `404` | No such thing, or it belongs to somebody else |
 | `409` | It conflicts with the present state (a scan runs already, a setting is locked) |
 | `429` | Too many attempts to sign in |
+| `502` | A service chorus asked on your behalf failed; the text names it and says why, and until when if that is known |
+
+A `502` to `504` without that body is a proxy's: chorus itself is down.
 
 A queue edit made on an old version answers `409` with the current queue in the body; one with unknown songs answers
 `422` and names them.

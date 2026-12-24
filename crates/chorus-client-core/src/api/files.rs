@@ -43,6 +43,15 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/tag-writes/{id}/undo"), None).await
     }
 
+    /// Take a tag write back in some of its files, in the background.
+    pub async fn undo_tag_write_files(
+        &self,
+        id: &str,
+        files: &chorus_wire::tag_writes::TagWriteUndoFiles,
+    ) -> Result<chorus_wire::tag_writes::TagWriteDto, Failure> {
+        self.send(Method::POST, &format!("api/tag-writes/{id}/undo-files"), Some(files)).await
+    }
+
     /// The newest file moves, previews left out.
     pub async fn moves(&self) -> Result<Vec<chorus_wire::moves::MoveDto>, Failure> {
         self.get("api/moves").await

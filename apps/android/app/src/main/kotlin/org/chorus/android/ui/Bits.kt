@@ -85,7 +85,7 @@ fun <T : Any> Answered(ask: suspend () -> T, wait: String, keep: String? = null,
   val problem = why
   when {
     shown != null -> page(shown) { turn++ }
-    problem != null -> Message("The server didn’t answer", problem, "Try again") { turn++ }
+    problem != null -> Message("This didn’t load", problem, "Try again") { turn++ }
     else -> Soft(wait)
   }
 }

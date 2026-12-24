@@ -104,6 +104,33 @@ impl Chorus {
         self.on_core(async move { sign_in::ways(&server, gate).await }).await
     }
 
+    /// The address typed at the sign-in, as a browser opens it.
+    pub fn web_address(&self, typed: String) -> String {
+        sign_in::web_address(&typed)
+    }
+
+    /// The names of the headers sent to pass a login page in front of the server.
+    pub fn gate(&self) -> Vec<String> {
+        let gate = self.live().and_then(|l| l.session.client.api().gate());
+        gate.map(|g| g.names().into_iter().map(str::to_owned).collect()).unwrap_or_default()
+    }
+
+    /// Pass that login page another way from now on: header lines as at the sign-in, `None` for none. Nothing
+    /// changes unless the server answers that way; what plays goes on.
+    pub async fn pass_gate(self: Arc<Self>, gate: Option<String>) -> Result<(), Trouble> {
+        let me = self.clone();
+        self.on_core(async move {
+            let starting = me.starting.clone();
+            let _one = starting.lock().await;
+            let gate = sign_in::pass_gate(&me.credentials(), gate).await?;
+            if let Some(live) = me.live() {
+                live.session.client.api().line().regate(gate);
+            }
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn log_in(
         self: Arc<Self>,
         server: String,

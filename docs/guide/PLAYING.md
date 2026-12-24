@@ -16,7 +16,6 @@ When you play a song from an album, playlist or list, the rest of it follows. So
 | Take a song out | Swipe it to the side, or use its menu |
 | Empty what you queued | **Clear** beside **In your queue**; on Android **Clear what I queued** in the queue's menu |
 | Keep the queue | **Save as a playlist** |
-| Return to an older queue | Open the queue, then **Played before** and **Earlier queues** |
 
 To hear similar songs when the queue ends, switch on **Go on with similar songs when the queue ends** under
 **Settings → Playing**. On Android it is **Go on when the queue ends**.
@@ -51,7 +50,7 @@ there. Words in other scripts can have a line in Latin letters below them.
 
 What you write yourself only you see. To give a line a time, start it with `[mm:ss.xx]`, for example `[01:12.50]`.
 
-Lyrics come from your files first, then from lyrics files beside them, then from LRCLIB.
+Lyrics come from your files first, then from lyrics files beside them, then from LRCLIB, and last from Genius, whose words have no times.
 
 ## Play on another device
 All your open chorus apps and browser tabs know of each other. **To move the music**, press the device button in the

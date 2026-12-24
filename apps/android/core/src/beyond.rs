@@ -122,7 +122,7 @@ pub struct Streams {
     pub songs: Vec<Listed>,
     /// Some providers are still being asked: the same question again gets their answer.
     pub slow: bool,
-    /// Who didn't answer.
+    /// Which services gave nothing, and why.
     pub silent: String,
     /// There was a service to ask: a server may have none.
     pub asked: bool,
@@ -169,17 +169,14 @@ impl Chorus {
     }
 
     /// Search the stream providers. What the library has under the same name is left out.
-    pub async fn search_streams(self: Arc<Self>, words: String) -> Result<Streams, Trouble> {
+    /// `wait_ms`: how long for the slow ones; the same words later get their answers too.
+    pub async fn search_streams(self: Arc<Self>, words: String, wait_ms: u32) -> Result<Streams, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();
-            let found = api.discover_search(&words, discover::LIMIT, discover::WAIT_MS).await.map_err(Trouble::of)?;
-            let of = |wanted: fn(SearchOutcome) -> bool| {
-                let names = found.providers.iter().filter(|p| wanted(p.outcome)).map(|p| p.provider.display_name());
-                names.collect::<Vec<_>>().join(", ")
-            };
-            let slow = !of(|o| o == SearchOutcome::Late).is_empty();
-            let silent = of(|o| matches!(o, SearchOutcome::Failed | SearchOutcome::Paused));
+            let found = api.discover_search(&words, discover::LIMIT, wait_ms).await.map_err(Trouble::of)?;
+            let slow = found.providers.iter().any(|p| p.outcome == SearchOutcome::Late);
+            let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");
             let shelf = live.shelf();
             let songs = found.hits.iter().filter(|h| !shelf.has(&h.title, &h.artists.join(", ")));
             Ok(Streams {
@@ -187,7 +184,7 @@ impl Chorus {
                 albums: found.hits.iter().filter(|h| h.kind == RemoteKind::Album).map(album_hit).collect(),
                 artists: people(&found.hits),
                 slow,
-                silent: if silent.is_empty() { silent } else { format!("{silent} didn’t answer.") },
+                silent,
                 asked: !found.providers.is_empty(),
             })
         })
@@ -200,7 +197,13 @@ impl Chorus {
         self.on_core(async move { far_album(&live, &at).await.map_err(Trouble::of) }).await
     }
 
-    /// An artist in full: every album, and the songs people know them by.
+    /// The songs people know an artist of [`Self::far_artist`] by; none when nobody can tell or answers.
+    pub async fn far_songs(self: Arc<Self>, at: String) -> Result<Vec<Listed>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move { Ok(popular(&live, &at).await.unwrap_or_default()) }).await
+    }
+
+    /// An artist with every album. [`Self::far_songs`] has their songs: slower, so they come after.
     pub async fn far_artist(self: Arc<Self>, at: String) -> Result<Far, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { far_artist(&live, &at).await.map_err(Trouble::of) }).await
@@ -394,8 +397,7 @@ async fn far_album(live: &Live, at: &str) -> Result<Far, Failure> {
 }
 
 async fn far_artist(live: &Live, at: &str) -> Result<Far, Failure> {
-    let (whole, songs) = tokio::join!(live.session.client.api().full_artist(at), popular(live, at));
-    let whole = whole?;
+    let whole = live.session.client.api().full_artist(at).await?;
     let shelf = live.shelf();
     let here = match far_or_here(&shelf, whole.at.clone()) {
         To::Here { place } => Some(place),
@@ -413,8 +415,7 @@ async fn far_artist(live: &Live, at: &str) -> Result<Far, Failure> {
         by: Vec::new(),
         facts,
         cover: whole.picture_url,
-        // Nobody can tell, or nobody answers: the page is whole without them.
-        songs: songs.unwrap_or_default(),
+        songs: Vec::new(),
         shelves,
         foot: if whole.complete { String::new() } else { "There may be more albums than these.".to_owned() },
         saved: None,

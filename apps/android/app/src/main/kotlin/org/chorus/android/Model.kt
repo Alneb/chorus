@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
+import android.webkit.CookieManager
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +265,8 @@ class Model(private val context: Context) : Listener {
   }
 
   fun signOut() = attempt {
+    // Whoever signs in next isn't let in at a login page as this person.
+    if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
     core.signOut()
     readings.clear()
     _lists.value = Lists()

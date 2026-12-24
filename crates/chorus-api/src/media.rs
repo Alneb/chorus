@@ -346,9 +346,13 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
-        Err(e @ (PlaybackError::Stream(_) | PlaybackError::NoAnswer(_))) => {
+        Err(e @ (PlaybackError::Stream(_) | PlaybackError::NoAnswer(..))) => {
             warn!("no stream from the provider: {e}");
-            ApiError::Upstream(e.to_string()).into_response()
+            ApiError::Upstream(e.said()).into_response()
+        }
+        Err(e @ PlaybackError::Transcode(_)) => {
+            warn!(error = %e, "a song can't be converted");
+            ApiError::Rejected { status: StatusCode::INTERNAL_SERVER_ERROR, why: e.said() }.into_response()
         }
         Err(e) => {
             warn!(error = %e, "stream failed");

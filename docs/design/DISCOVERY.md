@@ -198,7 +198,8 @@ fetches the sound with ranges and passes it on.
 - An HLS stream is first made one file, also for a transcode.
 - The song that plays and the one after it are resolved ahead. A search resolves nothing.
 - When a service refuses a song, or gives an address that refuses the sound, another service's stream plays in its place, if the match is sure (§10). It keeps that
-  place for 3 hours, so all parts of a song come from one recording.
+  place for 3 hours, so all parts of a song come from one recording. The service that refused isn't searched for it. When all
+  others answered and none has the song, it isn't looked for again for 15 minutes; one that failed is asked again at once.
 - Which copy plays, when there are several, is in [COPY-RULES](COPY-RULES.md).
 
 **Skipping parts that aren't music.** With `--sponsorblock`, chorus asks SponsorBlock about a YouTube video while it resolves
@@ -257,9 +258,9 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 Looking at a song or guessing one puts it into the database. A best guess is deleted 14 days after it was made when its
 playlist entry or listen has its song by then.
 
-A rule exists for the streamed songs themselves (`Store::drop_unkept`): one goes when nobody played, loved, listed, queued or
-marked it, and no app keeps it ([SYNC](SYNC.md#what-an-app-keeps)). It deletes nothing while an app that was used in the last
-180 days hasn't said what it keeps. The server doesn't run it yet [G-312].
+A streamed song is deleted 30 days after it was found when nobody played, loved, listed, queued or marked it, and no app keeps
+it ([SYNC](SYNC.md#what-an-app-keeps)). Nothing is deleted while an app that was used in the last 180 days hasn't said what
+it keeps, which apps before 0.0.18 can't. The server looks every hour (`Store::drop_unkept`).
 
 ## 7. The stream cache and owning a song
 
@@ -544,6 +545,20 @@ program `search_eval` in `chorus-providers` measures search and matching against
 | Only some services answered a look-up | doesn't write the song off, and asks again a day later |
 | The catalogue file is missing | leaves out what depends on it |
 
+**Whose trouble it is** is always said. `StreamError::said` turns a failure into one sentence, and every app shows it: the
+player, search, the downloads and the server page. The causes (`stream/said.rs`):
+
+| Cause | What an app says |
+|---|---|
+| The service limits this server (a bot check, a 429) | "YouTube is limiting this server, which asked it too often; try again in 12 min" |
+| chorus waits by itself, within its budget | "chorus is holding back so that YouTube doesn't block this server; …" |
+| No answer, or not in time | "the server gets no answer from YouTube" |
+| The service fails itself (5xx) | "YouTube has a problem of its own" |
+| It gave an address and then not the audio | "YouTube refused to send this song" |
+| chorus can't read its answers | "YouTube changed something that chorus can't read yet" |
+| Another country, an age check, protected, not out yet | says which; nothing is paused for it |
+| The song is gone | "this song is no longer on its streaming service" |
+
 ## 19. In the code
 
 | Part | Where |
@@ -608,6 +623,5 @@ Rules:
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].
-- Streamed songs that nobody kept are never cleaned up from the database [G-312].
 - A song whose service names no album is a single until an album that lists it is opened [G-362].
 - The terminal app has no Downloads screen [G-420].

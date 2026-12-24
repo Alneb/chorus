@@ -267,18 +267,47 @@ fn disk_plainly(r: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// As [`plainly`], when the service keeps the song from this server, or itself.
+fn service_plainly(r: &str) -> Option<(&'static str, &'static str)> {
+    const OTHER: &str = "Look for another version of it.";
+    const WORDS: [(&[&str], &str, &str); 6] = [
+        (
+            &["asked it too often"],
+            "The service refuses this server for now: it was asked too often.",
+            "It is tried again later. Nothing to do.",
+        ),
+        (&["paused for a while", "; try again in"], "The service isn't asked for now.", "It goes on by itself."),
+        (
+            &["confirm your age", "age-restricted", "age restricted", "signed in there"],
+            "The service only plays this song to people who are signed in.",
+            OTHER,
+        ),
+        (
+            &[
+                "not available in your country",
+                "geo restrict",
+                "geo-restrict",
+                "in your location",
+                "in the server's country",
+            ],
+            "The song can't be played in this country.",
+            OTHER,
+        ),
+        (&["lets only its own apps", "drm protected"], "The service lets only its own apps play this song.", OTHER),
+        (&["isn't out yet on"], "The song isn't out yet.", "Try again when it is."),
+    ];
+    if crate::budget::refuses(r) {
+        return Some((WORDS[0].1, WORDS[0].2));
+    }
+    WORDS.iter().find(|(said, ..)| said.iter().any(|w| r.contains(w))).map(|(_, why, then)| (*why, *then))
+}
+
 /// Why a download failed in plain words, and what one can do; from the reason written down with it.
 pub fn plainly(reason: &str) -> (&'static str, &'static str) {
     let r = reason.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
-    if crate::budget::refuses(reason) {
-        ("The service refuses this server for now: it was asked too often.", "It is tried again later. Nothing to do.")
-    } else if has(&["paused for a while"]) {
-        ("The service isn't asked for now.", "It goes on by itself.")
-    } else if has(&["confirm your age", "age-restricted", "age restricted"]) {
-        ("The service only plays this song to people who are signed in.", "Look for another version of it.")
-    } else if has(&["not available in your country", "geo restrict", "geo-restrict", "in your location"]) {
-        ("The song can't be played in this country.", "Look for another version of it.")
+    if let Some(said) = service_plainly(&r) {
+        said
     } else if r == "not found" || has(&["video unavailable", "private video", "removed", "nothing plays this song"]) {
         ("The service doesn't have this song any more.", "Look for another version of it.")
     } else if has(&["it is here already"]) {
@@ -300,9 +329,12 @@ pub fn plainly(reason: &str) -> (&'static str, &'static str) {
         "dns",
         "unavailable",
         "waiting for the extractor",
+        "gets no answer from",
+        "a problem of its own",
+        "nothing right now",
     ]) {
         ("The service didn't answer.", "Try again later.")
-    } else if has(&["extractor is failing"]) {
+    } else if has(&["extractor is failing", "that chorus can't read yet"]) {
         (
             "The service changed something, and chorus can't read it now.",
             "An update usually mends it in a day or two; try again then.",
@@ -331,7 +363,7 @@ enum Trouble {
 /// A stream that can't be had now.
 fn unanswered(e: StreamError) -> Trouble {
     match e {
-        StreamError::CircuitOpen(_, until) => Trouble::Paused(e.to_string(), until),
+        StreamError::CircuitOpen(_, until, _) => Trouble::Paused(e.said(), until),
         e => later(e),
     }
 }

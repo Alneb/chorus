@@ -102,6 +102,7 @@ A tag write or a move is an operation with one entry per file, kept in `library_
 - Applying needs the preview's `plan_hash`, so exactly what you saw is what happens.
 - The old values are stored with the operation. Undo writes them back or moves the files back.
 - Undo is all or nothing: it is refused when any of the files has changed since in what the operation wrote.
+- A tag write can also be taken back in some of its files. The others keep what was written, and can be taken back later.
 - Undo is an operation itself and shows in the list.
 - An operation that was running when the server stopped is closed as `stopped` at the next start. What it had done can be
   undone.
@@ -122,6 +123,13 @@ files that you imported are never rewritten.
   documents (`log`, `nfo`, `pdf`, `accurip`, `md5`) go too. This includes those above disc folders (`CD1`, `CD2`).
 - What stays behind is named in the preview. Folders left empty are removed, but never a library directory.
 
+### Files that exchange names
+
+When files would take each other's names, one of them steps aside first, to a name such as `Song (moving 1a2b3c4d5e6f).flac`
+in its folder, and goes to its own place afterwards. The preview and the log show it as two moves. If something stops it in
+between, the song plays on under that name; an undo or the next move puts it right. Songs with lyrics beside them don't
+exchange names, because the lyrics would lie in each other's way.
+
 ### Refusals
 
 A file is refused, with the reason, when:
@@ -130,7 +138,6 @@ A file is refused, with the reason, when:
 - it belongs to no song, or a CUE sheet names it;
 - the target exists already, or is held for a song whose file is missing;
 - two files would get the same name, also when only the letter case differs;
-- files would have to swap names in a circle; the preview names the other file;
 - the rule needs a fact that the song doesn't have;
 - the new name is longer than 255 bytes;
 - a folder can't be written, a file stands where a folder is needed, or another disk has no room;
@@ -231,6 +238,7 @@ the next scan finds them gone; loves, playlists and listens belong to the song a
 | `GET /api/tag-writes/{id}?after=` | One operation with its files, 200 a page |
 | `POST /api/tag-writes/{id}/apply` | Applies it: `{"plan_hash"}`. Answers 202 |
 | `POST /api/tag-writes/{id}/undo` | Takes it back. Answers 202 |
+| `POST /api/tag-writes/{id}/undo-files` | Takes it back in some files: `{"files": [seq, …]}`. Answers 202 |
 | `GET /api/moves`, `POST /api/moves` | The same for moves. `of` empty means the whole library; `rules` tries rules without saving them. Up to 200,000 files |
 | `GET /api/moves/{id}?state=&after=` | One move, by state |
 | `POST /api/moves/{id}/apply`, `…/undo` | As above |
@@ -242,9 +250,8 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 ## Limitations
 
 - APE tags, roles in credits, loudness and pictures are not written [G-190].
-- An undo can't be limited to some of the files [G-192].
+- The undo of a move can't be limited to some of its files.
 - Only one set of rules can be saved [G-193].
-- Files that would exchange names with each other are refused [G-194].
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
 - The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].

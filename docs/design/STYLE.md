@@ -137,5 +137,5 @@ The Kotlin app follows the same rules, and these:
 - A filter doesn't look like a tab.
 - Without the server, Home opens with what is on the phone.
 
-In both, the next songs have one heading with the way to "Played before" at its end, and a day's name in the history
+In both, the queue shows what plays and what comes; what played is in the history, where a day's name
 stays at the top while its songs scroll past.
