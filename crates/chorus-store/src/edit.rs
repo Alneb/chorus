@@ -5,6 +5,8 @@
 //!
 //! A child of `merge`: it shares the undo log ([`Step`]) and its replay.
 
+use std::borrow::Cow;
+
 use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::change::{Change, Op};
@@ -52,6 +54,8 @@ pub enum Edit {
     ArtistKind(Id<Artist>, Option<ArtistKind>),
     ArtistSortName(Id<Artist>, Option<String>),
     ArtistDisambiguation(Id<Artist>, Option<String>),
+    /// What the artist plays, the main genre first, in the place of what the sources say; `None`: as they say.
+    ArtistGenres(Id<Artist>, Option<Vec<String>>),
     /// `true` hides the recording; `false` shows it again.
     HideRecording(Id<Recording>, bool),
     CopyProvenance(Id<Copy>, Provenance),
@@ -102,6 +106,14 @@ fn text(v: Option<&str>) -> Value {
     v.map_or(Value::Null, |s| Value::String(s.to_owned()))
 }
 
+fn country(v: Option<&String>) -> Result<Option<String>> {
+    let c = clean(v, "country")?;
+    if c.as_ref().is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
+        return Err(StoreError::Refused("a country is two upper-case letters (ISO 3166-1)".into()));
+    }
+    Ok(c)
+}
+
 /// A trimmed, non-empty text, or a refusal naming the field.
 fn clean(v: Option<&String>, field: &str) -> Result<Option<String>> {
     match v.map(|s| s.trim()) {
@@ -131,6 +143,7 @@ impl Edit {
             Self::ArtistKind(..) => ("artist", "kind"),
             Self::ArtistSortName(..) => ("artist", "sort_name"),
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
+            Self::ArtistGenres(..) => ("artist", "genre"),
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::CopyProvenance(..) => ("copy", "provenance"),
             Self::CopyService(..) => ("copy", "service"),
@@ -168,11 +181,7 @@ impl Edit {
                 p("release", id.raw(), vec![("status", v.clone())], Some(v))
             }
             Self::ReleaseCountry(id, c) => {
-                let c = clean(c.as_ref(), "country")?;
-                if c.as_ref().is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
-                    return Err(StoreError::Refused("a country is two upper-case letters (ISO 3166-1)".into()));
-                }
-                let v = text(c.as_deref());
+                let v = text(country(c.as_ref())?.as_deref());
                 p("release", id.raw(), vec![("country", v.clone())], Some(v))
             }
             Self::ReleaseBarcode(id, b) => {
@@ -207,6 +216,8 @@ impl Edit {
                 let v = text(clean(s.as_ref(), "disambiguation")?.as_deref());
                 p("artist", id.raw(), vec![("disambiguation", v.clone())], Some(v))
             }
+            // No column of its own: `track_genre` reads the lock.
+            Self::ArtistGenres(id, genres) => p("artist", id.raw(), Vec::new(), genres.as_ref().map(|g| json!(g))),
             Self::HideRecording(id, hide) => {
                 p("recording", id.raw(), vec![("hidden", json!(i64::from(*hide)))], hide.then_some(Value::Bool(true)))
             }
@@ -227,7 +238,8 @@ impl Edit {
             Self::RenameArtist(id, _)
             | Self::ArtistKind(id, _)
             | Self::ArtistSortName(id, _)
-            | Self::ArtistDisambiguation(id, _) => id.raw(),
+            | Self::ArtistDisambiguation(id, _)
+            | Self::ArtistGenres(id, _) => id.raw(),
             Self::RenameRelease(id, _)
             | Self::ReleaseDate(id, _)
             | Self::ReleaseStatus(id, _)
@@ -301,6 +313,7 @@ impl WriteTx {
     /// [`Self::edit`], journaled with this evidence (a source's claim the person took).
     pub async fn edit_because(&mut self, edit: &Edit, actor: &Actor, evidence: Vec<Evidence>) -> Result<i64> {
         let why = Decision { actor: actor.clone(), evidence, confidence: None, scorer: None, features: None };
+        let edit = &*self.as_spelled(edit).await?;
         let (entity, field) = edit.label();
         let mut steps = Vec::new();
         let moving = match edit {
@@ -361,6 +374,16 @@ impl WriteTx {
         self.record_edit(edit, journal_entity, journal_id).await?;
         self.record_releases(&payload);
         Ok(event)
+    }
+
+    /// The edit with its genres as they are spelled here; another one as it is.
+    async fn as_spelled<'e>(&mut self, edit: &'e Edit) -> Result<Cow<'e, Edit>> {
+        Ok(match edit {
+            Edit::ArtistGenres(id, Some(genres)) => {
+                Cow::Owned(Edit::ArtistGenres(*id, Some(self.genres_named(genres).await?)))
+            }
+            _ => Cow::Borrowed(edit),
+        })
     }
 
     /// Tell every device what an edit changed.
@@ -608,14 +631,16 @@ impl WriteTx {
         self.touch_named(place.entity, place.field, place.id);
         let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
         let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
-        steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
-        let set = names.iter().map(|c| format!("\"{c}\" = ?")).collect::<Vec<_>>().join(", ");
-        let sql = format!("UPDATE \"{}\" SET {set} WHERE id = ?", place.table);
-        let mut q = sqlx::query(audited(sql));
-        for (_, v) in &place.columns {
-            q = super::bind_value(q, v, false);
+        if !names.is_empty() {
+            steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
+            let set = names.iter().map(|c| format!("\"{c}\" = ?")).collect::<Vec<_>>().join(", ");
+            let sql = format!("UPDATE \"{}\" SET {set} WHERE id = ?", place.table);
+            let mut q = sqlx::query(audited(sql));
+            for (_, v) in &place.columns {
+                q = super::bind_value(q, v, false);
+            }
+            q.bind(place.id).execute(self.conn()).await.map_err(refused_by_check)?;
         }
-        q.bind(place.id).execute(self.conn()).await.map_err(refused_by_check)?;
 
         let old = sqlx::query!(
             r#"SELECT value AS "value!: String", event_id FROM user_override WHERE entity = ? AND id = ? AND field = ?"#,
@@ -831,6 +856,36 @@ mod tests {
     use super::*;
     use crate::AlbumOrder;
     use crate::testutil::{add_file, artist, file, store};
+
+    /// An artist's genres by hand: known spellings, in the place of the sources', and undone.
+    #[tokio::test]
+    async fn an_artists_genres_can_be_set_by_hand_and_taken_back() {
+        let (store, _dir) = store().await;
+        let (_, track) = add_file(&store, &file("B/1.opus", "Archangel", 1, Codec::Opus)).await;
+        let who = store.track(track).await.unwrap().unwrap().artist_id.unwrap();
+        let genres = async || store.track(track).await.unwrap().unwrap().genres;
+        let set = async |genres: &[&str]| {
+            let mut tx = store.write().await.unwrap();
+            let edit = Edit::ArtistGenres(who, Some(genres.iter().map(|g| (*g).to_owned()).collect()));
+            let event = tx.edit(&edit, &Actor::Auto).await;
+            tx.commit().await.unwrap();
+            event
+        };
+        set(&["Hip Hop"]).await.unwrap();
+        let event = set(&["Dubstep", "hip-hop", "dubstep "]).await.unwrap();
+        assert_eq!(genres().await, ["Dubstep", "Hip Hop"], "in their order, each once, as it was first spelled");
+        assert_eq!(store.genres_shown(&[who]).await.unwrap()[&who], ["Dubstep", "Hip Hop"]);
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(genres().await, ["Hip Hop"]);
+        assert!(matches!(set(&[" "]).await, Err(StoreError::Refused(_))));
+
+        let mut tx = store.write().await.unwrap();
+        tx.edit(&Edit::ArtistGenres(who, None), &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(genres().await, [""; 0], "as the sources say: nothing");
+    }
 
     /// The last track moved out of an album: the emptied edition was deleted, and the undo failed on it.
     #[tokio::test]

@@ -175,6 +175,7 @@ export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
 
 export const recording = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}", { params: { path: { id } } })),
+  { lasting: "recording" },
 );
 
 /** How loud a song is along its length; empty when there is nothing to draw. */
@@ -254,18 +255,8 @@ export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists(
 export const everything = async (genre?: Schemas["GenreUid"]): Promise<Schemas["TrackUid"][]> =>
   must(await api.GET("/api/library/shuffled", { params: { query: genre === undefined ? {} : { genre } } })).tracks;
 
-/** A mix around a song, album or artist: theirs, related artists', the genre's. */
-export const mixAround = async (item: string): Promise<Schemas["TrackUid"][]> =>
-  must(await api.GET("/api/library/mix-around", { params: { query: { item, size: 100 } } })).items.map((t) => t.id);
-
-/** The library's songs in this order, and where `song` is among them: a queue that goes on past the
-    rows read so far. `from`: how many rows come before it. */
-export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">, all: boolean): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {
-  const got = await api.GET("/api/library/track-ids", { params: { query: { order, all, offset: Math.max(0, from - 1000) } } }).catch(() => undefined);
-  const tracks = got?.data?.tracks ?? [];
-  const at = tracks.indexOf(song);
-  return at < 0 ? undefined : { tracks, at };
-}
+/** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
+export const startRadio = async (item: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { item } }));
 
 const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")), { lasting: "playlistLists" });
 export const playlists = Object.assign((): Promise<Schemas["PlaylistList"]> => playlistLists("all"), { last: () => playlistLists.last("all") });
@@ -302,6 +293,11 @@ const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
 /** The songs played most in the last 30 days, with how often. */
 export const monthsSongs = (): Promise<Schemas["HeardSong"][]> => monthSongs("month");
 
+/** The songs of an artist one played most, with how often. */
+export const mostOf = kept("history", async (artist: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/listens/songs", { params: { query: { by: "most", artist, limit: 50 } } })),
+{ lasting: "mostOf" });
+
 const lastSongs = kept("history", async (limit: `${number}`) =>
   must(await api.GET("/api/listens/songs", { params: { query: { by: "recent", limit: Number(limit) } } })),
 );
@@ -323,6 +319,11 @@ const known = new Map<string, Track>();
 /** Remember tracks a page already showed, so the queue needn't ask for them. */
 export function learn(tracks: readonly Track[]): void {
   for (const t of tracks) known.set(t.id, t);
+}
+
+/** A track of this song that some page showed already: its own page opens with it. */
+export function seen(song: Schemas["RecordingUid"]): Track | undefined {
+  return [...known.values()].find((t) => t.recording === song);
 }
 
 /** One track; asked again when its stream URL has run out or `fresh` is set. */

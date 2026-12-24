@@ -8,7 +8,7 @@ import type { Item } from "./ui/menu.svelte";
 
 type Past = Schemas["PastQueueDto"];
 
-const WHOLE: Partial<Record<Past["source"]["kind"], string>> = { library: "All songs", liked: "Loved songs", mix: "A mix", search: "A search" };
+const WHOLE: Partial<Record<Past["source"]["kind"], string>> = { library: "All songs", liked: "Loved songs", mix: "A radio", search: "A search" };
 const name = (q: Past, t: Track | undefined): string => q.name ?? WHOLE[q.source.kind] ?? (t === undefined ? "Songs" : `${t.title} and others`);
 
 async function back(q: Past): Promise<void> {

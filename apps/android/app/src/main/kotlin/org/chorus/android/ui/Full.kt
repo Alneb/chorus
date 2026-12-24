@@ -108,7 +108,8 @@ private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Pla
   Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
     val from = remember(came) { core.queuePlace() }
-    Text("Playing from $came", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
+    val radio = rememberRadio().now
+    Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
     Press(Glyph.MORE, "More about ${song.title}", {
       val rest = core.resting()
       menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))

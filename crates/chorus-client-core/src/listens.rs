@@ -12,6 +12,7 @@ use chorus_wire::plays::{
     HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenRecap, ListenStats, NowOut, PlayedOut, SongPlays,
 };
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
+use chorus_wire::song::SongIs;
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -62,6 +63,13 @@ impl Api {
     /// The songs one played, as [`Self::heard_albums`].
     pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
+    }
+
+    /// The songs of this artist one played most.
+    pub async fn heard_songs_of(&self, artist: ArtistUid, limit: u32) -> Result<Vec<HeardSong>, Failure> {
+        let mut query = heard(true, None, limit);
+        query.push(("artist", artist.to_string()));
+        self.with_query::<(), _>(Method::GET, "api/listens/songs", &query, None).await
     }
 
     /// How often one played this song, first and last.
@@ -179,7 +187,11 @@ fn heard(most: bool, days: Option<u32>, limit: u32) -> Vec<(&'static str, String
 
 /// "2026-12-11 · Burial — Archangel · imported · not linked" (dates are UTC, as the server keeps them).
 pub fn listen_line(l: &ListenDto) -> String {
-    let linked = if l.recording.is_some() { "" } else { " · not linked" };
+    let linked = match &l.song {
+        _ if l.recording.is_some() => "",
+        SongIs::Guess { .. } => " · a guess",
+        _ => " · not linked",
+    };
     format!("{} · {} \u{2014} {} · {}{linked}", l.at.date(), l.artist, l.title, l.origin.as_str())
 }
 

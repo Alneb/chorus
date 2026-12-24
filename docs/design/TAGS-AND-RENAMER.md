@@ -193,6 +193,9 @@ Conditions combine with `not`, `and`, `or` and parentheses. The rules are 8,000 
 | `root` | The first folder below the library directory |
 | `filed_under` | The album artist; for a soundtrack, its first composer |
 
+- A text can be written another way: `{albumartist:first}` is the letter it is sorted under (`B` for The Beatles, `O`
+  for Ólafur, `#` for a digit or a sign), `:sort` puts the article last (`Beatles, The`), `:lower` and `:upper` change
+  the letters' case.
 - `[…]` is left out when a field inside it is empty.
 - `\` before a bracket or brace writes the character itself.
 - `/` starts a folder; at most six.
@@ -219,12 +222,20 @@ Names that Windows reserves and names ending in a dot are changed too.
 Downloads are named by one pattern of the same kind, set in the server settings ([Settings](SETTINGS.md)). They always use
 safe characters. The rule `as downloads` gives other files the same names.
 
+## Files that could go
+
+`GET /api/library/spare` lists the lossy files whose song is here in a lossless file too, folder by folder, with the
+room they take. A file is left out when its length differs from the lossless one by more than three seconds, or when
+somebody pinned it for a song or in a playlist. chorus deletes none of them: whoever does it deletes them on disk, and
+the next scan finds them gone; loves, playlists and listens belong to the song and stay.
+
 ## API
 
 | Route | Does |
 |---|---|
+| `POST /api/file-tags` | What the files of `of` and `also` hold in `fields` now, up to 300 files |
 | `GET /api/tag-writes` | The newest 50 operations |
-| `POST /api/tag-writes` | A preview: `of` and `also` name what to write; then either `fields`, or `set` with typed values. Up to 2,000 files |
+| `POST /api/tag-writes` | A preview: `of` and `also` name what to write; then `fields`, `set` with values typed for all of them, or `each` with values typed for each file. Up to 2,000 files |
 | `GET /api/tag-writes/{id}?after=` | One operation with its files, 200 a page |
 | `POST /api/tag-writes/{id}/apply` | Applies it: `{"plan_hash"}`. Answers 202 |
 | `POST /api/tag-writes/{id}/undo` | Takes it back. Answers 202 |
@@ -241,8 +252,6 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - APE tags, roles in credits, loudness and pictures are not written [G-190].
 - The undo of a move can't be limited to some of its files.
-- Patterns have no filters besides padding numbers, and only one set of rules can be saved [G-193].
+- Only one set of rules can be saved [G-193].
 - Labels and catalogue numbers are not filled from the library, and there is no `chorusd` command for tags [G-197].
-- The web app writes one set of values to many files, and has no table for the tags of each file [G-199].
 - The terminal app has no screens for tags or moves [G-198].
-- chorus does not suggest removing older copies of a song [G-135].

@@ -66,9 +66,9 @@ impl Store {
         let heads = gather(&played, &self.related_among(&known).await?);
 
         let map = serde_json::Value::from(heads.iter().map(|(a, h)| vec![*a, *h]).collect::<Vec<_>>()).to_string();
-        let counted: Vec<(i64, i64, i64)> = sqlx::query_as(
+        let counted: Vec<Counted> = sqlx::query_as(
             "WITH family(artist, head) AS MATERIALIZED (SELECT value ->> 0, value ->> 1 FROM json_each(?7))
-             SELECT f.head, count(DISTINCT l.id), max(l.listened_at)
+             SELECT f.head AS id, count(DISTINCT l.id) AS plays, max(l.listened_at) AS last
              FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
              JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id
              JOIN family f ON f.artist = p.artist_id
@@ -85,7 +85,6 @@ impl Store {
         .bind(map)
         .fetch_all(self.reader())
         .await?;
-        let counted: Vec<Counted> = counted.into_iter().map(|(id, plays, last)| Counted { id, plays, last }).collect();
 
         let heads: HashMap<i64, i64> = heads.into_iter().collect();
         let mut with: HashMap<i64, Vec<String>> = HashMap::new();

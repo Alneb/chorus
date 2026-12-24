@@ -7,6 +7,7 @@
 //!   never one they refused.
 //! * **What:** albums, EPs and singles, one row whatever their editions, the newest first, at most
 //!   [`EACH`] of one artist. What is in the library already is no news.
+//! * **What is to come** in the next three months is a shelf of its own, the soonest first [G-037].
 //! * **The playlist** has the first songs of each and changes only when the list does. Deleted, it
 //!   stays away until it is restored like any deleted import.
 
@@ -39,6 +40,8 @@ const EACH: usize = 3;
 /// Songs of a release in the playlist: a single's song, an album's first ones.
 const SONGS_EACH: usize = 2;
 pub const PLAYLIST: &str = "Release Radar";
+/// Days a release is new: a little more than the list goes back ([`chorus_providers::fresh::DAYS`]).
+const NEW_FOR_DAYS: i64 = 35;
 /// Second kinds that are old music again, or no music.
 const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
 
@@ -68,6 +71,13 @@ fn of_liked<'a>(
     found.into_iter().map(|(artist, _, r)| (artist, r)).collect()
 }
 
+/// Those with a day after today's.
+fn not_out(announced: &[FreshRelease], now: UnixMs) -> Vec<FreshRelease> {
+    let today = now.date();
+    let later = |d: &String| d.len() == today.len() && *d > today;
+    announced.iter().filter(|r| r.release_date.as_ref().is_some_and(later)).cloned().collect()
+}
+
 /// Whether the playlist has songs of a release that isn't on the list any more.
 fn has_gone(there: &HashSet<String>, list: &[(Suggestion, &FreshRelease)]) -> bool {
     there.iter().any(|title| !list.iter().any(|(_, r)| r.title == *title))
@@ -79,15 +89,16 @@ fn stands_for(kind: Option<&str>) -> usize {
 }
 
 impl Recommend<'_> {
-    /// Find the new releases for the user among all of these days', and refresh their playlist when
-    /// there is something else. How many there are.
-    pub async fn prepare_releases(
+    /// The releases of artists the user follows that the library lacks, as they are kept. `services`: a
+    /// provider is asked for a cover no source has.
+    async fn news<'f>(
         &self,
         whole: &Whole<'_>,
         user: UserId,
         now: UnixMs,
-        fresh: &[FreshRelease],
-    ) -> Result<usize> {
+        fresh: &'f [FreshRelease],
+        services: bool,
+    ) -> Result<Vec<(Suggestion, &'f FreshRelease)>> {
         let taste = self.artist_taste(user, now).await?;
         let (mut list, mut of_one) = (Vec::new(), HashMap::<Mbid<Artist>, usize>::new());
         for (artist, r) in of_liked(fresh, &taste) {
@@ -104,8 +115,10 @@ impl Recommend<'_> {
             let picture = Picture::of_record(&record);
             let thumbnail = if whole.pictured(picture.as_ref()).await {
                 picture
-            } else {
+            } else if services {
                 whole.provider_picture(&r.artist, &r.title).await
+            } else {
+                None
             };
             let album = AlbumToTry {
                 at: AlbumAt::Record(record).to_string(),
@@ -119,6 +132,36 @@ impl Recommend<'_> {
             let sources = vec![Source::ListenBrainz.as_str().to_owned()];
             list.push((Suggestion { item: album.at, artist: Some(artist), shown, sources }, r));
         }
+        Ok(list)
+    }
+
+    /// Find what the user's artists announced, the soonest first. How many there are.
+    pub async fn prepare_coming(
+        &self,
+        whole: &Whole<'_>,
+        user: UserId,
+        now: UnixMs,
+        announced: &[FreshRelease],
+    ) -> Result<usize> {
+        let ahead = not_out(announced, now);
+        let mut list = self.news(whole, user, now, &ahead, false).await?;
+        list.sort_by(|a, b| a.1.release_date.cmp(&b.1.release_date));
+        let kept: Vec<Suggestion> = list.into_iter().map(|(s, _)| s).collect();
+        let n = self.keep(user, SuggestionKind::Coming, now, &kept).await?;
+        info!(user = user.raw(), releases = n, "releases to come of artists they like");
+        Ok(n)
+    }
+
+    /// Find the new releases for the user among all of these days', and refresh their playlist when
+    /// there is something else. How many there are.
+    pub async fn prepare_releases(
+        &self,
+        whole: &Whole<'_>,
+        user: UserId,
+        now: UnixMs,
+        fresh: &[FreshRelease],
+    ) -> Result<usize> {
+        let list = self.news(whole, user, now, fresh, true).await?;
         let before: Vec<String> = self.releases_shown(user).await?;
         let same = before.iter().eq(list.iter().map(|(s, _)| &s.item));
         let kept: Vec<Suggestion> = list.iter().map(|(s, _)| s.clone()).collect();
@@ -204,9 +247,20 @@ impl Recommend<'_> {
         }
     }
 
-    /// The new releases last found for the user, the first `most`.
-    pub async fn new_releases(&self, user: UserId, most: usize) -> Result<Vec<AlbumToTry>> {
-        self.kept(user, SuggestionKind::Release, most).await
+    /// The new releases last found for the user, the first `most`. A day without any keeps the last list, so what
+    /// grew old there since is left out.
+    pub async fn new_releases(&self, user: UserId, now: UnixMs, most: usize) -> Result<Vec<AlbumToTry>> {
+        let oldest = UnixMs(now.0 - NEW_FOR_DAYS * 86_400_000).date();
+        let all: Vec<AlbumToTry> = self.kept(user, SuggestionKind::Release, MOST).await?;
+        Ok(all.into_iter().filter(|a| a.date.as_ref().is_none_or(|d| *d >= oldest)).take(most).collect())
+    }
+
+    /// What the user's artists announced, the soonest first. The list may be some days old: what came out
+    /// since is left out.
+    pub async fn coming_releases(&self, user: UserId, now: UnixMs, most: usize) -> Result<Vec<AlbumToTry>> {
+        let today = now.date();
+        let all: Vec<AlbumToTry> = self.kept(user, SuggestionKind::Coming, MOST).await?;
+        Ok(all.into_iter().filter(|a| a.date.as_ref().is_some_and(|d| *d > today)).take(most).collect())
     }
 }
 
@@ -310,5 +364,75 @@ mod tests {
         });
         let known = crate::discover::Discover::new(vec![std::sync::Arc::new(canned)], None);
         assert_eq!(refresh(&known).await, HashSet::from(["New".to_owned()]));
+    }
+
+    /// A list kept for days must not call something coming that is out.
+    #[tokio::test]
+    async fn what_is_to_come_leaves_the_shelf_the_day_it_is_out() {
+        use chorus_store::testutil::{add_file, artist, file};
+        let (store, dir) = chorus_store::testutil::store().await;
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = crate::services::write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let loved = Mbid::parse(LOVED).unwrap();
+        let mut f = file("Sync/a/1.opus", "Song", 1, chorus_domain::audio::Codec::Opus);
+        f.tags.artists = vec![chorus_store::TagArtist { mbid: Some(loved), ..artist("Somebody") }];
+        f.tags.album_artists.clone_from(&f.tags.artists);
+        add_file(&store, &f).await;
+        let theirs = crate::Services::new(&store).artist_of_name("Somebody").await.unwrap().unwrap();
+        crate::services::write(&store, async |tx| tx.star_artist(me, theirs, true).await).await.unwrap();
+        let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let nobody = crate::discover::Discover::none();
+        let (svc, now) = (crate::Services::new(&store), UnixMs(1_798_000_000_000));
+        let whole = svc.whole(&nobody, None, &art, &key);
+        let day = |n: i64| UnixMs(now.0 + n * 86_400_000);
+        let on = |title: &str, group: &str, date: String| FreshRelease {
+            release_date: Some(date),
+            ..release(title, group, &[LOVED])
+        };
+        let announced = [
+            on("Out today", "aaaaaaaa-0000-4000-8000-000000000001", now.date()),
+            on("In a month", "aaaaaaaa-0000-4000-8000-000000000002", day(30).date()),
+            on("Tomorrow", "aaaaaaaa-0000-4000-8000-000000000003", day(1).date()),
+            on("Some time", "aaaaaaaa-0000-4000-8000-000000000004", "2027".into()),
+        ];
+        assert_eq!(svc.recommend().prepare_coming(&whole, me, now, &announced).await.unwrap(), 2);
+        let shelf = async |at: UnixMs| -> Vec<String> {
+            let all = svc.recommend().coming_releases(me, at, 10).await.unwrap();
+            all.into_iter().map(|a| a.title).collect()
+        };
+        assert_eq!(shelf(now).await, ["Tomorrow", "In a month"]);
+        assert_eq!(shelf(day(1)).await, ["In a month"]);
+    }
+
+    /// Weeks without a new one keep the last list: it said "new" of records months old.
+    #[tokio::test]
+    async fn a_release_leaves_the_shelf_when_it_is_new_no_more() {
+        let (store, _dir) = chorus_store::testutil::store().await;
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = crate::services::write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let album = |date: Option<&str>| AlbumToTry {
+            at: date.unwrap_or("undated").to_owned(),
+            title: "New".into(),
+            artist: "Somebody".into(),
+            date: date.map(str::to_owned),
+            tracks: None,
+            thumbnail: None,
+        };
+        let kept = [Some("2026-12-21"), Some("2026-11-22"), None].map(|date| Suggestion {
+            item: album(date).at,
+            artist: None,
+            shown: serde_json::to_string(&album(date)).unwrap(),
+            sources: Vec::new(),
+        });
+        let now = UnixMs(1_798_070_400_000);
+        assert_eq!(now.date(), "2026-12-24");
+        let svc = crate::Services::new(&store).recommend();
+        svc.keep(me, SuggestionKind::Release, now, &kept).await.unwrap();
+        let shown = async |now: UnixMs| -> Vec<String> {
+            svc.new_releases(me, now, 9).await.unwrap().into_iter().map(|a| a.at).collect()
+        };
+        assert_eq!(shown(now).await, ["2026-12-21", "2026-11-22", "undated"]);
+        assert_eq!(shown(UnixMs(now.0 + 10 * 86_400_000)).await, ["2026-12-21", "undated"]);
     }
 }

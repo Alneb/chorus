@@ -66,9 +66,13 @@ pub async fn patch(
         like_owns: body.like_owns,
         keep_playing: body.keep_playing,
     };
+    let before = state.svc().settings().user_settings(user).await.map_err(service_err)?;
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
+    if s.lb_weeklies && !before.lb_weeklies {
+        state.background.run_now(chorus_services::background::WEEKLIES);
+    }
     if body.keep_playing == Some(true) {
-        crate::queue::go_on(&state, user);
+        crate::radio::follow(&state, user);
     }
     Ok(Json(dto(s)))
 }

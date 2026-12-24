@@ -12,13 +12,15 @@
     album?: boolean;
     /** Where it plays from, before the artist: for rows that don't say it elsewhere. */
     from?: Pick<Track, "id" | "streamed">;
+    /** Why it is in the list, last. */
+    why?: string | undefined;
   }
-  const { t, album = true, from }: Props = $props();
+  const { t, album = true, from, why }: Props = $props();
 </script>
 
 <span class="names">
   <b class="cut"><To to={songTo(t.recording)}><Title text={t.title} /></To></b>
-  <small class="cut">{#if from !== undefined}<span class="from"><Source streamed={from.streamed} track={from.id} /></span>{/if}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
+  <small class="cut">{#if from !== undefined}<span class="from"><Source streamed={from.streamed} track={from.id} /></span>{/if}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}{#if why !== undefined}<span title={why}>&nbsp;· {why}</span>{/if}</small>
 </span>
 
 <style>

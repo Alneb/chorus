@@ -1,0 +1,53 @@
+//! The map of music (docs/design/RADIO.md): who is played by the same people, from a file made outside
+//! chorus, or from what the sources said of the library's artists when there is none.
+
+use std::fmt::Debug;
+use std::future::Future;
+use std::pin::Pin;
+
+use crate::lookup::SourceError;
+
+/// An artist as the library names them: found on the map by the id, else by the name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapName {
+    pub mbid: Option<String>,
+    /// Their name key ([`chorus_domain::key::NameKey::artist`]).
+    pub key: String,
+}
+
+/// A song many people play.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapSong {
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MapArtist {
+    pub mbid: Option<String>,
+    pub key: String,
+    pub name: String,
+    /// Genres the catalogue files them under: hints.
+    pub genres: Vec<String>,
+    pub languages: Vec<String>,
+    /// Their best known songs, the most played first.
+    pub songs: Vec<MapSong>,
+}
+
+/// The artists around a start.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Surroundings {
+    pub artists: Vec<MapArtist>,
+    /// How near each names the other, by their places in `artists`: 0 to about 1.5.
+    pub near: Vec<(usize, usize, f64)>,
+    /// The start's own places.
+    pub start: Vec<usize>,
+}
+
+pub type MapFuture<'a> = Pin<Box<dyn Future<Output = Result<Surroundings, SourceError>> + Send + 'a>>;
+
+/// Who is near whom.
+pub trait MusicMap: Send + Sync + Debug {
+    /// Up to `most` artists around `start`, and how near they are to each other. Empty: nobody of the start is
+    /// on the map.
+    fn around<'a>(&'a self, start: &'a [MapName], most: usize) -> MapFuture<'a>;
+}

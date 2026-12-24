@@ -8,7 +8,8 @@
 //! {source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}
 //! ```
 //!
-//! * `{field}` is a fact of the song ([`Field`]); `{field:02}` pads a number to two digits.
+//! * `{field}` is a fact of the song ([`Field`]); `{field:02}` pads a number to two digits, and a word
+//!   after the colon writes a text another way ([`Way`]): `{albumartist:first}` is `B` for The Beatles.
 //! * `[…]` is left out whole when a field in it has no value (foobar2000's rule): `[ ({year})]`
 //!   gives ` (1997)` or nothing, never ` ()`.
 //! * `/` starts a folder; the last part is the file's name, without its ending.
@@ -21,6 +22,7 @@
 
 use std::fmt;
 
+use crate::key::{KeyKind, sort_key};
 use crate::name::{MAX_COMPONENT_UTF16, SafeName};
 use crate::path::MAX_PATH_UTF16;
 
@@ -103,6 +105,56 @@ impl Field {
     }
 }
 
+crate::wire_enum! {
+    /// Another way to write a text. The wire name is what follows the colon.
+    pub enum Way {
+        /// The letter it is sorted under, without an article or an accent; `#` for anything else.
+        First = "first",
+        /// `Beatles, The`.
+        Sort = "sort",
+        Lower = "lower",
+        Upper = "upper",
+    }
+}
+
+impl Way {
+    fn write(self, text: &str) -> String {
+        match self {
+            Self::Lower => text.to_lowercase(),
+            Self::Upper => text.to_uppercase(),
+            Self::First => match sort_key(text, KeyKind::Artist).chars().next() {
+                Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
+                _ => "#".to_owned(),
+            },
+            Self::Sort => match text.split_once(' ') {
+                Some((article, rest)) if article.eq_ignore_ascii_case("the") => {
+                    format!("{}, {article}", rest.trim_start())
+                }
+                _ => text.to_owned(),
+            },
+        }
+    }
+}
+
+/// How a field is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Form {
+    AsIs,
+    /// A number, with zeros up to so many digits.
+    Pad(u8),
+    As(Way),
+}
+
+impl Form {
+    fn write(self, value: &str) -> String {
+        match self {
+            Self::AsIs => value.to_owned(),
+            Self::Pad(digits) => format!("{value:0>width$}", width = usize::from(digits)),
+            Self::As(way) => way.write(value),
+        }
+    }
+}
+
 /// Why a pattern is refused. Each message says what to change.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PatternError {
@@ -128,6 +180,10 @@ pub enum PatternError {
     DotFolder,
     #[error("only a number (year, disc, track) can be padded: `{{{0}:…}}`")]
     PadOnText(Field),
+    #[error("`{{{0}}}` is a number: after the colon goes a padding, as in `{{track:02}}`")]
+    WayOnNumber(Field),
+    #[error("`:{0}` is not a way to write a text; use `:first`, `:sort`, `:lower` or `:upper`")]
+    UnknownWay(String),
     #[error("a padding is one or two digits, as in `{{track:02}}`")]
     BadPad,
     #[error("the file's name needs `{{title}}` outside `[…]`, so songs are told apart by name")]
@@ -144,7 +200,7 @@ enum Piece {
     Text(String),
     Field {
         field: Field,
-        pad: u8,
+        form: Form,
     },
     /// Left out whole when one of its fields has no value.
     Optional(Vec<Piece>),
@@ -446,7 +502,30 @@ impl Reader {
     }
 }
 
-/// The rest of a `{field[:pad]}`, after its `{`.
+fn digits(p: &str) -> bool {
+    !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// What follows the `:` of a number: how many digits it has at least.
+fn form_of_number(field: Field, p: &str) -> Result<Form, PatternError> {
+    if Way::parse(p).is_some() {
+        return Err(PatternError::WayOnNumber(field));
+    }
+    if !digits(p) || p.len() > 2 {
+        return Err(PatternError::BadPad);
+    }
+    Ok(Form::Pad(p.parse().map_err(|_| PatternError::BadPad)?))
+}
+
+/// What follows the `:` of a text: how it is written.
+fn form_of_text(field: Field, p: &str) -> Result<Form, PatternError> {
+    if digits(p) {
+        return Err(PatternError::PadOnText(field));
+    }
+    Way::parse(p).map(Form::As).ok_or_else(|| PatternError::UnknownWay(p.to_owned()))
+}
+
+/// The rest of a `{field[:form]}`, after its `{`.
 fn field(chars: &mut Chars<'_>) -> Result<Piece, PatternError> {
     let mut inside = String::new();
     loop {
@@ -456,17 +535,14 @@ fn field(chars: &mut Chars<'_>) -> Result<Piece, PatternError> {
             Some(c) => inside.push(c),
         }
     }
-    let (name, pad) = inside.split_once(':').map_or((inside.as_str(), None), |(n, p)| (n, Some(p)));
+    let (name, form) = inside.split_once(':').map_or((inside.as_str(), None), |(n, p)| (n, Some(p)));
     let field = Field::parse(name.trim()).ok_or_else(|| PatternError::UnknownField(name.to_owned()))?;
-    let pad = match pad {
-        None => 0,
-        Some(_) if !field.is_number() => return Err(PatternError::PadOnText(field)),
-        Some(p) if (1..=2).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()) => {
-            p.parse::<u8>().map_err(|_| PatternError::BadPad)?
-        }
-        Some(_) => return Err(PatternError::BadPad),
+    let form = match form.map(str::trim) {
+        None => Form::AsIs,
+        Some(p) if field.is_number() => form_of_number(field, p)?,
+        Some(p) => form_of_text(field, p)?,
     };
-    Ok(Piece::Field { field, pad })
+    Ok(Piece::Field { field, form })
 }
 
 fn check_parts(parts: &[Vec<Piece>]) -> Result<(), PatternError> {
@@ -482,7 +558,7 @@ fn check_parts(parts: &[Vec<Piece>]) -> Result<(), PatternError> {
         }
     }
     let name = parts.last().map_or(&[][..], Vec::as_slice);
-    if !name.iter().any(|p| matches!(p, Piece::Field { field: Field::Title, .. })) {
+    if !name.iter().any(|p| matches!(p, Piece::Field { field: Field::Title, form } if *form != Form::As(Way::First))) {
         return Err(PatternError::NoTitle);
     }
     Ok(())
@@ -507,9 +583,10 @@ fn fill(pieces: &[Piece], facts: &Facts<'_>, cut: &[(Field, usize)]) -> String {
     for piece in pieces {
         match piece {
             Piece::Text(t) => out.push_str(t),
-            Piece::Field { field, pad } => {
-                out.push_str(&value(*field).map_or_else(|| field.missing().to_owned(), |v| padded(&v, *pad)));
-            }
+            Piece::Field { field, form } => match value(*field) {
+                Some(v) => out.push_str(&form.write(&v)),
+                None => out.push_str(field.missing()),
+            },
             Piece::Optional(inner) => {
                 let all = inner.iter().all(|p| match p {
                     Piece::Field { field, .. } => facts.value(*field).is_some(),
@@ -522,10 +599,6 @@ fn fill(pieces: &[Piece], facts: &Facts<'_>, cut: &[(Field, usize)]) -> String {
         }
     }
     out
-}
-
-fn padded(value: &str, pad: u8) -> String {
-    format!("{value:0>width$}", width = usize::from(pad))
 }
 
 /// A made-up song to show what a pattern does (the settings page's example), on an album of two
@@ -636,10 +709,24 @@ mod tests {
         assert_eq!(refused("{artist}/[{title}]"), PatternError::NoTitle);
         assert_eq!(refused("{title:02}"), PatternError::PadOnText(Field::Title));
         assert_eq!(refused("{track:x} {title}"), PatternError::BadPad);
+        assert_eq!(refused("{track:lower} {title}"), PatternError::WayOnNumber(Field::Track));
+        assert_eq!(refused("{title:loud}"), PatternError::UnknownWay("loud".into()));
+        assert_eq!(refused("{artist}/{title:first}"), PatternError::NoTitle);
         assert_eq!(refused("{track:003} {title}"), PatternError::BadPad);
         assert_eq!(refused(&format!("{}{{title}}", "a/".repeat(7))), PatternError::TooDeep);
         assert_eq!(refused(&format!("{}{{title}}", "x".repeat(MAX_PATTERN_CHARS))), PatternError::TooLong);
         assert!(refused("{nope}").to_string().contains("{albumartist}"), "the message lists the fields");
+    }
+
+    #[test]
+    fn a_text_can_be_written_another_way() {
+        let p = NamePattern::parse("{artist:first}/{artist:sort}/{album:upper}/{title:lower}").unwrap();
+        let goes = |artist| p.place(&Facts { artist, album: "Help!", title: "Yesterday", ..song() }).display("flac");
+        assert_eq!(goes("The Beatles"), "B/Beatles, The/HELP!/yesterday.flac");
+        assert_eq!(goes("Ólafur Arnalds"), "O/Ólafur Arnalds/HELP!/yesterday.flac");
+        assert_eq!(goes("2 Many DJs"), "#/2 Many DJs/HELP!/yesterday.flac");
+        assert_eq!(goes("東京カーブ"), "東/東京カーブ/HELP!/yesterday.flac");
+        assert_eq!(goes("The The"), "T/The, The/HELP!/yesterday.flac");
     }
 
     #[test]

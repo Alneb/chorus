@@ -1,5 +1,5 @@
 //! The Listens popup [G-086] (`L`): five shelves, Tab between them. History (newest first; `x`
-//! twice deletes a listen, here and where it was scrobbled when the account allows), Most played
+//! twice deletes a listen, here and where it was scrobbled when the account allows; Enter plays from there), Most played
 //! and Last 30 days (the songs with the most listens [G-116]; Enter plays the shelf from there), Unlinked
 //! (texts no song is linked to; Enter searches the library for the text and lists candidates
 //! under it, Enter on one links every listen of that text) and Suspicious (links the resolver
@@ -44,24 +44,16 @@ impl Shelf {
 /// What a line is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
-    Listen(ListenUid),
+    /// A play, and what plays its song now, here or streamed.
+    Listen(ListenUid, Option<TrackUid>),
     /// A song played often.
     Heard(TrackUid),
     /// An unlinked text: its key, and what was scrobbled (searched for in the library).
-    Text {
-        key: String,
-        artist: String,
-        title: String,
-    },
+    Text { key: String, artist: String, title: String },
     /// A library song a text could be linked to.
-    Candidate {
-        key: String,
-        recording: RecordingUid,
-    },
+    Candidate { key: String, recording: RecordingUid },
     /// A doubtful link (by text key).
-    Suspect {
-        key: String,
-    },
+    Suspect { key: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,9 +86,15 @@ impl Listens {
         self.rows.selected().and_then(|i| self.lines().get(i))
     }
 
-    /// The songs of a most-played shelf, in its order.
-    pub fn heard(&self) -> impl Iterator<Item = TrackUid> {
-        self.lines().iter().filter_map(|l| if let Item::Heard(t) = l.item { Some(t) } else { None })
+    /// The songs of the shelf from the selected line on, those that play.
+    pub fn songs_from_here(&self) -> Vec<TrackUid> {
+        let from = self.rows.selected().unwrap_or(0);
+        let song = |l: &Line| match l.item {
+            Item::Heard(t) => Some(t),
+            Item::Listen(_, t) => t,
+            _ => None,
+        };
+        self.lines().iter().skip(from).filter_map(song).collect()
     }
 
     pub fn open(&mut self, which: Shelf) {
@@ -137,9 +135,14 @@ pub async fn read(client: &Client, which: Shelf) -> Event {
     let api = client.api();
     let (got, total) = match which {
         Shelf::History => (
-            api.listens(None, Some(PAGE))
-                .await
-                .map(|ls| ls.iter().map(|l| Line { text: lines::listen_line(l), item: Item::Listen(l.id) }).collect()),
+            api.listens(None, Some(PAGE)).await.map(|ls| {
+                ls.iter()
+                    .map(|l| Line {
+                        text: lines::listen_line(l),
+                        item: Item::Listen(l.id, l.song.track().map(|t| t.id)),
+                    })
+                    .collect()
+            }),
             None,
         ),
         Shelf::Most | Shelf::Month => (
@@ -176,6 +179,18 @@ mod tests {
 
     fn text(key: &str) -> Line {
         Line { text: key.into(), item: Item::Text { key: key.into(), artist: key.into(), title: key.into() } }
+    }
+
+    #[test]
+    fn history_plays_from_the_selected_song_and_leaves_out_what_nothing_plays() {
+        let mut l = Listens::default();
+        let play = |n: u128, plays: bool| Line {
+            text: String::new(),
+            item: Item::Listen(ListenUid::from_u128(n), plays.then(|| TrackUid::from_u128(n))),
+        };
+        l.arrived(Shelf::History, Ok(vec![play(1, true), play(2, true), play(3, false), play(4, true)]), None);
+        l.rows.select(Some(1));
+        assert_eq!(l.songs_from_here(), [TrackUid::from_u128(2), TrackUid::from_u128(4)]);
     }
 
     #[test]

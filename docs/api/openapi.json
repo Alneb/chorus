@@ -5608,6 +5608,87 @@
         ]
       }
     },
+    "/api/file-tags": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most\n300 files.",
+        "operationId": "file_tags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileTagsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileTagsDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here, or too many at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres": {
       "get": {
         "tags": [
@@ -7202,6 +7283,52 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HoledAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/lossy": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums that are here in lossy files alone, those the caller plays most first: what is worth\nhaving again in better quality.",
+        "operationId": "lossy_albums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LossyAlbumDto"
                   }
                 }
               }
@@ -8886,6 +9013,49 @@
         ]
       }
     },
+    "/api/library/spare": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The lossy files whose song is here in a lossless file too, by folder: what could be deleted to\nmake room. chorus deletes none of them.",
+        "operationId": "spare_files",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/stats": {
       "get": {
         "tags": [
@@ -9797,7 +9967,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Only those whose title, artist or album has every one of these words, whatever their case and\naccents; excludes `order`.",
+            "description": "Only those whose title, artist or album has every one of these words, whatever their case and\naccents; words in \"quotes\" stand together. Excludes `order`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -9938,6 +10108,15 @@
             }
           },
           {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
             "name": "families",
             "in": "query",
             "description": "Artists only: bands that share a member, and their members, count as one (default: each on their own).",
@@ -10042,6 +10221,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -10642,6 +10830,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -14309,6 +14506,185 @@
         ]
       }
     },
+    "/api/radio": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The radio the caller's queue is playing, and why each of its songs comes.",
+        "operationId": "radio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "Turn the radio's controls. The songs after the next three follow at once.",
+        "operationId": "turn_radio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Controls"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
+        "operationId": "start_radio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RadioStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioPlan"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "End the radio: this song is its last.",
+        "operationId": "stop_radio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/ratings": {
       "get": {
         "tags": [
@@ -15821,6 +16197,65 @@
         ]
       }
     },
+    "/api/sync/kept": {
+      "put": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "An app says what it keeps for listening without the server, so that the server keeps those songs too. A\nbrowser keeps none.",
+        "operationId": "tell_kept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sync/snapshot/artists": {
       "get": {
         "tags": [
@@ -16354,7 +16789,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See what writing what the library says, or values typed for all of them (`set`), into these files\nwould change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "summary": "See what writing what the library says, values typed for all of them (`set`), or values typed for each\n(`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.",
         "operationId": "preview_tag_write",
         "requestBody": {
           "content": {
@@ -16714,6 +17149,203 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/taste": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "What the caller's plays say of their taste, what they set by hand, and what they hid.",
+        "operationId": "taste",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/taste/artists/{id}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Hear more or less of an artist. Nobody is hidden by this: `PUT /api/exclusions/artist/…` does that.",
+        "operationId": "say_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Start again with an artist: what the plays said of them so far no longer counts. The history stays.",
+        "operationId": "forget_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/taste/genres": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Hear more or less of a genre, in every radio.",
+        "operationId": "say_genre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayGenreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
             ]
           },
           {
@@ -18078,7 +18710,9 @@
         "enum": [
           "pure",
           "spread",
-          "weighted"
+          "weighted",
+          "forgotten",
+          "unplayed"
         ]
       },
       "AliasDto": {
@@ -18329,6 +18963,16 @@
               "null"
             ]
           },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What they play, the main genre first; `null`: what the sources say."
+          },
           "kind": {
             "oneOf": [
               {
@@ -18407,6 +19051,13 @@
               "null"
             ],
             "description": "Tells two artists of one name apart."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What they play, the strongest first (GENRES.md)."
           },
           "groups": {
             "type": "array",
@@ -19714,6 +20365,35 @@
           }
         ],
         "description": "What a context was started from: \"Next from: <name>\" in a client, and Subsonic's view."
+      },
+      "Controls": {
+        "type": "object",
+        "description": "The three controls, 0 to 100.",
+        "required": [
+          "wander",
+          "fresh",
+          "language"
+        ],
+        "properties": {
+          "fresh": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 plays what the user knows, 100 what they never met.",
+            "minimum": 0
+          },
+          "language": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0: any language. 100: the start's.",
+            "minimum": 0
+          },
+          "wander": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 stays close to the start, 100 is a journey.",
+            "minimum": 0
+          }
+        }
       },
       "CopyDto": {
         "type": "object",
@@ -22786,6 +23466,67 @@
           }
         }
       },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "What one file's own tags say now.",
+        "required": [
+          "file",
+          "path",
+          "tags"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's number on this server."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its tags can't be read or written."
+          },
+          "path": {
+            "type": "string",
+            "description": "In its library directory."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "The fields asked for that it holds."
+          }
+        }
+      },
+      "FileTagsIn": {
+        "type": "object",
+        "description": "`POST /api/file-tags`: whose files to read.",
+        "required": [
+          "of",
+          "fields"
+        ],
+        "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "More of them."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagField"
+            }
+          },
+          "of": {
+            "$ref": "#/components/schemas/LibraryRef",
+            "description": "A song (all its files), an edition or an album."
+          }
+        }
+      },
       "FindEntry": {
         "type": "object",
         "description": "Find the stream an unmatched entry names.",
@@ -23264,6 +24005,59 @@
           }
         }
       },
+      "HiddenDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "artist",
+              "kind"
+            ],
+            "properties": {
+              "artist": {
+                "type": "string"
+              },
+              "id": {
+                "$ref": "#/components/schemas/RecordingUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "song"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Something the user never wants to hear unasked."
+      },
       "HoleDto": {
         "type": "object",
         "required": [
@@ -23719,12 +24513,53 @@
           }
         }
       },
+      "KeptIn": {
+        "type": "object",
+        "description": "What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no\nword, the server knows them.",
+        "required": [
+          "tracks",
+          "albums",
+          "artists"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            },
+            "description": "The albums (release groups) and artists kept whole, on the device already or not."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "The songs that are on the device."
+          }
+        }
+      },
       "Kin": {
         "type": "string",
         "enum": [
           "same",
           "version",
           "cover"
+        ]
+      },
+      "Known": {
+        "type": "string",
+        "enum": [
+          "often",
+          "once",
+          "little",
+          "artist",
+          "new"
         ]
       },
       "LastFmAppIn": {
@@ -24825,6 +25660,42 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "LossyAlbumDto": {
+        "type": "object",
+        "description": "`GET /api/library/lossy`: an album that is here in lossy files alone.",
+        "required": [
+          "album",
+          "songs",
+          "plays"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto",
+            "description": "By its edition with most files."
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The lowest bitrate among them, where the files say one.",
+            "minimum": 0
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often the caller played its songs.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of its songs have a file.",
+            "minimum": 0
           }
         }
       },
@@ -28869,6 +29740,149 @@
         "description": "The queue's edit counter.",
         "minimum": 0
       },
+      "RadioDto": {
+        "type": "object",
+        "required": [
+          "of",
+          "controls",
+          "songs"
+        ],
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "of": {
+            "$ref": "#/components/schemas/RadioOfDto"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RadioSongDto"
+            }
+          }
+        }
+      },
+      "RadioFrom": {
+        "type": "string",
+        "enum": [
+          "song",
+          "album",
+          "artist",
+          "playlist",
+          "genre",
+          "queue"
+        ]
+      },
+      "RadioOfDto": {
+        "type": "object",
+        "description": "What a radio is around.",
+        "required": [
+          "kind",
+          "item",
+          "name"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The song, album, artist, playlist or genre; of a queue that went on, the song it went on from."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RadioFrom"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name as shown; of a queue that went on, the artist's."
+          }
+        }
+      },
+      "RadioPlan": {
+        "type": "object",
+        "description": "A radio to play: queue its songs like any mix's, and the server keeps it going.",
+        "required": [
+          "of",
+          "controls",
+          "tracks"
+        ],
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "of": {
+            "$ref": "#/components/schemas/RadioOfDto"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "The first songs."
+          }
+        }
+      },
+      "RadioSongDto": {
+        "type": "object",
+        "description": "One of its songs that are still to come.",
+        "required": [
+          "entry",
+          "why",
+          "known",
+          "fixed"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/EntryId"
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "It stays, whatever is skipped before it."
+          },
+          "known": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "why": {
+            "$ref": "#/components/schemas/Reason"
+          }
+        }
+      },
+      "RadioStart": {
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "controls": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Controls",
+                "description": "Absent: as the last radio had them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item": {
+            "type": "string",
+            "description": "A song, album, artist, playlist or genre."
+          }
+        }
+      },
+      "RadioState": {
+        "type": "object",
+        "description": "What the queue is: a radio, or not.",
+        "properties": {
+          "radio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RadioDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RandomTracks": {
         "type": "object",
         "description": "A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and\nseed that picked them (send the seed back to get the same mix while the library is unchanged).",
@@ -28952,6 +29966,56 @@
             "$ref": "#/components/schemas/TargetRef"
           }
         }
+      },
+      "Reason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Back to where the radio began.",
+            "required": [
+              "to",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "back"
+                ]
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "People who play `from` play this artist too.",
+            "required": [
+              "from",
+              "both",
+              "kind"
+            ],
+            "properties": {
+              "both": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "near"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a song is next."
       },
       "RecordDto": {
         "type": "object",
@@ -29103,6 +30167,13 @@
             "type": "boolean",
             "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedSong"
+            },
+            "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -29229,6 +30300,27 @@
           "relation": {
             "type": "string",
             "description": "`group`, `credited_artist`, `member` or `member_of`."
+          }
+        }
+      },
+      "RelatedSong": {
+        "type": "object",
+        "description": "A song here that another was made from, or that was made from it: a remix, an edit, a sample.",
+        "required": [
+          "tie",
+          "outgoing",
+          "song"
+        ],
+        "properties": {
+          "outgoing": {
+            "type": "boolean",
+            "description": "The recording asked for is the one made from this song; `false`: the other way round."
+          },
+          "song": {
+            "$ref": "#/components/schemas/OtherVersion"
+          },
+          "tie": {
+            "$ref": "#/components/schemas/SongTie"
           }
         }
       },
@@ -30486,6 +31578,35 @@
           }
         }
       },
+      "SayGenreIn": {
+        "type": "object",
+        "required": [
+          "genre",
+          "say"
+        ],
+        "properties": {
+          "genre": {
+            "type": "string"
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SayIn": {
+        "type": "object",
+        "description": "More (1), less (-1), or as the plays say (0).",
+        "required": [
+          "say"
+        ],
+        "properties": {
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ScanProgress": {
         "type": "object",
         "description": "Where a scan is.",
@@ -31291,6 +32412,28 @@
           },
           {
             "type": "object",
+            "description": "What artists the user likes announced for the next three months, the soonest first.",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "coming_releases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Albums the library doesn't have, by artists the user plays; others every day.",
             "required": [
               "albums",
@@ -31828,6 +32971,13 @@
                   ],
                   "description": "Tells two artists of one name apart."
                 },
+                "genres": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What they play, the strongest first (GENRES.md)."
+                },
                 "groups": {
                   "type": "array",
                   "items": {
@@ -32107,6 +33257,13 @@
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedSong"
+                  },
+                  "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+                },
                 "roles": {
                   "type": "array",
                   "items": {
@@ -32340,6 +33497,19 @@
             "$ref": "#/components/schemas/RecordingUid"
           }
         }
+      },
+      "SongTie": {
+        "type": "string",
+        "enum": [
+          "edit_of",
+          "remix_of",
+          "instrumental_of",
+          "a_cappella_of",
+          "karaoke_of",
+          "samples",
+          "dj_mix_of",
+          "mashup_of"
+        ]
       },
       "Source": {
         "type": "string",
@@ -32583,6 +33753,107 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SpareFileDto": {
+        "type": "object",
+        "description": "A lossy file, and the lossless one of the same song.",
+        "required": [
+          "name",
+          "codec",
+          "bytes",
+          "kept",
+          "kept_codec"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "codec": {
+            "type": "string"
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "string",
+            "description": "The better file, relative to its library folder."
+          },
+          "kept_codec": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the folder."
+          }
+        }
+      },
+      "SpareFolderDto": {
+        "type": "object",
+        "description": "A folder with files that could go.",
+        "required": [
+          "folder",
+          "bytes",
+          "whole",
+          "files"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFileDto"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "Relative to its library folder; empty for that folder itself."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Every sound file in it could go."
+          }
+        }
+      },
+      "SparesDto": {
+        "type": "object",
+        "description": "`GET /api/library/spare`: the lossy files whose song is here in a lossless file too.",
+        "required": [
+          "files",
+          "bytes",
+          "folders"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The room they take.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many there are, in the folders not told too.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFolderDto"
+            },
+            "description": "Those that could go whole first, then by the room their files take."
           }
         }
       },
@@ -33912,6 +35183,28 @@
           }
         }
       },
+      "TagWriteEach": {
+        "type": "object",
+        "description": "What is typed for one file.",
+        "required": [
+          "file",
+          "set"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "[`FileTagsDto::file`]."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "Only the fields that change."
+          }
+        }
+      },
       "TagWriteFileDto": {
         "type": "object",
         "description": "One file of a write.",
@@ -33968,6 +35261,16 @@
               "$ref": "#/components/schemas/LibraryRef"
             },
             "description": "More of them, written in the same go."
+          },
+          "each": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagWriteEach"
+            },
+            "description": "Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out."
           },
           "fields": {
             "type": [
@@ -34167,6 +35470,116 @@
           }
         ],
         "description": "What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire)."
+      },
+      "TasteArtist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lean",
+          "heard",
+          "skipped",
+          "say"
+        ],
+        "properties": {
+          "heard": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs of theirs heard and skipped, of late.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArtistUid"
+          },
+          "lean": {
+            "type": "number",
+            "format": "double",
+            "description": "-3 (much less) to 2 (more)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Set by hand: 1 more, -1 less, 0 as the plays say."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TasteDto": {
+        "type": "object",
+        "description": "What the plays say of the user's taste, and what they set themselves. `DELETE /api/exclusions/…` brings back\nwhat is hidden.",
+        "required": [
+          "artists",
+          "genres",
+          "hidden"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TasteArtist"
+            },
+            "description": "The most liked first."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TasteGenre"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenDto"
+            }
+          }
+        }
+      },
+      "TasteGenre": {
+        "type": "object",
+        "required": [
+          "name",
+          "lean",
+          "heard",
+          "skipped",
+          "say"
+        ],
+        "properties": {
+          "heard": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lean": {
+            "type": "number",
+            "format": "double",
+            "description": "-1 (less) to 1 (more), in the radio that plays."
+          },
+          "name": {
+            "type": "string"
+          },
+          "say": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "Text": {
         "type": "string",

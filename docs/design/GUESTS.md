@@ -34,11 +34,12 @@ Every operation is refused to guests with `403` unless it is opened for them.
 | Finding | Search, albums and artists at the stream providers, without any mark that the server has them |
 | Playing | Streams, covers, lyrics from the providers |
 | Their own things | Playlists and folders, deleted playlists for 30 days, loves, history, the queue and past queues |
+| [Radio](RADIO.md) | A radio from a song or a playlist, made of songs they reached; new ones are found for them. What it learned, and "Don't play this again" |
 | Connect | Remote control between their own devices |
 | Live updates | Changes to their own playlists, loves, listens, queue, devices and settings |
 
 **Closed:** the library's lists, search, statistics and genres; the start page of Discover, which is made from the
-library; song pages, stars, ratings and exclusions; shared playlists; listening statistics and scrobble accounts;
+library; song pages, stars and ratings; shared playlists; listening statistics and scrobble accounts;
 downloads and archives; curation and administration; and OpenSubsonic apps.
 
 In code, a handler takes `Authed<Scope>` and is thereby closed, or `Open<Scope>` and is told which kind of account asks. A
@@ -95,8 +96,8 @@ many of them make a provider refuse the server.
 
 The web and Android apps show a guest Search, Playlists, Loved, History, the player and Settings. Before anything is
 typed, Search shows what they played last and their playlists. Menus leave out everything the server would refuse, and an
-artist's name leads to the artist's page at the providers. The queue ends when it ends, because similar songs are found in
-the library.
+artist's name leads to the artist's page at the providers. A radio starts from a song or a playlist, and
+the history has the page of what it learned.
 
 ## Limitations
 

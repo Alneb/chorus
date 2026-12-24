@@ -413,6 +413,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uniffi",
+ "uuid",
 ]
 
 [[package]]
@@ -477,6 +478,7 @@ dependencies = [
  "chorus-domain",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]

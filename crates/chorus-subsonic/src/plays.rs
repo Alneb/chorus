@@ -7,7 +7,7 @@ use chorus_services::scrobble::{ScrobbleError, now};
 use serde_json::{Value, json};
 use tracing::warn;
 
-use crate::ids::SubsonicId;
+use crate::ids::{self, SubsonicId};
 use crate::response::{ErrorCode, SubsonicError, to_value};
 use crate::{Params, SubsonicState, internal, payload};
 
@@ -83,9 +83,7 @@ pub(crate) async fn report(app: &SubsonicState, p: &Params, device: &DeviceRow) 
         Some(rate) => Speed::of_rate(rate.parse().map_err(|_| bad("playbackRate"))?),
         None => Speed::default(),
     };
-    let Some(SubsonicId::Track(track)) = SubsonicId::find(app.svc(), id).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("song"));
-    };
+    let track = ids::song(app.svc(), id).await?;
     let length = app.scrobbles.track_text(track).await.map_err(|e| fail(&e))?.duration;
     let counts = !p.get("ignoreScrobble").is_some_and(|v| v.eq_ignore_ascii_case("true"));
     let r = Report { track, length, at: Some(at), paused, speed, volume: None, kind };

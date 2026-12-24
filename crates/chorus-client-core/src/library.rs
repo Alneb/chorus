@@ -293,6 +293,16 @@ impl Library {
         Some((crate::writes::Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }, on))
     }
 
+    /// The writes for "no more of this artist", or for taking it back; and which it is. `None`: no artist.
+    pub fn toggle_refused(&self, track: TrackUid) -> Option<([crate::writes::Op; 2], bool)> {
+        let album = self.track(track)?.album?;
+        let artist = self.artists.iter().find(|a| a.albums.contains(&album))?.id;
+        let target = TargetRef::Artist(artist);
+        let on = !self.marks.hidden.contains(&target);
+        let op = |scope| crate::writes::Op::Exclude { target, scope, on };
+        Some(([op(ExclusionScope::ShuffleRadio), op(ExclusionScope::Recommendations)], on))
+    }
+
     /// What playing a track means: its album's tracks, starting at it (as tuna and most players
     /// do). A track whose album doesn't list it (another edition) plays alone.
     pub fn album_from(&self, track: TrackUid) -> Option<(Vec<TrackUid>, usize)> {

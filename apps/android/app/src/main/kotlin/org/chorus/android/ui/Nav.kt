@@ -92,6 +92,14 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List
   private var stacks by mutableStateOf(stacks)
   /** The part of the history that is shown; 1: the statistics. */
   var past by mutableIntStateOf(0)
+  /** Words to look for in what was played, asked for from elsewhere. */
+  var seek by mutableStateOf<String?>(null)
+
+  /** The plays that have `words`. */
+  fun plays(words: String) {
+    seek = words
+    past = 0
+  }
 
   val stack: List<Screen> get() = stacks[tab] ?: listOf(tab)
   val here: Screen get() = stack.last()

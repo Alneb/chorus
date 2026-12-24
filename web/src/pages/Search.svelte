@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { playLoose } from "../lib/loose";
   import { playlists, search } from "../lib/data";
   import { offline } from "../lib/offline.svelte";
-  import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { arrangedFor, namedLists } from "../lib/search";
   import { standing } from "../lib/standing.svelte";
@@ -54,7 +54,7 @@
         {@const here = arrangedFor(q, r)}
         {@const lists = namedLists(q, r.playlists)}
         {@const tracks = sorts.arrange("search", here.tracks, songKeys)}
-        {@const play = (list: typeof tracks, i: number): void => { player.play({ kind: "search", query: q }, list.map((t) => t.id), i); }}
+        {@const play = (list: typeof tracks, i: number): void => { playLoose(list.map((t) => t.id), i, { kind: "search", query: q }); }}
         {#if here.top !== undefined}
           <div class="first" class:alone={here.tracks.length === 0}>
             <section><h2>Top result</h2><TopResult top={here.top} /></section>
@@ -82,10 +82,11 @@
           </section>
         {/if}
         {@const far = more(q).songs}
-        <!-- One list: the library's songs, then what only streams. -->
-        {#if tracks.length > FIRST || far > 0}
-          <h2 class="songs">{tracks.length > 0 ? "All songs" : "Songs"} <SortBy view="search" /></h2>
-          {#if tracks.length > 0}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
+        <!-- One list: the library's songs, then what only streams. The library's few aren't told twice. -->
+        {@const many = tracks.length > FIRST}
+        {#if many || far > 0}
+          <h2 class="songs">{many ? "All songs" : tracks.length > 0 ? "More songs" : "Songs"} <SortBy view="search" /></h2>
+          {#if many}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
         {/if}
         {#if !prefs.ownedOnly && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />

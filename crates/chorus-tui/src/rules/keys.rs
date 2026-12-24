@@ -23,7 +23,7 @@ impl App {
         let listed = || self.playlist_list.selected().and_then(|i| self.library.playlists.get(i)).map(|p| p.id);
         let Some(p) = open.or_else(listed).and_then(|id| self.library.playlist(id)) else { return };
         let (id, name) = (p.id, p.name.clone());
-        if !p.smart {
+        if !p.smart() {
             return self.say(format!("no rules fill {name}: its songs are put in by hand"));
         }
         if !p.mine {

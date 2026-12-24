@@ -50,6 +50,7 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+pub mod radio;
 pub mod recommend;
 mod romanise;
 mod service_call;
@@ -190,6 +191,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .merge(library_routes())
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(queue::past))
+        .routes(routes!(radio::get, radio::start, radio::control, radio::stop))
+        .routes(routes!(radio::taste))
+        .routes(routes!(radio::say_artist, radio::forget_artist))
+        .routes(routes!(radio::say_genre))
         .routes(routes!(queue::past_songs))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
@@ -222,6 +227,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(copy_rules::list, copy_rules::set))
         .routes(routes!(copy_rules::delete))
         .routes(routes!(tag_writes::list, tag_writes::preview))
+        .routes(routes!(tag_writes::held))
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))
@@ -280,6 +286,8 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(composers::composer_tracks))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
+        .routes(routes!(library::lossy_albums))
+        .routes(routes!(library::spare_files))
         .routes(routes!(info::artist_info))
         .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))

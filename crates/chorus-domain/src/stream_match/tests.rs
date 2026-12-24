@@ -516,6 +516,7 @@ fn the_same_recording_is_told_from_the_albums_and_a_whole_concert_is_left_out() 
 /// providers list the 1969 studio takes (7:14, 10:03), a live video, and a tribute band's cover.
 #[test]
 fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
+    use Kin::{Cover, Same, Version};
     let kc = vec!["King Crimson".to_owned()];
     let tribute = vec!["King Crimson Tribute Band".to_owned()];
     let w = Wanted {
@@ -542,7 +543,6 @@ fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
     assert_eq!(score(&w, &offers[2]).version, VersionAgreement::Same);
     assert_eq!(score(&w, &offers[0]).version, VersionAgreement::Conflicting);
     let order = rank_versions(&w, &offers);
-    use Kin::{Cover, Same, Version};
     assert_eq!(
         order,
         vec![(2, Same), (3, Version), (0, Version), (1, Version), (4, Cover)],

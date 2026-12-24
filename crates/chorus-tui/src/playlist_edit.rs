@@ -277,7 +277,7 @@ mod tests {
             gaps: vec![],
             entries: 0,
             editable,
-            smart: false,
+            kind: chorus_domain::playlist::PlaylistKind::Static,
             mine: editable,
             created_at: None,
             last_added_at: None,

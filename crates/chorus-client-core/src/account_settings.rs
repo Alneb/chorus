@@ -139,11 +139,13 @@ pub async fn set_shuffle_algorithm(client: &Client, algorithm: Algorithm) -> Res
     client.api().set_my_settings(&patch).await
 }
 
-/// The next (or previous) shuffler in a settings row: spread → weighted → random → spread.
+/// The next (or previous) shuffler in a settings row: in the order of [`Algorithm::ALL`], round.
 pub const fn step_algorithm(a: Algorithm, forward: bool) -> Algorithm {
     match (a, forward) {
-        (Algorithm::Spread, true) | (Algorithm::Pure, false) => Algorithm::Weighted,
-        (Algorithm::Weighted, true) | (Algorithm::Spread, false) => Algorithm::Pure,
+        (Algorithm::Spread, true) | (Algorithm::Forgotten, false) => Algorithm::Weighted,
+        (Algorithm::Weighted, true) | (Algorithm::Unplayed, false) => Algorithm::Forgotten,
+        (Algorithm::Forgotten, true) | (Algorithm::Pure, false) => Algorithm::Unplayed,
+        (Algorithm::Unplayed, true) | (Algorithm::Spread, false) => Algorithm::Pure,
         (Algorithm::Pure, true) | (Algorithm::Weighted, false) => Algorithm::Spread,
     }
 }
@@ -151,9 +153,11 @@ pub const fn step_algorithm(a: Algorithm, forward: bool) -> Algorithm {
 /// What a settings row shows for a shuffler.
 pub const fn algorithm_label(a: Algorithm) -> &'static str {
     match a {
-        Algorithm::Spread => "spread · artists and albums kept apart",
-        Algorithm::Weighted => "weighted · loved and high-rated more often",
-        Algorithm::Pure => "random · plain Fisher–Yates",
+        Algorithm::Spread => "balanced · artists kept apart, a little of your taste",
+        Algorithm::Weighted => "favourites · what you love and play most",
+        Algorithm::Forgotten => "forgotten · not heard in a long time",
+        Algorithm::Unplayed => "never played",
+        Algorithm::Pure => "random · plain chance",
     }
 }
 
@@ -237,11 +241,11 @@ mod tests {
     fn the_shuffler_row_cycles_every_algorithm_both_ways() {
         let mut a = Algorithm::Spread;
         let mut seen = Vec::new();
-        for _ in 0..3 {
+        for _ in Algorithm::ALL {
             seen.push(a);
             a = step_algorithm(a, true);
         }
-        assert_eq!(seen, [Algorithm::Spread, Algorithm::Weighted, Algorithm::Pure]);
+        assert_eq!(seen, Algorithm::ALL);
         assert_eq!(a, Algorithm::Spread);
         for x in seen {
             assert_eq!(step_algorithm(step_algorithm(x, true), false), x);

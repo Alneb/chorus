@@ -37,6 +37,9 @@ The view `track_genre` answers, in this order:
 2. only if there is nothing, what is said of the **album**;
 3. only if that is silent too, what is said of the **main artist**.
 
+An artist's genres can be set by hand ([Manual edits](MANUAL-EDITS.md)). They then stand in the place of what every
+source says of the artist, for everybody, and can be taken back.
+
 **Why** the levels aren't mixed: an artist's "electronic" must not be added to a song whose file says "ambient".
 
 An album is listed under a genre when one of its songs has it. Hidden songs, albums and genres are left out. A song shows
@@ -65,4 +68,4 @@ MusicBrainz's genres and votes are licensed CC BY-NC-SA 3.0. Each server fetches
 ## Limitations
 
 - Genres from Last.fm and Bandcamp are not used [G-330].
-- Genres can't be renamed, hidden or merged, and people can't add tags of their own [G-331].
+- Genres can't be renamed, hidden or merged, and only an artist's can be set by hand [G-331].

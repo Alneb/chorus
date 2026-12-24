@@ -2,7 +2,7 @@
 //! journal, what others wrote (read-only), listens and sources.
 
 use chorus_client_core::player::Command;
-use chorus_domain::id::{ReleaseUid, TrackUid};
+use chorus_domain::id::ReleaseUid;
 use chorus_domain::queue::QueueOp;
 use chorus_domain::rating::TargetKind;
 
@@ -131,7 +131,7 @@ impl App {
         self.services.load_listens(which);
     }
 
-    /// Enter: on an unlinked text, list the library's candidates; on a candidate, link it.
+    /// Enter: play from a song on; on an unlinked text, list the library's candidates; on a candidate, link it.
     pub(super) fn activate_listen(&mut self) {
         let Some(line) = self.listens.selected() else { return };
         match line.item.clone() {
@@ -139,34 +139,32 @@ impl App {
                 self.say(format!("searching the library for {artist} \u{2014} {title}…"));
                 self.services.find_candidates(key, artist, title);
             }
-            ListenItem::Heard(song) => self.play_heard(song),
+            ListenItem::Heard(_) | ListenItem::Listen(_, Some(_)) => self.play_from_here(),
+            ListenItem::Listen(_, None) => self.say("nothing plays this song yet: it is not linked".into()),
             item @ ListenItem::Candidate { .. } => self.services.listens_act(self.listens.shelf, Some(item)),
-            ListenItem::Listen(_) | ListenItem::Suspect { .. } => {
+            ListenItem::Suspect { .. } => {
                 let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
-                self.say(format!("{key} deletes a listen (twice) or unlinks a doubtful link"));
+                self.say(format!("{key} unlinks a doubtful link"));
             }
         }
     }
 
-    /// The most played songs from this one on (those this device's library holds).
-    pub(super) fn play_heard(&mut self, song: TrackUid) {
-        let tracks: Vec<TrackUid> = self.listens.heard().filter(|t| self.library.tracks.contains_key(t)).collect();
-        let Some(start) = tracks.iter().position(|t| *t == song) else {
-            return self.say("this song isn't in the library here yet".into());
-        };
-        self.services.player(Command::Edit(QueueOp::Replace { tracks, start }));
+    /// The songs of a shelf of plays from the selected one on, here or streamed.
+    pub(super) fn play_from_here(&mut self) {
+        let tracks = self.listens.songs_from_here();
+        self.services.player(Command::Edit(QueueOp::Replace { tracks, start: 0 }));
     }
 
     /// `x`: a listen is deleted on the second press; a doubtful link is unlinked for good.
     pub(super) fn remove_listen(&mut self) {
         let Some(line) = self.listens.selected() else { return };
         match line.item.clone() {
-            ListenItem::Listen(id) if self.listens.confirm != Some(id) => {
+            ListenItem::Listen(id, _) if self.listens.confirm != Some(id) => {
                 self.listens.confirm = Some(id);
                 let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
                 self.say(format!("{key} again deletes this listen (and where it was scrobbled, when allowed)"));
             }
-            item @ (ListenItem::Listen(_) | ListenItem::Suspect { .. }) => {
+            item @ (ListenItem::Listen(..) | ListenItem::Suspect { .. }) => {
                 self.listens.confirm = None;
                 self.services.listens_act(self.listens.shelf, Some(item));
             }

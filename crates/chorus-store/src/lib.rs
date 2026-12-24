@@ -25,6 +25,7 @@ mod artist_taste;
 mod audio_facts;
 mod auth;
 mod background_run;
+mod bookmark;
 mod browse;
 mod browser_device;
 mod catalog;
@@ -63,6 +64,7 @@ mod listen_lookup;
 mod listen_search;
 mod listen_stats;
 mod listing;
+mod lossy;
 mod loudness;
 mod lyrics;
 mod lyrics_own;
@@ -76,6 +78,7 @@ mod origin;
 mod packed;
 mod past_queue;
 mod picture;
+mod picture_wanted;
 mod playlist;
 mod playlist_access;
 mod playlist_create;
@@ -84,6 +87,7 @@ mod playlist_entry;
 mod playlist_folder;
 mod playlist_mirror;
 mod queue;
+mod radio;
 mod rating;
 mod recap;
 mod refused;
@@ -91,6 +95,7 @@ mod relations;
 mod release_facts;
 mod remote;
 mod review;
+mod said;
 mod same_cover;
 mod scan;
 mod scrobble;
@@ -100,6 +105,7 @@ mod settle;
 mod sink;
 mod smart;
 mod sorts_as;
+mod spare;
 mod stream_length;
 mod suggestion;
 mod sync;
@@ -132,6 +138,7 @@ pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
 pub use background_run::BackgroundRun;
+pub use bookmark::Bookmark;
 pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
@@ -168,6 +175,7 @@ pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, Un
 pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
+pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
@@ -177,7 +185,8 @@ pub use merge::{
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
-pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture, StreamToPicture};
+pub use picture::{KeptPicture, NewPicture, PictureOf};
+pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};
 pub use playlist::{DeletedImport, PlaylistRow};
 pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;
@@ -185,10 +194,12 @@ pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
+pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
+pub use said::{ArtistSay, HiddenThing};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
@@ -198,12 +209,13 @@ pub use scrobble::{
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};
-pub use suggestion::{Suggestion, SuggestionKind};
+pub use spare::{SpareFile, SpareFolder, Spares};
+pub use suggestion::{Met, Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use taste::{MixCandidate, Years, one_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
-pub use versions::VersionHere;
+pub use versions::{RelatedHere, VersionHere};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

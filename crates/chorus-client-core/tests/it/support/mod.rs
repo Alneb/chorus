@@ -9,10 +9,13 @@ use std::time::Duration;
 
 use chorus_api::ApiState;
 use chorus_api::mode::Deployment;
+use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
 use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{RecordingUid, TrackUid, UserId};
+use chorus_domain::outbox::{BaseUrl, Sink};
+use chorus_domain::secret::Secret;
 use chorus_services::background::{Background, Job};
 use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
@@ -41,6 +44,45 @@ pub struct Server {
     pub answers: Answers,
 }
 
+/// ListenBrainz and Last.fm, without either: the token `good` is valid, every approval is given.
+#[derive(Debug)]
+struct Links;
+
+impl SinkLinks for Links {
+    fn lastfm_available(&self) -> bool {
+        true
+    }
+
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        protocol.default_url()
+    }
+
+    fn check_lb_token<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>> {
+        let good = token.expose() == "good";
+        Box::pin(async move { if good { Ok("listener".into()) } else { Err(LinkError::Refused("not valid".into())) } })
+    }
+
+    fn set_lastfm_app(&self, _: Secret<String>, _: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
+        Box::pin(async { Ok(("asked".into(), "https://last.fm/api/auth?token=asked".into())) })
+    }
+
+    fn lastfm_session<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+        Box::pin(async { Ok(Some(LastFmSession { name: "listener".into(), key: Secret::new("key".into()) })) })
+    }
+}
+
 pub type Hits = Arc<std::sync::Mutex<Vec<(String, String)>>>;
 pub type Answers = Arc<std::sync::Mutex<Vec<(String, String, u16)>>>;
 
@@ -53,6 +95,15 @@ pub async fn start() -> Server {
 }
 
 pub async fn start_hooked(hook: Option<Hook>) -> Server {
+    start_with(Arc::new(Unwired), hook).await
+}
+
+/// A server that can link scrobble accounts ([`Links`]).
+pub async fn start_linked() -> Server {
+    start_with(Arc::new(Links), None).await
+}
+
+async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
     let (store, dir) = chorus_store::testutil::store_with_lib().await;
     let mut tracks = Vec::new();
     for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
@@ -83,7 +134,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
-        ports: chorus_api::ports::Ports::none().with_metadata(chorus_services::metadata::Metadata::new(
+        ports: Ports::new(links, Arc::new(Unwired)).with_metadata(chorus_services::metadata::Metadata::new(
             store.clone(),
             vec![std::sync::Arc::new(
                 chorus_services::metadata::fixed::FixedSource::release(

@@ -159,13 +159,15 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | A song's details, its copies and its other versions at the providers | `details`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
-| A mix around a song, album or artist | `mix` |  |  |
+| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `radio`, `turn_radio`, `stop_radio` |  |  |
+| What the radio learned, and changing it | `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
-| A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
+| Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
+| Lossy files whose song is here in a lossless file too | web only: tidying the library stays on the web |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
@@ -199,7 +201,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
 | Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
-| Recently and most played albums and songs | `home`, `read_heard` |  |  |
+| Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |

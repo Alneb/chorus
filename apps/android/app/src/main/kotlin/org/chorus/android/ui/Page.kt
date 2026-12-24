@@ -51,6 +51,7 @@ import uniffi.chorus.Listed
 import uniffi.chorus.Own
 import uniffi.chorus.Page
 import uniffi.chorus.Place
+import uniffi.chorus.Ranked
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.Trouble
@@ -132,6 +133,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   // Under this name what the server says of it is kept until one comes back.
   val id = Screen.Open(place).text()
   val known = asked<List<Listed>>(place, emptyList(), "popular $id") { artist?.let { core.popular(it) }.orEmpty() }
+  val most = asked<List<Ranked>>(place, emptyList(), "most $id") { artist?.let { core.mostOf(it) }.orEmpty() }
   val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id") { artist?.let { core.elsewhere(it) }.orEmpty() }
   val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
@@ -145,6 +147,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       if (editions.isNotEmpty()) item("editions") { Editions(editions) }
       popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
+      if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
@@ -300,8 +303,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(page.title, place)) })
     add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.play(place, null, true) })
   }
+  if (page.songs.isNotEmpty() && (record || list != null || place is Place.Genre)) add(Choice(Glyph.MIX, "Start radio", group = Group.PLAY) { model.radio(place) })
   if (record) {
-    add(Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) })
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
@@ -312,9 +315,10 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (arrange == null && keepable(place) && member) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
-    if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
+    if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "Play this artist again" else "No more of this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
     add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u, group = Group.LIBRARY) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
   }
+  if (place is Place.Artist && member) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
   if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {

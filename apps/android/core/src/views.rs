@@ -165,6 +165,8 @@ pub struct Playlist {
     pub editable: bool,
     /// The person's own folder it is in.
     pub folder: Option<String>,
+    /// A service or the server made it for the person.
+    pub made: bool,
     /// How many of its songs the server has as files.
     pub files: u32,
     /// How many of its songs play without the server.

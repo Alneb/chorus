@@ -9,6 +9,7 @@ license.workspace = true
 # Deliberately light: serde, serde_json and chorus-domain only (no axum, sqlx or tokio), because
 # chorus-client-core builds on it, Android included. See docs/design/CLIENT-CORE.md §Wire types.
 [dependencies]
+uuid.workspace = true
 chorus-domain.workspace = true
 serde.workspace = true
 serde_json.workspace = true

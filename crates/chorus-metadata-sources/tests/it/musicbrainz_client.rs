@@ -219,7 +219,7 @@ async fn an_error_of_the_server_is_tried_again() {
         if *n == 1 { (StatusCode::GATEWAY_TIMEOUT, Vec::new(), String::new()) } else { ok(r#"{"recordings":[]}"#) }
     })
     .await;
-    assert!(mb(&m, 0).search("a", "b").await.unwrap().is_empty());
+    assert_eq!(mb(&m, 0).search("a", "b").await.unwrap(), []);
     assert_eq!(*calls.lock().unwrap(), 2);
 
     let down = Mock::start(|_| (StatusCode::INTERNAL_SERVER_ERROR, Vec::new(), String::new())).await;

@@ -54,8 +54,8 @@ fun Model.save(album: Far, then: () -> Unit) = attempt {
   withContext(Dispatchers.Main) { then() }
 }
 
-/** Play a mix around this song, album or artist. */
-fun Model.mix(place: Place) = slowly("Looking for songs like it…") { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
+/** Play a radio around this song, album, artist, playlist or genre. */
+fun Model.radio(place: Place) = slowly("Looking for songs near it…") { said.value = core.startRadio(place)?.let { "Radio: $it" } ?: "Too little is known around it for a radio." }
 
 /** Into the queue, and a word that it is. */
 fun Model.enqueue(place: Place, next: Boolean, name: String) {

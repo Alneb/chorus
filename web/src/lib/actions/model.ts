@@ -84,7 +84,7 @@ interface Spec {
 export const ACTIONS = {
   play: { label: "Play", icon: "play", section: "play" },
   shuffle: { label: "Shuffle", icon: "shuffle", section: "play" },
-  mix: { label: "Start a mix", icon: "mix", section: "play" },
+  mix: { label: "Start radio", icon: "mix", section: "play" },
   playNext: { label: "Play next", icon: "queue", section: "quick" },
   enqueue: { label: "Add to queue", icon: "list", section: "quick" },
   moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "play" },
@@ -95,8 +95,9 @@ export const ACTIONS = {
   addToPlaylist: { label: "Add to a playlist…", icon: "plus", section: "quick", asks: true },
   love: { label: "Love", icon: "heart", section: "library" },
   hate: { label: "Hate this song", icon: "close", section: "library" },
-  refuse: { label: "Hate this artist", icon: "close", section: "library" },
+  refuse: { label: "No more of this artist", icon: "close", section: "library" },
   rate: { label: "Rate…", icon: "discover", section: "library", asks: true },
+  refuseArtist: { label: "No more of this artist", icon: "close", section: "play" },
   hide: { label: "Keep out of shuffle", icon: "minus", section: "play" },
   keepHere: { label: "Download to this device", icon: "keep", section: "library" },
   dropHere: { label: "Remove from this device", icon: "keep", section: "library" },
@@ -165,6 +166,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.curate) out.push("editTags");
   if (one !== undefined) {
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
+    if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuseArtist");
     if (can.guest === true || (one.artist_id !== null && one.artist_id !== undefined)) out.push("goArtist");
     if (can.link) out.push("copyLink");
     if (can.curate) out.push("correct");
@@ -181,7 +183,7 @@ function album(a: AlbumRef, can: Can): Action[] {
   const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
   if (can.link) out.push("copyLink", "saveFiles");
-  if (can.curate) out.push("correct");
+  if (can.curate) out.push("editTags", "correct");
   return out;
 }
 
@@ -194,7 +196,7 @@ function artist(can: Can): Action[] {
 }
 
 function playlist(p: Playlist, can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "playNext", "enqueue", "saveCopy", "likeAll"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
   if (p.kind === "smart" && p.access === "owner") out.push("editRules");
   if (editable(p)) {
@@ -206,7 +208,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "downloadAll", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["refuse", "refuseArtist", "rate", "download", "downloadAll", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

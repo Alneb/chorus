@@ -203,7 +203,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        // Uncredited artists go, unless a user starred, rated, excluded or set a copy rule for them: those stay,
+        // Uncredited artists go, unless a user starred, rated, excluded, said how much of them they want or set a copy rule: those stay,
         // hidden, so the user's marks survive a retag.
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
@@ -211,6 +211,7 @@ impl WriteTx {
                                     AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM artist_say y WHERE y.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM copy_rule q WHERE q.artist_id = artist.id)
                RETURNING id AS "id!: i64""#
         )

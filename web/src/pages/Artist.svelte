@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { album, artistInfo, fullArtist, learn, profile, relatedArtists } from "../lib/data";
+  import { changes } from "../lib/changes.svelte";
+  import { album, artistInfo, fullArtist, learn, mostOf, profile, relatedArtists } from "../lib/data";
   import { artistCard, nearness } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
   import { player } from "../lib/player";
-  import type { Route } from "../lib/router.svelte";
+  import { href, type Route } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
@@ -16,6 +17,7 @@
   import FoundCards from "../lib/ui/FoundCards.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Discography from "../lib/ui/Discography.svelte";
+  import MostPlayed from "../lib/ui/MostPlayed.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import PlayButtons from "../lib/ui/PlayButtons.svelte";
   import PlayedOften from "../lib/ui/PlayedOften.svelte";
@@ -72,7 +74,7 @@
     {#snippet head(url: string | null | undefined)}
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
         <PageHead title={a.name} picture={portrait}>
-          <p class="soft">{[a.disambiguation ?? "", count(owned.length, "album")].filter((x) => x !== "").join(" · ")}</p>
+          <p class="soft">{#if (a.disambiguation ?? "") !== ""}{a.disambiguation} · {/if}<a href={href({ page: "edit", of: { kind: "artist", id: a.id } })} title="Change genres">{(a.genres ?? []).length === 0 ? "Add genres" : (a.genres ?? []).slice(0, 3).join(", ")}</a> · {count(owned.length, "album")}</p>
           <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}
@@ -90,6 +92,10 @@
     </Load>
     {#key id}
       <Popular at={`chorus:${id}`} source={of} />
+      <!-- One or two songs say nothing about what one plays most. -->
+      <Load extra on={changes.history} load={() => mostOf(id)} last={() => mostOf.last(id)}>
+        {#snippet children(songs)}{#if songs.length > 2}<div class="most"><MostPlayed title="You play most" {songs} under="album" /></div>{/if}{/snippet}
+      </Load>
       <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
       {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}
         {#if now === "asking"}<p class="asking soft" role="status">Looking for their other albums…</p>
@@ -109,11 +115,15 @@
   .soft {
     color: var(--ink-soft);
   }
+  .most {
+    padding: 8px 28px 14px;
+  }
   .asking {
     min-height: 44px;
     padding: 14px 28px;
   }
   @media (max-width: 720px) {
+    .most,
     .asking {
       padding-inline: 18px;
     }

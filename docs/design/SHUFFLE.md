@@ -1,7 +1,7 @@
 # Shuffle and the two-layer queue
 
 chorus keeps one queue per user on the server and shuffles it there, so every device plays the same order. This page
-describes the queue, the three shuffle algorithms, and mixes. It is for people who build clients, for developers, and for
+describes the queue, the five shuffles, and mixes. It is for people who build clients, for developers, and for
 users who want to know why a song plays when it does. How devices share the queue is in [CONNECT](CONNECT.md).
 
 ## What a shuffle is
@@ -17,13 +17,16 @@ The user setting `shuffle_algorithm` (`PATCH /api/me/settings`) says what a clie
 
 | Value | Name | Order |
 |---|---|---|
-| `pure` | random | every order is equally likely |
-| `spread` | spread (default) | the same artist and album as far apart as possible |
-| `weighted` | by taste | favourites earlier, songs heard lately later |
+| `spread` | Balanced (default) | the same artist and album as far apart as possible, with a little of your taste |
+| `weighted` | Favourites | what you love, rate high and play most; songs heard lately later |
+| `forgotten` | Not heard in a long time | what you once heard often and haven't for months |
+| `unplayed` | Never played | songs you never heard; then the ones unheard for longest |
+| `pure` | Fully random | every order is equally likely; your taste has no part in it |
+
+None of them hides a song because it was skipped. A song you marked as hated is left out by all but `pure`.
 
 **Excluded songs.** A song that is excluded from shuffle and radio, itself or by its album or main artist, is left out by
-every algorithm. A hated song is left out by `weighted` only. The song the user started with always plays. If `weighted`
-leaves nothing, the list plays in its own order and the answer says so.
+every algorithm. The song the user started with always plays. If nothing is left, the list plays in its own order and the answer says so.
 
 ## The algorithms
 
@@ -42,10 +45,20 @@ A Fisher–Yates shuffle. Two songs by one artist in a row are normal here.
 1. Songs are grouped by their first credited artist, and each artist's songs by album. All editions of an album count as
    one.
 2. Each group is laid out evenly over the whole length from a random start, with a jitter of 0.1 of its distance.
-3. A last pass removes neighbours by the same artist. It reaches the unavoidable minimum: `max(0, 2·k − n − 1)` pairs
+3. The taste moves it a little: a song's place `q` (0 to 1) becomes `−ln(1 − q) / w`. Here `w` is the square root of the
+   weight below, between 0.5 and 2. Songs of equal weight keep their places.
+4. A last pass removes neighbours by the same artist. It reaches the unavoidable minimum: `max(0, 2·k − n − 1)` pairs
    for `k` songs by the largest artist among `n`.
 
 In a list of one artist, the last pass keeps albums apart instead.
+
+### Forgotten and never played
+
+The same steps as spread, with another weight in step 3:
+
+- **Forgotten:** `L × S × √listens × g`. `g` grows from 0 for a song heard in the last 30 days to 1 for one unheard for a
+  year. What was never heard comes last.
+- **Never played:** `L × S` for a song never heard. The others follow, by their forgotten weight.
 
 ### Weighted
 
@@ -56,7 +69,7 @@ a song to come first is its share of all weights. Then the last pass of spread r
 ## Weighted-shuffle inputs
 
 ```text
-w = min(W_MAX, L × S × R × P)
+w = min(W_MAX, L × S × H × R × P)
 ```
 
 | Factor | From | Value |
@@ -64,15 +77,25 @@ w = min(W_MAX, L × S × R × P)
 | L | a loved song | `W_LOVE` = 3 |
 | S | the rating, 1 to 5 stars | `W_RATING` = 0.25, 0.5, 1, 1.6, 2.5 |
 | R | time since the last counted listen | from `R_FLOOR` = 0.05 back to 1, with `TAU` = 7 days |
-| P | plays that were finished or skipped in the last 90 days | 0.8 to 1.5 |
+| H | how much it was heard, lately above all | 0.625 for a song heard long ago, 1 on average and for one never heard |
+| P | early skips in the last 90 days | 0.8 to 1 |
 
 - A song that isn't loved, on a starred album or by a starred main artist, has L = √3. A song without a rating takes
   the square root of its album's value for S, or else of its main artist's.
 - `R = 1 − (1 − R_FLOOR) × exp(−age / TAU)`. A song never heard has R = 1.
-- `P = min(1.5, 1 + 0.15 × ln(1 + finished)) × max(0.8, 0.95 ^ skips)`. Only skips within the first 30 seconds count, and
-  one skip changes little.
+- `P = max(0.8, 0.95 ^ skips)`. Only skips within the first 30 seconds count, and one skip changes little.
+- `H = (0.25 + ln(1 + f)) / 0.4`, where `f` counts the song's listens, each half as much after 120 days. A song never heard
+  has `H = 1`: how much of the unknown a mix or a radio plays is not for this weight to say.
 - `W_MAX` is 10.
+- Favourites and Balanced use `H = u + ln(1 + f)` for all songs, with `u` = 0.005 for Favourites and 0.5 for Balanced. A
+  loved, starred or highly rated song has at least `H = 1`.
+- **Why `f`:** it was checked on twelve dates of one listener's history. It told a song they went on to play from one they
+  didn't in 90 of 100 pairs. The weight before it, which counted finished plays of 90 days, did in 54. Among the songs of
+  one artist that weight gave the ones played next no better chance than a blind draw; with `f` they have about 1.8 times
+  that chance.
 - Hated and excluded songs have weight 0.
+- In a mix the server makes, an artist whose songs were skipped or heard to the end lately weighs up to a third less or
+  more ([RADIO](RADIO.md#outside-the-radio)). The shuffle of an album or a playlist doesn't use this.
 
 The constants are in `chorus_domain::shuffle`. They are not settings.
 
@@ -174,8 +197,8 @@ algorithm. Subsonic's `getRandomSongs` gives the same mix.
 | a quarter | songs of the same genres |
 
 A song starts its own mix, and no other version of it is in it. A playlist can't be the starting point. Subsonic's
-`getSimilarSongs` and `getSimilarSongs2` and Jellyfin's instant mix use the same code, and so does the user setting
-`keep_playing` ([CONNECT](CONNECT.md#the-queue)).
+`getSimilarSongs` and `getSimilarSongs2` and Jellyfin's instant mix use the same code. chorus's own apps start a [radio](RADIO.md) instead, which falls back to this
+mix when it knows too little.
 
 ## Measured
 

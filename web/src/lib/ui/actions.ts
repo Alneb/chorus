@@ -7,7 +7,7 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, fullAlbum, learn, mixAround, must, playlist, profile, type Track } from "../data";
+import { album, edition, fullAlbum, learn, must, playlist, profile, startRadio, type Track } from "../data";
 import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
 import { copyText } from "../copied";
@@ -90,9 +90,11 @@ async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
 }
 
 export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
-  ["spread", "Keep an artist's songs apart"],
-  ["weighted", "Favourites more often"],
-  ["pure", "Plain chance"],
+  ["spread", "Balanced"],
+  ["weighted", "Favourites"],
+  ["forgotten", "Not heard in a long time"],
+  ["unplayed", "Never played"],
+  ["pure", "Fully random"],
 ];
 
 /** How to shuffle, on a right click of the shuffle button. */
@@ -247,12 +249,12 @@ function hate(t: Extract<Target, { kind: "recording" }>): void {
 }
 function hide(t: Target, on: boolean): void {
   marks.hide(t, on);
-  notices.say(on ? "Kept out of shuffles" : "Back in shuffles", back(() => { marks.hide(t, !on); }));
+  notices.say(on ? "Kept out of shuffles and radios" : "Back in shuffles and radios", back(() => { marks.hide(t, !on); }));
 }
 function refuse(t: Extract<Target, { kind: "artist" }>, on: boolean): void {
   const hidden = marks.hidden(t);
   marks.refuse(t, on);
-  notices.say(on ? "Never suggested, shuffled or put in a mix again." : "Back in suggestions, shuffles and mixes.", back(() => { marks.refuse(t, !on); if (marks.hidden(t) !== hidden) marks.hide(t, hidden); }));
+  notices.say(on ? "Never suggested, shuffled or played by a radio again." : "Back in suggestions, shuffles and radios.", back(() => { marks.refuse(t, !on); if (marks.hidden(t) !== hidden) marks.hide(t, hidden); }));
 }
 
 /** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
@@ -310,12 +312,16 @@ async function playAll(s: Subject, how: "play" | "shuffle" | "playNext" | "enque
   else player.enqueue(ids);
 }
 
-async function playMix(s: Subject): Promise<void> {
-  const item = s.kind === "album" ? s.album.id : s.kind === "artist" ? s.artist.id : s.kind === "songs" ? s.tracks[0]?.id : undefined;
-  if (item === undefined) return;
-  const ids = await mixAround(item);
-  if (ids.length === 0) notices.say("Nothing like it is in your library.");
-  else player.play({ kind: "mix" }, ids, 0);
+async function playRadio(s: Subject): Promise<void> {
+  const item = s.kind === "album" ? s.album.id : s.kind === "artist" ? s.artist.id : s.kind === "songs" ? s.tracks[0]?.id : s.kind === "playlist" ? s.playlist.id : undefined;
+  if (item !== undefined) await playRadioAround(item);
+}
+
+/** A radio around a song, album, artist, playlist or genre: the server keeps it going. */
+export async function playRadioAround(item: string): Promise<void> {
+  const { of, tracks } = await startRadio(item);
+  player.radio(tracks);
+  notices.say(`Radio: ${of.name}`);
 }
 
 /** Do it. `e` is the click that chose it: a menu that leads to another opens where the first was. */
@@ -333,7 +339,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       attempt(playAll(s, action), "Getting the songs…");
       return;
     case "mix":
-      attempt(playMix(s), "Looking for songs like it…");
+      attempt(playRadio(s), "Looking for songs near it…");
       return;
     case "addToPlaylist":
       attempt(tracksOf(s).then((t) => { adding.tracks = t; }));
@@ -349,6 +355,11 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (of?.kind !== "artist") return;
       refuse(of, !marks.refused(of));
       return;
+    case "refuseArtist": {
+      const artist = one?.artist_id ?? undefined;
+      if (artist !== undefined) refuse({ kind: "artist", id: artist }, true);
+      return;
+    }
     case "rate":
       if (of !== undefined) chooseStars(e, of);
       return;
@@ -427,10 +438,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (s.kind === "artist") attempt(chooseCopies(e, { level: "artist", artist: s.artist.id }));
       return;
     case "editTags":
-      if (songs !== undefined) {
-        tagging.songs = songs.tracks;
+      attempt(tracksOf(s).then((tracks) => {
+        tagging.pick(tracks, of?.kind === "release_group" ? of : undefined);
         router.go({ page: "tidy", tab: "files" });
-      }
+      }));
       return;
     case "correct":
       if (of !== undefined) router.go({ page: "edit", of });
@@ -484,6 +495,8 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
     const given = marks.stars(of);
     return given === undefined ? base : `Rate… (${count(given, "star")})`;
   }
+  // Of a song it is one song; of an album or artist all of theirs.
+  if (a === "hide" && s.kind === "songs") return "Don’t play this again";
   if (a === "pasteSongs") return `Paste ${count(clip.tracks.length, "song")}`;
   if (s.kind !== "songs" || s.tracks.length < 2) return base;
   const n = count(s.tracks.length, "song");

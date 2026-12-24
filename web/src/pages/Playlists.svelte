@@ -3,7 +3,8 @@
   import { count, day } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, pathTo, renameFolder, restore, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
+  import { byMaker, deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, renameFolder, restore, tidy, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
+  import { pathTo, tidying, type Tidying } from "../lib/playlistFolders";
   import { href, router } from "../lib/router.svelte";
   import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
@@ -13,8 +14,10 @@
   import Load from "../lib/ui/Load.svelte";
   import { menu } from "../lib/ui/menu.svelte";
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
+  import Weeklies from "../lib/ui/Weeklies.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
+  import { prefs } from "../lib/prefs.svelte";
   import { says } from "../lib/search";
   import { standing } from "../lib/standing.svelte";
 
@@ -25,11 +28,13 @@
   const seeking = $derived(words.trim() !== "");
 
   let folders: readonly Folder[] = $state.raw([]);
+  let odd: Tidying<Folder["id"], Playlist["id"]> = $state.raw({ moves: [], gone: [] });
   const load = $derived.by(() => {
     void changes.playlists;
     return async () => {
       const all = await playlists();
       folders = all.folders;
+      odd = tidying(all.folders, all.playlists);
       return all;
     };
   });
@@ -42,6 +47,11 @@
   async function askName(f: Folder): Promise<void> {
     const name = await ask.name({ title: "Rename folder", action: "Rename", name: f.name });
     if (name !== undefined && name !== f.name) await renameFolder(f.id, name);
+  }
+
+  async function askTidy(): Promise<void> {
+    const text = `The folders imports made for every year and week go, and ${count(odd.moves.length, "playlist")} in them move to one folder for each place they came from. No playlist is lost.`;
+    if (await ask.sure({ title: "Tidy the folders?", text, action: "Tidy" })) await tidy(folders, odd);
   }
 
   async function askErase(f: Folder): Promise<void> {
@@ -99,11 +109,17 @@
 <div class="over">
   <FindBox bind:words what="playlists" />
   <SortBy view="playlists" />
+  {#if at === undefined && folders.length > 0}
+    <button type="button" class="quiet small" aria-pressed={prefs.inFolders} onclick={() => { prefs.inFolders = !prefs.inFolders; }}><Icon name="folder" size={17} />Folders</button>
+    {#if prefs.inFolders && odd.gone.length > 0}<button type="button" class="quiet small" onclick={() => { notices.attempt(askTidy()); }}>Tidy folders</button>{/if}
+  {/if}
 </div>
 <Load {load} last={playlists.last}>
   {#snippet children(all)}
-    {@const here = at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
-    {@const inner = foldersIn(all.folders, at ?? null)}
+    {@const flat = at === undefined && !prefs.inFolders}
+    {@const parts = byMaker(all.playlists)}
+    {@const here = flat ? parts.own : at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
+    {@const inner = flat ? [] : foldersIn(all.folders, at ?? null)}
     {#if seeking}
       {@const found = all.playlists.filter((p) => says(words, p.name))}
       {@render cards(found)}
@@ -121,6 +137,11 @@
       </ul>
     {/if}
     {@render cards(here)}
+    {#if at === undefined && !standing.guest}
+      <h2>Made for you</h2>
+      <Weeklies />
+      {#if flat}{@render cards(parts.made)}{/if}
+    {/if}
     {#if here.length === 0 && inner.length === 0}<p class="none">{at !== undefined ? "Nothing in this folder yet. A playlist’s menu has “Put in a folder…”." : "No playlists yet. Make one here, or press “Add to a playlist…” in the menu of a song or an album."}</p>
       {#if at === undefined}<p class="none"><button type="button" class="go" onclick={choosePlaylistKind}><Icon name="plus" />New playlist</button></p>{/if}{/if}
     {/if}

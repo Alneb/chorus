@@ -7,7 +7,7 @@
 //!   an album can have fewer here than its `track_count` says.
 //! * An artist's neighbours: those credited on the same tracks ([`SharedSongs`]), keyed by Spotify id.
 //! * Text: the artist's tracks filtered by title; the full-text index only for an artist the file
-//!   doesn't know by that name or one with very many tracks (never `ORDER BY rank`, §6).
+//!   doesn't know by that name or one with very many tracks, first from 1,000 (never `ORDER BY rank`, §6).
 //! * Nothing outside the file ever holds its rowids: they change with each snapshot. References are
 //!   Spotify ids.
 
@@ -33,6 +33,9 @@ const SCHEMA_VERSION: &str = "2";
 pub const NAME_KEY_FIXTURE: &str = "454dfabeddf91281d3d9feed088ec26ec15e1a1d804c1657ad239e8dbf561b46";
 /// Above this many credited tracks an artist's walk costs more than the text index.
 const HUGE_ARTIST: i64 = 20_000;
+/// And one with more than this is first looked up by words: reading Mozart's took 26 s on a busy disk, the words 1 s
+/// (2026-12-24).
+const PROLIFIC_ARTIST: i64 = 1_000;
 /// Above this many credited tracks an artist shares songs with too many to mean much (a label's
 /// house band, "Various Artists"), and counting them costs seconds: such an artist has no neighbours.
 const CROWDED_ARTIST: i64 = 5_000;
@@ -219,29 +222,46 @@ impl Catalogue {
         .fetch_one(&self.db)
         .await
         .map_err(|e| failed(&e))?;
-        if (1..=HUGE_ARTIST).contains(&credited) {
-            // Every title word inside the key; `instr` needs no escaping.
-            let words = serde_json::to_string(&words).unwrap_or_default();
-            let tail = format!(
-                "WHERE t.rowid IN (SELECT x.track FROM artist a JOIN track_artist x ON x.artist = a.rowid WHERE a.name_key = ?)
-                   AND NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(t.name_key, w.value) = 0)
-                 ORDER BY t.popularity DESC, t.rowid LIMIT {MAX_ROWS}"
-            );
-            return self.tracks(&tail, |q| q.bind(key.as_str().to_owned()).bind(words.clone())).await;
+        // Of somebody with many tracks the word index is asked first: each track is a place of its own on the
+        // disk. It knows only who leads a track, so without an answer their tracks are read after all.
+        if !(1..=PROLIFIC_ARTIST).contains(&credited) {
+            let found = self.by_words(&words, &key, credited > 0).await?;
+            if !found.is_empty() || !(1..=HUGE_ARTIST).contains(&credited) {
+                return Ok(found);
+            }
         }
+        // Every title word inside the key; `instr` needs no escaping.
+        let words = serde_json::to_string(&words).unwrap_or_default();
+        let tail = format!(
+            "WHERE t.rowid IN (SELECT x.track FROM artist a JOIN track_artist x ON x.artist = a.rowid WHERE a.name_key = ?)
+               AND NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(t.name_key, w.value) = 0)
+             ORDER BY t.popularity DESC, t.rowid LIMIT {MAX_ROWS}"
+        );
+        self.tracks(&tail, |q| q.bind(key.as_str().to_owned()).bind(words.clone())).await
+    }
+
+    /// Tracks with these words in the title, by an artist with the words of this name. `exact`: credited to that
+    /// very name.
+    async fn by_words(&self, title: &[String], artist: &NameKey, exact: bool) -> Result<Vec<Document>, SourceError> {
         // Words quoted: none is an operator.
         let quoted = |words: &[String]| words.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(" ");
-        let artist_words: Vec<String> =
-            key.as_str().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect();
-        let mut asked = format!("title : ({})", quoted(&words));
+        let artist_words: Vec<String> = artist
+            .as_str()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut asked = format!("title : ({})", quoted(title));
         if !artist_words.is_empty() {
             asked = format!("{asked} AND artist : ({})", quoted(&artist_words));
         }
         let tail = format!(
-            "WHERE t.rowid IN (SELECT rowid FROM track_fts WHERE track_fts MATCH ? LIMIT {MAX_ROWS})
+            "WHERE t.rowid IN (SELECT f.rowid FROM track_fts f WHERE track_fts MATCH ?1
+                 AND (?2 IS NULL OR EXISTS (SELECT 1 FROM track_artist x JOIN artist a ON a.rowid = x.artist
+                                            WHERE x.track = f.rowid AND a.name_key = ?2)) LIMIT {MAX_ROWS})
              ORDER BY t.popularity DESC, t.rowid"
         );
-        self.tracks(&tail, |q| q.bind(asked.clone())).await
+        self.tracks(&tail, |q| q.bind(asked.clone()).bind(exact.then(|| artist.as_str().to_owned()))).await
     }
 
     /// Tracks by a `WHERE …` of this module's own text (never data), with everything a record shows.

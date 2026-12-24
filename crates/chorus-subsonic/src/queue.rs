@@ -17,7 +17,7 @@ use chorus_services::Services;
 use chorus_services::model::{DeviceRow, Personal};
 use serde::Serialize;
 
-use crate::ids::SubsonicId;
+use crate::ids;
 use crate::payload::{Child, iso8601};
 use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
 use crate::{Method, Params, internal, payload};
@@ -122,7 +122,7 @@ async fn get(
         rows.push(row);
     }
     let queue = PlayQueue {
-        current: if by_index { None } else { current.map(|i| crate::ids::track(rows[i].uid)) },
+        current: if by_index { None } else { current.map(|i| ids::track(rows[i].uid)) },
         current_index: if by_index { current } else { None },
         position: stored.position_ms,
         username: device.user.name.clone(),
@@ -170,9 +170,7 @@ async fn save(svc: Services<'_>, p: &Params, device: &DeviceRow, by_index: bool)
 
 /// A song id's public id (a merged-away id follows to its survivor).
 async fn song(svc: Services<'_>, raw: &str) -> Result<TrackUid, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, raw).await.map_err(|e| internal(&e))? else {
-        return Err(SubsonicError::not_found("song"));
-    };
+    let id = ids::song(svc, raw).await?;
     svc.ids().uid_of(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))
 }
 

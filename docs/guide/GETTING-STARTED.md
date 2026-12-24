@@ -72,6 +72,6 @@ On Android, open **Settings**, then **Bring in your listens**, and tap **Choose 
 
 ## Where to go next
 - [Your library](LIBRARY.md): find your way around, and make playlists.
-- [Playing music](PLAYING.md): the queue, mixes, lyrics, sound and themes.
+- [Playing music](PLAYING.md): the queue, radio, lyrics, sound and themes.
 - [People](PEOPLE.md): give family and friends an account.
 - [Keeping it tidy](KEEPING-IT-TIDY.md): what to do about albums that look wrong.

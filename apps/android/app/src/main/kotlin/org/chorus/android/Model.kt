@@ -107,6 +107,7 @@ private val QUIET = Player(
 )
 
 private const val LINES = "albums as lines"
+private const val IN_FOLDERS = "playlists in folders"
 private const val WHERE = "part of the library"
 private const val GUEST = "guest account"
 
@@ -137,6 +138,8 @@ class Model(private val context: Context) : Listener {
   )
   val playlistWays = core.playlistWays()
   val asLines = MutableStateFlow(kept.getBoolean(LINES, false))
+  /** Playlists in their folders; usually they are one list. */
+  val inFolders = MutableStateFlow(kept.getBoolean(IN_FOLDERS, false))
 
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
@@ -327,6 +330,11 @@ class Model(private val context: Context) : Listener {
     sorting.update { it + (list to new) }
     kept.edit { putString(list.name, new.by).putBoolean("${list.name} turned", new.reversed) }
     scope.launch { read() }
+  }
+
+  fun inFolders(on: Boolean) {
+    inFolders.value = on
+    kept.edit { putBoolean(IN_FOLDERS, on) }
   }
 
   fun asLines(on: Boolean) {

@@ -78,7 +78,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 | Curation | `event`, `redirect`, `retired_uid`, `review_item`, `match_label`, `user_override`, `credit_rule`, `library_op` | no |
 | Listening | `play`, `play_event`, `listen`, `listen_link`, `listen_link_block`, `listen_tombstone`, `mb_lookup` | no |
 | Forwarding | `scrobble_account`, `outbox`, `sink_ack`, `sink_job` | no |
-| Marks | `liked`, `star`, `rating`, `exclusion`, `copy_preference`, `copy_rule` | no |
+| Marks | `liked`, `star`, `rating`, `exclusion`, `bookmark`, `copy_preference`, `copy_rule` | no |
 | Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted` | no |
 | Queue | `play_queue`, `past_queue` | no |
 | Streams and downloads | `download`, `album_save`, `suggestion`, `extractor_env` | no |

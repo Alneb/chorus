@@ -10,12 +10,14 @@
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
+  import Spare from "../lib/ui/tidy/Spare.svelte";
   import Holes from "../lib/ui/tidy/Holes.svelte";
+  import Lossy from "../lib/ui/tidy/Lossy.svelte";
   import ManyTags from "../lib/ui/tidy/ManyTags.svelte";
   import MoveFiles from "../lib/ui/tidy/MoveFiles.svelte";
   import WrittenTags from "../lib/ui/tidy/WrittenTags.svelte";
   const { tab, admin }: { tab: TidyTab; admin: boolean } = $props();
-  const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["missing", "Missing songs", "disc"], ["names", "Artist names", "person"], ["files", "Files", "folder"], ["sources", "Sources", "globe"]];
+  const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["missing", "Albums", "disc"], ["names", "Artist names", "person"], ["files", "Files", "folder"], ["sources", "Sources", "globe"]];
 </script>
 
 <PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
@@ -34,6 +36,16 @@
       <legend>Albums with songs missing</legend>
       <p>At least half of each is here as files. Those that lack least come first.</p>
       <Holes />
+    </fieldset>
+    <fieldset>
+      <legend>Albums in lossy files only</legend>
+      <p>Worth having again in better quality. Those you play most come first.</p>
+      <Lossy />
+    </fieldset>
+    <fieldset>
+      <legend>Files you no longer need</legend>
+      <p>Lossy files of songs that are here in a lossless file too.</p>
+      <Spare />
     </fieldset>
   {:else if tab === "names"}
     <fieldset>

@@ -2,7 +2,7 @@
 //! (`/api/downloads`).
 
 use chorus_domain::id::RecordingUid;
-use chorus_wire::library::{MixAround, RandomTracks, Shuffled, TrackIds};
+use chorus_wire::library::{RandomTracks, Shuffled, TrackIds};
 use reqwest::Method;
 
 use super::{Api, Failure};
@@ -31,11 +31,6 @@ impl Api {
         let genre = genre.map(|g| format!("&genre={g}")).unwrap_or_default();
         let seed = seed.map(|s| format!("&seed={s}")).unwrap_or_default();
         self.get(&format!("api/library/random-tracks?size={size}{genre}{seed}")).await
-    }
-
-    /// `GET /api/library/mix-around`: a mix of `size` tracks around a song, album, artist or genre [G-248].
-    pub async fn mix_around(&self, item: &str, size: u32) -> Result<MixAround, Failure> {
-        self.get(&format!("api/library/mix-around?item={item}&size={size}")).await
     }
 
     /// The streamed songs being fetched into the library, and what became of them [G-168].

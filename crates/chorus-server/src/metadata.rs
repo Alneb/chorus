@@ -14,6 +14,7 @@ use chorus_metadata_sources::coverart::{self, CoverArtArchive};
 use chorus_metadata_sources::discogs::{self, Discogs};
 use chorus_metadata_sources::fanart::{self, Fanart};
 use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
+use chorus_metadata_sources::music_map::MapFile;
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
@@ -66,6 +67,10 @@ pub struct SourceArgs {
     /// without it, and off with a warning when the file can't be opened).
     #[arg(long, global = true, env = "CHORUS_CATALOGUE")]
     pub catalogue: Option<PathBuf>,
+    /// The map of music prepared by docs/scripts/music-map.py: who is played by the same people, for radios (read
+    /// only). Without it a radio goes by what the sources say of the library's own artists.
+    #[arg(long, global = true, env = "CHORUS_MUSIC_MAP")]
+    pub music_map: Option<PathBuf>,
     /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
     /// matched with MusicBrainz. Off by default: it sends those albums' MusicBrainz ids out.
     #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
@@ -157,6 +162,18 @@ impl SourceArgs {
     /// Discogs' pages, for a person who reads them.
     pub fn discogs_pages(&self, agent: &str) -> anyhow::Result<Option<Arc<dyn DiscogsPages>>> {
         Ok(self.discogs(agent)?.map(|d| -> Arc<dyn DiscogsPages> { Arc::new(crate::discogs::Pages(d)) }))
+    }
+
+    /// The map of music. One that can't be opened (moved, its disk unmounted) leaves the rest running.
+    pub async fn map(&self) -> Option<chorus_services::radio::Map> {
+        let path = self.music_map.as_deref()?;
+        match MapFile::open(path).await {
+            Ok(map) => Some(Arc::new(map)),
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "the music map can't be opened: running without it");
+                None
+            }
+        }
     }
 
     fn wikidata(&self, agent: &str) -> anyhow::Result<Option<Arc<Wikidata>>> {

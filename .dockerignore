@@ -9,6 +9,9 @@
 !rustfmt.toml
 !clippy.toml
 !web/
+!docs/scripts/chorus-data
+!docs/scripts/music-map.py
+!docs/scripts/catalogue-prepare.py
 !extract/src/
 !extract/pyproject.toml
 !extract/uv.lock

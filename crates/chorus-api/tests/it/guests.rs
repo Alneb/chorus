@@ -23,11 +23,14 @@ use crate::scopes::{self, Cred};
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs, albums and artists at the providers and playing them, their own
 /// playlists, loves, queue, history and players, and what changed in those.
-const OPEN: [&str; 53] = [
+const OPEN: [&str; 64] = [
+    "DELETE /api/exclusions/recording/00000000-0000-4000-8000-000000000001",
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlists/00000000-0000-4000-8000-000000000001",
+    "DELETE /api/radio",
+    "DELETE /api/taste/artists/00000000-0000-4000-8000-000000000001",
     "GET /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
     "GET /api/discover/album",
     "GET /api/discover/album/info",
@@ -36,6 +39,7 @@ const OPEN: [&str; 53] = [
     "GET /api/discover/artist/songs",
     "GET /api/discover/search",
     "GET /api/events",
+    "GET /api/exclusions",
     "GET /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/look-up",
@@ -54,8 +58,10 @@ const OPEN: [&str; 53] = [
     "GET /api/queue",
     "GET /api/queue/past",
     "GET /api/queue/past/1",
+    "GET /api/radio",
     "GET /api/streams",
     "GET /api/sync",
+    "GET /api/taste",
     "PATCH /api/me/settings",
     "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
@@ -75,8 +81,13 @@ const OPEN: [&str; 53] = [
     "POST /api/playlists/deleted/00000000-0000-4000-8000-000000000001/restore",
     "POST /api/plays",
     "POST /api/queue",
+    "POST /api/radio",
     "PUT /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
+    "PUT /api/exclusions/recording/00000000-0000-4000-8000-000000000001",
     "PUT /api/likes/00000000-0000-4000-8000-000000000001",
+    "PUT /api/radio",
+    "PUT /api/taste/artists/00000000-0000-4000-8000-000000000001",
+    "PUT /api/taste/genres",
 ];
 
 #[tokio::test]

@@ -1,14 +1,19 @@
 //! The pictures of albums a list names that the library lacks: their record's (the Cover Art
 //! Archive's, the catalogue file's), a provider's only as the fallback (COVER-ART.md §Streams).
 
-use chorus_domain::stream::RemoteRef;
+use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::time::UnixMs;
 use chorus_metadata::model::RecordRef;
 use chorus_metadata::normal::NameKey;
 use chorus_providers::stream::Kinds;
 
-use super::{SEARCH_WAIT, Whole};
+use super::{PlayWith, SEARCH_WAIT, Whole};
 use crate::discover::cover::Picture;
+use crate::discover::hits::{Wished, keep_hits, kept_hits, sign_found};
+use crate::discover::identify::Identified;
 use crate::metadata::albums::album_key;
+use crate::suggestions::SongToTry;
 
 impl Whole<'_> {
     /// Whether `picture` can be shown: a provider's own, or a record's that a picture source has
@@ -20,6 +25,39 @@ impl Whole<'_> {
             (_, Some(record), Some(m)) => matches!(m.outside_picture(&record).await, Ok(Some(_))),
             _ => false,
         }
+    }
+
+    /// What makes a song to try play at once: the row that surely is it, kept as text, and its cover. One search
+    /// says both; an upload's picture is no cover, so then its album is searched for.
+    pub(crate) async fn ready(&self, song: &SongToTry) -> (String, Option<Picture>) {
+        let hints = EntryHints {
+            title: Some(song.title.clone()),
+            artist: Some(song.artist.clone()),
+            album: song.album.clone(),
+            duration_ms: song.duration_ms,
+            ..EntryHints::default()
+        };
+        let sure = match self.discover.identify(self.store, &hints).await {
+            Ok(Identified::Sure(hit)) => Some(hit),
+            _ => None,
+        };
+        let cover = sure.as_ref().filter(|h| matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. }));
+        let cover = cover.and_then(|h| Some(Picture::provider(h.provider(), h.thumbnail.clone()?)));
+        let row = sure.map(|h| keep_hits(&[*h])).unwrap_or_default();
+        match cover {
+            Some(cover) => (row, Some(cover)),
+            None => (row, self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await),
+        }
+    }
+
+    /// How a song to try plays: by the row found for it, else it is looked for.
+    pub fn play_to_try(&self, song: &SongToTry, now: UnixMs) -> PlayWith {
+        let wanted = Wished { title: &song.title, artist: &song.artist };
+        let hit = kept_hits(&song.row).first().and_then(|h| sign_found(self.key, h, wanted, now));
+        hit.map_or_else(
+            || PlayWith::Find(self.to_find(&song.title, &song.artist, song.album.as_deref(), song.duration_ms)),
+            PlayWith::Hit,
+        )
     }
 
     /// The picture a provider has for an album a source lists without one: one album search, the

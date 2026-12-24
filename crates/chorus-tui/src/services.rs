@@ -598,7 +598,7 @@ impl Services {
         self.spawn(async move {
             let api = session.client.api();
             let said = match item {
-                Some(Item::Listen(id)) => api.delete_listen(id).await.map(|d| match d.deleting_at.len() {
+                Some(Item::Listen(id, _)) => api.delete_listen(id).await.map(|d| match d.deleting_at.len() {
                     0 => "listen deleted".to_owned(),
                     n => format!("listen deleted (also at {n} scrobble account(s))"),
                 }),
@@ -681,20 +681,29 @@ impl Services {
                 how: m.algorithm.name().into(),
                 seed: m.seed.0,
                 tracks: m.items.iter().map(|t| t.id).collect(),
+                radio: false,
             }))
         });
     }
 
-    /// A mix around the song, album or artist `item`, called `name` [G-248].
-    pub fn mix_around(&self, item: String, name: String) {
+    /// A radio around the song, album or artist `item` [G-248].
+    pub fn start_radio(&self, item: uuid::Uuid) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let mix = client.api().mix_around(&item, MIX_SIZE).await;
-            Event::Mix(mix.map_err(|e| e.to_string()).map(|m| Mix {
-                how: format!("like {name}"),
-                seed: m.seed.0,
-                tracks: m.items.iter().map(|t| t.id).collect(),
-            }))
+            let plan = client.api().start_radio(item).await;
+            let plan = plan
+                .map_err(|e| if e.is_not_found() { "too little is known around it".to_owned() } else { e.to_string() });
+            Event::Mix(plan.map(|p| Mix { how: p.of.name, seed: 0, tracks: p.tracks, radio: true }))
+        });
+    }
+
+    pub fn stop_radio(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Notice(match client.api().stop_radio().await {
+                Ok(_) => "no radio after this song".to_owned(),
+                Err(e) => format!("the radio could not be stopped: {e}"),
+            })
         });
     }
 

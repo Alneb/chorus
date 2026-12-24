@@ -1,9 +1,9 @@
 <script lang="ts">
   // A guest's Search before they type: what they played last and their playlists, or how it works to
   // somebody who has neither yet. Nothing here is of the library (docs/design/GUESTS.md).
+  import { playLoose } from "../loose";
   import { changes } from "../changes.svelte";
   import { heardLately, playlists } from "../data";
-  import { player } from "../player";
   import Load from "./Load.svelte";
   import PlaylistCard from "./PlaylistCard.svelte";
   import SongTable from "./SongTable.svelte";
@@ -19,7 +19,7 @@
   {#snippet children({ songs, lists })}
     {#if songs.length > 0}
       <h2>Played lately</h2>
-      <SongTable tracks={songs} play={(i) => { player.play({ kind: "tracks" }, songs.map((t) => t.id), i); }} />
+      <SongTable tracks={songs} play={(i) => { playLoose(songs.map((t) => t.id), i); }} />
     {/if}
     {#if lists.length > 0}
       <h2>Your playlists</h2>

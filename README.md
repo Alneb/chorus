@@ -21,7 +21,9 @@ OpenSubsonic or Jellyfin player.
 ## What it does
 
 - **One library.** An album, artist or song has one page, whether you have the file, stream it, or both.
-- **Discovery.** Suggestions from what you play, new releases by artists you like, mixes, and a queue that goes on.
+- **Discovery.** Suggestions from what you play, new releases by artists you like, and mixes.
+- **Radio.** Start one from any song, album, artist or playlist. It learns from what you skip, and shows what it has
+  learned so that you can change it.
 - **Downloads.** Love a song to download it, or complete an album you half own with one button.
 - **History.** Scrobblers send to chorus, and chorus forwards to ListenBrainz and Last.fm. It imports years
   of listening from both, and from Spotify, YouTube Music and Maloja.

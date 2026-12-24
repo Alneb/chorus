@@ -66,7 +66,7 @@ again.
 | `GET /api/listens` | One's listens, newest first; `q` searches them |
 | `POST /1/submit-listens` | ListenBrainz clients: `single`, `import`, `playing_now` |
 | `GET /1/validate-token` | The same |
-| `GET /1/user/{user}/listens`, `/playing-now` | The same; only with a key of that user. A listening history is private in chorus |
+| `GET /1/user/{user}/listens`, `/listen-count`, `/playing-now` | The same; only with a key of that user. A listening history is private in chorus |
 | `POST /1/feedback/recording-feedback`, `GET /1/feedback/user/{user}/get-feedback` | Loves and hates |
 | `POST /1/delete-listen` | Deletes a listen |
 | `/2.0/` | Last.fm clients: `auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, `track.love`, `track.unlove` |
@@ -284,5 +284,4 @@ Loves reach every account that is on.
 ## Limitations
 
 - Links by MusicBrainz id or ISRC are not shared between users [G-139].
-- The old Audioscrobbler 1.2 protocol, Last.fm's browser sign-in for clients, and ListenBrainz's `listen-count` are not
-  served [G-047].
+- The old Audioscrobbler 1.2 protocol and Last.fm's browser sign-in for clients are not served [G-047].

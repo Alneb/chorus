@@ -348,6 +348,8 @@ pub enum Shelf {
     /// What came out in the last month by artists the user likes, the newest first. The same songs
     /// are in the playlist "Release Radar".
     NewReleases { albums: Vec<SuggestedAlbumDto> },
+    /// What artists the user likes announced for the next three months, the soonest first.
+    ComingReleases { albums: Vec<SuggestedAlbumDto> },
     /// Albums the library doesn't have, by artists the user plays; others every day.
     AlbumsForYou { albums: Vec<SuggestedAlbumDto> },
     /// Songs the user never played; others every day. They play like an album page's

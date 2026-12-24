@@ -17,7 +17,7 @@ use chorus_services::transcode::Profile;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::{Who, send, wish};
-use crate::ids::SubsonicId;
+use crate::ids;
 use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
 use crate::{Params, SubsonicState, internal};
 
@@ -266,10 +266,7 @@ async fn song(app: &SubsonicState, p: &Params) -> Result<Id<Track>, SubsonicErro
     if p.require("mediaType")? != "song" {
         return Err(SubsonicError::not_found("chorus has songs only: media of this type"));
     }
-    match SubsonicId::find(app.svc(), id).await.map_err(|e| internal(&e))? {
-        Some(SubsonicId::Track(id)) => Ok(id),
-        _ => Err(SubsonicError::not_found("song")),
-    }
+    ids::song(app.svc(), id).await
 }
 
 /// `getTranscodeDecision`.

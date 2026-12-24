@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chorus_domain::entity::Genre;
-use chorus_domain::genre::{GenreKey, TagSource};
+use chorus_domain::genre::{GenreKey, TagSource, split_genres};
 use chorus_domain::id::{Id, ReleaseUid, TrackUid, Uid};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, Share, Source};
@@ -165,6 +165,29 @@ impl WriteTx {
 
     /// The tag with this key, made (with its genre) the first time anyone says it. MusicBrainz's
     /// spelling names it once known; until then, the first one heard.
+    /// These genres as the library spells them, each once; new ones are made.
+    pub(crate) async fn genres_named(&mut self, names: &[String]) -> Result<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        for name in names.iter().flat_map(|n| split_genres(n)) {
+            let Some(key) = GenreKey::new(name) else { continue };
+            let tag = self.tag_of(&key, name, TagSource::User).await?;
+            let shown: Option<String> = sqlx::query_scalar(
+                "SELECT g.name FROM tag_genre m JOIN genre g ON g.id = m.genre_id WHERE m.tag_id = ? ORDER BY g.id LIMIT 1",
+            )
+            .bind(tag)
+            .fetch_optional(self.conn())
+            .await?;
+            let shown = shown.unwrap_or_else(|| name.to_owned());
+            if !out.contains(&shown) {
+                out.push(shown);
+            }
+        }
+        if out.is_empty() {
+            return Err(StoreError::Refused("genres need a name (send null for what the sources say)".into()));
+        }
+        Ok(out)
+    }
+
     async fn tag_of(&mut self, key: &GenreKey, name: &str, source: TagSource) -> Result<i64> {
         let (key, name) = (key.as_str(), name.trim());
         let known = sqlx::query!(r#"SELECT id AS "id!: i64", name AS "name!: String" FROM tag WHERE key = ?"#, key)

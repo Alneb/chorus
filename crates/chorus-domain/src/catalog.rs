@@ -38,6 +38,38 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
+    /// What one recording made of another (`recording_relation.kind`), read from `from` to `to`:
+    /// "this one `samples` that one". Versions of a song and medleys are kept there too, and told apart.
+    pub enum SongTie {
+        EditOf = "edit_of",
+        RemixOf = "remix_of",
+        InstrumentalOf = "instrumental_of",
+        ACappellaOf = "a_cappella_of",
+        KaraokeOf = "karaoke_of",
+        Samples = "samples",
+        DjMixOf = "dj_mix_of",
+        MashupOf = "mashup_of",
+    }
+}
+
+impl SongTie {
+    /// What stands before the other song on a song's page. `outgoing`: the page is of the one that took from it.
+    pub const fn said(self, outgoing: bool) -> &'static str {
+        let (to, from) = match self {
+            Self::EditOf => ("Edit of", "Edits"),
+            Self::RemixOf => ("Remix of", "Remixes"),
+            Self::InstrumentalOf => ("Instrumental of", "Instrumentals"),
+            Self::ACappellaOf => ("A cappella of", "A cappella"),
+            Self::KaraokeOf => ("Karaoke of", "Karaoke"),
+            Self::Samples => ("Samples", "Sampled by"),
+            Self::DjMixOf => ("Mixed from", "In DJ mixes"),
+            Self::MashupOf => ("Mashup of", "Mashups"),
+        };
+        if outgoing { to } else { from }
+    }
+}
+
+crate::wire_enum! {
     /// Where a curated fact (a relation, a role) came from (`artist_relation.source`,
     /// `credit_role.source`).
     pub enum FactSource {

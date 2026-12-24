@@ -1,0 +1,17 @@
+#!/bin/sh
+# Makes chorus's two optional data files from public data (docs/design/DATA-FILES.md). In the chorus image:
+#   chorus-data map WORK MAP.db              the map of music, for radios
+#   chorus-data catalogue [options]          Spotify's catalogue (catalogue-prepare.py --help)
+# What the scripts need is installed on the first run, into $UV_CACHE_DIR.
+set -eu
+here="${CHORUS_DATA_SCRIPTS:-/usr/share/chorus/data}"
+what="${1:-}"
+[ $# -gt 0 ] && shift
+case "$what" in
+map) exec uv run --no-project --script "$here/music-map.py" update "$@" ;;
+catalogue) exec uv run --no-project --script "$here/catalogue-prepare.py" "$@" ;;
+*)
+  sed -n '2,5p' "$0" | cut -c3-
+  exit 2
+  ;;
+esac

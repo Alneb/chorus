@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use chorus_domain::catalog::SongTie;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Recording, Release, Track};
 use chorus_domain::id::{Id, Uid};
@@ -19,7 +20,7 @@ use chorus_domain::title::{RecordingVersion, Title};
 use sqlx::sqlite::SqliteConnection;
 
 use crate::browse::uid_of;
-use crate::catalog::opt_wire;
+use crate::catalog::{opt_wire, wire};
 use crate::identify::recording_candidates;
 use crate::identify_pairs::Candidate;
 use crate::{Result, Store, WriteTx};
@@ -265,17 +266,37 @@ impl Store {
         let on = self.tracks_on(&kin.iter().filter_map(|(k, _)| k.track).collect::<Vec<_>>()).await?;
         let mut out: HashMap<i64, Vec<VersionHere>> = HashMap::new();
         for (k, is_song) in kin {
-            let on = k.track.and_then(|t| on.get(&t)).cloned();
-            out.entry(k.asked).or_default().push(VersionHere {
-                uid: uid_of("recording", k.uid)?,
-                title: k.title,
-                version: opt_wire("recording", "version", k.version, RecordingVersion::parse)?,
-                duration_ms: k.duration_ms.and_then(|d| u64::try_from(d).ok()),
-                owned: k.owned,
-                is_song,
-                track: on.as_ref().map(|(t, _)| uid_of("track", t.clone())).transpose()?,
-                album: on.map(|(_, album)| album),
-            });
+            out.entry(k.asked).or_default().push(k.here(&on, is_song)?);
+        }
+        Ok(out)
+    }
+
+    /// The songs here each of `recordings` was made from, or that were made from it: remixes, edits, samples [G-019].
+    pub(crate) async fn related_here(&self, recordings: &str, hidden: bool) -> Result<HashMap<i64, Vec<RelatedHere>>> {
+        let rows: Vec<Tied> = sqlx::query_as(
+            "WITH tie AS (
+               SELECT from_recording AS asked, to_recording AS other, kind, 1 AS outgoing FROM recording_relation
+                 WHERE from_recording IN (SELECT value FROM json_each(?1))
+               UNION ALL SELECT to_recording, from_recording, kind, 0 FROM recording_relation
+                 WHERE to_recording IN (SELECT value FROM json_each(?1)))
+             SELECT x.asked, x.kind, x.outgoing, r.uuid AS uid, a.text AS title, r.version, r.duration_ms, r.owned,
+                    (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
+                       ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS track
+             FROM tie x JOIN recording r ON r.id = x.other JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+             WHERE x.kind NOT IN ('version_of', 'medley_of') AND (?2 OR r.hidden = 0)
+             ORDER BY x.asked, x.outgoing DESC, x.kind, r.owned DESC, a.text, r.id",
+        )
+        .bind(recordings)
+        .bind(hidden)
+        .fetch_all(self.reader())
+        .await?;
+        let on = self.tracks_on(&rows.iter().filter_map(|t| t.song.track).collect::<Vec<_>>()).await?;
+        let mut out: HashMap<i64, Vec<RelatedHere>> = HashMap::new();
+        for t in rows {
+            let tie = wire("recording_relation", "kind", t.kind, SongTie::parse)?;
+            let asked = t.song.asked;
+            let song = t.song.here(&on, false)?;
+            out.entry(asked).or_default().push(RelatedHere { tie, outgoing: t.outgoing, song });
         }
         Ok(out)
     }
@@ -326,6 +347,52 @@ struct Kin {
     duration_ms: Option<i64>,
     owned: bool,
     track: Option<i64>,
+}
+
+impl Kin {
+    /// `on`: the public id and the album of its track.
+    fn here(self, on: &HashMap<i64, (String, String)>, is_song: bool) -> Result<VersionHere> {
+        let on = self.track.and_then(|t| on.get(&t)).cloned();
+        Ok(VersionHere {
+            uid: uid_of("recording", self.uid)?,
+            title: self.title,
+            version: opt_wire("recording", "version", self.version, RecordingVersion::parse)?,
+            duration_ms: self.duration_ms.and_then(|d| u64::try_from(d).ok()),
+            owned: self.owned,
+            is_song,
+            track: on.as_ref().map(|(t, _)| uid_of("track", t.clone())).transpose()?,
+            album: on.map(|(_, album)| album),
+        })
+    }
+}
+
+/// A song something was made from, or that was made from something, as it is read.
+#[derive(sqlx::FromRow)]
+struct Tied {
+    kind: String,
+    outgoing: bool,
+    #[sqlx(flatten)]
+    song: Kin,
+}
+
+/// A song here that another was made from, or that was made from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedHere {
+    pub tie: SongTie,
+    /// The recording asked for is the one made from this song.
+    pub outgoing: bool,
+    pub song: VersionHere,
+}
+
+/// Each song in one of the two lists: what was made of it says more than that it is another version. The song itself
+/// stays among the versions, where a page names it.
+pub(crate) fn said_once(
+    mut versions: Vec<VersionHere>,
+    mut related: Vec<RelatedHere>,
+) -> (Vec<VersionHere>, Vec<RelatedHere>) {
+    related.retain(|r| !versions.iter().any(|v| v.is_song && v.uid == r.song.uid));
+    versions.retain(|v| !related.iter().any(|r| r.song.uid == v.uid));
+    (versions, related)
 }
 
 /// Another recording of a song that is here: a version of it, or somebody's cover.
@@ -503,6 +570,43 @@ mod tests {
         store.relate_versions().await.unwrap();
         assert_eq!(relations(&store).await, [of("Harlem - Lake Hall Sessions Volume 1"), of("Harlem - Versión 2004")]);
         assert_eq!(store.relate_versions().await.unwrap(), 0, "nothing new the second time");
+    }
+
+    /// What MusicBrainz says was made of what stands on both songs' pages, once.
+    #[tokio::test]
+    async fn a_remix_and_a_sample_are_named_on_both_pages() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("A/1.flac", "Youth", "Harlem", 200_000)).await;
+        add_file(&store, &kate("B/1.flac", "Odds", "Harlem (Remix)", 240_000)).await;
+        add_file(&store, &kate("C/1.flac", "Later", "Another", 100_000)).await;
+        store.relate_versions().await.unwrap();
+        let id = async |title: &str| {
+            count(&store, &format!("SELECT recording_id FROM recording_alias WHERE text = '{title}'")).await
+        };
+        let (song, remix, other) = (id("Harlem").await, id("Harlem (Remix)").await, id("Another").await);
+        for (from, to, kind) in [(remix, song, "remix_of"), (other, song, "samples")] {
+            sqlx::query("INSERT INTO recording_relation (from_recording, to_recording, kind, source) VALUES (?, ?, ?, 'musicbrainz')")
+                .bind(from)
+                .bind(to)
+                .bind(kind)
+                .execute(&store.writer)
+                .await
+                .unwrap();
+        }
+        let page = async |id: i64| {
+            let hidden = chorus_domain::catalog::HiddenRows::Exclude;
+            let p = store.recording_detail(Id::from_raw(id), hidden).await.unwrap().unwrap();
+            let related: Vec<_> = p.related.iter().map(|r| (r.tie.said(r.outgoing), r.song.title.clone())).collect();
+            (p.versions.into_iter().map(|v| v.title).collect::<Vec<_>>(), related)
+        };
+        let of = |said: &'static str, title: &str| (said, title.to_owned());
+        assert_eq!(
+            page(song).await,
+            (vec![], vec![of("Remixes", "Harlem (Remix)"), of("Sampled by", "Another")]),
+            "a remix isn't listed a second time as another version"
+        );
+        assert_eq!(page(remix).await, (vec!["Harlem".to_owned()], vec![]), "its head names the song already");
+        assert_eq!(page(other).await, (vec![], vec![of("Samples", "Harlem")]));
     }
 
     #[tokio::test]

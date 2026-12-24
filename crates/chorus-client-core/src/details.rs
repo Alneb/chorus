@@ -248,6 +248,8 @@ pub struct SongPage {
     pub version: Option<String>,
     /// The song it is a version of and its other versions here.
     pub versions: Vec<OtherVersion>,
+    /// What it was made from and what was made from it, each kind under its name ("Samples", "Remixes").
+    pub related: Vec<(&'static str, Vec<OtherVersion>)>,
 }
 
 /// Build a song page from what the server sent (pure: the read is [`song_page`]).
@@ -290,7 +292,14 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
             .collect(),
         version: r.version.and_then(version_said),
         versions: r.versions.clone(),
+        related: related(r),
     }
+}
+
+/// The server sends each kind together.
+fn related(r: &RecordingPage) -> Vec<(&'static str, Vec<OtherVersion>)> {
+    let kinds = r.related.chunk_by(|a, b| (a.tie, a.outgoing) == (b.tie, b.outgoing));
+    kinds.map(|k| (k[0].tie.said(k[0].outgoing), k.iter().map(|x| x.song.clone()).collect())).collect()
 }
 
 /// What kind of version it is, where that tells a person something.
@@ -329,8 +338,9 @@ pub async fn pin_copy(
 mod tests {
     use chorus_domain::asset::Service;
     use chorus_domain::audio::Codec;
+    use chorus_domain::catalog::SongTie;
     use chorus_domain::id::Uid;
-    use chorus_wire::catalog::AppearanceDto;
+    use chorus_wire::catalog::{AppearanceDto, RelatedSong};
 
     use super::*;
 
@@ -437,6 +447,11 @@ mod tests {
                 source: FactSource::MusicBrainz,
             }],
             versions: vec![],
+            related: vec![
+                made(SongTie::RemixOf, true, 6),
+                made(SongTie::Samples, false, 7),
+                made(SongTie::Samples, false, 8),
+            ],
             hidden: false,
             owned: true,
         };
@@ -447,5 +462,21 @@ mod tests {
         assert_eq!(p.people, [(Uid::from_u128(5), CreditRole::Producer)]);
         assert_eq!(p.appearances[0].label, "Album · disc 2 · track 6 · as \"Song (remaster)\"");
         assert_eq!(p.copies[0].label, "FLAC 16/44");
+        let kinds: Vec<_> = p.related.iter().map(|(name, songs)| (*name, songs.len())).collect();
+        assert_eq!(kinds, [("Remix of", 1), ("Sampled by", 2)]);
+    }
+
+    fn made(tie: SongTie, outgoing: bool, id: u128) -> RelatedSong {
+        let song = OtherVersion {
+            id: Uid::from_u128(id),
+            title: "Another".into(),
+            version: None,
+            duration_ms: None,
+            owned: true,
+            is_song: false,
+            track: None,
+            album: None,
+        };
+        RelatedSong { tie, outgoing, song }
     }
 }

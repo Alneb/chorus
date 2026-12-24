@@ -218,9 +218,9 @@ async fn the_queue_goes_on_with_similar_songs_for_those_who_want_it() {
     let all: Vec<String> = store.tracks_page(10, 0).await.unwrap().iter().map(|t| t.uid.to_string()).collect();
     let mut watching = connect(addr, &tui).await;
     expect(&mut watching, "welcome").await;
-    let one = json!({"expect": 0, "op": {"op": "replace", "tracks": [all[0]], "start": 0}});
-    let (st, q) = http(addr, "POST", "/api/queue", &phone, Some(one)).await;
-    assert_eq!((st, q["entries"].as_array().unwrap().len()), (200, 1), "off unless asked for");
+    let two = json!({"expect": 0, "op": {"op": "replace", "tracks": [all[1], all[0]], "start": 1}});
+    let (st, q) = http(addr, "POST", "/api/queue", &phone, Some(two)).await;
+    assert_eq!((st, q["entries"].as_array().unwrap().len()), (200, 2), "off unless asked for");
 
     // Switched on while the last song plays: it goes on from there, and the other devices see it.
     let (st, _) = http(addr, "PATCH", "/api/me/settings", &phone, Some(json!({"keep_playing": true}))).await;
@@ -232,7 +232,7 @@ async fn the_queue_goes_on_with_similar_songs_for_those_who_want_it() {
         }
     };
     let tracks: Vec<&str> = queue["entries"].as_array().unwrap().iter().map(|e| e["track"].as_str().unwrap()).collect();
-    assert_eq!((tracks[0], &queue["current"]), (all[0].as_str(), &q["current"]), "what plays is left alone");
+    assert_eq!((tracks[1], &queue["current"]), (all[0].as_str(), &q["current"]), "what plays is left alone");
     assert_eq!(tracks.len(), all.len(), "every other song of the artist, each once: {tracks:?}");
 }
 

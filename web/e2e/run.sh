@@ -23,7 +23,7 @@ trap cleanup EXIT
 mkdir -p "$work/music" "$work/data"
 chmod 777 "$work/music" "$work/data"
 
-# Two artists, three albums; a song's number is its pitch, so that no two sound the same.
+# Five artists, as a radio needs; a song's number is its pitch, so that no two sound the same.
 cat > "$work/songs.sh" <<'SONGS'
 n=0
 song() { # artist, album, year, number, title, seconds
@@ -41,6 +41,9 @@ song "The Testers" "Second Wind" 2004 2 "Calm" 45
 song "Ana Sample" "Lo fi" 2010 1 "Tape" 46
 song "Ana Sample" "Slow" 2012 1 "Drift" 420
 song "Ana Sample" "Slow" 2012 2 "Shore" 47
+song "Birch Row" "Fence" 2015 1 "Gate" 48
+song "Copper Kin" "Wire" 2016 1 "Spool" 49
+song "Dell" "Low" 2017 1 "Brook" 50
 SONGS
 run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
 "${run[@]}" --rm -v "$work/songs.sh:/songs.sh:ro" --entrypoint sh "$image" /songs.sh
@@ -51,7 +54,9 @@ if [ -n "${CHORUS_E2E_WEB:-}" ]; then web=$((port + 1)); else web=$port; fi
 for who in tester friend; do
   echo "$who-password" | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd "$who" --password-stdin > /dev/null
 done
-"${run[@]}" -d --name "$name" -p "127.0.0.1:$port:4533" \
+python3 "$here/../../docs/scripts/small-map.py" "$work/map.db" "The Testers" "Ana Sample" "Birch Row" "Copper Kin" Dell "Far Away"
+chmod 644 "$work/map.db"
+"${run[@]}" -d --name "$name" -v "$work/map.db:/map.db:ro" -e CHORUS_MUSIC_MAP=/map.db -p "127.0.0.1:$port:4533" \
   -e CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
   -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false -e CHORUS_GENIUS=false \
   -e CHORUS_DISCOVER=false "$image" > /dev/null

@@ -47,7 +47,7 @@
   {/if}
   <details>
     <summary>What the pattern can say</summary>
-    <small class="hint"><code>{"{source}"}</code>, <code>{"{albumartist}"}</code>, <code>{"{artist}"}</code>, <code>{"{album}"}</code>, <code>{"{year}"}</code>, <code>{"{disc}"}</code>, <code>{"{track}"}</code>, <code>{"{title}"}</code>, <code>{"{genre}"}</code>. <code>[…]</code> is left out when empty; a number can pad as <code>{"{track:02}"}</code>.</small>
+    <small class="hint"><code>{"{source}"}</code>, <code>{"{albumartist}"}</code>, <code>{"{artist}"}</code>, <code>{"{album}"}</code>, <code>{"{year}"}</code>, <code>{"{disc}"}</code>, <code>{"{track}"}</code>, <code>{"{title}"}</code>, <code>{"{genre}"}</code>. <code>[…]</code> is left out when empty; a number can pad as <code>{"{track:02}"}</code>; <code>{"{albumartist:first}"}</code> is an artist’s letter.</small>
   </details>
   <label class="choice">{names.download_format}
     <select class="field" value={o.download_format ?? "original"} onchange={(e) => { notices.attempt(change({ download_format: formatChoice(e.currentTarget.value) })); }}>

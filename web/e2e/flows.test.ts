@@ -196,17 +196,29 @@ void test("a song's menu puts it next", () =>
     await queueIs(page, ["> Gust", "Tape", "Calm"]);
   }));
 
-void test("a mix around a song starts with it", () =>
-  flow("mix", DESK, async (page) => {
+void test("a radio around a song starts with it", () =>
+  flow("radio", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
     await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
-    await page.getByRole("menuitem", { name: "Start a mix" }).click();
+    await page.getByRole("menuitem", { name: "Start radio" }).click();
     await sounds(page);
     const q = await ask<Queue>(page, "/api/queue");
     const first = await ask<Track>(page, `/api/library/tracks/${q.entries[0]?.track ?? ""}`);
     assert.equal(first.title, "Tape");
     assert.equal(q.entries[0]?.id, q.current);
     assert.equal(new Set(q.entries.map((e) => e.track)).size, q.entries.length, "no song twice");
+    // Its bar is over what comes next, with its controls and its end.
+    const bar = page.getByRole("region", { name: "Radio" });
+    await bar.getByText("Tape").waitFor();
+    await bar.getByRole("button", { name: "Radio controls" }).click();
+    const wander = bar.getByRole("slider", { name: "How far it goes" });
+    const heard = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/radio"));
+    await wander.fill("90");
+    assert.equal((await heard).status(), 200);
+    assert.equal((await ask<{ radio?: { controls: { wander: number } } }>(page, "/api/radio")).radio?.controls.wander, 90);
+    await page.screenshot({ path: `${SHOTS}/radio-controls.png` });
+    await bar.getByRole("button", { name: "Stop the radio" }).click();
+    await bar.waitFor({ state: "detached" });
   }));
 
 void test("a song put on a playlist is taken back", () =>
@@ -226,6 +238,32 @@ void test("a song put on a playlist is taken back", () =>
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     for (let i = 0; i < 20 && (await held()) !== 0; i++) await page.waitForTimeout(200);
     assert.equal(await held(), 0);
+  }));
+
+void test("every playlist is in one list, and folders an import made are tidied", () =>
+  flow("playlist folders", DESK, async (page) => {
+    interface Lists { folders: { id: string; name: string }[]; playlists: { name: string; folder: string | null }[] }
+    const make = async (at: string, data: object): Promise<string> => {
+      const made = await page.context().request.post(at, { data, headers: { Origin: URL } });
+      assert.equal(made.status(), 201);
+      return /"id":"([^"]+)"/.exec(await made.text())?.[1] ?? "";
+    };
+    const top = await make("/api/playlist-folders", { name: "ListenBrainz_recommendations", parent: null });
+    const week = await make("/api/playlist-folders", { name: "W26", parent: top });
+    await make("/api/playlists", { name: "Of that week", folder: week });
+    await page.goto("/playlists");
+    const main = page.getByRole("main");
+    await main.getByText("Of that week").waitFor();
+    assert.equal(await main.getByText("ListenBrainz_recommendations").count(), 0);
+    await main.getByRole("button", { name: "Folders", exact: true }).click();
+    await main.getByText("ListenBrainz").first().waitFor();
+    await main.getByRole("button", { name: "Tidy folders" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Tidy", exact: true }).click();
+    await main.getByRole("button", { name: "Tidy folders" }).waitFor({ state: "detached" });
+    const { folders, playlists } = await ask<Lists>(page, "/api/playlists");
+    assert.deepEqual(folders.map((f) => f.name), ["ListenBrainz"]);
+    assert.equal(playlists.find((p) => p.name === "Of that week")?.folder, folders[0]?.id);
+    await main.getByRole("button", { name: "Folders", exact: true }).click();
   }));
 
 void test("an album's files are saved as one ZIP", () =>
@@ -465,9 +503,27 @@ void test("a corrected song is written into its file, and taken back", () =>
     await page.getByText(", taken back").first().waitFor();
   }));
 
+void test("an artist turned away is on the page of what was learned, and comes back from there", () =>
+  flow("learned", DESK, async (page) => {
+    const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/artists?limit=50");
+    const who = items.find((a) => a.name === "The Testers");
+    assert.ok(who !== undefined);
+    await page.goto(`/artist/${who.id}`);
+    await page.getByRole("button", { name: /^More about/ }).first().click();
+    await page.getByRole("menuitem", { name: "No more of this artist" }).click();
+    await page.getByRole("link", { name: "History" }).first().click();
+    await page.getByRole("link", { name: "What it learned" }).click();
+    await page.getByRole("heading", { name: "Never played unasked" }).waitFor();
+    await page.getByRole("button", { name: "Bring back" }).click();
+    await page.getByRole("heading", { name: "Never played unasked" }).waitFor({ state: "detached" });
+    await page.reload();
+    await page.getByText("Nothing is ever hidden unless you say so.").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
+  }));
+
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
-    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",
+    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers",
     "/downloads", "/device", "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account", "/tidy", "/tidy/changes", "/tidy/names", "/tidy/sources",
     "/server", "/server/people", "/server/sources", "/server/settings", "/server/activity",
   ];
@@ -536,3 +592,22 @@ void test("a person made a guest has their own places, and nothing of the librar
     }, "friend");
   }
 });
+
+// The test server asks nobody outside, so its answer is made here.
+for (const [device, on] of [["desk", DESK], ["phone", PHONE]] as const) {
+  void test(`what is to come is a shelf of its own on a ${device}`, () => flow(`coming ${device}`, on, async (page) => {
+    const album = (title: string, artist: string, date: string): object => ({ at: `musicbrainz:release_group:${title}`, title, artist, date });
+    const shelves = [
+      { kind: "new_releases", albums: [album("Out Already", "The Testers", "2026-12-18")] },
+      { kind: "coming_releases", albums: [album("Tomorrow's Tape", "Ana Sample", "2027-01-02"), album("A Very Long Name for a Record Still to Come", "Birch Row", "2027-03-19")] },
+      { kind: "of_a_later_server", albums: [] },
+    ];
+    await page.route("**/api/discover/home", (route) => route.fulfill({ json: { shelves } }));
+    await page.goto("/search");
+    const shelf = page.locator("section", { hasText: "Coming soon" }).last();
+    await shelf.getByText("Tomorrow's Tape").waitFor();
+    assert.match(await shelf.innerText(), /Tomorrow's Tape\s+Ana Sample · 2 Jan[\s\S]*Birch Row · 19 Mar/);
+    assert.doesNotMatch(await shelf.innerText(), /Out Already/);
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/coming-${device}.png` });
+  }));
+}
