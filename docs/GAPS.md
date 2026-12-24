@@ -114,7 +114,6 @@ The web app, which is also the interface of the desktop app.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-001 | partial | M1 | D | Deleting a user, with a 30-day grace period to restore the account, is implemented but still needs end-to-end verification. | [API-ADMIN](design/API-ADMIN.md) |
-| G-014 | missing | M6 | D | The queue's API response does not embed track details, so the web app looks them up separately. | [CONNECT](design/CONNECT.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
@@ -201,6 +200,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
+| G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | The summary of the last scan's identification step is stored with the scan. | [API-CURATION](design/API-CURATION.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries are matched again after scans and merges, and expired sessions are purged. | [API](design/API.md) |
@@ -457,10 +457,10 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 37 | 15 | 10 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
-| D: web app | 48 | 3 | 2 | 53 |
+| D: web app | 49 | 3 | 1 | 53 |
 | E: library quality | 35 | 15 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 251 | 60 | 55 | 366 |
+| **all** | 252 | 60 | 54 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -469,7 +469,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
-| M6 | 44 | 1 | 3 | 48 |
+| M6 | 45 | 1 | 2 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 38 | 15 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
