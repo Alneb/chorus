@@ -8,8 +8,9 @@
 //!    no question). Equal titles are also sure with the artists (or a guest more) and **half** our
 //!    tracks agreeing, or with one shared id (owner, 2026-12-16: decide when several signs agree): a
 //!    bonus track or another mix of one song doesn't make it another album, and only the tracks that
-//!    agree are linked. Short of that it is a question, and only when the titles agree or enough
-//!    tracks do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours.
+//!    agree are linked. Short of that it is a question, and only when the titles agree or all our
+//!    tracks do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours, and
+//!    neither do six of nine (a collection has songs of every album; owner, 2026-12-24).
 //! 3. [`decide`] looks at all judged records together, because MusicBrainz lists an album once per
 //!    edition: the sure ones name the **album** (release group) and the recordings; the edition is
 //!    chosen only when something tells editions apart (our MBID, a barcode, the exact date).
@@ -24,8 +25,8 @@ use crate::lookup::{Query, Record, Related};
 use crate::model::{Facts, FieldId, RecordRef, ReleaseField, ReleaseGroupField};
 use crate::normal::{RecordingVersion, Title, fold};
 
-/// This many tracks agreeing make an album of **another** name worth a question: two different
-/// releases by one artist don't share three titles with equal lengths.
+/// This many tracks agreeing, and none of ours left over, make an album of **another** name worth a
+/// question.
 pub const PROOF_TRACKS: usize = 3;
 
 /// How a pair of tracks was found.
@@ -229,7 +230,8 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 0.88 }
     } else if tagged
         || (named && half(alignment.pairs.len()))
-        || (half(agreeing) && (titled || (half(by_id) && agreeing >= PROOF_TRACKS)))
+        || (titled && half(agreeing))
+        || (alignment.is_full() && half(by_id) && agreeing >= PROOF_TRACKS)
     {
         #[expect(clippy::cast_precision_loss, reason = "track counts are small")]
         let share = agreeing as f64 / alignment.ours.max(1) as f64;
@@ -516,6 +518,22 @@ mod tests {
         let q = query("Untrue", "Burial", vec![song()]);
         let other = record("c", "g", "Dubstep Allstars", "Burial", vec![song(), track(2, "Other", 200)]);
         assert_eq!(run(&q, &[other]), Decision::NoMatch);
+    }
+
+    /// A "best of" was asked to be the album most of its songs are from: three of its songs aren't on it.
+    #[test]
+    fn a_collection_is_not_the_album_most_of_its_songs_are_from() {
+        let songs = |of: std::ops::RangeInclusive<u32>| {
+            of.map(|n| with_isrc(track(n, &format!("Song {n}"), 200), &format!("CODE{n}"))).collect::<Vec<_>>()
+        };
+        let album = record("r", "g", "Harbour", "Band", songs(1..=12));
+        assert_eq!(
+            run(&query("The Best of Band", "Band", songs(7..=15)), std::slice::from_ref(&album)),
+            Decision::NoMatch
+        );
+        let all = run(&query("The Best of Band", "Band", songs(4..=9)), std::slice::from_ref(&album));
+        assert!(matches!(all, Decision::Review(_)), "every song is on it: perhaps the album under another name");
+        assert!(matches!(run(&query("Harbour", "Band", songs(7..=15)), &[album]), Decision::Sure(_)));
     }
 
     #[test]

@@ -12,10 +12,11 @@
 <div class="side">
   <Cover url={it.cover_url} {name} size={88} />
   <div class="what">
+    <small class="from">An album at {source(it.record.source)}</small>
     <b>{name}</b>
     {#if typeof it.artist === "string"}<span>{it.artist}</span>{/if}
     <small class="figures">{facts.join(" · ")}</small>
-    {#if typeof it.url === "string"}<small><a href={it.url} target="_blank" rel="noreferrer">See it at {source(it.record.source)}</a></small>{/if}
+    {#if typeof it.url === "string"}<small><a href={it.url} target="_blank" rel="noreferrer">See it there</a></small>{/if}
   </div>
 </div>
 
@@ -30,6 +31,9 @@
     display: grid;
     gap: 2px;
     overflow-wrap: anywhere;
+  }
+  .from {
+    color: var(--ink-soft);
   }
   a {
     text-decoration: underline;

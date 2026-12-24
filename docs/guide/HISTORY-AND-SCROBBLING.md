@@ -26,6 +26,8 @@ its own tab in **History**. **Share as a picture** makes an image of it.
 A play from an import or another app arrives as a name. When chorus can't tell which song that is, it is listed under
 **History → To check** (web only).
 
+- **Is this the same song?** lists plays chorus linked itself and has a doubt about. **Same song** keeps the link,
+  **Another song** takes it off.
 - For a **Best guess**, answer **Yes**, or **Another** to choose a different song.
 - For one that is **Not found**, press **Choose the song**.
 - **Not this one** keeps the play without a song. **Look again** asks MusicBrainz once more.

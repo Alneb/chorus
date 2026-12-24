@@ -116,13 +116,13 @@
 
 <Load {load}>
   <div bind:this={list} {@attach keys}>
-    {#if now.length > 0}<p class="keys">In a question: <kbd>Y</kbd> yes, <kbd>N</kbd> no, <kbd>L</kbd> later, <kbd>1</kbd> <kbd>2</kbd> play either side, <kbd>↑</kbd> <kbd>↓</kbd> move.</p>{/if}
+    {#if now.length > 0}<p class="first">A yes can be undone under Changes. A no is for good. <span class="keys">Keys: <kbd>Y</kbd> yes, <kbd>N</kbd> no, <kbd>L</kbd> later, <kbd>1</kbd> <kbd>2</kbd> play, <kbd>↑</kbd> <kbd>↓</kbd> move.</span></p>{/if}
     {#each groups as g (g.key)}
       {@const most = shown[g.key] ?? SHOWN}
       {@const open = g.items.filter((r) => r.decidable)}
-      <section aria-label={g.title}>
+      <section aria-label="{answers(g).ask} {g.title}">
         <header>
-          <div><h3>{g.title} <small>{g.items.length.toLocaleString()}</small></h3><p>{answers(g).ask} {g.why}</p></div>
+          <div><h3>{answers(g).ask} <small>{g.items.length.toLocaleString()}</small></h3>{#if g.title !== ""}<p>{g.title}. {g.why}</p>{/if}</div>
           {#if open.length > 1}
             <div class="acts">
               <button type="button" class="quiet small" disabled={busy} onclick={() => { run(() => decide(open, "accept")); }}>{answers(g).yes}: all {open.length.toLocaleString()}</button>
@@ -136,7 +136,7 @@
         {#if g.items.length > most}<button type="button" class="quiet" onclick={() => { shown[g.key] = most + SHOWN * 2; }}>Show more like this</button>{/if}
       </section>
     {:else}
-      <p>Nothing to decide. New questions come up when the library is read.</p>
+      <p>Nothing to decide.</p>
     {/each}
     {#if items.length > now.length}<p>{count(items.length - now.length, "question")} left for later. <button type="button" class="quiet small" onclick={() => { curation.later = []; }}>Show them</button></p>{/if}
     {#if total > items.length}<p>{count(total - items.length, "more question")} after these.</p>{/if}
@@ -176,7 +176,7 @@
     border-radius: 4px;
     font: inherit;
   }
-  .keys {
+  .first {
     margin-bottom: 12px;
   }
   @media (max-width: 720px), (hover: none) {

@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import type { Schemas } from "../api/client";
   import type { Track } from "../data";
-  import { ago, clock, count, formatFrom } from "../format";
+  import { ago, clock, count, format, streams } from "../format";
   import { told } from "../besides";
   import { player } from "../player";
   import Cover from "./Cover.svelte";
@@ -22,12 +22,13 @@
   const list = new Intl.ListFormat("en");
   const length = (ms: number | null | undefined): string => (ms === null || ms === undefined || ms === 0 ? "" : clock(ms));
   const first = $derived(sent[0]);
+  const from = $derived(song === undefined ? undefined : streams(song));
   const how = $derived(song === undefined || first === undefined ? undefined : told(first.text, song));
 </script>
 
 <li>
   <div class="sent">
-    <small class="soft">You played</small>
+    <small class="soft">Your history says</small>
     {#each sent as s (s.key)}
       <span class="what"><b>{s.text.title}</b>
         <span>{[s.text.artist, s.text.release ?? "", length(s.text.duration_ms)].filter((x) => x !== "").join(" · ")}</span>
@@ -38,8 +39,9 @@
     {#if song !== undefined}
       <button type="button" class="pic" aria-label="Play {song.title}" onclick={() => { player.play({ kind: "tracks" }, [song.id]); }}><Cover url={song.cover_url} name={song.album} size={64} /><span class="p"><Icon name="play" fill size={13} /></span></button>
       <div class="what">
+        <small class="soft">chorus took it for {from === undefined ? "your file" : `a stream from ${from}`}</small>
         <SongNames t={song} />
-        <small class="soft">{[length(song.duration_ms), formatFrom(song)].filter((x) => x !== "").join(" · ")}</small>
+        <small class="soft">{[length(song.duration_ms), song.codec_known === false ? "" : format(song)].filter((x) => x !== "").join(" · ")}</small>
         {#if how !== undefined}<small>{#if how.differs.length > 0}<b>{list.format(how.differs)}</b>{#if how.agrees.length > 0}<span class="soft">; same {list.format(how.agrees)}</span>{/if}{:else}<span class="soft">Same {list.format(how.agrees)}</span>{/if}</small>{/if}
       </div>
     {:else}<p>{@render none?.()}</p>{/if}

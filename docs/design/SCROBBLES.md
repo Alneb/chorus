@@ -182,7 +182,7 @@ most played first, 40 in a pass.
 | Route (scope `scrobble`) | `chorusd` | What it does |
 |---|---|---|
 | `GET /api/listens/unlinked` | `listens unlinked` | Texts without a song, most played first, and how far the search is |
-| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first |
+| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first. Left out are those that only write the same names otherwise: a guest, a remaster, a composer before the title, an artist known by both names |
 | `PUT /api/listens/links/{key}` | `listens link` | Links a text by hand. Linking it to the song it has confirms the link |
 | `DELETE /api/listens/links/{key}?keep` | `listens unlink` | Removes a link. Unless `keep=false`, no automatic method links the text again |
 | `POST /api/listens/resolve` | `listens resolve` | Tries all unlinked texts now |
