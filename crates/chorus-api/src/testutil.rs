@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use chorus_auth::ServerKey;
+use chorus_services::Store;
 use chorus_services::transcode::Transcoder;
-use chorus_store::Store;
 
 use crate::ApiState;
 use crate::mode::Deployment;
