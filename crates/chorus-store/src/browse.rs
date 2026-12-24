@@ -11,13 +11,14 @@
 use std::collections::{HashMap, HashSet};
 
 use chorus_domain::asset::Provenance;
-use chorus_domain::audio::Codec;
+use chorus_domain::audio::{AudioClass, Codec};
 use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel, resolve};
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::loudness::Loudness;
 use chorus_domain::path::FileLoc;
 use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::time::DurationMs;
 
 use crate::{Result, Store, StoreError};
 
@@ -99,13 +100,30 @@ pub struct TrackRow {
     pub genres: Vec<String>,
 }
 
+impl TrackRow {
+    /// The codec and kbit/s its original is sent in: its file's, but a part of a longer file is cut out as FLAC.
+    pub fn sent_as(&self) -> (Codec, Option<u32>) {
+        /// What a CD takes unpacked, which a FLAC made of a lossy file stays under.
+        const CD_KBPS: u32 = 1_411;
+        match &self.source {
+            RowSource::File { part: true, .. } if self.codec.class() == AudioClass::Lossy => {
+                (Codec::Flac, Some(CD_KBPS))
+            }
+            RowSource::File { part: true, .. } => (Codec::Flac, self.bitrate_kbps),
+            RowSource::File { .. } | RowSource::Stream(_) => (self.codec, self.bitrate_kbps),
+        }
+    }
+}
+
 /// What a listed track's best copy is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowSource {
-    /// `also`: the provider that has the song too.
+    /// `also`: the provider that has the song too. `part`: the file holds more songs [G-060], so its size and format
+    /// aren't what a client gets.
     File {
         path: String,
         size: u64,
+        part: bool,
         also: Option<ProviderId>,
     },
     Stream(ProviderId),
@@ -135,8 +153,10 @@ pub enum PlaySource {
 }
 
 impl PlaySource {
+    /// What is sent when nothing is converted. A part of a file is cut out of it, losslessly.
     pub const fn codec(&self) -> Codec {
         match self {
+            Self::File(PlayableFile { part: Some(_), .. }) => Codec::Flac,
             Self::File(f) => f.codec,
             Self::Stream(s) => s.codec,
         }
@@ -144,6 +164,7 @@ impl PlaySource {
 
     pub const fn bitrate_kbps(&self) -> Option<u32> {
         match self {
+            Self::File(PlayableFile { part: Some(_), .. }) => None,
             Self::File(f) => f.bitrate_kbps,
             Self::Stream(s) => s.bitrate_kbps,
         }
@@ -168,6 +189,16 @@ pub struct PlayableFile {
     /// With path and size, identifies this exact version of the file (transcode cache key).
     pub mtime_ms: i64,
     pub bitrate_kbps: Option<u32>,
+    /// The song is only this part of the file [G-060].
+    pub part: Option<PlayedPart>,
+}
+
+/// Where a song is in a longer file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlayedPart {
+    pub start: DurationMs,
+    /// `None`: to the file's end.
+    pub end: Option<DurationMs>,
 }
 
 /// A release's file as a cover art source ([`Store::release_art_files`]).
@@ -361,6 +392,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let mut genres = self.genres_of_tracks(&list).await?;
+        let parts = self.parts_of_tracks(&list).await?;
         let rows = sqlx::query!(
             r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
@@ -408,7 +440,8 @@ impl Store {
                 source: match (r.path, r.provider) {
                     (Some(path), _) => {
                         let also = r.streams.and_then(|p| ProviderId::parse(&p));
-                        RowSource::File { path, size: u64_of(r.size.unwrap_or(0)), also }
+                        let part = parts.get(&r.id).is_some_and(|files| files.contains(&path));
+                        RowSource::File { path, size: u64_of(r.size.unwrap_or(0)), part, also }
                     }
                     (None, provider) => RowSource::Stream(provider_of(provider)?),
                 },
@@ -417,6 +450,24 @@ impl Store {
             out.push((r.id, row));
         }
         Ok(in_order(ids, out))
+    }
+
+    /// The files holding several songs [G-060] that these tracks' copies are parts of: rare, so asked apart.
+    async fn parts_of_tracks(&self, list: &str) -> Result<HashMap<i64, Vec<String>>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT t.id, f.path FROM track t
+             JOIN copy c ON c.recording_id = t.recording_id AND c.segment_start_ms IS NOT NULL
+             JOIN file f ON f.id = c.file_id
+             WHERE t.id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(list)
+        .fetch_all(self.reader())
+        .await?;
+        let mut out: HashMap<i64, Vec<String>> = HashMap::new();
+        for (track, file) in rows {
+            out.entry(track).or_default().push(file);
+        }
+        Ok(out)
     }
 
     /// A release's tracks in disc/track order.

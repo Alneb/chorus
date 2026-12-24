@@ -61,8 +61,8 @@ page or under **Downloads** fetches it once more.
 |---|---|
 | **Keep every loved song** | Fetches all loved songs, and new ones as you love them |
 | **Keep what plays** | Keeps songs you played lately and the next ones; the oldest make room |
-| **They take at most** | Room for **Keep what plays** |
-| **New downloads** | The quality of what is fetched from now on |
+| **Room for them** | How much space **Keep what plays** may take |
+| **Quality of new downloads** | The quality of what is fetched from now on |
 
 Downloads to the phone run on any network, including mobile data.
 

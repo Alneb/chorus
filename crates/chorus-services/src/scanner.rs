@@ -6,11 +6,13 @@
 //! 2. **diff**: compare with the index's fingerprints. Unchanged files (same size and mtime) are
 //!    only marked as seen; their tags are not re-read. This is what makes a rescan of an
 //!    unchanged 100k library cost a directory walk and one indexed UPDATE per file.
+//!    **2b, CUE sheets**: the new and changed ones are read, and tell which audio files hold several songs; a file
+//!    whose sheet is new, edited or gone is read again though it is unchanged (`cues`).
 //! 3. **read**: read tags and audio properties of new/changed files with lofty, in parallel on
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
 //!    read here too, from the same native tag read. A new file that is a lost one at another path
-//!    takes over its row (`moved`).
+//!    takes over its row (`moved`). A file that a sheet divides is indexed as a song for each part.
 //!    **3b, lyrics**: sidecar files (`.lrc`, `.elrc`, `.srt`, `.ttml`, plain `.txt`) that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //!    **3c, origins**: every copy's origin (rip, download from Spotify…) is read again from its
@@ -18,7 +20,7 @@
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
 //! 5. **sweep**: only when the walk completed, mark audio files the scan did not see as missing, delete
-//!    the sidecars it did not see, then settle entities left without files. A walk that failed
+//!    the sidecars and CUE sheets it did not see, then settle entities left without files. A walk that failed
 //!    part-way changes nothing.
 //!
 //! A scan can be stopped ([`Scanner::with_stop`], the server shutting down): it ends between two
@@ -46,8 +48,8 @@ use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{
-    AlbumFrom, EditionFacts, FileFingerprint, IdentifyReport, NewLocalFile, ScanCounts, ScanId, SidecarVersion, Store,
-    StoreError, TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, FilePart, IdentifyReport, NewLocalFile, ScanCounts, ScanId,
+    SidecarVersion, Store, StoreError, TagArtist, TagFacts, WriteTx,
 };
 use chorus_wire::curation::ScanProgress;
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
@@ -60,6 +62,7 @@ use tracing::{info, warn};
 
 use crate::hearing::Ears;
 use crate::rawtags::{self, WholeRead};
+use cues::{Cues, Division, Library};
 use moved::Lost;
 use walk::{Found, Walked};
 
@@ -90,6 +93,8 @@ pub struct ScanReport {
 struct ReadFile {
     file: NewLocalFile,
     lyrics: Vec<Version>,
+    /// The songs its CUE sheet divides it into; empty: it is one. The error of a sheet that can't be of this file.
+    parts: Result<Vec<FilePart>, String>,
 }
 
 /// Scans one library root into the store.
@@ -208,7 +213,7 @@ impl Scanner {
     ) -> Result<IdentifyReport, ScanError> {
         let (started_at, root) = (now_ms(), self.root.as_path());
         self.report(started_at, ScanStage::Walk, 0, None);
-        let Walked { audio: found, sidecars, unread, broken_off, .. } = self.walked(counts).await;
+        let Walked { audio: found, sidecars, sheets, unread, broken_off, .. } = self.walked(counts).await;
         // A walk cut short saw only some files: nothing may be concluded from it.
         self.go_on()?;
         let songs = SongIndex::new(&found);
@@ -224,7 +229,9 @@ impl Scanner {
         }
         let walk_complete = !broken_off && !emptied;
         let mut lost = self.lost(dir, &found, &known, &unread, walk_complete).await?;
-        let (unchanged, to_read) = diff(found, &known);
+        let library = Library { audio: &found, known: &known, unread: &unread, walk_complete };
+        let cues = self.cues((dir, scan), sheets, library, counts).await?;
+        let (unchanged, to_read) = diff(found, &known, &cues.again);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
         self.touch(scan, &unchanged).await?;
@@ -235,34 +242,13 @@ impl Scanner {
         info!(stage = "read", files = to_read.len(), workers = self.workers, "reading tags");
         for (i, batch) in to_read.chunks(BATCH).enumerate() {
             let read_started = Instant::now();
-            let read = self.read_batch(batch).await;
+            let read = self.read_batch(batch, &cues).await;
             // A batch cut short isn't written: its files are read by the next scan.
             self.go_on()?;
             let moved = self.moved(&read, &known, &mut lost).await;
             let read_ms = read_started.elapsed().as_millis();
             let write_started = Instant::now();
-            let mut tx = self.store.write().await?;
-            for item in read {
-                match item {
-                    Ok(ReadFile { file, lyrics }) => {
-                        let key = path_key(&file.path);
-                        if let Some(id) = moved.get(&key) {
-                            tx.file_moved(dir, *id, &file.path).await?;
-                        } else if !known.contains_key(&key) {
-                            counts.new += 1;
-                        }
-                        tx.upsert_local_file(&file, scan).await?;
-                        tx.replace_embedded_lyrics(scan, &file.path, &lyrics).await?;
-                        reread.insert(key);
-                        counts.read += 1;
-                    }
-                    Err(e) => {
-                        warn!(stage = "read", error = %e, "could not read a file; it stays out of the index");
-                        counts.errors += 1;
-                    }
-                }
-            }
-            tx.commit().await?;
+            reread.extend(self.write_batch((dir, scan), read, &moved, (&known, &cues.again), counts).await?);
             self.report(started_at, ScanStage::Read, counts.read + counts.errors, total);
             let write_ms = write_started.elapsed().as_millis();
             info!(
@@ -276,10 +262,48 @@ impl Scanner {
             );
         }
 
+        self.keep_sheets(scan, &cues.read).await?;
         self.read_sidecars(scan, sidecars, &known, &songs, &reread, counts).await?;
         self.settle_origins(dir).await?;
         self.go_on()?;
         self.identify_and_sweep(started_at, scan, counts, walk_complete).await
+    }
+
+    /// Write what was read of a batch into the index, in one transaction. `moved`: the lost files among it, by their
+    /// new place; `again`: those read again though unchanged. Returns the keys of the files read.
+    async fn write_batch(
+        &self,
+        (dir, scan): (LibraryDirId, ScanId),
+        read: Vec<Result<ReadFile, String>>,
+        moved: &HashMap<String, i64>,
+        (known, again): (&HashMap<String, FileFingerprint>, &HashSet<String>),
+        counts: &mut ScanCounts,
+    ) -> Result<Vec<String>, ScanError> {
+        let mut keys = Vec::with_capacity(read.len());
+        let mut tx = self.store.write().await?;
+        for item in read {
+            match item {
+                Ok(file) => {
+                    let key = path_key(&file.file.path);
+                    if let Some(id) = moved.get(&key) {
+                        tx.file_moved(dir, *id, &file.file.path).await?;
+                    } else if !known.contains_key(&key) {
+                        counts.new += 1;
+                    }
+                    if !write(&mut tx, scan, &file, again.contains(&key)).await? {
+                        counts.errors += 1;
+                    }
+                    keys.push(key);
+                    counts.read += 1;
+                }
+                Err(e) => {
+                    warn!(stage = "read", error = %e, "could not read a file; it stays out of the index");
+                    counts.errors += 1;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(keys)
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have
@@ -353,7 +377,13 @@ impl Scanner {
             info!(stage = "sweep", "marking files the scan did not see as missing");
             let mut tx = self.store.write().await?;
             let sidecars_gone = tx.drop_unseen_sidecars(scan).await?;
-            info!(stage = "sweep", sidecars = sidecars_gone, "deleted the lyrics sidecars the walk did not see");
+            let sheets_gone = tx.drop_unseen_sheets(scan).await?;
+            info!(
+                stage = "sweep",
+                sidecars = sidecars_gone,
+                sheets = sheets_gone,
+                "deleted the lyrics sidecars and CUE sheets the walk did not see"
+            );
             counts.gone = tx.mark_missing(scan).await?;
             let pruned = tx.settle_library().await?;
             tx.commit().await?;
@@ -448,14 +478,15 @@ impl Scanner {
     }
 
     /// Read a batch in parallel on the blocking pool, keeping the batch's order.
-    async fn read_batch(&self, batch: &[Found]) -> Vec<Result<ReadFile, String>> {
+    async fn read_batch(&self, batch: &[Found], cues: &Cues) -> Vec<Result<ReadFile, String>> {
         let per_worker = batch.len().div_ceil(self.workers).max(1);
         let mut set = JoinSet::new();
         for (n, part) in batch.chunks(per_worker).enumerate() {
             let part = part.to_vec();
-            let (root, stop) = (Arc::clone(&self.root), self.stop.clone());
+            let (root, stop, of) = (Arc::clone(&self.root), self.stop.clone(), Arc::clone(&cues.of));
             set.spawn_blocking(move || {
-                let read = part.iter().take_while(|_| !stop.is_cancelled()).map(|f| read_file(&root, f));
+                let going = part.iter().take_while(|_| !stop.is_cancelled());
+                let read = going.map(|f| read_file(&root, f, of.get(&f.key)));
                 (n, read.collect::<Vec<_>>())
             });
         }
@@ -520,7 +551,7 @@ pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
 fn sidecar_format(path: &Path) -> Option<Sidecar> {
     match LibraryFile::of_path(path)? {
         LibraryFile::Lyrics(sidecar) => Some(sidecar),
-        LibraryFile::Audio | LibraryFile::Playlist(_) => None,
+        LibraryFile::Audio | LibraryFile::Cue | LibraryFile::Playlist(_) => None,
     }
 }
 
@@ -597,12 +628,37 @@ fn embedded_versions(found: Vec<crate::rawtags::EmbeddedLyrics>) -> Vec<Version>
     out
 }
 
-/// Stage 2: split into (unchanged keys, files to read).
-fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<String>, Vec<Found>) {
+/// Write one read file into the index. `kept`: the file itself is unchanged, so a sheet that can't be of it leaves it as
+/// it is; a new file is then one song. Returns whether its sheet, if any, was right.
+async fn write(tx: &mut WriteTx, scan: ScanId, read: &ReadFile, kept: bool) -> Result<bool, StoreError> {
+    let ReadFile { file, lyrics, parts } = read;
+    if let Err(e) = parts {
+        warn!(stage = "read", error = %e, "a CUE sheet that can't be of its file; it changes nothing");
+        if kept {
+            tx.touch_files(scan, &[path_key(&file.path)]).await?;
+            return Ok(false);
+        }
+    }
+    match parts {
+        Ok(parts) if !parts.is_empty() => tx.upsert_file_parts(file, parts, scan).await?,
+        _ => {
+            tx.upsert_local_file(file, scan).await?;
+            tx.replace_embedded_lyrics(scan, &file.path, lyrics).await?;
+        }
+    }
+    Ok(parts.is_ok())
+}
+
+/// Stage 2: split into (unchanged keys, files to read). `again`: to read though unchanged.
+fn diff(
+    found: Vec<Found>,
+    known: &HashMap<String, FileFingerprint>,
+    again: &HashSet<String>,
+) -> (Vec<String>, Vec<Found>) {
     let mut unchanged = Vec::new();
     let mut to_read = Vec::new();
     for f in found {
-        if known.get(&f.key) == Some(&f.fp) {
+        if known.get(&f.key) == Some(&f.fp) && !again.contains(&f.key) {
             unchanged.push(f.key);
         } else {
             to_read.push(f);
@@ -611,8 +667,9 @@ fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<Str
     (unchanged, to_read)
 }
 
-/// Stage 3, one file: tags + properties → [`NewLocalFile`], and its embedded lyrics.
-fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
+/// Stage 3, one file: tags + properties → [`NewLocalFile`], its embedded lyrics, and the songs in it by the sheet that
+/// divides it, else by the one in its own tags.
+fn read_file(root: &LibRoot, f: &Found, sheet: Option<&Division>) -> Result<ReadFile, String> {
     let abs = root.join(&f.rel);
     let WholeRead { tagged, raw } = rawtags::read_whole(&abs)?;
     let props = tagged.properties();
@@ -631,7 +688,15 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
         raw_tags: Some(raw.tags),
         path: f.rel.clone(),
     };
-    Ok(ReadFile { file, lyrics: embedded_versions(raw.lyrics) })
+    let own = match (sheet, &raw.cue_sheet) {
+        (None, Some(text)) => cues::embedded(text, &f.key).map_err(|e| format!("{}: its CUESHEET: {e}", f.key)),
+        _ => Ok(None),
+    };
+    let parts = own.and_then(|own| match sheet.or(own.as_ref()) {
+        Some(d) => d.parts(file.duration, &file.tags),
+        None => Ok(Vec::new()),
+    });
+    Ok(ReadFile { file, lyrics: embedded_versions(raw.lyrics), parts })
 }
 
 /// lofty's container type → chorus's codec. MP4 can hold ALAC as well as AAC; calling it AAC is
@@ -826,6 +891,9 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
     }
 }
 
+#[cfg(test)]
+mod cue_tests;
+mod cues;
 #[cfg(test)]
 mod lyrics_tests;
 mod moved;

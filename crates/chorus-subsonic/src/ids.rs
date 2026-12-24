@@ -3,9 +3,14 @@
 //! entity, and [`SubsonicId::find`] gives back the typed row id that holds it today: an album id
 //! can never be looked up as a track, and an id merged away since an app cached it is followed
 //! to the survivor (Subsonic has no redirect to answer with).
+//!
+//! A song of a streaming provider that nobody used yet has no uuid. Its id is the stream itself
+//! (`st-<provider>.<its id there>`), so it stays right for as long as an app keeps it, and names the
+//! same song after the song got its row ([`crate::found`]).
 
 use chorus_domain::entity::{Artist, Playlist, Release, Track};
 use chorus_domain::id::{Id, Uid};
+use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_services::model::HasUid;
 use chorus_services::{ServiceError, Services};
 
@@ -22,12 +27,13 @@ pub enum SubsonicId {
 }
 
 /// The kind and uuid of a well-formed id (not yet looked up).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Parsed {
     Artist(Uid<Artist>),
     Album(Uid<Release>),
     Track(Uid<Track>),
     Playlist(Uid<Playlist>),
+    Stream(StreamRef),
 }
 
 fn parse(s: &str) -> Option<Parsed> {
@@ -38,8 +44,22 @@ fn parse(s: &str) -> Option<Parsed> {
         "tr" => Uid::parse(rest).ok().map(Parsed::Track),
         // A cover's id also says which state of the playlist it shows ([`playlist_cover`]).
         "pl" => Uid::parse(rest.split_once('_').map_or(rest, |(id, _)| id)).ok().map(Parsed::Playlist),
+        "st" => {
+            let (provider, key) = rest.split_once('.')?;
+            let provider = ProviderId::parse(provider)?;
+            let key = if provider == ProviderId::Bandcamp { bandcamp_page(key) } else { key.to_owned() };
+            StreamRef::parse(provider, &key).ok().map(Parsed::Stream)
+        }
         _ => None,
     }
+}
+
+/// What every Bandcamp page starts with.
+const HTTPS: &str = "https://";
+
+/// The page in a Bandcamp song's id, where it has no slash: some apps make file names of ids.
+fn bandcamp_page(key: &str) -> String {
+    format!("{HTTPS}{}", key.replace('~', "/"))
 }
 
 impl SubsonicId {
@@ -53,6 +73,7 @@ impl SubsonicId {
             Some(Parsed::Album(u)) => live(svc, u).await?.map(Self::Album),
             Some(Parsed::Track(u)) => live(svc, u).await?.map(Self::Track),
             Some(Parsed::Playlist(u)) => live(svc, u).await?.map(Self::Playlist),
+            Some(Parsed::Stream(s)) => svc.library().track_of_stream(&s).await?.map(Self::Track),
             None => None,
         })
     }
@@ -78,6 +99,18 @@ pub fn track(id: Uid<Track>) -> String {
 pub fn playlist(id: Uid<Playlist>) -> String {
     format!("pl-{id}")
 }
+/// The id of a song that only a provider has yet.
+pub fn stream(at: &StreamRef) -> String {
+    let key = at.key();
+    format!("st-{}.{}", at.provider(), key.strip_prefix(HTTPS).unwrap_or(&key).replace('/', "~"))
+}
+/// The stream a [`stream`] id names.
+pub fn stream_of(s: &str) -> Option<StreamRef> {
+    match parse(s) {
+        Some(Parsed::Stream(at)) => Some(at),
+        _ => None,
+    }
+}
 /// The `coverArt` of a playlist: another one after every change of it, since apps keep a picture by its id.
 pub fn playlist_cover(id: Uid<Playlist>, revision: u64) -> String {
     format!("pl-{id}_{revision}")
@@ -99,5 +132,23 @@ mod tests {
         assert_eq!(parse("tr-40"), None, "row ids are no longer ids");
         assert_eq!(parse("tr-00000000-0000-0000-0000-000000000000"), None);
         assert_eq!(parse("xx-0190f3a4-7b2c-7d3e-8f40-123456789abc"), None);
+    }
+
+    #[test]
+    fn a_found_songs_id_is_its_stream() {
+        let is = |provider, key: &str, id: &str| {
+            let at = StreamRef::parse(provider, key).unwrap();
+            assert_eq!(stream(&at), id);
+            assert_eq!(stream_of(id), Some(at));
+        };
+        is(ProviderId::YtMusic, "4IJI6-oi_hI", "st-ytmusic.4IJI6-oi_hI");
+        is(ProviderId::YouTube, "4IJI6soiQhI", "st-youtube.4IJI6soiQhI");
+        is(ProviderId::SoundCloud, "123456", "st-soundcloud.123456");
+        let page = "https://caribouband.bandcamp.com/track/odessa-2";
+        is(ProviderId::Bandcamp, page, "st-bandcamp.caribouband.bandcamp.com~track~odessa-2");
+        for wrong in ["st-", "st-ytmusic", "st-ytmusic.", "st-ytmusic.short", "st-elsewhere.4IJI6soiQhI", "4IJI6soiQhI"]
+        {
+            assert_eq!(stream_of(wrong), None, "{wrong}");
+        }
     }
 }

@@ -25,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::asset::{CopyKind, FileKind, Origin, Provenance, Service};
+use chorus_domain::asset::{FileKind, Provenance};
 use chorus_domain::audio::Codec;
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::change::{Change, Op};
@@ -45,7 +45,11 @@ use crate::{Result, Store, StoreError, WriteTx};
 
 mod albums;
 mod artists;
+mod parts;
 mod songs;
+
+use parts::CopyOrigin;
+pub use parts::FilePart;
 
 /// One credited artist as a file's tags name it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,7 +230,8 @@ pub(crate) fn path_str(p: &LibPath) -> Result<&str> {
 impl WriteTx {
     /// Index one scanned file: resolve (or create) its artists, release, recording and track,
     /// then insert or update its `file` row and its whole-file `copy`. Records `Assets` for the
-    /// recording (and for the previous recording, when re-tagging moved the file to another one).
+    /// recording (and for the previous recording, when re-tagging moved the file to another one). A file that was
+    /// divided into songs ([`WriteTx::upsert_file_parts`]) is one song again.
     pub async fn upsert_local_file(&mut self, f: &NewLocalFile, scan: ScanId) -> Result<Id<Recording>> {
         if f.tags.artists.is_empty() || f.tags.album_artists.is_empty() {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
@@ -236,44 +241,52 @@ impl WriteTx {
         let f: &NewLocalFile = &read;
         // A file belongs to the directory its scan walks (trap 1).
         let dir = self.scan_dir(scan).await?;
+        let previous: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT c.id, c.recording_id FROM copy c JOIN file f ON f.id = c.file_id
+             WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL",
+        )
+        .bind(dir)
+        .bind(path_str(&f.path)?)
+        .fetch_optional(self.conn())
+        .await?;
         let Placed { release: rel, recording: rec, track } = match self.written_here(dir, f).await? {
             Some(placed) => placed,
-            None => self.place_by_tags(dir, f).await?,
+            None => self.place_by_tags(dir, f, previous.map(|(copy, _)| copy)).await?,
         };
         let recording = Id::from_raw(rec);
 
-        let path = path_str(&f.path)?;
-        let previous = sqlx::query_scalar!(
-            r#"SELECT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL"#,
-            dir,
-            path
-        )
-        .fetch_optional(self.conn())
-        .await?;
+        let file = self.index_audio(dir, f, scan).await?;
+        // A copy already there keeps its origin here; `settle_origins` reads its (new) path at the scan's end.
+        let origin = match self.leave_parts(file).await? {
+            Some(of_its_parts) => of_its_parts,
+            None => CopyOrigin::of_new(f, self.now()),
+        };
+        self.upsert_whole_file_copy(f, file, rec, track, &origin).await?;
+        self.own(rec, track).await?;
+        self.set_people(rec, &f.tags.people).await?;
+        self.put_file_claims(f, file, &Placed { release: rel, recording: rec, track }).await?;
+
+        self.record(Change::Assets { recording });
+        if let Some((_, prev)) = previous.filter(|(_, p)| *p != rec) {
+            self.record(Change::Assets { recording: Id::from_raw(prev) });
+        }
+        Ok(recording)
+    }
+
+    /// The file itself, whatever is in it: its row and its tags.
+    async fn index_audio(&mut self, dir: i64, f: &NewLocalFile, scan: ScanId) -> Result<i64> {
         let root = self.ensure_root(dir, &f.path).await?;
         let fp = FileFingerprint { size: f.size, mtime: f.mtime };
         let file = self.upsert_file(FileKind::Audio, &f.path, fp, (dir, root.map(|r| r.0)), scan).await?;
         if let Some(raw) = &f.raw_tags {
             self.record_tags(file, raw).await?;
         }
-        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase. A copy
-        // already there keeps its origin here; `settle_origins` reads its (new) path at the scan's end.
-        let origin = Origin::infer(&f.path, f.codec);
-        self.upsert_whole_file_copy(f, file, rec, track, origin).await?;
-        self.own(rec, track).await?;
-        self.set_people(rec, &f.tags.people).await?;
-        self.put_file_claims(f, file, &Placed { release: rel, recording: rec, track }).await?;
-
-        self.record(Change::Assets { recording });
-        if let Some(prev) = previous.filter(|p| *p != rec) {
-            self.record(Change::Assets { recording: Id::from_raw(prev) });
-        }
-        Ok(recording)
+        Ok(file)
     }
 
-    /// Where the file's tags (and what was done by hand since) put it, each part created if new.
-    async fn place_by_tags(&mut self, dir: i64, f: &NewLocalFile) -> Result<Placed> {
+    /// Where the file's tags (and what was done by hand since to `copy`, the one it has) put it, each part created if
+    /// new.
+    async fn place_by_tags(&mut self, dir: i64, f: &NewLocalFile, copy: Option<i64>) -> Result<Placed> {
         let path = path_str(&f.path)?;
         let release = self.resolve_release(&f.tags, Some((dir, path)), release_key(&f.tags)).await?;
         let release = self.release_of_file(release, &f.tags).await?;
@@ -282,8 +295,8 @@ impl WriteTx {
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
         let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
         // A copy split off by hand stays on its own recording while its tags still say the old one.
-        let recording = self.split_copy(dir, path, tagged).await?.unwrap_or(tagged);
-        let track = match self.moved_track(dir, path, recording.raw()).await? {
+        let recording = self.split_copy(copy, tagged).await?.unwrap_or(tagged);
+        let track = match self.moved_track(copy, recording.raw()).await? {
             Some(track) => track,
             None => self.place_track(&f.tags, f.duration, release, recording, credit).await?,
         };
@@ -298,39 +311,31 @@ impl WriteTx {
         Ok(Placed { release: (on_it > 0).then_some(rel), recording: recording.raw(), track })
     }
 
-    /// The recording this file's copy was split onto by hand (`Separate::Recording`), while the
+    /// The recording this copy was split onto by hand (`Separate::Recording`), while the
     /// file's tags still resolve to the recording it was split from.
-    async fn split_copy(&mut self, dir: i64, path: &str, tagged: Id<Recording>) -> Result<Option<Id<Recording>>> {
-        let from = tagged.raw();
-        let id = sqlx::query_scalar!(
-            r#"SELECT r.id AS "id!: i64" FROM copy c
-               JOIN file f ON f.id = c.file_id
-               JOIN user_override o ON o.entity = 'copy' AND o.id = c.id AND o.field = 'recording'
-               JOIN recording r ON r.id = json_extract(o.value, '$.recording')
-               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL
-                 AND json_extract(o.value, '$.from') = ?"#,
-            dir,
-            path,
-            from
+    async fn split_copy(&mut self, copy: Option<i64>, tagged: Id<Recording>) -> Result<Option<Id<Recording>>> {
+        let id: Option<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM user_override o JOIN recording r ON r.id = json_extract(o.value, '$.recording')
+             WHERE o.entity = 'copy' AND o.id = ? AND o.field = 'recording' AND json_extract(o.value, '$.from') = ?",
         )
+        .bind(copy)
+        .bind(tagged.raw())
         .fetch_optional(self.conn())
         .await?;
         Ok(id.map(Id::from_raw))
     }
 
-    /// The track this file's copy was moved to by hand (`Edit::MoveTrack`), while the file is
+    /// The track this copy was moved to by hand (`Edit::MoveTrack`), while the file is
     /// still the same recording: the move is locked, so the tags don't put it back.
-    async fn moved_track(&mut self, dir: i64, path: &str, recording: i64) -> Result<Option<i64>> {
-        Ok(sqlx::query_scalar!(
-            r#"SELECT c.track_id AS "id!: i64" FROM copy c
-               JOIN file f ON f.id = c.file_id
-               JOIN track t ON t.id = c.track_id
-               JOIN user_override o ON o.entity = 'track' AND o.id = c.track_id AND o.field = 'release'
-               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL AND t.recording_id = ?"#,
-            dir,
-            path,
-            recording
+    async fn moved_track(&mut self, copy: Option<i64>, recording: i64) -> Result<Option<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT c.track_id FROM copy c
+             JOIN track t ON t.id = c.track_id
+             JOIN user_override o ON o.entity = 'track' AND o.id = c.track_id AND o.field = 'release'
+             WHERE c.id = ? AND t.recording_id = ?",
         )
+        .bind(copy)
+        .bind(recording)
         .fetch_optional(self.conn())
         .await?)
     }
@@ -486,7 +491,7 @@ impl WriteTx {
         file: i64,
         recording: i64,
         track: i64,
-        origin: Origin,
+        origin: &CopyOrigin,
     ) -> Result<()> {
         let codec = f.codec.as_str();
         let duration = f.duration.map(|d| u64_to_i64(d.0));
@@ -530,30 +535,7 @@ impl WriteTx {
         if updated > 0 {
             return Ok(());
         }
-        let (uuid, kind, now) = (public_id(), CopyKind::Local.as_str(), self.now().0);
-        let (prov, service) = (origin.provenance.as_str(), origin.service.map(Service::as_str));
-        sqlx::query!(
-            "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, service, codec, duration_ms,
-                               bitrate_kbps, sample_rate, channels, has_lrc, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            uuid,
-            recording,
-            track,
-            kind,
-            file,
-            prov,
-            service,
-            codec,
-            duration,
-            bitrate,
-            rate,
-            channels,
-            f.has_lrc,
-            now
-        )
-        .execute(self.conn())
-        .await?;
-        Ok(())
+        self.add_copy(f, file, &Placed { release: None, recording, track }, origin, None).await
     }
 
     /// The edition this track is on changed, for what an album says of its songs.
@@ -675,6 +657,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::asset::{CopyKind, Service};
     use chorus_domain::credit::AliasKind;
 
     use super::*;

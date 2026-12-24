@@ -149,7 +149,9 @@ pub use auth::{
 };
 pub use background_run::BackgroundRun;
 pub use bookmark::Bookmark;
-pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
+pub use browse::{
+    AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, PlayedPart, RowSource, TrackRow,
+};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -176,7 +178,7 @@ pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
-    AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
@@ -439,6 +441,22 @@ pub mod testutil {
     use chorus_domain::user::UserName;
 
     use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts, WriteTx};
+
+    /// The one text column a query asks for.
+    pub async fn texts(store: &Store, sql: &'static str) -> Vec<String> {
+        sqlx::query_scalar(sql).fetch_all(store.reader()).await.unwrap()
+    }
+
+    /// Where a recording's present copy begins and ends in its file (milliseconds).
+    pub async fn cut(store: &Store, recording: RecordingId) -> (Option<i64>, Option<i64>) {
+        sqlx::query_as(
+            "SELECT segment_start_ms, segment_end_ms FROM copy WHERE recording_id = ? AND status = 'present'",
+        )
+        .bind(recording.raw())
+        .fetch_one(store.reader())
+        .await
+        .unwrap()
+    }
 
     pub fn artist(name: &str) -> TagArtist {
         TagArtist { name: name.into(), join: String::new(), mbid: None }

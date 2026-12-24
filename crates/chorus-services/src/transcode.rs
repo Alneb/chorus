@@ -16,9 +16,12 @@
 //!   as only a whole one can be sought in ([`Transcoder::under_way`]).
 //! * A provider's stream is fetched by the server itself and handed to ffmpeg piece by piece
 //!   ([`Transcoder::open_fed`]): the fetch survives what ffmpeg alone doesn't (an expired address, a cut).
+//! * A song that is part of a longer file is cut out of it once ([`Transcoder::cut`]), and the cut is then the source
+//!   of everything else.
 //! * After each new entry the cache is trimmed to its byte budget, least recently used first
 //!   (hits refresh the file's mtime).
 
+mod cut;
 mod waveform;
 
 use std::collections::HashMap;
@@ -30,6 +33,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use chorus_domain::audio::{AudioClass, Codec};
 use chorus_domain::stream::ProviderId;
+use chorus_store::PlayedPart;
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
@@ -135,6 +139,8 @@ pub enum TranscodeStream {
 #[derive(Debug, Clone, Copy)]
 pub enum Source<'a> {
     File(&'a Path),
+    /// Only this part of a file.
+    Part(&'a Path, PlayedPart),
     /// A provider's URL, with the headers it expects (never logged: it is signed).
     Url {
         url: &'a str,
@@ -147,6 +153,7 @@ impl Source<'_> {
     fn input(self, cmd: &mut Command) {
         match self {
             Self::File(path) => cmd.arg("-i").arg(path),
+            Self::Part(path, part) => cut::seek(cmd, part).arg("-i").arg(path),
             Self::Url { url, headers } => {
                 let headers: String = headers
                     .iter()
@@ -202,7 +209,7 @@ pub struct Transcoder {
     making: Making,
     /// Held while a file is made [`Self::like_a_stream`]: a player asks for several pieces of a song at once.
     copying: Arc<tokio::sync::Mutex<()>>,
-    /// As much for [`Self::remux`], song by song: its provider may be slow.
+    /// As much for [`Self::remux`] and [`Self::cut`], song by song: its provider may be slow.
     remuxing: Arc<disk_cache::Turns>,
     /// How long somebody waits for a transcode in the making to be whole.
     patience: Duration,

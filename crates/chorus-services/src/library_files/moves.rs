@@ -20,7 +20,7 @@ use tracing::{info, warn};
 use super::company::{Folders, company, lyrics_of};
 use super::disk::{across, closed, end_across, has_room, nearest, one_name, plain, rename_new, taken};
 use super::names::{Downloads, Wanted, as_they_are, is_numbered};
-use super::ops::{Dirs, OpError, WRITING, begin, can_go_back, files, finish, keep, left_to_undo, note};
+use super::ops::{DIVIDED, Dirs, OpError, WRITING, begin, can_go_back, files, finish, keep, left_to_undo, note};
 use super::rewrite::{copy_path, fingerprint};
 use super::said;
 use crate::library_writes::{LibraryWrite, permit, sync_dir_of};
@@ -160,6 +160,9 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
     if rules.stays_by_path(ByPath { root: at.root_dir(), codec: codec.as_deref(), path: &path, downloaded }) {
         return Ok(draft(None, None));
     }
+    if f.divided {
+        return Ok(draft(None, Some(DIVIDED.into())));
+    }
     let Some(t) = said(store, f.file).await? else {
         return Ok(draft(None, Some("the library has no song for it".into())));
     };
@@ -209,13 +212,18 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
             wanted => wanted,
         },
     };
-    Ok(match wanted {
+    Ok(match wanted.and_then(fits) {
         Err(why) => draft(None, Some(why)),
-        Ok(w) if w.to.split('/').any(|part| part.len() > MOST_BYTES) => {
-            draft(None, Some("a name would be longer than the disk takes".into()))
-        }
         Ok(w) => Draft { said: rules.keeps_characters().then_some(w.said), ..draft(Some(w.to), None) },
     })
+}
+
+/// The place itself, when the disk takes its names.
+fn fits(w: Wanted) -> Result<Wanted, String> {
+    if w.to.split('/').any(|part| part.len() > MOST_BYTES) {
+        return Err("a name would be longer than the disk takes".into());
+    }
+    Ok(w)
 }
 
 /// `Album`, `EP`.
@@ -509,6 +517,9 @@ async fn one(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<(
     if !starts_there(store, i).await? {
         return Err(OpError::Refused("it isn’t where this move starts".into()));
     }
+    if store.is_divided(i.item.file).await? {
+        return Err(OpError::Refused(DIVIDED.into()));
+    }
     let looked = fingerprint(&from_abs).map_err(|e| OpError::Refused(e.to_string()))?;
     if looked != i.item.seen.fp {
         return Err(OpError::Refused("the file changed since: scan the library and look again".into()));
@@ -673,6 +684,9 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
     for i in done.into_iter().rev() {
         let (to, beside) = move_of(&i)?;
         let old = text(i.item.path.as_path());
+        if store.is_divided(i.item.file).await? {
+            return Err(OpError::Refused(format!("“{}”: {DIVIDED}; nothing was put back", text(to.as_path()))));
+        }
         let gone =
             || OpError::Refused(format!("“{}” was changed or moved since: nothing was put back", text(to.as_path())));
         let (now, before) = (dirs.at(store, i.item.dir, &to).await?, dirs.path(store, &i.item).await?);

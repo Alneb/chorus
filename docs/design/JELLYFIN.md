@@ -78,4 +78,5 @@ the song by `PlaylistItemId`; Finamp sends only what comes after the song, and o
 
 ## Limitations
 
+- Searches give nothing from the streaming services [G-179].
 - Remote control and moving the queue have not been tested with Finamp itself [G-461].

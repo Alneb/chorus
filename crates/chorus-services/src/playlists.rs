@@ -28,6 +28,7 @@ use crate::playlist_files::import::{ImportReport, import_dir};
 use crate::playlist_files::places::Places;
 use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
 use crate::services::{area, pass, pass_write, write};
+use crate::transcode::Transcoder;
 use chorus_auth::ServerKey;
 use chorus_domain::link::StreamLookup;
 use chorus_store::{KeptGuess, RetryBefore};
@@ -354,10 +355,15 @@ impl Playlists<'_> {
     }
 
     /// The songs of a playlist the caller sees that have a file here, as one archive; `None` without any.
-    pub async fn archive(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Archive>> {
+    pub async fn archive(
+        &self,
+        transcoder: &Transcoder,
+        user: UserId,
+        playlist: PlaylistId,
+    ) -> Result<Option<Archive>> {
         let name = self.playlist(user, playlist).await?.name;
         let songs: Vec<_> = self.playable_entries(user, playlist).await?.into_iter().map(|(_, t)| t).collect();
-        Ok(Archive::of(self.store, Some(user), &name, &songs, Numbers::List).await?.with_songs())
+        Ok(Archive::of((self.store, transcoder), Some(user), &name, &songs, Numbers::List).await?.with_songs())
     }
 
     /// A new playlist at the top level with these entries, in one transaction.

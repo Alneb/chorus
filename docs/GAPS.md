@@ -52,12 +52,12 @@ Streaming providers, search beyond the library, suggestions and downloads.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-007 | partial | M8 | B | Remote copies stream, but segments and disc copies cannot be played: `/stream/copies/{id}` answers 404 for them. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
+| G-007 | partial | M8 | B | Remote copies stream, but a part of a stream and a copy on a disc cannot be played: `/stream/copies/{id}` answers 404 for them. A part of a local file plays. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
-| G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
+| G-179 | partial | M8 | B | Subsonic's searches return songs of the streaming providers, but no albums or artists; the Jellyfin API's search returns nothing from them. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists come from MusicBrainz, ListenBrainz and the catalogue's shared credits; YouTube Music and Last.fm are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | done | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. The radio and the songs to try have a control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
@@ -117,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The series of an album is not known, nor a release's videos: nothing fills the tables for them. | [STORE](design/STORE.md) |
-| G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
+| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Those songs get no loudness (ReplayGain), no fingerprint and so no answer from AcoustID, and no lyrics from files. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -454,23 +454,23 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 47 | 9 | 5 | 61 |
+| B: discovery and streaming | 47 | 10 | 4 | 61 |
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 50 | 5 | 7 | 62 |
+| E: library quality | 50 | 6 | 6 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 291 | 38 | 36 | 365 |
+| **all** | 291 | 40 | 34 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 47 | 4 | 4 | 55 |
+| M1 | 47 | 5 | 3 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 50 | 9 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 48 | 9 | 4 | 61 |
+| M8 | 48 | 10 | 3 | 61 |
 | M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

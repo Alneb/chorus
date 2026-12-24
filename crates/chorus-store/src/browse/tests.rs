@@ -192,7 +192,7 @@ async fn browse_album_tracks_search_and_best_source() {
     let tracks = store.album_tracks(album.id).await.unwrap();
     let titles: Vec<_> = tracks.iter().map(|t| t.title.as_str()).collect();
     assert_eq!(titles, ["Intro", "Black Sheep"]); // track order, not insertion order
-    assert_eq!(tracks[1].source, RowSource::File { path: "Sync/b-hq.opus".into(), size: 10, also: None }); // the better copy is the one listed
+    assert_eq!(tracks[1].source, RowSource::File { path: "Sync/b-hq.opus".into(), size: 10, part: false, also: None }); // the better copy is the one listed
 
     let best = store.best_source(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
     let PlaySource::File(best) = best else { panic!("a file") };

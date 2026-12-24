@@ -53,7 +53,7 @@ use tracing::{debug, info, warn};
 
 pub use launch::{Launch, Sandbox};
 use live::Live;
-use protocol::{Ask, Deadline, Envelope, ErrClass, Line, PROTOCOL_VERSION, Ping, Version, Versions};
+use protocol::{Ask, Deadline, Envelope, ErrClass, Line, LookUpClient, PROTOCOL_VERSION, Ping, Version, Versions};
 
 use crate::stream::guard::Priority;
 
@@ -183,6 +183,8 @@ struct HealthState {
     last_error: Option<String>,
     counters: Counters,
     versions: Option<Versions>,
+    /// Of the environment that ran last. An app may need them before anybody asks the new one something.
+    look_up_clients: Vec<LookUpClient>,
     backoff: Duration,
     retry_at: Option<Instant>,
 }
@@ -317,9 +319,14 @@ impl Extractor {
         }
     }
 
+    /// How an app asks YouTube by itself, as the yt-dlp that ran last does; nothing is asked for it.
+    pub fn look_up_clients(&self) -> Vec<LookUpClient> {
+        lock(&self.inner.state).look_up_clients.clone()
+    }
+
     /// Switch to another environment: new requests start a process from `launch`; the running
     /// one drains (see the module docs). The health and its counters start over for the new
-    /// environment, except the restart count.
+    /// environment, except the restart count and what the apps look up with, until the new one says it.
     pub async fn relaunch(&self, launch: Launch) {
         info!(stage = "swap", env = %launch.env_dir.display(), "switching the extractor to a new environment");
         *lock(&self.inner.launch) = launch;
@@ -328,7 +335,8 @@ impl Extractor {
         }
         let mut st = lock(&self.inner.state);
         let restarts = st.counters.restarts;
-        *st = HealthState { backoff: BACKOFF_FIRST, ..HealthState::default() };
+        let look_up_clients = std::mem::take(&mut st.look_up_clients);
+        *st = HealthState { backoff: BACKOFF_FIRST, look_up_clients, ..HealthState::default() };
         st.counters.restarts = restarts;
     }
 
@@ -363,6 +371,7 @@ impl Extractor {
                 );
                 let mut st = lock(&self.inner.state);
                 st.start_failure = None;
+                st.look_up_clients.clone_from(&versions.look_up_clients);
                 st.versions = Some(versions);
                 *slot = Some(live.clone());
                 Ok(live)

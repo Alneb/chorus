@@ -47,6 +47,18 @@ fn as_long(a: Option<u64>, b: Option<u64>) -> bool {
     a.abs_diff(b) <= APART_MS.max(a.max(b) / SHARE)
 }
 
+/// Whether a found song is one of the library's: each a title, who it is by and its length. The library's credit may
+/// name more artists than the first one the service names.
+pub(super) fn same_song(found: (&str, &str, Option<u64>), here: (&str, &str, Option<u64>)) -> bool {
+    let (title, own) = (Title::parse(&without_noise(found.0)), Title::parse(here.0));
+    let (by, credit) = (sort_key(found.1, KeyKind::Artist), sort_key(here.1, KeyKind::Text));
+    title.version() == own.version()
+        && title.core_key() == own.core_key()
+        && as_long(found.2, here.2)
+        && !by.is_empty()
+        && format!(" {credit} ").contains(&format!(" {by} "))
+}
+
 /// Which page of a song is best: the song's own, an upload, a video.
 const fn rank(h: &RemoteHit) -> u8 {
     match &h.target {
@@ -138,6 +150,17 @@ mod tests {
         assert_eq!(said[0], ("bbbbbbbbbbb".to_owned(), 1), "{said:?}");
         assert_eq!(rows.len(), 4, "a concert, another cut and a cover are other songs");
         assert_eq!(rows[0].also[0].provider(), yt);
+    }
+
+    #[test]
+    fn a_found_song_is_the_librarys_by_title_artist_version_and_length() {
+        let here = ("Karma Police (Remastered)", "Radiohead & Someone", Some(264_000));
+        assert!(same_song(("Karma Police (Official Video)", "Radiohead", Some(266_000)), here));
+        assert!(same_song(("Karma Police", "The Radiohead", None), here), "no length said");
+        assert!(!same_song(("Karma Police (Live)", "Radiohead", Some(264_000)), here));
+        assert!(!same_song(("Karma Police", "Radio", Some(264_000)), here), "whole words");
+        assert!(!same_song(("Karma Police", "", Some(264_000)), here));
+        assert!(!same_song(("Karma Police", "Radiohead", Some(400_000)), here));
     }
 
     #[test]

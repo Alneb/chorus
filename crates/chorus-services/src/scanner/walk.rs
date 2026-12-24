@@ -23,11 +23,12 @@ pub(super) struct Found {
     pub(super) fp: FileFingerprint,
 }
 
-/// What the walk lists: audio files and lyrics sidecars, apart.
+/// What the walk lists: audio files, lyrics sidecars and CUE sheets, apart.
 #[derive(Debug, Default)]
 pub(super) struct Walked {
     pub(super) audio: Vec<Found>,
     pub(super) sidecars: Vec<Found>,
+    pub(super) sheets: Vec<Found>,
     /// The folders and files it couldn't look at, as library paths: what is known in them stays.
     pub(super) unread: Vec<String>,
     /// It missed something and can't say where: no file may be called gone.
@@ -37,6 +38,17 @@ pub(super) struct Walked {
 }
 
 impl Walked {
+    /// The list a file at `path` belongs in; `None`: a scan doesn't read it.
+    fn list_for(&mut self, path: &Path) -> Option<&mut Vec<Found>> {
+        match LibraryFile::of_path(path)? {
+            LibraryFile::Audio => Some(&mut self.audio),
+            LibraryFile::Lyrics(_) => Some(&mut self.sidecars),
+            LibraryFile::Cue => Some(&mut self.sheets),
+            // Imported after the scans.
+            LibraryFile::Playlist(_) => None,
+        }
+    }
+
     /// `path` couldn't be looked at.
     fn miss(&mut self, root: &LibRoot, path: Option<&Path>, why: String) {
         match path.and_then(|p| root.relativise(p).ok()) {
@@ -71,6 +83,7 @@ impl Scanner {
             stage = "walk",
             files = counts.seen,
             sidecars = walked.sidecars.len(),
+            sheets = walked.sheets.len(),
             errors = walked.errors.len(),
             "walk finished"
         );
@@ -102,7 +115,7 @@ fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
     UnixMs(ms)
 }
 
-/// List audio files and lyrics sidecars with their fingerprints, and what could not be read. Cut
+/// List audio files, lyrics sidecars and CUE sheets with their fingerprints, and what could not be read. Cut
 /// short once `stop` is cancelled.
 pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
     let mut out = Walked::default();
@@ -122,12 +135,7 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
                 continue;
             }
         };
-        let is_audio = match LibraryFile::of_path(entry.path()) {
-            Some(LibraryFile::Audio) => true,
-            Some(LibraryFile::Lyrics(_)) => false,
-            // Playlist files are imported after the scans.
-            Some(LibraryFile::Playlist(_)) | None => continue,
-        };
+        let Some(list) = out.list_for(entry.path()) else { continue };
         if !entry.file_type().is_file() {
             continue;
         }
@@ -146,14 +154,14 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
         match entry.metadata() {
             Ok(m) => {
                 let key = path_key(&rel);
-                let found = Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } };
-                if is_audio { out.audio.push(found) } else { out.sidecars.push(found) }
+                list.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
             }
             Err(e) => out.miss(root, Some(entry.path()), format!("{}: {e}", entry.path().display())),
         }
     }
-    out.audio.sort_by(|a, b| a.key.cmp(&b.key));
-    out.sidecars.sort_by(|a, b| a.key.cmp(&b.key));
+    for list in [&mut out.audio, &mut out.sidecars, &mut out.sheets] {
+        list.sort_by(|a, b| a.key.cmp(&b.key));
+    }
     out
 }
 

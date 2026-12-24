@@ -24,8 +24,8 @@ pub async fn download(
     let who = device.map(who);
     let user = need_device(device, "a download belongs to a user")?.user.id;
     let archive = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
-        Some(SubsonicId::Album(album)) => app.svc().library().archive(user, album).await,
-        Some(SubsonicId::Playlist(list)) => app.svc().playlists().archive(user, list).await,
+        Some(SubsonicId::Album(album)) => app.svc().library().archive(&app.transcoder, user, album).await,
+        Some(SubsonicId::Playlist(list)) => app.svc().playlists().archive(&app.transcoder, user, list).await,
         _ => return stream(app, p, req, true, who).await,
     };
     let archive = archive.map_err(playlists::refused)?;

@@ -782,6 +782,10 @@ mod tests {
             let why = "Sign in to confirm you're not a bot".to_owned();
             Box::pin(async { Err(StreamError::Unavailable(ProviderId::YouTube, why)) })
         }
+        fn look_up_clients(&self) -> Vec<super::super::LookUpClient> {
+            let host = "www.youtube.com".to_owned();
+            vec![super::super::LookUpClient { name_id: 101, host, context: serde_json::json!({}), params: None }]
+        }
         fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
             Box::pin(async { Err(StreamError::NotFound) })
         }
@@ -791,6 +795,16 @@ mod tests {
         fn health(&self) -> BoxFuture<'_, ProviderHealth> {
             Box::pin(async { ProviderHealth { provider: self.id(), state: ProviderState::Ok, extractor: None } })
         }
+    }
+
+    /// An app asks from its own address: it is told how, however long this server has to wait.
+    #[tokio::test]
+    async fn a_paused_provider_still_says_how_an_app_asks_by_itself() {
+        let g = Guarded::new(Refuses).with_budget(Arc::new(Budget::open(None)));
+        let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
+        assert!(g.resolve(&video).await.is_err());
+        assert!(matches!(g.resolve(&video).await, Err(StreamError::CircuitOpen(..))), "paused");
+        assert_eq!(g.look_up_clients().len(), 1);
     }
 
     /// Refused plays pause by the budget alone: a breaker open besides would outlast it.

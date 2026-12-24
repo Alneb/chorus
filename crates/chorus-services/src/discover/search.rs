@@ -244,6 +244,17 @@ impl Discover {
         Ok(vec![one])
     }
 
+    /// Whether one of the providers was asked this already: its answer is here or on its way.
+    pub(super) fn begun(&self, text: &str, kinds: Kinds, limit: u8) -> bool {
+        let Some(q) = SearchQuery::new(text, limit) else { return false };
+        let who = budget::who();
+        let asked = self.inner.asked.now();
+        self.inner.providers.iter().any(|p| {
+            let question = (Key::new(p.id(), &q, kinds), who);
+            asked.contains_key(&question) || self.inner.cache.get(&question.0).is_some()
+        })
+    }
+
     /// Ask one provider, unless its answer is here or on its way.
     fn start(&self, p: &Arc<dyn StreamProvider>, q: &SearchQuery, kinds: Kinds) -> Started {
         let question = (Key::new(p.id(), q, kinds), budget::who());

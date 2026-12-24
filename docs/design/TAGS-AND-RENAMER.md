@@ -199,7 +199,7 @@ exchange names, because the lyrics would lie in each other's way.
 A file is refused, with the reason, when:
 
 - it changed, is missing, or its name is not valid text;
-- it belongs to no song, or a CUE sheet names it;
+- it belongs to no song, holds several songs, or a CUE sheet names it;
 - the target exists already, or is held for a song whose file is missing;
 - two files would get the same name, also when only the letter case differs;
 - the rule needs a fact that the song doesn't have;

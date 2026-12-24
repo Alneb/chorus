@@ -453,3 +453,31 @@ async fn files_are_named_by_their_place_from_the_shell() {
     assert_eq!(tags.write(&b.art, &b.ears, &back.uuid).await.unwrap().undoes.as_deref(), Some(p.uuid.as_str()));
     assert_eq!(held().await.len(), 0);
 }
+
+#[tokio::test]
+async fn a_file_of_several_songs_is_never_written_to() {
+    let Some(b) = Bench::new().await else { return };
+    let sheet = b.file.with_extension("cue");
+    let name = b.file.file_name().unwrap().to_string_lossy().into_owned();
+    let says = format!(
+        "FILE \"{name}\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+         TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:05\n"
+    );
+    let fill = Fill::Typed(vec![TagSet { field: TagField::Title, values: vec!["Other".into()] }]);
+    // Planned while it was one song; then the sheet comes.
+    let old = plan(b.shelf(), b.user, &[FileScope::Everything], &fill).await.unwrap();
+    std::fs::write(&sheet, says).unwrap();
+    b.scan().await;
+    assert_eq!(b.store.tracks_page(10, 0).await.unwrap().len(), 2, "divided");
+    let was = std::fs::read(&b.file).unwrap();
+
+    let op = apply(b.shelf(), &b.ears, &old.uuid, &old.plan_hash).await.unwrap();
+    assert_eq!((op.counts.done, op.counts.failed), (0, 1));
+    let new = plan(b.shelf(), b.user, &[FileScope::Everything], &fill).await.unwrap();
+    let [item] = b.store.library_op_items(new.id, None, None, 10).await.unwrap().try_into().unwrap();
+    assert_eq!(item.item.state, ItemState::Refused);
+    assert!(item.item.note.unwrap().contains("several songs"));
+    let [row] = held(&b.store, &[FileScope::Everything], &[TagField::Title]).await.unwrap().try_into().unwrap();
+    assert!(row.note.unwrap().contains("several songs"), "nor offered in the table");
+    assert!(std::fs::read(&b.file).unwrap() == was, "untouched");
+}

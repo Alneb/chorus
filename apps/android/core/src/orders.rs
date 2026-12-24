@@ -95,7 +95,7 @@ impl Chorus {
         self.on_core(async move {
             let shelf = live.shelf();
             let Some(p) = shelf.library.playlists.iter().find(|p| p.id == id && p.editable) else {
-                return Err(Trouble::of("This playlist isn't yours to change."));
+                return Err(Trouble::of("This playlist isn’t yours to change."));
             };
             let mut entries: Vec<_> = shelf.in_order(p).into_iter().filter_map(|i| p.places.get(i).copied()).collect();
             let all = live.session.client.api().playlist(id).await.map_err(Trouble::of)?.entries;

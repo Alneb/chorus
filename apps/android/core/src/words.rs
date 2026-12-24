@@ -15,7 +15,7 @@ fn named(v: &LyricsDto) -> String {
     };
     let from = match v.source {
         LyricsSource::File => "the file beside the song",
-        LyricsSource::Embedded => "the song's file",
+        LyricsSource::Embedded => "the song’s file",
         LyricsSource::Lrclib => "LRCLIB",
         LyricsSource::Musixmatch => "Musixmatch",
         LyricsSource::Genius => "Genius",
