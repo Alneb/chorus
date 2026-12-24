@@ -9,11 +9,12 @@ use chorus_domain::path::{FileLoc, LibRoot};
 use chorus_store::testutil::{add_file, file, store, store_with_lib};
 use chorus_store::{AlbumOrder, Editions, NewPicture, PictureOf};
 use image::ImageFormat;
+use lofty::ape::ApeTag;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::probe::Probe;
-use lofty::tag::Tag;
+use lofty::tag::{Tag, TagExt, TagType};
 
 use super::*;
 use crate::scanner::Scanner;
@@ -42,6 +43,7 @@ fn audio(path: &Path, album: &str, n: u32) {
         "flac" => &["-c:a", "flac"],
         "opus" => &["-c:a", "libopus", "-b:a", "16k"],
         "m4a" => &["-c:a", "aac", "-b:a", "32k"],
+        "wv" => &["-c:a", "wavpack"],
         other => panic!("no recipe for {other}"),
     };
     let out = std::process::Command::new("ffmpeg")
@@ -63,7 +65,12 @@ fn embed(path: &Path, picture: &[u8], kind: PictureType) {
         tagged.insert_tag(Tag::new(tagged.primary_tag_type()));
     }
     let pic = Picture::unchecked(picture.to_vec()).pic_type(kind).mime_type(MimeType::Png).build();
-    tagged.primary_tag_mut().unwrap().push_picture(pic);
+    let tag = tagged.primary_tag_mut().unwrap();
+    tag.push_picture(pic);
+    // lofty's common view of an APE tag is saved without its pictures.
+    if tag.tag_type() == TagType::Ape {
+        return ApeTag::from(tag.clone()).save_to_path(path, WriteOptions::default()).unwrap();
+    }
     tagged.save_to_path(path, WriteOptions::default()).unwrap();
 }
 
@@ -143,7 +150,7 @@ async fn each_container_serves_its_embedded_cover() {
     }
     let lib = Lib::new().await;
     let mut want = Vec::new();
-    for (i, ext) in ["mp3", "flac", "opus", "m4a"].into_iter().enumerate() {
+    for (i, ext) in ["mp3", "flac", "opus", "m4a", "wv"].into_iter().enumerate() {
         let pic = png(8, 8, u8::try_from(i).unwrap() * 40);
         let file = lib.root.join(format!("{ext}/01.{ext}"));
         audio(&file, &format!("Album {ext}"), 1);

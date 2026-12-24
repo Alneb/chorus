@@ -148,12 +148,12 @@ None.
 
 - `crates/chorus-client-core/src/audio/output.rs:201`
 - `crates/chorus-domain/src/lyrics.rs:904`
-- `crates/chorus-services/src/rawtags.rs:684`
-- `crates/chorus-services/src/rawtags.rs:718`
+- `crates/chorus-services/src/rawtags.rs:721`
+- `crates/chorus-services/src/rawtags.rs:755`
 - `crates/chorus-client-core/tests/it/lookup.rs:325`
 - `crates/chorus-client-core/tests/it/parity_random.rs:290`
 - `crates/chorus-metadata-sources/tests/it/discogs.rs:115`
-- `crates/chorus-services/src/art/tests.rs:410`
+- `crates/chorus-services/src/art/tests.rs:417`
 - `crates/chorus-services/src/scanner/tests.rs:112`
 
 ### unwrap()/expect() in production code (0)
@@ -269,7 +269,7 @@ None.
 - `crates/chorus-client-core/src/audio/engine.rs 989 lines, 3 big groups, z = 11.1`
 - `crates/chorus-client-core/src/player.rs 904 lines, 4 big groups, z = 3.0`
 - `crates/chorus-domain/src/naming.rs 797 lines, 2 big groups, z = 3.1`
-- `crates/chorus-services/src/rawtags.rs 756 lines, 2 big groups, z = 3.0`
+- `crates/chorus-services/src/rawtags.rs 793 lines, 3 big groups, z = 3.2`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 
 ### Copied blocks in production code (jscpd clones) (40)
@@ -346,7 +346,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
-- `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:522-527 (6 lines)`
+- `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:523-528 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:394-399 = crates/chorus-services/src/playlists.rs:430-435 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
@@ -403,7 +403,7 @@ None.
 - `App::run crates/chorus-tui/src/app.rs:914 (CCN 99)`
 - `Method::parse crates/chorus-subsonic/src/lib.rs:202 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:571 (CCN 56)`
-- `TagField::spec crates/chorus-domain/src/tags.rs:161 (CCN 52)`
+- `TagField::spec crates/chorus-domain/src/tags.rs:165 (CCN 52)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:554 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
@@ -416,7 +416,7 @@ None.
 - `Edit::label crates/chorus-store/src/edit.rs:143 (CCN 24)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:129 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
-- `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:413 (CCN 21)`
+- `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:415 (CCN 21)`
 - `journal::kind_phrase crates/chorus-client-core/src/journal.rs:218 (CCN 20)`
 - `Actor::command crates/chorus-client-core/src/player.rs:729 (CCN 20)`
 - `Scanner::object crates/chorus-providers/src/import/json_stream.rs:221 (CCN 20)`
