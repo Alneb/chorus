@@ -20,6 +20,8 @@ export class Refused extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The server knows the question, and what it is about is not there. */
+    readonly gone = false,
   ) {
     super(message);
   }
@@ -38,10 +40,15 @@ function said(error: unknown): string | undefined {
   return undefined;
 }
 
+function refused(r: Answer<unknown>): Refused {
+  const why = said(r.error);
+  return new Refused(why ?? answered(r.response), r.response.status, why !== undefined && r.response.status === 404);
+}
+
 /** The answer's data, or a `Refused` with what the server said. */
 export function must<T>(r: Answer<T>): T {
   if (r.data === undefined) {
-    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
+    throw refused(r);
   }
   return r.data;
 }
@@ -49,7 +56,7 @@ export function must<T>(r: Answer<T>): T {
 /** Throws unless the answer was a success (for answers without a body). */
 export function mustBeDone(r: Answer<unknown>): void {
   if (!r.response.ok) {
-    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
+    throw refused(r);
   }
 }
 

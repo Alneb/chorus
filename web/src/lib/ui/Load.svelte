@@ -57,7 +57,7 @@
         // What is on screen is still the best there is; the next change or visit asks again.
         if ((refresh || old) && got.kind === "here") return;
         answered = true;
-        got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.status === 404 };
+        got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.gone };
       },
     );
     return () => {
