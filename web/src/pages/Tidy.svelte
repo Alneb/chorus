@@ -20,7 +20,7 @@
   const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["missing", "Albums", "disc"], ["names", "Artist names", "person"], ["files", "Files", "folder"], ["sources", "Sources", "globe"]];
 </script>
 
-<PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
+<PageHead title="Tidy up"><p class="soft">{!curation.known ? "\u00a0" : curation.open === 0 ? "Nothing needs you now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
 <Sections label="Tidy up" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "tidy", tab: t }), name, icon, open: t === tab, ...(t === "todo" && curation.open > 0 ? { said: curation.open.toLocaleString() } : {}) }))}>
   {#if tab === "todo"}
     <section aria-label="Questions"><Questions /></section>
