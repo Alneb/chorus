@@ -234,7 +234,7 @@ impl NativeTags {
         let new = cover.in_place_of(self.pictures().get(at).ok_or("the file has no such picture")?);
         match self {
             Self::Id3(t) => {
-                let mut frames: Vec<_> = t
+                let mut frames: Vec<_> = (&*t)
                     .into_iter()
                     .filter_map(|f| match f {
                         Frame::Picture(p) => Some(p.clone()),

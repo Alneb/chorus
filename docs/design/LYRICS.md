@@ -140,8 +140,12 @@ The server setting `lyrics_lookup` turns new lookups off without a restart.
 
 - **In the background,** up to 60 songs a pass.
 - **On demand,** when a client shows a song without timed lyrics. Both share one pace.
-- The artist, title, album and length are sent. There is no wider search, because it could bring the words of another
-  take. A song without a known length isn't asked about.
+- The artist, title, album and length are sent. When LRCLIB has none, it is asked once more without the album. An album
+  that chorus itself named after a lone song is never sent.
+- LRCLIB takes only a length within 2 seconds, and a video is often longer than the record. So its search is asked last:
+  of a song with the same artist, title and version, at most 30 seconds longer or shorter, the words are taken without
+  their times.
+- A song without a known length isn't asked about.
 - An answer stands for 30 days, "not found" too. A failure is not an answer and is tried again.
 - When LRCLIB says "wait", chorus waits.
 

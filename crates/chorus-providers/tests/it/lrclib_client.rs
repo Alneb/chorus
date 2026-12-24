@@ -31,6 +31,28 @@ async fn get_sends_the_four_facts_and_names_the_project() {
     assert!(ua.starts_with("chorus/") && ua.ends_with("( https://github.com/Alneb/chorus )"), "{ua}");
 }
 
+/// Asked by album first; one that chorus only named like the song is never sent.
+#[tokio::test]
+async fn a_song_is_asked_about_without_its_album_and_then_by_its_names() {
+    let m = Mock::start(|s| match (s.path.as_str(), s.param("track_name").as_deref(), s.param("album_name")) {
+        ("/api/get", Some("Archangel"), None) => ok(r#"{"id":1,"plainLyrics":"a","syncedLyrics":"[00:01.00]a"}"#),
+        ("/api/search", Some("Near Dark"), None) => ok(
+            r#"[{"trackName":"Near Dark","artistName":"Burial","duration":234.0,"plainLyrics":"b","syncedLyrics":"[00:01.00]b"}]"#,
+        ),
+        _ => (StatusCode::NOT_FOUND, Vec::new(), String::new()),
+    })
+    .await;
+    let c = Lrclib::new(&m.base, Duration::ZERO).unwrap();
+    let timed = Found::Lyrics { synced: Some("[00:01.00]a".into()), plain: Some("a".into()) };
+    assert_eq!(c.get(&Q).await.unwrap(), timed);
+    assert_eq!(m.seen().len(), 2);
+    assert_eq!(c.get(&Query { album: "Archangel", ..Q }).await.unwrap(), timed);
+    assert_eq!(m.seen().len(), 3, "no request with the album");
+    let words = c.get(&Query { title: "Near Dark", album: "Near Dark", ..Q }).await.unwrap();
+    assert_eq!(words, Found::Lyrics { synced: None, plain: Some("b".into()) }, "another length: no times");
+    assert_eq!(m.seen()[4].path, "/api/search");
+}
+
 /// A 429 is a rate limit with LRCLIB's `Retry-After`; until then the client refuses calls
 /// itself instead of asking again.
 #[tokio::test]
