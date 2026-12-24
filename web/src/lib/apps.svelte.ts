@@ -2,7 +2,7 @@
 // socket tells of them (CONNECT.md §Apps of other APIs). They play a queue of their own: shown with their song,
 // and with buttons where the app takes them. A queue can go on there and come back.
 import { api, type Schemas } from "./api/client";
-import { must } from "./data";
+import { must, mustBeDone } from "./data";
 
 export type AppPlaying = Schemas["AppPlaying"];
 
@@ -38,12 +38,12 @@ class Apps {
 
   /** Press one of its buttons. It says itself what came of it. */
   async steer(a: AppPlaying, order: Schemas["Remote"]): Promise<void> {
-    must(await api.POST("/api/apps/{device}/command", { params: { path: { device: a.device } }, body: order }));
+    mustBeDone(await api.POST("/api/apps/{device}/command", { params: { path: { device: a.device } }, body: order }));
   }
 
   /** The queue goes on there; what plays in chorus is paused by the server. */
   async hand(device: AppPlaying["device"]): Promise<void> {
-    must(await api.POST("/api/apps/{device}/hand", { params: { path: { device } } }));
+    mustBeDone(await api.POST("/api/apps/{device}/hand", { params: { path: { device } } }));
   }
 
   /** What it plays, to go on with in chorus. The app is paused. */

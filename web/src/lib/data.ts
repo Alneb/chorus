@@ -45,8 +45,9 @@ function refused(r: Answer<unknown>): Refused {
   return new Refused(why ?? answered(r.response), r.response.status, why !== undefined && r.response.status === 404);
 }
 
-/** The answer's data, or a `Refused` with what the server said. */
-export function must<T>(r: Answer<T>): T {
+/** The answer's data, or a `Refused` with what the server said. An operation whose success has no body doesn't
+ *  compile here: that is `mustBeDone`'s. */
+export function must<T>(r: Answer<T> & ([T] extends [undefined] ? never : unknown)): T {
   if (r.data === undefined) {
     throw refused(r);
   }

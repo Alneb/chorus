@@ -3,7 +3,7 @@
   // it plays more or less, and what is never played unasked, each with its way back.
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { must } from "../lib/data";
+  import { must, mustBeDone } from "../lib/data";
   import { marks } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
@@ -26,16 +26,16 @@
   const less = $derived((taste?.artists ?? []).filter((a) => a.say < 0 || (a.say === 0 && a.lean <= 0)).toReversed());
 
   async function sayArtist(id: Schemas["ArtistUid"], say: number): Promise<void> {
-    must(await api.PUT("/api/taste/artists/{id}", { params: { path: { id } }, body: { say } }));
+    mustBeDone(await api.PUT("/api/taste/artists/{id}", { params: { path: { id } }, body: { say } }));
     await read();
   }
   async function forget(id: Schemas["ArtistUid"], name: string): Promise<void> {
-    must(await api.DELETE("/api/taste/artists/{id}", { params: { path: { id } } }));
+    mustBeDone(await api.DELETE("/api/taste/artists/{id}", { params: { path: { id } } }));
     notices.say(`Starting again with ${name}. The plays stay in your history.`);
     await read();
   }
   async function sayGenre(genre: string, say: number): Promise<void> {
-    must(await api.PUT("/api/taste/genres", { body: { genre, say } }));
+    mustBeDone(await api.PUT("/api/taste/genres", { body: { genre, say } }));
     await read();
   }
   async function bringBack(h: Hidden): Promise<void> {
