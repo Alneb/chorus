@@ -118,6 +118,9 @@ async fn serve(asked: Asked) -> String {
         .route("/away", get(away))
         .route("/gone", get(|| async { StatusCode::FORBIDDEN }))
         .route("/whole", get(|| async { song() }))
+        .route("/mirror/page", get(|| async { axum::response::Html("<p>Are you a person?</p>") }))
+        .route("/mirror/down", get(|| async { StatusCode::BAD_GATEWAY }))
+        .route("/mirror/song", get(|| async { ([(header::CONTENT_TYPE, "audio/webm")], song()) }))
         .with_state(asked);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
@@ -160,6 +163,7 @@ impl StreamProvider for Urls {
                 duration_ms: None,
                 skips: Vec::new(),
                 tags: Vec::new(),
+                mirror: url.contains("/mirror/").then(|| "invidious.example.org".to_owned()),
             })
         })
     }
@@ -282,4 +286,19 @@ async fn an_address_that_is_refused_again_is_not_resolved_over_and_over() {
     let audio = RemoteAudio::resolve(p.clone(), fetch::client().unwrap(), &r).await.unwrap();
     assert!(read(audio.open(ByteRange::WHOLE).await.unwrap()).await.is_err());
     assert_eq!(p.forgotten.load(Ordering::SeqCst), 1);
+}
+
+/// An Invidious site's proxy that fails, or shows a page, is given up for another address; the page is no song.
+#[tokio::test]
+async fn a_mirrors_proxy_that_fails_gives_way_to_another() {
+    let base = serve(Asked::default()).await;
+    let at = |path: &str| format!("{base}/mirror/{path}");
+    for bad in ["down", "page"] {
+        let o = open(at(bad), at("song"), ByteRange::WHOLE).await.unwrap();
+        assert_eq!(read(o).await.unwrap(), song(), "{bad}");
+    }
+    let e = open(at("page"), at("page"), ByteRange::WHOLE).await.unwrap_err();
+    assert!(matches!(e, FetchError::NotAudio), "{e}");
+    let e = open(at("down"), at("down"), ByteRange::WHOLE).await.unwrap_err();
+    assert!(matches!(e, FetchError::Refused(StatusCode::BAD_GATEWAY)), "{e}");
 }

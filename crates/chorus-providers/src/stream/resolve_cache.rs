@@ -129,6 +129,7 @@ mod tests {
             duration_ms: None,
             skips: Vec::new(),
             tags: Vec::new(),
+            mirror: None,
         }
     }
 

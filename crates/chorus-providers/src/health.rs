@@ -40,6 +40,13 @@ fn with<R>(f: impl FnOnce(&mut BTreeMap<String, Health>) -> R) -> R {
     f(&mut RECORD.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
+/// `service` may be asked: it is listed before it was.
+pub fn known(service: &str) {
+    with(|r| {
+        r.entry(service.to_owned()).or_default();
+    });
+}
+
 /// `service` answered.
 pub fn ok(service: &str) {
     let now = crate::http::now();

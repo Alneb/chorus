@@ -15,6 +15,8 @@
 //!
 //! * **Budget:** YouTube's two providers also share a [`Budget`](super::budget): how much is asked in an hour, and
 //!   the long pauses after a bot check.
+//! * **Mirrors:** with [`Guarded::with_mirrors`], what a person plays or downloads while YouTube refuses this server
+//!   comes through an Invidious site ([`invidious`]), before the uploaded cookies are used.
 //! * **Skips:** with [`Guarded::with_skips`], a YouTube resolve also asks for the video's skip
 //!   segments (G-256), at the same time, and both are cached together.
 //!
@@ -30,6 +32,7 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use super::budget::{self, Budget, Session, What};
+use super::invidious::{self, Mirrors};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
@@ -301,6 +304,8 @@ pub struct Guarded<P> {
     skips: Option<Arc<dyn SkipSource>>,
     /// What may be asked of YouTube, shared by its two providers.
     budget: Option<Arc<Budget>>,
+    /// The Invidious sites to ask when YouTube refuses.
+    mirrors: Option<Arc<Mirrors>>,
 }
 
 impl<P> Clone for Guarded<P> {
@@ -310,6 +315,7 @@ impl<P> Clone for Guarded<P> {
             priority: self.priority,
             skips: self.skips.clone(),
             budget: self.budget.clone(),
+            mirrors: self.mirrors.clone(),
         }
     }
 }
@@ -346,7 +352,15 @@ impl<P: StreamProvider> Guarded<P> {
             priority: Priority::Interactive,
             skips: None,
             budget: None,
+            mirrors: None,
         }
+    }
+
+    /// Ask `mirrors` for the audio of a video when YouTube refuses this server.
+    #[must_use]
+    pub fn with_mirrors(mut self, mirrors: Option<Arc<Mirrors>>) -> Self {
+        self.mirrors = mirrors;
+        self
     }
 
     /// Ask only within `budget` (YouTube's two providers share one).
@@ -426,11 +440,7 @@ impl<P: StreamProvider> Guarded<P> {
         if let Some(b) = &self.budget {
             // Not a provider failure: the breaker isn't told.
             let cause = || {
-                if b.spent().paused_until.or(b.spent().plays_until).is_some() {
-                    Cause::Limited
-                } else {
-                    Cause::HoldsBack
-                }
+                if b.is_refused(what, session) { Cause::Limited } else { Cause::HoldsBack }
             };
             b.turn(budget::who(), what, session).await.map_err(|until| StreamError::CircuitOpen(id, until, cause()))?;
         }
@@ -448,6 +458,38 @@ impl<P: StreamProvider> Guarded<P> {
             tracing::warn!(provider = %id, reason = why.as_deref().unwrap_or(""), "circuit open: calls to this provider pause");
         }
         out
+    }
+
+    /// Ask the provider where `r` is.
+    async fn ask(&self, r: &StreamRef) -> Result<Resolved, StreamError> {
+        self.through(&self.shared.playing, What::Play, self.shared.inner.resolve(r)).await
+    }
+
+    /// Where `r` is, for whoever asks. When YouTube refuses this server and there are mirrors, a person's song is asked
+    /// of YouTube as a stranger, then of the mirrors, then of YouTube with the uploaded cookies. A song from a mirror
+    /// says nothing about YouTube: its pause goes on.
+    async fn find(&self, r: &StreamRef) -> Result<Resolved, StreamError> {
+        let persons = r.video().is_some() && budget::for_a_person();
+        let Some(mirrors) = self.mirrors.as_ref().filter(|_| persons) else { return self.ask(r).await };
+        let refused = match budget::as_stranger(self.ask(r)).await {
+            Err(e) if budget::keeps_out(&e) => e,
+            done => return done,
+        };
+        if invidious::is_ahead() {
+            return Err(refused);
+        }
+        let none = match mirrors.resolve(r).await {
+            Ok(there) => return Ok(there),
+            Err(none) => none,
+        };
+        let cookies = |b: &Arc<Budget>| b.session(budget::who(), What::Play) == Session::Account;
+        if self.budget.as_ref().is_some_and(cookies) {
+            match self.ask(r).await {
+                Err(e) if budget::keeps_out(&e) => {}
+                done => return done,
+            }
+        }
+        Err(none.after(self.shared.inner.id(), &refused))
     }
 }
 
@@ -477,10 +519,7 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                 if let Some(hit) = urls.get(r, crate::http::now()) {
                     Ok(hit)
                 } else {
-                    let (out, skips) = tokio::join!(
-                        self.through(&self.shared.playing, What::Play, self.shared.inner.resolve(r)),
-                        self.skips_of(r)
-                    );
+                    let (out, skips) = tokio::join!(self.find(r), self.skips_of(r));
                     let out = out.map(|res| Resolved { skips, ..res });
                     if let Ok(res) = &out {
                         urls.put(res.clone(), crate::http::now());
@@ -496,6 +535,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 
     fn forget(&self, r: &StreamRef, url: &str) {
         self.shared.urls.forget(r, url);
+    }
+
+    fn client_for(&self, r: &Resolved) -> Option<super::fetch::Client> {
+        self.mirrors.as_ref().filter(|_| r.mirror.is_some()).map(|m| m.audio_client().clone())
     }
 
     /// With the stream when it is resolved, or is being; else the skips' own source is all that is asked.
@@ -676,6 +719,7 @@ mod tests {
                     duration_ms: None,
                     skips: Vec::new(),
                     tags: Vec::new(),
+                    mirror: None,
                 })
             })
         }
@@ -817,10 +861,116 @@ mod tests {
         let budget = Arc::new(Budget::open(None).with_cookies(cookies));
         let g = Guarded::new(Refuses).with_budget(budget.clone());
         let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
-        for _ in 0..BreakerPolicy::default().failures + 1 {
+        for _ in 0..=BreakerPolicy::default().failures {
             assert!(matches!(g.resolve(&video).await, Err(StreamError::Unavailable(..))));
             assert!(matches!(g.resolve(&video).await, Err(StreamError::CircuitOpen(..))), "refused: it waits");
             budget.other_cookies();
         }
+    }
+
+    /// An Invidious site on this machine that has every video, and how often it was asked.
+    async fn a_mirror() -> (Arc<Mirrors>, Arc<std::sync::atomic::AtomicUsize>) {
+        use axum::http::{StatusCode, header};
+        use axum::routing::get;
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = asked.clone();
+        let video = move || {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let opus = serde_json::json!({ "itag": "251", "type": "audio/webm; codecs=\"opus\"", "clen": "3" });
+            async move { axum::Json(serde_json::json!({ "lengthSeconds": 1, "adaptiveFormats": [opus] })) }
+        };
+        let sound = || async {
+            let headers = [(header::CONTENT_TYPE, "audio/webm"), (header::CONTENT_RANGE, "bytes 0-0/3")];
+            (StatusCode::PARTIAL_CONTENT, headers, "a")
+        };
+        let app = axum::Router::new().route("/api/v1/videos/{id}", get(video)).route("/latest_version", get(sound));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        (Arc::new(Mirrors::at(&[base])), asked)
+    }
+
+    #[tokio::test]
+    async fn a_refused_song_comes_through_a_mirror_and_youtubes_pause_goes_on() {
+        let (mirrors, asked) = a_mirror().await;
+        let budget = Arc::new(Budget::open(None));
+        let g = Guarded::new(Refuses).with_budget(budget.clone()).with_mirrors(Some(mirrors));
+        let count = || asked.load(std::sync::atomic::Ordering::SeqCst);
+        let song = |id: &str| StreamRef::parse(ProviderId::YouTube, id).unwrap();
+
+        // Nobody plays these: the site isn't asked.
+        let first = song("4IJI6soiQhI");
+        assert!(invidious::ahead(g.resolve(&first)).await.is_err());
+        assert!(budget::asked_by(budget::Who::Itself, g.resolve(&first)).await.is_err());
+        assert!(crate::extract::background(g.resolve(&first)).await.is_err());
+        assert_eq!(count(), 0);
+
+        // Played, and downloaded, while YouTube isn't asked at all.
+        let there = g.resolve(&first).await.unwrap();
+        assert_eq!(there.mirror.as_deref(), Some("127.0.0.1"));
+        assert!(g.client_for(&there).is_some());
+        let later = budget::asked_by(budget::Who::Later, g.resolve(&song("tIOBLlehkpA"))).await;
+        assert!(later.is_ok(), "{later:?}");
+        assert_eq!(count(), 2);
+        assert!(budget.spent().plays_until.is_some(), "that says nothing about YouTube");
+        assert_eq!(budget.spent().hour, 1);
+    }
+
+    /// YouTube as a stranger, the sites, and only then the uploaded cookies.
+    #[tokio::test]
+    async fn the_cookies_are_used_when_no_mirror_helps() {
+        /// YouTube, which knows the account and no stranger.
+        #[derive(Debug, Default)]
+        struct KnowsTheAccount(Slow);
+        impl StreamProvider for KnowsTheAccount {
+            fn id(&self) -> ProviderId {
+                ProviderId::YouTube
+            }
+            fn search<'a>(
+                &'a self,
+                q: &'a SearchQuery,
+                kinds: Kinds,
+            ) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+                self.0.search(q, kinds)
+            }
+            fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+                Box::pin(async move {
+                    if budget::may_use_cookies() { self.0.resolve(r).await } else { Refuses.resolve(r).await }
+                })
+            }
+            fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+                self.0.album(r)
+            }
+            fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+                self.0.artist(r)
+            }
+            fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+                self.0.health()
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let cookies = crate::extract::cookies::CookieFolder::in_cache(dir.path());
+        let line = ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tmade-up\n";
+        cookies.put(&chorus_domain::secret::Secret::new(line.to_owned())).unwrap();
+        let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
+        let with = |mirrors, cookies: Option<&crate::extract::cookies::CookieFolder>| {
+            let budget = Budget::open(None);
+            let budget = Arc::new(match cookies {
+                Some(c) => budget.with_cookies(c.clone()),
+                None => budget,
+            });
+            Guarded::new(KnowsTheAccount::default()).with_budget(budget).with_mirrors(Some(mirrors))
+        };
+
+        let (works, _) = a_mirror().await;
+        assert!(with(works, Some(&cookies)).resolve(&video).await.unwrap().mirror.is_some());
+
+        // Nobody listens there.
+        let away = || Arc::new(Mirrors::at(&["http://127.0.0.1:9/".to_owned()]));
+        let there = with(away(), Some(&cookies)).resolve(&video).await.unwrap();
+        assert_eq!(there.mirror, None);
+        let e = with(away(), None).resolve(&video).await.unwrap_err();
+        assert!(matches!(e, StreamError::CircuitOpen(_, _, Cause::NoSiteEither)), "{e:?}");
     }
 }

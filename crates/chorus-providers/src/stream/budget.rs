@@ -115,6 +115,7 @@ impl Stops {
 
 tokio::task_local! {
     static WHO: Who;
+    static AS_STRANGER: ();
 }
 
 /// Run `work` as asked for by `who`. A task marker, since the calls are made deep in the provider adapters; it isn't
@@ -137,9 +138,21 @@ pub fn for_a_person() -> bool {
     who() != Who::Itself && crate::extract::priority() == Priority::Interactive
 }
 
+/// Run `work` without the uploaded cookies, whoever it is for: something else is tried before them.
+pub async fn as_stranger<F: Future>(work: F) -> F::Output {
+    AS_STRANGER.scope((), work).await
+}
+
+/// Whether the running task may use the uploaded cookies.
+pub fn may_use_cookies() -> bool {
+    for_a_person() && AS_STRANGER.try_with(|()| ()).is_err()
+}
+
 /// Whether the service refuses this server, now or since a moment ago.
 pub fn keeps_out(e: &StreamError) -> bool {
-    is_refusal(e) || matches!(e, StreamError::CircuitOpen(_, _, Cause::Limited))
+    let no_site_either = matches!(e, StreamError::Unavailable(_, m) if Cause::of(m) == Cause::NoSiteEither);
+    let paused = matches!(e, StreamError::CircuitOpen(_, _, Cause::Limited | Cause::NoSiteEither));
+    is_refusal(e) || paused || no_site_either
 }
 
 /// Whether YouTube refused chorus itself with this, rather than one video or one question.
@@ -237,7 +250,7 @@ pub struct Spent {
     pub why: Option<String>,
 }
 
-fn after(now: UnixMs, wait: Duration) -> UnixMs {
+pub(super) fn after(now: UnixMs, wait: Duration) -> UnixMs {
     UnixMs(now.0.saturating_add(i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)))
 }
 
@@ -258,14 +271,19 @@ impl State {
         }
     }
 
-    /// Until when `who` can't ask `what`; `None`: it can.
-    pub fn shut(&self, now: UnixMs, who: Who, what: What, session: Session) -> Option<UnixMs> {
-        let ahead = |t: Option<UnixMs>| t.filter(|t| *t > now);
+    /// Until when nobody asks `what` as `session`, after a refusal.
+    fn refusing(&self, now: UnixMs, what: What, session: Session) -> Option<UnixMs> {
         let refused = match what {
             What::Play => self.play,
             What::Look => self.look,
         };
-        if let Some(until) = ahead(refused.until).filter(|_| refused.stops.stops(session)) {
+        refused.until.filter(|t| *t > now && refused.stops.stops(session))
+    }
+
+    /// Until when `who` can't ask `what`; `None`: it can.
+    pub fn shut(&self, now: UnixMs, who: Who, what: What, session: Session) -> Option<UnixMs> {
+        let ahead = |t: Option<UnixMs>| t.filter(|t| *t > now);
+        if let Some(until) = self.refusing(now, what, session) {
             return Some(until);
         }
         if who < Who::Person {
@@ -428,7 +446,8 @@ impl Budget {
     /// a person asked for ([`for_a_person`]).
     pub fn session(&self, who: Who, what: What) -> Session {
         let persons = who != Who::Itself && crate::extract::priority() == Priority::Interactive;
-        if what == What::Play && persons { self.plays() } else { Session::Stranger }
+        let stranger = AS_STRANGER.try_with(|()| ()).is_ok();
+        if what == What::Play && persons && !stranger { self.plays() } else { Session::Stranger }
     }
 
     /// As whom a person's play is asked.
@@ -487,6 +506,13 @@ impl Budget {
     pub fn shut(&self, who: Who, what: What) -> Option<UnixMs> {
         let session = self.session(who, what);
         self.with(|s, now| (s.shut(now, who, what, session), false))
+    }
+
+    /// Whether it is a refusal that keeps `session` from asking `what`, and not the counts.
+    pub fn is_refused(&self, what: What, session: Session) -> bool {
+        let spent = self.spent();
+        spent.paused_until.or(spent.plays_until).is_some()
+            || self.with(|s, now| (s.refusing(now, what, session).is_some(), false))
     }
 
     /// Until when YouTube isn't asked for somebody who waits, after a refusal.
