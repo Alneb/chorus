@@ -35,7 +35,7 @@
       <p>For all your apps. A lower one uses less data.</p>
       {#each NETWORKS as [net, label] (net)}
         <label class="choice">{label}
-          <select class="field" value={sent[net]} onchange={(e) => { notices.attempt(set({ stream_quality: { ...sent, [net]: quality(e.currentTarget.value) } })); }}>
+          <select class="field" value={sent[net]} onchange={(e) => { notices.save(e.currentTarget, sent[net], set({ stream_quality: { ...sent, [net]: quality(e.currentTarget.value) } })); }}>
             {#each QUALITIES as [q, name] (q)}<option value={q}>{name}</option>{/each}
           </select>
         </label>
@@ -56,8 +56,8 @@
   {@const s = now}
   <fieldset>
     <legend>Library</legend>
-    {#if curation.allowed}<label class="choice"><input type="checkbox" checked={s.like_owns} onchange={(e) => { notices.attempt(set({ like_owns: e.currentTarget.checked })); }} />Download a song to the server when I love it</label>{/if}
-    <label class="choice"><input type="checkbox" checked={s.lb_weeklies} onchange={(e) => { notices.attempt(set({ lb_weeklies: e.currentTarget.checked })); }} />Bring in the playlists ListenBrainz makes for me</label>
-    <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.attempt(set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums I hid</label>
+    {#if curation.allowed}<label class="choice"><input type="checkbox" checked={s.like_owns} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, set({ like_owns: e.currentTarget.checked })); }} />Download a song to the server when I love it</label>{/if}
+    <label class="choice"><input type="checkbox" checked={s.lb_weeklies} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, set({ lb_weeklies: e.currentTarget.checked })); }} />Bring in the playlists ListenBrainz makes for me</label>
+    <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums I hid</label>
   </fieldset>
 {/if}

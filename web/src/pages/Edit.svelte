@@ -90,7 +90,7 @@
         {#if of.kind === "recording"}<Left song={of.id} />{/if}
         <fieldset><legend>Details</legend><Fields fields={e.fields} {save} /></fieldset>
         {#if of.kind === "genre"}<fieldset><legend>In the lists</legend>
-          <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.attempt(save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
+          <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.save(x.currentTarget, e.hidden, save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
         </fieldset>{/if}
         {#if of.kind === "artist" || of.kind === "release_group"}<fieldset><legend>Picture</legend><OwnPicture {of} name={e.title} done={reread} /></fieldset>{/if}
         {#if of.kind === "artist"}<fieldset><legend>Belongs with</legend><Ties id={of.id} name={e.title} ties={e.relations} say={(relation) => save({ relation })} /></fieldset>{/if}
@@ -117,13 +117,13 @@
                   {#if e.appearances.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(splitSong([a.track])); }}>That is another recording</button>{/if}</li>
               {/each}
             </ul>
-            <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.attempt(save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
+            <label class="choice"><input type="checkbox" checked={e.hidden} onchange={(x) => { notices.save(x.currentTarget, e.hidden, save({ hidden: x.currentTarget.checked })); }} />Hide it from everybody</label>
           </fieldset>
           <fieldset><legend>Files and streams</legend>
             <ul>
               {#each e.copies as c (c.id)}
                 <li><span class="what"><span class="cut">{c.path ?? words(c.provider ?? "stream")}</span><small>{c.codec.toUpperCase()} · {clock(c.duration_ms)}</small></span>
-                  <label><small>From</small> <select class="field" value={c.provenance} disabled={c.kind !== "local"} onchange={(x) => { const v = [...ORIGINS].find((o) => o === x.currentTarget.value); if (v !== undefined) notices.attempt(origin(c.id, v)); }}>
+                  <label><small>From</small> <select class="field" value={c.provenance} disabled={c.kind !== "local"} onchange={(x) => { const v = [...ORIGINS].find((o) => o === x.currentTarget.value); if (v !== undefined) notices.save(x.currentTarget, c.provenance, origin(c.id, v)); }}>
                     {#each [...new Set([...ORIGINS, c.provenance])] as o (o)}<option value={o}>{words(o)}</option>{/each}</select></label>
                   {#if e.copies.length > 1}<button type="button" class="quiet small" aria-expanded={another === c.id} onclick={() => { another = another === c.id ? undefined : c.id; }}>That is another song</button>
                     {#if another === c.id}<AnotherSong song={of.id} copy={c.id} artist={e.artist} done={parted} />{/if}{/if}</li>

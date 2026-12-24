@@ -33,24 +33,24 @@
       </ul>
     {/if}
     <label class="choice">
-      <input type="checkbox" checked={offline.kept("loved", "")} onchange={(e) => { notices.attempt(offline.keep("loved", "", e.currentTarget.checked)); }} />
+      <input type="checkbox" checked={offline.kept("loved", "")} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.keep("loved", "", e.currentTarget.checked)); }} />
       Download every song I love
     </label>
     <label class="choice">
-      <input type="checkbox" checked={v.settings.smart} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart: e.currentTarget.checked })); }} />
+      <input type="checkbox" checked={v.settings.smart} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.set({ ...v.settings, smart: e.currentTarget.checked })); }} />
       <span>Keep recent songs too<small> what is about to play and what played lately; the oldest make room</small></span>
     </label>
     {#if v.settings.smart}
       <label class="choice">
         Room for recent songs
-        <select class="field" value={v.settings.smart_bytes} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart_bytes: Number(e.currentTarget.value) })); }}>
+        <select class="field" value={v.settings.smart_bytes} onchange={(e) => { notices.save(e.currentTarget, v.settings.smart_bytes, offline.set({ ...v.settings, smart_bytes: Number(e.currentTarget.value) })); }}>
           {#each BUDGETS as b (b)}<option value={b}>{gb(b)}</option>{/each}
         </select>
       </label>
     {/if}
     <label class="choice">
       Quality of new downloads
-      <select class="field" value={v.settings.quality} onchange={(e) => { const q = QUALITIES.find((x) => x.value === e.currentTarget.value); if (q !== undefined) notices.attempt(offline.set({ ...v.settings, quality: q.value })); }}>
+      <select class="field" value={v.settings.quality} onchange={(e) => { const q = QUALITIES.find((x) => x.value === e.currentTarget.value); if (q !== undefined) notices.save(e.currentTarget, v.settings.quality, offline.set({ ...v.settings, quality: q.value })); }}>
         {#each QUALITIES as q (q.value)}<option value={q.value}>{q.name}</option>{/each}
       </select>
     </label>

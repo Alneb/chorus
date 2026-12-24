@@ -40,11 +40,11 @@
 </script>
 
 {#snippet number(key: "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
-  {#if now !== undefined}<label class="choice">{NAMES[key]}<input class="field" type="number" min={key.endsWith("_secs") ? 1 : 0} {max} value={now} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>{/if}
+  {#if now !== undefined}<label class="choice">{NAMES[key]}<input class="field" type="number" min={key.endsWith("_secs") ? 1 : 0} {max} value={now} onchange={(e) => { notices.save(e.currentTarget, now, change({ [key]: whole(e.currentTarget.value) })); }} /></label>{/if}
 {/snippet}
 {#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan" | "lyrics_lookup", o: Options)}
   {@const flag = lock(o, key)}
-  <label class="choice"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.attempt(change({ [key]: e.currentTarget.checked })); }} /><span>{NAMES[key]}{#if flag !== undefined}<small> held by <code>{flag}</code></small>{/if}</span></label>
+  <label class="choice"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, change({ [key]: e.currentTarget.checked })); }} /><span>{NAMES[key]}{#if flag !== undefined}<small> held by <code>{flag}</code></small>{/if}</span></label>
 {/snippet}
 
 <Load {load}>

@@ -2,7 +2,7 @@
 // it, and what plays follows the answer. One device plays at a time (CONNECT.md): starting a song
 // here takes over; the plain controls steer whichever device is playing.
 import { api, type Schemas } from "../api/client";
-import { messageOf, must, Refused, track as fetchTrack, type Track } from "../data";
+import { messageOf, Refused, track as fetchTrack, type Track } from "../data";
 import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
@@ -26,6 +26,7 @@ import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
 import { Skips } from "./skips";
 import { There } from "./there.svelte";
+import { chooseShuffler } from "./shuffler";
 
 /** The server wasn't reached, or something in front of it answered for it. */
 function away(e: unknown): boolean {
@@ -322,9 +323,8 @@ export class BrowserPlayer extends Queued implements Player {
   };
 
   setShuffler(how: Shuffler): void {
-    this.shuffler = how;
     this.#do(async () => {
-      must(await api.PATCH("/api/me/settings", { body: { shuffle_algorithm: how } }));
+      await chooseShuffler(this, how);
       if (this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: how, seed: seed() });
     });
   }

@@ -3,7 +3,7 @@
 // sends back; nothing here keeps state the core doesn't have.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { api, type Schemas } from "../api/client";
-import { must, track as fetchTrack, type Track } from "../data";
+import { track as fetchTrack, type Track } from "../data";
 import { live } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
@@ -14,6 +14,7 @@ import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
 import { Wish } from "./wish.svelte";
+import { chooseShuffler } from "./shuffler";
 
 type Op = Schemas["QueueOp"];
 
@@ -201,10 +202,9 @@ export class CorePlayer extends Queued implements Player {
   };
 
   setShuffler(how: Shuffler): void {
-    this.shuffler = how;
     notices.attempt(
       (async () => {
-        must(await api.PATCH("/api/me/settings", { body: { shuffle_algorithm: how } }));
+        await chooseShuffler(this, how);
         if (this.shuffled) this.#ask({ kind: "edit", op: { op: "set_shuffle", shuffle: how, seed: seed() } });
       })(),
     );

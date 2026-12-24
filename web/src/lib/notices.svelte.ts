@@ -52,6 +52,16 @@ class Notices {
     });
   };
 
+  /** [`attempt`] for a switch or a list that saves at once: when that fails it goes back to what it `was`.
+   *  Svelte wouldn't: for it the value never changed. */
+  readonly save = (control: HTMLInputElement | HTMLSelectElement, was: boolean | string | number, what: Promise<unknown>): void => {
+    this.attempt(what.catch((e: unknown) => {
+      if (control instanceof HTMLInputElement && typeof was === "boolean") control.checked = was;
+      else control.value = String(was);
+      throw e;
+    }));
+  };
+
   readonly accept = (): void => {
     const act = this.offer?.act;
     this.clear();
