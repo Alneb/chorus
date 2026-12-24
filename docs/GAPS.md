@@ -40,7 +40,6 @@ The server, its store, sign-in, scrobbles and performance.
 |---|---|---|---|---|---|
 | G-029 | partial | M1 | A | At 100,000 tracks, peak memory has been measured above its 256 MiB budget. | [PERF](design/PERF.md) |
 | G-063 | partial | M1 | A | Some comments in the database schema `0001_schema.sql` are out of date; editing a released migration would change its checksum. | [STORE](design/STORE.md) |
-| G-077 | partial | M3 | A | A few API operations lack a test that the shared client library decodes their successful answer. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-084 | partial | M2 | A | An earlier text match is upgraded when a later listen brings a MusicBrainz id; this needs verification on large histories. | [SCROBBLES](design/SCROBBLES.md) |
 | G-110 | partial | — | A | The code-quality report does not include test coverage. | [DEBT](reports/DEBT.md) |
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
@@ -61,7 +60,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-171 | partial | M8 | B | There is no public test corpus that checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
-| G-176 | partial | M8 | B | Missing songs of an album are listed, but there is no report of albums that exist only in lossy or transcoded files. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
@@ -130,7 +128,7 @@ Metadata, identification, lyrics, covers, tags and files.
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
 | G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
-| G-019 | partial | M4 | E | Works, covers and versions are linked, but MusicBrainz's remixes, edits and samples are stored without being shown. | [IDENTITY](design/IDENTITY.md) |
+| G-019 | partial | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits and samples; medleys are not shown there. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
@@ -138,13 +136,11 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-072 | missing | M5 | E | How reliably remasters are told apart from original releases has not been measured. | [IDENTITY](design/IDENTITY.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers and loudness into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-135 | partial | M5 | E | The library can be reorganised by rules, but nothing suggests which old copies could be removed. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and credit roles, loudness and covers are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-193 | partial | M5 | E | Naming rules have no filters besides padding, and only one set of rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-193 | partial | M5 | E | Only one set of naming rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | partial | M5 | E | Labels and catalogue numbers are not written from the library, there are no saved templates, and `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-199 | partial | M6 | E | The web app writes one set of values to many files, but has no table to edit the tags of each file individually. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
@@ -249,6 +245,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-074 | done | M1 | A | In read-only library mode chorus writes nothing under the library. | [SETTINGS](design/SETTINGS.md) |
 | G-075 | done | M1 | A | API adapters reach the store only through the service layer, and a test enforces it. | [ARCHITECTURE](ARCHITECTURE.md) |
 | G-076 | done | M3 | A | A test ensures that the terminal app depends only on the shared client crates. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-077 | done | M3 | A | Every API operation the shared client calls has a test that it decodes the successful answer. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-078 | done | M3 | A | What works offline is documented and enforced by a test. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The terminal app has a cover panel, a player bar, pop-ups and touch support. | [TUI](design/TUI.md) |
 | G-080 | done | M2 | A | Imported listens are forwarded to scrobble accounts only when the import asks for it. | [SCROBBLES](design/SCROBBLES.md) |
@@ -305,15 +302,18 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-169 | done | M8 | B | Search shows the library and the providers in one list, with each song, album and artist once. | [DISCOVERY](design/DISCOVERY.md) |
 | G-172 | done | M8 | B | A script outside the server prepares the optional catalogue file. | [CATALOGUE](design/CATALOGUE.md) |
 | G-174 | done | M8 | B | A Spotify playlist exported as CSV is imported like any other playlist file. | [DISCOVERY](design/DISCOVERY.md) |
+| G-176 | done | M8 | B | Missing songs of an album are listed, and so are the albums that are here only in lossy files; a lossless file made from a lossy one is not recognised. | [DISCOVERY](design/DISCOVERY.md) |
 | G-177 | done | M8 | B | Songs that were played but are not in the library find a stream when they are played. | [DISCOVERY](design/DISCOVERY.md) |
 | G-178 | done | M8 | B | Playlist files keep remote songs with their provider's address. | [DISCOVERY](design/DISCOVERY.md) |
 | G-182 | done | M10 | B | A release radar lists new releases of the artists a user follows. | [DISCOVERY](design/DISCOVERY.md) |
 | G-187 | done | M6 | D | The web app has Discover, the merged search, missing songs of an album and downloads. | [WEB](design/WEB.md) |
 | G-189 | done | M8 | B | The health of the stream providers and the extractor is visible to clients. | [DISCOVERY](design/DISCOVERY.md) |
+| G-135 | done | M5 | E | The library can be reorganised by rules, and lossy files whose song is here in a lossless file too are listed, so that they can be deleted. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | done | M5 | E | A tag write can be undone as a whole, or for some of its files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-194 | done | M5 | E | Files that would exchange names with each other are moved: one of them steps aside first. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | done | M5 | E | A scan recognises files that were moved outside chorus and keeps their history. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | done | M1 | A | Writing playlist files can be switched off, and a changed playlist is written at once. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-199 | done | M6 | E | The web app writes one set of values to many files, and has a table to edit the tags of each file. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-200 | done | M6 | D | The web app browses albums, editions, artists and songs, and searches the library. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | done | M6 | D | The web app plays music, shows lyrics, records listens and controls other devices. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-202 | done | M6 | D | Playlists are fully managed in the web app, including members, folders and history. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -454,24 +454,24 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 36 | 16 | 10 | 62 |
+| A: foundation | 66 | 6 | 0 | 72 |
+| B: discovery and streaming | 37 | 15 | 10 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 33 | 17 | 12 | 62 |
+| E: library quality | 35 | 15 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 246 | 65 | 55 | 366 |
+| **all** | 250 | 61 | 55 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
-| M3 | 46 | 11 | 4 | 61 |
+| M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
-| M5 | 8 | 7 | 6 | 21 |
-| M6 | 42 | 3 | 3 | 48 |
+| M5 | 9 | 6 | 6 | 21 |
+| M6 | 43 | 2 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 37 | 16 | 9 | 62 |
+| M8 | 38 | 15 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { album, artistInfo, fullArtist, learn, profile, relatedArtists } from "../lib/data";
+  import { changes } from "../lib/changes.svelte";
+  import { album, artistInfo, fullArtist, learn, mostOf, profile, relatedArtists } from "../lib/data";
   import { artistCard, nearness } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
@@ -16,6 +17,7 @@
   import FoundCards from "../lib/ui/FoundCards.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Discography from "../lib/ui/Discography.svelte";
+  import MostPlayed from "../lib/ui/MostPlayed.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import PlayButtons from "../lib/ui/PlayButtons.svelte";
   import PlayedOften from "../lib/ui/PlayedOften.svelte";
@@ -90,6 +92,10 @@
     </Load>
     {#key id}
       <Popular at={`chorus:${id}`} source={of} />
+      <!-- One or two songs say nothing about what one plays most. -->
+      <Load extra on={changes.history} load={() => mostOf(id)} last={() => mostOf.last(id)}>
+        {#snippet children(songs)}{#if songs.length > 2}<div class="most"><MostPlayed title="You play most" {songs} under="album" /></div>{/if}{/snippet}
+      </Load>
       <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
       {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}
         {#if now === "asking"}<p class="asking soft" role="status">Looking for their other albums…</p>
@@ -109,11 +115,15 @@
   .soft {
     color: var(--ink-soft);
   }
+  .most {
+    padding: 8px 28px 14px;
+  }
   .asking {
     min-height: 44px;
     padding: 14px 28px;
   }
   @media (max-width: 720px) {
+    .most,
     .asking {
       padding-inline: 18px;
     }

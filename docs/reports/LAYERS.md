@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **262**
-- called by client-core: **220 of 262 (84 %)**
-- reached from the TUI (through client-core): **108 of 262 (41 %)** certain, at most 128 counting ambiguous names
-- called by the web: **252 of 262 (96 %)**
-- client-core public functions the TUI reaches: **387 of 878 (44 %)** certain, at most 662
-- client code: client-core 29,937 lines, chorus-tui 12,136 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **266**
+- called by client-core: **224 of 266 (84 %)**
+- reached from the TUI (through client-core): **109 of 266 (41 %)** certain, at most 129 counting ambiguous names
+- called by the web: **256 of 266 (96 %)**
+- client-core public functions the TUI reaches: **387 of 882 (44 %)** certain, at most 662
+- client code: client-core 29,993 lines, chorus-tui 12,136 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -112,6 +112,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/exclusions` | `exclusions` | `Api::exclusions`, `fetch::path` | yes | yes |
 | `DELETE /api/exclusions/{kind}/{id}` | `include` | `Api::set_exclusion` | maybe | yes |
 | `PUT /api/exclusions/{kind}/{id}` | `exclude` | — | — | yes |
+| `POST /api/file-tags` | `file_tags` | `Api::file_tags` | — | yes |
 | `GET /api/genres` | `genres` | `Api::genres` | maybe | yes |
 | `GET /api/genres/index` | `genre_index` | `Api::genre_index` | yes | yes |
 | `GET /api/genres/{id}/albums` | `genre_albums` | `Api::genre_albums`, `Api::genre_index` | yes | yes |
@@ -136,6 +137,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/credit-rules` | `list_credit_rules` | `Api::shuffled`, `Api::credit_rules` | — | yes |
 | `PUT /api/library/credit-rules` | `put_credit_rule` | `Api::put_credit_rule` | — | yes |
 | `GET /api/library/holes` | `holed_albums` | `Api::shuffled`, `Api::holed_albums` | — | yes |
+| `GET /api/library/lossy` | `lossy_albums` | `Api::shuffled`, `Api::lossy_albums` | — | yes |
 | `GET /api/library/mix-around` | `mix_around` | `Api::shuffled`, `Api::mix_around` | yes | yes |
 | `GET /api/library/random-tracks` | `random_tracks` | `Api::shuffled`, `Api::random_tracks` | yes | yes |
 | `GET /api/library/recordings/{id}` | `get_recording` | `Api::shuffled`, `Api::recording`, `fetch::path` | yes | yes |
@@ -158,6 +160,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/library/releases/{id}` | `edit_release` | `Api::edit_release` | — | yes |
 | `POST /api/library/releases/{id}/split` | `split_release` | `Api::split_release` | — | yes |
 | `GET /api/library/shuffled` | `shuffled` | `Api::shuffled` | — | yes |
+| `GET /api/library/spare` | `spare_files` | `Api::shuffled`, `Api::spare_files` | — | yes |
 | `GET /api/library/stats` | `library_stats` | `Api::library_stats`, `Api::shuffled` | yes | yes |
 | `GET /api/library/track-ids` | `track_ids` | `Api::shuffled`, `Api::track_ids` | maybe | yes |
 | `GET /api/library/tracks` | `tracks` | `Api::tracks_after`, `Api::shuffled` | — | yes |
@@ -182,7 +185,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/listens/now` | `playing_now` | `Api::playing_now` | — | yes |
 | `GET /api/listens/recap` | `listen_recap` | `Api::listen_recap` | — | yes |
 | `POST /api/listens/resolve` | `resolve` | `Api::resolve_listens` | yes | yes |
-| `GET /api/listens/songs` | `heard_songs` | `Api::heard_songs`, `Api::skipped_songs` | yes | yes |
+| `GET /api/listens/songs` | `heard_songs` | `Api::heard_songs`, `Api::heard_songs_of`, `Api::skipped_songs` | yes | yes |
 | `GET /api/listens/songs/{id}` | `song_played` | `Api::song_played` | — | yes |
 | `GET /api/listens/stats` | `listen_stats` | `Api::listen_stats` | — | yes |
 | `GET /api/listens/suspicious` | `suspicious` | `Api::suspicious` | yes | yes |
@@ -262,6 +265,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/stars/{kind}/{id}` | `star` | — | — | yes |
 | `GET /api/streams` | `streams` | `Api::streams` | — | yes |
 | `GET /api/sync` | `changes` | `Api::sync_from` | yes | yes |
+| `PUT /api/sync/kept` | `tell_kept` | `Api::tell_kept` | yes | yes |
 | `GET /api/sync/snapshot/artists` | `snapshot_artists` | `Api::snapshot_artists` | yes | yes |
 | `GET /api/sync/snapshot/recording-copies` | `snapshot_recording_copies` | `Api::snapshot_recording_copies` | yes | yes |
 | `GET /api/sync/snapshot/recordings` | `snapshot_recordings` | `Api::snapshot_recordings` | yes | yes |

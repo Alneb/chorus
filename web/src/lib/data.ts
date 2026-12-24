@@ -302,6 +302,11 @@ const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
 /** The songs played most in the last 30 days, with how often. */
 export const monthsSongs = (): Promise<Schemas["HeardSong"][]> => monthSongs("month");
 
+/** The songs of an artist one played most, with how often. */
+export const mostOf = kept("history", async (artist: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/listens/songs", { params: { query: { by: "most", artist, limit: 50 } } })),
+{ lasting: "mostOf" });
+
 const lastSongs = kept("history", async (limit: `${number}`) =>
   must(await api.GET("/api/listens/songs", { params: { query: { by: "recent", limit: Number(limit) } } })),
 );

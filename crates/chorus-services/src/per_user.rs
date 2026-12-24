@@ -71,6 +71,7 @@ impl PerUser<'_> {
         /// The albums the user played, recently or most [G-116].
         fn heard_albums(user: UserId, q: HeardQuery) -> Vec<Heard<AlbumRow>>;
         fn heard_songs(user: UserId, q: HeardQuery) -> Vec<Heard<TrackRow>>;
+        fn heard_songs_of(user: UserId, artist: ArtistId, q: HeardQuery) -> Vec<Heard<TrackRow>>;
         fn heard_artists(user: UserId, q: HeardQuery) -> Vec<Heard<ArtistRow>>;
         fn heard_families(user: UserId, q: HeardQuery) -> Vec<HeardFamily>;
         /// What the user's listens add up to over a time [G-086].

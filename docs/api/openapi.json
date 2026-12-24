@@ -5608,6 +5608,87 @@
         ]
       }
     },
+    "/api/file-tags": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most\n300 files.",
+        "operationId": "file_tags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileTagsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileTagsDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here, or too many at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres": {
       "get": {
         "tags": [
@@ -7202,6 +7283,52 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HoledAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/lossy": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums that are here in lossy files alone, those the caller plays most first: what is worth\nhaving again in better quality.",
+        "operationId": "lossy_albums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LossyAlbumDto"
                   }
                 }
               }
@@ -8886,6 +9013,49 @@
         ]
       }
     },
+    "/api/library/spare": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The lossy files whose song is here in a lossless file too, by folder: what could be deleted to\nmake room. chorus deletes none of them.",
+        "operationId": "spare_files",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/stats": {
       "get": {
         "tags": [
@@ -9938,6 +10108,15 @@
             }
           },
           {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
             "name": "families",
             "in": "query",
             "description": "Artists only: bands that share a member, and their members, count as one (default: each on their own).",
@@ -10042,6 +10221,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -10642,6 +10830,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -15821,6 +16018,65 @@
         ]
       }
     },
+    "/api/sync/kept": {
+      "put": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "An app says what it keeps for listening without the server, so that the server keeps those songs too. A\nbrowser keeps none.",
+        "operationId": "tell_kept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sync/snapshot/artists": {
       "get": {
         "tags": [
@@ -16354,7 +16610,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See what writing what the library says, or values typed for all of them (`set`), into these files\nwould change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "summary": "See what writing what the library says, values typed for all of them (`set`), or values typed for each\n(`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.",
         "operationId": "preview_tag_write",
         "requestBody": {
           "content": {
@@ -22786,6 +23042,67 @@
           }
         }
       },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "What one file's own tags say now.",
+        "required": [
+          "file",
+          "path",
+          "tags"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's number on this server."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its tags can't be read or written."
+          },
+          "path": {
+            "type": "string",
+            "description": "In its library directory."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "The fields asked for that it holds."
+          }
+        }
+      },
+      "FileTagsIn": {
+        "type": "object",
+        "description": "`POST /api/file-tags`: whose files to read.",
+        "required": [
+          "of",
+          "fields"
+        ],
+        "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "More of them."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagField"
+            }
+          },
+          "of": {
+            "$ref": "#/components/schemas/LibraryRef",
+            "description": "A song (all its files), an edition or an album."
+          }
+        }
+      },
       "FindEntry": {
         "type": "object",
         "description": "Find the stream an unmatched entry names.",
@@ -23716,6 +24033,37 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "KeptIn": {
+        "type": "object",
+        "description": "What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no\nword, the server knows them.",
+        "required": [
+          "tracks",
+          "albums",
+          "artists"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            },
+            "description": "The albums (release groups) and artists kept whole, on the device already or not."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "The songs that are on the device."
           }
         }
       },
@@ -24825,6 +25173,42 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "LossyAlbumDto": {
+        "type": "object",
+        "description": "`GET /api/library/lossy`: an album that is here in lossy files alone.",
+        "required": [
+          "album",
+          "songs",
+          "plays"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto",
+            "description": "By its edition with most files."
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The lowest bitrate among them, where the files say one.",
+            "minimum": 0
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often the caller played its songs.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of its songs have a file.",
+            "minimum": 0
           }
         }
       },
@@ -29103,6 +29487,13 @@
             "type": "boolean",
             "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedSong"
+            },
+            "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -29229,6 +29620,27 @@
           "relation": {
             "type": "string",
             "description": "`group`, `credited_artist`, `member` or `member_of`."
+          }
+        }
+      },
+      "RelatedSong": {
+        "type": "object",
+        "description": "A song here that another was made from, or that was made from it: a remix, an edit, a sample.",
+        "required": [
+          "tie",
+          "outgoing",
+          "song"
+        ],
+        "properties": {
+          "outgoing": {
+            "type": "boolean",
+            "description": "The recording asked for is the one made from this song; `false`: the other way round."
+          },
+          "song": {
+            "$ref": "#/components/schemas/OtherVersion"
+          },
+          "tie": {
+            "$ref": "#/components/schemas/SongTie"
           }
         }
       },
@@ -32107,6 +32519,13 @@
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedSong"
+                  },
+                  "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+                },
                 "roles": {
                   "type": "array",
                   "items": {
@@ -32340,6 +32759,19 @@
             "$ref": "#/components/schemas/RecordingUid"
           }
         }
+      },
+      "SongTie": {
+        "type": "string",
+        "enum": [
+          "edit_of",
+          "remix_of",
+          "instrumental_of",
+          "a_cappella_of",
+          "karaoke_of",
+          "samples",
+          "dj_mix_of",
+          "mashup_of"
+        ]
       },
       "Source": {
         "type": "string",
@@ -32583,6 +33015,107 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SpareFileDto": {
+        "type": "object",
+        "description": "A lossy file, and the lossless one of the same song.",
+        "required": [
+          "name",
+          "codec",
+          "bytes",
+          "kept",
+          "kept_codec"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "codec": {
+            "type": "string"
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "string",
+            "description": "The better file, relative to its library folder."
+          },
+          "kept_codec": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the folder."
+          }
+        }
+      },
+      "SpareFolderDto": {
+        "type": "object",
+        "description": "A folder with files that could go.",
+        "required": [
+          "folder",
+          "bytes",
+          "whole",
+          "files"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFileDto"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "Relative to its library folder; empty for that folder itself."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Every sound file in it could go."
+          }
+        }
+      },
+      "SparesDto": {
+        "type": "object",
+        "description": "`GET /api/library/spare`: the lossy files whose song is here in a lossless file too.",
+        "required": [
+          "files",
+          "bytes",
+          "folders"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The room they take.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many there are, in the folders not told too.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFolderDto"
+            },
+            "description": "Those that could go whole first, then by the room their files take."
           }
         }
       },
@@ -33912,6 +34445,28 @@
           }
         }
       },
+      "TagWriteEach": {
+        "type": "object",
+        "description": "What is typed for one file.",
+        "required": [
+          "file",
+          "set"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "[`FileTagsDto::file`]."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "Only the fields that change."
+          }
+        }
+      },
       "TagWriteFileDto": {
         "type": "object",
         "description": "One file of a write.",
@@ -33968,6 +34523,16 @@
               "$ref": "#/components/schemas/LibraryRef"
             },
             "description": "More of them, written in the same go."
+          },
+          "each": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagWriteEach"
+            },
+            "description": "Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out."
           },
           "fields": {
             "type": [

@@ -1467,6 +1467,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/file-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most
+         *     300 files.
+         */
+        post: operations["file_tags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres": {
         parameters: {
             query?: never;
@@ -1840,6 +1860,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/lossy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The albums that are here in lossy files alone, those the caller plays most first: what is worth
+         *     having again in better quality.
+         */
+        get: operations["lossy_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/mix-around": {
         parameters: {
             query?: never;
@@ -2191,6 +2231,26 @@ export interface paths {
          *     and without the songs' details, for a queue that goes on as long as the library. `size` caps it.
          */
         get: operations["shuffled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/spare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lossy files whose song is here in a lossless file too, by folder: what could be deleted to
+         *     make room. chorus deletes none of them.
+         */
+        get: operations["spare_files"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3910,6 +3970,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync/kept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * An app says what it keeps for listening without the server, so that the server keeps those songs too. A
+         *     browser keeps none.
+         */
+        put: operations["tell_kept"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync/snapshot/artists": {
         parameters: {
             query?: never;
@@ -4026,9 +4106,8 @@ export interface paths {
         get: operations["tag_writes"];
         put?: never;
         /**
-         * See what writing what the library says, or values typed for all of them (`set`), into these files
-         *     would change. Nothing is written; a preview
-         *     not applied is forgotten after a day.
+         * See what writing what the library says, values typed for all of them (`set`), or values typed for each
+         *     (`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.
          */
         post: operations["preview_tag_write"];
         delete?: never;
@@ -5842,6 +5921,28 @@ export interface components {
             policy: string;
             shown_from?: components["schemas"]["Source"] | null;
         };
+        /** @description What one file's own tags say now. */
+        FileTagsDto: {
+            /**
+             * Format: int64
+             * @description The file's number on this server.
+             */
+            file: number;
+            /** @description Why its tags can't be read or written. */
+            note?: string | null;
+            /** @description In its library directory. */
+            path: string;
+            /** @description The fields asked for that it holds. */
+            tags: components["schemas"]["TagSet"][];
+        };
+        /** @description `POST /api/file-tags`: whose files to read. */
+        FileTagsIn: {
+            /** @description More of them. */
+            also?: components["schemas"]["LibraryRef"][];
+            fields: components["schemas"]["TagField"][];
+            /** @description A song (all its files), an edition or an album. */
+            of: components["schemas"]["LibraryRef"];
+        };
         /** @description Find the stream an unmatched entry names. */
         FindEntry: {
             entry: components["schemas"]["PlaylistEntryUid"];
@@ -6170,6 +6271,17 @@ export interface components {
             musicbrainz: components["schemas"]["MbLookups"];
             outbox: components["schemas"]["OutboxCountDto"][];
             scan?: components["schemas"]["ScanProgress"] | null;
+        };
+        /**
+         * @description What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no
+         *     word, the server knows them.
+         */
+        KeptIn: {
+            /** @description The albums (release groups) and artists kept whole, on the device already or not. */
+            albums: components["schemas"]["ReleaseGroupUid"][];
+            artists: components["schemas"]["ArtistUid"][];
+            /** @description The songs that are on the device. */
+            tracks: components["schemas"]["TrackUid"][];
         };
         /** @enum {string} */
         Kin: "same" | "version" | "cover";
@@ -6535,6 +6647,26 @@ export interface components {
             /** @description For a release: `sure`, `review` (a person must choose) or `none`. Absent for a typed query. */
             decision?: string | null;
             source: components["schemas"]["Source"];
+        };
+        /** @description `GET /api/library/lossy`: an album that is here in lossy files alone. */
+        LossyAlbumDto: {
+            /** @description By its edition with most files. */
+            album: components["schemas"]["AlbumDto"];
+            /**
+             * Format: int32
+             * @description The lowest bitrate among them, where the files say one.
+             */
+            kbps?: number | null;
+            /**
+             * Format: int32
+             * @description How often the caller played its songs.
+             */
+            plays: number;
+            /**
+             * Format: int32
+             * @description How many of its songs have a file.
+             */
+            songs: number;
         };
         /**
          * @description A track's levels: its own, and its album's (one gain for the whole album keeps quiet songs
@@ -7822,6 +7954,8 @@ export interface components {
             mbid?: string | null;
             /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
             owned?: boolean;
+            /** @description Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`. */
+            related?: components["schemas"]["RelatedSong"][];
             roles: components["schemas"]["RoleDto"][];
             title: string;
             version?: components["schemas"]["RecordingVersion"] | null;
@@ -7861,6 +7995,13 @@ export interface components {
             record: components["schemas"]["RecordRefDto"];
             /** @description `group`, `credited_artist`, `member` or `member_of`. */
             relation: string;
+        };
+        /** @description A song here that another was made from, or that was made from it: a remix, an edit, a sample. */
+        RelatedSong: {
+            /** @description The recording asked for is the one made from this song; `false`: the other way round. */
+            outgoing: boolean;
+            song: components["schemas"]["OtherVersion"];
+            tie: components["schemas"]["SongTie"];
         };
         /** @description A relation, read from the artist asked about. */
         RelationDto: {
@@ -8760,6 +8901,8 @@ export interface components {
                 mbid?: string | null;
                 /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
                 owned?: boolean;
+                /** @description Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`. */
+                related?: components["schemas"]["RelatedSong"][];
                 roles: components["schemas"]["RoleDto"][];
                 title: string;
                 version?: components["schemas"]["RecordingVersion"] | null;
@@ -8836,6 +8979,8 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
         };
         /** @enum {string} */
+        SongTie: "edit_of" | "remix_of" | "instrumental_of" | "a_cappella_of" | "karaoke_of" | "samples" | "dj_mix_of" | "mashup_of";
+        /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
         /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
         SourceHealth: {
@@ -8905,6 +9050,44 @@ export interface components {
             source: components["schemas"]["Source"];
             /** Format: int64 */
             superseded_claims: number;
+        };
+        /** @description A lossy file, and the lossless one of the same song. */
+        SpareFileDto: {
+            /** Format: int64 */
+            bytes: number;
+            codec: string;
+            /** Format: int32 */
+            kbps?: number | null;
+            /** @description The better file, relative to its library folder. */
+            kept: string;
+            kept_codec: string;
+            /** @description Its name in the folder. */
+            name: string;
+        };
+        /** @description A folder with files that could go. */
+        SpareFolderDto: {
+            /** Format: int64 */
+            bytes: number;
+            files: components["schemas"]["SpareFileDto"][];
+            /** @description Relative to its library folder; empty for that folder itself. */
+            folder: string;
+            /** @description Every sound file in it could go. */
+            whole: boolean;
+        };
+        /** @description `GET /api/library/spare`: the lossy files whose song is here in a lossless file too. */
+        SparesDto: {
+            /**
+             * Format: int64
+             * @description The room they take.
+             */
+            bytes: number;
+            /**
+             * Format: int32
+             * @description How many there are, in the folders not told too.
+             */
+            files: number;
+            /** @description Those that could go whole first, then by the room their files take. */
+            folders: components["schemas"]["SpareFolderDto"][];
         };
         /**
          * Format: int32
@@ -9301,6 +9484,16 @@ export interface components {
             /** @description The write that took this one back. */
             undone_by?: string | null;
         };
+        /** @description What is typed for one file. */
+        TagWriteEach: {
+            /**
+             * Format: int64
+             * @description [`FileTagsDto::file`].
+             */
+            file: number;
+            /** @description Only the fields that change. */
+            set: components["schemas"]["TagSet"][];
+        };
         /** @description One file of a write. */
         TagWriteFileDto: {
             changes: components["schemas"]["TagChange"][];
@@ -9321,6 +9514,8 @@ export interface components {
         TagWriteIn: {
             /** @description More of them, written in the same go. */
             also?: components["schemas"]["LibraryRef"][];
+            /** @description Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out. */
+            each?: components["schemas"]["TagWriteEach"][] | null;
             /** @description Which tags; without it the usual ones (title, artist, album, its artist, numbers, date). */
             fields?: components["schemas"]["TagField"][] | null;
             /** @description A song (all its files), an edition or an album. */
@@ -9816,6 +10011,8 @@ export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFieldSources = components['schemas']['FieldSources'];
+export type SchemaFileTagsDto = components['schemas']['FileTagsDto'];
+export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
@@ -9848,6 +10045,7 @@ export type SchemaItemState = components['schemas']['ItemState'];
 export type SchemaJobName = components['schemas']['JobName'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
+export type SchemaKeptIn = components['schemas']['KeptIn'];
 export type SchemaKin = components['schemas']['Kin'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
@@ -9887,6 +10085,7 @@ export type SchemaLookUpClientDto = components['schemas']['LookUpClientDto'];
 export type SchemaLookUpDto = components['schemas']['LookUpDto'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
 export type SchemaLookupOut = components['schemas']['LookupOut'];
+export type SchemaLossyAlbumDto = components['schemas']['LossyAlbumDto'];
 export type SchemaLoudness = components['schemas']['Loudness'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
@@ -10010,6 +10209,7 @@ export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
 export type SchemaRelatedArtistDto = components['schemas']['RelatedArtistDto'];
 export type SchemaRelatedBy = components['schemas']['RelatedBy'];
 export type SchemaRelatedDto = components['schemas']['RelatedDto'];
+export type SchemaRelatedSong = components['schemas']['RelatedSong'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
 export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
 export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
@@ -10094,6 +10294,7 @@ export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['Snapshot
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
 export type SchemaSongPlays = components['schemas']['SongPlays'];
+export type SchemaSongTie = components['schemas']['SongTie'];
 export type SchemaSource = components['schemas']['Source'];
 export type SchemaSourceHealth = components['schemas']['SourceHealth'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
@@ -10101,6 +10302,9 @@ export type SchemaSourceLinkIn = components['schemas']['SourceLinkIn'];
 export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
 export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
+export type SchemaSpareFileDto = components['schemas']['SpareFileDto'];
+export type SchemaSpareFolderDto = components['schemas']['SpareFolderDto'];
+export type SchemaSparesDto = components['schemas']['SparesDto'];
 export type SchemaSpeed = components['schemas']['Speed'];
 export type SchemaSplitAlbums = components['schemas']['SplitAlbums'];
 export type SchemaSplitCopies = components['schemas']['SplitCopies'];
@@ -10133,6 +10337,7 @@ export type SchemaTagField = components['schemas']['TagField'];
 export type SchemaTagSet = components['schemas']['TagSet'];
 export type SchemaTagWriteApply = components['schemas']['TagWriteApply'];
 export type SchemaTagWriteDto = components['schemas']['TagWriteDto'];
+export type SchemaTagWriteEach = components['schemas']['TagWriteEach'];
 export type SchemaTagWriteFileDto = components['schemas']['TagWriteFileDto'];
 export type SchemaTagWriteIn = components['schemas']['TagWriteIn'];
 export type SchemaTagWritePage = components['schemas']['TagWritePage'];
@@ -14071,6 +14276,63 @@ export interface operations {
             };
         };
     };
+    file_tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileTagsIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTagsDto"][];
+                };
+            };
+            /** @description an artist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no files here, or too many at once */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     genres: {
         parameters: {
             query?: never;
@@ -15026,6 +15288,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoledAlbumDto"][];
+                };
+            };
+        };
+    };
+    lossy_albums: {
+        parameters: {
+            query?: {
+                /** @description Default 100, at most 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LossyAlbumDto"][];
                 };
             };
         };
@@ -16033,6 +16317,28 @@ export interface operations {
             };
         };
     };
+    spare_files: {
+        parameters: {
+            query?: {
+                /** @description Default 100, at most 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SparesDto"];
+                };
+            };
+        };
+    };
     library_stats: {
         parameters: {
             query?: never;
@@ -16576,6 +16882,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -16617,6 +16925,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -16964,6 +17274,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -20275,6 +20587,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+        };
+    };
+    tell_kept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeptIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

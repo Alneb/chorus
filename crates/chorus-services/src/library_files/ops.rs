@@ -2,7 +2,7 @@
 //! and touches nothing; then exactly that plan, file by file, each logged as it is done; and the way
 //! back. A restart finishes the log of what was under way, never the writing.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, UserId};
@@ -20,6 +20,7 @@ use tracing::{info, warn};
 use super::native::{NativeTags, type_of};
 use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same, writable};
 use super::said;
+use super::table::{Held, held};
 use crate::hearing::Ears;
 use crate::library_writes::permit;
 use crate::scans::Scans;
@@ -64,10 +65,12 @@ pub enum Fill {
     Library(Vec<TagField>),
     /// What a person typed, the same for every file; no value takes the field out.
     Typed(Vec<TagSet>),
+    /// What a person typed for each of these files; the others are left out.
+    Each(HashMap<i64, Vec<TagSet>>),
 }
 
-/// Look at the files and say what writing `fill` into them would change. Nothing is written.
-pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+/// The files of `scopes`, each once.
+pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -> Result<Vec<IndexedFile>, OpError> {
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     for scope in scopes {
@@ -76,18 +79,33 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill
     if files.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
     }
-    if files.len() > MOST_FILES {
-        return Err(OpError::Refused(format!("{} files at once; at most {MOST_FILES}", files.len())));
+    if files.len() > most {
+        return Err(OpError::Refused(format!("{} files at once; at most {most}", files.len())));
     }
-    let typed = match fill {
-        Fill::Library(_) => Vec::new(),
+    Ok(files)
+}
+
+/// Look at the files and say what writing `fill` into them would change. Nothing is written.
+pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+    let mut files = files_of(store, scopes, MOST_FILES).await?;
+    let all = match fill {
         Fill::Typed(sets) => typed(sets)?,
+        Fill::Library(_) | Fill::Each(_) => Vec::new(),
     };
+    if let Fill::Each(sets) = fill {
+        files.retain(|f| sets.contains_key(&f.file));
+        if files.len() != sets.len() {
+            return Err(OpError::Refused("one of these files is no longer there: read them again".into()));
+        }
+    }
     let mut items = Vec::with_capacity(files.len());
     for f in files {
         let wanted = match fill {
             Fill::Library(fields) => said(store, f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default(),
-            Fill::Typed(_) => typed.clone(),
+            Fill::Typed(_) => all.clone(),
+            // Of many typed one by one, the person must know which is wrong.
+            Fill::Each(sets) => typed(sets.get(&f.file).map_or(&[], Vec::as_slice))
+                .map_err(|e| OpError::Refused(format!("{}: {e}", f.at.path().as_path().display())))?,
         };
         items.push(looked_at(f, wanted).await?);
     }
@@ -369,6 +387,14 @@ impl TagWrites<'_> {
     /// No files there, or too many.
     pub async fn plan(&self, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
         plan(self.store, user, scopes, fill).await
+    }
+
+    /// What the files of `scopes` hold in these fields now.
+    ///
+    /// # Errors
+    /// No files there, or more than fit a table.
+    pub async fn held(&self, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
+        held(self.store, scopes, fields).await
     }
 }
 

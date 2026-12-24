@@ -4,7 +4,7 @@
 
 use chorus_domain::id::{ArtistUid, GenreUid};
 use chorus_wire::genres::{ComposerDto, GenreDto, GenreIndex, YearDto};
-use chorus_wire::library::{AlbumDto, HoledAlbumDto, Page, TrackDto};
+use chorus_wire::library::{AlbumDto, HoledAlbumDto, LossyAlbumDto, Page, SparesDto, TrackDto};
 
 use crate::api::{Api, Failure};
 use crate::client::Client;
@@ -58,6 +58,16 @@ impl Api {
     /// The albums most of which is on the server as files, but not all.
     pub async fn holed_albums(&self) -> Result<Vec<HoledAlbumDto>, Failure> {
         self.get("api/library/holes").await
+    }
+
+    /// The albums that are here in lossy files alone, those one plays most first.
+    pub async fn lossy_albums(&self, limit: u32) -> Result<Vec<LossyAlbumDto>, Failure> {
+        self.get(&format!("api/library/lossy?limit={limit}")).await
+    }
+
+    /// The lossy files whose song is here in a lossless file too, `limit` folders of them.
+    pub async fn spare_files(&self, limit: u32) -> Result<SparesDto, Failure> {
+        self.get(&format!("api/library/spare?limit={limit}")).await
     }
 }
 

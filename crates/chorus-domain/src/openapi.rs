@@ -135,6 +135,7 @@ wire_enum_schema!(
     crate::copy_rule::RuleLevel,
     crate::catalog::ArtistKind,
     crate::catalog::ArtistRelationKind,
+    crate::catalog::SongTie,
     crate::catalog::FactSource,
     crate::catalog::CreditRole,
     crate::catalog::DefaultReason,

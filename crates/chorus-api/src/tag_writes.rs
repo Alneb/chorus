@@ -2,7 +2,7 @@
 //! preview first, always with a way back. Scope `curate`. The work is chorus-services'
 //! `library_files::ops`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -10,10 +10,11 @@ use axum::http::StatusCode;
 use chorus_domain::library_op::{ItemChange, OpKind};
 use chorus_domain::scope::CurateScope;
 use chorus_services::library_files::ops::{Fill, OpError, USUAL};
+use chorus_services::library_files::table::Held;
 use chorus_services::model::{FileScope, OpItem, OpRow};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::tag_writes::{
-    TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage, TagWriteUndoFiles,
+    FileTagsDto, FileTagsIn, TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage, TagWriteUndoFiles,
 };
 use serde::Deserialize;
 use tracing::warn;
@@ -52,6 +53,37 @@ pub(crate) async fn scope(state: &ApiState, of: LibraryRef) -> Result<FileScope,
         LibraryRef::Recording(r) => FileScope::Recording(named(state, r, "song").await?),
         LibraryRef::Artist(_) => return Err(ApiError::Invalid("pick an album or a song".into())),
     })
+}
+
+/// The files of `of` and of all of `also`.
+async fn scopes(state: &ApiState, of: LibraryRef, also: Vec<LibraryRef>) -> Result<Vec<FileScope>, ApiError> {
+    if also.len() >= MOST_REFS {
+        return Err(ApiError::Invalid(format!("at most {MOST_REFS} songs or albums at once")));
+    }
+    let mut scopes = Vec::with_capacity(also.len() + 1);
+    for of in std::iter::once(of).chain(also) {
+        scopes.push(scope(state, of).await?);
+    }
+    Ok(scopes)
+}
+
+/// Where the values come from: one of the three, the usual fields without any.
+fn fill(body: &mut TagWriteIn) -> Result<Fill, ApiError> {
+    let invalid = |why: &str| Err(ApiError::Invalid(why.into()));
+    match (body.set.take(), body.fields.take(), body.each.take()) {
+        (Some(set), None, None) if set.is_empty() => invalid("`set` names no tag"),
+        (Some(set), None, None) => Ok(Fill::Typed(set)),
+        (None, Some(fields), None) if fields.is_empty() => invalid("`fields` names no tag"),
+        (None, Some(fields), None) => Ok(Fill::Library(fields)),
+        (None, None, Some(each)) if each.is_empty() => invalid("`each` names no file"),
+        (None, None, Some(each)) => {
+            let named = each.len();
+            let each: HashMap<_, _> = each.into_iter().map(|e| (e.file, e.set)).collect();
+            if each.len() == named { Ok(Fill::Each(each)) } else { invalid("`each` names a file twice") }
+        }
+        (None, None, None) => Ok(Fill::Library(USUAL.to_vec())),
+        _ => invalid("only one of `set`, `fields` and `each`"),
+    }
 }
 
 fn dto(op: OpRow) -> TagWriteDto {
@@ -101,9 +133,31 @@ pub async fn list(
     Ok(Json(ops.into_iter().map(dto).collect()))
 }
 
-/// See what writing what the library says, or values typed for all of them (`set`), into these files
-/// would change. Nothing is written; a preview
-/// not applied is forgotten after a day.
+/// What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most
+/// 300 files.
+#[utoipa::path(post, path = "/api/file-tags", tag = "curation", operation_id = "file_tags",
+    request_body = FileTagsIn, security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = [FileTagsDto]), (status = 400, body = ErrorBody, description = "an artist"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "no files here, or too many at once")))]
+pub async fn held(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<FileTagsIn>,
+) -> Result<Json<Vec<FileTagsDto>>, ApiError> {
+    let scopes = scopes(&state, body.of, body.also).await?;
+    let rows = state.svc().tag_writes().held(&scopes, &body.fields).await.map_err(op_err)?;
+    let row = |h: Held| FileTagsDto {
+        file: h.file,
+        path: h.path.as_path().to_string_lossy().into_owned(),
+        tags: h.tags,
+        note: h.note,
+    };
+    Ok(Json(rows.into_iter().map(row).collect()))
+}
+
+/// See what writing what the library says, values typed for all of them (`set`), or values typed for each
+/// (`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.
 #[utoipa::path(post, path = "/api/tag-writes", tag = "curation", operation_id = "preview_tag_write",
     request_body = TagWriteIn, security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 201, body = TagWriteDto), (status = 400, body = ErrorBody, description = "an artist, or no fields"),
@@ -112,22 +166,10 @@ pub async fn list(
 pub async fn preview(
     auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
-    Json(body): Json<TagWriteIn>,
+    Json(mut body): Json<TagWriteIn>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    if body.also.len() >= MOST_REFS {
-        return Err(ApiError::Invalid(format!("at most {MOST_REFS} songs or albums at once")));
-    }
-    let mut scopes = Vec::with_capacity(body.also.len() + 1);
-    for of in std::iter::once(body.of).chain(body.also) {
-        scopes.push(scope(&state, of).await?);
-    }
-    let fill = match (body.set, body.fields) {
-        (Some(_), Some(_)) => return Err(ApiError::Invalid("either `set` or `fields`, not both".into())),
-        (Some(set), None) if set.is_empty() => return Err(ApiError::Invalid("`set` names no tag".into())),
-        (Some(set), None) => Fill::Typed(set),
-        (None, Some(fields)) if fields.is_empty() => return Err(ApiError::Invalid("`fields` names no tag".into())),
-        (None, fields) => Fill::Library(fields.unwrap_or_else(|| USUAL.to_vec())),
-    };
+    let fill = fill(&mut body)?;
+    let scopes = scopes(&state, body.of, body.also).await?;
     let op = state.svc().tag_writes().plan(auth.principal.user().id, &scopes, &fill).await.map_err(op_err)?;
     Ok((StatusCode::CREATED, Json(dto(op))))
 }

@@ -353,6 +353,7 @@ document must be in it exactly once, so a new route needs a row.
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
 | `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
 | `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `file_tags` | `POST /api/file-tags` | online | `file_tags` |
 | `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
 | `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
 | `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |
@@ -445,6 +446,8 @@ document must be in it exactly once, so a new route needs a row.
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
+| `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
+| `spare_files` | `GET /api/library/spare` | online | `spare_files` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

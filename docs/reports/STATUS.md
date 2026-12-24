@@ -26,7 +26,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-262 operations.
+266 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
@@ -34,17 +34,17 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | admin | 36 | 36 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 5 | 5 | 0 | 0 | 0 |
-| curation | 46 | 44 | 2 | 0 | 0 |
+| curation | 47 | 45 | 2 | 0 | 0 |
 | discover | 16 | 15 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
-| library | 39 | 35 | 4 | 0 | 0 |
+| library | 41 | 37 | 4 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 9 | 3 | 6 | 0 | 0 |
 | personal | 20 | 19 | 1 | 0 | 0 |
 | playlists | 25 | 25 | 0 | 0 | 0 |
 | scrobbles | 18 | 18 | 0 | 0 | 0 |
 | sinks | 8 | 8 | 0 | 0 | 0 |
-| sync | 9 | 1 | 8 | 0 | 0 |
+| sync | 10 | 1 | 9 | 0 | 0 |
 
 Not in the web yet:
 
