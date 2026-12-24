@@ -9,7 +9,7 @@ use chorus_domain::entity::Genre;
 use chorus_domain::id::{Id, PlaylistId};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::scope::Scope;
-use chorus_services::discover::beyond::Typed;
+use chorus_services::discover::beyond::{Rooms, Typed};
 use chorus_services::discover::guid::is_streams;
 use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Marks, NameRange};
 use chorus_services::model::{DeviceRow, GenreRow, ListScope, Named, PlaylistRow, TrackRow, Years};
@@ -125,6 +125,9 @@ async fn list(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Va
         let places = by_ids(app, call, device).await?;
         return paged(app, call, device, places).await;
     }
+    if let Some(items) = in_a_found_page(app, call, device).await? {
+        return paged(app, call, device, items).await;
+    }
     let mut scope = ListScope::default();
     let mut usual = ListKind::Albums;
     if let Some(parent) = call.get("parentid")
@@ -143,22 +146,37 @@ async fn list(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Va
         return only(app, call, device, kind, scope).await;
     }
     let mut places = Vec::new();
-    let mut open = false;
+    let mut open = Vec::new();
     for kind in kinds {
         match kind {
             Asked::Rows(kind) => {
                 let wish = wish(app, call, kind, scope.clone()).await?;
-                open |= is_open(kind, &wish);
+                open.extend(is_open(&wish).then_some(kind));
                 places.extend(rows(app, call, device, kind, wish).await?);
             }
             Asked::Playlists => places.extend(own_playlists(app, call, device).await?),
             Asked::Genres => places.extend(genres(app, call).await?),
         }
     }
-    if open {
-        beyond(app, call, device, &mut places).await?;
-    }
+    beyond(app, call, device, &open, &mut places).await?;
     paged(app, call, device, places).await
+}
+
+/// What is in the album or artist of a streaming provider that a list is asked for; `None`: it is of the library.
+async fn in_a_found_page(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Option<Vec<Place>>, Refused> {
+    for name in ["parentid", "albumids", "albumartistids", "artistids", "contributingartistids"] {
+        if call.get(name).is_none() {
+            continue;
+        }
+        let ids = call.ids(name)?;
+        let [id] = ids.as_slice() else { continue };
+        let songs = asked(call).is_some_and(|kinds| kinds.contains(&Asked::Rows(ListKind::Songs)));
+        let of = if songs { found::Of::Songs } else { found::Of::Albums };
+        if let Some(items) = found::inside(app, device, *id, of, call.wants("mediasources")).await? {
+            return Ok(Some(items.into_iter().map(Place::Ready).collect()));
+        }
+    }
+    Ok(None)
 }
 
 async fn of_kind(app: &JellyfinState, call: &Call, device: &DeviceRow, kind: ListKind) -> Result<Value, Refused> {
@@ -178,11 +196,9 @@ async fn only(
     let page = call.page();
     let shuffled = wish.sorts.iter().any(|(s, _)| *s == ListSort::Random);
     if !shuffled || call.get("searchterm").is_some() || page.1 == 0 || call.get("limit").is_none() {
-        let open = is_open(kind, &wish);
+        let open: Vec<ListKind> = is_open(&wish).then_some(kind).into_iter().collect();
         let mut places = rows(app, call, device, kind, wish).await?;
-        if open {
-            beyond(app, call, device, &mut places).await?;
-        }
+        beyond(app, call, device, &open, &mut places).await?;
         return paged(app, call, device, places).await;
     }
     let who = (device.user.id, device.id);
@@ -191,36 +207,68 @@ async fn only(
     Ok(dto::page(described(app, call, device, places).await?, dealt.total, page.0))
 }
 
-/// Whether songs of the streaming providers may follow a list: it is of songs, and narrowed by nothing they
-/// don't have (a love, a genre, an album here).
-fn is_open(kind: ListKind, wish: &ListWish) -> bool {
-    kind == ListKind::Songs
-        && wish.loved != Some(true)
+/// Whether what the streaming providers have may follow a list: it is narrowed by nothing that isn't known of
+/// theirs (a love, a genre, an album here).
+fn is_open(wish: &ListWish) -> bool {
+    wish.loved != Some(true)
         && wish.played != Some(true)
         && wish.names == NameRange::default()
         && wish.years.is_empty()
         && wish.scope == ListScope { streams: true, ..ListScope::default() }
 }
 
-/// The providers' songs for the words of a search, after all the library has for them. They follow the first
-/// page only: an app that pages on reads the library to its end.
-async fn beyond(app: &JellyfinState, call: &Call, device: &DeviceRow, places: &mut Vec<Place>) -> Result<(), Refused> {
+/// What the providers have of the `open` kinds for the words of a search, after all the library has for them. It
+/// follows the first page only: an app that pages on reads the library to its end.
+async fn beyond(
+    app: &JellyfinState,
+    call: &Call,
+    device: &DeviceRow,
+    open: &[ListKind],
+    places: &mut Vec<Place>,
+) -> Result<(), Refused> {
     let (start, limit) = call.page();
     let room = limit.saturating_sub(places.len());
     let Some(words) = call.get("searchterm").filter(|_| start == 0 && room > 0 && device.allows(Scope::Stream)) else {
         return Ok(());
     };
-    let songs: Vec<i64> =
-        places.iter().filter_map(|p| if let Place::Song(id) = p { Some(*id) } else { None }).collect();
-    let mine = app.svc().library().track_rows(&songs).await?;
-    let typed = Typed { device: device.id, words, room };
-    for more in found::beyond(app, typed, &mine, call.wants("mediasources")).await {
-        places.push(match more {
-            More::Here(track) => Place::Song(track.raw()),
-            More::Found(item) => Place::Ready(item),
-        });
+    let mut rooms = Rooms::default();
+    for kind in open {
+        match kind {
+            ListKind::Songs => rooms.songs = room,
+            ListKind::Albums => rooms.albums = room,
+            ListKind::Artists { .. } => rooms.artists = room,
+        }
     }
+    let heard = app.discover.typed(Typed { device: device.id, words, rooms }).await;
+    let library = app.svc().library();
+    for kind in open {
+        let mine: Vec<i64> = places.iter().filter_map(|p| p.row_of(*kind)).collect();
+        let more = match kind {
+            ListKind::Songs => {
+                found::songs(app, &heard, &library.track_rows(&mine).await?, call.wants("mediasources")).await
+            }
+            ListKind::Albums => found::albums(app, &heard, &library.album_rows(&mine).await?).await,
+            ListKind::Artists { .. } => found::artists(app, &heard, &library.artist_rows(&mine).await?).await,
+        };
+        places.extend(more.into_iter().map(|m| match m {
+            More::Here(id) => place(*kind, id),
+            More::Found(item) => Place::Ready(item),
+        }));
+    }
+    places.truncate(limit);
     Ok(())
+}
+
+impl Place {
+    /// Its row, if it is of this kind.
+    const fn row_of(&self, kind: ListKind) -> Option<i64> {
+        match (self, kind) {
+            (Self::Song(id), ListKind::Songs)
+            | (Self::Album(id), ListKind::Albums)
+            | (Self::Artist(id), ListKind::Artists { .. }) => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 const fn place(kind: ListKind, id: i64) -> Place {

@@ -99,6 +99,10 @@ stream: 2 bits for the service, 66 for the song's name there and 54 for a check 
 | `PlaybackInfo`, every kind of audio and download, a love, a playlist, a playback report, `InstantMix` | It gets its row first. If nobody remembers the song, its service is asked for it |
 | The rest of `NowPlayingQueue` in a report | It gets its row if the server remembers it; else it is left out, since reports come every few seconds |
 
+**Albums and artists** of the services follow the library's in a search too. Their ids hold a hash, as Bandcamp's songs' do,
+so they are known for a day after they were shown and until the server restarts. `Items` with one as `ParentId`,
+`AlbumIds`, `ArtistIds` or `AlbumArtistIds` reads its songs or albums from the service. They never get a row.
+
 ## Not supported
 
 - Deleting songs or changing the library. Playlists can be deleted.
@@ -107,6 +111,6 @@ stream: 2 bits for the service, 66 for the song's name there and 54 for a check 
 
 ## Limitations
 
-- Searches give songs of the streaming services, but not their albums and artists [G-179].
+- Albums and artists of the streaming services can be opened, but not loved, and there is no mix from them [G-179].
 - Songs of the streaming services have not been tried with Finamp itself [G-179].
 - Remote control and moving the queue have not been tested with Finamp itself [G-461].

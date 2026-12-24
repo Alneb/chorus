@@ -468,19 +468,19 @@ impl Mirrors {
         shut()?;
         lock(&self.pace).count(now(), who);
         let (began, mut not_here) = (Instant::now(), None);
-        for site in self.sites.iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
+        for mirror in self.sites.iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
             if began.elapsed() > SONG {
                 break;
             }
-            let asked = tokio::time::timeout(SITE, self.ask(site, stream, video)).await;
+            let asked = tokio::time::timeout(SITE, self.ask(mirror, stream, video)).await;
             match asked.unwrap_or_else(|_| Err(Trouble::too_slow())) {
                 Ok(there) => {
-                    *lock(&site.rest) = Rest::default();
-                    tracing::info!(%stream, site = %site.host, format = there.format_id, "an Invidious site has the song");
+                    *lock(&mirror.rest) = Rest::default();
+                    tracing::info!(%stream, site = %mirror.host, format = there.format_id, "an Invidious site has the song");
                     return Ok(there);
                 }
                 Err(trouble) => {
-                    site.note(&trouble);
+                    mirror.note(&trouble);
                     if let Trouble::Song(why) = trouble {
                         not_here = Some(why);
                     }
@@ -493,15 +493,15 @@ impl Mirrors {
         })
     }
 
-    /// `site`'s audio of the song: its best format that opens.
-    async fn ask(&self, site: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {
-        let video = self.video(site, id).await?;
+    /// The audio of the song there: its best format that opens.
+    async fn ask(&self, mirror: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {
+        let video = self.video(mirror, id).await?;
         let mut trouble = Trouble::Song("it lists no audio of the song".to_owned());
         for format in video.to_try() {
-            match self.open(site, id, &format).await {
+            match self.open(mirror, id, &format).await {
                 Ok((url, size)) => {
                     let length_ms = number(&video.length).filter(|s| *s > 0).map(|s| s.saturating_mul(1000));
-                    return Ok(resolved(stream, site, format, &url, size, length_ms));
+                    return Ok(resolved(stream, mirror, format, &url, size, length_ms));
                 }
                 Err(t @ (Trouble::Wait(..) | Trouble::TurnedAway(_))) => return Err(t),
                 Err(t) => trouble = t,
@@ -510,14 +510,14 @@ impl Mirrors {
         Err(trouble)
     }
 
-    async fn video(&self, site: &Mirror, id: &VideoId) -> Result<Video, Trouble> {
+    async fn video(&self, mirror: &Mirror, id: &VideoId) -> Result<Video, Trouble> {
         let asked = self
             .api
-            .get(format!("{}api/v1/videos/{}", site.base, id.as_str()))
+            .get(format!("{}api/v1/videos/{}", mirror.base, id.as_str()))
             .query(&[("local", "true"), ("fields", "lengthSeconds,adaptiveFormats,error")]);
         let answer = asked.send().await.map_err(Trouble::unreached)?;
         as_wanted(answer.status(), answer.headers(), Wanted::Json)?;
-        let body = http::read_body(answer, Answer::Page, &site.name).await.map_err(|e| Trouble::Down(e.message))?;
+        let body = http::read_body(answer, Answer::Page, &mirror.name).await.map_err(|e| Trouble::Down(e.message))?;
         let video: Video =
             serde_json::from_str(&body).map_err(|e| Trouble::Down(http::clip(&format!("unreadable answer: {e}"))))?;
         match video.error {
@@ -527,11 +527,11 @@ impl Mirrors {
     }
 
     /// Where `format` is in the end, and its size: its first byte is asked for.
-    async fn open(&self, site: &Mirror, id: &VideoId, format: &Format) -> Result<(Url, u64), Trouble> {
+    async fn open(&self, mirror: &Mirror, id: &VideoId, format: &Format) -> Result<(Url, u64), Trouble> {
         let itag = format.itag.to_string();
         let asked = self
             .audio
-            .get(format!("{}latest_version", site.base))
+            .get(format!("{}latest_version", mirror.base))
             .query(&[("id", id.as_str()), ("itag", itag.as_str()), ("local", "true")])
             .header(ACCEPT_ENCODING, "identity")
             .header(RANGE, "bytes=0-0")
@@ -552,7 +552,7 @@ impl Mirrors {
 
 fn resolved(
     stream: &StreamRef,
-    site: &Mirror,
+    mirror: &Mirror,
     format: Format,
     url: &Url,
     size: u64,
@@ -576,7 +576,7 @@ fn resolved(
         duration_ms,
         skips: Vec::new(),
         tags: Vec::new(),
-        mirror: Some(site.host.clone()),
+        mirror: Some(mirror.host.clone()),
     }
 }
 

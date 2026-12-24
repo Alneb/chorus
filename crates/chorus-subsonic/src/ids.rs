@@ -6,11 +6,12 @@
 //!
 //! A song of a streaming provider that nobody used yet has no uuid. Its id is the stream itself
 //! (`st-<provider>.<its id there>`), so it stays right for as long as an app keeps it, and names the
-//! same song after the song got its row ([`crate::found`]).
+//! same song after the song got its row ([`crate::found`]). A service's album is `sa-…` and its artist `sr-…`, made the
+//! same way; they never get a row.
 
 use chorus_domain::entity::{Artist, Playlist, Release, Track};
 use chorus_domain::id::{Id, Uid};
-use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, StreamRef};
 use chorus_services::model::HasUid;
 use chorus_services::{ServiceError, Services};
 
@@ -34,6 +35,8 @@ enum Parsed {
     Track(Uid<Track>),
     Playlist(Uid<Playlist>),
     Stream(StreamRef),
+    /// An album or artist of a streaming provider.
+    Page(RemoteRef),
 }
 
 fn parse(s: &str) -> Option<Parsed> {
@@ -45,13 +48,32 @@ fn parse(s: &str) -> Option<Parsed> {
         // A cover's id also says which state of the playlist it shows ([`playlist_cover`]).
         "pl" => Uid::parse(rest.split_once('_').map_or(rest, |(id, _)| id)).ok().map(Parsed::Playlist),
         "st" => {
-            let (provider, key) = rest.split_once('.')?;
-            let provider = ProviderId::parse(provider)?;
-            let key = if provider == ProviderId::Bandcamp { bandcamp_page(key) } else { key.to_owned() };
+            let (provider, key) = elsewhere(rest)?;
             StreamRef::parse(provider, &key).ok().map(Parsed::Stream)
+        }
+        "sa" => {
+            let (provider, key) = elsewhere(rest)?;
+            AlbumRef::parse(provider, &key).ok().map(|a| Parsed::Page(RemoteRef::Album(a)))
+        }
+        "sr" => {
+            let (provider, key) = elsewhere(rest)?;
+            ArtistRef::parse(provider, &key).ok().map(|a| Parsed::Page(RemoteRef::Artist(a)))
         }
         _ => None,
     }
+}
+
+/// The provider and its name for a thing, from the end of an id.
+fn elsewhere(rest: &str) -> Option<(ProviderId, String)> {
+    let (provider, key) = rest.split_once('.')?;
+    let provider = ProviderId::parse(provider)?;
+    let key = if provider == ProviderId::Bandcamp { bandcamp_page(key) } else { key.to_owned() };
+    Some((provider, key))
+}
+
+/// What [`elsewhere`] reads.
+fn at_provider(provider: ProviderId, key: &str) -> String {
+    format!("{provider}.{}", key.strip_prefix(HTTPS).unwrap_or(key).replace('/', "~"))
 }
 
 /// What every Bandcamp page starts with.
@@ -74,7 +96,7 @@ impl SubsonicId {
             Some(Parsed::Track(u)) => live(svc, u).await?.map(Self::Track),
             Some(Parsed::Playlist(u)) => live(svc, u).await?.map(Self::Playlist),
             Some(Parsed::Stream(s)) => svc.library().track_of_stream(&s).await?.map(Self::Track),
-            None => None,
+            Some(Parsed::Page(_)) | None => None,
         })
     }
 }
@@ -101,8 +123,22 @@ pub fn playlist(id: Uid<Playlist>) -> String {
 }
 /// The id of a song that only a provider has yet.
 pub fn stream(at: &StreamRef) -> String {
-    let key = at.key();
-    format!("st-{}.{}", at.provider(), key.strip_prefix(HTTPS).unwrap_or(&key).replace('/', "~"))
+    format!("st-{}", at_provider(at.provider(), &at.key()))
+}
+/// The id of a provider's album.
+pub fn found_album(at: &AlbumRef) -> String {
+    format!("sa-{}", at_provider(at.provider(), at.key()))
+}
+/// The id of a provider's artist.
+pub fn found_artist(at: &ArtistRef) -> String {
+    format!("sr-{}", at_provider(at.provider(), at.key()))
+}
+/// The album or artist of a provider that a [`found_album`] or [`found_artist`] id names.
+pub fn page_of(s: &str) -> Option<RemoteRef> {
+    match parse(s) {
+        Some(Parsed::Page(at)) => Some(at),
+        _ => None,
+    }
 }
 /// The stream a [`stream`] id names.
 pub fn stream_of(s: &str) -> Option<StreamRef> {
@@ -132,6 +168,20 @@ mod tests {
         assert_eq!(parse("tr-40"), None, "row ids are no longer ids");
         assert_eq!(parse("tr-00000000-0000-0000-0000-000000000000"), None);
         assert_eq!(parse("xx-0190f3a4-7b2c-7d3e-8f40-123456789abc"), None);
+    }
+
+    #[test]
+    fn a_found_pages_id_is_its_page() {
+        let album = AlbumRef::parse(ProviderId::YtMusic, "MPREb_abcdefghijk").unwrap();
+        assert_eq!(found_album(&album), "sa-ytmusic.MPREb_abcdefghijk");
+        assert_eq!(page_of("sa-ytmusic.MPREb_abcdefghijk"), Some(RemoteRef::Album(album)));
+        let page = AlbumRef::parse(ProviderId::Bandcamp, "https://caribouband.bandcamp.com/album/swim").unwrap();
+        assert_eq!(page_of(&found_album(&page)), Some(RemoteRef::Album(page)));
+        let band = ArtistRef::parse(ProviderId::Bandcamp, "https://caribouband.bandcamp.com").unwrap();
+        assert_eq!(page_of(&found_artist(&band)), Some(RemoteRef::Artist(band)));
+        for wrong in ["sa-", "sa-youtube.4IJI6soiQhI", "sr-ytmusic", "st-ytmusic.4IJI6soiQhI"] {
+            assert_eq!(page_of(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

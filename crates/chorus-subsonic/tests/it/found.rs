@@ -7,9 +7,9 @@ use axum::http::StatusCode;
 use chorus_auth::{ServerKey, app_password};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::scope::Scope;
-use chorus_domain::stream::StreamRef;
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::user::UserName;
-use chorus_services::discover::{Canned, Discover};
+use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist};
 use serde_json::{Value, json};
 
 use crate::file_server::serve;
@@ -65,6 +65,62 @@ async fn found_songs_follow_the_librarys_in_every_search() {
     assert_eq!(ask("getSong?id=st-ytmusic.4IJI6soiQh9").await["error"]["code"], 70);
     assert_eq!(ask(&format!("getCoverArt?id={OTHER}")).await["error"]["code"], 70, "this one has no picture");
     assert_eq!(scrobbles.store().track_of_stream(&stream("4IJI6soiQh2")).await.unwrap(), None);
+}
+
+/// "Swim" and its maker, whom the library has not.
+fn with_pages() -> Canned {
+    let mut all = canned();
+    let target = AlbumRef::parse(ProviderId::YtMusic, "MPREb_swim0000001").unwrap();
+    let album = RemoteAlbum {
+        target,
+        title: "Swim".into(),
+        artists: vec!["Daphni".into()],
+        year: Some(2010),
+        album_type: None,
+        thumbnail: None,
+        tracks: all.rows[1..].to_vec(),
+        tags: Vec::new(),
+    };
+    all.artist = Some(RemoteArtist {
+        target: ArtistRef::parse(ProviderId::YtMusic, "UCdaphni").unwrap(),
+        name: "Daphni".into(),
+        thumbnail: None,
+        songs: Vec::new(),
+        albums: vec![album.as_hit()],
+        singles: Vec::new(),
+        related: Vec::new(),
+    });
+    all.album = Some(album);
+    all
+}
+
+#[tokio::test]
+async fn found_albums_and_artists_follow_and_open() {
+    let (app, _dir, auth, _, scrobbles) = fixture_over(discover(with_pages())).await;
+    let ask = async |call: &str| json(&app, &format!("/rest/{call}&{auth}")).await;
+    let page = ask("search3?query=swim%20daphni").await;
+    let (albums, artists) = (&page["searchResult3"]["album"], &page["searchResult3"]["artist"]);
+    assert_eq!(
+        (&albums[0]["name"], &albums[0]["id"]),
+        (&json!("Swim"), &json!("sa-ytmusic.MPREb_swim0000001")),
+        "{page}"
+    );
+    assert_eq!((&artists[0]["name"], &artists[0]["id"]), (&json!("Daphni"), &json!("sr-ytmusic.UCdaphni")), "{page}");
+    let old = ask("search2?query=swim%20daphni").await;
+    assert_eq!(old["searchResult2"]["album"][0]["isDir"], true, "{old}");
+    let none = ask("search3?query=swim%20daphni&albumCount=0&artistCount=0").await;
+    assert_eq!((titles(&none["searchResult3"]["album"]).len(), titles(&none["searchResult3"]["artist"]).len()), (0, 0));
+
+    let album = ask("getAlbum?id=sa-ytmusic.MPREb_swim0000001").await;
+    assert_eq!(titles(&album["album"]["song"]), ["Odessa Steps", "Swim"], "{album}");
+    assert_eq!((&album["album"]["songCount"], &album["album"]["song"][1]["track"]), (&json!(2), &json!(2)));
+    let artist = ask("getArtist?id=sr-ytmusic.UCdaphni").await;
+    assert_eq!((&artist["artist"]["albumCount"], &artist["artist"]["album"][0]["name"]), (&json!(1), &json!("Swim")));
+    let folder = ask("getMusicDirectory?id=sa-ytmusic.MPREb_swim0000001").await;
+    assert_eq!(titles(&folder["directory"]["child"]), ["Odessa Steps", "Swim"], "{folder}");
+    assert_eq!(ask("getAlbum?id=sa-ytmusic.MPREb_nothing").await["error"]["code"], 70);
+    assert_eq!(scrobbles.store().track_of_stream(&stream("4IJI6soiQh3")).await.unwrap(), None, "nothing is stored");
+    assert_eq!(ask("star?id=st-ytmusic.4IJI6soiQh3").await["status"], "ok", "its songs are used like any other");
 }
 
 #[tokio::test]
@@ -126,4 +182,6 @@ async fn a_device_that_may_not_stream_gets_the_library_alone() {
     let page = json(&app, &format!("/rest/search3?{auth}&query=odessa")).await;
     assert_eq!(titles(&page["searchResult3"]["song"]), ["Odessa"], "{page}");
     assert_eq!(json(&app, &format!("/rest/star?{auth}&id={OTHER}")).await["error"]["code"], 70);
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id=sa-ytmusic.MPREb_swim0000001")).await;
+    assert_eq!(album["error"]["code"], 70, "{album}");
 }

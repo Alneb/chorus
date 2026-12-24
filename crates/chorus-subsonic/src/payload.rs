@@ -7,7 +7,7 @@
 use chorus_domain::audio::Codec;
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::beyond::FoundSong;
+use chorus_services::discover::beyond::{FoundAlbum, FoundArtist, FoundSong, OpenArtist};
 use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, RowSource, TrackRow};
 use serde::Serialize;
 
@@ -53,7 +53,7 @@ fn starred(at: Option<&UnixMs>) -> Option<String> {
     at.map(|t| iso8601(t.0))
 }
 
-fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
+pub fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
     ArtistId3 {
         id: ids::artist(a.uid),
         name: a.name.clone(),
@@ -147,7 +147,7 @@ pub struct AlbumId3 {
     song: Vec<Child>,
 }
 
-fn album(a: &AlbumRow, st: &Personal) -> AlbumId3 {
+pub fn album(a: &AlbumRow, st: &Personal) -> AlbumId3 {
     AlbumId3 {
         id: ids::album(a.uid),
         name: a.name.clone(),
@@ -321,7 +321,7 @@ pub fn found(s: &FoundSong) -> Child {
         title: s.title.clone(),
         album: s.album.clone().unwrap_or_default(),
         artist: s.artists.join(", "),
-        track: None,
+        track: s.number,
         disc_number: None,
         year: s.year,
         genre: None,
@@ -342,6 +342,47 @@ pub fn found(s: &FoundSong) -> Child {
     }
 }
 
+/// An album only a provider has; its songs when it is opened. `now`: these apps want to know since when it is here.
+pub fn found_album(a: &FoundAlbum, songs: &[FoundSong], now: UnixMs) -> AlbumId3 {
+    let id = ids::found_album(&a.at);
+    AlbumId3 {
+        cover_art: id.clone(),
+        id,
+        name: a.title.clone(),
+        artist: a.artists.join(", "),
+        artist_id: None,
+        song_count: u32::try_from(songs.len()).unwrap_or(u32::MAX),
+        duration: songs.iter().filter_map(|s| s.duration_ms).sum::<u64>() / 1000,
+        created: iso8601(now.0),
+        year: a.year,
+        genre: None,
+        genres: Vec::new(),
+        starred: None,
+        user_rating: None,
+        song: songs.iter().map(found).collect(),
+    }
+}
+
+/// An artist only a provider has.
+pub fn found_artist(a: &FoundArtist) -> ArtistId3 {
+    let id = ids::found_artist(&a.at);
+    ArtistId3 {
+        cover_art: a.picture.is_some().then(|| id.clone()),
+        id,
+        name: a.name.clone(),
+        album_count: 0,
+        starred: None,
+        user_rating: None,
+    }
+}
+
+/// [`found_artist`] with their albums.
+pub fn found_artist_with_albums(a: &OpenArtist, now: UnixMs) -> ArtistWithAlbums {
+    let album: Vec<AlbumId3> = a.albums.iter().map(|al| found_album(al, &[], now)).collect();
+    let album_count = u32::try_from(album.len()).unwrap_or(u32::MAX);
+    ArtistWithAlbums { artist: ArtistId3 { album_count, ..found_artist(&a.artist) }, album }
+}
+
 #[derive(Debug, Serialize)]
 pub struct SearchResult3 {
     artist: Vec<ArtistId3>,
@@ -349,13 +390,21 @@ pub struct SearchResult3 {
     song: Vec<Child>,
 }
 
-pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], song: Vec<Child>, st: &Personal) -> SearchResult3 {
-    SearchResult3 { artist: artists(a, st), album: albums(al, st), song }
+pub fn search_result(found: Lists) -> SearchResult3 {
+    SearchResult3 { artist: found.artists, album: found.albums, song: found.songs }
+}
+
+/// What a search found.
+#[derive(Debug)]
+pub struct Lists {
+    pub artists: Vec<ArtistId3>,
+    pub albums: Vec<AlbumId3>,
+    pub songs: Vec<Child>,
 }
 
 /// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
 pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
-    search_result(a, al, songs(s, st), st)
+    SearchResult3 { artist: artists(a, st), album: albums(al, st), song: songs(s, st) }
 }
 
 /// An album as a directory (`Child` with `isDir`): the non-ID3 shape of `getAlbumList` and
@@ -388,29 +437,28 @@ pub struct AlbumDir {
 
 /// [`AlbumDir`]s, built from the same fields as the ID3 album so the two forms never disagree.
 pub fn album_dirs(rows: &[AlbumRow], st: &Personal) -> Vec<AlbumDir> {
-    rows.iter()
-        .map(|a| {
-            let id3 = album(a, st);
-            AlbumDir {
-                parent: id3.artist_id.clone(),
-                is_dir: true,
-                title: id3.name.clone(),
-                album: id3.name.clone(),
-                media_type: "album",
-                id: id3.id,
-                name: id3.name,
-                artist: id3.artist,
-                artist_id: id3.artist_id,
-                year: id3.year,
-                cover_art: id3.cover_art,
-                song_count: id3.song_count,
-                duration: id3.duration,
-                created: id3.created,
-                starred: id3.starred,
-                user_rating: id3.user_rating,
-            }
-        })
-        .collect()
+    albums(rows, st).into_iter().map(album_dir).collect()
+}
+
+pub fn album_dir(id3: AlbumId3) -> AlbumDir {
+    AlbumDir {
+        parent: id3.artist_id.clone(),
+        is_dir: true,
+        title: id3.name.clone(),
+        album: id3.name.clone(),
+        media_type: "album",
+        id: id3.id,
+        name: id3.name,
+        artist: id3.artist,
+        artist_id: id3.artist_id,
+        year: id3.year,
+        cover_art: id3.cover_art,
+        song_count: id3.song_count,
+        duration: id3.duration,
+        created: id3.created,
+        starred: id3.starred,
+        user_rating: id3.user_rating,
+    }
 }
 
 /// `search2`: artists (the ID3 entry is a superset of the non-ID3 `Artist`), albums as
@@ -422,8 +470,8 @@ pub struct SearchResult2 {
     song: Vec<Child>,
 }
 
-pub fn search_result2(a: &[ArtistRow], al: &[AlbumRow], song: Vec<Child>, st: &Personal) -> SearchResult2 {
-    SearchResult2 { artist: artists(a, st), album: album_dirs(al, st), song }
+pub fn search_result2(found: Lists) -> SearchResult2 {
+    SearchResult2 { artist: found.artists, album: found.albums.into_iter().map(album_dir).collect(), song: found.songs }
 }
 
 /// `search` (Subsonic 1.0): songs only, as `match`, with the offset asked for. `totalHits` is
