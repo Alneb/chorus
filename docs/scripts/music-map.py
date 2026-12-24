@@ -485,9 +485,10 @@ def songs_of(db: sqlite3.Connection, artist: int, text_key) -> list[str]:
 def nearest(given: list):
     """For each artist the nearest others and how near they are, 1 being as near as a very near one is. The matrix is
     taken out of `given`: with a second one kept elsewhere, the whole data need some GB more."""
+    from concurrent.futures import ThreadPoolExecutor
+
     import numpy as np
     import scipy.sparse as sp
-    from concurrent.futures import ThreadPoolExecutor
     from scipy.sparse.linalg import svds
 
     x = given.pop()
