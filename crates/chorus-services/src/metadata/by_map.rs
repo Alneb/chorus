@@ -1,9 +1,10 @@
 //! Who an artist is, told by the map of music: one of that name there has a well known song of theirs. Local reads.
 //!
 //! Measured on a real library (2026-12-24): of 1,358 artists whose MusicBrainz id was known otherwise, all got that
-//! one, and 479 of 4,126 without an id got one.
+//! one. Of the 532 without an id that got one, one was wrong: "Nico" with a dozen songs went to an unknown Nico who
+//! covered one of them. So a lesser known namesake needs half of our songs.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use chorus_domain::identity::Evidence;
 use chorus_domain::title::Title;
@@ -22,44 +23,61 @@ fn cores<'a>(titles: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
     titles.map(|t| Title::parse(t).core_key().into_string()).filter(|c| !c.is_empty()).collect()
 }
 
-/// The one of `called` with a song of `ours`, and how many; none when two have one.
+/// What a file without an artist is filed under. A band is called so too.
+const NOBODY: [&str; 2] = ["unknown artist", "unknown"];
+
+/// The one of `called` with a song of `ours`, and how many; none when two have one, or when it isn't the best known
+/// of the name (the first) and has less than half of our songs.
 fn the_one<'a>(ours: &UnknownArtist, called: &'a [MapArtist]) -> Option<(&'a str, usize)> {
+    if NOBODY.contains(&ours.key.as_str()) {
+        return None;
+    }
     let songs = cores(ours.songs.iter());
-    let mut found = called.iter().filter_map(|a| {
+    let mut found = called.iter().enumerate().filter_map(|(place, a)| {
         let common = cores(a.songs.iter().map(|s| &s.title)).intersection(&songs).count();
-        Some((a.mbid.as_deref()?, common)).filter(|(_, n)| *n > 0)
+        Some((place, a.mbid.as_deref()?, common)).filter(|(.., n)| *n > 0)
     });
-    let first = found.next()?;
-    found.next().is_none().then_some(first)
+    let (place, mbid, common) = found.next()?;
+    let alone = found.next().is_none();
+    (alone && (place == 0 || common * 2 >= songs.len())).then_some((mbid, common))
+}
+
+/// The link of `ours` to the artist the map says it is, and why.
+fn link(ours: &UnknownArtist, called: &[MapArtist]) -> Option<(SourceLink, Decision)> {
+    let (mbid, count) = the_one(ours, called)?;
+    let record = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, mbid).ok()?;
+    let (entity, id) = (EntityKind::Artist, ours.artist.raw());
+    let why = Decision {
+        actor: Actor::Auto,
+        evidence: vec![Evidence::Text { core: ours.key.clone() }, Evidence::SharedRecordings { count }],
+        confidence: Some(SURE),
+        scorer: Some("music-map-2"),
+        features: None,
+    };
+    Some((SourceLink { entity, id, record, method: LinkMethod::Alignment, confidence: SURE }, why))
 }
 
 /// Link the artists without a MusicBrainz id to the one the map knows. Returns how many got one.
 pub async fn identify_artists(store: &Store, map: &dyn MusicMap) -> Result<u32, MetadataError> {
-    let (mut done, mut after, mut seen) = (0, 0, HashSet::new());
+    let (mut done, mut after) = (0, 0);
     loop {
         let page = store.unknown_artists(after, PAGE).await?;
         let Some(last) = page.last() else { break };
         after = last.artist.raw();
-        for ours in page {
-            let called = map.called(&ours.key).await?;
-            let Some((mbid, count)) = the_one(&ours, &called) else { continue };
-            let Ok(record) = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, mbid) else { continue };
-            let (entity, id) = (EntityKind::Artist, ours.artist.raw());
-            let link = SourceLink { entity, id, record, method: LinkMethod::Alignment, confidence: SURE };
-            let why = Decision {
-                actor: Actor::Auto,
-                evidence: vec![Evidence::Text { core: ours.key.clone() }, Evidence::SharedRecordings { count }],
-                confidence: Some(SURE),
-                scorer: Some("music-map-1"),
-                features: None,
-            };
-            let mut tx = store.write().await?;
-            let linked = tx.link_source((entity, id), &[link], &why).await?;
-            tx.commit().await?;
-            if linked.added > 0 && seen.insert(id) {
-                done += 1;
-            }
+        let mut found = Vec::new();
+        for ours in &page {
+            found.extend(link(ours, &map.called(&ours.key).await?));
         }
+        if found.is_empty() {
+            continue;
+        }
+        // Together: at a start many wait for the writer, and each of these would wait anew.
+        let mut tx = store.write().await?;
+        for (link, why) in found {
+            let linked = tx.link_source((link.entity, link.id), std::slice::from_ref(&link), &why).await?;
+            done += u32::from(linked.added > 0);
+        }
+        tx.commit().await?;
     }
     if done > 0 {
         info!(artists = done, "artists named by the map of music");
@@ -180,5 +198,25 @@ mod tests {
         add("A/2.opus", "Bark", Some(OTHER)).await;
         assert_eq!(identify_artists(&store, &map).await.unwrap(), 0);
         assert_eq!(id_now().await.as_deref(), Some(OTHER));
+    }
+
+    #[test]
+    fn a_lesser_known_namesake_needs_half_of_the_songs() {
+        let on_the_map = |mbid: &str, songs: &[&str]| MapArtist {
+            mbid: Some(mbid.to_owned()),
+            songs: songs.iter().map(|t| MapSong { title: (*t).to_owned() }).collect(),
+            ..MapArtist::default()
+        };
+        let nico = [on_the_map(OTHER, &["These Days"]), on_the_map(LARCH, &["Darkstar", "All Tomorrow's Parties"])];
+        let ours = |key: &str, songs: &[&str]| UnknownArtist {
+            artist: chorus_domain::id::Id::from_raw(1),
+            key: key.to_owned(),
+            songs: songs.iter().map(|t| (*t).to_owned()).collect(),
+        };
+        let all = ["All Tomorrow's Parties", "Femme Fatale", "I'll Be Your Mirror"];
+        assert_eq!(the_one(&ours("nico", &all), &nico), None);
+        assert_eq!(the_one(&ours("nico", &all[..2]), &nico), Some((LARCH, 1)));
+        assert_eq!(the_one(&ours("nico", &["These Days", "Sunday Morning", "Heroin"]), &nico), Some((OTHER, 1)));
+        assert_eq!(the_one(&ours("unknown artist", &["These Days"]), &nico), None);
     }
 }

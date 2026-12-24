@@ -16,7 +16,7 @@ When every listen under exactly that name gives one id, and no other artist here
 says of it. It stays a guess: it never joins two artists, and a real match replaces it.
 
 With the [map of music](RADIO.md#the-map-of-music), an artist without a match is also recognised by it: one artist there
-has that name, and one of their best known songs is here by the same artist. That is a real match, which can be undone.
+has that name, and one of their best known songs is here by the same artist. When the map has a better known artist of that name, half of the songs here have to be theirs. That is a real match, which can be undone.
 
 An artist that MusicBrainz doesn't identify is looked for on Wikidata by exact name, and taken only when one of up to
 three of their album titles in your library is by that artist and by no other of the name.
