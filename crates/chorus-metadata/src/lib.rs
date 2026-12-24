@@ -33,5 +33,6 @@ pub mod normal;
 pub mod picture;
 pub mod relations;
 pub mod rules;
+pub mod series;
 pub mod weblink;
 pub mod words;

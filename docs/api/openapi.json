@@ -314,6 +314,123 @@
         ]
       }
     },
+    "/api/admin/discs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The server's CD drives with the disc being copied, and the discs copied so far.",
+        "operationId": "admin_discs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discs"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/discs/{id}/again": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Copy a disc once more, into the same files: at once when it is in a drive, else when it is next put in.",
+        "operationId": "admin_copy_disc_again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discs"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such disc, or it is being copied now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/extractor": {
       "get": {
         "tags": [
@@ -5311,6 +5428,74 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discs/look": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Which album the disc in a computer's own drive is. Its songs become tracks, so that they queue and count as plays\nlike any song; only that computer can play them, and they stay out of the library's lists.",
+        "operationId": "look_at_disc",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscContents"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscLooked"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not an audio CD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
             ]
           },
           {
@@ -11066,7 +11251,7 @@
         "tags": [
           "scrobbles"
         ],
-        "summary": "How often the user played each song they played: for sorting a list an app has already.",
+        "summary": "How often, when last and how much of late the user played each song: for sorting and shuffling in an app.",
         "operationId": "play_counts",
         "responses": {
           "200": {
@@ -16008,6 +16193,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "a file has tags by now or can't be written, or the library is read-only; nothing was decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16083,7 +16278,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for\ngood) one review item.",
+        "summary": "Accept (merge the two, link to the first candidate, or write the tags proposed into the file, as the\ncaller) or reject (keep apart for good) one review item. Tags are written in the background, as one change\nto the files among `GET /api/tag-writes`, where it is taken back.",
         "operationId": "decide_review",
         "parameters": [
           {
@@ -16135,6 +16330,16 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the file has tags by now or can't be written, or the library is read-only; nothing was decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -16241,6 +16446,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/series/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A series by its MusicBrainz id, with the albums of it that the library has.",
+        "operationId": "series",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no album here was ever in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -18292,6 +18547,289 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's wanted albums, each with how much of it is here and where to buy it, and the artists they follow.",
+        "operationId": "wanted",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Want an album: all of its songs, or, when they are all here, in better quality. It is crossed off by itself\nonce the library has it so.",
+        "operationId": "want_album",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedAlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "all of it is here in lossless files, or its page can't be read now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/artists": {
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Follow an artist: the albums and EPs they put out from now on come to the list.",
+        "operationId": "follow_artist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantArtist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantedArtistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/artists/{id}": {
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Follow an artist no more. The albums that came stay on the list.",
+        "operationId": "unfollow_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/wanted/{id}": {
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Take an album off the list.",
+        "operationId": "forget_wanted",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -22370,6 +22908,249 @@
           }
         }
       },
+      "DiscContents": {
+        "type": "object",
+        "description": "`POST /api/discs/look` [G-485]: what the disc in a computer's own drive says of itself.",
+        "required": [
+          "first",
+          "tracks",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where it ends: the sector after its last one.",
+            "minimum": 0
+          },
+          "first": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number of its first track, nearly always 1.",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscContentsTrack"
+            },
+            "description": "All its tracks, the ones that are files too."
+          }
+        }
+      },
+      "DiscContentsTrack": {
+        "type": "object",
+        "required": [
+          "start",
+          "audio"
+        ],
+        "properties": {
+          "audio": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its first sector. The first song of most discs begins at 0.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscCopy": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "state",
+          "tracks",
+          "verified",
+          "damaged",
+          "at"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "Its album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "damaged": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The numbers of the songs that may have a fault in them."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DiscCopyState"
+          },
+          "tell_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MusicBrainz doesn't know the disc: the page to tell it there."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "trouble": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its songs that came out exactly as other people's copies did (AccurateRip).",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscCopyState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "copying",
+          "done",
+          "failed"
+        ]
+      },
+      "DiscDrive": {
+        "type": "object",
+        "required": [
+          "name",
+          "model",
+          "state"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "`sr0`."
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How much of the disc is copied.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/DriveState"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The disc in it, where that is known."
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The song being copied, of how many.",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "trouble": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the disc isn't copied."
+          }
+        }
+      },
+      "DiscLooked": {
+        "type": "object",
+        "description": "Which album a disc is.",
+        "required": [
+          "disc_id",
+          "songs"
+        ],
+        "properties": {
+          "disc_id": {
+            "type": "string",
+            "description": "MusicBrainz's disc id."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscSongDto"
+            }
+          },
+          "tell_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MusicBrainz doesn't know the disc: the page to tell it there."
+          }
+        }
+      },
+      "DiscSongDto": {
+        "type": "object",
+        "required": [
+          "number",
+          "track"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number on the disc.",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "DiscogsFact": {
         "type": "object",
         "description": "\"Label\": Quay, QUAY 01.",
@@ -22634,6 +23415,30 @@
           },
           "query": {
             "type": "string"
+          }
+        }
+      },
+      "Discs": {
+        "type": "object",
+        "description": "`GET /api/admin/discs`.",
+        "required": [
+          "drives",
+          "discs"
+        ],
+        "properties": {
+          "discs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscCopy"
+            },
+            "description": "The last one copied first."
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscDrive"
+            },
+            "description": "The CD drives of the server; none where it copies no CDs."
           }
         }
       },
@@ -23000,6 +23805,18 @@
             "description": "The library is read-only, so nothing is fetched until an admin changes that."
           }
         }
+      },
+      "DriveState": {
+        "type": "string",
+        "enum": [
+          "empty",
+          "other",
+          "looking",
+          "copying",
+          "filing",
+          "copied",
+          "failed"
+        ]
       },
       "Edit": {
         "type": "object",
@@ -25522,6 +26339,13 @@
                 "type": "null"
               }
             ]
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPlaceDto"
+            },
+            "description": "The series an album of the library belongs to."
           },
           "text": {
             "oneOf": [
@@ -32283,7 +33107,7 @@
             "items": {
               "$ref": "#/components/schemas/ProposalDto"
             },
-            "description": "The source's records the one side may be, the likeliest first: accepting links the first.\nEmpty for merges."
+            "description": "The source's records the one side may be, the likeliest first: accepting links the first. For a file\nwithout tags, who says what song it is. Empty for merges."
           },
           "confidence": {
             "type": [
@@ -32348,6 +33172,13 @@
           },
           "state": {
             "$ref": "#/components/schemas/ReviewState"
+          },
+          "writes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "What accepting writes into the file's tags, for a file without any (`identify_file`)."
           }
         }
       },
@@ -32358,7 +33189,8 @@
           "merge_releases",
           "group_editions",
           "merge_artists",
-          "match_mb"
+          "match_mb",
+          "identify_file"
         ]
       },
       "ReviewOutcome": {
@@ -32367,6 +33199,7 @@
           "merged",
           "already_one",
           "linked",
+          "written",
           "kept_apart",
           "confirmed",
           "undone",
@@ -33186,6 +34019,67 @@
         "description": "A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued\noffline intent gives the same order when the server replays it).",
         "minimum": 0
       },
+      "SeriesAlbumDto": {
+        "type": "object",
+        "required": [
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SeriesDto": {
+        "type": "object",
+        "description": "A series and the albums of it that the library has.",
+        "required": [
+          "name",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesAlbumDto"
+            },
+            "description": "By their numbers; those without one last, by year."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesPlaceDto": {
+        "type": "object",
+        "description": "An album's place in a series.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its MusicBrainz id, for `GET /api/series/{id}`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's number in it, as the source writes it (\"5\", \"Vol. 3\")."
+          }
+        }
+      },
       "ServerOverview": {
         "type": "object",
         "description": "`GET /api/admin/overview`: the server at a glance.",
@@ -33896,6 +34790,22 @@
           }
         ],
         "description": "One shelf of the Discover home."
+      },
+      "ShopDto": {
+        "type": "object",
+        "description": "A shop's page or search for an album.",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "ShuffleOrder": {
         "type": "object",
@@ -34890,6 +35800,23 @@
           "plays"
         ],
         "properties": {
+          "last_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When last. Absent for a song that was only skipped, and from servers before 0.0.23."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lately": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The plays, each counting half as much after 120 days, in parts of 1024: how much it is heard of late.",
+            "minimum": 0
+          },
           "plays": {
             "type": "integer",
             "format": "int32",
@@ -34897,6 +35824,12 @@
           },
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
+          },
+          "skips": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often it was skipped within its first 30 seconds in the last 90 days.",
+            "minimum": 0
           }
         }
       },
@@ -37766,6 +38699,176 @@
           "device",
           "proxy"
         ]
+      },
+      "WantAlbum": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Its page, as `/api/discover/album` takes it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WantArtist": {
+        "type": "object",
+        "required": [
+          "name",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Their page, as `/api/discover/artist` takes it."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WantedAlbumDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "title",
+          "artist",
+          "better",
+          "followed",
+          "have",
+          "got",
+          "shops",
+          "added_at"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "Its page, for `/api/discover/album`."
+          },
+          "better": {
+            "type": "boolean",
+            "description": "Wanted in better quality: its songs are here. Else its songs are wanted."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`1997`, `1997-05` or `1997-05-21`."
+          },
+          "followed": {
+            "type": "boolean",
+            "description": "It came by itself, from an artist they follow."
+          },
+          "got": {
+            "type": "boolean",
+            "description": "It is here now as it was wanted."
+          },
+          "have": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its songs that have a file here.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ours": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopDto"
+            },
+            "description": "Where it may be bought."
+          },
+          "songs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many songs it has, where that is known.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "WantedArtistDto": {
+        "type": "object",
+        "description": "An artist whose new albums the user wants.",
+        "required": [
+          "id",
+          "name",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Their page, for `/api/discover/artist`."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WantedDto": {
+        "type": "object",
+        "description": "`GET /api/wanted`.",
+        "required": [
+          "albums",
+          "artists"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedAlbumDto"
+            },
+            "description": "The last one added first."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedArtistDto"
+            },
+            "description": "By name."
+          }
+        }
       },
       "WaveformDto": {
         "type": "object",

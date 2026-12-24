@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Artist, Genre, Track, User};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, RecordingUid, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueOp, TrackFacts};
 use chorus_domain::shuffle::{self, Taste};
 use chorus_domain::time::UnixMs;
@@ -89,6 +89,19 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
     Ok((taste, r.try_get(at + 5)?))
 }
 
+/// What a person heard and skipped of a song: the part of its [`Taste`] that no app can tell by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SongHistory {
+    pub song: RecordingUid,
+    pub plays: u32,
+    /// `None`: only ever skipped.
+    pub last: Option<UnixMs>,
+    /// [`Taste::fond`], now.
+    pub fond: u32,
+    /// [`Taste::skips`].
+    pub skips: u32,
+}
+
 /// A track a random mix may pick (`Store::mix_candidates`): raw ids, its keys and taste.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MixCandidate {
@@ -161,6 +174,48 @@ impl Store {
         self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
     }
 
+    /// Every song `user` heard, or skipped early of late: for an app to sort and to shuffle by.
+    pub async fn plays_by_song(&self, user: Id<User>) -> Result<Vec<SongHistory>> {
+        let binds = TasteBinds::at(crate::now());
+        let rows: Vec<(String, i64, Option<i64>, i64, i64)> = sqlx::query_as(
+            "WITH keyed AS MATERIALIZED (
+                 SELECT messy_key, count(*) AS plays, max(listened_at) AS last,
+                        sum(?4 >> min(30, max(0, ?5 - listened_at) / ?6)) AS fond
+                 FROM listen WHERE user_id = ?1 GROUP BY messy_key),
+               heard AS MATERIALIZED (
+                 SELECT k.recording_id, sum(l.plays) AS plays, max(l.last) AS last, sum(l.fond) AS fond
+                 FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY k.recording_id),
+               skipped AS MATERIALIZED (
+                 SELECT recording_id, count(*) AS n FROM play
+                 WHERE user_id = ?1 AND started_at >= ?2 AND ended = 'skipped' AND heard_ms < ?3 GROUP BY recording_id)
+             SELECT c.uuid, ifnull(h.plays, 0), h.last, ifnull(h.fond, 0), ifnull(s.n, 0)
+             FROM (SELECT recording_id FROM heard UNION SELECT recording_id FROM skipped) any
+             JOIN recording c ON c.id = any.recording_id AND c.hidden = 0
+             LEFT JOIN heard h ON h.recording_id = c.id LEFT JOIN skipped s ON s.recording_id = c.id",
+        )
+        .bind(user.raw())
+        .bind(binds.window_start)
+        .bind(binds.early_ms)
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
+        .fetch_all(self.reader())
+        .await?;
+        let count = |v: i64| u32::try_from(v).unwrap_or(u32::MAX);
+        rows.into_iter()
+            .map(|(uuid, plays, last, fond, skips)| {
+                let song = crate::browse::uid_of("recording", uuid)?;
+                Ok(SongHistory {
+                    song,
+                    plays: count(plays),
+                    last: last.map(UnixMs),
+                    fond: count(fond),
+                    skips: count(skips),
+                })
+            })
+            .collect()
+    }
+
     async fn songs_to_pick(
         &self,
         user: Id<User>,
@@ -224,7 +279,7 @@ impl WriteTx {
     /// Artist, album and taste of every track the queue holds or the op names (SHUFFLE.md
     /// §Weighted-shuffle inputs). One query over a JSON list (unchecked: `json_each`, as below).
     pub(crate) async fn shuffle_facts(&mut self, user: Id<User>, queue: &Queue, op: &QueueOp) -> Result<ShuffleFacts> {
-        let mut tracks: Vec<Uid<Track>> = queue.entries().iter().map(|e| e.track).collect();
+        let mut tracks: Vec<Uid<Track>> = queue.tracks().collect();
         if let QueueOp::PlayContext { tracks: t, .. } | QueueOp::Replace { tracks: t, .. } = op {
             tracks.extend(t.iter().copied());
         }

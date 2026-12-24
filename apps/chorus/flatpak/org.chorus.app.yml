@@ -16,7 +16,10 @@ finish-args:
   - --share=ipc              # X11's shared memory (the fallback below)
   - --socket=wayland
   - --socket=fallback-x11
-  - --device=dri             # WebKitGTK draws with the GPU
+  # WebKitGTK draws with the GPU; an audio CD is read from the drive (/dev/sr0), and Flatpak has no narrower
+  # permission for one [G-485].
+  - --device=all
+  - --filesystem=/run/udev:ro  # whether a CD is in the drive
   - --socket=pulseaudio      # the core's player (cpal → ALSA → the runtime's PulseAudio/PipeWire plugin)
   # MPRIS for media keys (chorus-client-core's media_keys registers `org.mpris.MediaPlayer2.chorus`, as the TUI
   # does). The desktop app does not turn that feature on yet [G-401]; the name is granted now so that it needs no

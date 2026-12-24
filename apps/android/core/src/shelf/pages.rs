@@ -31,7 +31,7 @@ impl Shelf {
             Place::Here => Page { title: "On this phone".to_owned(), ..page },
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
             Place::Month => Page { title: "Most played this month".to_owned(), ..page },
-            Place::Genre { .. } | Place::Composer { .. } => {
+            Place::Genre { .. } | Place::Composer { .. } | Place::Series { .. } => {
                 let title = self.groups.get(place)?.name.clone();
                 let mut seen = HashSet::new();
                 let on = tracks.iter().filter_map(|t| self.library.track(*t)?.album).filter(|a| seen.insert(*a));

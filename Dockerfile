@@ -12,16 +12,18 @@ FROM rust:1-trixie AS build
 # release tag (.github/workflows/image.yml).
 ARG LTO=fat
 ARG CODEGEN_UNITS=1
-# The CPU baseline: x86-64-v3 (AVX2: Intel since Haswell, AMD since Excavator, the N100). The image
-# does not start on older CPUs; build with `--build-arg TARGET_CPU=x86-64` for those.
-ARG TARGET_CPU=x86-64-v3
+# The CPU baseline. For x86, x86-64-v3 unless one is given (AVX2: Intel since Haswell, AMD since Excavator, the
+# N100): the image does not start on older CPUs; build with `--build-arg TARGET_CPU=x86-64` for those. For ARM, any
+# 64-bit one (a Raspberry Pi 4 has none of the later extensions).
+ARG TARGET_CPU=
+ARG TARGETARCH
 WORKDIR /src
 COPY . .
 # Builds against the committed sqlx offline data (.sqlx/, SQLX_OFFLINE in .cargo/config.toml).
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     CARGO_PROFILE_RELEASE_LTO=$LTO CARGO_PROFILE_RELEASE_CODEGEN_UNITS=$CODEGEN_UNITS \
-    RUSTFLAGS="-C target-cpu=$TARGET_CPU" \
+    RUSTFLAGS="-C target-cpu=${TARGET_CPU:-$([ "$TARGETARCH" = arm64 ] && echo generic || echo x86-64-v3)}" \
     cargo build --release --locked -p chorus-server \
  && cp target/release/chorusd /usr/local/bin/chorusd \
  && strip /usr/local/bin/chorusd
@@ -37,31 +39,39 @@ RUN npm run build
 # uv builds the extractor's environments (here the baseline; at run time the updater's).
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
-# deno, unpacked from its release zip (checked against the release's published digest).
+# The JS engines yt-dlp solves YouTube's challenges with (measured
+# 2026-12-11): deno first (p50 2.6 s per resolve), QuickJS-ng as the fallback
+# (7.6 s; static, ~2 MB). One stage per processor, each file checked against the digest its release publishes.
+FROM scratch AS engines-amd64
+ADD --checksum=sha256:96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909 \
+    https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip /deno.zip
+ADD --chmod=755 --checksum=sha256:85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d \
+    https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-linux-x86_64 /qjs
+
+FROM scratch AS engines-arm64
+ADD --checksum=sha256:038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1 \
+    https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip /deno.zip
+ADD --chmod=755 --checksum=sha256:2c005c7171424a598d31c53c8dc4a0ae2e4958eb6fbb37908c885a307c78187c \
+    https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-linux-aarch64 /qjs
+
+FROM engines-${TARGETARCH} AS engines
+
 FROM debian:trixie-slim AS deno
-ARG DENO_VERSION=v2.9.9
-ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
-ADD --checksum=sha256:${DENO_SHA256} \
-    https://github.com/denoland/deno/releases/download/${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip /tmp/deno.zip
+COPY --from=engines /deno.zip /tmp/deno.zip
 RUN apt-get update && apt-get install -y --no-install-recommends unzip \
  && unzip /tmp/deno.zip -d / && chmod 755 /deno
 
 FROM debian:trixie-slim
 # python3: the extractor sidecar (docs/design/DISCOVERY.md §2); bubblewrap: its sandbox.
+# cyanrip: copies audio CDs from the server's drives (§"Audio CDs" there).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap cyanrip \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data chorus \
  && mkdir -p /data /music \
  && chown chorus /data
 COPY --from=uv /uv /usr/local/bin/uv
-# The JS engines yt-dlp solves YouTube's challenges with (measured
-# 2026-12-11): deno first (p50 2.6 s per resolve), QuickJS-ng as the fallback
-# (7.6 s; static, ~2 MB). Both are checked against the digests their releases publish.
-ARG QJS_VERSION=v0.18.0
-ARG QJS_SHA256=85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d
-ADD --chmod=755 --checksum=sha256:${QJS_SHA256} \
-    https://github.com/quickjs-ng/quickjs/releases/download/${QJS_VERSION}/qjs-linux-x86_64 /usr/local/bin/qjs
+COPY --from=engines /qjs /usr/local/bin/qjs
 COPY --from=deno /deno /usr/local/bin/deno
 # The extractor: its code, and the baseline environment the updater falls back to (read-only; the
 # updater's own environments live under /data/extract). Installed from the hash-pinned lock.

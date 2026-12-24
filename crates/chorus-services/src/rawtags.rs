@@ -21,7 +21,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use lofty::ape::{ApeFile, ApeTag};
+use lofty::ape::{APE_PICTURE_TYPES, ApeFile, ApeItem, ApeTag};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::flac::FlacFile;
@@ -33,11 +33,13 @@ use lofty::mpeg::{Layer, MpegFile, MpegProperties, MpegVersion};
 use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
-use lofty::picture::Picture;
+use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagItem};
 use lofty::wavpack::WavPackFile;
 use serde::Serialize;
+
+use crate::art::mime_of;
 
 pub use chorus_store::RawTagsJson;
 
@@ -485,12 +487,47 @@ fn ape(raw: &mut RawTags, t: Option<&ApeTag>) {
     let Some(t) = t else { return };
     let mut items = Items(Vec::new());
     for item in t {
-        match item.value() {
-            ItemValue::Text(s) | ItemValue::Locator(s) => items.text(item.key(), s),
-            ItemValue::Binary(_) => items.opaque(item.key()),
+        match (item.value(), ape_picture(item)) {
+            (_, Some(p)) => raw.pictures.push(picture(&p)),
+            (ItemValue::Text(s) | ItemValue::Locator(s), None) => items.text(item.key(), s),
+            (ItemValue::Binary(_), None) => items.opaque(item.key()),
         }
     }
     raw.tags.push(RawTag { format: "ape", items: items.0 });
+}
+
+/// The picture an APE item holds: a file name, a NUL and the picture's bytes. Of any kind, where lofty's own reader
+/// knows no WebP.
+pub(crate) fn ape_picture(item: &ApeItem) -> Option<Picture> {
+    let key = APE_PICTURE_TYPES.iter().find(|k| k.eq_ignore_ascii_case(item.key()))?;
+    let bytes = item.value().binary()?;
+    let nul = bytes.iter().position(|b| *b == 0)?;
+    let (name, data) = (&bytes[..nul], &bytes[nul + 1..]);
+    if data.is_empty() {
+        return None;
+    }
+    let mut made = Picture::unchecked(data.to_vec()).pic_type(PictureType::from_ape_key(key));
+    if let Some(mime) = mime_of(data) {
+        made = made.mime_type(MimeType::from_str(mime));
+    }
+    if !name.is_empty() {
+        made = made.description(String::from_utf8_lossy(name).into_owned());
+    }
+    Some(made.build())
+}
+
+/// The pictures in the APE tag of the file at `abs`, which lofty's common view leaves out.
+pub(crate) fn ape_pictures(abs: &Path, ft: FileType, opts: ParseOptions) -> Result<Vec<Picture>, String> {
+    let mut f = open(abs)?;
+    let f = &mut f;
+    let tag = match ft {
+        FileType::Mpeg => MpegFile::read_from(f, opts).map_err(|e| at(abs, &e))?.ape().cloned(),
+        FileType::Ape => ApeFile::read_from(f, opts).map_err(|e| at(abs, &e))?.ape().cloned(),
+        FileType::Mpc => MpcFile::read_from(f, opts).map_err(|e| at(abs, &e))?.ape().cloned(),
+        FileType::WavPack => WavPackFile::read_from(f, opts).map_err(|e| at(abs, &e))?.ape().cloned(),
+        _ => None,
+    };
+    Ok(tag.iter().flatten().filter_map(ape_picture).collect())
 }
 
 /// [`generic`], for a format's own tag.

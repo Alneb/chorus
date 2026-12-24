@@ -15,8 +15,8 @@ class NavTest {
     val pages = Nav.TABS + listOf(
       Screen.Settings, Screen.History, Screen.Far(true, "youtube_music:MPREb_1"), Screen.Far(false, "name:Sigur Rós and friends"),
       Screen.Open(Place.Album("1")), Screen.Open(Place.Loved), Screen.Open(Place.Genre("1")), Screen.Open(Place.Decade(1990)), Screen.Open(Place.Edition("1", "2")),
-      Screen.Open(Place.Label("Quay & Sons Records")),
-      Screen.Aside(Side.SHARING, "1"), Screen.Aside(Side.MARKS), Screen.Aside(Side.HOLES),
+      Screen.Open(Place.Label("Quay & Sons Records")), Screen.Open(Place.Series("1")),
+      Screen.Aside(Side.SHARING, "1"), Screen.Aside(Side.MARKS), Screen.Aside(Side.HOLES), Screen.Aside(Side.WANTED),
       Screen.Discogs("master/7"), Screen.Discogs("search/Harbour Low Water"),
     )
     assertEquals(pages, pages.map { screen(it.text()) })

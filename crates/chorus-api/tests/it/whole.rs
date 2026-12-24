@@ -133,6 +133,10 @@ impl World {
         assert!(status.is_success(), "{method} {uri}: {status} {text}");
         json_of(&text)
     }
+
+    async fn call_empty(&self, method: &str, uri: &str) {
+        assert_eq!(self.try_call(method, uri, None).await.0, StatusCode::NO_CONTENT, "{method} {uri}");
+    }
 }
 
 /// `title: how it plays` of every row.
@@ -209,6 +213,35 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
     let album = w.call("GET", &page, None).await;
     assert_eq!(rows(&album), ["Archangel: ours", "Raver: ours", "Nobody Has This: find"], "only the sure one: {album}");
     assert!(album["saving"].is_null(), "{album}");
+}
+
+#[tokio::test]
+async fn an_album_is_wanted_until_it_is_taken_off() {
+    let w = World::new(true).await;
+    let at = format!("musicbrainz:{MBID}");
+    let one = w.call("POST", "/api/wanted", Some(json!({ "at": at }))).await;
+    assert_eq!((&one["have"], &one["songs"], &one["better"]), (&json!(1), &json!(3), &json!(false)), "{one}");
+    assert!(one["at"].as_str().unwrap().starts_with("chorus:"), "it is in the library: {one}");
+    let theirs = w.call("POST", "/api/wanted", Some(json!({ "at": PAGE }))).await;
+    assert_eq!(theirs["shops"].as_array().unwrap().len(), 3, "{theirs}");
+    let burial = w.call("POST", "/api/wanted/artists", Some(json!({"at": "name:Burial", "name": "Burial"}))).await;
+
+    let list = w.call("GET", "/api/wanted", None).await;
+    assert_eq!(list["artists"], json!([burial]));
+    for album in list["albums"].as_array().unwrap() {
+        w.call_empty("DELETE", &format!("/api/wanted/{}", album["id"])).await;
+    }
+    w.call_empty("DELETE", &format!("/api/wanted/artists/{}", burial["id"])).await;
+    assert_eq!(w.call("GET", "/api/wanted", None).await, json!({"albums": [], "artists": []}));
+    for (method, uri, body, want) in [
+        ("DELETE", "/api/wanted/1", None, StatusCode::NOT_FOUND),
+        ("DELETE", "/api/wanted/artists/1", None, StatusCode::NOT_FOUND),
+        ("POST", "/api/wanted", Some(json!({"at": "nonsense"})), StatusCode::BAD_REQUEST),
+        ("POST", "/api/wanted", Some(json!({"at": "ytmusic:MPREb_other001"})), StatusCode::NOT_FOUND),
+        ("POST", "/api/wanted/artists", Some(json!({"at": "name:", "name": " "})), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(w.try_call(method, uri, body).await.0, want, "{method} {uri}");
+    }
 }
 
 #[tokio::test]

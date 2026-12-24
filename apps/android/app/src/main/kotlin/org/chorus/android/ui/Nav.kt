@@ -29,7 +29,7 @@ sealed interface Screen {
   data class Aside(val what: Side, val id: String = "") : Screen
 }
 
-enum class Side { DETAILS, SHARING, LISTENBRAINZ, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, HOME, SOUND, GATE, MORE }
+enum class Side { DETAILS, SHARING, LISTENBRAINZ, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, WANTED, HOME, SOUND, GATE, MORE }
 
 internal fun Screen.text(): String = when (this) {
   Screen.Home -> "home"
@@ -55,6 +55,7 @@ internal fun Screen.text(): String = when (this) {
     is Place.Composer -> "composer ${p.id}"
     is Place.Decade -> "decade ${p.from}"
     is Place.Label -> "label ${p.name}"
+    is Place.Series -> "series ${p.id}"
     is Place.Edition -> "edition ${p.album} ${p.id}"
   }
 }
@@ -82,6 +83,7 @@ internal fun screen(text: String): Screen {
     "edition" -> Screen.Open(Place.Edition(id.substringBefore(' '), id.substringAfter(' ')))
     "decade" -> Screen.Open(Place.Decade(id.toInt()))
     "label" -> Screen.Open(Place.Label(id))
+    "series" -> Screen.Open(Place.Series(id))
     else -> Side.entries.find { it.name == text.substringBefore(' ') }?.let { Screen.Aside(it, id) } ?: Screen.Library
   }
 }

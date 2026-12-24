@@ -17,6 +17,7 @@ use chorus_domain::time::{Position, Speed};
 
 pub mod convert;
 pub mod decode;
+pub mod disc;
 pub mod engine;
 pub mod fake;
 pub mod output;
@@ -115,6 +116,8 @@ pub enum Source {
     Url(StreamUrl),
     /// A file of the offline cache.
     File(PathBuf),
+    /// A song of the audio CD in this computer's drive.
+    Disc(disc::DiscSong),
 }
 
 /// Output volume, 0–100 %.

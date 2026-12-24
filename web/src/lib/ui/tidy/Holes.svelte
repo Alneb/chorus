@@ -7,6 +7,7 @@
   import { count } from "../../format";
   import { missingSaid } from "../../holes";
   import { notices } from "../../notices.svelte";
+  import { want } from "../../wanted";
   import Load from "../Load.svelte";
   import AlbumLine from "./AlbumLine.svelte";
   type Holed = Schemas["HoledAlbumDto"];
@@ -32,7 +33,7 @@
       <ul>
         {#each albums as a (a.album.id)}
           <AlbumLine album={a.album} beside={` · ${a.have} of ${count(a.have + a.holes.length, "song")}`} said="Missing: {missingSaid(a.holes)}">
-            {#snippet act()}<button type="button" class="quiet small" disabled={asked.includes(a.album.id)} aria-label="Download what {a.album.name} lacks" onclick={() => { notices.attempt(fill(a)); }}>{asked.includes(a.album.id) ? "Asked for" : "Download"}</button>{/snippet}
+            {#snippet act()}<span class="acts"><button type="button" class="quiet small" aria-label="Want {a.album.name}" onclick={() => { notices.attempt(want(`chorus:${a.album.id}`)); }}>Want</button><button type="button" class="quiet small" disabled={asked.includes(a.album.id)} aria-label="Download what {a.album.name} lacks" onclick={() => { notices.attempt(fill(a)); }}>{asked.includes(a.album.id) ? "Asked for" : "Download"}</button></span>{/snippet}
           </AlbumLine>
         {/each}
       </ul>
@@ -41,6 +42,15 @@
 </Load>
 
 <style>
+  .acts {
+    display: flex;
+    gap: 6px;
+  }
+  @media (max-width: 720px) {
+    .acts {
+      flex-direction: column;
+    }
+  }
   p {
     color: var(--ink-soft);
   }

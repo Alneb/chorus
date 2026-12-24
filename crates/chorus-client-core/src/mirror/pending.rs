@@ -2,6 +2,7 @@
 //! `queue_pending` (migration 0007), written by the player's writer task.
 
 use crate::player::{BoxFuture, PendingQueue, PendingStore};
+use crate::taste::Known;
 
 use super::{Mirror, MirrorError, Result};
 
@@ -10,15 +11,32 @@ impl Mirror {
     pub async fn pending_queue(&self) -> Result<Option<PendingQueue>> {
         let body: Option<String> =
             sqlx::query_scalar("SELECT body FROM queue_pending WHERE id = 1").fetch_optional(&self.pool).await?;
-        body.map(|b| serde_json::from_str(&b).map_err(|e| MirrorError::Corrupt(format!("queue_pending: {e}"))))
-            .transpose()
+        let Some(body) = body else { return Ok(None) };
+        let corrupt = |e: serde_json::Error| MirrorError::Corrupt(format!("queue_pending: {e}"));
+        let mut kept: PendingQueue = serde_json::from_str(&body).map_err(corrupt)?;
+        let known: Option<String> =
+            sqlx::query_scalar("SELECT body FROM queue_known WHERE id = 1").fetch_optional(&self.pool).await?;
+        if let Some(known) = known {
+            kept.known = serde_json::from_str::<Known>(&known).map_err(corrupt)?.into();
+        }
+        Ok(Some(kept))
     }
 
-    /// Keep the pending queue edits; `None` forgets them (nothing is pending).
-    pub async fn set_pending_queue(&self, pending: Option<&PendingQueue>) -> Result<()> {
+    /// Keep the pending queue edits; `None` forgets them (nothing is pending). `known`: what they know of the songs
+    /// is another than was kept last, too.
+    pub async fn set_pending_queue(&self, pending: Option<&PendingQueue>, known: bool) -> Result<()> {
+        if let Some(p) = pending.filter(|_| known) {
+            let body =
+                serde_json::to_string(&*p.known).map_err(|e| MirrorError::Corrupt(format!("queue_known: {e}")))?;
+            sqlx::query("INSERT OR REPLACE INTO queue_known (id, body) VALUES (1, ?)")
+                .bind(body)
+                .execute(&*self.writing().await)
+                .await?;
+        }
         match pending {
             None => {
                 sqlx::query("DELETE FROM queue_pending").execute(&*self.writing().await).await?;
+                sqlx::query("DELETE FROM queue_known").execute(&*self.writing().await).await?;
             }
             Some(p) => {
                 let body = serde_json::to_string(p).map_err(|e| MirrorError::Corrupt(format!("queue_pending: {e}")))?;
@@ -48,10 +66,10 @@ impl PendingStore for Mirror {
         })
     }
 
-    fn save(&self, pending: Option<PendingQueue>) -> BoxFuture<'static, ()> {
+    fn save(&self, pending: Option<PendingQueue>, known: bool) -> BoxFuture<'static, ()> {
         let m = self.clone();
         Box::pin(async move {
-            if let Err(e) = m.set_pending_queue(pending.as_ref()).await {
+            if let Err(e) = m.set_pending_queue(pending.as_ref(), known).await {
                 tracing::warn!(error = %e, "mirror: the queue edits couldn't be kept");
             }
         })

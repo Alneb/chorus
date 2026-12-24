@@ -26,12 +26,14 @@ use chorus_domain::num::index;
 use chorus_domain::time::{Position, Speed};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use super::convert::Conformer;
 use super::decode::{DecodeError, Spec, TrackDecoder};
 use super::sound::{Chain, Sound, TrackSound};
 use super::source::{self, Wait};
 use super::stretch::Stretch;
 use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
+
+mod track;
+use track::{Block, Track};
 
 /// The sample ring holds this much audio: the decode thread's head start.
 const RING_SECONDS: f64 = 0.5;
@@ -397,15 +399,6 @@ enum Cmd {
     Shutdown,
 }
 
-/// A track being decoded into the ring.
-struct Track {
-    load: LoadId,
-    decoder: TrackDecoder,
-    conformer: Conformer,
-    /// Fully decoded (its end is marked); kept so a seek back into its tail still works.
-    done: bool,
-}
-
 #[derive(Debug, Clone, Copy)]
 struct Opening {
     load: LoadId,
@@ -560,10 +553,8 @@ impl Worker {
             return;
         }
         let Some(mut t) = self.current.take() else { return };
-        match t.decoder.seek(to).and_then(|()| self.conformer_for(&t.decoder)) {
-            Ok(c) => {
-                t.conformer = c;
-                t.done = false;
+        match t.seek(to) {
+            Ok(()) => {
                 self.mark(t.load, MarkKind::Start { start_ms: to.0, announce: false });
                 self.current = Some(t);
             }
@@ -584,12 +575,8 @@ impl Worker {
         let Some(prev) = self.previous.take() else { return true };
         // The next one may be gone already (it broke at its first bytes): the one that is heard still counts.
         if let Some(mut next) = self.current.replace(prev) {
-            match next.decoder.seek(Position(0)).and_then(|()| self.conformer_for(&next.decoder)) {
-                Ok(c) => {
-                    next.conformer = c;
-                    next.done = false;
-                    self.next = Some((next.load, Some(next)));
-                }
+            match next.seek(Position(0)) {
+                Ok(()) => self.next = Some((next.load, Some(next))),
                 Err(_) if self.shared.overtaken() => {
                     self.previous = self.current.replace(next);
                     return false;
@@ -629,17 +616,15 @@ impl Worker {
                 return;
             }
             self.opening = None;
-            match sought.and_then(|()| self.conformer_for(&decoder)) {
-                Ok(conformer) => {
+            match sought.and_then(|()| Track::new(load, decoder, self.spec)) {
+                Ok(track) => {
                     self.mark(load, MarkKind::Start { start_ms: start.0, announce });
-                    self.current = Some(Track { load, decoder, conformer, done: false });
+                    self.current = Some(track);
                 }
                 Err(e) => self.fail(load, start, &e),
             }
         } else if self.next.as_ref().is_some_and(|(l, t)| *l == load && t.is_none()) {
-            match result
-                .and_then(|decoder| Ok(Track { load, conformer: self.conformer_for(&decoder)?, decoder, done: false }))
-            {
+            match result.and_then(|decoder| Track::new(load, decoder, self.spec)) {
                 Ok(t) => self.next = Some((load, Some(t))),
                 Err(e) => {
                     self.next = None;
@@ -648,10 +633,6 @@ impl Worker {
             }
         }
         // Otherwise: replaced or cancelled while opening.
-    }
-
-    fn conformer_for(&self, d: &TrackDecoder) -> Result<Conformer, DecodeError> {
-        Conformer::new(d.spec(), self.spec).map_err(|e| DecodeError::Unsupported(e.to_string()))
     }
 
     fn fail(&mut self, load: LoadId, at: Position, e: &DecodeError) {
@@ -710,9 +691,10 @@ impl Worker {
         self.staged_from = 0;
         let Some(t) = self.current.as_mut().filter(|t| !t.done) else { return };
         let load = t.load;
-        let block = match t.decoder.next_block() {
-            Ok(Some(block)) => t.conformer.push(block).map(|s| (s.to_vec(), false)),
-            Ok(None) => t.conformer.finish().map(|s| (s.to_vec(), true)),
+        let next = self.next.as_mut().and_then(|(_, next)| next.as_mut());
+        let (samples, begun) = match t.next(next) {
+            Ok(Block::Sound(samples)) => (samples, None),
+            Ok(Block::Last(samples, begun)) => (samples, Some(begun)),
             // A read given up for the command that waits, which may still need the track.
             Err(_) if self.shared.overtaken() => return,
             Err(e) => {
@@ -722,26 +704,25 @@ impl Worker {
                 return;
             }
         };
-        match block {
-            Ok((samples, ended)) => {
-                let samples = self.chain.block(samples, &self.sound_of(load));
-                let speed = self.chain.speed();
-                if speed != self.stretch.speed() {
-                    self.finish_stretch(load);
-                    self.stretch.set_speed(speed);
-                    self.mark(load, MarkKind::Speed);
-                }
-                self.staged.extend(self.stretch.block(samples));
-                if ended {
-                    self.track_ended();
-                }
-            }
-            Err(e) => {
-                self.current = None;
-                let at = self.position();
-                self.fail(load, at, &DecodeError::Decode(e.to_string()));
+        self.stage(load, samples);
+        if let Some(begun) = begun {
+            self.track_ended();
+            if let Some(load) = self.current.as_ref().filter(|t| !t.done && !begun.is_empty()).map(|t| t.load) {
+                self.stage(load, begun);
             }
         }
+    }
+
+    /// Through the chain, to wait for room in the ring.
+    fn stage(&mut self, load: LoadId, samples: Vec<f32>) {
+        let samples = self.chain.block(samples, &self.sound_of(load));
+        let speed = self.chain.speed();
+        if speed != self.stretch.speed() {
+            self.finish_stretch(load);
+            self.stretch.set_speed(speed);
+            self.mark(load, MarkKind::Speed);
+        }
+        self.staged.extend(self.stretch.block(samples));
     }
 
     /// The current track is fully decoded (its last samples are staged): the preload takes over

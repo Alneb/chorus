@@ -18,6 +18,8 @@ pub enum TagFormat {
     Vorbis,
     /// iTunes atoms (MP4, M4A).
     Mp4,
+    /// `APEv2` items (Monkey's Audio, WavPack, Musepack).
+    Ape,
 }
 
 crate::wire_enum! {
@@ -140,6 +142,8 @@ pub enum NativeKey {
     Atom([u8; 4]),
     /// An MP4 `----` item: its mean and name.
     Freeform(&'static str, &'static str),
+    /// An `APEv2` item, and another name that some programs give it.
+    Ape(&'static str, Option<&'static str>),
     /// A number and its total kept as one value in some formats (`TRCK` "3/12", `trkn`).
     Position(Place, Part),
 }
@@ -303,6 +307,28 @@ impl TagField {
         })
     }
 
+    /// The `APEv2` item: the name the scanner reads and most programs write. Capitals don't count in it, so most
+    /// fields have the Vorbis one.
+    const fn ape(self, vorbis: &'static str) -> NativeKey {
+        let (name, other) = match self {
+            Self::Title => ("Title", None),
+            Self::Artist => ("Artist", None),
+            Self::Album => ("Album", None),
+            Self::AlbumArtist => ("Album Artist", Some("ALBUMARTIST")),
+            // A whole date too, whatever it is called.
+            Self::Date => ("Year", Some("DATE")),
+            Self::ReleaseType => ("MUSICBRAINZ_ALBUMTYPE", Some("RELEASETYPE")),
+            Self::ReleaseStatus => ("MUSICBRAINZ_ALBUMSTATUS", Some("RELEASESTATUS")),
+            Self::Composer => ("Composer", None),
+            Self::Remixer => ("MixArtist", None),
+            Self::Genre => ("Genre", None),
+            Self::Comment => ("Comment", None),
+            Self::Cover => ("Cover Art (Front)", None),
+            _ => (vorbis, None),
+        };
+        NativeKey::Ape(name, other)
+    }
+
     /// Where the field lives in `format`.
     pub const fn native(self, format: TagFormat) -> NativeKey {
         let Spec(_, id3, vorbis, mp4) = self.spec();
@@ -313,6 +339,10 @@ impl TagField {
             TagFormat::Vorbis => match id3 {
                 NativeKey::Position(..) => id3,
                 _ => NativeKey::Vorbis(vorbis),
+            },
+            TagFormat::Ape => match id3 {
+                NativeKey::Position(..) => id3,
+                _ => self.ape(vorbis),
             },
         }
     }
@@ -404,12 +434,20 @@ impl Place {
         }
     }
 
+    pub const fn ape(self) -> &'static str {
+        match self {
+            Self::Track => "Track",
+            Self::Disc => "Disc",
+        }
+    }
+
     /// Whether an item of the raw tags holds this place.
     fn is(self, format: TagFormat, key: &str) -> bool {
         match format {
             TagFormat::Id3 => key == self.frame(),
             TagFormat::Vorbis => self.vorbis().iter().any(|n| key.eq_ignore_ascii_case(n)),
             TagFormat::Mp4 => is_code(key, self.atom()),
+            TagFormat::Ape => key.eq_ignore_ascii_case(self.ape()),
         }
     }
 }
@@ -430,6 +468,9 @@ impl NativeKey {
             Self::Involved(did) => said_of("TIPL", did),
             Self::CommentFrame => key == "COMM" && desc.is_none(),
             Self::Vorbis(name) => key.eq_ignore_ascii_case(name),
+            Self::Ape(name, other) => {
+                key.eq_ignore_ascii_case(name) || other.is_some_and(|o| key.eq_ignore_ascii_case(o))
+            }
             Self::Atom(c) => is_code(key, c),
             Self::Freeform(mean, name) => key
                 .strip_prefix("----:")
@@ -452,7 +493,7 @@ mod tests {
     /// Two fields in one place would overwrite each other.
     #[test]
     fn no_two_fields_share_a_place() {
-        for format in [TagFormat::Id3, TagFormat::Vorbis, TagFormat::Mp4] {
+        for format in [TagFormat::Id3, TagFormat::Vorbis, TagFormat::Mp4, TagFormat::Ape] {
             for (i, a) in TagField::ALL.iter().enumerate() {
                 for b in &TagField::ALL[i + 1..] {
                     assert_ne!(a.native(format), b.native(format), "{a} and {b} in {format:?}");
@@ -493,5 +534,8 @@ mod tests {
         assert!(!of(TagField::Comment, TagFormat::Id3, "COMM", Some("iTunNORM")));
         assert!(of(TagField::Mixer, TagFormat::Id3, "TIPL", Some("mix")));
         assert!(!of(TagField::Mixer, TagFormat::Id3, "TIPL", Some("DJ-mix")));
+        assert!(of(TagField::Date, TagFormat::Ape, "YEAR", None) && of(TagField::Date, TagFormat::Ape, "date", None));
+        assert!(of(TagField::DiscTotal, TagFormat::Ape, "disc", None));
+        assert!(!of(TagField::Artist, TagFormat::Ape, "Album Artist", None));
     }
 }

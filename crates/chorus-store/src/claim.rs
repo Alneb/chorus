@@ -86,6 +86,8 @@ enum Shown {
     Tags,
     /// Every value, as an edition's labels (`release_label`, labels.rs).
     Labels,
+    /// Every value, as an album's series (`release_group_series`, series.rs).
+    Series,
     /// Nowhere here: printed or named elsewhere (alias tables, credits, tracks), an identity
     /// (linking decides it, `source_link`), or a fact only the sources view shows.
     Elsewhere,
@@ -117,6 +119,7 @@ const fn group_shown_in(field: ReleaseGroupField) -> Shown {
         ReleaseGroupField::FirstDate => Shown::Column("first_date"),
         ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
         ReleaseGroupField::Genre => Shown::Tags,
+        ReleaseGroupField::Series => Shown::Series,
         ReleaseGroupField::Title
         | ReleaseGroupField::Mbid
         | ReleaseGroupField::Description
@@ -420,6 +423,8 @@ impl WriteTx {
             // No document a client mirrors holds genres: nothing it knows changed.
             Shown::Tags => return self.settle_tags(field, id).await.map(|()| false),
             Shown::Labels => return crate::labels::settle(self.conn(), id).await,
+            // Nor its series: a page asks for them.
+            Shown::Series => return crate::series::settle(self.conn(), id).await.map(|()| false),
             Shown::Column(_) | Shown::Date | Shown::Array(_) => {}
         }
         let (entity, name) = (field.entity().as_str(), field.name());
@@ -446,7 +451,7 @@ impl WriteTx {
         let table = field.entity().as_str();
         let value = won.shown.first().map(|c| c.value.as_str());
         let done = match shown {
-            Shown::Elsewhere | Shown::Tags | Shown::Labels => return Ok(false),
+            Shown::Elsewhere | Shown::Tags | Shown::Labels | Shown::Series => return Ok(false),
             Shown::Date => {
                 let d = value.and_then(PartialDate::parse);
                 let (y, m, day) = (

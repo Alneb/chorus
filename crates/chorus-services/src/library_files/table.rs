@@ -25,7 +25,7 @@ pub struct Held {
 }
 
 /// Read `fields` from the files of `scopes`, in the order of their paths.
-pub(super) async fn held(store: &Store, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
+pub(crate) async fn held(store: &Store, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
     held_in(files_of(store, scopes, MOST_ROWS).await?, fields).await
 }
 

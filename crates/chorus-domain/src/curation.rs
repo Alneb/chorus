@@ -13,6 +13,8 @@ crate::wire_enum! {
         GroupEditions = "group_editions",
         MergeArtists = "merge_artists",
         MatchMb = "match_mb",
+        /// A file without tags, and the song it seems to be: accepting writes its tags [G-134].
+        IdentifyFile = "identify_file",
     }
 }
 
@@ -21,6 +23,7 @@ impl ReviewKind {
     pub const fn subject(self) -> Option<LibraryEntity> {
         match self {
             Self::MatchMb => Some(LibraryEntity::Release),
+            Self::IdentifyFile => Some(LibraryEntity::Recording),
             _ => self.merges(),
         }
     }
@@ -32,7 +35,7 @@ impl ReviewKind {
             Self::MergeReleases => Some(LibraryEntity::Release),
             Self::GroupEditions => Some(LibraryEntity::ReleaseGroup),
             Self::MergeArtists => Some(LibraryEntity::Artist),
-            Self::MatchMb => None,
+            Self::MatchMb | Self::IdentifyFile => None,
         }
     }
 }
@@ -65,6 +68,8 @@ crate::wire_enum! {
         AlreadyOne = "already_one",
         /// The subject was linked to the record proposed (an undoable event).
         Linked = "linked",
+        /// The tags proposed were written into the file (undone as any write into files).
+        Written = "written",
         /// Rejected: never proposed again.
         KeptApart = "kept_apart",
         /// The item confirmed a merge already made; it stands.
@@ -165,6 +170,7 @@ mod tests {
         assert_eq!(ReviewKind::GroupEditions.merges(), Some(LibraryEntity::ReleaseGroup));
         assert_eq!(ReviewKind::MergeArtists.merges(), Some(LibraryEntity::Artist));
         assert_eq!(ReviewKind::MatchMb.merges(), None);
+        assert_eq!(ReviewKind::IdentifyFile.subject(), Some(LibraryEntity::Recording));
         assert_eq!(ReviewKind::parse("merge_recordings"), Some(ReviewKind::MergeRecordings));
     }
 }

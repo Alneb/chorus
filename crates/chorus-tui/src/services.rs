@@ -513,10 +513,10 @@ impl Services {
                 (About::Mark(id, _), _) => api.undo_my_change(id).await.map(|_| "undone".to_owned()),
                 (About::Event(id, _), _) => api.undo_event(id).await.map(|_| "undone".to_owned()),
                 (About::Review(id, _), Some(v)) => api.decide_review(id, v).await.map(|_| match v {
-                    Verdict::Accept => "merged (undo it in Library history)".to_owned(),
+                    Verdict::Accept => "done (undo it in Library history)".to_owned(),
                     Verdict::Reject => "kept apart for good".to_owned(),
                 }),
-                (About::Review(..), None) => Ok("y merges, n keeps apart".to_owned()),
+                (About::Review(..), None) => Ok("y says yes, n says no".to_owned()),
             };
             drop(events.send(Event::Notice(said.unwrap_or_else(|e| format!("not done: {e}")))));
             session.sync_now();

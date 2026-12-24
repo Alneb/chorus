@@ -471,6 +471,53 @@ void test("the app opens without a connection, as who was signed in", async () =
   }
 });
 
+/** The desktop app with a CD in its drive; the server knows the disc, and answers nothing else. */
+function withDisc(): void {
+  const disc = { first: 1, tracks: [{ start: 0, audio: true }, { start: 9000, audio: true }], end: 20_000 };
+  const song = (number: number, title: string): object => ({ number, track: { id: `00000000-0000-7000-8000-00000000000${number}`, title, artist: "Burial", album: "Untrue", album_artist: "Burial", duration_ms: 120_000 } });
+  const looked = { disc_id: "x", tell_url: null, songs: [song(1, "Untitled"), song(2, "Archangel")] };
+  const answer = (status: number, body: object): ArrayBuffer => {
+    const type = new TextEncoder().encode("application/json");
+    return new Uint8Array([status >> 8, status & 255, type.length, ...type, ...new TextEncoder().encode(JSON.stringify(body))]).buffer;
+  };
+  const asked: string[] = [];
+  const told: ((message: object) => void)[] = [];
+  Object.assign(window, {
+    __TAURI_INTERNALS__: {
+      transformCallback: (tell: (message: object) => void) => told.push(tell) - 1,
+      unregisterCallback: () => undefined,
+      convertFileSrc: (path: string) => path,
+      invoke: (command: string, args: { channel?: { id: number } }, options?: { headers: Record<string, string> }) => {
+        if (command !== "api") asked.push(command);
+        document.documentElement.dataset["asked"] = asked.join(" ");
+        if (command === "disc_views") told[args.channel?.id ?? 0]?.({ index: 0, message: disc });
+        const found = options?.headers["x-path"] === "/api/discs/look";
+        return Promise.resolve(command === "api" ? answer(found ? 200 : 503, found ? looked : { error: "away" }) : command === "account" ? { user: "tester", server: "http://chorus" } : null);
+      },
+    },
+  });
+}
+
+void test("the CD in the computer's drive is on Home", async () => {
+  const context = await browser.newContext({ ...DESK, baseURL: URL });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(withDisc);
+    await page.addInitScript(() => { localStorage.setItem("chorus.me", JSON.stringify({ user: "tester", via: "device", admin: true })); });
+    await page.goto("/");
+    const disc = page.getByRole("region", { name: "The CD in the drive" });
+    await disc.getByText("Burial · CD · 2 songs").waitFor({ timeout: 8000 });
+    await disc.getByRole("button", { name: "Songs" }).click();
+    await disc.getByText("Archangel").click();
+    // The songs are handed to the player's core when the disc is known and again before it plays.
+    await page.waitForFunction(() => document.documentElement.dataset["asked"]?.includes("disc_songs disc_songs player") === true);
+  } finally {
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/cd.png` });
+    await context.close();
+  }
+});
+
 void test("a corrected song is written into its file, and taken back", () =>
   flow("tags", DESK, async (page) => {
     const { items } = await ask<{ items: { id: string; recording: string; title: string }[] }>(page, "/api/library/tracks?limit=50");

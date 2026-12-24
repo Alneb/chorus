@@ -9,7 +9,7 @@ use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
 use chorus_domain::stream::{RemoteKind, is_link};
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
-use chorus_wire::info::InfoDto;
+use chorus_wire::info::{InfoDto, SeriesPlaceDto};
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
 
@@ -142,6 +142,15 @@ pub struct About {
     pub members: Vec<Credited>,
     /// The bands of an artist the library doesn't have.
     pub bands: Vec<Credited>,
+    /// The series an album of the library is in.
+    pub series: Vec<InSeries>,
+}
+
+/// "The Bootleg Series 5", which opens [`crate::views::Place::Series`].
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct InSeries {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -569,7 +578,7 @@ fn person(shelf: &Shelf, a: DiscoverArtist) -> Card {
 }
 
 /// An artist's page: the library's when it has them.
-fn far_or_here(shelf: &Shelf, at: String) -> To {
+pub fn far_or_here(shelf: &Shelf, at: String) -> To {
     let ours = at.strip_prefix("chorus:").and_then(|id| shelf.library.artist(id.parse().ok()?));
     match ours {
         Some(a) => To::Here { place: Place::Artist { id: a.id.to_string() } },
@@ -578,7 +587,7 @@ fn far_or_here(shelf: &Shelf, at: String) -> To {
 }
 
 /// The library's album with this edition.
-fn here(shelf: &Shelf, edition: ReleaseUid) -> Option<Place> {
+pub fn here(shelf: &Shelf, edition: ReleaseUid) -> Option<Place> {
     let id = *shelf.library.by_edition.get(&edition)?;
     shelf.library.album(id).map(|a| Place::Album { id: a.id.to_string() })
 }
@@ -633,9 +642,14 @@ fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
         }
         None => (String::new(), String::new(), None),
     };
-    let any = [text.is_empty(), links.is_empty(), members.is_empty(), bands.is_empty()];
+    let named = |s: SeriesPlaceDto| {
+        let name = [Some(s.name), s.number].into_iter().flatten().collect::<Vec<_>>().join(" ");
+        InSeries { id: s.id, name }
+    };
+    let series: Vec<InSeries> = info.series.into_iter().map(named).collect();
+    let any = [text.is_empty(), links.is_empty(), members.is_empty(), bands.is_empty(), series.is_empty()];
     let any = info.discogs.is_some() || any.contains(&false);
-    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands })
+    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands, series })
 }
 
 /// "official homepage" as a person says it.
@@ -717,6 +731,12 @@ mod tests {
         let told = told.unwrap();
         assert_eq!((told.from.as_str(), told.links[0].name.as_str()), ("Wikidata, CC BY-SA 4.0", "Home page"));
         assert_eq!(info(json!({"mbid": null, "picture": null, "text": null, "links": []})), None);
+        let album = info(json!({
+            "mbid": null, "picture": null, "text": null, "links": [],
+            "series": [{"id": "1", "name": "The Bootleg Series", "number": "5"}, {"id": "2", "name": "Live", "number": null}],
+        }));
+        let names: Vec<_> = album.unwrap().series.into_iter().map(|s| s.name).collect();
+        assert_eq!(names, ["The Bootleg Series 5", "Live"]);
         let band = info(json!({
             "mbid": null, "picture": null, "text": null, "links": [],
             "members": [{"name": "Damon Albarn", "at": "musicbrainz:1"}, {"name": "Alex James", "at": null}],

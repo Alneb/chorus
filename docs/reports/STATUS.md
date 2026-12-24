@@ -5,33 +5,30 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-60 migrations, 118 tables, 115 in use.
+62 migrations, 123 tables, 122 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
 | `copy.stream_index` | G-060 |
-| `external_id.series_id` | G-057 |
-| `release_group_series` | G-057 |
 | `release_video` | G-057 |
-| `series` | G-057 |
 
 ## API
 
-288 operations.
+297 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
 | accounts | 10 | 9 | 1 | 0 | 0 |
-| admin | 38 | 38 | 0 | 0 | 0 |
+| admin | 40 | 40 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 11 | 11 | 0 | 0 | 0 |
 | curation | 53 | 51 | 2 | 0 | 0 |
 | discover | 16 | 15 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
-| library | 42 | 36 | 6 | 0 | 0 |
+| library | 44 | 38 | 6 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 9 | 3 | 6 | 0 | 0 |
-| personal | 24 | 23 | 1 | 0 | 0 |
+| personal | 29 | 28 | 1 | 0 | 0 |
 | playlists | 28 | 28 | 0 | 0 | 0 |
 | scrobbles | 18 | 18 | 0 | 0 | 0 |
 | sinks | 8 | 8 | 0 | 0 | 0 |

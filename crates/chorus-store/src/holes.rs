@@ -35,76 +35,112 @@ struct Printed {
     number: i64,
     title: String,
     filed: bool,
+    lossless: bool,
 }
 
-struct Edition {
-    id: i64,
-    have: usize,
-    holes: Vec<Hole>,
+/// A song's place in an edition.
+#[derive(Default)]
+struct Place {
+    title: Option<String>,
+    filed: bool,
+    lossless: bool,
+}
+
+pub(crate) struct Edition {
+    pub(crate) id: i64,
+    pub(crate) album: i64,
+    pub(crate) have: usize,
+    pub(crate) holes: Vec<Hole>,
+    /// Every song that has a file has a lossless one.
+    pub(crate) lossless: bool,
+}
+
+fn audited(sql: String) -> sqlx::AssertSqlSafe<String> {
+    sqlx::AssertSqlSafe(sql)
 }
 
 /// What an edition lacks. `list` counts only when it names every song here as the album does: else it is of
 /// another edition.
-fn edition(id: i64, songs: &[Printed], list: &[ListedSong]) -> Edition {
-    // By place: the title, and whether a file is there.
-    let mut places: BTreeMap<(u32, u32), (Option<String>, bool)> = BTreeMap::new();
+fn edition(of: &Printed, songs: &[Printed], list: &[ListedSong]) -> Edition {
+    let mut places: BTreeMap<(u32, u32), Place> = BTreeMap::new();
     let mut top: BTreeMap<u32, u32> = BTreeMap::new();
     for s in songs {
         let (Ok(disc), Ok(number)) = (u32::try_from(s.disc), u32::try_from(s.number)) else { continue };
-        let at = places.entry((disc, number)).or_insert_with(|| (Some(s.title.clone()), false));
-        at.1 |= s.filed;
+        let at = places.entry((disc, number)).or_default();
+        at.title.get_or_insert_with(|| s.title.clone());
+        at.filed |= s.filed;
+        at.lossless |= s.lossless;
         let highest = top.entry(disc).or_default();
         *highest = number.max(*highest);
     }
     for (disc, highest) in top {
         for number in 1..highest {
-            places.entry((disc, number)).or_insert((None, false));
+            places.entry((disc, number)).or_default();
         }
     }
     let listed: HashMap<(u32, u32), &str> =
         list.iter().filter_map(|l| Some(((l.disc.unwrap_or(1), l.number?), l.title.as_str()))).collect();
-    let same = |(at, (title, _)): (&(u32, u32), &(Option<String>, bool))| {
-        title.as_deref().is_none_or(|t| listed.get(at).is_some_and(|l| same_title(l, t)))
+    let same = |(at, place): (&(u32, u32), &Place)| {
+        place.title.as_deref().is_none_or(|t| listed.get(at).is_some_and(|l| same_title(l, t)))
     };
     if !listed.is_empty() && places.iter().all(same) {
         for (at, title) in listed {
-            places.entry(at).or_insert((None, false)).0.get_or_insert_with(|| title.to_owned());
+            places.entry(at).or_default().title.get_or_insert_with(|| title.to_owned());
         }
     }
-    let have = places.values().filter(|(_, filed)| *filed).count();
-    let missing = places.into_iter().filter(|(_, (_, filed))| !filed);
-    let holes = missing.map(|((disc, number), (title, _))| Hole { disc, number, title }).collect();
-    Edition { id, have, holes }
+    let have = places.values().filter(|p| p.filed).count();
+    let lossless = have > 0 && places.values().all(|p| p.lossless || !p.filed);
+    let missing = places.into_iter().filter(|(_, p)| !p.filed);
+    let holes = missing.map(|((disc, number), p)| Hole { disc, number, title: p.title }).collect();
+    Edition { id: of.release, album: of.album, have, holes, lossless }
 }
 
 impl Store {
-    /// The albums at least half of which is here as files, but not all: the fewest missing songs first. Of several
-    /// editions the one that lacks least; none when one is whole.
-    pub async fn holed_albums(&self) -> Result<Vec<HoledAlbum>> {
-        let songs: Vec<Printed> = sqlx::query_as(
+    /// Every edition here with at least `fewest` files, and what it lacks: of all albums, or of these only.
+    pub(crate) async fn filed_editions(&self, albums: Option<&[i64]>, fewest: usize) -> Result<Vec<Edition>> {
+        let of = if albums.is_some() { "AND r.release_group_id IN (SELECT value FROM json_each(?1))" } else { "" };
+        let sql = format!(
             "SELECT r.id AS release, r.release_group_id AS album, m.position AS disc, t.position AS number, t.title,
-                    EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.playable = 1) AS filed
+                    EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.playable = 1) AS filed,
+                    EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = t.recording_id AND c.kind = 'local'
+                            AND c.playable = 1 AND c.lossless = 1) AS lossless
              FROM release r JOIN track t ON t.release_id = r.id JOIN medium m ON m.id = t.medium_id
-             WHERE r.owned = 1 AND r.hidden = 0 AND t.position > 0
-             ORDER BY r.id",
+             WHERE r.owned = 1 AND r.hidden = 0 AND t.position > 0 {of}
+             ORDER BY r.id"
+        );
+        let mut asked = sqlx::query_as(audited(sql));
+        if let Some(albums) = albums {
+            asked = asked.bind(crate::browse::id_list(albums)?);
+        }
+        let songs: Vec<Printed> = asked.fetch_all(self.reader()).await?;
+        let releases: Vec<i64> = songs.chunk_by(|a, b| a.release == b.release).map(|c| c[0].release).collect();
+        let lists: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT release_id, songs FROM album_list
+             WHERE songs IS NOT NULL AND release_id IN (SELECT value FROM json_each(?))",
         )
+        .bind(crate::browse::id_list(&releases)?)
         .fetch_all(self.reader())
         .await?;
-        let lists: Vec<(i64, String)> =
-            sqlx::query_as("SELECT release_id, songs FROM album_list WHERE songs IS NOT NULL")
-                .fetch_all(self.reader())
-                .await?;
         let lists: HashMap<i64, String> = lists.into_iter().collect();
-        let mut best: HashMap<i64, Edition> = HashMap::new();
+        let mut found = Vec::new();
         for songs in songs.chunk_by(|a, b| a.release == b.release) {
             let of = &songs[0];
-            if songs.iter().filter(|s| s.filed).count() < FEWEST {
+            if songs.iter().filter(|s| s.filed).count() < fewest {
                 continue;
             }
             let list = lists.get(&of.release).and_then(|l| serde_json::from_str::<Vec<ListedSong>>(l).ok());
-            let one = edition(of.release, songs, &list.unwrap_or_default());
-            if best.get(&of.album).is_none_or(|b| one.holes.len() < b.holes.len()) {
-                best.insert(of.album, one);
+            found.push(edition(of, songs, &list.unwrap_or_default()));
+        }
+        Ok(found)
+    }
+
+    /// The albums at least half of which is here as files, but not all: the fewest missing songs first. Of several
+    /// editions the one that lacks least; none when one is whole.
+    pub async fn holed_albums(&self) -> Result<Vec<HoledAlbum>> {
+        let mut best: HashMap<i64, Edition> = HashMap::new();
+        for one in self.filed_editions(None, FEWEST).await? {
+            if best.get(&one.album).is_none_or(|b| one.holes.len() < b.holes.len()) {
+                best.insert(one.album, one);
             }
         }
         let mut found: Vec<Edition> =

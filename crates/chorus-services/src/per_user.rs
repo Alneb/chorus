@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{ArtistId, Id, ListenId, RecordingUid, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, Id, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
 use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
@@ -14,7 +14,7 @@ use chorus_domain::time::UnixMs;
 use chorus_store::{
     AlbumRow, ArtistInStep, ArtistRow, Bookmark, GenreAtHour, GuestTrack, Heard, HeardFamily, HeardQuery, HourOfWeek,
     KeptGuess, ListenDelivery, ListenOrder, ListenRange, ListenStats, ListenStep, Mark, MarkEvent, Personal, Played,
-    PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen, TrackRow,
+    PlayedOf, Recap, RecapQuery, SongHistory, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -98,7 +98,7 @@ impl PerUser<'_> {
         /// How often the user played a song or an artist, first and last.
         fn played(user: UserId, of: PlayedOf) -> Option<Played>;
         /// How often the user played each song [G-393].
-        fn plays_by_song(user: UserId) -> Vec<(RecordingUid, u32)>;
+        fn plays_by_song(user: UserId) -> Vec<SongHistory>;
         /// How these listens stand with their user's scrobble accounts.
         fn listen_deliveries(listens: &[ListenId]) -> Vec<ListenDelivery>;
         /// How the last stream lookup of each of `user`'s listen texts ended, by text key.

@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **285**
-- called by client-core: **241 of 285 (85 %)**
-- reached from the TUI (through client-core): **114 of 285 (40 %)** certain, at most 134 counting ambiguous names
-- called by the web: **275 of 285 (96 %)**
-- client-core public functions the TUI reaches: **393 of 906 (43 %)** certain, at most 668
-- client code: client-core 30,425 lines, chorus-tui 12,248 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **297**
+- called by client-core: **253 of 297 (85 %)**
+- reached from the TUI (through client-core): **116 of 297 (39 %)** certain, at most 136 counting ambiguous names
+- called by the web: **287 of 297 (97 %)**
+- client-core public functions the TUI reaches: **400 of 946 (42 %)** certain, at most 690
+- client code: client-core 32,137 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (212: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -27,6 +27,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/admin/background/stop` | `admin_stop_background` | `Api::admin_stop_background` | — | yes |
 | `GET /api/admin/devices` | `admin_devices` | — | — | yes |
 | `DELETE /api/admin/devices/{id}` | `admin_revoke_device` | — | — | yes |
+| `GET /api/admin/discs` | `admin_discs` | `Api::admin_discs` | — | yes |
+| `POST /api/admin/discs/{id}/again` | `admin_copy_disc_again` | `Api::admin_copy_disc_again` | — | yes |
 | `GET /api/admin/extractor` | `admin_extractor` | `Api::admin_extractor` | — | yes |
 | `POST /api/admin/extractor/check` | `admin_extractor_check` | `Api::check_extractor` | — | yes |
 | `DELETE /api/admin/extractor/cookies` | `admin_extractor_remove_cookies` | `Api::remove_youtube_cookies` | — | yes |
@@ -107,6 +109,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/discover/providers` | `discover_providers` | `Api::discover_providers` | yes | yes |
 | `POST /api/discover/save` | `discover_save_album` | `Api::save_album` | yes | yes |
 | `GET /api/discover/search` | `discover_search` | `Api::discover_search` | yes | yes |
+| `POST /api/discs/look` | `look_at_disc` | `Api::look_at_disc` | — | yes |
 | `GET /api/downloads` | `downloads` | `Api::downloads` | — | yes |
 | `POST /api/downloads` | `ask_downloads` | `Api::ask_downloads` | yes | yes |
 | `POST /api/downloads/clear` | `clear_downloads` | `Api::clear_downloads` | — | yes |
@@ -189,7 +192,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/listens/albums` | `heard_albums` | `Api::heard_albums` | maybe | yes |
 | `GET /api/listens/artists` | `heard_artists` | `Api::heard_artists` | — | yes |
 | `GET /api/listens/artists/{id}` | `artist_played` | `Api::artist_played` | — | yes |
-| `GET /api/listens/counts` | `play_counts` | `Api::play_counts` | — | yes |
+| `GET /api/listens/counts` | `play_counts` | `Api::play_counts` | yes | yes |
 | `DELETE /api/listens/links/{key}` | `unlink` | `Api::delete_listen`, `Api::unlink_text` | yes | yes |
 | `PUT /api/listens/links/{key}` | `link` | `Api::link_text` | yes | yes |
 | `POST /api/listens/links/{key}/find` | `find_listen` | `Api::find_listen` | — | yes |
@@ -233,6 +236,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports`, `fetch::path` | yes | yes |
 | `POST /api/playlists/deleted-imports/restore` | `restore_import` | `Api::restore_import` | yes | yes |
 | `POST /api/playlists/deleted/{id}/restore` | `restore_playlist` | `Api::restore_playlist` | — | yes |
+| `POST /api/playlists/follow` | `follow_playlist` | `Api::follow_playlist` | — | yes |
 | `POST /api/playlists/preview` | `preview_smart_playlist` | `Api::preview_smart_playlist` | yes | yes |
 | `DELETE /api/playlists/{id}` | `delete_playlist` | `Api::delete_playlist` | yes | yes |
 | `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_playlists`, `Api::deleted_imports`, `fetch::path` | yes | yes |
@@ -247,6 +251,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/playlists/{id}/history` | `playlist_history` | `Api::playlist`, `Api::playlist_history`, `fetch::path` | yes | yes |
 | `POST /api/playlists/{id}/history/{edit}/undo` | `undo_playlist_edit` | `Api::undo_playlist_edit` | yes | yes |
 | `POST /api/playlists/{id}/like-all` | `like_all` | `Api::like_all` | — | yes |
+| `DELETE /api/playlists/{id}/listenbrainz` | `take_off_listenbrainz` | `Api::delete_playlist`, `Api::take_off_listenbrainz` | yes | yes |
+| `PUT /api/playlists/{id}/listenbrainz` | `put_on_listenbrainz` | `Api::put_on_listenbrainz` | — | yes |
 | `PUT /api/playlists/{id}/members` | `set_member` | `Api::set_member` | yes | yes |
 | `PUT /api/playlists/{id}/owner` | `transfer_playlist` | `Api::transfer_playlist` | yes | yes |
 | `POST /api/plays` | `post_events` | `Api::post_plays` | maybe | yes |
@@ -267,6 +273,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/reviews/{id}` | `decide_review` | `Api::decide_review`, `Api::decide_reviews` | yes | yes |
 | `POST /api/romanise` | `romanise` | `Api::romanise` | — | yes |
 | `GET /api/search` | `search` | `Api::search` | yes | yes |
+| `GET /api/series/{id}` | `series` | `Api::series` | — | yes |
 | `GET /api/sinks` | `sink_list` | `Api::sinks` | yes | yes |
 | `POST /api/sinks/lastfm/finish` | `sink_lastfm_finish` | `Api::lastfm_finish` | yes | yes |
 | `POST /api/sinks/lastfm/start` | `sink_lastfm_start` | `Api::lastfm_start` | yes | yes |
@@ -297,6 +304,11 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `DELETE /api/taste/artists/{id}` | `forget_artist` | `Api::forget_artist` | — | yes |
 | `PUT /api/taste/artists/{id}` | `say_artist` | `Api::say_artist` | — | yes |
 | `PUT /api/taste/genres` | `say_genre` | `Api::say_genre` | — | yes |
+| `GET /api/wanted` | `wanted` | `Api::wanted` | — | yes |
+| `POST /api/wanted` | `want_album` | `Api::want_album` | — | yes |
+| `POST /api/wanted/artists` | `follow_artist` | `Api::follow_artist` | — | yes |
+| `DELETE /api/wanted/artists/{id}` | `unfollow_artist` | `Api::forget_wanted`, `Api::unfollow_artist` | — | yes |
+| `DELETE /api/wanted/{id}` | `forget_wanted` | `Api::forget_wanted` | — | yes |
 | `GET /artist-image/{id}` | `artist_image` | — | — | — |
 | `POST /auth/login` | `password_login` | — | — | — |
 | `POST /auth/logout` | `logout` | — | — | — |

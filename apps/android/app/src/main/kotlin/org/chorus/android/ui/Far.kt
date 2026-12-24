@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uniffi.chorus.About
 import uniffi.chorus.Far
 import uniffi.chorus.Listed
+import uniffi.chorus.To
 import uniffi.chorus.Trouble
 
 /** An album or an artist in full that the library doesn't have. */
@@ -129,12 +130,14 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
+  val guest = LocalGuest.current
   fun more() = menus.open(
     if (screen.album) far.title else "Popular songs of ${far.title}", far.by.joinToString(", ") { it.name }, far.cover,
-    listOf(
+    listOfNotNull(
       Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
       Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
       Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { model.placeAll(far.songs) { menus.ask(Question.Which(far.title, it)) } },
+      wantChoice(if (screen.album) To.Album(far.at) else To.Artist(far.at), far.title, !screen.album, model).takeIf { !guest },
     ),
   )
   Tinted(far.cover, Modifier.fillMaxWidth()) {

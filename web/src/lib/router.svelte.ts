@@ -4,7 +4,7 @@ import type { Schemas } from "./api/client";
 import { motionOf, moved } from "./motion";
 
 export type Route =
-  | { page: "home" | "search" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "learned" | "recap" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" }
+  | { page: "home" | "search" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "learned" | "recap" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" | "wanted" }
   /** The player with the queue, the words or the facts over it (a phone). */
   | { page: "now"; more: true }
   /** Settings on one of its tabs (`/settings` is the look). */
@@ -22,6 +22,8 @@ export type Route =
   | { page: "composer"; id: Schemas["ArtistUid"] }
   /** A record label, by its name. */
   | { page: "label"; name: string }
+  /** A series of albums, by its MusicBrainz id. */
+  | { page: "series"; id: string }
   | { page: "edit"; of: Schemas["LibraryRef"] }
   /** An album or artist in full by its address anywhere: `ytmusic:…`, `musicbrainz:…`. */
   /** The plays having these words. */
@@ -44,7 +46,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "learned", "recap", "genres", "composers", "server", "tidy", "downloads", "device"] as const;
+const PLAIN = ["search", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "learned", "recap", "genres", "composers", "server", "tidy", "downloads", "device", "wanted"] as const;
 
 /** A hand-typed address may hold a stray `%`. */
 function decoded(s: string): string {
@@ -79,6 +81,7 @@ export function parse(path: string): Route {
   if (first === "composer" && isUid<Schemas["ArtistUid"]>(second)) return { page: "composer", id: second };
   if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
   if (first === "label") return { page: "label", name: decoded(second) };
+  if (first === "series" && UUID.test(second)) return { page: "series", id: second };
   if (first === "history") return { page: "history", find: decoded(second) };
   if (first === "found" && (second === "album" || second === "artist") && third !== "") return { page: "found", what: second, at: decoded(third) };
   if (first === "discogs") return second === "search" || /^\d+$/.test(third) ? { page: "discogs", at: `${second}/${decoded(third)}` } : { page: "lost" };

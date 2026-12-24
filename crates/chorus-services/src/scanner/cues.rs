@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chorus_domain::catalog::CreditRole;
-use chorus_domain::cue::{self, CueError, CuePart, Sheet};
+use chorus_domain::cue::{self, CueError, CuePart, Sheet, SheetTrack};
 use chorus_domain::genre;
 use chorus_domain::id::{Isrc, LibraryDirId};
 use chorus_domain::library_file::LibraryFile;
@@ -62,6 +62,47 @@ pub(super) struct Division {
     file: usize,
     /// The sheet's own path, for messages.
     from: String,
+    /// Its place among the files of one album, when nothing says which disc each is.
+    disc: Option<u32>,
+}
+
+/// A name in pieces by which "CD2" comes before "CD10": words, each with the number after it.
+fn in_number_order(name: &str) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    let mut rest = name.to_lowercase();
+    while !rest.is_empty() {
+        let number = rest.find(|c: char| c.is_ascii_digit()).unwrap_or(rest.len());
+        let after = rest[number..].find(|c: char| !c.is_ascii_digit()).map_or(rest.len(), |n| number + n);
+        out.push((rest[..number].to_owned(), rest[number..after].parse().unwrap_or(0)));
+        rest.drain(..after);
+    }
+    out
+}
+
+/// Several long files in one folder whose sheets name the same album and no disc, and begin to count again: they are its
+/// discs, in the order of their names. The same songs twice (an album as FLAC and as WAV) are no two discs.
+fn tell_discs(of: &mut HashMap<String, Division>) {
+    let mut albums: HashMap<(String, String), Vec<String>> = HashMap::new();
+    for (key, d) in of.iter() {
+        if let Some(title) = d.sheet.title.as_deref().filter(|_| d.sheet.disc.is_none()) {
+            albums.entry((folder(key).to_owned(), title.to_lowercase())).or_default().push(key.clone());
+        }
+    }
+    for mut keys in albums.into_values().filter(|keys| keys.len() > 1) {
+        keys.sort_by_cached_key(|key| in_number_order(stem(key)));
+        let tracks: Vec<&[SheetTrack]> = keys.iter().filter_map(|k| of.get(k)).map(Division::tracks).collect();
+        let first = |t: &[SheetTrack]| t.first().map(|t| t.number);
+        let names = |t: &[SheetTrack]| t.iter().map(|t| (t.number, t.title.clone(), t.start)).collect::<Vec<_>>();
+        let counts_again = tracks.iter().all(|t| first(t) == first(tracks[0]));
+        let twice = tracks.iter().enumerate().any(|(n, t)| tracks[..n].iter().any(|other| names(other) == names(t)));
+        if counts_again && !twice {
+            for (disc, key) in (1..).zip(&keys) {
+                if let Some(d) = of.get_mut(key) {
+                    d.disc = Some(disc);
+                }
+            }
+        }
+    }
 }
 
 /// What the sheets say.
@@ -159,6 +200,7 @@ impl Scanner {
                 seen.push(f.key);
             }
         }
+        tell_discs(&mut of);
         let divided: HashSet<String> =
             if news.is_empty() { HashSet::new() } else { self.store.divided_files(dir).await?.into_iter().collect() };
         let reread = |f: &&Found| {
@@ -209,7 +251,10 @@ fn divided_by(sheet: &Arc<Sheet>, key: &str, beside: &[&Found], of: &mut HashMap
         // Of several sheets for one file, the one called like it, else the first.
         let own = stem(key).eq_ignore_ascii_case(stem(&audio.key));
         if own || !of.contains_key(&audio.key) {
-            of.insert(audio.key.clone(), Division { sheet: Arc::clone(sheet), file: n, from: key.to_owned() });
+            of.insert(
+                audio.key.clone(),
+                Division { sheet: Arc::clone(sheet), file: n, from: key.to_owned(), disc: None },
+            );
         }
     }
     missing
@@ -219,27 +264,27 @@ fn divided_by(sheet: &Arc<Sheet>, key: &str, beside: &[&Found], of: &mut HashMap
 pub(super) fn embedded(text: &str, key: &str) -> Result<Option<Division>, CueError> {
     let sheet = cue::parse(text)?;
     let divides = matches!(sheet.files.as_slice(), [one] if one.is_divided());
-    Ok(divides.then(|| Division { sheet: Arc::new(sheet), file: 0, from: key.to_owned() }))
+    Ok(divides.then(|| Division { sheet: Arc::new(sheet), file: 0, from: key.to_owned(), disc: None }))
 }
 
 impl Division {
+    fn tracks(&self) -> &[SheetTrack] {
+        &self.sheet.files[self.file].tracks
+    }
+
     /// The songs of the file, `length` long, whose own tags are `tags`. The error names the sheet.
     pub(super) fn parts(&self, length: Option<DurationMs>, tags: &TagFacts) -> Result<Vec<FilePart>, String> {
         let parts = self.sheet.files[self.file].parts(length).map_err(|e| format!("{}: {e}", self.from))?;
-        let part = |p: CuePart<'_>| FilePart {
-            start: p.start,
-            end: p.end,
-            duration: p.duration,
-            tags: facts(&self.sheet, &p, tags),
-        };
+        let part =
+            |p: CuePart<'_>| FilePart { start: p.start, end: p.end, duration: p.duration, tags: facts(self, &p, tags) };
         Ok(parts.into_iter().map(part).collect())
     }
 }
 
 /// What a song in a longer file is: what the sheet says, and what it doesn't say from the file's tags, but for what
 /// those can only mean of the file as a whole.
-fn facts(sheet: &Sheet, part: &CuePart<'_>, file: &TagFacts) -> TagFacts {
-    let track = part.track;
+fn facts(division: &Division, part: &CuePart<'_>, file: &TagFacts) -> TagFacts {
+    let (sheet, track) = (&*division.sheet, part.track);
     let by = |name: &Option<String>| name.as_ref().map(|n| credit(std::slice::from_ref(n), &[], &[]));
     let mut edition = file.edition.clone();
     edition.number = None;
@@ -257,7 +302,7 @@ fn facts(sheet: &Sheet, part: &CuePart<'_>, file: &TagFacts) -> TagFacts {
         artists: by(&track.performer).or_else(|| by(&sheet.performer)).unwrap_or_else(|| file.artists.clone()),
         album: sheet.title.clone().unwrap_or_else(|| file.album.clone()),
         album_artists: by(&sheet.performer).unwrap_or_else(|| file.album_artists.clone()),
-        disc: sheet.disc.or(file.disc),
+        disc: sheet.disc.or(file.disc).or(division.disc),
         track: Some(track.number),
         edition,
         recording_mbid: None,

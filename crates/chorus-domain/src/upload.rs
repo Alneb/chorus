@@ -15,7 +15,7 @@ pub struct Named {
 }
 
 /// The text cut at its dashes, never inside brackets: "Push (2019 - Remaster)" is one part.
-fn parts(text: &str) -> Vec<&str> {
+pub fn parts(text: &str) -> Vec<&str> {
     let (mut out, mut depth, mut from) = (Vec::new(), 0_i32, 0);
     let mut chars = text.char_indices().peekable();
     let mut before = None;

@@ -18,6 +18,9 @@
   const SIZE = 200;
   const SHOWN = 6;
 
+  /** What a yes did, where it made no one of two. */
+  const DID: Partial<Record<Review["kind"], Schemas["EventKind"]>> = { match_mb: "link_source", identify_file: "tag_write" };
+
   let items: Review[] = $state.raw([]);
   let total = $state(0);
   let shown: Partial<Record<string, number>> = $state({});
@@ -57,7 +60,7 @@
     try {
       const { decided } = must(await api.POST("/api/reviews/batch", { body: { decisions: which.map((r) => ({ id: r.id, verdict })) } }));
       const events = decided.flatMap((d) => (d.event === null || d.event === undefined ? [] : [d.event]));
-      const said = which.length > 1 ? `${count(which.length, "question")} answered` : verdict === "reject" ? event("separate") : event(which[0]?.kind === "match_mb" ? "link_source" : "merge");
+      const said = which.length > 1 ? `${count(which.length, "question")} answered` : verdict === "reject" ? event("separate") : event(DID[which[0]?.kind ?? "merge_recordings"] ?? "merge");
       notices.say(said, events.length === 0 ? undefined : { label: "Undo", act: () => undo(events) });
       await gone(which.map((r) => r.id));
     } finally {
@@ -135,8 +138,6 @@
         {/each}
         {#if g.items.length > most}<button type="button" class="quiet" onclick={() => { shown[g.key] = most + SHOWN * 2; }}>Show more like this</button>{/if}
       </section>
-    {:else}
-      <p>Nothing to decide.</p>
     {/each}
     {#if items.length > now.length}<p>{count(items.length - now.length, "question")} left for later. <button type="button" class="quiet small" onclick={() => { curation.later = []; }}>Show them</button></p>{/if}
     {#if total > items.length}<p>{count(total - items.length, "more question")} after these.</p>{/if}

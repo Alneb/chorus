@@ -14,7 +14,7 @@
   <button type="button" class="round step" aria-label="Previous" disabled={none} onclick={player.previous}>
     <Icon name="previous" fill size={24} />
   </button>
-  <button type="button" class="pp" class:waiting={player.waiting} aria-label={player.playing ? "Pause" : "Play"} disabled={none} onclick={player.toggle}>
+  <button type="button" class="pp" class:waiting={player.waiting || player.turning === true} aria-label={player.playing ? "Pause" : "Play"} disabled={none} onclick={player.toggle}>
     <Icon name={player.playing ? "pause" : "play"} fill size={big ? 34 : 24} />
   </button>
   <button type="button" class="round step" aria-label="Next" disabled={none} onclick={player.next}>

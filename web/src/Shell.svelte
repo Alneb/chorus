@@ -56,6 +56,8 @@
   import Search from "./pages/Search.svelte";
   import Settings from "./pages/Settings.svelte";
   import Label from "./pages/Label.svelte";
+  import Series from "./pages/Series.svelte";
+  import Wanted from "./pages/Wanted.svelte";
   import Learned from "./pages/Learned.svelte";
   import Links from "./pages/Links.svelte";
   import Marks from "./pages/Marks.svelte";
@@ -168,6 +170,7 @@
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "loved"}<Loved />
+    {:else if route.page === "wanted"}<Wanted />
     {:else if route.page === "playlists"}<Playlists />
     {:else if route.page === "folder"}{#key route.id}<Playlists at={route.id} />{/key}
     {:else if route.page === "history"}<History />
@@ -190,6 +193,7 @@
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "label"}{#key route.name}<Label name={route.name} />{/key}
+    {:else if route.page === "series"}{#key route.id}<Series id={route.id} />{/key}
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>

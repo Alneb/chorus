@@ -654,6 +654,68 @@ needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 - **Spotify playlists:** a CSV file from Exportify in a library directory is imported like any playlist file. Songs are
   matched by ISRC and text.
 
+### Wanted
+
+Each user has a list of music to get (`GET /api/wanted`) [G-035].
+
+- **An album** is added by its address, so it may be in the library or only at a service. The server decides what is
+  wanted of it: the songs without a file, or, when all of them are here, lossless files. An album that is here whole and
+  lossless is refused with 409.
+- **Crossed off by itself.** Nothing marks an album as got. Whenever the list is read, the library's files tell how much
+  of it is here, however they came: bought, ripped or downloaded.
+- **An artist who is followed** adds to the list what they put out from then on. The daily look at new releases (§11,
+  Release radar) puts their albums and EPs there; singles, compilations, mixes, spoken word and what is here already
+  are left out. An album that came this way and was taken off doesn't come back.
+- **Where to buy:** the album's own Bandcamp page where its address is one, else a search at Bandcamp; and searches at
+  Qobuz and Discogs. These are links for the browser: chorus asks the shops nothing and buys nothing.
+
+A guest account has no such list in the apps.
+
+<a id="audio-cds"></a>
+### Audio CDs
+
+An audio CD put into a drive of the server is copied into the library by itself [G-483]. Nobody presses anything.
+
+1. **Noticing.** Every 5 s the server reads what udev wrote about each drive. It never opens a drive for this. A disc
+   counts once two looks agree. Drives that a remote console pretends to have are left out.
+2. **Which disc.** `cyanrip` reads the table of contents, which gives MusicBrainz's disc id. Of several releases with
+   that id, the one with the disc's own barcode is taken, else an official one, with a cover, the earliest. A disc that
+   was copied already is left alone.
+3. **The drive's offset.** Every kind of drive reads a fixed number of samples too early or too late. It is found out
+   once per model, with the first disc other people have copied too, and kept.
+4. **Copying.** Every part is read until two readings agree. Each song is then compared with other people's copies
+   (AccurateRip): *checked* means the very same sound.
+5. **Filing.** The songs become FLAC files with MusicBrainz's names, numbers and ids, placed by the download pattern in
+   the top folder `CDs`. A scan adds them, and the cover comes as for any other album. Their origin is `rip_verified` or `rip`.
+6. **The disc comes out** when all of it was read without errors.
+
+| Case | What happens |
+|---|---|
+| MusicBrainz doesn't know the disc | It is copied as "Audio CD" with the day. The Server page links to where MusicBrainz can be told |
+| MusicBrainz doesn't answer | It is asked again after the copying |
+| Songs beside files on one disc | Copied when MusicBrainz knows the disc, else left alone: games have such discs |
+| Places that can't be read | The songs are kept and named on the Server page, and the disc stays in |
+| Copied again | The same files are replaced and keep their tags. A checked song is never replaced by an unchecked one |
+| The server is stopped | The disc is begun again at the next start |
+| No room, no music folder, read-only mode | It waits and tries again every minute |
+
+<a id="audio-cds-desktop"></a>
+### The CD in a computer's own drive
+
+The desktop app (Linux) plays a CD straight from the drive of the computer it runs on [G-485]. It copies nothing yet.
+
+1. **Noticing.** Every 2 s the app reads what udev wrote, as the server does. The drive is only opened for a new audio CD.
+2. **Which disc.** The app tells the server where the disc's songs begin (`POST /api/discs/look`). The server works out
+   MusicBrainz's disc id from that and asks which album it is. An unknown disc is an "Audio CD" with the day, and is
+   asked for again when it is put in again.
+3. **Its songs become tracks,** so they stand in a queue and count as plays like any song. Such a copy has the kind `cd`
+   and no address. No list of the library shows a song that is only on a CD. If the album is here as files, the
+   disc's songs are those songs.
+4. **Playing.** The app's player takes the song from the drive as long as the disc is in it, 20 s ahead. A place that
+   can't be read is silent; two seconds in a row end the song. Any other device says that the song is on a CD.
+
+[Deployment](../DEPLOY.md#cd-drives) says how a container gets the drive.
+
 ## 14. Playlist files with streams
 
 A playlist file can hold streams. In M3U8 the location is the service's address, which other players can open too, and
@@ -691,6 +753,9 @@ Exact fields are in the [OpenAPI document](OPENAPI.md).
 | `GET`, `POST /api/downloads` | `curate` | the list; asks for songs (§7) |
 | `DELETE /api/downloads/{id}`, `POST /api/downloads/clear` | `curate` | takes one off the list; clears `done` or `failed` |
 | `POST /api/downloads/preview` | `admin` | tries a pattern (§7) |
+| `GET`, `POST /api/wanted`; `DELETE /api/wanted/{id}` | `playlists` | the music to get (§13); adds an album; takes one off |
+| `POST /api/wanted/artists`; `DELETE /api/wanted/artists/{id}` | `playlists` | follows an artist; no longer |
+| `GET /api/admin/discs`; `POST /api/admin/discs/{id}/again` | `admin` | the CD drives and the discs copied (§13); copies one again |
 
 `at` in the album and artist routes is an address that the server gave: a thing of the library, of a service or of a metadata
 source. Lists mark a service with a short badge, such as `YT`, `SC` or `BC`. Pictures always come from chorusd, so clients
@@ -755,6 +820,8 @@ can't be had ends with the last such reason.
 | Search, hits, stream cache | `crates/chorus-services/src/discover/` |
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
+| The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
+| Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs`, `disc_song.rs`; `apps/chorus/src/disc.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes
@@ -802,7 +869,7 @@ Rules:
 - An artist whose page at YouTube Music isn't known here yet can become a second one when a song is found by a name in
   another script. Pages are learned as songs are found.
 - A song looked for by itself isn't compared with the track list of the album it names [G-170].
-- Missing songs aren't requested by themselves [G-175].
+- Missing songs and wanted albums aren't downloaded by themselves [G-175].
 - Albums and artists of the services can be found and opened in Subsonic and Jellyfin apps, but not loved there [G-179].
 - YouTube Music's related artists are known only of artists whose page was read for something else.
 - Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].

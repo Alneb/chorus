@@ -7,7 +7,7 @@ use chorus_domain::path::LibRoot;
 use chorus_store::testutil::{cut, owner, store_with_lib, texts};
 use chorus_store::{LikeKey, ScanCounts, Store};
 use lofty::config::WriteOptions;
-use lofty::id3::v2::{ExtendedTextFrame, Frame, Id3v2Tag};
+use lofty::id3::v2::{ExtendedTextFrame, Frame, Id3v2Tag, UnsynchronizedTextFrame};
 use lofty::tag::TagExt;
 
 use super::Scanner;
@@ -217,4 +217,68 @@ async fn lyrics_files_called_after_the_songs_of_a_file_are_theirs() {
     std::fs::write(&sheet, &*text).unwrap();
     scan(&store, &lib).await;
     assert_eq!(words("Sour Times").await.len(), 2);
+}
+
+/// The words of the whole album: in a file called after the long one, or in its tags.
+#[tokio::test]
+async fn timed_lyrics_of_the_whole_file_are_divided_among_its_songs() {
+    let (store, dir) = store_with_lib().await;
+    let lib = dir.path().join("lib");
+    let path = lib.join("A/Album.wav");
+    wav_of(&path, 2000);
+    let mut tag = Id3v2Tag::new();
+    let words = "[00:00.10]tag one\n[00:01.10]tag two".to_owned();
+    let frame = UnsynchronizedTextFrame::new(lofty::TextEncoding::UTF8, *b"und", String::new(), words);
+    tag.insert(Frame::UnsynchronizedText(frame));
+    tag.save_to_path(&path, WriteOptions::default()).unwrap();
+    let sheet = "FILE \"Album.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+                 TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:01:00\n";
+    std::fs::write(lib.join("A/Album.cue"), sheet).unwrap();
+    std::fs::write(lib.join("A/Album.lrc"), "[00:00.20]file one\n[00:01.20]file two\n[00:01.90]end").unwrap();
+    scan(&store, &lib).await;
+    let sung = async || {
+        texts(&store, "SELECT t.title || ': ' || l.source || ' ' || l.body FROM lyrics l JOIN track t ON t.recording_id = l.recording_id ORDER BY 1").await
+    };
+    let wanted = [
+        "One: embedded [00:00.100]tag one",
+        "One: file [00:00.200]file one",
+        "Two: embedded [00:00.100]tag two",
+        "Two: file [00:00.200]file two\n[00:00.900]end",
+    ];
+    assert_eq!(sung().await, wanted);
+    scan(&store, &lib).await;
+    assert_eq!(sung().await, wanted, "nothing changed");
+
+    // The first song is called as the file is: the words could be of either.
+    std::fs::write(lib.join("A/Album.cue"), sheet.replace("One", "Album")).unwrap();
+    scan(&store, &lib).await;
+    let now = texts(&store, "SELECT DISTINCT source FROM lyrics").await;
+    assert_eq!(now, ["embedded"]);
+}
+
+#[tokio::test]
+async fn long_files_of_one_album_are_its_discs() {
+    let (store, dir) = store_with_lib().await;
+    let lib = dir.path().join("lib");
+    let sheet = |file: &str, songs: [&str; 2]| {
+        let text = format!(
+            "TITLE \"Live\"\nPERFORMER \"Moth Choir\"\nFILE \"{file}.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"{}\"\n\
+             INDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"{}\"\nINDEX 01 00:01:00\n",
+            songs[0], songs[1]
+        );
+        wav_of(&lib.join(format!("Live/{file}.wav")), 2000);
+        std::fs::write(lib.join(format!("Live/{file}.cue")), text).unwrap();
+    };
+    let discs = async || {
+        let sql = "SELECT t.title || ' ' || m.position FROM track t JOIN medium m ON m.id = t.medium_id \
+                   JOIN copy c ON c.track_id = t.id ORDER BY 1";
+        texts(&store, sql).await
+    };
+    sheet("CD10", ["e", "f"]);
+    scan(&store, &lib).await;
+    assert_eq!(discs().await, ["e 1", "f 1"]);
+    // Another disc comes: the one that was here is read again.
+    sheet("CD2", ["c", "d"]);
+    scan(&store, &lib).await;
+    assert_eq!(discs().await, ["c 1", "d 1", "e 2", "f 2"]);
 }

@@ -121,6 +121,18 @@ An album's page names its labels, and each opens the albums on it: `GET /api/lab
   page from them, which works offline.
 - Two labels of exactly one name are one here: Discogs tells them apart by a number, which is left out.
 
+### Series
+
+An album's page names the series it is in with its number there ("The Bootleg Series 5"), and each opens the library's
+albums of it by their numbers: `GET /api/series/{id}`.
+
+- **Only MusicBrainz tells them.** They come with the links of an album's own record, in the same request. An album looked
+  up before that gets its series when its record is old and read again.
+- **What is said stays a claim** on the album (`series`): name, number and the series' page in one value. **`series`** and
+  **`release_group_series`** are worked out from it.
+- **A series is known by its MusicBrainz id,** which is also its public id. It takes the name that was said last.
+- Clients get an album's series with its information, so they are not in the mirror and need the server.
+
 ### Hidden, never deleted
 
 Listens, likes and playlists point at recordings, and a disk that is away for a day must not erase them.
@@ -221,8 +233,13 @@ file with several tracks, else a `CUESHEET` tag in the file.
   with the transcodes. Ranges, transcodes, archives, waveforms and downloads all start from the cut (`song_file.rs`).
 - **Loudness** is measured of each song's own part, and of the album from its songs. **AcoustID** is asked with the
   fingerprint of the song's part and the song's length.
+- **Discs:** a sheet names its disc in `REM DISCNUMBER`, else the file's tags do. Several long files in one folder whose sheets
+  name the same album and no disc, and begin with the same track number, are its discs in the order of their names. The same
+  songs twice, such as an album as FLAC and as WAV, are one disc.
 - **Lyrics files** in the same folder belong to the song they are called after: `03 - Title.lrc`, `Title.lrc` or
   `Artist - Title.lrc`, with a language as elsewhere (`Title.es.lrc`). One that could be of two songs is of none.
+  Timed lyrics of the whole album, in a file called after the long one or in its tags, are divided as the sound is
+  (`lyrics_file::part_of`): each song gets the lines that begin in its part.
 - **Nothing changes the file** for one of its songs: the tag writer, the renamer and their undo refuse it.
 
 ## Trying it out
@@ -237,7 +254,7 @@ Speed on large libraries is in [Performance](PERF.md).
 
 ## Limitations
 
-- Some tables have no writer yet: the series and videos of releases [G-057].
-- Lyrics in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole album and
-  given to none of its songs [G-060].
+- Some tables have no writer yet: the videos of releases [G-057].
+- Lyrics without times in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole
+  album and given to none of its songs [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

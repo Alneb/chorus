@@ -32,6 +32,7 @@ import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, choose
 import { keeping, ruling, sharing } from "./sharing.svelte";
 import { standing } from "../standing.svelte";
 import { tagging } from "../tagging.svelte";
+import { follow, want } from "../wanted";
 
 export type { Subject } from "../actions/model";
 import { deviceLabel, deviceOrder } from "./devices";
@@ -380,6 +381,12 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "downloadAll":
       if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));
+      return;
+    case "want":
+      if (s.kind === "album") attempt(want(`chorus:${s.album.id}`), "Looking at its songs…");
+      return;
+    case "wantNew":
+      if (s.kind === "artist") attempt(follow(`chorus:${s.artist.id}`, s.artist.name));
       return;
     case "coming":
       go({ page: "downloads" });

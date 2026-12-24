@@ -88,6 +88,8 @@ fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
         ("GET", "/api/admin/devices", None),
         ("DELETE", "/api/admin/devices/{device}", None),
         ("GET", "/api/admin/sinks", None),
+        ("GET", "/api/admin/discs", None),
+        ("POST", "/api/admin/discs/1/again", None),
         ("POST", "/api/admin/playlist-files/sync", None),
         ("POST", "/api/admin/playlists/imports", Some(json!({"dir": ""}))),
     ]
@@ -405,4 +407,64 @@ async fn a_disabled_user_signs_in_nowhere_and_keeps_their_data() {
     assert!(!w.store.user_by_name("guest").await.unwrap().unwrap().disabled);
     let mine = w.store.playlists(guest.id).await.unwrap();
     assert_eq!(mine.len(), 1, "the playlist survived");
+}
+
+/// The CDs the server copied, and one of them asked for again [G-483].
+#[tokio::test]
+async fn an_admin_sees_the_copied_discs_and_has_one_copied_again() {
+    let w = World::new().await;
+    let disc = chorus_store::NewDisc {
+        disc_id: "49HHV7Eb8UKF3aQiNmu1GR8vKTY-".to_owned(),
+        title: "Untrue".to_owned(),
+        artist: "Burial".to_owned(),
+        release_mbid: None,
+        link: Some("https://musicbrainz.org/cdtoc/attach".to_owned()),
+        tracks: 2,
+    };
+    let mut tx = w.store.write().await.unwrap();
+    let id = tx.disc_begun(&disc).await.unwrap();
+    tx.commit().await.unwrap();
+    let again = format!("/api/admin/discs/{id}/again");
+    assert_eq!(w.web("POST", &again, &w.admin, None).await.0, StatusCode::NOT_FOUND, "it is being copied now");
+
+    let mut tx = w.store.write().await.unwrap();
+    tx.disc_ended(id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    let (status, seen) = w.web("GET", "/api/admin/discs", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((&seen["drives"], &seen["discs"][0]["title"]), (&json!([]), &json!("Untrue")));
+    assert_eq!(seen["discs"][0]["state"], "done");
+    assert_eq!(seen["discs"][0]["tell_url"], "https://musicbrainz.org/cdtoc/attach", "MusicBrainz doesn't know it");
+
+    let (status, seen) = w.web("POST", &again, &w.admin, None).await;
+    assert_eq!((status, &seen["discs"][0]["state"]), (StatusCode::OK, &json!("waiting")));
+    assert_eq!(w.web("POST", "/api/admin/discs/99/again", &w.admin, None).await.0, StatusCode::NOT_FOUND);
+}
+
+/// A disc in a computer's own drive [G-485]: its songs can stand in a queue, no list shows them, and the disc keeps
+/// them when it is put in again.
+#[tokio::test]
+async fn a_disc_in_somebodys_own_drive_becomes_songs_only_that_computer_plays() {
+    let w = World::new().await;
+    let look = async |body: Value| w.web("POST", "/api/discs/look", &w.admin, Some(body)).await;
+    let disc =
+        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
+    let (status, seen) = look(disc.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert_eq!(seen["songs"].as_array().unwrap().len(), 2);
+    let song = &seen["songs"][1];
+    assert_eq!((&song["number"], &song["track"]["title"]), (&json!(2), &json!("Track 2")));
+    assert_eq!((&song["track"]["duration_ms"], &song["track"]["stream_url"]), (&json!(146_666), &json!(null)));
+    assert!(seen["tell_url"].as_str().unwrap().contains("&tracks=2&id="), "MusicBrainz can be told of it");
+    assert_eq!(look(disc).await.1["songs"][1]["track"]["id"], song["track"]["id"], "put in again");
+
+    // Another disc nobody knows is another album.
+    let other = json!({"first": 1, "tracks": [{"start": 0, "audio": true}], "end": 9000});
+    let other = look(other).await.1;
+    assert_ne!(other["songs"][0]["track"]["album_id"], song["track"]["album_id"]);
+
+    let albums = w.web("GET", "/api/library/release-groups", &w.admin, None).await.1;
+    assert!(!albums.to_string().contains("Audio CD"), "{albums}");
+    let none = json!({"first": 1, "tracks": [{"start": 0, "audio": false}], "end": 9000});
+    assert_eq!(look(none).await.0, StatusCode::BAD_REQUEST);
 }

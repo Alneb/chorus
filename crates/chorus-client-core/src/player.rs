@@ -33,19 +33,21 @@ use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tokio::task::AbortHandle;
-use tracing::{info, warn};
+use tracing::warn;
 
 use crate::api::{Api, QueueEditError};
 use crate::audio::{AudioBackend, BackendEvent, LoadId, Volume};
 use crate::clock::Clock;
 use crate::outbox::{Outbox, PlayEventRecord};
-use crate::queue_sync::QueueSync;
+use crate::queue_sync::{QueueSync, drawn};
 
 mod edits;
+mod in_drive;
 mod loads;
 mod pending;
 mod skips;
 mod source;
+pub use in_drive::InDrive;
 pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
 pub(crate) use source::sound_of;
@@ -462,34 +464,6 @@ impl Actor {
         }
     }
 
-    /// Edits kept from before a restart become pending again (and are sent).
-    async fn restore_kept(&mut self) {
-        let Some((store, _)) = &self.kept else { return };
-        let Some(kept) = pending::restore(store.as_ref()).await else { return };
-        let (qs, dropped) = QueueSync::restore(kept.base, kept.ops);
-        if let Some((op, e)) = dropped.first() {
-            warn!(?op, error = %e, dropped = dropped.len(), "player: kept queue edits no longer fit");
-        }
-        info!(pending = qs.pending(), "player: queue edits kept from the last run");
-        self.qs = qs;
-        self.kept_revision = self.qs.revision();
-        self.queue = Arc::new(self.qs.local().clone());
-        self.pump();
-        self.publish();
-    }
-
-    /// Hand the pending edits to the writer when they changed since the last time.
-    fn keep_pending(&mut self) {
-        let Some((_, writer)) = &self.kept else { return };
-        if self.qs.revision() == self.kept_revision {
-            return;
-        }
-        self.kept_revision = self.qs.revision();
-        let (base, ops) = self.qs.kept();
-        let pending = (!ops.is_empty()).then(|| PendingQueue { base: base.clone(), ops });
-        writer.send_replace(pending);
-    }
-
     fn publish(&mut self) {
         self.keep_pending();
         // To the ear it loads again; pausing and seeking go on as in any song that plays.
@@ -880,6 +854,10 @@ impl Actor {
         let remote = self.is_remote();
         let starts = op.picks() && !remote;
         let clears = matches!(op, QueueOp::Clear);
+        let songs = drawn(&self.queue, &op);
+        if !songs.is_empty() {
+            self.qs.know(self.source.known(songs).await);
+        }
         self.local_edit(op, remote)?;
         if clears {
             self.halt(EndReason::Stopped).await;

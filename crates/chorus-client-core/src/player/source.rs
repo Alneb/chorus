@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
 
+use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::skip::{SkipSegment, skip_target};
@@ -17,10 +18,14 @@ use crate::api::{Api, Failure};
 use crate::audio::sound::{Place, TrackSound};
 use crate::audio::{Source, StreamUrl};
 use crate::lookup::{LookUps, PART};
+use crate::taste::Known;
 
 /// A skip to the end lands this long before it, so the track ends by itself (gaplessly, and as
 /// completed) instead of seeking past its last frame.
 const BEFORE_END_MS: u64 = 500;
+
+/// Of a song that is nowhere but on a CD [G-485].
+const ON_A_DISC: &str = "This song is only on a CD: put it into this computer's drive.";
 
 /// What [`TrackSource::source`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +56,11 @@ pub trait TrackSource: Send + Sync + Debug {
     /// While the server is away: the tracks that play without it. `None`: the server is there.
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         Box::pin(async { None })
+    }
+
+    /// What is known of `tracks` here, for a shuffle.
+    fn known(&self, _tracks: Vec<TrackUid>) -> BoxFuture<'static, Known> {
+        Box::pin(async { Known::default() })
     }
 }
 
@@ -136,7 +146,10 @@ impl TrackSource for ServerSource {
                 let c = list.copies.into_iter().find(|c| c.id == copy).ok_or("that copy is gone")?;
                 (c.stream_url.ok_or("that copy can't be streamed (missing, or no `stream` scope)")?, false)
             } else {
-                let url = t.stream_url.ok_or("this device's key may not stream (no `stream` scope)")?;
+                // Raw samples without an address: no file or stream has it.
+                let only_on_disc = t.codec == Codec::Pcm && t.stream_url.is_none();
+                let why = if only_on_disc { ON_A_DISC } else { "this device's key may not stream (no `stream` scope)" };
+                let url = t.stream_url.ok_or(why)?;
                 (url, t.streamed.is_some())
             };
             let last = match (&look_ups, t.streamed) {

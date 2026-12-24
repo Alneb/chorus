@@ -52,7 +52,10 @@ confidence and the name of the rule that scored it.
 | `group_editions` | Are these editions of one album? | Merges the two release groups | Keeps them apart |
 | `merge_artists` | Are these one artist? | Merges them | Keeps them apart |
 | `match_mb` | Which MusicBrainz release is this album? | Links the first of `candidates` | Refuses them all |
+| `identify_file` | Is this file without tags that song? | Writes the tags in `writes` into it ([rule](TAGS-AND-RENAMER.md#files-without-tags)) | Leaves the file alone |
 
+- Accepting `identify_file` answers `409` when the file has those tags by now, can't be written, or the library is
+  read-only. The change is undone with `/api/tag-writes`, so the answer has no `event`.
 - `decidable` says whether an item can be answered. Items of other kinds are listed and refuse an answer with `400`.
 - A side that no longer exists has `now: null`. Deciding such an item expires it.
 - Another candidate than the first is chosen with `POST /api/metadata/release/{id}/links`.

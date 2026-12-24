@@ -19,6 +19,7 @@ pub mod connect;
 pub mod curation;
 pub mod discogs;
 pub mod discover;
+pub mod discs;
 pub mod downloads;
 pub mod edits;
 pub mod error;
@@ -46,6 +47,7 @@ pub mod status;
 pub mod streams;
 pub mod sync;
 pub mod tag_writes;
+pub mod wanted;
 pub mod whole;
 
 /// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.

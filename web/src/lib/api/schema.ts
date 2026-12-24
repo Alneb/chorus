@@ -90,6 +90,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/discs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's CD drives with the disc being copied, and the discs copied so far. */
+        get: operations["admin_discs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/discs/{id}/again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a disc once more, into the same files: at once when it is in a drive, else when it is next put in. */
+        post: operations["admin_copy_disc_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/extractor": {
         parameters: {
             query?: never;
@@ -1388,6 +1422,26 @@ export interface paths {
         get: operations["discover_search"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discs/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which album the disc in a computer's own drive is. Its songs become tracks, so that they queue and count as plays
+         *     like any song; only that computer can play them, and they stay out of the library's lists.
+         */
+        post: operations["look_at_disc"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2729,7 +2783,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How often the user played each song they played: for sorting a list an app has already. */
+        /** How often, when last and how much of late the user played each song: for sorting and shuffling in an app. */
         get: operations["play_counts"];
         put?: never;
         post?: never;
@@ -3933,8 +3987,9 @@ export interface paths {
         get: operations["get_review"];
         put?: never;
         /**
-         * Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for
-         *     good) one review item.
+         * Accept (merge the two, link to the first candidate, or write the tags proposed into the file, as the
+         *     caller) or reject (keep apart for good) one review item. Tags are written in the background, as one change
+         *     to the files among `GET /api/tag-writes`, where it is taken back.
          */
         post: operations["decide_review"];
         delete?: never;
@@ -3972,6 +4027,23 @@ export interface paths {
         };
         /** Search artists, albums, tracks and the lyrics of the library at once. */
         get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A series by its MusicBrainz id, with the albums of it that the library has. */
+        get: operations["series"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4470,6 +4542,78 @@ export interface paths {
         put: operations["say_genre"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's wanted albums, each with how much of it is here and where to buy it, and the artists they follow. */
+        get: operations["wanted"];
+        put?: never;
+        /**
+         * Want an album: all of its songs, or, when they are all here, in better quality. It is crossed off by itself
+         *     once the library has it so.
+         */
+        post: operations["want_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow an artist: the albums and EPs they put out from now on come to the list. */
+        post: operations["follow_artist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Follow an artist no more. The albums that came stay on the list. */
+        delete: operations["unfollow_artist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wanted/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take an album off the list. */
+        delete: operations["forget_wanted"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5641,6 +5785,91 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        /** @description `POST /api/discs/look` [G-485]: what the disc in a computer's own drive says of itself. */
+        DiscContents: {
+            /**
+             * Format: int32
+             * @description Where it ends: the sector after its last one.
+             */
+            end: number;
+            /**
+             * Format: int32
+             * @description The number of its first track, nearly always 1.
+             */
+            first: number;
+            /** @description All its tracks, the ones that are files too. */
+            tracks: components["schemas"]["DiscContentsTrack"][];
+        };
+        DiscContentsTrack: {
+            audio: boolean;
+            /**
+             * Format: int32
+             * @description Its first sector. The first song of most discs begins at 0.
+             */
+            start: number;
+        };
+        DiscCopy: {
+            album?: components["schemas"]["ReleaseUid"] | null;
+            artist: string;
+            at: components["schemas"]["UnixMs"];
+            /** @description The numbers of the songs that may have a fault in them. */
+            damaged: number[];
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["DiscCopyState"];
+            /** @description MusicBrainz doesn't know the disc: the page to tell it there. */
+            tell_url?: string | null;
+            title: string;
+            /** Format: int32 */
+            tracks: number;
+            trouble?: string | null;
+            /**
+             * Format: int32
+             * @description Its songs that came out exactly as other people's copies did (AccurateRip).
+             */
+            verified: number;
+        };
+        /** @enum {string} */
+        DiscCopyState: "waiting" | "copying" | "done" | "failed";
+        DiscDrive: {
+            artist?: string | null;
+            model: string;
+            /** @description `sr0`. */
+            name: string;
+            /**
+             * Format: int32
+             * @description How much of the disc is copied.
+             */
+            percent?: number | null;
+            state: components["schemas"]["DriveState"];
+            /** @description The disc in it, where that is known. */
+            title?: string | null;
+            /**
+             * Format: int32
+             * @description The song being copied, of how many.
+             */
+            track?: number | null;
+            /** Format: int32 */
+            tracks?: number | null;
+            /** @description Why the disc isn't copied. */
+            trouble?: string | null;
+        };
+        /** @description Which album a disc is. */
+        DiscLooked: {
+            /** @description MusicBrainz's disc id. */
+            disc_id: string;
+            songs: components["schemas"]["DiscSongDto"][];
+            /** @description MusicBrainz doesn't know the disc: the page to tell it there. */
+            tell_url?: string | null;
+        };
+        DiscSongDto: {
+            /**
+             * Format: int32
+             * @description Its number on the disc.
+             */
+            number: number;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
             values: components["schemas"]["DiscogsRef"][];
@@ -5725,6 +5954,13 @@ export interface components {
             /** @description Every configured provider, answered or not. */
             providers: components["schemas"]["ProviderSearchStatus"][];
             query: string;
+        };
+        /** @description `GET /api/admin/discs`. */
+        Discs: {
+            /** @description The last one copied first. */
+            discs: components["schemas"]["DiscCopy"][];
+            /** @description The CD drives of the server; none where it copies no CDs. */
+            drives: components["schemas"]["DiscDrive"][];
         };
         DiskSpace: {
             /** Format: int64 */
@@ -5855,6 +6091,8 @@ export interface components {
             /** @description The library is read-only, so nothing is fetched until an admin changes that. */
             read_only: boolean;
         };
+        /** @enum {string} */
+        DriveState: "empty" | "other" | "looking" | "copying" | "filing" | "copied" | "failed";
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -6611,6 +6849,8 @@ export interface components {
              */
             members?: components["schemas"]["CreditedArtistDto"][];
             picture?: components["schemas"]["PictureDto"] | null;
+            /** @description The series an album of the library belongs to. */
+            series?: components["schemas"]["SeriesPlaceDto"][];
             text?: components["schemas"]["InfoTextDto"] | null;
         };
         /** @description A text to show with its source, page and licence. */
@@ -8674,8 +8914,8 @@ export interface components {
         /** @description A review item: a question chorus wasn't sure enough to decide alone. */
         ReviewDto: {
             /**
-             * @description The source's records the one side may be, the likeliest first: accepting links the first.
-             *     Empty for merges.
+             * @description The source's records the one side may be, the likeliest first: accepting links the first. For a file
+             *     without tags, who says what song it is. Empty for merges.
              */
             candidates?: components["schemas"]["ProposalDto"][];
             /**
@@ -8695,11 +8935,13 @@ export interface components {
             /** @description What it is about: both sides of a merge, or the one thing a source's record may be. */
             sides: components["schemas"]["SideDto"][];
             state: components["schemas"]["ReviewState"];
+            /** @description What accepting writes into the file's tags, for a file without any (`identify_file`). */
+            writes?: components["schemas"]["TagSet"][];
         };
         /** @enum {string} */
-        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "match_mb";
+        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "match_mb" | "identify_file";
         /** @enum {string} */
-        ReviewOutcome: "merged" | "already_one" | "linked" | "kept_apart" | "confirmed" | "undone" | "expired";
+        ReviewOutcome: "merged" | "already_one" | "linked" | "written" | "kept_apart" | "confirmed" | "undone" | "expired";
         /** @description `GET /api/reviews`. */
         ReviewPage: {
             items: components["schemas"]["ReviewDto"][];
@@ -8919,6 +9161,24 @@ export interface components {
          *     offline intent gives the same order when the server replays it).
          */
         Seed: number;
+        SeriesAlbumDto: {
+            album: components["schemas"]["AlbumDto"];
+            number?: string | null;
+        };
+        /** @description A series and the albums of it that the library has. */
+        SeriesDto: {
+            /** @description By their numbers; those without one last, by year. */
+            albums: components["schemas"]["SeriesAlbumDto"][];
+            name: string;
+        };
+        /** @description An album's place in a series. */
+        SeriesPlaceDto: {
+            /** @description Its MusicBrainz id, for `GET /api/series/{id}`. */
+            id: string;
+            name: string;
+            /** @description The album's number in it, as the source writes it ("5", "Vol. 3"). */
+            number?: string | null;
+        };
         /** @description `GET /api/admin/overview`: the server at a glance. */
         ServerOverview: {
             /**
@@ -9166,6 +9426,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "unknown";
+        };
+        /** @description A shop's page or search for an album. */
+        ShopDto: {
+            name: string;
+            url: string;
         };
         /** @description A shuffled context's play order: `slots` index the context's entries. */
         ShuffleOrder: {
@@ -9499,9 +9764,20 @@ export interface components {
         };
         /** @description How often the user played a song (`GET /api/listens/counts`). */
         SongPlays: {
+            last_at?: components["schemas"]["UnixMs"] | null;
+            /**
+             * Format: int32
+             * @description The plays, each counting half as much after 120 days, in parts of 1024: how much it is heard of late.
+             */
+            lately?: number;
             /** Format: int32 */
             plays: number;
             recording: components["schemas"]["RecordingUid"];
+            /**
+             * Format: int32
+             * @description How often it was skipped within its first 30 seconds in the last 90 days.
+             */
+            skips?: number;
         };
         /** @enum {string} */
         SongTie: "edit_of" | "remix_of" | "instrumental_of" | "a_cappella_of" | "karaoke_of" | "samples" | "dj_mix_of" | "mashup_of";
@@ -10418,6 +10694,63 @@ export interface components {
          * @enum {string}
          */
         Via: "session" | "device" | "proxy";
+        WantAlbum: {
+            /** @description Its page, as `/api/discover/album` takes it. */
+            at: string;
+        };
+        WantArtist: {
+            /** @description Their page, as `/api/discover/artist` takes it. */
+            at: string;
+            name: string;
+        };
+        WantedAlbumDto: {
+            /** Format: int64 */
+            added_at: number;
+            artist: string;
+            /** @description Its page, for `/api/discover/album`. */
+            at: string;
+            /** @description Wanted in better quality: its songs are here. Else its songs are wanted. */
+            better: boolean;
+            /** @description Its cover, served by chorusd. */
+            cover_url?: string | null;
+            /** @description `1997`, `1997-05` or `1997-05-21`. */
+            date?: string | null;
+            /** @description It came by itself, from an artist they follow. */
+            followed: boolean;
+            /** @description It is here now as it was wanted. */
+            got: boolean;
+            /**
+             * Format: int32
+             * @description Its songs that have a file here.
+             */
+            have: number;
+            /** Format: int64 */
+            id: number;
+            ours?: components["schemas"]["ReleaseUid"] | null;
+            /** @description Where it may be bought. */
+            shops: components["schemas"]["ShopDto"][];
+            /**
+             * Format: int32
+             * @description How many songs it has, where that is known.
+             */
+            songs?: number | null;
+            title: string;
+        };
+        /** @description An artist whose new albums the user wants. */
+        WantedArtistDto: {
+            /** @description Their page, for `/api/discover/artist`. */
+            at: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description `GET /api/wanted`. */
+        WantedDto: {
+            /** @description The last one added first. */
+            albums: components["schemas"]["WantedAlbumDto"][];
+            /** @description By name. */
+            artists: components["schemas"]["WantedArtistDto"][];
+        };
         /** @description How loud a song is along its length [G-344]. */
         WaveformDto: {
             /** @description 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw. */
@@ -10550,6 +10883,13 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscContents = components['schemas']['DiscContents'];
+export type SchemaDiscContentsTrack = components['schemas']['DiscContentsTrack'];
+export type SchemaDiscCopy = components['schemas']['DiscCopy'];
+export type SchemaDiscCopyState = components['schemas']['DiscCopyState'];
+export type SchemaDiscDrive = components['schemas']['DiscDrive'];
+export type SchemaDiscLooked = components['schemas']['DiscLooked'];
+export type SchemaDiscSongDto = components['schemas']['DiscSongDto'];
 export type SchemaDiscogsFact = components['schemas']['DiscogsFact'];
 export type SchemaDiscogsList = components['schemas']['DiscogsList'];
 export type SchemaDiscogsPage = components['schemas']['DiscogsPage'];
@@ -10559,6 +10899,7 @@ export type SchemaDiscogsTrack = components['schemas']['DiscogsTrack'];
 export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
 export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
+export type SchemaDiscs = components['schemas']['Discs'];
 export type SchemaDiskSpace = components['schemas']['DiskSpace'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
 export type SchemaDocSum = components['schemas']['DocSum'];
@@ -10571,6 +10912,7 @@ export type SchemaDownloadStepDto = components['schemas']['DownloadStepDto'];
 export type SchemaDownloadTroubleDto = components['schemas']['DownloadTroubleDto'];
 export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
 export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
+export type SchemaDriveState = components['schemas']['DriveState'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -10869,6 +11211,9 @@ export type SchemaSearchOutcome = components['schemas']['SearchOutcome'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaSeed = components['schemas']['Seed'];
+export type SchemaSeriesAlbumDto = components['schemas']['SeriesAlbumDto'];
+export type SchemaSeriesDto = components['schemas']['SeriesDto'];
+export type SchemaSeriesPlaceDto = components['schemas']['SeriesPlaceDto'];
 export type SchemaServerOverview = components['schemas']['ServerOverview'];
 export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
 export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto'];
@@ -10888,6 +11233,7 @@ export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
 export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaShelf = components['schemas']['Shelf'];
+export type SchemaShopDto = components['schemas']['ShopDto'];
 export type SchemaShuffleOrder = components['schemas']['ShuffleOrder'];
 export type SchemaShuffled = components['schemas']['Shuffled'];
 export type SchemaSideDto = components['schemas']['SideDto'];
@@ -10991,6 +11337,11 @@ export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVersionDto = components['schemas']['VersionDto'];
 export type SchemaVersionList = components['schemas']['VersionList'];
 export type SchemaVia = components['schemas']['Via'];
+export type SchemaWantAlbum = components['schemas']['WantAlbum'];
+export type SchemaWantArtist = components['schemas']['WantArtist'];
+export type SchemaWantedAlbumDto = components['schemas']['WantedAlbumDto'];
+export type SchemaWantedArtistDto = components['schemas']['WantedArtistDto'];
+export type SchemaWantedDto = components['schemas']['WantedDto'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
@@ -11198,6 +11549,87 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_discs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discs"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_copy_disc_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discs"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such disc, or it is being copied now */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14705,6 +15137,54 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    look_at_disc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscContents"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscLooked"];
+                };
+            };
+            /** @description not an audio CD */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21230,6 +21710,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a file has tags by now or can't be written, or the library is read-only; nothing was decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     get_review: {
@@ -21317,6 +21806,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description the file has tags by now or can't be written, or the library is read-only; nothing was decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     romanise: {
@@ -21371,6 +21869,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
+    series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDto"];
+                };
+            };
+            /** @description no album here was ever in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -22725,6 +23253,206 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    want_album: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantAlbum"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedAlbumDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description all of it is here in lossless files, or its page can't be read now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    follow_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantArtist"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedArtistDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unfollow_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

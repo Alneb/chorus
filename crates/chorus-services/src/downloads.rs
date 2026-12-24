@@ -47,7 +47,7 @@ use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
-mod filing;
+pub(crate) mod filing;
 pub use filing::{Folder, NoFolder, folder};
 use filing::{Made, put_off, settle};
 pub(crate) use filing::{named, place};
@@ -347,7 +347,7 @@ pub fn plainly(reason: &str) -> (&'static str, &'static str) {
 
 /// Why a song isn't a file yet.
 #[derive(Debug, thiserror::Error)]
-enum Trouble {
+pub(crate) enum Trouble {
     /// Trying again won't help.
     #[error("{0}")]
     Final(&'static str),
@@ -401,14 +401,19 @@ fn is_gone(dirs: &[LibraryDirRow], filed: &Filed) -> bool {
 
 /// The scans asked for since a file was last written: when the last was, and how many.
 #[derive(Debug, Clone, Copy, Default)]
-struct Looked {
+pub(crate) struct Looked {
     last: Option<Instant>,
     times: u8,
 }
 
 impl Looked {
+    /// A scan was started for them at `now`.
+    pub(crate) const fn once_more(self, now: Instant) -> Self {
+        Self { last: Some(now), times: self.times.saturating_add(1) }
+    }
+
     /// Whether files that wait for a scan need another.
-    fn is_due(&self, now: Instant) -> bool {
+    pub(crate) fn is_due(&self, now: Instant) -> bool {
         self.last.is_none_or(|l| self.times < LOOKS && now.saturating_duration_since(l) >= LOOK_AGAIN)
     }
 }
@@ -549,7 +554,7 @@ impl Fetcher {
         let due = !waiting.is_empty() && self.looked().is_due(Instant::now());
         if due && self.scans.start().is_ok() {
             let mut looked = self.looked();
-            *looked = Looked { last: Some(Instant::now()), times: looked.times.saturating_add(1) };
+            *looked = looked.once_more(Instant::now());
         }
         for f in gone {
             warn!(stage = "download", file = %f.path, "a downloaded file is gone before a scan saw it");
@@ -737,7 +742,7 @@ pub(crate) fn is_as_long(is: u64, said: u64) -> bool {
 }
 
 /// Read a file by what is in it: while it is made, its name ends in `.part`.
-fn read(path: &Path) -> Result<TaggedFile, Trouble> {
+pub(crate) fn read(path: &Path) -> Result<TaggedFile, Trouble> {
     Probe::open(path).map_err(later)?.guess_file_type().map_err(later)?.read().map_err(later)
 }
 
@@ -755,6 +760,15 @@ fn check_length(path: &Path, said: Option<u64>) -> Result<(), Trouble> {
             Err(later(format!("the audio is {} s long instead of {} s", is / 1000, said / 1000)))
         }
         _ => Ok(()),
+    }
+}
+
+/// Those `facts` that say something, in `tag`.
+pub(crate) fn put(tag: &mut Tag, facts: impl IntoIterator<Item = (ItemKey, Option<String>)>) {
+    for (key, value) in facts {
+        if let Some(v) = value.filter(|v| !v.trim().is_empty()) {
+            tag.insert_text(key, v);
+        }
     }
 }
 
@@ -781,11 +795,7 @@ fn tag(
         (ItemKey::Genre, t.genres.first().cloned()),
         (ItemKey::Comment, web),
     ];
-    for (key, value) in facts {
-        if let Some(v) = value.filter(|v| !v.trim().is_empty()) {
-            tag.insert_text(key, v);
-        }
-    }
+    put(&mut tag, facts);
     if let Some(bytes) = cover
         && let Some(mime) = art::mime_of(&bytes)
     {

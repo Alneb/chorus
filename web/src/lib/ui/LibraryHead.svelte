@@ -4,8 +4,8 @@
   import { standing } from "../standing.svelte";
   import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
-  const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
-  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", playlists: "Playlists" };
+  const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "wanted" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
+  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", wanted: "Wanted", playlists: "Playlists" };
 </script>
 
 <header>

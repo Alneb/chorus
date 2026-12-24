@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use chorus_domain::tags::{TagChange, TagField};
 use lofty::config::WriteOptions;
+use lofty::file::TaggedFileExt;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::tag::{ItemKey, Tag, TagExt};
 
@@ -15,8 +16,14 @@ use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, others, raw_tag
 use crate::hearing::Ears;
 use crate::library_writes::LibraryWrite;
 
-pub(super) const KINDS: [(&str, &str); 5] =
-    [("flac", "flac"), ("libmp3lame", "mp3"), ("libopus", "opus"), ("libvorbis", "ogg"), ("aac", "m4a")];
+pub(super) const KINDS: [(&str, &str); 6] = [
+    ("flac", "flac"),
+    ("libmp3lame", "mp3"),
+    ("libopus", "opus"),
+    ("libvorbis", "ogg"),
+    ("aac", "m4a"),
+    ("wavpack", "wv"),
+];
 
 /// A second of sound with a title, an artist, a key nobody knows and a cover; `None` without ffmpeg,
 /// which in CI is a failure.
@@ -38,8 +45,14 @@ pub(super) fn song(dir: &Path, (codec, ext): (&str, &str)) -> Option<PathBuf> {
     tag.insert_text(ItemKey::TrackArtist, "Burial".into());
     tag.insert_text(ItemKey::RecordingDate, "2007".into());
     let cover = include_bytes!("../../../../web/public/icon-192.png").to_vec();
-    tag.push_picture(Picture::unchecked(cover).pic_type(PictureType::CoverFront).mime_type(MimeType::Png).build());
+    let cover = Picture::unchecked(cover).pic_type(PictureType::CoverFront).mime_type(MimeType::Png).build();
+    tag.push_picture(cover.clone());
     tag.save_to_path(&path, WriteOptions::default()).unwrap();
+    // lofty's common view leaves the pictures of an APE tag out.
+    if let NativeTags::Ape(mut t) = NativeTags::read(&path, type_of(&path).unwrap()).unwrap() {
+        t.add_picture(&cover).unwrap();
+        NativeTags::Ape(t).save(&path).unwrap();
+    }
     Some(path)
 }
 
@@ -111,6 +124,56 @@ async fn tags_are_written_and_taken_back_in_every_format() {
         let is = raw_tags(&path).unwrap();
         assert_eq!(others(&is, format, &[]).unwrap(), others(&held, format, &[]).unwrap(), "{kind:?}");
     }
+}
+
+/// What is written into an APE tag is what a scan then reads, under lofty's names for its items.
+#[test]
+fn a_scan_reads_what_an_ape_tag_was_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = song(dir.path(), KINDS[5]) else { return };
+    let id = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+    let given = [
+        (TagField::Title, "New", ItemKey::TrackTitle),
+        (TagField::Artist, "Burial", ItemKey::TrackArtist),
+        (TagField::Album, "Untrue", ItemKey::AlbumTitle),
+        (TagField::AlbumArtist, "William Bevan", ItemKey::AlbumArtist),
+        (TagField::TrackNumber, "3", ItemKey::TrackNumber),
+        (TagField::TrackTotal, "12", ItemKey::TrackTotal),
+        (TagField::DiscNumber, "1", ItemKey::DiscNumber),
+        (TagField::DiscSubtitle, "Night", ItemKey::SetSubtitle),
+        (TagField::Date, "2007-11-05", ItemKey::RecordingDate),
+        (TagField::ReleaseType, "album", ItemKey::MusicBrainzReleaseType),
+        (TagField::ReleaseCountry, "GB", ItemKey::ReleaseCountry),
+        (TagField::Media, "CD", ItemKey::OriginalMediaType),
+        (TagField::Label, "Hyperdub", ItemKey::Label),
+        (TagField::CatalogNumber, "HDBCD002", ItemKey::CatalogNumber),
+        (TagField::Barcode, "5024545509625", ItemKey::Barcode),
+        (TagField::Isrc, "GBBKS0700586", ItemKey::Isrc),
+        (TagField::Genre, "Dubstep", ItemKey::Genre),
+        (TagField::Composer, "Bach", ItemKey::Composer),
+        (TagField::Remixer, "Kode9", ItemKey::Remixer),
+        (TagField::Mixer, "Bob", ItemKey::MixEngineer),
+        (TagField::DjMixer, "Ann", ItemKey::MixDj),
+        (TagField::RecordingMbid, id, ItemKey::MusicBrainzRecordingId),
+        (TagField::ReleaseMbid, id, ItemKey::MusicBrainzReleaseId),
+        (TagField::ReleaseGroupMbid, id, ItemKey::MusicBrainzReleaseGroupId),
+        (TagField::ArtistMbids, id, ItemKey::MusicBrainzArtistId),
+        (TagField::AlbumArtistMbids, id, ItemKey::MusicBrainzReleaseArtistId),
+        (TagField::TrackGain, "-8.20 dB", ItemKey::ReplayGainTrackGain),
+    ];
+    let mut tags = NativeTags::read(&path, type_of(&path).unwrap()).unwrap();
+    for (field, value, _) in given {
+        tags.set(field, &[value.to_owned()]).unwrap();
+    }
+    tags.set(TagField::Artists, &["Burial".into(), "Four Tet".into()]).unwrap();
+    tags.save(&path).unwrap();
+    let read = crate::rawtags::read_whole(&path).unwrap();
+    let tag = read.tagged.primary_tag().unwrap();
+    for (field, value, key) in given {
+        assert_eq!(tag.get_string(key), Some(value), "{field}");
+    }
+    assert_eq!(tag.get_strings(ItemKey::TrackArtists).collect::<Vec<_>>(), ["Burial", "Four Tet"]);
+    assert!(read.raw.tags.json.contains(r#""kind":"coverfront""#), "its cover is known: {}", read.raw.tags.json);
 }
 
 /// `03/12` in one comment is one comment afterwards: nobody asked to change it.

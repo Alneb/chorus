@@ -20,10 +20,13 @@
 //! Pure: no I/O, no clock. The player actor drives it (one edit in flight at a time).
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{Entry, EntryId, Queue, QueueError, QueueOp};
 use chorus_wire::queue::{Edit, QueueDto};
+
+use crate::taste::Known;
 
 /// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
 /// enough for a client (ids it mints are provisional until the server answers).
@@ -47,7 +50,7 @@ pub fn queue_of(dto: &QueueDto) -> Result<Queue, QueueError> {
 }
 
 /// An edit not yet confirmed by the server.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 struct Intent {
     seq: u64,
     op: QueueOp,
@@ -58,11 +61,24 @@ struct Intent {
     play: bool,
     /// It was sent and nothing was heard of it: the server may have it.
     unsure: bool,
+    /// What was known of the songs then. Replayed with it, a shuffle stays as it is, though a song was loved since.
+    known: Arc<Known>,
 }
 
 /// Whether `op` adds songs and leaves what plays alone.
 const fn only_adds(op: &QueueOp) -> bool {
     matches!(op, QueueOp::Append { .. } | QueueOp::PlayNext { .. } | QueueOp::Insert { .. } | QueueOp::Fill { .. })
+}
+
+/// The songs an order is drawn for when `op` is applied to `queue`; none when it draws no new one.
+pub fn drawn(queue: &Queue, op: &QueueOp) -> Vec<TrackUid> {
+    match op {
+        QueueOp::SetShuffle { shuffle: Some(_), .. } => queue.tracks().collect(),
+        QueueOp::PlayContext { tracks, .. } | QueueOp::Replace { tracks, .. } if queue.shuffle().is_some() => {
+            tracks.clone()
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// How entry ids moved in a re-derivation, and the intents that no longer fit.
@@ -87,17 +103,20 @@ pub struct QueueSync {
     next_seq: u64,
     /// Counts changes to `base` or `pending`, so a caller saves them only when they changed.
     revision: u64,
+    /// What is known of the songs of the last order drawn here.
+    known: Arc<Known>,
 }
 
 impl QueueSync {
     pub fn new(base: Queue) -> Self {
-        Self { local: base.clone(), base, pending: VecDeque::new(), next_seq: 0, revision: 0 }
+        Self { local: base.clone(), base, pending: VecDeque::new(), next_seq: 0, revision: 0, known: Arc::default() }
     }
 
     /// Edits kept from before a restart, replayed on their `base` (those that no longer fit
-    /// are dropped and returned).
-    pub fn restore(base: Queue, ops: Vec<QueueOp>) -> (Self, Vec<(QueueOp, QueueError)>) {
+    /// are dropped and returned). `known`: of the songs in them.
+    pub fn restore(base: Queue, ops: Vec<QueueOp>, known: Arc<Known>) -> (Self, Vec<(QueueOp, QueueError)>) {
         let mut qs = Self::new(base);
+        qs.known = known;
         let dropped = ops.into_iter().filter_map(|op| qs.edit(op.clone()).err().map(|e| (op, e))).collect();
         qs.mark_late();
         // The app may have ended just before the answer.
@@ -105,9 +124,9 @@ impl QueueSync {
         (qs, dropped)
     }
 
-    /// The server queue the pending intents were made on, and the intents in order.
-    pub fn kept(&self) -> (&Queue, Vec<QueueOp>) {
-        (&self.base, self.pending.iter().map(|i| i.op.clone()).collect())
+    /// The server queue the pending intents were made on, the intents in order, and what they know of the songs.
+    pub fn kept(&self) -> (&Queue, Vec<QueueOp>, &Arc<Known>) {
+        (&self.base, self.pending.iter().map(|i| i.op.clone()).collect(), &self.known)
     }
 
     pub const fn revision(&self) -> u64 {
@@ -121,6 +140,12 @@ impl QueueSync {
 
     pub fn pending(&self) -> usize {
         self.pending.len()
+    }
+
+    /// What the next edits know of the songs ([`drawn`]). While others wait, what those know is kept beside it.
+    pub fn know(&mut self, known: Known) {
+        let waits = !self.pending.is_empty();
+        self.known = Arc::new(if waits { self.known.and(known) } else { known });
     }
 
     /// Apply an edit locally and keep it as an intent. Refused (and forgotten) if it doesn't fit.
@@ -139,10 +164,11 @@ impl QueueSync {
     }
 
     fn intend(&mut self, op: QueueOp, play: bool) -> Result<(), QueueError> {
-        let created = apply(&mut self.local, &op)?;
+        let created = apply(&mut self.local, &op, &self.known)?;
         self.next_seq += 1;
         self.revision += 1;
-        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play, unsure: false });
+        let known = self.known.clone();
+        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play, unsure: false, known });
         Ok(())
     }
 
@@ -237,7 +263,7 @@ impl QueueSync {
         let mut dropped = Vec::new();
         for intent in std::mem::take(&mut self.pending) {
             let op = rewrite(intent.op, &ids);
-            match apply(&mut local, &op) {
+            match apply(&mut local, &op, &intent.known) {
                 Ok(created) => {
                     pair(&intent.created, &created, &mut ids);
                     kept.push_back(Intent { op, created, ..intent });
@@ -252,9 +278,9 @@ impl QueueSync {
 }
 
 /// Apply `op`; the entries it created.
-fn apply(q: &mut Queue, op: &QueueOp) -> Result<Vec<Entry>, QueueError> {
+fn apply(q: &mut Queue, op: &QueueOp, known: &Known) -> Result<Vec<Entry>, QueueError> {
     let before = q.clone();
-    q.apply(op.clone())?;
+    q.apply_with(op.clone(), known)?;
     Ok(new_entries(&before, q))
 }
 
@@ -267,7 +293,7 @@ fn new_entries(before: &Queue, after: &Queue) -> Vec<Entry> {
 }
 
 /// Which of the entries `new` each of `old` is: the same track, the nth of it to the nth. Never by
-/// place: the server shuffles with facts this device lacks, so its order differs, and it may leave
+/// place: the server knows what was heard, which this device doesn't [`crate::taste`], so its order differs, and it may leave
 /// songs out. Paired by place, the playing song took another one's name (2026-12-12).
 fn pair(old: &[Entry], new: &[Entry], ids: &mut HashMap<EntryId, EntryId>) {
     let mut of_track: HashMap<TrackUid, VecDeque<EntryId>> = HashMap::new();
@@ -342,12 +368,12 @@ mod tests {
         let r0 = s.revision();
         s.edit(QueueOp::Append { tracks: t(&[1, 2]) }).unwrap();
         assert!(s.revision() > r0);
-        let (base, ops) = s.kept();
+        let (base, ops, _) = s.kept();
         let mut ops = ops;
         let id = |n: u64| serde_json::from_value::<EntryId>(serde_json::json!(n)).unwrap();
         ops.push(QueueOp::Remove { entries: vec![id(0)] });
         ops.push(QueueOp::Jump { entry: id(99) });
-        let (restored, dropped) = QueueSync::restore(base.clone(), ops);
+        let (restored, dropped) = QueueSync::restore(base.clone(), ops, Arc::default());
         assert_eq!(restored.pending(), 2, "the append and the remove of its first entry");
         assert_eq!(restored.local().entries().len(), 1);
         assert_eq!(dropped.len(), 1, "the jump to an entry that never was");
@@ -359,7 +385,7 @@ mod tests {
     fn late_intents_do_not_replace_a_queue_that_moved_on() {
         let base = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
         let ops = vec![QueueOp::Append { tracks: t(&[7]) }, QueueOp::Replace { tracks: t(&[10]), start: 0 }];
-        let (mut s, _) = QueueSync::restore(base.clone(), ops.clone());
+        let (mut s, _) = QueueSync::restore(base.clone(), ops.clone(), Arc::default());
         assert_eq!(s.forget_late(&base), 0, "nobody else changed it");
         let moved =
             server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::Replace { tracks: t(&[5, 6]), start: 0 }]);
@@ -510,5 +536,48 @@ mod tests {
             let now = server.entries().into_iter().find(|s| s.id == remap.id(e.id)).unwrap();
             assert_eq!(now.track, e.track);
         }
+    }
+
+    /// A shuffle made here keeps what is hidden out and one artist's songs apart, and stays the same when it is
+    /// replayed, though more is known by then.
+    #[test]
+    fn a_shuffle_made_here_knows_the_songs() {
+        use chorus_domain::queue::{ContextRef, Facts, NoFacts, TrackFacts};
+        use chorus_domain::shuffle::Algorithm;
+        let songs = t(&[1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        // 1 to 4 are of one artist, 9 is hidden.
+        let known = |hidden: i64| -> Known {
+            let of = |i: i64| {
+                let artist = if i <= 4 { 100 } else { 100 + i.unsigned_abs() };
+                TrackFacts {
+                    artist: Some(Uid::from_u128(artist.into())),
+                    excluded: i == hidden,
+                    ..NoFacts.facts(t(&[i])[0])
+                }
+            };
+            (1..=9).map(|i| (t(&[i])[0], of(i))).collect()
+        };
+        let play = QueueOp::PlayContext { source: ContextRef::Tracks, tracks: songs.clone(), start: None, seed: 5 };
+        let shuffle = QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 1 };
+        let mut qs = QueueSync::default();
+        assert!(drawn(qs.local(), &play).is_empty(), "in order");
+        qs.edit(shuffle.clone()).unwrap();
+        assert_eq!(drawn(qs.local(), &play), songs);
+        qs.know(known(9));
+        qs.edit(play.clone()).unwrap();
+        let order = tracks(qs.local());
+        assert!(order.len() == 8 && !order.contains(&9), "{order:?}");
+        assert!(order.windows(2).all(|w| w[0] > 4 || w[1] > 4), "{order:?}");
+        assert_eq!(drawn(qs.local(), &shuffle).len(), 9, "the hidden one is asked about too");
+
+        // Something was marked meanwhile: neither a newer queue of the server nor a restart draws another order.
+        qs.edit(QueueOp::Advance { from: qs.local().current() }).unwrap();
+        let order = tracks(qs.local());
+        qs.adopt(Queue::default());
+        assert_eq!(tracks(qs.local()), order);
+        let (base, ops, kept) = qs.kept();
+        let (again, dropped) = QueueSync::restore(base.clone(), ops, kept.clone());
+        assert_eq!((again.local().current_track(), tracks(again.local())), (qs.local().current_track(), order));
+        assert!(dropped.is_empty(), "{dropped:?}");
     }
 }

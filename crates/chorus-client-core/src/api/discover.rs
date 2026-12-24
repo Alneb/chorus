@@ -90,4 +90,12 @@ impl Api {
         let body = chorus_wire::discover::Materialise { hit: hit.to_owned() };
         self.send(Method::POST, "api/discover/materialise", Some(&body)).await
     }
+
+    /// Which album the disc in this computer's drive is; its songs get tracks [G-485]. Online only.
+    pub async fn look_at_disc(
+        &self,
+        disc: &chorus_wire::discs::DiscContents,
+    ) -> Result<chorus_wire::discs::DiscLooked, Failure> {
+        self.send(Method::POST, "api/discs/look", Some(disc)).await
+    }
 }

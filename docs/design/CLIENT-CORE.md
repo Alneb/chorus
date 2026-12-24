@@ -202,7 +202,7 @@ The player talks to sound through the trait `AudioBackend`: `load`, `preload`, `
 | `FakeBackend` | tests with a clock moved by hand, and `--audio none` |
 
 The engine decodes with symphonia, and with libopus for Opus. rubato resamples when a file's rate differs from the
-output's.
+output's; where a song of the same rate follows, one resampler runs on into it, so the seam isn't heard.
 
 - **Threads.** A worker thread decodes into a ring of about half a second. The sound card's callback reads from it and
   never blocks, allocates or locks. Streams are read on threads of their own, ahead of what sounds
@@ -304,6 +304,9 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_extractor_remove_cookies` | `DELETE /api/admin/extractor/cookies` | online | `remove_youtube_cookies` |
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
+| `look_at_disc` | `POST /api/discs/look` | online | `look_at_disc` |
+| `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
+| `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
 | `admin_sources` | `GET /api/admin/sources` | online | `admin_sources` |
 | `admin_log` | `GET /api/admin/log` | online | `admin_log` |
@@ -470,9 +473,15 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | derived | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `label_albums` | `GET /api/labels/albums` | online | `label_albums` |
+| `series` | `GET /api/series/{id}` | online | `series` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
 | `spare_files` | `GET /api/library/spare` | online | `spare_files` |
+| `wanted` | `GET /api/wanted` | online | `wanted` |
+| `want_album` | `POST /api/wanted` | online | `want_album` |
+| `forget_wanted` | `DELETE /api/wanted/{id}` | online | `forget_wanted` |
+| `follow_artist` | `POST /api/wanted/artists` | online | `follow_artist` |
+| `unfollow_artist` | `DELETE /api/wanted/artists/{id}` | online | `unfollow_artist` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
@@ -630,6 +639,4 @@ have threads of their own, and touch neither tokio nor SQLite.
 
 ## Limitations
 
-- When the output's rate differs from the files', each song is resampled by itself, so the filter doesn't run across a
-  gapless seam [G-011].
 - The terminal app has no screens for keeping music on the device [G-012].

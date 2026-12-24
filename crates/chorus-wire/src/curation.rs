@@ -5,6 +5,7 @@ use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, R
 use chorus_domain::id::{ArtistUid, EventUid, GenreUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid};
 use chorus_domain::identity::Evidence;
 use chorus_domain::outbox::{DeliveryState, Sink};
+use chorus_domain::tags::TagSet;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -107,10 +108,13 @@ pub struct ReviewDto {
     pub state: ReviewState,
     /// What it is about: both sides of a merge, or the one thing a source's record may be.
     pub sides: Vec<SideDto>,
-    /// The source's records the one side may be, the likeliest first: accepting links the first.
-    /// Empty for merges.
+    /// The source's records the one side may be, the likeliest first: accepting links the first. For a file
+    /// without tags, who says what song it is. Empty for merges.
     #[serde(default)]
     pub candidates: Vec<ProposalDto>,
+    /// What accepting writes into the file's tags, for a file without any (`identify_file`).
+    #[serde(default)]
+    pub writes: Vec<TagSet>,
     pub evidence: Vec<Evidence>,
     /// The scorer's confidence that the two are one, 0–1.
     pub confidence: Option<f64>,

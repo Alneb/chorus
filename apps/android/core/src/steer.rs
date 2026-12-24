@@ -14,6 +14,7 @@ use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 use chorus_wire::connect::EndpointId;
+use chorus_wire::per_user::TargetRef;
 use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
@@ -270,18 +271,13 @@ pub fn start(
 }
 
 /// The song a shuffled `tracks` opens with, picked here and kept: the server orders the rest by what it knows,
-/// and its own first song would take the place of one already on the screen. Never a hated one. `None`: the
+/// and its own first song would take the place of one already on the screen. Never one that is `out`: hated or hidden. `None`: the
 /// server's first song it is, for the shufflers that are about it.
-pub fn opener(
-    tracks: &[TrackUid],
-    how: Option<Algorithm>,
-    seed: u64,
-    hated: impl Fn(TrackUid) -> bool,
-) -> Option<usize> {
+pub fn opener(tracks: &[TrackUid], how: Option<Algorithm>, seed: u64, out: impl Fn(TrackUid) -> bool) -> Option<usize> {
     if !matches!(how?, Algorithm::Pure | Algorithm::Spread | Algorithm::Weighted) {
         return None;
     }
-    let may: Vec<usize> = (0..tracks.len()).filter(|i| !hated(tracks[*i])).collect();
+    let may: Vec<usize> = (0..tracks.len()).filter(|i| !out(tracks[*i])).collect();
     let nth = usize::try_from(seed % u64::try_from(may.len()).ok()?.max(1)).ok()?;
     may.get(nth).copied()
 }
@@ -289,8 +285,15 @@ pub fn opener(
 /// [`opener`] for a list about to play on `live`; a queue that is shuffled already keeps its shuffler.
 pub fn opens(live: &Live, queue: &Queue, tracks: &[TrackUid], wanted: Option<Algorithm>) -> Option<usize> {
     let shelf = live.shelf();
-    let hated = |t| shelf.library.track(t).is_some_and(|t| shelf.hated.contains(&t.recording));
-    opener(tracks, queue.shuffle().or(wanted), new_seed(), hated)
+    let hidden = |on: TargetRef| shelf.marks.hidden.contains(&on);
+    let out = |t| {
+        shelf.library.track(t).is_some_and(|t| {
+            shelf.hated.contains(&t.recording)
+                || hidden(TargetRef::Recording(t.recording))
+                || t.album.is_some_and(|a| hidden(TargetRef::ReleaseGroup(a)))
+        })
+    };
+    opener(tracks, queue.shuffle().or(wanted), new_seed(), out)
 }
 
 pub fn shuffle_button(queue: &Queue, shuffler: Algorithm) -> QueueOp {

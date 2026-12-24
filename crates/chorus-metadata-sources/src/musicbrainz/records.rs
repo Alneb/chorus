@@ -11,6 +11,7 @@ use chorus_metadata::model::{
     ArtistField, Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField, Share, Source,
 };
 use chorus_metadata::normal::Length;
+use chorus_metadata::series::SeriesPlace;
 use chorus_metadata::weblink::WebLink;
 
 use super::WsIsrc;
@@ -183,6 +184,11 @@ impl Group {
         }
         stated.genres(FieldId::ReleaseGroup(ReleaseGroupField::Genre), &self.genres);
         stated.links(FieldId::ReleaseGroup(ReleaseGroupField::Link), &self.relations);
+        for r in self.relations.iter().filter(|r| r.kind == "part of") {
+            let number = r.values.get("number").map(String::as_str);
+            let place = r.series.as_ref().and_then(|s| SeriesPlace::new(&s.id, &s.name, number));
+            stated.add(FieldId::ReleaseGroup(ReleaseGroupField::Series), place.map(|p| p.to_string()));
+        }
     }
 
     pub(super) fn record(self) -> Option<Record> {

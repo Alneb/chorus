@@ -1,5 +1,7 @@
 //! The web service's JSON. Search hits share a document's shape with fewer fields.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use super::WsIsrc;
@@ -83,6 +85,44 @@ pub(super) struct LabelInfo {
 #[derive(Debug, Deserialize)]
 pub(super) struct Named {
     pub(super) name: String,
+}
+
+/// What a disc id is on.
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscPage {
+    #[serde(default)]
+    pub(super) releases: Vec<DiscRelease>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) struct DiscRelease {
+    pub(super) id: String,
+    pub(super) status: Option<String>,
+    pub(super) date: Option<String>,
+    pub(super) barcode: Option<String>,
+    #[serde(default)]
+    pub(super) cover_art_archive: CoverArt,
+    #[serde(default)]
+    pub(super) media: Vec<DiscMedium>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct CoverArt {
+    #[serde(default)]
+    pub(super) front: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscMedium {
+    pub(super) position: Option<u32>,
+    #[serde(default)]
+    pub(super) discs: Vec<DiscId>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DiscId {
+    pub(super) id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -185,6 +225,7 @@ pub(super) struct Relation {
     pub(super) url: Option<Page>,
     pub(super) recording: Option<RecordingStub>,
     pub(super) work: Option<WorkStub>,
+    pub(super) series: Option<SeriesStub>,
     pub(super) begin: Option<String>,
     pub(super) end: Option<String>,
     #[serde(default)]
@@ -192,9 +233,18 @@ pub(super) struct Relation {
     /// How the artist is credited there; empty when by their own name.
     #[serde(rename = "target-credit")]
     pub(super) credited_as: Option<String>,
+    /// What was written beside an attribute: the "number" in a series.
+    #[serde(default, rename = "attribute-values")]
+    pub(super) values: BTreeMap<String, String>,
     /// The page is gone or the membership over.
     #[serde(default)]
     pub(super) ended: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct SeriesStub {
+    pub(super) id: String,
+    pub(super) name: String,
 }
 
 #[derive(Debug, Deserialize)]

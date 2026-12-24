@@ -22,6 +22,7 @@ mod copy_rules;
 pub mod curation;
 mod discogs;
 pub mod discover;
+mod discs;
 mod downloads;
 pub mod edits;
 pub mod extract;
@@ -55,6 +56,7 @@ pub mod queue;
 pub mod radio;
 pub mod recommend;
 mod romanise;
+mod series;
 mod service_call;
 pub mod settings;
 pub mod sinks;
@@ -65,6 +67,7 @@ pub mod sync;
 mod tag_writes;
 #[cfg(feature = "test-util")]
 pub mod testutil;
+mod wanted;
 pub mod whole;
 
 use std::marker::PhantomData;
@@ -223,6 +226,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::star, per_user::unstar))
         .routes(routes!(per_user::ratings))
         .routes(routes!(per_user::rate, per_user::unrate))
+        .routes(routes!(wanted::wanted, wanted::want_album))
+        .routes(routes!(wanted::forget_wanted))
+        .routes(routes!(wanted::follow_artist))
+        .routes(routes!(wanted::unfollow_artist))
         .routes(routes!(per_user::exclusions))
         .routes(routes!(per_user::exclude, per_user::include))
         .routes(routes!(per_user::journal))
@@ -296,6 +303,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(composers::composers))
         .routes(routes!(composers::composer_tracks))
         .routes(routes!(labels::label_albums))
+        .routes(routes!(series::series))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
         .routes(routes!(library::lossy_albums))
@@ -417,6 +425,9 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(status::overview))
         .routes(routes!(status::storage))
         .routes(routes!(status::empty_cache))
+        .routes(routes!(discs::discs))
+        .routes(routes!(discs::copy_disc_again))
+        .routes(routes!(discs::look))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
         .routes(routes!(status::background))

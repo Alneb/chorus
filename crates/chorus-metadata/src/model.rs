@@ -226,6 +226,8 @@ fields!(
         Description = "description",
         /// One claim per page about it (`weblink::WebLink`).
         Link = "link",
+        /// One claim per series it is in, with its number (`series::SeriesPlace`).
+        Series = "series",
     }
 );
 

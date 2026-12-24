@@ -83,7 +83,7 @@
   /** Said where a right is switched that a group at the sign-in service gives or takes. */
   const BY_GROUP = "A group at your sign-in service decides this, and decides it again at their next sign-in. Change the group there to make it last.";
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at).replace(/^(To|Yester)day$/u, (d) => d.toLowerCase())}`].filter((x) => x !== "").join(" · ");
 
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;

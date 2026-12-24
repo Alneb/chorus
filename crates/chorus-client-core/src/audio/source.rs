@@ -15,6 +15,7 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 
 use super::decode::{DecodeError, TrackDecoder};
+use super::disc::DiscSound;
 use super::{Hears, LastWay, Source, StreamUrl};
 use crate::gate::Gate;
 use crate::line::Why;
@@ -40,6 +41,10 @@ pub type Waits = Arc<dyn Fn() -> Wait + Send + Sync>;
 pub fn open(source: &Source, waits: Waits) -> Result<TrackDecoder, DecodeError> {
     match source {
         Source::File(path) => TrackDecoder::open_file(path),
+        Source::Disc(song) => {
+            let sound = DiscSound::new(song, waits).map_err(|e| DecodeError::Open(e.to_string()))?;
+            TrackDecoder::open(Box::new(sound), Some("wav"))
+        }
         Source::Url(remote) => {
             let http = HttpSource::open(remote)?;
             let ext = extension_of(&remote.url);

@@ -945,6 +945,7 @@ name = "chorus-services"
 version = "0.0.21"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "blake3",
  "bytes",
  "chorus-auth",
@@ -961,6 +962,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

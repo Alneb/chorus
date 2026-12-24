@@ -37,7 +37,8 @@ use crate::library::Library;
 use crate::lookup::LookUps;
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
-use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
+use crate::player::{BoxFuture, CopyChoice, InDrive, Playable, TrackSource};
+use crate::taste::{self, Known};
 
 mod covers;
 mod fetch;
@@ -343,19 +344,21 @@ impl Offline {
     }
 }
 
-/// The player's source: a file kept here, else `server`.
+/// The player's source: a file kept here, else the CD in the drive, else `server`.
 #[derive(Debug)]
 pub struct LocalFirst<S> {
     mirror: Mirror,
     files: Files,
     /// A copy the person asked for by name streams, even when another copy is here.
     choice: CopyChoice,
+    /// Songs of the CD in the drive.
+    pub(crate) in_drive: InDrive,
     server: Arc<S>,
 }
 
 impl<S: TrackSource + 'static> LocalFirst<S> {
     pub fn new(mirror: Mirror, files: Files, choice: CopyChoice, server: S) -> Self {
-        Self { mirror, files, choice, server: Arc::new(server) }
+        Self { mirror, files, choice, in_drive: InDrive::default(), server: Arc::new(server) }
     }
 }
 
@@ -376,6 +379,7 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
         let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
         let asked_for_a_copy = self.choice.is_set(track);
+        let on_disc = self.in_drive.song(track).filter(|_| !asked_for_a_copy);
         let from = files.file_of(track);
         Box::pin(async move {
             if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, from).await {
@@ -389,19 +393,33 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
                     sound: f.sound,
                 });
             }
-            server.source(track).await
+            match on_disc {
+                Some(song) => Ok(song),
+                None => server.source(track).await,
+            }
+        })
+    }
+
+    fn known(&self, tracks: Vec<TrackUid>) -> BoxFuture<'static, Known> {
+        let mirror = self.mirror.clone();
+        Box::pin(async move {
+            taste::known(&mirror, &tracks).await.unwrap_or_else(|e| {
+                warn!(error = %e, "offline: can't read what is known of the songs to shuffle");
+                Known::default()
+            })
         })
     }
 
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         let (mirror, server) = (self.mirror.clone(), self.server.clone());
+        let on_disc = self.in_drive.tracks();
         Box::pin(async move {
             server.kept_while_away().await?;
             let files = mirror.offline_files().await.unwrap_or_else(|e| {
                 warn!(error = %e, "offline: can't read what is kept here");
                 Vec::new()
             });
-            Some(files.into_iter().map(|f| f.track).collect())
+            Some(files.into_iter().map(|f| f.track).chain(on_disc).collect())
         })
     }
 

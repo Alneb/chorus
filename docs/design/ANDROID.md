@@ -166,13 +166,16 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | The albums on a label, from an album that names it | `on_label` |  |  |
+| The albums of a series, from an album that is in it | `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
+| Music to get: albums wanted whole or in better quality, artists to follow, where to buy | `wanted`, `want`, `forget_wanted`, `unfollow_artist` |  |  |
 | Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
 | Lossy files whose song is here in a lossless file too | web only: tidying the library stays on the web |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
+| Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
@@ -248,6 +251,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | YouTube cookies for when YouTube refuses the server: upload, remove (admin) | web only: administration stays on the web |  |  |
 | The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
+| The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |

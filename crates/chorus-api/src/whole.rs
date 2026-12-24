@@ -47,7 +47,7 @@ fn whole_for<'a>(state: &'a ApiState, caller: &Principal) -> Whole<'a> {
     if guests::guest(caller).is_some() { whole(state).without_library() } else { whole(state) }
 }
 
-fn page<T: std::str::FromStr<Err: std::fmt::Display>>(at: &str) -> Result<T, ApiError> {
+pub(crate) fn page<T: std::str::FromStr<Err: std::fmt::Display>>(at: &str) -> Result<T, ApiError> {
     at.parse().map_err(|e: T::Err| ApiError::Invalid(e.to_string()))
 }
 
@@ -66,7 +66,12 @@ fn list_from(l: ListFrom) -> String {
 
 /// Our own cover of an album that is here, else the picture its list found through chorusd (a
 /// provider's, its record's: the Cover Art Archive's, the catalogue file's).
-fn cover(state: &ApiState, urls: &Urls, ours: Option<ReleaseUid>, picture: Option<&Picture>) -> Option<String> {
+pub(crate) fn cover(
+    state: &ApiState,
+    urls: &Urls,
+    ours: Option<ReleaseUid>,
+    picture: Option<&Picture>,
+) -> Option<String> {
     match ours {
         Some(uid) => urls.signed(state, SignedKind::Cover, uid),
         None => found_path(&state.key, picture?),

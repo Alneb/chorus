@@ -50,6 +50,7 @@ export class BrowserPlayer extends Queued implements Player {
   #seat: Seat = $state.raw("remote");
   readonly #there = new There();
   waiting = $state(false);
+  turning = $state(false);
   buffered = $state<number | undefined>(undefined);
   wantsPress = $state(false);
 
@@ -533,9 +534,14 @@ export class BrowserPlayer extends Queued implements Player {
   /** Of a burst of skips only the last song is loaded; the others are only passed in the queue. */
   #skip(op: "advance" | "previous"): void {
     this.#skipping += 1;
+    this.turning = true;
     this.#do(async () => {
       this.#skipping -= 1;
-      await this.#step(op);
+      try {
+        await this.#step(op);
+      } finally {
+        this.turning = this.#skipping > 0;
+      }
     });
   }
 

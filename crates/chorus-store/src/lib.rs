@@ -38,6 +38,8 @@ mod copy_pin;
 mod copy_rule;
 mod cover_mark;
 mod delivery;
+mod disc;
+mod disc_song;
 mod download;
 mod extractor;
 mod families;
@@ -115,6 +117,7 @@ mod same_cover;
 mod scan;
 mod scrobble;
 mod search;
+mod series;
 mod settings;
 mod settle;
 mod sink;
@@ -130,7 +133,9 @@ mod title_key;
 mod track_order;
 mod uid;
 mod unkept;
+mod untagged;
 mod versions;
+mod wanted;
 mod write;
 
 use std::panic::Location;
@@ -171,6 +176,8 @@ pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use cover_mark::ToMark;
 pub use delivery::{Claimed, ListenDelivery, OutgoingListen};
+pub use disc::{DiscFile, DiscRow, DiscState, NewDisc};
+pub use disc_song::{DiscSong, SongsOfDisc};
 pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use families::HeardFamily;
@@ -234,6 +241,7 @@ pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, OriginPlay, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
+pub use series::SeriesRow;
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
@@ -242,10 +250,12 @@ pub use spare::{SpareFile, SpareFolder, Spares};
 pub use stream_says::StreamSays;
 pub use suggestion::{Met, Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
-pub use taste::{MixCandidate, Years, one_each, one_of_each};
+pub use taste::{MixCandidate, SongHistory, Years, one_each, one_of_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
+pub use untagged::{TagProposal, UntaggedFile};
 pub use versions::{RelatedHere, VersionHere};
+pub use wanted::{AlbumFiles, NewWanted, WantedArtistRow, WantedRow};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.
@@ -506,6 +516,25 @@ pub mod testutil {
     /// The one text column a query asks for.
     pub async fn texts(store: &Store, sql: &'static str) -> Vec<String> {
         sqlx::query_scalar(sql).fetch_all(store.reader()).await.unwrap()
+    }
+
+    /// The album added last is the first of the series `mbid`, as MusicBrainz would say.
+    pub async fn newest_album_in_series(store: &Store, mbid: &str, name: &str) {
+        use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Share, Source};
+        let group: i64 =
+            sqlx::query_scalar("SELECT max(release_group_id) FROM release").fetch_one(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let record = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, mbid).unwrap();
+        let row = tx.put_payload(&record, "{}").await.unwrap();
+        let claim = super::NewClaim {
+            field: FieldId::ReleaseGroup(ReleaseGroupField::Series),
+            entity: group,
+            value: chorus_metadata::series::SeriesPlace::new(mbid, name, Some("1")).unwrap().to_string(),
+            source: Source::MusicBrainz,
+            share: Share::FULL,
+        };
+        tx.put_claims(super::claim::Origin::Record(row), &[claim]).await.unwrap();
+        tx.commit().await.unwrap();
     }
 
     /// Where a recording's present copy begins and ends in its file (milliseconds).

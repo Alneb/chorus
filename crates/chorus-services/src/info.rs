@@ -8,6 +8,7 @@ use chorus_domain::id::Id;
 use chorus_metadata::consensus::consensus;
 use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::{ArtistField, Claim, EntityKind, FieldId, RecordKind, ReleaseGroupField, Source};
+use chorus_metadata::series::SeriesPlace;
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{KeptPicture, PictureOf};
 
@@ -44,6 +45,8 @@ pub struct About {
     pub picture: Option<KeptPicture>,
     /// The labels an album of the library came out on.
     pub labels: Vec<String>,
+    /// The series an album of the library belongs to, with its number in each.
+    pub series: Vec<SeriesPlace>,
     /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
     pub members: Vec<(String, ArtistAt)>,
     pub member_of: Vec<(String, ArtistAt)>,
@@ -84,6 +87,8 @@ impl About {
             links: in_order(links),
             picture: None,
             labels: Vec::new(),
+            // A series' page lists what is here.
+            series: Vec::new(),
             members: related(record, Related::Member),
             member_of: related(record, Related::MemberOf),
         }
@@ -102,7 +107,8 @@ impl Info<'_> {
         let kept = self.store.pictures(PictureOf::ReleaseGroup(album)).await?;
         let picture = kept.into_iter().next().filter(|p| p.source == Source::User);
         let labels = self.store.album_labels(album).await?;
-        Ok(About { picture, labels, ..about(OF_ALBUMS, &claims) })
+        let series = self.store.album_series(album).await?;
+        Ok(About { picture, labels, series, ..about(OF_ALBUMS, &claims) })
     }
 
     /// [`Self::album`] of the album an edition belongs to (Subsonic's albums are editions).

@@ -10,8 +10,8 @@ recording a song sounds like. For administrators and developers.
 | Checksum: SHA-256 of the first audio stream's encoded packets | `file.audio_hash` | `ffmpeg` | Is this the same encoded audio, retagged or moved? |
 | Fingerprint: Chromaprint, of the first two minutes | `copy.fingerprint` | `fpcalc` | Is this the same recording in another encoding? |
 
-- The checksum doesn't decode the audio, so it is cheap, and new tags don't change it. A re-encoded file has another
-  checksum.
+- The checksum doesn't decode the audio, so it is cheap, and new tags don't change it, except in a Monkey's Audio
+  file, where `ffmpeg` counts the tag as sound. A re-encoded file has another checksum.
 - Both are read once per version of a file, in the background, one file at a time. `audio_check` remembers the size and
   time they were read for. A file that can't be read isn't tried again until it changes.
 - When `ffmpeg` or `fpcalc` is missing, the pass reports it and marks no file as unreadable.
@@ -37,12 +37,14 @@ Moves that chorus makes itself are described in [Tags and files](TAGS-AND-RENAME
 
 ## AcoustID
 
-AcoustID is asked only when a person asks, about one song. The fingerprint and the length are sent, nothing else. The
-answer is a list of MusicBrainz recordings with a score, and none is linked until the person links it.
+AcoustID is asked about one song when a person asks and, only with `--identify-untagged`, in the background about
+[files without tags](TAGS-AND-RENAMER.md#files-without-tags) that no source knows by name. The fingerprint and the length
+are sent, nothing else. The answer is a list of MusicBrainz recordings with a score. None is linked, and no tag is
+written, until a person says so.
 
 - It needs an application key (`--acoustid-key-file`) and `--fpcalc`. From 2027-01-01 the service also requires a user key
   (`--acoustid-user-key-file`).
-- The score is shown as evidence, not as a verdict. AcoustID's own ids aren't kept, because one of them can stand for
+- To a person who asks, the score is shown as evidence, not as a verdict. AcoustID's own ids aren't kept, because one of them can stand for
   several recordings.
 - At most one request is sent per 350 ms.
 
@@ -54,6 +56,7 @@ answer is a list of MusicBrainz recordings with a score, and none is linked unti
 | `--audio-check-secs` | 900 | Seconds between passes |
 | `--fpcalc` | none | The `fpcalc` program. Without it there are no fingerprints |
 | `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding the keys |
+| `--identify-untagged` | off | Ask AcoustID and Discogs about files without tags, without a person asking |
 
 | Where | What |
 |---|---|

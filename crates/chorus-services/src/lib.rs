@@ -16,6 +16,7 @@ pub mod connect;
 pub mod copies;
 pub mod curation;
 pub mod discover;
+pub mod discs;
 pub mod disk_cache;
 pub mod downloads;
 pub mod edits;
@@ -65,6 +66,7 @@ pub mod sync;
 pub mod testutil;
 pub mod transcode;
 pub mod upload_names;
+pub mod wanted;
 pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending

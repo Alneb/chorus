@@ -3,7 +3,7 @@
 
 use std::future::Future;
 
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{BlankRecordId, Facts, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::Length;
 
@@ -54,6 +54,10 @@ impl MetadataSource for FixedSource {
     }
     fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
         std::future::ready(Ok(vec![self.record.clone()]))
+    }
+    /// Any audio CD is its first disc.
+    fn of_disc(&self, _: &str, _: Option<&str>) -> impl Future<Output = Result<Option<DiscFound>, SourceError>> + Send {
+        std::future::ready(Ok(Some(DiscFound { release: self.record.reference.clone(), disc: 1 })))
     }
     /// Any release group's one edition is the release.
     fn contents(&self, of: &RecordRef, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {

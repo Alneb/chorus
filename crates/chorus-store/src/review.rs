@@ -34,6 +34,8 @@ pub enum Outcome {
     AlreadyOne,
     /// The release was linked to the source's record the item proposed.
     Linked { event: Option<i64> },
+    /// The file is the song proposed: whoever decided this writes its tags.
+    Written,
     /// Rejected: not proposed again unless the event is undone.
     KeptApart { event: i64 },
     /// The item asked to confirm a merge already made; accepting keeps it.
@@ -66,6 +68,14 @@ fn pair_of(subjects: &str) -> Result<[String; 2]> {
     })
 }
 
+/// The one uuid a question about one thing is about.
+fn one_of(subjects: &str) -> Result<String> {
+    match serde_json::from_str::<[String; 1]>(subjects) {
+        Ok([uuid]) => Ok(uuid),
+        Err(_) => Err(StoreError::Corrupt { table: "review_item", column: "subjects", value: subjects.to_owned() }),
+    }
+}
+
 /// Why a reviewed pair is settled: what the item showed, and that `user` said so.
 fn decided_by(user: Id<chorus_domain::entity::User>, evidence: &str, features: &str) -> Decision {
     let mut evidence: Vec<Evidence> = serde_json::from_str(evidence).unwrap_or_default();
@@ -81,7 +91,7 @@ fn decided_by(user: Id<chorus_domain::entity::User>, evidence: &str, features: &
 
 /// Can items of this kind be accepted or rejected today?
 pub const fn decidable(kind: ReviewKind) -> bool {
-    matches!(kind, ReviewKind::MatchMb) || merge_kind(kind).is_some()
+    matches!(kind, ReviewKind::MatchMb | ReviewKind::IdentifyFile) || merge_kind(kind).is_some()
 }
 
 impl Outcome {
@@ -92,6 +102,7 @@ impl Outcome {
             Self::Merged { .. } => W::Merged,
             Self::AlreadyOne => W::AlreadyOne,
             Self::Linked { .. } => W::Linked,
+            Self::Written => W::Written,
             Self::KeptApart { .. } => W::KeptApart,
             Self::Confirmed { .. } => W::Confirmed,
             Self::Undone { .. } => W::Undone,
@@ -107,7 +118,7 @@ impl Outcome {
             | Self::KeptApart { event }
             | Self::Undone { split: event, .. } => Some(event),
             Self::Linked { event } => event,
-            Self::AlreadyOne | Self::Expired => None,
+            Self::Written | Self::AlreadyOne | Self::Expired => None,
         }
     }
 }
@@ -141,6 +152,9 @@ impl WriteTx {
         if review_kind == ReviewKind::MatchMb {
             return self.decide_match(item_id, &row.subjects, row.features.as_deref(), verdict, user).await;
         }
+        if review_kind == ReviewKind::IdentifyFile {
+            return self.decide_song(item_id, &row, verdict, user).await;
+        }
         let kind = merge_kind(review_kind)
             .ok_or_else(|| StoreError::Refused(format!("review kind {} can't be decided yet", row.kind)))?;
         let [a, b] = pair_of(&row.subjects)?;
@@ -173,18 +187,9 @@ impl WriteTx {
             }
         };
 
-        let now = self.now().0;
         // The item keeps the merge it was about, undone or not.
         let event = if let Outcome::Undone { event, .. } = outcome { Some(event) } else { outcome.event() };
-        sqlx::query!(
-            "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
-            state,
-            now,
-            event,
-            item_id
-        )
-        .execute(self.conn())
-        .await?;
+        self.close_review(item_id, state, event).await?;
         // A "no" labelled the pair above, or by undoing its merge.
         if verdict == Verdict::Accept && outcome != Outcome::Expired {
             self.label_review(label, true).await?;
@@ -239,10 +244,7 @@ impl WriteTx {
         verdict: Verdict,
         user: Id<chorus_domain::entity::User>,
     ) -> Result<Outcome> {
-        let bad = |column, value: &str| StoreError::Corrupt { table: "review_item", column, value: value.to_owned() };
-        let uuids: Vec<String> = serde_json::from_str(subjects).map_err(|_| bad("subjects", subjects))?;
-        let [uuid] = uuids.as_slice() else { return Err(bad("subjects", subjects)) };
-        let release = self.current_id(MergeKind::Release, uuid).await?;
+        let release = self.current_id(MergeKind::Release, &one_of(subjects)?).await?;
         let features = features.unwrap_or_default();
         let first = link_candidates(features)?.into_iter().next();
         let actor = Actor::User(user);
@@ -262,7 +264,42 @@ impl WriteTx {
                 ("accepted", Outcome::Linked { event: done.event })
             }
         };
-        let (now, event) = (self.now().0, outcome.event());
+        self.close_review(item, state, outcome.event()).await?;
+        Ok(outcome)
+    }
+
+    /// "Is this file that song?": a yes leaves the writing to who asked, for a file can't be written in here; a no
+    /// is remembered, and the file isn't asked about again.
+    async fn decide_song(
+        &mut self,
+        item: i64,
+        row: &OpenReview,
+        verdict: Verdict,
+        user: Id<chorus_domain::entity::User>,
+    ) -> Result<Outcome> {
+        let recording = self.current_id(MergeKind::Recording, &one_of(&row.subjects)?).await?;
+        let features = row.features.as_deref().unwrap_or("{}");
+        let label = [row.kind.as_str(), &row.subjects, features];
+        let (state, outcome) = match (verdict, recording) {
+            (_, None) => ("expired", Outcome::Expired),
+            (Verdict::Accept, Some(_)) => {
+                self.label_review(label, true).await?;
+                ("accepted", Outcome::Written)
+            }
+            (Verdict::Reject, Some(id)) => {
+                let before = self.before_refusing().await?;
+                self.label_review(label, false).await?;
+                let why = decided_by(user, &row.evidence, features);
+                let event = self.journal_refusal(item, ("recording", id, None), before, &why).await?;
+                ("rejected", Outcome::KeptApart { event })
+            }
+        };
+        self.close_review(item, state, outcome.event()).await?;
+        Ok(outcome)
+    }
+
+    async fn close_review(&mut self, item: i64, state: &str, event: Option<i64>) -> Result<()> {
+        let now = self.now().0;
         sqlx::query!(
             "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
             state,
@@ -272,7 +309,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(outcome)
+        Ok(())
     }
 
     /// The id that holds `uuid` today: its own row, else where its redirects lead.

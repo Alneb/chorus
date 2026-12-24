@@ -68,6 +68,25 @@ async fn a_missing_record_and_an_id_that_is_none_ask_nothing_twice() {
     assert_eq!(m.seen().len(), 1, "an id that isn't an MBID never reaches a URL");
 }
 
+/// G-057: asked for with the links, in the one request an album's record takes.
+#[tokio::test]
+async fn an_album_document_has_the_series_it_is_in() {
+    let series = "0a1b2c3d-d987-4042-ae91-78d6a3267d69";
+    let body = format!(
+        r#"{{"id":"{ID}","title":"Live 1966","primary-type":"Album","secondary-types":["Live"],
+        "relations":[{{"type":"part of","target-type":"series","direction":"forward","attributes":["number"],
+                       "attribute-values":{{"number":"4"}},"ordering-key":4,
+                       "series":{{"id":"{series}","name":"The Bootleg Series","type":"Release group series"}}}},
+                     {{"type":"wikidata","attribute-values":{{}},"url":{{"resource":"https://www.wikidata.org/wiki/Q1"}}}}]}}"#
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let r = source(&m).by_id(&reference(RecordKind::ReleaseGroup)).await.unwrap().unwrap();
+    assert_eq!(m.seen()[0].param("inc").as_deref(), Some("url-rels+series-rels+genres"));
+    let said: Vec<_> = r.values(FieldId::ReleaseGroup(ReleaseGroupField::Series)).collect();
+    assert_eq!(said, [format!("The Bootleg Series #4 https://musicbrainz.org/series/{series}")]);
+    assert_eq!(r.values(FieldId::ReleaseGroup(ReleaseGroupField::Link)).count(), 1);
+}
+
 #[tokio::test]
 async fn an_artist_document_has_aliases_and_members() {
     let body = format!(
@@ -211,4 +230,25 @@ async fn a_song_is_searched_by_either_name_of_its_title() {
     let titles =
         [r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#, r#"recording:"Song""#, r#"recording:"Part - One""#];
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
+}
+
+/// G-483: a disc id is on several releases; the disc's own barcode decides, else the official one with a cover.
+#[tokio::test]
+async fn an_audio_cd_is_found_by_its_disc_id() {
+    const DISC: &str = "eewvabDPo.6eQ1Eu7_MlBKi21ww-";
+    let body = format!(
+        r#"{{"id":"{DISC}","releases":[
+        {{"id":"22222222-2222-4222-8222-222222222222","status":"Bootleg","date":"1990","media":[]}},
+        {{"id":"{ID}","status":"Official","date":"2001","cover-art-archive":{{"front":true}},
+          "media":[{{"position":1,"discs":[{{"id":"other"}}]}},{{"position":2,"discs":[{{"id":"{DISC}"}}]}}]}},
+        {{"id":"33333333-3333-4333-8333-333333333333","status":"Official","date":"1999","barcode":"602537854158","media":[]}}]}}"#
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let mb = source(&m);
+    let found = mb.of_disc(DISC, None).await.unwrap().unwrap();
+    assert_eq!((found.release, found.disc), (reference(RecordKind::Release), 2));
+    let found = mb.of_disc(DISC, Some("0602537854158")).await.unwrap().unwrap();
+    assert_eq!(found.release.external_id(), "33333333-3333-4333-8333-333333333333");
+    assert!(mb.of_disc("../artist/x", None).await.unwrap().is_none());
+    assert_eq!(m.seen().len(), 2, "what isn't a disc id never reaches a URL");
 }

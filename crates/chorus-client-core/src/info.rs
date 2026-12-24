@@ -3,7 +3,7 @@
 //! that are read now and then.
 
 use chorus_domain::id::{ArtistUid, ReleaseGroupUid};
-use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto};
+use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, SeriesDto};
 
 use crate::api::{Api, Failure};
 
@@ -16,6 +16,11 @@ impl Api {
     /// An album's description and links.
     pub async fn release_group_info(&self, album: ReleaseGroupUid) -> Result<InfoDto, Failure> {
         self.get(&format!("api/library/release-groups/{album}/info")).await
+    }
+
+    /// A series by its MusicBrainz id, with the library's albums of it.
+    pub async fn series(&self, id: &str) -> Result<SeriesDto, Failure> {
+        self.get(&format!("api/series/{id}")).await
     }
 }
 
@@ -102,6 +107,7 @@ mod tests {
             discogs: None,
             picture: None,
             labels: vec![],
+            series: vec![],
             members: vec![],
             member_of: vec![],
         };
@@ -123,6 +129,7 @@ mod tests {
             discogs: None,
             picture: None,
             labels: vec![],
+            series: vec![],
             members: vec![],
             member_of: vec![],
         };

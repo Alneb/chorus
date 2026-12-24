@@ -195,6 +195,7 @@ pub(crate) fn container(t: &TrackRow) -> String {
         RowSource::File { part: true, .. } => Some("flac".to_owned()),
         RowSource::File { path, .. } => path.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()),
         RowSource::Stream(provider) => Some(provider.container().to_owned()),
+        RowSource::Disc => None,
     };
     by_name.unwrap_or_else(|| t.codec.as_str().to_owned())
 }
@@ -291,7 +292,7 @@ impl<'a> Sound<'a> {
         // part of a file is before it is cut.
         let size = match &t.source {
             RowSource::File { size, part: false, .. } => Some(*size),
-            RowSource::File { .. } | RowSource::Stream(_) => None,
+            RowSource::File { .. } | RowSource::Stream(_) | RowSource::Disc => None,
         };
         let duration_ms = t.duration_ms.unwrap_or(0);
         Self { id: guid(t.uid.uuid()), title: &t.title, container: container(t), codec, kbps, size, duration_ms }

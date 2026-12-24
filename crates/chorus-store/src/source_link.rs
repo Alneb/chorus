@@ -53,7 +53,7 @@ pub struct StoredSourceLink {
     pub blocked: bool,
 }
 
-/// A candidate kept with a `match_mb` review item, so the inbox shows it without asking again.
+/// A candidate kept with a `match_mb` or `identify_file` review item, so the inbox shows it without asking again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkCandidate {
     pub record: RecordRef,
@@ -336,9 +336,7 @@ impl WriteTx {
         }
         self.close_link_review(entity, id, "expired").await?;
         let Some(best) = kept.first() else { return Ok(false) };
-        let features = json!({"candidates": kept.iter().map(|c| json!({
-            "source": c.record.source.as_str(), "kind": c.record.kind.as_str(), "id": c.record.external_id(),
-            "confidence": c.confidence, "shown": c.shown})).collect::<Vec<_>>()});
+        let features = json!({"candidates": kept.iter().copied().map(stored_candidate).collect::<Vec<_>>()});
         let subject = json!([self.public_id_of(entity, id).await?]).to_string();
         let evidence = serde_json::to_string(evidence).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         let (uuid, features, confidence, now) =
@@ -686,6 +684,12 @@ fn named_links(payload: &Value) -> Result<Vec<SourceLink>> {
 pub(crate) fn candidate_ref(c: &Value) -> Result<RecordRef> {
     let text = |k: &str| c[k].as_str().unwrap_or_default();
     record_ref(text("source"), text("kind"), text("id").to_owned())
+}
+
+/// A candidate as [`link_candidates`] reads it back.
+pub(crate) fn stored_candidate(c: &LinkCandidate) -> Value {
+    json!({"source": c.record.source.as_str(), "kind": c.record.kind.as_str(), "id": c.record.external_id(),
+           "confidence": c.confidence, "shown": c.shown})
 }
 
 /// The candidates kept in a review item's `features`, the best first.

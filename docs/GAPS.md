@@ -56,7 +56,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
-| G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
+| G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, and neither missing songs nor wanted albums are requested by themselves. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | partial | M8 | B | Subsonic and Jellyfin apps find and open albums and artists of the streaming providers, but can love or rate only their songs. Not tried with Finamp itself. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | done | M9 | B | Related artists come from MusicBrainz, ListenBrainz, the catalogue's shared credits, Last.fm (with an API account) and the YouTube Music pages that are read anyway. | [DISCOVERY](design/DISCOVERY.md) |
@@ -83,9 +83,8 @@ receives fixes only, so entries about its screens are not planned.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-008 | missing | M1 | C | The identity provider's device flow has not been tested against Authelia. | [AUTH](design/AUTH.md) |
-| G-011 | partial | M3 | C | The audio engine does not resample across a gapless seam, and reopening on a device change needs testing with more hardware. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-011 | partial | M3 | C | Reopening the sound output when the device changes needs testing with more hardware. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | partial | M3 | C | Pins, the smart cache and downloads exist in the shared client library, but the terminal app has no screens for them. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152]. | [SHUFFLE](design/SHUFFLE.md) |
 | G-064 | partial | M3 | C | The terminal app has no visualiser and no command palette. | [TUI](design/TUI.md) |
 | G-067 | done | M3 | C | The client's local copy finds the album of a song by an index. | [MIRROR](design/MIRROR.md) |
 | G-068 | done | M3 | C | Every test suite starts the same in-process server (`crates/chorus-api/src/testutil.rs`). | [TUI](design/TUI.md) |
@@ -93,7 +92,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-091 | partial | M3 | C | Lines of lyrics cannot be selected and copied in the terminal app. | [TUI](design/TUI.md) |
 | G-113 | partial | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; some client views are not complete. | [CONNECT](design/CONNECT.md) |
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
-| G-152 | partial | M3 | C | Weighted shuffle offline does not know the user's play history, so its first song may differ from the server's choice. | [SHUFFLE](design/SHUFFLE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
@@ -115,16 +113,14 @@ Metadata, identification, lyrics, covers, tags and files.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
-| G-057 | partial | M4 | E | The series of an album is not known, nor a release's videos: nothing fills the tables for them. | [STORE](design/STORE.md) |
-| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
+| G-035 | done | M5 | E | Each user has a list of music to get: albums whole or in better quality, new albums of the artists they follow, and where to buy them. | [DISCOVERY](design/DISCOVERY.md) |
+| G-057 | partial | M4 | E | A release's videos are not known: nothing fills the table for them. | [STORE](design/STORE.md) |
+| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics without times that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
-| G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-134 | partial | M5 | E | Files without tags are identified in the background from all sources, as a proposal to accept. Files with an artist but no title, covers and genres are left out, and it is not tried on a real library yet. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
-| G-483 | missing | M13 | E | Audio CDs cannot be copied to the library. | [ROADMAP](ROADMAP.md) |
 | G-484 | missing | M9 | B | A radio needs a song, album, artist, playlist or genre to start from: none starts from the listener's own taste, for finding new music. | [RADIO](design/RADIO.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
@@ -150,7 +146,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-122 | missing | M1 | F | Subsonic's jukebox mode, in which the server itself plays the sound, is not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-123 | missing | — | F | Internet radio stations are not supported. | [ROADMAP](ROADMAP.md) |
 | G-124 | missing | — | F | Podcasts are not supported. | [ROADMAP](ROADMAP.md) |
-| G-136 | partial | — | F | There are no Windows or macOS builds, and no ARM build of the container image. | [APP](design/APP.md) |
+| G-136 | partial | — | F | There are no Windows or macOS builds. | [APP](design/APP.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
@@ -158,7 +154,8 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
-| G-404 | missing | M12 | F | There is no aarch64 build of the desktop app. | [APP](design/APP.md) |
+| G-485 | partial | M12 | F | The desktop app plays the CD in the computer's own drive, but does not copy it to the server. Not tried with a real drive yet. | [ROADMAP](ROADMAP.md) |
+| G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
@@ -449,6 +446,10 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 | G-342 | done | M4 | D | The web app has a layout for wide screens and one for phones; every page, menu and dialog was looked at 390 px wide. | [STYLE](design/STYLE.md) |
 | G-224 | done | M3 | C | "Shuffle everything" plays every song of the library once before any comes again, also with more than 10,000 songs. | [SHUFFLE](design/SHUFFLE.md) |
+| G-190 | done | M5 | E | Tags and covers are written to files with an APE tag too: Monkey's Audio, WavPack and Musepack (`crates/chorus-services/src/library_files/ape.rs`). | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-015 | done | M3 | C | The queue is shuffled by several algorithms, on the server and in the apps, with and without a connection. | [SHUFFLE](design/SHUFFLE.md) |
+| G-152 | done | M3 | C | A shuffle made offline knows whose the songs are, what was said of them, and what was heard and skipped (`GET /api/listens/counts`, asked twice a day). | [SHUFFLE](design/SHUFFLE.md) |
+| G-483 | done | M5 | E | An audio CD put into a drive of the server is copied into the library by itself: checked against other people's copies, named by MusicBrainz, and shown on the Server page. | [DISCOVERY](design/DISCOVERY.md) |
 
 ## Totals
 
@@ -458,27 +459,26 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 49 | 10 | 4 | 63 |
-| C: terminal app and shared client | 57 | 9 | 3 | 69 |
+| C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 50 | 6 | 7 | 63 |
-| F: later | 20 | 9 | 19 | 48 |
-| **all** | 293 | 41 | 34 | 368 |
+| E: library quality | 53 | 6 | 4 | 63 |
+| F: later | 20 | 10 | 19 | 49 |
+| **all** | 298 | 40 | 31 | 369 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 5 | 3 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 50 | 9 | 2 | 61 |
+| M3 | 52 | 7 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
-| M5 | 16 | 1 | 4 | 21 |
+| M5 | 19 | 1 | 2 | 22 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |
 | M9 | 4 | 2 | 2 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 4 | 1 | 5 | 10 |
-| M13 | 0 | 0 | 1 | 1 |
+| M12 | 4 | 2 | 5 | 11 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

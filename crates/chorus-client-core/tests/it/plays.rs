@@ -11,9 +11,12 @@ use chorus_client_core::audio::{Source, StreamUrl};
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
 use chorus_client_core::outbox::{Flushed, Outbox, PlayEventRecord};
 use chorus_client_core::player::{self, Command, PlayerParts, ServerSource, Transport};
+use chorus_client_core::sync::SyncEngine;
+use chorus_client_core::taste::known;
 use chorus_domain::id::{TrackUid, Uid};
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
-use chorus_domain::queue::QueueOp;
+use chorus_domain::queue::{Facts, QueueOp};
+use chorus_domain::shuffle::FOND_ONE;
 use chorus_domain::time::{Position, UnixMs};
 
 fn event(play: PlayId, track: TrackUid, seq: u32, at: UnixMs, kind: PlayEventKind) -> PlayEventRecord {
@@ -215,6 +218,26 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     let got = server.call("GET", "/api/listens", None).await;
     assert_eq!(listens(&got), 1, "{got}");
     assert_eq!((got[0]["title"].as_str(), got[0]["origin"].as_str()), (Some("Archangel"), Some("played")));
+}
+
+/// What was heard comes to the device with the sync, for a shuffle made without the server [G-152].
+#[tokio::test]
+async fn what_was_heard_is_known_on_the_device() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let outbox = Outbox::new(mirror.clone());
+    let (heard, never) = (server.tracks[0].0, server.tracks[1].0);
+    for e in full_play(heard).1 {
+        outbox.push(&e).await.unwrap();
+    }
+    assert!(matches!(outbox.flush(&server.api()).await.unwrap(), Flushed::Done { sent: 2, refused: 0 }));
+    SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
+    let known = known(&mirror, &[heard, never]).await.unwrap();
+    let (a, b) = (known.facts(heard).taste, known.facts(never).taste);
+    assert_eq!((a.heard, a.fond, a.skips), (1, FOND_ONE, 0));
+    assert!(a.heard_ago_ms.is_some_and(|ago| ago < 2 * 3_600_000), "{a:?}");
+    assert_eq!((b.heard, b.heard_ago_ms), (0, None));
 }
 
 /// "Play this copy" [G-213]: the next play of the track streams the chosen copy's own signed URL

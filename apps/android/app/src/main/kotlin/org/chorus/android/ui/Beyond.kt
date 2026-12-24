@@ -139,6 +139,10 @@ fun AboutIt(about: About?, name: String, labels: List<String> = emptyList()) {
       for (label in labels) Text(withLatin(label), Modifier.presses { nav.open(Place.Label(label)) }, style = Type.strong)
     }
     if (about == null) return@Column
+    if (about.series.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text("Series", Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
+      for (one in about.series) Text(withLatin(one.name), Modifier.presses { nav.open(Place.Series(one.id)) }, style = Type.strong)
+    }
     for ((what, who) in listOf("Members" to about.members, "Member of" to about.bands)) if (who.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(what, Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
       for (one in who) Text(withLatin(one.name), Modifier.presses { nav.follow(one.to) }, style = Type.strong)

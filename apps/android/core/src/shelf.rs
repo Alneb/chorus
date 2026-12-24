@@ -426,7 +426,7 @@ impl Shelf {
             Place::Month => (ContextRef::Mix, self.heard.songs.iter().map(|h| h.track.id).collect()),
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
             Place::Picked { ids } => (ContextRef::Tracks, ids.iter().filter_map(|id| id.parse().ok()).collect()),
-            Place::Genre { .. } | Place::Composer { .. } => {
+            Place::Genre { .. } | Place::Composer { .. } | Place::Series { .. } => {
                 (ContextRef::Tracks, self.groups.get(place)?.tracks.clone())
             }
             Place::Edition { id, .. } => {

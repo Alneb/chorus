@@ -254,6 +254,7 @@ private fun Pages(nav: Nav) {
           Side.IMPORTS -> ImportsScreen()
           Side.DOWNLOADS -> DownloadsScreen()
           Side.HOLES -> MissingSongsScreen()
+          Side.WANTED -> WantedScreen()
           Side.SOUND -> SoundScreen()
           Side.GATE -> GateScreen()
           Side.MORE -> MoreSettingsScreen()

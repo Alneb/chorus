@@ -2,13 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::Title;
 use chorus_metadata::relations::Relations;
 use chorus_providers::http::ProviderError;
 
-use super::document::{Artist, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage};
+use super::document::{
+    Artist, DiscPage, DiscRelease, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage,
+};
 use super::ties::{artist_ties, recording_ties};
 use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
 
@@ -16,7 +18,7 @@ use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
 const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups+media+genres";
 const RECORDING_INC: &str = "artist-credits+isrcs+releases+release-groups+genres";
 const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
-const GROUP_INC: &str = "url-rels+genres";
+const GROUP_INC: &str = "url-rels+series-rels+genres";
 /// What a recording is made of and performs, who took part (`artist-rels`) and who wrote its works
 /// (`work-level-rels`): one request.
 const RECORDING_RELATIONS: &str = "recording-rels+work-rels+artist-rels+work-level-rels";
@@ -129,6 +131,24 @@ impl MetadataSource for MusicBrainz {
         }
     }
 
+    async fn of_disc(&self, disc_id: &str, barcode: Option<&str>) -> Result<Option<DiscFound>, SourceError> {
+        // It becomes part of a path: only what a disc id is made of.
+        if disc_id.len() != 28 || !disc_id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+            return Ok(None);
+        }
+        let Some(body) = self.entity("discid", disc_id, "release-groups").await.map_err(failed)? else {
+            return Ok(None);
+        };
+        let page: DiscPage = super::parse(&body).map_err(failed)?;
+        let best = page.releases.into_iter().min_by_key(|r| disc_rank(r, barcode));
+        Ok(best.and_then(|r| {
+            let medium = r.media.iter().find(|m| m.discs.iter().any(|d| d.id == disc_id));
+            let disc = medium.and_then(|m| m.position).unwrap_or(1);
+            let release = RecordRef::new(Source::MusicBrainz, RecordKind::Release, &r.id).ok()?;
+            Some(DiscFound { release, disc })
+        }))
+    }
+
     async fn artists_at(&self, pages: &[String]) -> Result<Vec<(String, String)>, SourceError> {
         MusicBrainz::artists_at(self, pages).await.map_err(failed)
     }
@@ -168,6 +188,16 @@ impl MetadataSource for MusicBrainz {
         }
         Ok(Some(out))
     }
+}
+
+/// Smallest first: the disc's own barcode, then an official release, one with a cover, the earliest.
+fn disc_rank(r: &DiscRelease, barcode: Option<&str>) -> (bool, bool, bool, String) {
+    let bare = |s: &str| s.trim_start_matches('0').to_owned();
+    let ours = barcode.map(bare).filter(|b| !b.is_empty());
+    let same = ours.is_some() && r.barcode.as_deref().map(bare) == ours;
+    let official = r.status.as_deref() == Some("Official");
+    let date = r.date.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "9999".into());
+    (!same, !official, !r.cover_art_archive.front, date)
 }
 
 fn failed(e: ProviderError) -> SourceError {

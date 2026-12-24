@@ -13,7 +13,7 @@ use chorus_services::art::portraits::{LARGEST, PictureOf};
 use chorus_services::info::About;
 use chorus_services::playback;
 use chorus_services::whole::ArtistAt;
-use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
+use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, SeriesPlaceDto, WebLinkDto};
 use chorus_wire::whole::CreditedArtistDto;
 
 use crate::discogs::led_to_discogs;
@@ -47,6 +47,7 @@ pub(crate) fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
             licence: p.licence,
         }),
         labels: a.labels,
+        series: a.series.into_iter().map(|s| SeriesPlaceDto { id: s.mbid, name: s.name, number: s.number }).collect(),
         members: artists(a.members),
         member_of: artists(a.member_of),
     }

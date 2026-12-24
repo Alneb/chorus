@@ -140,6 +140,7 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Lists)>
         let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
         // First, as the day counts as done once the new ones are kept.
         recommend.prepare_coming(&whole, u.user.id, now, &fresh.to_come).await?;
+        api.svc().wanted().new_albums(u.user.id, &fresh.out).await?;
         recommend.prepare_releases(&whole, u.user.id, now, &fresh.out).await?;
     }
     Ok(())

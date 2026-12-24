@@ -418,6 +418,8 @@ impl Scanner {
         counts: &mut ScanCounts,
     ) -> Result<(), ScanError> {
         let bare: HashSet<(PathBuf, String)> = sidecars.iter().filter_map(|f| bare_key(&f.rel)).collect();
+        let folder = |key: &str| key.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
+        let news: HashSet<String> = reread.iter().map(|key| folder(key)).collect();
         let (mut todo, mut unchanged) = (Vec::new(), Vec::new());
         for f in sidecars {
             let matched = songs.matches(&f.rel, &bare);
@@ -425,7 +427,12 @@ impl Scanner {
             if matched.is_empty() && sidecar_format(f.rel.as_path()) == Some(Sidecar::PlainText) {
                 continue;
             }
-            if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
+            // One that belongs to nobody now may have belonged to a song that was read again.
+            let concerned = match matched.as_slice() {
+                [] => news.contains(&folder(&f.key)),
+                given => given.iter().any(|g| reread.contains(&path_key(&g.file))),
+            };
+            if concerned || known.get(&f.key) != Some(&f.fp) {
                 todo.push((f, matched));
             } else {
                 unchanged.push(f.key);
@@ -458,16 +465,7 @@ impl Scanner {
                 };
                 let text = lyrics_file::as_lrc(sidecar_format(f.rel.as_path()).unwrap_or(Sidecar::Lrc), &text);
                 let named = !matched.is_empty();
-                let attach: Vec<SidecarVersion> = matched
-                    .into_iter()
-                    .filter_map(|(audio, start, kind, language)| {
-                        Version::from_text(&text, kind, language).map(|version| SidecarVersion {
-                            audio,
-                            start,
-                            version,
-                        })
-                    })
-                    .collect();
+                let attach: Vec<SidecarVersion> = matched.into_iter().filter_map(|g| g.version(&text)).collect();
                 if !named {
                     warn!(stage = "lyrics", sidecar = %f.key, "a sidecar that names no song in its folder");
                     orphans += 1;
@@ -574,12 +572,37 @@ fn bare_key(rel: &LibPath) -> Option<(PathBuf, String)> {
 /// The walk's audio files by folder, for matching sidecars to songs.
 struct SongIndex {
     files: HashMap<PathBuf, Vec<(String, LibPath)>>,
-    /// Those of divided files [G-060], which have no file to be called after.
+    /// Those of divided files [G-060], which have no file of their own to be called after.
     parts: HashMap<PathBuf, Vec<(SongInFile, LibPath)>>,
 }
 
-/// What a sidecar gives to a song: the song's file, where it begins in it, and the version's kind and language.
-type Given = (LibPath, Option<i64>, LyricsKind, Option<Language>);
+/// What a sidecar gives to a song.
+struct Given {
+    file: LibPath,
+    /// Where the song is in the file, if it is one of several.
+    part: Option<(i64, Option<i64>)>,
+    /// The sidecar is of the whole file: the song gets only what is sung in its part.
+    whole: bool,
+    kind: LyricsKind,
+    language: Option<Language>,
+}
+
+impl Given {
+    fn version(self, text: &str) -> Option<SidecarVersion> {
+        let version = Version::from_text(text, self.kind, self.language)?;
+        let version = match self.part {
+            Some((from, until)) if self.whole => part_version(&version, from, until)?,
+            _ => version,
+        };
+        Some(SidecarVersion { audio: self.file, start: self.part.map(|p| p.0), version })
+    }
+}
+
+/// [`lyrics_file::part_of`] with a part's places as the index has them.
+fn part_version(whole: &Version, from: i64, until: Option<i64>) -> Option<Version> {
+    let ms = |at: i64| DurationMs(u64::try_from(at).unwrap_or(0));
+    lyrics_file::part_of(whole, ms(from), until.map(ms))
+}
 
 fn language_of(m: SidecarMatch) -> Option<Language> {
     match m {
@@ -621,10 +644,26 @@ impl SongIndex {
         let of_files = self.files.get(&dir).into_iter().flatten().filter_map(|(song_stem, song)| {
             let m = lyrics::sidecar_match(stem, song_stem)?;
             let kind = lyrics::sidecar_kind(&m, bare.contains(&(dir.clone(), song_stem.to_lowercase())));
-            Some((song.clone(), None, kind, language_of(m)))
+            Some((song, kind, language_of(m)))
         });
-        let found: Vec<Given> = of_files.collect();
-        if found.is_empty() { self.matching_parts(&dir, stem, bare) } else { found }
+        let of_files: Vec<_> = of_files.collect();
+        let of_part = self.matching_parts(&dir, stem, bare);
+        if of_files.is_empty() {
+            return of_part;
+        }
+        let parts = self.parts.get(&dir).map_or(&[][..], Vec::as_slice);
+        let mut found = Vec::new();
+        for (file, kind, language) in of_files {
+            let given = |part, whole| Given { file: file.clone(), part, whole, kind, language: language.clone() };
+            let inside: Vec<&SongInFile> = parts.iter().filter(|(_, f)| f == file).map(|(song, _)| song).collect();
+            if inside.is_empty() {
+                found.push(given(None, false));
+            } else if of_part.is_empty() {
+                // Each song gets its own lines. A sidecar that is called after one of them too could be of either.
+                found.extend(inside.into_iter().map(|song| given(Some((song.start, song.end)), true)));
+            }
+        }
+        found
     }
 
     /// The song in a longer file that a sidecar is called after; none if it could be one of two.
@@ -635,7 +674,8 @@ impl SongIndex {
             .map(|(song, file, m)| {
                 let is_bare = |s: &str| name_of(song).sidecar_match(s) == Some(SidecarMatch::Bare);
                 let kind = lyrics::sidecar_kind(&m, bare.iter().any(|(d, s)| d == dir && is_bare(s)));
-                (file.clone(), Some(song.start), kind, language_of(m))
+                let part = Some((song.start, song.end));
+                Given { file: file.clone(), part, whole: false, kind, language: language_of(m) }
             })
             .collect();
         if found.len() == 1 { found } else { Vec::new() }
@@ -678,7 +718,15 @@ async fn write(tx: &mut WriteTx, scan: ScanId, read: &ReadFile, kept: bool) -> R
         }
     }
     match parts {
-        Ok(parts) if !parts.is_empty() => tx.upsert_file_parts(file, parts, scan).await?,
+        Ok(parts) if !parts.is_empty() => {
+            tx.upsert_file_parts(file, parts, scan).await?;
+            for part in parts {
+                let own: Vec<Version> =
+                    lyrics.iter().filter_map(|v| lyrics_file::part_of(v, part.start, part.end)).collect();
+                let start = i64::try_from(part.start.0).unwrap_or(i64::MAX);
+                tx.add_part_lyrics(scan, &file.path, start, &own).await?;
+            }
+        }
         _ => {
             tx.upsert_local_file(file, scan).await?;
             tx.replace_embedded_lyrics(scan, &file.path, lyrics).await?;

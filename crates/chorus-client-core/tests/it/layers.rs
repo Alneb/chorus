@@ -27,7 +27,7 @@ use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::sink_test_support::add_account;
-use chorus_store::testutil::{add_file, artist, file};
+use chorus_store::testutil::{add_file, artist, file, newest_album_in_series};
 use chorus_store::{NewEntry, Place};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
@@ -245,10 +245,16 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.composers().await);
     seen.note(&api.composer_tracks(artist, 0, 10).await);
     seen.note(&api.label_albums("Quay & Sons", 0, 10).await);
+    seen.note(&api.series("b1a9c0e9-d987-4042-ae91-78d6a3267d69").await);
     seen.note(&api.album_years().await);
     seen.note(&api.holed_albums().await);
     seen.note(&api.lossy_albums(5).await);
     seen.note(&api.spare_files(5).await);
+    seen.note(&api.wanted().await);
+    seen.note(&api.want_album("musicbrainz:b1a9c0e9-d987-4042-ae91-78d6a3267d69").await);
+    seen.note(&api.forget_wanted(1).await);
+    seen.note(&api.follow_artist("name:Quay", "Quay").await);
+    seen.note(&api.unfollow_artist(1).await);
 }
 
 /// The radio and what it learned; apart for the same reason.
@@ -502,6 +508,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&found);
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);
+    let disc =
+        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
+    seen.note(&api.look_at_disc(&de(disc)).await);
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);
@@ -541,6 +550,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&granted.admin_overview().await);
     seen.note(&granted.admin_storage().await);
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
+    seen.note(&granted.admin_discs().await);
+    seen.note(&granted.admin_copy_disc_again(1).await);
     seen.note(&granted.admin_sources().await);
     seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
     seen.note(&granted.admin_background().await);
@@ -720,6 +731,13 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     let album = api.release_groups(0, 5).await.unwrap().items[0].id;
     api.release_group_genres(album).await.unwrap();
 
+    let at = format!("chorus:{}", api.release_group(album).await.unwrap().default.rule_pick);
+    let wanted = api.want_album(&at).await.unwrap();
+    assert_eq!(api.wanted().await.unwrap().albums, std::slice::from_ref(&wanted));
+    api.forget_wanted(wanted.id).await.unwrap();
+    let followed = api.follow_artist("name:Burial", "Burial").await.unwrap();
+    api.unfollow_artist(followed.id).await.unwrap();
+
     let genre = api.genres().await.unwrap()[0].id;
     api.genre_tracks(genre, 0, 10).await.unwrap();
     api.genre_albums(genre, 0, 10).await.unwrap();
@@ -801,6 +819,10 @@ async fn call_with_a_question_and_an_account(server: &support::Server) {
     api.review(question).await.unwrap();
     api.decide_review(question, Verdict::Reject).await.unwrap();
 
+    let series = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
+    newest_album_in_series(&server.store, series, "The Bootleg Series").await;
+    assert_eq!(api.series(series).await.unwrap().albums.len(), 1);
+
     let account = api.sinks().await.unwrap().accounts[0].id;
     api.set_sink_enabled(account, false).await.unwrap();
     api.set_sink_enabled(account, true).await.unwrap();
@@ -844,6 +866,8 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     // Nor an extractor (409).
     ("admin_extractor_set_cookies", "admin_extractor"),
     ("admin_extractor_remove_cookies", "admin_extractor"),
+    // Nor a CD drive: no disc was ever copied (404).
+    ("admin_copy_disc_again", "admin_discs"),
     // Needs an identity provider.
     ("oidc_device_exchange", "token"),
     // The fixture's songs are only rows: nothing is written, so nothing is taken back.

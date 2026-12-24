@@ -6,6 +6,7 @@
   import Compared from "./Compared.svelte";
   import Proposal from "./Proposal.svelte";
   import Side from "./Side.svelte";
+  import Writes from "./Writes.svelte";
   interface Props {
     it: Schemas["ReviewDto"];
     decide: (verdict: Schemas["Verdict"]) => void;
@@ -16,7 +17,9 @@
   const { it, decide, take, later }: Props = $props();
   const words = $derived(asks(it.kind));
   const hint = $derived(it.decidable ? advice(it) : undefined);
-  const [first, ...others] = $derived(it.candidates ?? []);
+  const writes = $derived(it.writes ?? []);
+  /** The records it may be: one of them is right. Those behind a file's tags all say the same song. */
+  const [first, ...others] = $derived(writes.length > 0 ? [] : (it.candidates ?? []));
   const ours = $derived(it.sides.flatMap((s) => (s.now === null || s.now === undefined ? [] : [s.now])));
   /** Both sides in words; none while one of them is gone. */
   const both = $derived.by((): { left: Known; right: Known; names: [string, string] } | undefined => {
@@ -31,6 +34,7 @@
   <div class="sides">
     {#each it.sides as s, i (i)}<Side it={s} />{/each}
     {#if first !== undefined}<Proposal it={first} />{/if}
+    {#if writes.length > 0}<Writes tags={writes} from={it.candidates ?? []} />{/if}
   </div>
   {#if hint !== undefined}<p><b>Suggested: {hint.verdict === "accept" ? words.yes : words.no}.</b> {hint.why}</p>{/if}
   <div class="acts">

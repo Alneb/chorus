@@ -62,7 +62,8 @@ on its page; **Let chorus choose** undoes it.
 
 ## An album in one file
 When a CUE sheet (`.cue`) lies beside a long file, chorus shows and plays the songs in it one by one. Edit the sheet and
-scan again, and the songs follow. chorus never writes tags into such a file and never renames it.
+scan again, and the songs follow. Timed lyrics for the whole file (`Album.lrc` beside `Album.flac`) are divided among the
+songs too. chorus never writes tags into such a file and never renames it.
 
 ## One song on a single and on an album
 The same recording is often on a single, an album and a compilation. chorus treats it as one song that stands on several
@@ -77,6 +78,29 @@ choose **That is another recording**.
 If your server has a Discogs token, an artist's or album's page has a link to Discogs under **About**. It opens inside
 chorus: an album's editions, their labels, pressings and credits, an artist's other records. Every name leads to its own
 page. Nothing of it is kept, so it needs a connection.
+
+## Music you want
+
+**Library → Wanted** is your own list of music to get.
+
+- **Add to Wanted**, in an album's menu, puts the album there. When all of its songs are here already, it is wanted in
+  better quality.
+- **Want their new albums**, in an artist's menu, brings the albums they put out from now on to the list.
+- **Buy** opens the album at Bandcamp, Qobuz or Discogs. chorus buys nothing itself.
+
+An album moves to **Here now** by itself once the library has it as you wanted it. **Clear** empties that part.
+
+## Audio CDs
+
+Put an audio CD into the server's drive. chorus copies it in lossless quality, names it and adds it to the library, then
+the disc comes out. **Server → Library → Audio CDs** shows how far it is.
+
+- **checked** means that the copy is exactly the same as other people's.
+- When a song may have a fault, the disc stays in. Clean it, press **Copy again** and put it in once more.
+- A disc nobody knows is called "Audio CD" with the day. **Name it at MusicBrainz**, then **Copy again**, or change its
+  names yourself.
+
+Whoever runs the server has to [give chorus the drive](../DEPLOY.md#cd-drives) once.
 
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Playlists** in the side bar, or choose

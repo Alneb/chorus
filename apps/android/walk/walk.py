@@ -53,8 +53,10 @@ def library(p: Phone) -> None:
     p.tap("Library", last=True)
     if p.find("Your library") is None:
         p.tap("Library", last=True)
-    # Its tabs may be scrolled to the last ones.
-    if p.find("Albums") is None:
+    # Its tabs may be scrolled to the last ones, and one drag doesn't always bring back the first.
+    for _ in range(3):
+        if p.find("Albums") is not None:
+            break
         slide_tabs(p, 200, 1000)
 
 
@@ -68,7 +70,9 @@ def slide_tabs(p: Phone, start: int, end: int) -> None:
 
 def library_tab(p: Phone, tab: str) -> None:
     """One of the library's lists, or a page of the history; the tabs that don't fit are past the right edge."""
-    if p.find(tab) is None:
+    for _ in range(3):
+        if p.find(tab) is not None:
+            break
         slide_tabs(p, 900, 200)
     p.tap(tab)
 
@@ -1028,6 +1032,21 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.gone("A login page is in the way", 30)
 
 
+@step
+def taps_all_over(p: Phone) -> None:
+    """Fingers that know nothing of the app: it neither dies nor hangs. The last step: they may well sign it out."""
+    for seed in (11, 22, 33):
+        p.stop()
+        p.start()
+        time.sleep(4)  # whatever is there now
+        said = p.shell(f"monkey -p {APP} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 -v 600", wait=300)
+        (p.shots / f"taps-{seed}.log").write_text(said)
+        look(p, f"taps-{seed}")
+        for trouble in ("// CRASH", "// NOT RESPONDING"):
+            if (at := said.find(trouble)) >= 0:
+                raise Missing(f"series {seed}: " + " | ".join(said[at:].splitlines()[:6]))
+
+
 def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
@@ -1066,7 +1085,8 @@ def main() -> int:
         began = time.monotonic()
         why = ""
         try:
-            if name != "sign_in":
+            # The fingers start wherever the app is: the address the step before them signed in to is gone by then.
+            if name not in ("sign_in", "taps_all_over"):
                 home(p)
             f(p)
         except (Missing, TimeoutError, OSError, ValueError) as e:

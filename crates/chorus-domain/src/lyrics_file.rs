@@ -5,6 +5,8 @@
 use std::borrow::Cow;
 
 use crate::library_file::Sidecar;
+use crate::lyrics::{Line, Lyrics, Version};
+use crate::time::{DurationMs, Position};
 
 /// The text of a sidecar as LRC. LRC and plain text pass as they are; so does a file whose name
 /// promises a format it doesn't hold.
@@ -15,6 +17,29 @@ pub fn as_lrc(sidecar: Sidecar, text: &str) -> Cow<'_, str> {
         Sidecar::Ttml => ttml(text),
     };
     made.map_or(Cow::Borrowed(text), Cow::Owned)
+}
+
+/// The words of the song between `from` and `until` in a longer file, out of `whole`, the lyrics of all of it: the lines
+/// that begin there, timed from the song's beginning. `None`: it has none there, or they aren't timed, so nothing tells
+/// which song they are of.
+pub fn part_of(whole: &Version, from: DurationMs, until: Option<DurationMs>) -> Option<Version> {
+    let Lyrics::Synced(all) = whole.lyrics() else { return None };
+    let shifted = |at: Position| stamp(at.0.saturating_sub(from.0));
+    let here = all.lines().iter().filter(|l| l.at().0 >= from.0 && until.is_none_or(|u| l.at().0 < u.0));
+    let line = |l: &Line| {
+        let mut out = format!("[{}]", shifted(l.at()));
+        for w in l.words() {
+            out.extend(["<", &shifted(w.at()), ">", w.text()]);
+        }
+        if l.words().is_empty() {
+            out.push_str(l.text());
+        }
+        out
+    };
+    // Only pauses: nothing is sung.
+    here.clone().find(|l| !l.text().is_empty())?;
+    let body = here.map(line).collect::<Vec<_>>().join("\n");
+    Version::from_text(&body, whole.kind(), whole.language().cloned())
 }
 
 fn stamp(ms: u64) -> String {
@@ -330,6 +355,22 @@ mod tests {
         let v = version(Sidecar::Ttml, text);
         assert_eq!(v.sync(), LyricsSync::Word);
         assert_eq!(v.language().map(ToString::to_string).as_deref(), Some("es"));
+    }
+
+    #[test]
+    fn a_song_in_a_longer_file_gets_its_lines_of_the_whole() {
+        let of = |text: &str| Version::from_text(text, LyricsKind::Original, None).unwrap();
+        let whole = of("[la:es]\n[00:01.00]one\n[04:00.00]two\n[04:02.50]<04:02.50>word <04:03.00>by word\n[08:00.00]");
+        let cut = |from, until: Option<u64>| part_of(&whole, DurationMs(from), until.map(DurationMs));
+        let first = cut(0, Some(240_000)).unwrap();
+        assert_eq!((first.body(), first.sync()), ("[00:01.000]one", LyricsSync::Line));
+        let second = cut(240_000, Some(480_000)).unwrap();
+        assert_eq!(second.body(), "[00:00.000]two\n[00:02.500]<00:02.500>word <00:03.000>by word");
+        assert_eq!(second.language(), whole.language(), "it isn't said in the part");
+        assert_eq!(cut(480_000, None), None, "nothing is sung there");
+        assert_eq!(part_of(&of("just words"), DurationMs(0), None), None);
+        let early = of("[offset:+1000]\n[04:00.50]soon");
+        assert!(part_of(&early, DurationMs(240_000), None).is_none(), "shown sooner, it is the song before's");
     }
 
     #[test]

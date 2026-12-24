@@ -16,6 +16,7 @@ mod android;
 mod bridge;
 #[cfg(not(target_os = "android"))]
 mod desktop;
+mod disc;
 mod gate;
 mod media;
 #[cfg(not(target_os = "android"))]
@@ -211,6 +212,31 @@ fn log_to(files: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn set_up(app: &tauri::App) -> anyhow::Result<()> {
+    let files = files_dir(app)?;
+    log_to(&files)?;
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "chorus app starting");
+    let shared = app.state::<Arc<Shared>>().inner().clone();
+    let _ = shared.files.set(files);
+    #[cfg(not(target_os = "android"))]
+    let _ = shared.app.set(app.handle().clone());
+    #[cfg(target_os = "android")]
+    android::attach(shared.clone());
+    #[cfg(target_os = "linux")]
+    tauri::async_runtime::spawn(disc::watch_drive(
+        app.state::<Arc<disc::InTheDrive>>().inner().clone(),
+        shared.clone(),
+    ));
+    // Beside the window, which draws meanwhile; whatever the page asks waits for it.
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = shared.resume().await {
+            tracing::error!(error = format!("{e:#}"), "the stored login didn't start");
+        }
+        shared.launched.send_replace(true);
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -218,6 +244,7 @@ pub fn run() {
         // Before the window exists: its page calls commands before `setup` has run.
         .manage(Arc::new(Shared::new()))
         .manage(gate::AtGate::default())
+        .manage(Arc::new(disc::InTheDrive::default()))
         .register_asynchronous_uri_scheme_protocol("chorus-media", media::serve)
         .invoke_handler(tauri::generate_handler![
             bridge::api,
@@ -226,6 +253,8 @@ pub fn run() {
             player::player_views,
             player::sound,
             player::change_sound,
+            disc::disc_views,
+            disc::disc_songs,
             offline::offline_views,
             offline::offline_songs,
             offline::offline_pin,
@@ -245,25 +274,7 @@ pub fn run() {
             gate::gate_cancel,
             gate::pass_gate,
         ])
-        .setup(|app| {
-            let files = files_dir(app)?;
-            log_to(&files)?;
-            tracing::info!(version = env!("CARGO_PKG_VERSION"), "chorus app starting");
-            let shared = app.state::<Arc<Shared>>().inner().clone();
-            let _ = shared.files.set(files);
-            #[cfg(not(target_os = "android"))]
-            let _ = shared.app.set(app.handle().clone());
-            #[cfg(target_os = "android")]
-            android::attach(shared.clone());
-            // Beside the window, which draws meanwhile; whatever the page asks waits for it.
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = shared.resume().await {
-                    tracing::error!(error = format!("{e:#}"), "the stored login didn't start");
-                }
-                shared.launched.send_replace(true);
-            });
-            Ok(())
-        })
+        .setup(|app| Ok(set_up(app)?))
         .build(tauri::generate_context!());
     let app = match app {
         Ok(app) => app,

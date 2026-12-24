@@ -265,6 +265,12 @@ pub(crate) mod tests {
             let order: Vec<_> = q.entries().iter().map(|e| e.track).collect();
             assert_eq!(order, vec![a], "{algorithm:?}: the hidden song is left out");
         }
+        // The next pass of a repeated list is drawn anew, and leaves it out too.
+        let repeat = QueueOp::SetRepeat { repeat: chorus_domain::queue::Repeat::All };
+        let q = tx.edit_queue(user, QueueVersion(4), repeat).await.unwrap().unwrap().queue;
+        let on = QueueOp::Advance { from: q.current() };
+        let q = tx.edit_queue(user, q.version(), on).await.unwrap().unwrap().queue;
+        assert_eq!(q.entries().iter().map(|e| e.track).collect::<Vec<_>>(), [a], "and in the next pass");
         tx.commit().await.unwrap();
     }
 
@@ -351,6 +357,13 @@ pub(crate) mod tests {
         assert_eq!((tb.skips, tb.heard), (0, 1));
         assert!(tb.heard_ago_ms.is_some_and(|h| (59_000..120_000).contains(&h)), "{tb:?}");
         assert!(ta.weight().get() > 0.9 && tb.weight().get() < 0.2, "{ta:?} {tb:?}");
+
+        // An app is told the same, to shuffle without the server.
+        let told = store.plays_by_song(user).await.unwrap();
+        assert_eq!(told.len(), 2, "what was listened to, and what was only skipped: {told:?}");
+        let [h, skipped] = [1, 0].map(|plays| *told.iter().find(|h| h.plays == plays).unwrap());
+        assert_eq!((h.last, h.fond, h.skips), (Some(UnixMs(now - 60_000)), tb.fond, tb.skips));
+        assert_eq!((skipped.last, skipped.fond, skipped.skips), (None, 0, ta.skips));
     }
 
     #[tokio::test]

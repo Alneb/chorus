@@ -61,7 +61,10 @@ const fn group_policy(f: ReleaseGroupField) -> FieldPolicy {
             FieldPolicy::FileFirst
         }
         ReleaseGroupField::Description => FieldPolicy::Canonical,
-        ReleaseGroupField::SecondaryType | ReleaseGroupField::Genre | ReleaseGroupField::Link => FieldPolicy::Union,
+        ReleaseGroupField::SecondaryType
+        | ReleaseGroupField::Genre
+        | ReleaseGroupField::Link
+        | ReleaseGroupField::Series => FieldPolicy::Union,
     }
 }
 

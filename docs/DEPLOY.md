@@ -23,8 +23,8 @@ needs around it: the web pages, `ffmpeg`, and the extractor that plays songs fro
 ## Requirements
 | | |
 |---|---|
-| System | Linux on x86-64 |
-| Processor | For the published image, one with AVX2 (x86-64-v3: Intel since 2013, AMD since 2015). For an older one, build the image yourself with `docker build --build-arg TARGET_CPU=x86-64 -t chorus .` |
+| System | Linux on x86-64 or 64-bit ARM |
+| Processor | On ARM, any 64-bit one, such as a Raspberry Pi 4. On x86, for the published image, one with AVX2 (x86-64-v3: Intel since 2013, AMD since 2015). For an older one, build the image yourself with `docker build --build-arg TARGET_CPU=x86-64 -t chorus .` |
 | Disk | Room for the caches: by default up to 25 GB of played streams, 2 GiB of converted songs and 512 MiB of pictures. All three can be made smaller |
 | Address | An HTTPS address for browsers on other computers, see [HTTPS and a reverse proxy](#https-and-a-reverse-proxy) |
 
@@ -92,7 +92,7 @@ chorus's address and sign in. [People](guide/PEOPLE.md) describes how to add eve
 ### Letting chorus write to the music folder
 chorus writes to your music folders only for these:
 
-- downloads to the server;
+- downloads to the server, and copies of audio CDs;
 - tags you write into files, and files you move with **Tidy up**;
 - playlist files: every playlist as `.m3u8` and `.xspf`, in `Playlists/` in the first music folder.
 
@@ -111,6 +111,20 @@ To keep playlist files with a read-only music folder, leave the mode off and put
 Mount the folder into the container, for example `-v /mnt/more:/music2`, then add `/music2` under
 **Server → Library → Music folders**. A folder that can't be reached during a scan, such as an unmounted disk, is skipped
 and its songs are kept.
+
+<a id="cd-drives"></a>
+### CD drives
+An audio CD put into a drive of the server is copied into the music folder by itself. In a container, chorus needs the
+drive, what udev says about it, and the group that may read it:
+
+```yaml
+    devices: ["/dev/sr0:/dev/sr0"]
+    volumes: ["/run/udev:/run/udev:ro"]
+    group_add: ["11"] # the number in `stat -c %g /dev/sr0`
+```
+
+The music folder must be writable. A drive plugged in later needs a restart of the container. `CHORUS_COPY_CDS=false`
+switches it off. Without Docker, install `cyanrip`.
 
 ### Noticing new files
 chorus watches the music folders and scans a few seconds after the last change. Two cases need attention:
@@ -302,6 +316,8 @@ secret, keep it to yourself with `chmod 600`.
 | `--scan` | | off | Scan the music folders at the start; the server answers meanwhile, unless the library is still empty |
 | `--watch` | `CHORUS_WATCH` | `true` | Scan when files change |
 | `--read-only-library` | `CHORUS_READ_ONLY_LIBRARY` | off | Never write to a music folder |
+| `--copy-cds` | `CHORUS_COPY_CDS` | `true` | Copy audio CDs put into a [drive of the server](#cd-drives) |
+| `--cyanrip` | `CHORUS_CYANRIP` | `cyanrip` | The program that reads them |
 | `--playlist-sync-secs` | `CHORUS_PLAYLIST_SYNC_SECS` | `60` | Seconds between looks at the playlist files; 0 starts without them. First start only |
 | `--jellyfin-discovery` | `CHORUS_JELLYFIN_DISCOVERY` | `false` | Let Jellyfin apps on the network find chorus (UDP port 7359). A container needs the host's network for it |
 | | `RUST_LOG` | `info` | How much is logged, for example `debug` |
@@ -424,10 +440,11 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz; related artists from Last.fm, with its API account |
 | `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
 | `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
-| `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there by hand |
+| `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there |
 | `--fpcalc` | `CHORUS_FPCALC` | none | Chromaprint's `fpcalc`, to fingerprint files. The image doesn't have it |
 | `--acoustid-key-file` | `CHORUS_ACOUSTID_KEY_FILE` | none | File with an AcoustID application key, to ask which song a file sounds like. Needs `--fpcalc` |
 | `--acoustid-user-key-file` | `CHORUS_ACOUSTID_USER_KEY_FILE` | none | File with an AcoustID user key; the service requires it from 2027-01-01 |
+| `--identify-untagged` | `CHORUS_IDENTIFY_UNTAGGED` | `false` | Ask AcoustID and Discogs about files without tags, without a person asking. Needs their keys |
 | `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
 | `--music-map` | `CHORUS_MUSIC_MAP` | `music-map.db` beside the catalogue file | A map of who is played by the same people, for [radios](design/RADIO.md#the-map-of-music). Without it a radio knows fewer artists |
 
@@ -474,6 +491,7 @@ No service is sent your listens unless somebody connects an account for that.
 | Service | What it is sent | When |
 |---|---|---|
 | MusicBrainz | Artists, titles and recording codes of albums and of listens chorus can't place | By default |
+| MusicBrainz, AccurateRip | Where the songs of an audio CD begin, which tells the disc | When a CD is copied |
 | ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request. Once a day, a request for the list of new releases | By default |
 | Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |
@@ -483,8 +501,8 @@ No service is sent your listens unless somebody connects an account for that.
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |
 | fanart.tv | MusicBrainz ids of artists | With a key |
-| Discogs | The artist and title somebody looks up | With a token |
-| AcoustID | Fingerprints of files | With a key |
+| Discogs | The artist and title somebody looks up; with `--identify-untagged`, the artist and album in the folders' names of files without tags | With a token |
+| AcoustID | Fingerprints of songs somebody asks about; with `--identify-untagged`, of files without tags | With a key |
 | SponsorBlock | The first characters of a hash of a video's id | When switched on |
 | Last.fm, ListenBrainz | The listens of the people who connected an account | When connected |
 
@@ -536,8 +554,8 @@ has updated**: it stops with a message about a missing migration. To go back, se
 restore the backup you made before the update, and start. What happened since that backup is lost.
 
 ## Without Docker
-Each [release](https://github.com/alneb/chorus/releases) has `chorusd-X.Y.Z-x86_64-linux.tar.gz`, which runs on any x86-64
-processor, and `SHA256SUMS` to check it with. It holds the server only. You need besides:
+Each [release](https://github.com/alneb/chorus/releases) has `chorusd-X.Y.Z-x86_64-linux.tar.gz` and `chorusd-X.Y.Z-aarch64-linux.tar.gz`,
+which run on any x86-64 or 64-bit ARM processor, and `SHA256SUMS` to check it with. It holds the server only. You need besides:
 
 - **`ffmpeg`**, installed on the system.
 - **The web app**, built from the source of the same version with Node.js: `npm ci && npm run build` in `web/` makes
@@ -603,6 +621,7 @@ To update, install the next release's file the same way. `flatpak uninstall --us
 `~/.var/app/org.chorus.app/data/org.chorus.app/`.
 
 ## Limitations
-- There is no image for ARM and no desktop app for Windows or macOS [G-136].
+- The `edge` image is for x86-64 only; the releases are for ARM too.
+- There is no desktop app for Windows or macOS [G-136].
 - `flatpak update` doesn't find new releases of the desktop app [G-402].
 - The Flatpak doesn't take over the data of an installed `.deb` or `.rpm`: you sign in and download again [G-405].

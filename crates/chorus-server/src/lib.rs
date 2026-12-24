@@ -10,6 +10,7 @@ pub mod api_ports;
 pub mod config_file;
 mod discogs;
 pub mod discover;
+pub mod discs;
 pub mod found_by;
 pub mod hearing;
 pub mod housekeeping;
