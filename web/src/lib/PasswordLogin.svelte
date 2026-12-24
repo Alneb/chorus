@@ -1,6 +1,7 @@
 <script lang="ts">
   // The password form (mode `local` only).
   import { api } from "./api/client";
+  import { messageOf, mustBeDone } from "./data";
 
   let username = $state("");
   let password = $state("");
@@ -11,13 +12,14 @@
     event.preventDefault();
     busy = true;
     error = "";
-    const { response, error: refused } = await api.POST("/auth/login", { body: { username, password } });
-    busy = false;
-    if (response.status === 204) {
+    try {
+      mustBeDone(await api.POST("/auth/login", { body: { username, password } }));
       window.location.reload();
-      return;
+    } catch (e) {
+      error = messageOf(e);
+    } finally {
+      busy = false;
     }
-    error = refused?.error ?? `Sign-in failed (${String(response.status)}).`;
   }
 </script>
 

@@ -47,7 +47,7 @@
   function said(e: unknown): string {
     if (typeof e === "string") return e;
     if (typeof e === "object" && e !== null && "message" in e && typeof e.message === "string") return e.message;
-    return "Something went wrong.";
+    return "This app failed without saying why. Close it, open it and try again.";
   }
 
   async function look(event: SubmitEvent): Promise<void> {
@@ -128,7 +128,7 @@
   }
 
   async function copy(): Promise<void> {
-    await copyText(shown?.code ?? "").then(() => (copied = true), () => undefined);
+    await copyText(shown?.code ?? "").then(() => (copied = true), () => (problem = "The code couldn’t be copied. Type it over."));
   }
 
   function clock(s: number): string {

@@ -633,7 +633,10 @@ impl IntoResponse for ApiError {
                 (StatusCode::FORBIDDEN, "this origin may not use the session; open chorus at its public URL".to_owned())
             }
             Self::Rejected { status, why } => (status, why),
-            Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
+            Self::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "something failed inside chorus itself; the server's log says what".to_owned(),
+            ),
         };
         (status, axum::Json(ErrorBody::new(msg))).into_response()
     }

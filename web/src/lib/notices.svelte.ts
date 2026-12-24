@@ -19,13 +19,13 @@ class Notices {
     this.go();
   }
 
-  /** It stays while the pointer or the focus is on it. */
+  /** It stays while the pointer or the focus is on it, and as long as it takes to read. */
   readonly stay = (): void => {
     clearTimeout(this.#timer);
   };
   readonly go = (): void => {
     this.stay();
-    this.#timer = setTimeout(this.clear, this.offer === undefined ? 5000 : 9000);
+    this.#timer = setTimeout(this.clear, Math.max(this.offer === undefined ? 5000 : 9000, this.text.length * 75));
   };
 
   /** Take back what was just done, while the notice still offers it. */
