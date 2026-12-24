@@ -140,6 +140,9 @@ enum Cmd {
     /// How well the shufflers keep artists and albums apart on this library (read-only; a
     /// developer's measurement, SHUFFLE.md §Measured).
     ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
+    /// How the plays of lists, shuffles, radios and suggestions went, for each user (read-only; a developer's
+    /// measurement, SCROBBLES.md §Where a play came from). It names no song.
+    PlayOrigins(chorus_server::origins_cmd::PlayOriginsArgs),
     /// Import a listening history. Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
@@ -660,7 +663,7 @@ async fn main() -> anyhow::Result<()> {
             scan_and_relink(&store, root).await?;
             print_stats(&store).await?;
         }
-        cmd @ (Cmd::Stats | Cmd::Settings { .. } | Cmd::Jobs | Cmd::ShuffleMetrics(_)) => {
+        cmd @ (Cmd::Stats | Cmd::Settings { .. } | Cmd::Jobs | Cmd::ShuffleMetrics(_) | Cmd::PlayOrigins(_)) => {
             report_cmd(&store, cmd).await?;
         }
         Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, &store, cmd).await?,
@@ -704,6 +707,7 @@ async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
         Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(store, cmd).await,
         Cmd::Jobs => chorus_server::admin_cmd::jobs(store).await,
         Cmd::ShuffleMetrics(args) => chorus_server::shuffle_cmd::run(store, &args).await,
+        Cmd::PlayOrigins(args) => chorus_server::origins_cmd::run(store, &args).await,
         _ => anyhow::bail!("not a report command"),
     }
 }

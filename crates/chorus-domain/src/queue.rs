@@ -987,6 +987,7 @@ fn shuffled(
 }
 
 mod arrange;
+mod origin;
 mod whole;
 pub use whole::{DEAL_BELOW, DEALT_AHEAD};
 #[cfg(test)]

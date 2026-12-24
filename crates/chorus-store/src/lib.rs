@@ -216,8 +216,8 @@ pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable a
 pub use said::{ArtistSay, HiddenThing};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
-    DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
-    StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
+    DeletedListen, ListenInsert, ListenOrder, ListenRange, OriginPlay, PlayHeader, PlayProgress, PlayRefusal,
+    RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;

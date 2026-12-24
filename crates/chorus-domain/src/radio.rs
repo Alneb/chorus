@@ -122,6 +122,11 @@ crate::wire_enum! {
 }
 
 impl Known {
+    /// Whether the user heard the song before.
+    pub const fn is_heard(self) -> bool {
+        matches!(self, Self::Often | Self::Once | Self::Little)
+    }
+
     const fn share(self) -> f64 {
         match self {
             Self::Often | Self::Once => 1.0,
