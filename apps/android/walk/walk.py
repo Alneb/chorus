@@ -1028,6 +1028,21 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.gone("A login page is in the way", 30)
 
 
+@step
+def taps_all_over(p: Phone) -> None:
+    """Fingers that know nothing of the app: it neither dies nor hangs. The last step: they may well sign it out."""
+    for seed in (11, 22, 33):
+        p.stop()
+        p.start()
+        time.sleep(4)  # whatever is there now
+        said = p.shell(f"monkey -p {APP} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 -v 600", wait=300)
+        (p.shots / f"taps-{seed}.log").write_text(said)
+        look(p, f"taps-{seed}")
+        for trouble in ("// CRASH", "// NOT RESPONDING"):
+            if (at := said.find(trouble)) >= 0:
+                raise Missing(f"series {seed}: " + " | ".join(said[at:].splitlines()[:6]))
+
+
 def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
