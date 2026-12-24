@@ -194,7 +194,7 @@ tracks' ISRCs, then title and artist. At most five full records are read per edi
 | Outcome | When | Effect |
 |---|---|---|
 | Sure | An id in the tags says so; ISRCs agree on at least half of the tracks; or title and artists agree with every track, with half of the tracks, or with one shared id | Linked, as one event you can undo |
-| Doubtful | Less than that, but the titles agree or at least three tracks do | One question in the review inbox |
+| Doubtful | Less than that, but the titles agree, or all our tracks do and they are three or more | One question in the review inbox |
 | Nothing | No candidate fits | Asked again later, with a longer wait each time |
 
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date

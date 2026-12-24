@@ -61,8 +61,13 @@
   {#if saved !== undefined}
     {@const start = saved.default}
     {#if plan.work === undefined}
-      <p>chorus can put your music files in tidy folders and give them tidy names. First you see where each file would go, and nothing is touched until you say so. No file is ever written over, and you can put everything back afterwards. Plays, loves and playlists stay with their songs.</p>
-      {#if draft === start}<p>As chorus comes, it puts what it downloaded itself where downloads go now, and the other files in the folders Spotify and YTMusic in order (artist, then year and album, then the song). It leaves all others alone, and names that differ only in capitals or in characters like <code>:</code> and <code>?</code> too. You can change that with rules.</p>{/if}
+      <p>Puts your files in tidy folders with tidy names. You see every move first, and can put it all back.</p>
+      {#if draft === start}
+        <details>
+          <summary>What moves without rules of your own</summary>
+          <p>Downloads go where new ones go now. Files in the folders Spotify and YTMusic go into artist, then year and album. All others stay, and so do names that differ only in capitals or in characters like <code>:</code> and <code>?</code>.</p>
+        </details>
+      {/if}
       <details open={draft !== start || problem !== undefined}>
         <summary>The rules</summary>
         <label class="rules"><small>They are read from the top: the first one that fits a file says where it goes</small>

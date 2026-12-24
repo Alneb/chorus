@@ -28,7 +28,7 @@
     <WrittenTags />
     <fieldset>
       <legend>Changes to the library</legend>
-      <p>Everything chorus or a person changed, newest first. Each change can be taken back.</p>
+      <p>Newest first. Each can be taken back.</p>
       <Changes />
     </fieldset>
   {:else if tab === "missing"}
@@ -50,7 +50,7 @@
   {:else if tab === "names"}
     <fieldset>
       <legend>How a line of artists is read</legend>
-      <p>“Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>
+      <p>“Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. Say here how a line is read when chorus gets it wrong.</p>
       <Credits />
     </fieldset>
   {:else if tab === "files"}
@@ -65,8 +65,7 @@
     </fieldset>
   {:else}
     <fieldset>
-      <legend>Where names and facts come from</legend>
-      <p>What each place chorus asks about the music (MusicBrainz, the catalogue…) has answered so far.</p>
+      <legend>What each source has answered</legend>
       <Sources />
     </fieldset>
   {/if}
