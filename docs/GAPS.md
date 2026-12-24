@@ -117,7 +117,6 @@ Metadata, identification, lyrics, covers, tags and files.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
@@ -175,6 +174,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
+| G-004 | done | M5 | E | A running scan can be cancelled, and each kind of background work keeps its own records, so it goes on after a restart; one general jobs table would add nothing. | [API-ADMIN](design/API-ADMIN.md) |
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
 | G-019 | done | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits, samples and medleys (`crates/chorus-store/src/versions.rs`). | [IDENTITY](design/IDENTITY.md) |
@@ -457,9 +457,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 49 | 6 | 7 | 62 |
+| E: library quality | 50 | 5 | 7 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 286 | 41 | 38 | 365 |
+| **all** | 287 | 40 | 38 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
-| M5 | 15 | 2 | 4 | 21 |
+| M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 47 | 9 | 5 | 61 |

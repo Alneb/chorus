@@ -143,7 +143,15 @@ files. The crate declares it as traits in `crates/chorus-api/src/ports.rs`, and 
 (`crates/chorus-server/src/api_ports.rs`). Tests supply fakes. A server built without one answers "not available on this
 server".
 
-## Limitations
+## Jobs and restarts
 
-- There is no durable table of all background jobs: what `GET /api/admin/jobs` and `/background` show comes from each
-  job's own records [G-004].
+There is no single table of jobs. Each kind of work keeps what it needs to go on after a restart:
+
+| Work | After a restart |
+|---|---|
+| Downloads | The ones not finished are fetched |
+| Imports of listens | Go on where they were |
+| Tag writes and file moves | One that was cut off is settled before the server answers |
+| Scans | The next scan goes on from what the last one kept |
+| Slow repeated jobs | Run when their time comes, or at once if the last round failed or chorus is a new version |
+| Other repeated jobs | Run at once |

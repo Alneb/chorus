@@ -26,8 +26,9 @@
     const parts: string[] = [];
     if (j.began_at !== null && j.began_at !== undefined) parts.push(`running, began ${ago(j.began_at)}`);
     else if (j.state === "paused") parts.push("switched off in the settings");
-    if (j.failure !== null && j.failure !== undefined) parts.push(`the last time it failed: ${j.failure}`);
-    else if (j.ended_at !== null && j.ended_at !== undefined) parts.push(`last done ${ago(j.ended_at)}`);
+    const ended = j.ended_at !== null && j.ended_at !== undefined ? ` ${ago(j.ended_at)}` : "";
+    if (j.failure !== null && j.failure !== undefined) parts.push(`failed${ended}: ${j.failure}`);
+    else if (ended !== "") parts.push(`last done${ended}`);
     if (j.next_at !== null && j.next_at !== undefined) parts.push(`next ${at(j.next_at)}`);
     return parts.join(" · ");
   }
