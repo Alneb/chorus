@@ -172,7 +172,8 @@ pub async fn preview(
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
     let fill = fill(&mut body)?;
     let scopes = scopes(&state, body.of, body.also).await?;
-    let op = state.svc().tag_writes().plan(auth.principal.user().id, &scopes, &fill).await.map_err(op_err)?;
+    let op =
+        state.svc().tag_writes().plan(&state.art, auth.principal.user().id, &scopes, &fill).await.map_err(op_err)?;
     Ok((StatusCode::CREATED, Json(dto(op))))
 }
 
@@ -216,7 +217,7 @@ pub async fn apply(
     Path(id): Path<String>,
     Json(body): Json<TagWriteApply>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let op = state.scans.write_tags(&id, &body.plan_hash).await.map_err(op_err)?;
+    let op = state.scans.write_tags(&state.art, &id, &body.plan_hash).await.map_err(op_err)?;
     Ok((StatusCode::ACCEPTED, Json(dto(op))))
 }
 
@@ -231,7 +232,7 @@ pub async fn undo(
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let op = state.scans.take_back_tags(auth.principal.user().id, &id, None).await.map_err(op_err)?;
+    let op = state.scans.take_back_tags(&state.art, auth.principal.user().id, &id, None).await.map_err(op_err)?;
     Ok((StatusCode::ACCEPTED, Json(dto(op))))
 }
 
@@ -249,6 +250,10 @@ pub async fn undo_files(
     Path(id): Path<String>,
     Json(body): Json<TagWriteUndoFiles>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let op = state.scans.take_back_tags(auth.principal.user().id, &id, Some(&body.files)).await.map_err(op_err)?;
+    let op = state
+        .scans
+        .take_back_tags(&state.art, auth.principal.user().id, &id, Some(&body.files))
+        .await
+        .map_err(op_err)?;
     Ok((StatusCode::ACCEPTED, Json(dto(op))))
 }

@@ -4,6 +4,7 @@
 //! only then takes the file's name in one step. Whatever fails, the original is untouched.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use chorus_domain::tags::{TagChange, TagField, TagFormat, TagKind};
@@ -12,6 +13,7 @@ use chorus_store::FileFingerprint;
 use serde_json::Value;
 use tracing::{debug, warn};
 
+use super::covers::Cover;
 use super::disk::{has_room, may_write, plain};
 use super::native::{NativeTags, type_of};
 use crate::hearing::Ears;
@@ -72,16 +74,17 @@ pub fn copy_path(file: &Path, op: &str) -> PathBuf {
     file.with_file_name(format!(".{start}.{mark}.chorus-{op}.tmp"))
 }
 
-/// Change `file`'s tags by `changes`. Returns what the file is now.
-pub async fn rewrite_tags(
+/// Change `file`'s tags by `changes` (`cover`: the picture one of them puts in). Returns what the file is now.
+pub(super) async fn rewrite_tags(
     permit: &LibraryWrite,
     ears: &Ears,
     (file, seen): (&Path, Seen),
     op: &str,
     changes: &[TagChange],
+    cover: Option<Arc<Cover>>,
 ) -> Result<Seen, WriteRefusal> {
     let copy = copy_path(file, op);
-    let done = rewrite(permit, ears, (file, seen), &copy, changes).await;
+    let done = rewrite(permit, ears, (file, seen), &copy, (changes, cover)).await;
     if let Err(why) = &done {
         warn!(file = %file.display(), %why, "tags not written");
         if let Err(e) = tokio::fs::remove_file(&copy).await
@@ -98,11 +101,11 @@ async fn rewrite(
     ears: &Ears,
     (file, seen): (&Path, Seen),
     copy: &Path,
-    changes: &[TagChange],
+    (changes, cover): (&[TagChange], Option<Arc<Cover>>),
 ) -> Result<Seen, WriteRefusal> {
     debug!(stage = "copy", file = %file.display(), "writing tags into a copy");
     let (from, to, what) = (file.to_owned(), copy.to_owned(), changes.to_vec());
-    let written = tokio::task::spawn_blocking(move || write_copy(&from, seen, &to, &what))
+    let written = tokio::task::spawn_blocking(move || write_copy(&from, seen, &to, (&what, cover.as_deref())))
         .await
         .map_err(|e| WriteRefusal::Io(format!("the writer task failed: {e}")))??;
 
@@ -139,7 +142,12 @@ pub(super) fn writable(file: &Path) -> Result<(), WriteRefusal> {
 
 /// Steps 1 to 5 of the design: check the file is the one looked at, copy it, change the copy's tags
 /// and read them back.
-fn write_copy(file: &Path, seen: Seen, copy: &Path, changes: &[TagChange]) -> Result<Seen, WriteRefusal> {
+fn write_copy(
+    file: &Path,
+    seen: Seen,
+    copy: &Path,
+    (changes, cover): (&[TagChange], Option<&Cover>),
+) -> Result<Seen, WriteRefusal> {
     if fingerprint(file)? != seen.fp {
         return Err(WriteRefusal::Changed);
     }
@@ -155,7 +163,7 @@ fn write_copy(file: &Path, seen: Seen, copy: &Path, changes: &[TagChange]) -> Re
     let kind = type_of(copy).map_err(WriteRefusal::Tags)?;
     let mut tags = NativeTags::read(copy, kind).map_err(WriteRefusal::Tags)?;
     for c in changes {
-        tags.set(c.field, &c.after).map_err(WriteRefusal::Tags)?;
+        put(&mut tags, c.field, &c.after, cover).map_err(WriteRefusal::Tags)?;
     }
     tags.save(copy).map_err(WriteRefusal::Tags)?;
 
@@ -164,11 +172,26 @@ fn write_copy(file: &Path, seen: Seen, copy: &Path, changes: &[TagChange]) -> Re
         return Err(WriteRefusal::Check(format!("{} doesn't read back", c.field)));
     }
     let after = raw_tags(copy)?;
-    let fields: Vec<TagField> = changes.iter().map(|c| c.field).collect();
-    if others(&before, now.format(), &fields)? != others(&after, now.format(), &fields)? {
+    if others(&before, now.format(), changes)? != others(&after, now.format(), changes)? {
         return Err(WriteRefusal::Check("another tag or a picture would change".into()));
     }
     Ok(Seen { fp: fingerprint(copy)?, tags: after.hash })
+}
+
+/// Set `field` to `values`; a picture among them is `cover`.
+pub(super) fn put(
+    tags: &mut NativeTags,
+    field: TagField,
+    values: &[String],
+    cover: Option<&Cover>,
+) -> Result<(), String> {
+    match (field, values) {
+        (TagField::Cover, [hash]) => {
+            let cover = cover.filter(|c| c.hash == *hash).ok_or("its album shows another cover now: look again")?;
+            tags.set_cover(cover)
+        }
+        _ => tags.set(field, values),
+    }
 }
 
 /// A server running as root writes into another user's library: the file stays that user's.
@@ -193,13 +216,24 @@ pub fn same(field: TagField, a: &[String], b: &[String]) -> bool {
     }
 }
 
-/// Everything the raw tags hold besides `fields`: each item and each picture, one line each. The
+/// Whether the file holds any picture, in whichever of its tags.
+pub(super) fn pictured(raw: &RawTagsJson) -> bool {
+    serde_json::from_str::<Value>(&raw.json).is_ok_and(|all| all["pictures"].as_array().is_some_and(|p| !p.is_empty()))
+}
+
+/// Everything the raw tags hold besides what `changes` names: each item and each picture, one line each. The
 /// version a tag names itself by is left out (an `ID3v2.3` tag is written as 2.4).
-pub(super) fn others(raw: &RawTagsJson, format: TagFormat, fields: &[TagField]) -> Result<Vec<String>, WriteRefusal> {
+pub(super) fn others(raw: &RawTagsJson, format: TagFormat, changes: &[TagChange]) -> Result<Vec<String>, WriteRefusal> {
     let all: Value = serde_json::from_str(&raw.json).map_err(|e| WriteRefusal::Check(e.to_string()))?;
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let mut out = Vec::new();
-    for (n, p) in list(&all["pictures"]).iter().enumerate() {
+    // A picture that is put in or taken out; any other stays, in its order.
+    let ours = |p: &&Value| {
+        let mut asked =
+            changes.iter().filter(|c| c.field == TagField::Cover).flat_map(|c| c.before.iter().chain(&c.after));
+        asked.any(|hash| p["hash"] == **hash)
+    };
+    for (n, p) in list(&all["pictures"]).iter().filter(|p| !ours(p)).enumerate() {
         out.push(format!("picture {n} {p}"));
     }
     for tag in list(&all["tags"]) {
@@ -211,7 +245,7 @@ pub(super) fn others(raw: &RawTagsJson, format: TagFormat, fields: &[TagField]) 
         };
         for item in list(&tag["items"]) {
             let key = item["key"].as_str().unwrap_or_default();
-            let asked = fields.iter().any(|f| f.native(format).is(format, key, item["desc"].as_str()));
+            let asked = changes.iter().any(|c| c.field.native(format).is(format, key, item["desc"].as_str()));
             // The same field in another tag of the file (ID3v1) is not ours to change.
             if !(main && asked) {
                 out.push(format!("{} {item}", if main { "main" } else { name }));

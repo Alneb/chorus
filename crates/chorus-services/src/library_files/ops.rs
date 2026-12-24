@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
@@ -18,10 +19,14 @@ use chorus_store::{
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 
+use super::covers::{Cover, Covers, Shelf};
 use super::native::{NativeTags, type_of};
-use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same, writable};
+use super::rewrite::{
+    Seen, WriteRefusal, copy_path, fingerprint, pictured, put, raw_tags, rewrite_tags, same, writable,
+};
 use super::said;
 use super::table::{Held, held};
+use crate::art::ArtCache;
 use crate::hearing::Ears;
 use crate::library_writes::permit;
 use crate::scans::Scans;
@@ -87,7 +92,8 @@ pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -
 }
 
 /// Look at the files and say what writing `fill` into them would change. Nothing is written.
-pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+pub async fn plan(shelf: Shelf<'_>, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+    let store = shelf.store;
     let mut files = files_of(store, scopes, MOST_FILES).await?;
     let all = match fill {
         Fill::Typed(sets) => typed(sets)?,
@@ -100,15 +106,26 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill
         }
     }
     let mut items = Vec::with_capacity(files.len());
+    let mut covers = Covers::default();
     for f in files {
+        let mut cover = None;
         let wanted = match fill {
-            Fill::Library(fields) => said(store, f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default(),
+            Fill::Library(fields) => match said(store, f.file).await? {
+                Some(t) => {
+                    if fields.contains(&TagField::Cover) {
+                        cover = covers.of(shelf, t.release).await?;
+                    }
+                    let picture = cover.iter().map(|c| (TagField::Cover, vec![c.hash.clone()]));
+                    from_library(&t, fields).into_iter().chain(picture).collect()
+                }
+                None => Vec::new(),
+            },
             Fill::Typed(_) => all.clone(),
             // Of many typed one by one, the person must know which is wrong.
             Fill::Each(sets) => typed(sets.get(&f.file).map_or(&[], Vec::as_slice))
                 .map_err(|e| OpError::Refused(format!("{}: {e}", f.at.path().as_path().display())))?,
         };
-        items.push(looked_at(f, wanted).await?);
+        items.push(looked_at(f, wanted, cover).await?);
     }
     keep(store, OpKind::TagWrite, user, None, &items).await
 }
@@ -118,6 +135,9 @@ fn typed(sets: &[TagSet]) -> Result<Vec<(TagField, Vec<String>)>, OpError> {
     let mut named = HashSet::new();
     sets.iter()
         .map(|s| {
+            if s.field == TagField::Cover {
+                return Err(OpError::Refused("a cover is not for typing: it comes from the album".into()));
+            }
             if s.field == TagField::ChorusRecording {
                 return Err(OpError::Refused("chorus’s own id is not for typing".into()));
             }
@@ -186,18 +206,27 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
 }
 
 /// One file of a plan: what its tags hold now next to `wanted`.
-async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Result<NewItem, OpError> {
+async fn looked_at(
+    f: IndexedFile,
+    wanted: Vec<(TagField, Vec<String>)>,
+    cover: Option<Arc<Cover>>,
+) -> Result<NewItem, OpError> {
     let path = f.at.abs();
     let read = move || -> Result<(Seen, Vec<TagChange>), WriteRefusal> {
-        let seen = Seen { fp: fingerprint(&path)?, tags: raw_tags(&path)?.hash };
+        let raw = raw_tags(&path)?;
+        let seen = Seen { fp: fingerprint(&path)?, tags: raw.hash };
         let mut tags =
             NativeTags::read(&path, type_of(&path).map_err(WriteRefusal::Tags)?).map_err(WriteRefusal::Tags)?;
         let mut changes = Vec::new();
         for (field, after) in wanted {
+            // A picture somebody put into the file is never replaced.
+            if field == TagField::Cover && pictured(&raw) {
+                continue;
+            }
             let before = tags.get(field);
             if !same(field, &before, &after) {
                 // Said now rather than half-way through the writing.
-                tags.set(field, &after).map_err(WriteRefusal::Tags)?;
+                put(&mut tags, field, &after, cover.as_deref()).map_err(WriteRefusal::Tags)?;
                 changes.push(TagChange { field, before, after });
             }
         }
@@ -258,19 +287,22 @@ pub(super) async fn begin(store: &Store, kind: OpKind, uuid: &str, plan_hash: &s
 }
 
 /// Write a begun plan, file by file. One that refuses is told in the log and doesn't stop the others.
-async fn run(store: &Store, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
+async fn run(shelf: Shelf<'_>, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
+    let store = shelf.store;
     let _one = WRITING.lock().await;
     info!(op = %op.uuid, files = op.counts.planned, "writing tags");
-    let mut dirs = Dirs::default();
+    let (mut dirs, mut covers) = (Dirs::default(), Covers::default());
     for i in files(store, op, ItemState::Planned).await? {
         let path = dirs.path(store, &i.item).await?;
+        let changes = tags_of(&i.item.change);
         // Asked for each file: switching the library to read-only stops a long write.
         let outcome = match (permit(store).await?, i.item.seen.tags) {
             (None, _) => Outcome::Failed("the library was made read-only".into()),
             (_, None) => Outcome::Failed("its tags weren't read".into()),
             (Some(permit), Some(tags)) => {
                 let seen = Seen { fp: i.item.seen.fp, tags };
-                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, tags_of(&i.item.change)).await {
+                let cover = cover_in(shelf, &mut covers, i.item.file, changes).await?;
+                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, changes, cover).await {
                     Ok(now) => Outcome::Done(FileSeen { fp: now.fp, tags: Some(now.tags) }),
                     Err(why) => Outcome::Failed(why.to_string()),
                 }
@@ -279,6 +311,22 @@ async fn run(store: &Store, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
         note(store, op.id, i.seq, &outcome).await?;
     }
     finish(store, op, OpState::Done).await
+}
+
+/// The picture `changes` put into `file`: its album's cover, which may be another one by now; writing then refuses.
+async fn cover_in(
+    shelf: Shelf<'_>,
+    covers: &mut Covers,
+    file: i64,
+    changes: &[TagChange],
+) -> Result<Option<Arc<Cover>>, OpError> {
+    if !changes.iter().any(|c| c.field == TagField::Cover && !c.after.is_empty()) {
+        return Ok(None);
+    }
+    match said(shelf.store, file).await? {
+        Some(t) => Ok(covers.of(shelf, t.release).await?),
+        None => Ok(None),
+    }
 }
 
 /// The tags an item changes; a move changes none.
@@ -394,8 +442,14 @@ impl TagWrites<'_> {
     ///
     /// # Errors
     /// No files there, or too many.
-    pub async fn plan(&self, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
-        plan(self.store, user, scopes, fill).await
+    pub async fn plan(
+        &self,
+        art: &ArtCache,
+        user: UserId,
+        scopes: &[FileScope],
+        fill: &Fill,
+    ) -> Result<OpRow, OpError> {
+        plan(Shelf { store: self.store, art }, user, scopes, fill).await
     }
 
     /// What the files of `scopes` hold in these fields now.
@@ -412,13 +466,13 @@ impl Scans {
     ///
     /// # Errors
     /// A read-only library, a plan written already or not the one the person saw.
-    pub async fn write_tags(&self, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    pub async fn write_tags(&self, art: &ArtCache, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
         let (store, _) = self.parts();
         let op = begin(store, OpKind::TagWrite, uuid, plan_hash).await?;
-        let (this, begun) = (self.clone(), op.clone());
+        let (this, begun, art) = (self.clone(), op.clone(), art.clone());
         tokio::spawn(async move {
             let (store, ears) = this.parts();
-            if let Err(e) = run(store, ears, &begun).await {
+            if let Err(e) = run(Shelf { store, art: &art }, ears, &begun).await {
                 warn!(op = %begun.uuid, error = %e, "writing tags ended early");
                 if let Err(e) = close(store, &begun).await {
                     warn!(op = %begun.uuid, error = %e, "its log stays open until the next start");
@@ -435,25 +489,32 @@ impl Scans {
     ///
     /// # Errors
     /// A file was changed since, or it was taken back already; as [`Self::write_tags`] otherwise.
-    pub async fn take_back_tags(&self, user: UserId, uuid: &str, only: Option<&[u32]>) -> Result<OpRow, OpError> {
+    pub async fn take_back_tags(
+        &self,
+        art: &ArtCache,
+        user: UserId,
+        uuid: &str,
+        only: Option<&[u32]>,
+    ) -> Result<OpRow, OpError> {
         let plan = way_back(self.parts().0, user, uuid, only).await?;
-        self.write_tags(&plan.uuid, &plan.plan_hash).await
+        self.write_tags(art, &plan.uuid, &plan.plan_hash).await
     }
 }
 
 /// [`Scans::write_tags`], waited for.
 #[cfg(test)]
-pub(super) async fn apply(store: &Store, ears: &Ears, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+pub(super) async fn apply(shelf: Shelf<'_>, ears: &Ears, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    let store = shelf.store;
     let op = begin(store, OpKind::TagWrite, uuid, plan_hash).await?;
-    run(store, ears, &op).await?;
+    run(shelf, ears, &op).await?;
     store.library_op_row(op.id).await?.ok_or(OpError::NotFound)
 }
 
 /// [`Scans::take_back_tags`], waited for.
 #[cfg(test)]
-pub(super) async fn undo(store: &Store, ears: &Ears, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
-    let plan = way_back(store, user, uuid, None).await?;
-    apply(store, ears, &plan.uuid, &plan.plan_hash).await
+pub(super) async fn undo(shelf: Shelf<'_>, ears: &Ears, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+    let plan = way_back(shelf.store, user, uuid, None).await?;
+    apply(shelf, ears, &plan.uuid, &plan.plan_hash).await
 }
 
 async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {

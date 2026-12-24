@@ -15,8 +15,8 @@ use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::file::{AudioFile, FileType};
 use lofty::flac::FlacFile;
 use lofty::id3::v2::{
-    CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, TextInformationFrame, TimestampFrame,
-    UniqueFileIdentifierFrame,
+    AttachedPictureFrame, CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, TextInformationFrame,
+    TimestampFrame, UniqueFileIdentifierFrame,
 };
 use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
@@ -27,6 +27,8 @@ use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::probe::Probe;
 use lofty::tag::items::Timestamp;
 use lofty::tag::{Accessor, TagExt};
+
+use super::covers::{Cover, hash_of};
 
 /// Room left in the tag for a later edit.
 const PADDING: u32 = 4096;
@@ -112,6 +114,9 @@ impl NativeTags {
 
     /// The field's values as the tag holds them (none: not there).
     pub fn get(&self, field: TagField) -> Vec<String> {
+        if field == TagField::Cover {
+            return self.pictures();
+        }
         let key = field.native(self.format());
         let values = match self {
             Self::Id3(t) => id3_get(t, key),
@@ -124,8 +129,15 @@ impl NativeTags {
     /// Replace the field's values; none removes it. `values` passed `TagField::check`.
     ///
     /// # Errors
-    /// The format can't hold them.
+    /// The format can't hold them, or they name a picture, whose bytes only [`Self::set_cover`] has.
     pub fn set(&mut self, field: TagField, values: &[String]) -> Result<(), String> {
+        if field == TagField::Cover {
+            if !values.is_empty() {
+                return Err("a picture is more than its hash".into());
+            }
+            self.drop_pictures();
+            return Ok(());
+        }
         let key = field.native(self.format());
         match self {
             Self::Id3(t) => id3_set(t, key, values),
@@ -135,6 +147,50 @@ impl NativeTags {
             }
             Self::Mp4(t) => mp4_set(t, field, key, values),
         }
+    }
+
+    /// The hash of every picture.
+    fn pictures(&self) -> Vec<String> {
+        match self {
+            Self::Id3(t) => t
+                .into_iter()
+                .filter_map(|f| match f {
+                    Frame::Picture(f) => Some(hash_of(&f.picture)),
+                    _ => None,
+                })
+                .collect(),
+            Self::Vorbis(t) => t.pictures().iter().map(|(p, _)| hash_of(p)).collect(),
+            Self::Mp4(t) => t.pictures().into_iter().flatten().map(hash_of).collect(),
+        }
+    }
+
+    fn drop_pictures(&mut self) {
+        match self {
+            Self::Id3(t) => t.retain(|f| !matches!(f, Frame::Picture(_))),
+            Self::Vorbis(t) => {
+                t.remove_pictures();
+            }
+            Self::Mp4(t) => t.remove_pictures(),
+        }
+    }
+
+    /// Make `cover` the file's only picture.
+    ///
+    /// # Errors
+    /// Its size can't be read, which FLAC and Ogg store with it.
+    pub(super) fn set_cover(&mut self, cover: &Cover) -> Result<(), String> {
+        let cover = cover.picture.clone();
+        self.drop_pictures();
+        match self {
+            Self::Id3(t) => {
+                t.insert(Frame::Picture(AttachedPictureFrame::new(TextEncoding::UTF8, cover)));
+            }
+            Self::Vorbis(t) => {
+                t.insert_picture(cover, None).map_err(|e| format!("the cover can't be used: {e}"))?;
+            }
+            Self::Mp4(t) => t.insert_picture(cover),
+        }
+        Ok(())
     }
 
     /// Write the tag into the file at `path`, which must be a copy: a failure half-way leaves it
@@ -453,6 +509,8 @@ mod tests {
             TagKind::Uuids => vals(&["5b11f4ce-a62d-471e-81fc-a69a8278c7da", "11111111-1111-4111-8111-111111111111"]),
             TagKind::Isrcs => vals(&["GBBKS0700586"]),
             TagKind::Flag => vals(&["1"]),
+            // Its bytes are asked for elsewhere (`tests.rs`).
+            TagKind::Picture => Vec::new(),
         }
     }
 

@@ -58,6 +58,7 @@ the other fields are written only with values you type.
 | `composer` | `TCOM` | `COMPOSER` | `©wrt` | yes |
 | `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | once measured |
 | `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
+| `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | yes, when chosen, into files without a picture; it can't be typed |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
 These can be typed but are not filled from the library: the sort names, `script`, `language`,
@@ -66,6 +67,15 @@ These can be typed but are not filled from the library: the sort names, `script`
 
 Without a choice of fields, a write covers `title`, `artist`, `album`, `album_artist`, `track_number`, `disc_number` and
 `date`.
+
+### Covers
+
+The album's own cover, the one chorus shows for that edition, goes in as the front cover. Another edition's cover is
+never used. A file that holds any picture keeps it and gets no other.
+
+JPEG and PNG up to 8 MiB are written as they are. Another kind, or a larger picture, becomes a JPEG with sides of at most
+1,500 pixels. A plan names the picture by the hash of its bytes; if the album shows another cover by the time the file is
+written, that file is left alone. Undo takes the picture out again.
 
 ## Writing a file safely
 
@@ -258,7 +268,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 ## Limitations
 
-- APE tags, pictures and the credits besides the composer are not written [G-190].
+- APE tags and the credits besides the composer are not written [G-190].
 - The undo of a move can't be limited to some of its files.
 - There is no `chorusd` command for tags [G-197].
 - The terminal app has no screens for tags or moves [G-198].

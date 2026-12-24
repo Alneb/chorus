@@ -2,12 +2,14 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use chorus_domain::tags::{TagChange, TagField};
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::tag::{ItemKey, Tag, TagExt};
 
+use super::covers::Cover;
 use super::native::{NativeTags, type_of};
 use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, others, raw_tags, rewrite_tags};
 use crate::hearing::Ears;
@@ -74,7 +76,7 @@ async fn tags_are_written_and_taken_back_in_every_format() {
             change(TagField::TrackPeak, &["1.047129"]),
             change(TagField::Composer, &["Bach"]),
         ];
-        let now = rewrite_tags(&permit, &ears, (&path, before), "a", &there)
+        let now = rewrite_tags(&permit, &ears, (&path, before), "a", &there, None)
             .await
             .unwrap_or_else(|e| panic!("{kind:?}: {e}"));
         assert_eq!(now, seen(&path), "{kind:?}: what is told is what is there");
@@ -97,7 +99,7 @@ async fn tags_are_written_and_taken_back_in_every_format() {
             change(TagField::TrackPeak, &[]),
             change(TagField::Composer, &[]),
         ];
-        if let Err(e) = rewrite_tags(&permit, &ears, (&path, now), "b", &back).await {
+        if let Err(e) = rewrite_tags(&permit, &ears, (&path, now), "b", &back, None).await {
             panic!("{kind:?}: {e}");
         }
         // An MP4 item put back comes last, which says nothing: what is there is compared, not the order.
@@ -138,7 +140,8 @@ async fn a_number_written_with_its_total_stays_as_it_is() {
         .into_iter()
         .enumerate()
         {
-            let done = rewrite_tags(&permit, &ears, (&path, now), &n.to_string(), &[change(field, &[after])]).await;
+            let done =
+                rewrite_tags(&permit, &ears, (&path, now), &n.to_string(), &[change(field, &[after])], None).await;
             now = done.unwrap_or_else(|e| panic!("{kind:?}: {e}"));
             assert_eq!(numbered(&path), ["DISCNUMBER=01", says], "{kind:?}");
         }
@@ -158,7 +161,8 @@ async fn a_read_only_file_is_left_alone() {
         return;
     }
     let asked = [change(TagField::Title, &["New"])];
-    let refused = rewrite_tags(&LibraryWrite::for_tests(), &Ears::default(), (&path, seen(&path)), "a", &asked).await;
+    let refused =
+        rewrite_tags(&LibraryWrite::for_tests(), &Ears::default(), (&path, seen(&path)), "a", &asked, None).await;
     assert_eq!(refused, Err(WriteRefusal::Io("the file is read-only".into())));
     assert_eq!(files_in(dir.path()), 1);
 }
@@ -170,16 +174,16 @@ async fn a_file_somebody_else_changed_is_left_alone() {
     let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
     let looked_at = seen(&path);
     let first = [change(TagField::Title, &["Theirs"])];
-    rewrite_tags(&permit, &ears, (&path, looked_at), "a", &first).await.unwrap();
+    rewrite_tags(&permit, &ears, (&path, looked_at), "a", &first, None).await.unwrap();
     let theirs = std::fs::read(&path).unwrap();
 
     let mine = [change(TagField::Title, &["Mine"])];
-    let refused = rewrite_tags(&permit, &ears, (&path, looked_at), "b", &mine).await;
+    let refused = rewrite_tags(&permit, &ears, (&path, looked_at), "b", &mine, None).await;
     assert_eq!(refused, Err(WriteRefusal::Changed));
     assert_eq!(std::fs::read(&path).unwrap(), theirs);
     assert_eq!(files_in(dir.path()), 1);
     let gone = dir.path().join("gone.flac");
-    assert_eq!(rewrite_tags(&permit, &ears, (&gone, looked_at), "c", &mine).await, Err(WriteRefusal::Missing));
+    assert_eq!(rewrite_tags(&permit, &ears, (&gone, looked_at), "c", &mine, None).await, Err(WriteRefusal::Missing));
 }
 
 #[tokio::test]
@@ -190,8 +194,41 @@ async fn a_file_that_cant_be_checked_is_left_alone() {
     // Nothing to compare the sound with: the copy is thrown away.
     let deaf = Ears::new(dir.path().join("no-such-program"), None);
     let asked = [change(TagField::Title, &["New"])];
-    let refused = rewrite_tags(&LibraryWrite::for_tests(), &deaf, (&path, seen(&path)), "a", &asked).await;
+    let refused = rewrite_tags(&LibraryWrite::for_tests(), &deaf, (&path, seen(&path)), "a", &asked, None).await;
     assert!(matches!(refused, Err(WriteRefusal::Check(_))), "{refused:?}");
     assert_eq!(std::fs::read(&path).unwrap(), was);
     assert!(!copy_path(&path, "a").exists());
+}
+
+/// A cover goes into every format and comes out of it, and nothing else in the file changes.
+#[tokio::test]
+async fn a_cover_goes_in_and_out_of_every_format() {
+    let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
+    let cover = Arc::new(Cover::of(include_bytes!("../../../../web/public/icon-192.png").to_vec()).unwrap());
+    for kind in KINDS {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(path) = song(dir.path(), kind) else { return };
+        let held = || NativeTags::read(&path, type_of(&path).unwrap()).unwrap().get(TagField::Cover);
+        let had = held();
+        assert_eq!(had, [cover.hash.clone()], "{kind:?}");
+        let out = [TagChange { field: TagField::Cover, before: had.clone(), after: Vec::new() }];
+        let now = rewrite_tags(&permit, &ears, (&path, seen(&path)), "a", &out, None).await.unwrap();
+        assert!(held().is_empty(), "{kind:?}");
+
+        let back = [TagChange { field: TagField::Cover, before: Vec::new(), after: had.clone() }];
+        let without = rewrite_tags(&permit, &ears, (&path, now), "b", &back, None).await;
+        assert!(matches!(without, Err(WriteRefusal::Tags(_))), "{kind:?}: {without:?}");
+        rewrite_tags(&permit, &ears, (&path, now), "c", &back, Some(cover.clone())).await.unwrap();
+        assert_eq!(held(), had, "{kind:?}");
+        assert_eq!(files_in(dir.path()), 1, "{kind:?}");
+    }
+}
+
+/// A picture some players can't show becomes a JPEG; what is no picture is no cover.
+#[test]
+fn a_cover_is_a_jpeg_or_a_png() {
+    let mut webp = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(4, 4).write_to(&mut webp, image::ImageFormat::WebP).unwrap();
+    assert_eq!(Cover::of(webp.into_inner()).unwrap().picture.mime_type(), Some(&MimeType::Jpeg));
+    assert!(Cover::of(b"<html>".to_vec()).is_none());
 }
