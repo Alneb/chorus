@@ -5,24 +5,18 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-52 migrations, 117 tables, 110 in use.
+53 migrations, 116 tables, 111 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
 | `copy.stream_index` | G-060 |
 | `external_id.label_id` | G-057 |
 | `external_id.series_id` | G-057 |
-| `file.content_hash` | G-443 |
 | `label` | G-057 |
-| `library_root.scan_rules` | G-443 |
-| `mb_redirect` | G-443 |
-| `medium.disc_id` | G-443 |
 | `release_group_series` | G-057 |
 | `release_label` | G-057 |
 | `release_video` | G-057 |
 | `series` | G-057 |
-| `work` | G-443 |
-| `work_alias.locale` | G-443 |
 
 ## API
 

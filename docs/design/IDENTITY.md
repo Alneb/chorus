@@ -197,4 +197,6 @@ titles say the same but for the remaster.
 - A song's page lists the remixes, edits and samples of it that are here, and what it was made from.
   A medley's page lists its songs, and theirs the medley: those chorus finds itself, and those MusicBrainz names by their works.
 - Fingerprints are not compared.
-- Downloads made by early versions may have no `service`. It can be set by hand [G-412].
+- `service` is known for what chorus downloaded itself and for files under a folder named after one, such as `Spotify/`.
+  Files another program put under `Downloads/` have none, as their tags seldom say it, and chorus doesn't guess. It can be
+  set by hand, and a file moved under such a folder takes its service.

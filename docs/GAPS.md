@@ -131,9 +131,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
-| G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
-| G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
-| G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`, and nothing reads the table `work`. | [STATUS](reports/STATUS.md) |
 
 ### F: Later
 
@@ -386,6 +383,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-376 | done | M8 | B | What is playing now links to its song, album and artist. | [WEB](design/WEB.md) |
 | G-379 | done | M1 | A | The terminal app's sign-in through an identity provider also brings the user's groups. | [AUTH](design/AUTH.md) |
 | G-380 | done | M6 | D | A phone can control other devices and take playback back. | [CONNECT](design/CONNECT.md) |
+| G-382 | done | M5 | E | A stream filed alone is no longer asked about beside an album of its name, unless it is about as long as a song there. Two whole albums of one artist and name without a song in common stay a question, as nothing tells which it is. | [IDENTITY](design/IDENTITY.md) |
 | G-383 | done | M3 | B | Dead connections are noticed, and a transfer to a device that does not start is reported. | [CONNECT](design/CONNECT.md) |
 | G-386 | done | M6 | C | Discover names the services that did not answer in one line. | [WEB](design/WEB.md) |
 | G-388 | done | M8 | C | The pictures of suggested artists and albums are fetched ahead. | [COVER-ART](design/COVER-ART.md) |
@@ -407,6 +405,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
+| G-412 | done | M4 | E | The service is not guessed, by design, for files another program downloaded into a folder that names none: their tags seldom say it. It can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | The service a copy came from can be corrected. | [STORE](design/STORE.md) |
 | G-421 | done | M4 | D | The players show the progress and the failures of a loading stream. | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | done | M8 | B | All albums of an artist can be downloaded in one step. | [DISCOVERY](design/DISCOVERY.md) |
@@ -415,6 +414,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-431 | done | M4 | E | A disk mounted inside a library directory is noticed. | [API-CURATION](design/API-CURATION.md) |
 | G-440 | done | M4 | E | A picture that could not be fetched for a moment is not remembered as missing. | [COVER-ART](design/COVER-ART.md) |
 | G-441 | done | M4 | E | A rejected review question can be undone. | [API-CURATION](design/API-CURATION.md) |
+| G-443 | done | M4 | E | Columns and a table that nothing ever wrote are gone from the schema (`crates/chorus-store/migrations/0064_unused_columns.sql`). | [STORE](design/STORE.md) |
 | G-444 | done | M6 | D | The browser's player skips the segments of a video that are not music. | [DISCOVERY](design/DISCOVERY.md) |
 | G-445 | done | M4 | E | The artist of an album can be changed. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-446 | done | M6 | D | The artist page shows popular songs, the discography and related artists. | [WEB](design/WEB.md) |
@@ -457,17 +457,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 45 | 7 | 10 | 62 |
+| E: library quality | 48 | 6 | 8 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 282 | 42 | 41 | 365 |
+| **all** | 285 | 41 | 39 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
-| M4 | 38 | 4 | 4 | 46 |
-| M5 | 13 | 3 | 5 | 21 |
+| M4 | 40 | 4 | 2 | 46 |
+| M5 | 14 | 2 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 47 | 9 | 5 | 61 |
