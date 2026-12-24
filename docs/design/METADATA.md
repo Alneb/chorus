@@ -118,7 +118,7 @@ so, and has a confidence and a time.
 |---|---|---|
 | `Printed` | The file only. Other sources are shown, never applied | Title and credit of tracks, recordings and editions; an album's title; track and disc numbers |
 | `Canonical` | Person, curated, commercial, file, chorus | An artist's name, sort name, kind, disambiguation, MusicBrainz id and biography; an album's description |
-| `FileFirst` | Person, file, curated, commercial, chorus | Dates, country, status, barcode, label, catalogue number, medium format, album type, recording version and length, MusicBrainz ids |
+| `FileFirst` | Person, file, curated, commercial, stream, chorus | Dates, country, status, barcode, label, catalogue number, medium format, album type, recording version and length, MusicBrainz ids |
 | `Union` | Every value, each with its sources | ISRCs, external ids, aliases, genres, links, secondary album types |
 | `Measured` | What was measured from the file | Duration |
 | `Evidence` | Never shown; used by the rules | A stream's length |
@@ -127,7 +127,7 @@ so, and has a confidence and a time.
 another edition.
 
 When two sources disagree on a `Canonical` or `FileFirst` field after normalisation, the sources view marks the field and
-shows both values.
+shows both values. What a stream says marks nothing: it only fills what nobody else says.
 
 ## 6. The rules: one judge, many purposes
 
@@ -201,9 +201,10 @@ tracks' ISRCs, then title and artist. At most five full records are read per edi
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
 tells the editions apart.
 
-**Songs on their own** are looked for by ISRC, then by artist and title. Most streams tell no ISRC, so the local
-catalogue's is asked with when it knows the song. One is linked only when a single record fits, or a single one of those
-that fit is on our album or has an id that a match told of the song (§8.2). No question is asked otherwise.
+**Songs on their own** are looked for by ISRC, then by artist and title, then by an ISRC that a match told (§8.2). Most
+streams tell no ISRC, so the local catalogue's is asked with when it knows the song. One is linked only when a single
+record fits, or a single one of those that fit is on our album or has an id that a match told of the song. No question is
+asked of a person otherwise.
 
 **A search by a person** uses the same sources through `POST /api/metadata/lookup` (§11). Candidates for an edition are
 judged by the rules above; those of a typed query are listed as the source ranks them. A search links nothing.
@@ -240,20 +241,34 @@ Discovery finds streams for a song, and metadata says which song is wanted.
 ### 8.2 What discovery gives back
 
 What a stream says is evidence for choosing a stream. It never creates or merges an artist, an album or a recording by
-itself. What a sure match tells is used in one place, to choose between MusicBrainz records that all fit a song by
-its artist, title and length (`chorus_store::learnt_ids`):
+itself. What a sure match tells is kept or read where it stands:
 
 | Told by | What | Kept as |
 |---|---|---|
-| The stream's service (SoundCloud) | the song's ISRC | a claim of source `soundcloud`, seen in the sources view |
+| The stream's service (SoundCloud) | the song's ISRC | a claim about the song, seen in the sources view |
+| The stream's service | the song's title, when the song has no name like it here: often the one in another language | a claim about the song, seen in the sources view. It renames nothing, and no search finds the song by it |
+| The stream's service | the year of the album | a claim about the edition the song is on. It dates the edition only while nobody else does |
 | A playlist entry or a listen matched to the song | its ISRC and MusicBrainz id | read from the entry or the listen |
 
-- It is used only for songs whose files name no ISRC, and MusicBrainz isn't asked anything new for it.
+**Claims of a stream's row** (`chorus_store::stream_says`). The title is only kept from rows the label wrote, never from an
+upload's text. The year is only kept when the service names the album that the song is on here, and not beside a date that
+no claim accounts for. What a later row leaves out stays as it was told before.
+
+**The ids** (`chorus_store::learnt_ids`) are used in two places, both only for songs whose files name no ISRC:
+
+- They choose between MusicBrainz records that all fit a song by its artist, title and length.
+- MusicBrainz and the catalogue file are asked by at most two told ISRCs, last of all and only when nothing else found the
+  song. MusicBrainz is asked about several songs in one request. The ISRC proves nothing: the record must fit by title,
+  artist and length as one found by name must, so a wrong ISRC finds nothing. An unknown length doesn't fit.
+
+A link that rests on such an id is trusted at most 0.9:
+
 - It never merges songs. The rules for that don't read these ids, nor links made by text, as this one is. The link
-  gives the song no MusicBrainz id, by which a scan would put a file to it, and says nothing about its artists.
+  gives the song no MusicBrainz id, by which a scan would put a file to it, and says nothing about its artists. The ISRCs
+  of a catalogue record found this way are no surer than the one that found it.
 - A listen counts only when its match is at least 0.9 sure.
 - When a stream is split off, its claim goes with it. An entry or a listen that is matched to another song counts there.
-- A link that was chosen by such an id is taken back, in the journal, at the next pass after no match tells the id of the
+- A link that was chosen or found by such an id is taken back, in the journal, at the next pass after no match tells the id of the
   song any more. The pair isn't refused, and the song is asked about again like any that wasn't found.
 
 `StreamObservation` in `chorus_domain::stream_evidence` is the type for it: the row's titles, its uploader and its
@@ -445,10 +460,12 @@ A name in another script can be shown in Latin letters beside the original.
 
 ## Limitations
 
-- Of what streams say, only the ISRC is kept as a claim. Explicit marks, release years of songs already here and titles in
-  a second language are not [G-307].
-- An ISRC that only a match told isn't used to ask MusicBrainz or the catalogue file about the song, and metadata gives
-  discovery no expected list of versions [G-307].
+- Explicit marks of streams are lost: no field of a song holds one, neither from a stream nor from a file [G-307].
+- Metadata gives discovery no expected list of a song's versions [G-307]. A row's version is read from its own title and
+  compared with the version that is wanted, which needs no list. MusicBrainz's list would take at least one more request
+  for each song, and says too seldom which of its recordings is which version.
+- A song already asked about in vain is asked by an ISRC told since only when its next question is due, after one to eight
+  weeks.
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of
   `lookup_cache` [G-306].
 - The answers of several sources are combined only for [files without tags](TAGS-AND-RENAMER.md#files-without-tags)

@@ -644,8 +644,13 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         let (scrobbles, discover, art, key) = (scrobbles.clone(), discover.clone(), art.clone(), key.clone());
         let judged = judged.clone();
         async move {
-            // Once a start: a new version may judge the old guesses otherwise.
+            // Once a start: a new version may judge the old guesses and links otherwise. What is let go is looked
+            // up with the rest, a few an hour.
             if !judged.load(Ordering::Relaxed) {
+                let links = scrobbles.judge_links_again().await?;
+                if links > 0 {
+                    info!(links, "listens let go of a song that wasn't the one heard");
+                }
                 let gone = scrobbles.judge_guesses_again(&discover).await?;
                 judged.store(true, Ordering::Relaxed);
                 if gone > 0 {

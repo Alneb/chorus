@@ -65,7 +65,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
-| G-307 | partial | M8 | B | The ISRC a stream tells, and the ids of matched playlist entries and listens, only choose between MusicBrainz records that fit alike; nothing is asked by them. Explicit marks and titles in a second language are lost, and metadata gives the stream search no list of a song's versions. | [METADATA](design/METADATA.md) |
+| G-307 | partial | M8 | B | A stream's explicit mark is lost, as songs have no field for it, and metadata gives the stream search no list of a song's versions. | [METADATA](design/METADATA.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album goes onto the album its listens or playlists name (`crates/chorus-store/src/heard_album.rs`). One that nothing stored names an album for is a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |

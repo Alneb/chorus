@@ -1,20 +1,18 @@
 //! Ids of a song that its files don't tell but its matches do [G-307] (docs/design/METADATA.md §8.2): the ISRC a
 //! stream's service names, and the ISRC or MusicBrainz id of a playlist entry or a listen that was matched to it.
 //!
-//! They are weak: no rule merges songs by them (`external_id`, which the rules read, never gets one), and they only
-//! tell which of several records that fit a song anyway is its own. The service's ISRC is a claim of the stream's row;
-//! the others are read where they stand, so an entry or a listen that is matched to another song says nothing here
-//! any more. A link that rested on such an id goes when no match tells the id of the song any more
+//! They are weak: no rule merges songs by them (`external_id`, which the rules read, never gets one). They tell which of
+//! several records that fit a song anyway is its own, and an ISRC finds a record that must then fit like any other.
+//! The service's ISRC is a claim of the stream's row (`stream_says`); the others are read where they stand, so an entry
+//! or a listen that is matched to another song says nothing here any more. A link that rested on such an id goes when no match tells the id of the song any more
 //! ([`Store::links_without_reason`]).
 
 use chorus_domain::id::{Isrc, Mbid, RecordingId};
-use chorus_domain::stream::StreamRef;
-use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, RecordingField, Share, Source};
-use serde_json::json;
+use chorus_metadata::model::{EntityKind, RecordRef, Source};
 
-use crate::claim::{NewClaim, Origin};
+use crate::claim::record_ref;
 use crate::merge::Step;
-use crate::{Actor, Decision, LookupAnswer, Result, Store, StoreError, WriteTx};
+use crate::{Actor, Decision, LookupAnswer, Result, Store, WriteTx};
 
 /// The stream that a `stream_row` claim (`c`, its row `s`) is about still stands at the claim's song. A merge or its undo
 /// may have moved it since.
@@ -51,32 +49,6 @@ fn told_of_one() -> String {
 }
 
 impl WriteTx {
-    /// The ISRC `stream`'s service tells, as a claim about the song the stream is of. Nothing for a stream that has
-    /// no place here.
-    pub async fn keep_stream_isrc(&mut self, stream: &StreamRef, isrc: &Isrc) -> Result<()> {
-        let song: Option<i64> = sqlx::query_scalar(
-            "SELECT recording_id FROM copy WHERE provider = ? AND provider_ref = ? AND file_id IS NULL
-              ORDER BY segment_start_ms IS NOT NULL, id LIMIT 1",
-        )
-        .bind(stream.provider().as_str())
-        .bind(stream.key())
-        .fetch_optional(self.conn())
-        .await?;
-        let Some(entity) = song else { return Ok(()) };
-        let source = Source::from(stream.provider());
-        let reference =
-            RecordRef::new(source, RecordKind::StreamRow, stream.key()).map_err(|_| StoreError::NotFound("stream"))?;
-        let record = self.put_payload(&reference, &json!({"isrc": isrc.as_str()}).to_string()).await?;
-        let claim = NewClaim {
-            field: FieldId::Recording(RecordingField::Isrc),
-            entity,
-            value: isrc.as_str().to_owned(),
-            source,
-            share: Share::FULL,
-        };
-        self.put_claims(Origin::Record(record), &[claim]).await
-    }
-
     /// The reason a song was linked to `record` is gone. Nobody said that they differ: nothing is refused, and the
     /// song is asked about again like any that wasn't found.
     pub async fn lapse_song_link(&mut self, song: i64, record: &RecordRef) -> Result<()> {
@@ -143,19 +115,18 @@ impl Store {
     /// The songs linked to a record of `source` because of an id told of them (`features.told`) that no match tells of
     /// them any more, with the record.
     pub async fn links_without_reason(&self, source: Source) -> Result<Vec<(i64, RecordRef)>> {
-        let resting: Vec<(i64, String, String)> = sqlx::query_as(
-            "SELECT recording_id, external_id, features ->> '$.told' FROM source_link
-              WHERE source = ? AND kind = 'recording' AND state = 'linked' AND method = 'text'
+        let resting: Vec<(i64, String, String, String)> = sqlx::query_as(
+            "SELECT recording_id, kind, external_id, features ->> '$.told' FROM source_link
+              WHERE source = ? AND state = 'linked' AND method = 'text'
                 AND recording_id IS NOT NULL AND features ->> '$.told' IS NOT NULL ORDER BY id",
         )
         .bind(source.as_str())
         .fetch_all(self.reader())
         .await?;
         let mut gone = Vec::new();
-        for (song, record, id) in resting {
+        for (song, kind, record, id) in resting {
             if !self.ids_told(song).await?.contains(&id) {
-                let record = RecordRef::new(source, RecordKind::Recording, record);
-                gone.push((song, record.map_err(|_| StoreError::NotFound("record"))?));
+                gone.push((song, record_ref(source.as_str(), &kind, record)?));
             }
         }
         Ok(gone)
@@ -166,12 +137,14 @@ impl Store {
 mod tests {
     use chorus_domain::entity::Copy;
     use chorus_domain::id::Id;
+    use chorus_domain::stream::StreamRef;
     use chorus_domain::time::{DurationMs, UnixMs};
-    use chorus_metadata::model::LinkMethod;
+    use chorus_metadata::model::{LinkMethod, RecordKind};
+    use serde_json::json;
 
     use super::*;
     use crate::testutil::{artist, store};
-    use crate::{Materialised, MergeKind, NewStream, SeparateCopies, SourceLink, TrackPlace};
+    use crate::{Materialised, MergeKind, NewStream, SeparateCopies, SourceLink, StreamSays, TrackPlace};
 
     const ISRC: &str = "QZES71982312";
 
@@ -188,10 +161,14 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         let made = tx.materialise_stream(&new).await.unwrap();
         if let Some(isrc) = isrc {
-            tx.keep_stream_isrc(&new.stream, &Isrc::parse(isrc).unwrap()).await.unwrap();
+            tx.keep_stream_says(&says(&new.stream, isrc)).await.unwrap();
         }
         tx.commit().await.unwrap();
         made
+    }
+
+    fn says(stream: &StreamRef, isrc: &str) -> StreamSays {
+        StreamSays { stream: stream.clone(), isrc: Isrc::parse(isrc).ok(), title: None, album: None, year: None }
     }
 
     async fn told(store: &Store, song: RecordingId) -> Vec<String> {
@@ -217,7 +194,7 @@ mod tests {
         assert_eq!(told(&store, one).await, ["QZES71982313"]);
         // Nothing here to say it of.
         let mut tx = store.write().await.unwrap();
-        tx.keep_stream_isrc(&"soundcloud:9".parse().unwrap(), &Isrc::parse(ISRC).unwrap()).await.unwrap();
+        tx.keep_stream_says(&says(&"soundcloud:9".parse().unwrap(), ISRC)).await.unwrap();
     }
 
     /// A stream that was only one song with another by a merge takes its ISRC back when that is undone.
@@ -229,7 +206,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         let why = Decision::by_hand(&Actor::Auto);
         let event = tx.merge(MergeKind::Recording, two.raw(), one.raw(), &why).await.unwrap();
-        tx.keep_stream_isrc(&"soundcloud:2".parse().unwrap(), &Isrc::parse(ISRC).unwrap()).await.unwrap();
+        tx.keep_stream_says(&says(&"soundcloud:2".parse().unwrap(), ISRC)).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(told(&store, one).await, [ISRC]);
         let mut tx = store.write().await.unwrap();

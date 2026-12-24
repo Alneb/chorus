@@ -10,10 +10,11 @@ use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::id::Isrc;
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_domain::title::album_key;
 use chorus_domain::upload::{as_wanted, as_written, of_topic, one_spaced, tidied, unposted};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{GuestSong, Materialised, NewStream, Store, TagArtist, TrackPlace};
+use chorus_store::{GuestSong, Materialised, NewStream, Store, StreamSays, TagArtist, TrackPlace};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -105,7 +106,8 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         a: h.artists.clone(),
         l: at.album.clone().or_else(|| h.album.clone()),
         d: h.duration_ms,
-        y: h.year,
+        // Of its own album, which may not be the one that lists it.
+        y: h.year.filter(|_| at.album.as_deref().is_none_or(|l| h.album.as_deref().is_some_and(|a| same_album(a, l)))),
         p: h.thumbnail.clone(),
         c: at.disc,
         n: at.number,
@@ -114,6 +116,10 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         r: h.isrc.clone(),
         i: now.0,
     })
+}
+
+fn same_album(a: &str, b: &str) -> bool {
+    album_key(a) == album_key(b)
 }
 
 /// Song rows as the database keeps them (a best guess's alternatives): what their ids hold,
@@ -188,10 +194,13 @@ fn artist_pages(key: &ServerKey, id: &str, now: UnixMs) -> Result<Vec<(String, S
     Ok(if clear { a.into_iter().zip(g).collect() } else { Vec::new() })
 }
 
-/// The stream of a hit and the ISRC its service tells of it.
-pub(crate) fn hit_isrc(key: &ServerKey, id: &str, now: UnixMs) -> Option<(StreamRef, Isrc)> {
+/// What the service of a hit tells of its song and album.
+pub(crate) fn hit_says(key: &ServerKey, id: &str, now: UnixMs) -> Option<StreamSays> {
     let claims = claims(key, id, now).ok()?;
-    Some((stream_of(&claims).ok()?, claims.r?))
+    let stream = stream_of(&claims).ok()?;
+    // An upload's text is no title.
+    let title = (claims.k == TrackKind::Song).then_some(claims.t);
+    Some(StreamSays { stream, isrc: claims.r, title, album: claims.l, year: claims.y })
 }
 
 /// The picture a hit came with.
@@ -272,14 +281,14 @@ impl Discover {
             return Err(ServiceError::Refused("the search hit names no artist".into()));
         }
         let pages = artist_pages(key, hit, now)?;
-        let isrc = hit_isrc(key, hit, now);
+        let says = hit_says(key, hit, now);
         let done = crate::services::write(store, async |tx| {
             // Before, so that an artist known by another name is found; after, for one who is new.
             tx.know_artist_pages(&pages).await?;
             let done = tx.materialise_stream(&new).await?;
             tx.know_artist_pages(&pages).await?;
-            if let Some((stream, isrc)) = &isrc {
-                tx.keep_stream_isrc(stream, isrc).await?;
+            if let Some(says) = &says {
+                tx.keep_stream_says(says).await?;
             }
             Ok(done)
         })
@@ -359,8 +368,25 @@ mod tests {
         let later = UnixMs(1_800_000_000_000);
         let id = sign_hit(&key, &back[1], later).unwrap();
         assert_eq!(open_hit(&key, &id, later).unwrap().title, "Karma Police (Live)");
-        assert_eq!(hit_isrc(&key, &id, later).map(|(_, isrc)| isrc), live.isrc);
+        let says = hit_says(&key, &id, later).unwrap();
+        assert_eq!((says.isrc, says.title), (live.isrc, Some(live.title)));
         assert!(kept_hits("not json").is_empty() && kept_hits("[{\"s\":\"nowhere\"}]").is_empty());
+    }
+
+    /// A song's row found for an album's list may be filed under another album: its year is that one's.
+    #[test]
+    fn a_year_is_told_only_with_its_own_album() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
+        let row = hit(TrackKind::Song, "Karma Police", "Radiohead");
+        let year = |album: &str| {
+            let at = Listing { album: Some(album.into()), ..Listing::default() };
+            hit_says(&key, &sign_listed(&key, &row, &at, UnixMs(5)).unwrap(), UnixMs(6)).unwrap().year
+        };
+        assert_eq!((year("OK Computer"), year("The Best Of")), (Some(1997), None));
+        let upload = hit(TrackKind::Upload, "Karma Police", "SomeChannel");
+        let says = hit_says(&key, &sign_hit(&key, &upload, UnixMs(5)).unwrap(), UnixMs(6)).unwrap();
+        assert_eq!(says.title, None, "an uploader's text");
     }
 
     #[test]

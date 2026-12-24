@@ -260,13 +260,33 @@ fn loose(k: &str) -> String {
     k.replace(' ', "").replace("ou", "o").replace("uu", "u")
 }
 
+/// Two titles are the same to the last word, brackets and all.
+pub(super) fn same_words(one: &str, other: &str) -> bool {
+    same_key(&text_key(one), &text_key(other))
+}
+
+/// What follows the name of a work goes on as a soundtrack's does: "OST 3".
+pub(super) fn says_music(rest: &str) -> bool {
+    rest.split_whitespace().next().is_some_and(|w| SOUNDTRACK_MARKERS.contains(&w))
+}
+
 /// Applied to a title similarity when the numbers in the titles differ.
 const OTHER_NUMBER_FACTOR: f64 = 0.5;
 
-/// `head` is one of `artists`, or the last word of one ("Brahmsky" for "Ivan Brahmsky").
+/// `head` is one of `artists`, or the last word of one, alone or behind the initials ("Brahmsky" and "I. P.
+/// Brahmsky" for "Ivan Pavel Brahmsky").
 fn names_an_artist(head: &str, artists: &[String]) -> bool {
     let h = text_key(head);
-    !h.is_empty() && artists.iter().map(|a| text_key(a)).any(|a| a == h || a.rsplit(' ').next() == Some(h.as_str()))
+    let with_initials = |a: &str| {
+        let ((first, last), (short, name)) = (a.rsplit_once(' ')?, h.rsplit_once(' ')?);
+        let initials: String = first.split(' ').filter_map(|w| w.chars().next()).collect();
+        Some(last == name && initials == short.replace(' ', ""))
+    };
+    !h.is_empty()
+        && artists
+            .iter()
+            .map(|a| text_key(a))
+            .any(|a| a == h || a.rsplit(' ').next() == Some(h.as_str()) || with_initials(&a) == Some(true))
 }
 
 /// The parts of a credit: "A & B feat. C" → [a, b, c], folded; the whole credit too.

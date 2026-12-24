@@ -234,7 +234,40 @@ the named song is meant. Links made before are looked at again after a scan that
 
 **A found song has to be the one heard.** A song found at a stream service is let go, and the text looked up again, when
 its own title says another version than the text (a slowed upload, a remix, a cover, a concert) and it isn't as long as
-the listen says, or when the two titles share only their end ("Tide - Live" and "Moss and Stone - Live").
+the listen says, or when the two titles share only their end ("Tide - Live" and "Moss and Stone - Live"). The rules under
+[Doubtful links](#doubtful-links) let go of a link found by names in the library or by MusicBrainz too.
+
+### Doubtful links
+
+A link that scores below 0.9 is doubtful. `chorus_domain::stream_match::heard` reads the names, the album and the length
+of both sides once more, and only what they leave open is asked about.
+
+**The same song, so nobody is asked:** the title is the same but for decorations, the take is the same, and one of these
+says who plays it.
+
+- The artist is the same: a guest, a composer before the title ("J. S. Bach: …"), a name known in another script.
+- The channel is called after the game or film the album is the music of ("Star Quest OST" for the composer). A one-word
+  name, which may be a band's, also needs the length, and the title has to match to the last word.
+- The upload's title names the artist or the work beside the song ("Ana Ruiz: Tide"). Covers are called so too, so the
+  length has to agree within 3 s, or the words for the take ("Kite Remix").
+- A track's number stood in the artist's place ("05").
+
+Artist and title may be the wrong way round, as in an upload that was read so.
+
+**Another song or take, so the link goes** when it was found by names:
+
+- The lengths are more than 30 s apart.
+- One is a concert and the other isn't, by title or album. When the two albums differ only by the word "Live", it is asked.
+- The takes differ: acoustic and plain, "Kite Remix" and "Moth Remix", concerts at two places. "2011 Mix" and
+  "Remastered 2011" are one take; so are mono and plain on one album. A single version is asked about.
+- The titles differ in their numbers only: "Phase 1" and "Phase 2".
+
+Except for the first rule, lengths within 3 s speak against letting go, and it is asked. A link by an id the scrobbler sent
+is never let go of, only asked about.
+
+The same rules stand before every new link by names, so a link that was let go doesn't come back. Stored links are judged
+again at every start and after a scan that changed the library. The texts let go of are looked up with the others, a few an
+hour. No service is asked in order to judge.
 
 ### Links shared between people
 
@@ -283,7 +316,7 @@ Texts that need a search are searched for ten at a time ([METADATA](METADATA.md)
 ### Texts not in the library
 
 A listen may be of a song that is not here as a file. A background task looks such texts up at the stream providers, the
-most played first, 40 in a pass. A song that is loved by its text only (Last.fm's loves, brought over) and was never
+most played first, 12 an hour. A song that is loved by its text only (Last.fm's loves, brought over) and was never
 listened to is looked up too, before the others and in half of a pass at most. The love goes to the song that is found.
 
 - **A sure result** gets its place in the library as a streamed song, and the text is linked.
@@ -298,7 +331,7 @@ listened to is looked up too, before the others and in half of a pass at most. T
 | Route (scope `scrobble`) | `chorusd` | What it does |
 |---|---|---|
 | `GET /api/listens/unlinked` | `listens unlinked` | Texts without a song, most played first, and how far the search is |
-| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first. Left out are those that only write the same names otherwise: a guest, a remaster, a composer before the title, an artist known by both names |
+| `GET /api/listens/suspicious?below` | `listens suspicious` | Automatic links whose text scores below 0.9, worst first. Left out are those the names, the album and the length settle ([Doubtful links](#doubtful-links)) |
 | `PUT /api/listens/links/{key}` | `listens link` | Links a text by hand. Linking it to the song it has confirms the link |
 | `DELETE /api/listens/links/{key}?keep` | `listens unlink` | Removes a link. Unless `keep=false`, no automatic method links the text again |
 | `POST /api/listens/resolve` | `listens resolve` | Tries all unlinked texts now |

@@ -338,7 +338,7 @@ impl WriteTx {
     }
 
     /// The claims `origin` makes today, by row id.
-    async fn current_claims(&mut self, origin: Origin) -> Result<Vec<(i64, NewClaim)>> {
+    pub(crate) async fn current_claims(&mut self, origin: Origin) -> Result<Vec<(i64, NewClaim)>> {
         let (column, id) = match origin {
             Origin::File(f) => ("file_id", f),
             Origin::Record(r) => ("record_id", r),
