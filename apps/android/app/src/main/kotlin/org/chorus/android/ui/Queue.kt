@@ -114,7 +114,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
         }
       }
       if (read >= 0 && lines.none { it.toCome() }) item("last") {
-        Soft("Nothing is queued after this song. “Play next” and “Add to queue” are in the menu of every song, album and playlist.")
+        Soft("Nothing is queued after this song.")
       }
       item("on") { GoOn() }
     }
@@ -197,6 +197,6 @@ private fun GoOn() {
   var on by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(Unit) { on = try { model.core.settings().goOn } catch (_: Trouble) { null } }
   Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) {
-    on?.let { Toggle("Go on as a radio when the queue ends", "Songs near the last ones follow, and what you hear and skip steers them.", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
+    on?.let { Toggle("Go on as a radio when the queue ends", "With songs near the last ones", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
   }
 }

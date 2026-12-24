@@ -22,9 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.chorus.android.Heard
 import org.chorus.android.Model
@@ -148,11 +151,20 @@ fun MenuHost.app(a: Beside, model: Model) = open(
     add(Choice(Glyph.DEVICE, "Play my chorus queue there") { model.handApp(a.device) })
     a.positionMs?.let { add(Choice(Glyph.HISTORY, "From the start") { model.steer(a, Button.Seek(0u)) }) }
     a.volume?.toInt()?.let { now ->
-      add(Choice(Glyph.VOLUME, "Louder ($now%)") { model.steer(a, Button.Volume((now + 10).coerceAtMost(100).toUByte())) })
-      add(Choice(Glyph.VOLUME, "Quieter ($now%)") { model.steer(a, Button.Volume((now - 10).coerceAtLeast(0).toUByte())) })
+      add(Choice(Glyph.VOLUME, "Volume", draws = { Loud(now) { model.steer(a, Button.Volume(it.toUByte())) } }) {})
     }
   },
 )
+
+/** The volume of another app. The menu stays open while it is found. */
+@Composable
+private fun Loud(now: Int, turn: (Int) -> Unit) {
+  var at by remember { mutableFloatStateOf(now.toFloat()) }
+  Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+    Drawn(Glyph.VOLUME, null, size = 22.dp)
+    Slide(at, "Volume", "${at.roundToInt()}%", Modifier.weight(1f), { at = it }) { turn(at.roundToInt()) }
+  }
+}
 
 @Composable
 private fun PlayButton(p: Player, toggle: () -> Unit, size: Int) {

@@ -172,12 +172,12 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
       }
       if (away) item("here") {
         Section("On this phone")
-        if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
+        if (here.isEmpty()) Text("No album yet. Tap the arrow of one while you are connected.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
         else Covers(here, tile)
       }
       for (shelf in shelves.shown()) shelf(shelf, home, tile, others)
       if (read && !away && shelves.shown().none { home.has(it) }) item("none") {
-        Soft("Nothing to show here yet. What you add and play turns up on this page.")
+        Soft("What you add and play turns up here.")
         Quiet("Open your library", Modifier.padding(horizontal = GUTTER)) { nav.tab(Screen.Library) }
       }
     }

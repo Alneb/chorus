@@ -92,8 +92,8 @@ Other apps connected to chorus, such as a Jellyfin player, appear in the list wh
 there if the app allows it, but the queue can't move to them.
 
 ## Sleep timer
-In the web app, open the menu of the song that plays, in the player, and choose **Sleep timer**. On Android it is in the
-player's menu with three dots. The music stops after 15, 30, 45, 60 or 90 minutes, or **When this song ends**. The timer
+In the web app, open the menu of the song that plays, in the player, and choose **Sleep timer**. On Android it is the
+clock in the player. The music stops after 15, 30, 45, 60 or 90 minutes, or **When this song ends**. The timer
 belongs to the device you set it on.
 
 ## Sound

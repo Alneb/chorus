@@ -180,7 +180,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         item("none") { NoSongs(place, page) }
       }
       if (full?.known == false) item("whole") {
-        Text("This may not be the whole album: these are the songs of it the server knows.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
+        Text("There may be more songs on this album.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
       }
       if (album) about?.let { item("about") { AboutIt(it, "${page.by} ${page.title}") } }
     }
@@ -265,9 +265,9 @@ private fun NoSongs(place: Place, page: Page) {
     Text(
       when {
         page.smart -> "No song meets its rules now."
-        list && page.mine -> "There are no songs here yet. The menu of a song, an album or an artist has “Add to a playlist”."
-        place == Place.Loved -> "There are no songs here yet. The heart beside what plays puts a song here."
-        else -> "There are no songs here yet."
+        list && page.mine -> "No songs yet. “Add to a playlist” is in every menu."
+        place == Place.Loved -> "No songs yet. Tap the heart of a song you love."
+        else -> "No songs yet."
       },
       color = LocalColours.current.soft,
     )
@@ -316,7 +316,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "Play this artist again" else "No more of this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
-    add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u, group = Group.LIBRARY) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
+    add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
   if (place is Place.Artist && member) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
   if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
@@ -329,7 +329,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     }
     if (arrange != null && page.entries.size > 1) add(
       Choice(Glyph.GRIP, "Change the order", group = Group.MORE) {
-        if (page.order?.let(::own) != false) arrange() else model.said.value = "Songs are moved in the playlist’s own order. Sort by it first, or save this one."
+        if (page.order?.let(::own) != false) arrange() else model.said.value = "Sort by the playlist’s own order first, or save this one."
       },
     )
     if (page.mine) {
@@ -365,7 +365,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
     else ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
   }
   open(
-    page.title, "On this phone it plays without a connection. On the server it is a file of yours, for all your devices.", page.covers.singleOrNull(),
+    page.title, "This phone: plays without a connection. The server: a file for all your devices.", page.covers.singleOrNull(),
     listOfNotNull(
       when {
         !keepable(place) -> null

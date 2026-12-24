@@ -116,8 +116,8 @@ fun LibraryScreen() {
     if (whole.empty) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
     val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
-    if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
-    if (part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or have it download what you play: an album’s or a song’s menu has Download to the server.", null) {}
+    if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
+    if (part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or choose “Download to the server” in a menu.", null) {}
     places.SaveableStateProvider("$kind ${part.at}") { Kind(kind, shown, part.at) }
   }
 }
@@ -145,10 +145,10 @@ data class NoMusic(val title: String, val text: String, val does: String?)
 fun noMusic(copying: Copying, reached: Reached): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
   copying == Copying.DONE && reached == Reached.HERE -> NoMusic("No music here yet", "Add a music folder on your server, or look for something to stream.", "Search for music")
-  reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library is copied to this phone as soon as there is a connection.", "Try again")
-  reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first. Then your library is copied to this phone.", "Sign in")
-  copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Check that it is on, and whether you need your home Wi-Fi or VPN to reach it.", "Try again")
-  else -> NoMusic("Getting your library", "It is copied once, and is here from then on, with or without a connection.", null)
+  reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this phone once there is a connection.", "Try again")
+  reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first.", "Sign in")
+  copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", "Try again")
+  else -> NoMusic("Getting your library", "Only this once. Then it opens without a connection too.", null)
 }
 
 @Composable

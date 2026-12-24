@@ -55,7 +55,7 @@ fun SettingsScreen() {
       }
       Subject("Playing") {
         Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
-        Toggle("Go on as a radio when the queue ends", "Songs near the last ones follow, and what you hear and skip steers them.", s.goOn) { set(Setting.GoOn(it)) }
+        Toggle("Go on as a radio when the queue ends", "With songs near the last ones", s.goOn) { set(Setting.GoOn(it)) }
         if (!guest) Choose("Songs to try", s.whoseSongs, s.songsToTry.toInt()) { set(Setting.SongsToTry(it.toUInt())) }
       }
     }
@@ -74,7 +74,7 @@ fun SettingsScreen() {
       }
     }
     Subject("Everything else") {
-      Goes("More settings", if (guest) "This phone’s own quality, about chorus" else "Hidden music, weekly playlists, songs with several files, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
+      Goes("More settings", if (guest) "This phone’s own quality, about chorus" else "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }
 }

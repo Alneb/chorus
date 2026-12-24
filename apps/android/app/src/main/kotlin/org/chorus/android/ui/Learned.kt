@@ -88,7 +88,7 @@ fun LearnedView() {
     now == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { read() } }
     now == null -> Soft("Reading it…")
     else -> LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
-      item("about") { Soft("Songs you hear to the end bring more of the same to a radio, skipped ones a little less. Nothing is ever hidden unless you say so.") }
+      item("about") { Soft("What you hear to the end brings more of the same. Only you hide music.") }
       if (now.hidden.isNotEmpty()) item("hidden") { Section("Never played unasked") }
       items(now.hidden, { "hidden ${it.id}" }) { h ->
         Line(h.title, h.under, { if (h.artist) nav.open(Place.Artist(h.id)) }) {

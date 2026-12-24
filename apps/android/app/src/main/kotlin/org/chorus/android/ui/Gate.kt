@@ -201,10 +201,10 @@ fun GateScreen() {
     return
   }
   SettingsPage("Login page") {
-    Subject("Sign in at it", "For a login page such as Authelia’s in front of your server. This phone passes it for as long as the page remembers you.") {
+    Subject("Sign in at it", "For one in front of your server, such as Authelia’s.") {
       Fill("Open the login page", Modifier.padding(vertical = 8.dp), Glyph.GLOBE) { page = true }
     }
-    Subject("Custom headers", "Sent with every request, for a login page that lets apps through by a token.") {
+    Subject("Custom headers", "Sent with every request, for a login page that takes a token.") {
       if (now.isNotEmpty()) {
         Text(if (now == listOf("cookie")) "Now: signed in at the login page" else "Now: ${now.joinToString()}", Modifier.padding(vertical = 8.dp), style = Type.small)
       }

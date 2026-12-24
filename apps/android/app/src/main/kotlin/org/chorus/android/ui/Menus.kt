@@ -62,6 +62,8 @@ data class Choice(
   val group: Group? = null,
   /** One of several: whether it is the one in use, for who can’t see its mark. */
   val chosen: Boolean? = null,
+  /** Drawn in place of its line, such as stars; what it is given closes the menu. */
+  val draws: (@Composable (close: () -> Unit) -> Unit)? = null,
   val act: () -> Unit,
 )
 
@@ -101,7 +103,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.CLOSE, "No more of this artist", group = Group.PLAY) { model.refuse(id, song.artist, true) } },
     ownChoice(listOf(song)) { model.own(place) },
     keepChoice(song, model).takeIf { member },
-    Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) }.takeIf { member },
+    starsChoice(song.stars.toInt()) { model.rate(place, it) }.takeIf { member },
     Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
     song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
     model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
@@ -109,6 +111,21 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }
+
+/** Five stars in the menu itself. The one given now takes them all back. */
+fun starsChoice(now: Int, give: (Int) -> Unit) = Choice(
+  Glyph.STAR, "Rate", group = Group.LIBRARY,
+  draws = { close ->
+    val colours = LocalColours.current
+    // The first stands under the icons of the other lines.
+    Row(Modifier.padding(start = 7.dp)) {
+      for (n in 1..5) {
+        val says = if (n == 1) "1 star" else "$n stars"
+        Press(Glyph.STAR, if (n == now) "Take back $says" else says, { give(if (n == now) 0 else n); close() }, fill = n <= now, size = 22.dp, tint = if (n <= now) colours.accent else colours.ink)
+      }
+    }
+  },
+) {}
 
 /** Keeping a song on this phone, also one that is here only because it was played; what keeps it, when something else does. */
 fun keepChoice(song: Song, model: Model): Choice {
@@ -184,7 +201,7 @@ private fun MenuSheet(menu: Menu, gone: () -> Unit) {
           group.says != "" -> Text(group.says, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }, style = Type.small, color = colours.soft)
           else -> Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(colours.line))
         }
-        for (choice in choices) ChoiceLine(choice) { choice.act(); close() }
+        for (choice in choices) if (choice.draws != null) choice.draws.invoke(close) else ChoiceLine(choice) { choice.act(); close() }
       }
     }
   }

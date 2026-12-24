@@ -42,7 +42,7 @@ fun GuestLists() {
 @Composable
 fun GuestStart() = Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
   val soft = LocalColours.current.soft
-  Text("Type the name of a song, an album or an artist. It plays from YouTube Music and other streaming services.", color = soft)
-  Text("Love a song with its heart, and it is under Loved.", color = soft)
-  Text("Collect songs in playlists: “Add to a playlist” is in the menu of every song.", color = soft)
+  Text("Type the name of a song, an album or an artist.", color = soft)
+  Text("Songs you love are under Loved.", color = soft)
+  Text("“Add to a playlist” is in the menu of every song.", color = soft)
 }

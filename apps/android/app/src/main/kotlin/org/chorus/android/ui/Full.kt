@@ -110,10 +110,7 @@ private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Pla
     val from = remember(came) { core.queuePlace() }
     val radio = rememberRadio().now
     Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
-    Press(Glyph.MORE, "More about ${song.title}", {
-      val rest = core.resting()
-      menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
-    })
+    Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) })
   }
 }
 
@@ -160,7 +157,7 @@ private fun Steering(p: Player, core: Chorus) =
     Mode(Glyph.REPEAT, "Repeat", p.again != Again.OFF, when (p.again) { Again.OFF -> "off"; Again.ALL -> "all"; Again.ONE -> "this song" }, core::again, if (p.again == Again.ONE) "1" else "")
   }
 
-/** Where it plays, the sleep timer while one runs, and the ways to the words and the queue. */
+/** Where it plays, the sleep timer with what is left of it, and the ways to the words and the queue. */
 @Composable
 private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
   val model = LocalModel.current
@@ -186,14 +183,16 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
         value = core.resting()
       }
     }
-    rest?.let { left ->
+    val left = rest
+    if (left == null) Press(Glyph.HISTORY, "Sleep timer", { menus.sleepTimer(core) })
+    else {
       Row(
         Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the sleep timer", role = Role.Button) { menus.sleepTimer(core) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
       ) {
-        Drawn(Glyph.HISTORY, "Sleep timer", size = 18.dp, tint = colours.accent)
-        Text(left, style = Type.small, color = colours.accent, maxLines = 1)
+        Drawn(Glyph.HISTORY, null, size = 18.dp, tint = colours.accent)
+        Text(left, Modifier.semantics { contentDescription = "Sleep timer: $left" }, style = Type.small, color = colours.accent, maxLines = 1)
       }
     }
     Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })

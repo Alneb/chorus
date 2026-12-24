@@ -213,8 +213,8 @@ fun SignIn() {
           Field("Server address", server, { server = it; gated = false; pass = null }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
           if (gated || headers.isNotEmpty()) {
             Text(
-              if (gated) "A web page answers at this address, not chorus. If it is a login page in front of your server, sign in there. If it gives apps a token, add that as a custom header instead."
-              else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
+              if (gated) "A web page answers here, not chorus. Sign in there if it is your server’s login page, or add its token as a custom header."
+              else "Sent with every request, for a login page that takes a token.",
               style = Type.small,
               color = LocalColours.current.soft,
             )

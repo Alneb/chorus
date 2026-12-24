@@ -58,7 +58,7 @@ fun OnServer() {
         Box(Modifier.padding(horizontal = GUTTER)) { Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) } }
       }
       if (f.readOnly) item("read only") {
-        Soft("Nothing is downloaded now: the server can’t write to its music folders. An admin changes that on the web.")
+        Soft("The server can’t write to its music folders. An admin changes that on the web.")
       }
       f.pause?.let { p -> item("pause") { Text("${p.says} They go on after ${time(p.until)}.", Modifier.padding(GUTTER)) } }
       f.now?.let { now ->
@@ -102,7 +102,7 @@ fun OnServer() {
         }
       }
       if (f.now == null && waiting + failed == 0 && f.done.isEmpty()) item("none") {
-        Soft("The server downloaded nothing yet. A streamed song, album or playlist has “Download to the server” in its menu: it becomes files in the library.")
+        Soft("Nothing yet. “Download to the server” is in the menu of what streams.")
       }
     }
   }

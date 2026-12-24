@@ -80,7 +80,7 @@ private fun Keeping() {
     items(d.kept, { it.place.toString() }) { KeptLine(it) { nav.open(it.place) } }
     if (d.kept.isEmpty()) item("none") {
       Text(
-        "Nothing you chose yet. Open an album, an artist or a playlist and tap the arrow: it is kept on any network, and stays until you say otherwise.",
+        "Nothing you chose yet. Tap the arrow of an album, an artist or a playlist.",
         Modifier.padding(GUTTER), color = LocalColours.current.soft,
       )
     }
@@ -159,7 +159,7 @@ private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
   Column(Modifier.padding(horizontal = GUTTER)) {
     Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
     Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it, "Loved songs") }
-    Toggle("Keep what plays", "Songs played lately and the next ones: ${d.loose} now. The oldest make room.", d.smart) { choose(KeepChoice.Smart(it)) }
+    Toggle("Keep what plays", "Lately played and next songs: ${d.loose} now", d.smart) { choose(KeepChoice.Smart(it)) }
     if (d.smart) Choose("They take at most", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
     Choose("New downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
   }

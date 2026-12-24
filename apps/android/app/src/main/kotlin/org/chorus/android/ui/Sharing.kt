@@ -169,7 +169,7 @@ fun DeletedScreen() {
   Column(Modifier.fillMaxSize()) {
     Top("Deleted playlists")
     Answered({ model.core.deletedPlaylists() }, "Reading them…") { deleted, again ->
-      if (deleted.isEmpty()) Message("None", "A playlist you delete is listed here for 30 days, and can come back whole.", null) {}
+      if (deleted.isEmpty()) Message("None", "A playlist you delete can come back for 30 days.", null) {}
       else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(deleted, { it.key }) { d ->
           val back = if (d.whole) "${songs(d.songs.toInt())}. Tap to bring it back." else "Tap to let the next import bring it back."
