@@ -437,15 +437,6 @@ impl Mirrors {
         Self { sites, api, audio, pace: Mutex::default(), turn: tokio::sync::Mutex::default() }
     }
 
-    /// Made-up sites on this machine.
-    #[cfg(test)]
-    pub(super) fn at(addresses: &[String]) -> Self {
-        let urls: Vec<Url> = addresses.iter().map(|a| Url::parse(a).unwrap()).collect();
-        let client = || Client::builder().user_agent(USER_AGENT);
-        let api = client().timeout(ANSWER).build().unwrap();
-        Self::with_clients(urls.iter(), api, client().read_timeout(SILENCE).build().unwrap())
-    }
-
     /// The sites' names.
     pub fn hosts(&self) -> impl Iterator<Item = &str> {
         self.sites.iter().map(|s| s.host.as_str())

@@ -85,11 +85,6 @@ fn pause_before(fruitless: u32) -> Duration {
     if fruitless == 0 { Duration::ZERO } else { Duration::from_millis(250) * 2u32.saturating_pow(fruitless) }
 }
 
-/// The address itself is refused: another one may work.
-const fn is_stale(status: StatusCode) -> bool {
-    matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE)
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
     #[error(transparent)]
@@ -324,10 +319,7 @@ impl RemoteAudio {
     /// One request, with a fresh URL when this one has stopped working.
     async fn ask(&mut self, range: &str) -> Result<Response, FetchError> {
         let first = self.send(range).await;
-        let stale = match &first {
-            Ok(r) => is_stale(r.status()) || self.is_no_audio(r),
-            Err(_) => false,
-        };
+        let stale = first.as_ref().is_ok_and(|r| self.is_stale(r));
         let answer = match first {
             Ok(r) if stale && self.renewed => Ok(r),
             Ok(_) if stale => {
@@ -337,29 +329,11 @@ impl RemoteAudio {
             }
             Ok(r) if !r.status().is_server_error() => Ok(r),
             // A hiccup (a refused connection, a 5xx): once more.
-            _ => {
-                tokio::time::sleep(Duration::from_millis(300)).await;
-                let again = self.send(range).await;
-                let down = !again.as_ref().is_ok_and(|r| !r.status().is_server_error());
-                if down && self.resolved.mirror.is_some() && !self.renewed {
-                    // One of many proxies: the next address leads to another. Without one, this may still come back.
-                    self.renewed = true;
-                    if self.renew().await.is_ok() { self.send(range).await } else { again }
-                } else {
-                    again
-                }
-            }
+            _ => self.send_again(range).await,
         }
         .map_err(|e| FetchError::Transport(ProviderError::from_transport(&e, "the audio server")))?;
         match answer.status() {
-            s if s.is_success() && self.is_no_audio(&answer) => Err(FetchError::NotAudio),
-            s if s.is_success() => {
-                let said = self.resolved.size.filter(|_| self.resolved.mirror.is_some());
-                if said.zip(total_of(&answer)).is_some_and(|(said, is)| said != is) {
-                    return Err(FetchError::AnotherFile);
-                }
-                Ok(answer)
-            }
+            s if s.is_success() => self.as_resolved(answer),
             StatusCode::RANGE_NOT_SATISFIABLE => {
                 let total =
                     answer.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok());
@@ -367,6 +341,36 @@ impl RemoteAudio {
             }
             s => Err(FetchError::Refused(s)),
         }
+    }
+
+    /// The same request a moment later. An Invidious site's proxy is one of many: when it still fails, the next
+    /// address leads to another. Without one, this one may still come back.
+    async fn send_again(&mut self, range: &str) -> Result<Response, reqwest::Error> {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let again = self.send(range).await;
+        let works = again.as_ref().is_ok_and(|r| !r.status().is_server_error());
+        if works || self.resolved.mirror.is_none() || self.renewed {
+            return again;
+        }
+        self.renewed = true;
+        if self.renew().await.is_ok() { self.send(range).await } else { again }
+    }
+
+    /// `answer`, unless an Invidious site sent something else than the file it was asked for.
+    fn as_resolved(&self, answer: Response) -> Result<Response, FetchError> {
+        if self.is_no_audio(&answer) {
+            return Err(FetchError::NotAudio);
+        }
+        let said = self.resolved.size.filter(|_| self.resolved.mirror.is_some());
+        if said.zip(total_of(&answer)).is_some_and(|(said, is)| said != is) {
+            return Err(FetchError::AnotherFile);
+        }
+        Ok(answer)
+    }
+
+    /// The address itself is refused: another one may work.
+    fn is_stale(&self, r: &Response) -> bool {
+        matches!(r.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE) || self.is_no_audio(r)
     }
 
     /// Whether an Invidious site answered with something else, a bot check say.

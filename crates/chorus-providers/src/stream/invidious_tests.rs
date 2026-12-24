@@ -8,6 +8,16 @@ use axum::routing::get;
 
 use super::*;
 
+impl Mirrors {
+    /// Made-up sites on this machine.
+    pub(in crate::stream) fn at(addresses: &[String]) -> Self {
+        let urls: Vec<Url> = addresses.iter().map(|a| Url::parse(a).unwrap()).collect();
+        let client = || Client::builder().user_agent(USER_AGENT);
+        let api = client().timeout(ANSWER).build().unwrap();
+        Self::with_clients(urls.iter(), api, client().read_timeout(SILENCE).build().unwrap())
+    }
+}
+
 const AT: UnixMs = UnixMs(1_800_000_000_000);
 const SONG_LEN: usize = 50_000;
 
