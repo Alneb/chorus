@@ -61,7 +61,7 @@ The rules are tried in this order. The first that applies decides.
 | Situation | Decision |
 |---|---|
 | Both have a MusicBrainz id, and the ids differ | Two |
-| The same MusicBrainz id, or the same ISRC | One |
+| The same MusicBrainz id, or the same ISRC with lengths at most 15 s apart | One |
 | Different artists, titles or versions | Two |
 | On one edition, one title with that album's name behind it ("Song - Hall Sessions Volume 1"), within 2 s | One |
 | Two numbered places on one edition | Two |
@@ -174,11 +174,10 @@ titles say the same but for the remaster.
 - No wrong join by name and length was found. Of the 18 in the last row, 16 share an ISRC and the other two are the
   same recording. A few of the 16 are different mixes that their label gave one code.
 - Of all pairs of one artist's songs with one ISRC, 0.3 % are more than 15 s apart: an edit and the full song, or two songs
-  of one concert. chorus joins them, because it trusts the code.
+  of one concert. There the code proves nothing, and the names and lengths decide. What was one before stays one.
 
 ## Limitations
 
 - A song's page lists the remixes, edits and samples of it that are here, and what it was made from. A medley's songs are not listed [G-019].
 - Fingerprints are not compared.
-- An ISRC joins two recordings whatever their lengths, although some labels gave one code to two versions.
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

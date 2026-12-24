@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-client-core"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "chorus-domain",
  "chorus-search",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-domain"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "blake3",
  "caseless",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-search"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "any_ascii",
  "kakasi",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-wire"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "chorus-domain",
  "serde",

@@ -397,7 +397,7 @@ impl WriteTx {
     /// Whether the song kept under this name is of another length: two uploads of one name, one much longer,
     /// are two songs, though nothing else tells them apart.
     async fn another_of_the_name(&mut self, t: &TagFacts, length: Option<DurationMs>) -> Result<bool> {
-        let (Some(id), Some(length)) = (self.find_recording(t).await?, length) else { return Ok(false) };
+        let (Some(id), Some(length)) = (self.find_recording(t, length).await?, length) else { return Ok(false) };
         let kept: Option<i64> = sqlx::query_scalar("SELECT duration_ms FROM recording WHERE id = ?")
             .bind(id)
             .fetch_one(self.conn())

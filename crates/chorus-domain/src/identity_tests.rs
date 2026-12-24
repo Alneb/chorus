@@ -146,7 +146,7 @@ fn verdict(a: &RecordingFacts, b: &RecordingFacts) -> Verdict {
 
 #[test]
 fn identifiers_decide_first() {
-    let (mut a, mut b) = (rec("A", Some(100_000)), rec("Totally different", Some(300_000)));
+    let (mut a, mut b) = (rec("A", Some(100_000)), rec("Totally different", Some(112_000)));
     a.isrcs = vec!["GBAYE1800888".into()];
     b.isrcs = vec!["GBAYE1800888".into(), "X".into()];
     assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "a shared ISRC");
@@ -155,6 +155,23 @@ fn identifiers_decide_first() {
     assert_eq!(verdict(&a, &b), Verdict::Distinct, "MusicBrainz split them");
     b.mbids.push("m1".into());
     assert_eq!(judge_recordings(&a, &b).1, vec![Evidence::Mbid { value: "m1".into() }]);
+}
+
+/// Labels gave one code to an edit and the full song, and to two songs of one concert [G-072].
+#[test]
+fn a_shared_isrc_proves_nothing_when_the_lengths_are_far_apart() {
+    let coded = |title: &str, ms| RecordingFacts { isrcs: vec!["USMO16700534".into()], ..on(title, ms, "Hits") };
+    let edit = coded("I Heard It Through the Grapevine", Some(195_000));
+    let full = coded("I Heard It Through the Grapevine", Some(301_000));
+    assert_eq!(verdict(&edit, &full), Verdict::Distinct, "an edit beside the full song");
+    let (one, other) = (coded("Lust for Life", Some(314_000)), coded("The Passenger", Some(341_000)));
+    assert_eq!(verdict(&one, &other), Verdict::Distinct, "two songs");
+    let cut = coded("I Heard It Through the Grapevine", Some(287_000));
+    assert!(matches!(verdict(&full, &cut), Verdict::Merge { .. }), "14 s: a longer fade");
+    let unknown = coded("I Heard It Through the Grapevine", None);
+    assert!(matches!(verdict(&edit, &unknown), Verdict::Merge { .. }), "no length says otherwise");
+    let same = |r: &RecordingFacts| RecordingFacts { mbids: vec!["m".into()], ..r.clone() };
+    assert!(matches!(verdict(&same(&edit), &same(&full)), Verdict::Merge { .. }), "MusicBrainz says so");
 }
 
 /// The strict rule, on a real pair by Kate Bush.
