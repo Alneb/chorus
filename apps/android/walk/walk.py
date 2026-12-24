@@ -1081,7 +1081,8 @@ def main() -> int:
         began = time.monotonic()
         why = ""
         try:
-            if name != "sign_in":
+            # The fingers start wherever the app is: the address the step before them signed in to is gone by then.
+            if name not in ("sign_in", "taps_all_over"):
                 home(p)
             f(p)
         except (Missing, TimeoutError, OSError, ValueError) as e:
