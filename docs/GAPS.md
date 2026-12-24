@@ -154,7 +154,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
-| G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
@@ -368,6 +367,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-334 | done | M4 | F | Kept source records are refreshed when they grow old. | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | done | M4 | F | An artist's picture is read from `artist.jpg` in the artist's folder, or chosen in the web app; an album's cover is chosen there too. | [COVER-ART](design/COVER-ART.md) |
 | G-336 | done | M5 | E | A file moved from one library directory to another is recognised. | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-337 | done | M12 | F | One table says how the apps answer each API operation without the server, and a test compares it with the code. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-338 | done | M4 | D | The web app has its own player in the browser. | [WEB](design/WEB.md) |
 | G-339 | done | M4 | D | The browser shows lists, lyrics and times by the same rules as the other clients. | [WEB](design/WEB.md) |
 | G-344 | done | M4 | D | The player shows a waveform of the song. | [STYLE](design/STYLE.md) |
@@ -458,8 +458,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
-| F: later | 19 | 9 | 20 | 48 |
-| **all** | 287 | 40 | 38 | 365 |
+| F: later | 20 | 8 | 20 | 48 |
+| **all** | 288 | 39 | 38 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -474,7 +474,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 3 | 2 | 5 | 10 |
+| M12 | 4 | 1 | 5 | 10 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
