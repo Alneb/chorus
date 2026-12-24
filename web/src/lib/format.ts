@@ -128,3 +128,6 @@ export function spelt(id: string): string {
   if (id === "re_recording") return "re-recording";
   return id.replaceAll("_", " ").replace(/^dj\b/, "DJ");
 }
+
+/** What stands in a picture's place: the name's first letter or digit, whatever signs come before it. */
+export const initial = (name: string): string => (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "♪").toUpperCase();
