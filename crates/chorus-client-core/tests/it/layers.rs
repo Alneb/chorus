@@ -265,6 +265,73 @@ async fn call_the_radio(
     seen.note(&api.stop_radio().await);
 }
 
+/// The queue, plays, listens and their links.
+async fn call_the_queue(
+    server: &support::Server,
+    api: &chorus_client_core::api::Api,
+    seen: &mut Seen,
+    (track, rec): (TrackUid, RecordingUid),
+) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    seen.note(&api.queue().await);
+    // Two songs, then nothing: that queue can be gone back to.
+    let two = server.tracks.iter().map(|t| t.0).collect();
+    let q = api.edit_queue(de(json!(0)), &QueueOp::Replace { tracks: two, start: 0 }).await.unwrap();
+    let q = api.edit_queue(q.version, &QueueOp::Clear).await.unwrap();
+    let past = api.past_queues().await.unwrap();
+    seen.note(&api.past_queue(past[0].id).await);
+    seen.note(&api.edit_queue(q.version, &QueueOp::Append { tracks: vec![track] }).await);
+    seen.note(&api.post_plays(&[]).await);
+    seen.note(&api.listens(None, Some(5)).await);
+    seen.note(&api.playing_now().await);
+    seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
+    seen.note(&api.hand_app(fake.cast()).await);
+    seen.note(&api.take_app(fake.cast()).await);
+    Box::pin(call_what_was_heard(api, seen, rec)).await;
+    seen.note(&api.delete_listen(fake.cast()).await);
+    seen.note(&api.unlinked(Some(5), None).await);
+    seen.note(&api.suspicious(None, Some(5)).await);
+    let key = "0".repeat(32);
+    seen.note(&api.link_text(&key, rec).await);
+    seen.note(&api.unlink_text(&key, Some(true)).await);
+    seen.note(&api.romanise(vec!["覚醒".into()]).await);
+    seen.note(&api.find_listen(&key).await);
+    seen.note(&api.resolve_listens().await);
+}
+
+/// Scrobble services and imports.
+async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    seen.note(&api.sinks().await);
+    seen.note(&api.set_listenbrainz_token("not a token", AccountTarget::default()).await);
+    seen.note(&api.lastfm_start(AccountTarget::default()).await);
+    seen.note(&api.lastfm_finish("not a token").await);
+    seen.note(&api.set_sink_enabled(fake.cast(), true).await);
+    seen.note(&api.set_sink_enabled(fake.cast(), false).await);
+    seen.note(&api.retry_sink(fake.cast()).await);
+    seen.note(&api.remove_sink(fake.cast()).await);
+    let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
+    seen.note(&started);
+    if let Ok(s) = &started {
+        seen.note(&api.import(s.id).await);
+    }
+    seen.note(&api.imports().await);
+    seen.note(&api.import(fake.cast()).await);
+}
+
+/// Logins (no key yet).
+async fn call_logins(server: &support::Server, seen: &mut Seen) {
+    let login = LoginServer::new(&server.url).unwrap();
+    seen.note(&login.methods().await);
+    seen.note(&login.offers().await);
+    seen.note(&login.whoami(&server.key).await);
+    seen.note(&login.pair_start("layers", DeviceKind::ChorusApp, false).await);
+    seen.note(&login.pair_poll("no-such-code").await);
+    let tokens = chorus_client_core::login::IdpTokens { id: "not.a.token".into(), access: None };
+    seen.note(&login.idp_exchange(&tokens, "layers", DeviceKind::ChorusApp, false).await);
+    seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -517,59 +584,10 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.restore_playlist(pl).await);
     seen.note(&api.delete_playlist(pl).await);
 
-    // Queue, plays, listens and their links.
-    seen.note(&api.queue().await);
-    // Two songs, then nothing: that queue can be gone back to.
-    let two = server.tracks.iter().map(|t| t.0).collect();
-    let q = api.edit_queue(de(json!(0)), &QueueOp::Replace { tracks: two, start: 0 }).await.unwrap();
-    let q = api.edit_queue(q.version, &QueueOp::Clear).await.unwrap();
-    let past = api.past_queues().await.unwrap();
-    seen.note(&api.past_queue(past[0].id).await);
-    seen.note(&api.edit_queue(q.version, &QueueOp::Append { tracks: vec![track] }).await);
-    seen.note(&api.post_plays(&[]).await);
-    seen.note(&api.listens(None, Some(5)).await);
-    seen.note(&api.playing_now().await);
-    seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
-    seen.note(&api.hand_app(fake.cast()).await);
-    seen.note(&api.take_app(fake.cast()).await);
-    Box::pin(call_what_was_heard(&api, &mut seen, rec)).await;
-    seen.note(&api.delete_listen(fake.cast()).await);
-    seen.note(&api.unlinked(Some(5), None).await);
-    seen.note(&api.suspicious(None, Some(5)).await);
-    let key = "0".repeat(32);
-    seen.note(&api.link_text(&key, rec).await);
-    seen.note(&api.unlink_text(&key, Some(true)).await);
-    seen.note(&api.romanise(vec!["覚醒".into()]).await);
-    seen.note(&api.find_listen(&key).await);
-    seen.note(&api.resolve_listens().await);
-
-    // Scrobble services and imports.
-    seen.note(&api.sinks().await);
-    seen.note(&api.set_listenbrainz_token("not a token", AccountTarget::default()).await);
-    seen.note(&api.lastfm_start(AccountTarget::default()).await);
-    seen.note(&api.lastfm_finish("not a token").await);
-    seen.note(&api.set_sink_enabled(fake.cast(), true).await);
-    seen.note(&api.set_sink_enabled(fake.cast(), false).await);
-    seen.note(&api.retry_sink(fake.cast()).await);
-    seen.note(&api.remove_sink(fake.cast()).await);
-    let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
-    seen.note(&started);
-    if let Ok(s) = &started {
-        seen.note(&api.import(s.id).await);
-    }
-    seen.note(&api.imports().await);
-    seen.note(&api.import(fake.cast()).await);
-
-    // Logins (no key yet).
-    let login = LoginServer::new(&server.url).unwrap();
-    seen.note(&login.methods().await);
-    seen.note(&login.offers().await);
-    seen.note(&login.whoami(&server.key).await);
-    seen.note(&login.pair_start("layers", DeviceKind::ChorusApp, false).await);
-    seen.note(&login.pair_poll("no-such-code").await);
-    let tokens = chorus_client_core::login::IdpTokens { id: "not.a.token".into(), access: None };
-    seen.note(&login.idp_exchange(&tokens, "layers", DeviceKind::ChorusApp, false).await);
-    seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
+    // Boxed, as `call_scans` above.
+    Box::pin(call_the_queue(server, &api, &mut seen, (track, rec))).await;
+    Box::pin(call_services(&api, &mut seen)).await;
+    Box::pin(call_logins(server, &mut seen)).await;
     seen
 }
 

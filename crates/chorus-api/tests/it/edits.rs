@@ -983,6 +983,8 @@ async fn an_artists_picture_is_chosen_and_taken_back() {
 #[tokio::test]
 async fn an_albums_cover_is_chosen_and_taken_back() {
     let w = World::new().await;
+    // The scan says which edition stands for the album: its cover is the album's.
+    w.rescan().await;
     let album = w.ok("GET", "/api/library/release-groups?limit=1", None).await["items"][0]["id"].clone();
     let album = album.as_str().unwrap();
     let page = format!("/api/library/release-groups/{album}");
