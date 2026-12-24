@@ -597,7 +597,7 @@ def search(p: Phone) -> None:
     look_for(p, "Lantern")
     p.see("Marrow", 20)
     p.tap("Albums")
-    p.see("No albums in your library have those words.")
+    p.see("No albums in your library.")
     p.tap("All")
     look(p, "search")
     # What a search led to makes it worth offering again.
@@ -878,6 +878,8 @@ def sign_in(p: Phone, url: str) -> None:
     p.type("Server address", url)
     p.tap("Continue")
     with_password(p)
+    # Later on, what was played stands above it.
+    p.see("Newly added", 40)
     look(p, "home")
 
 
@@ -888,7 +890,6 @@ def with_password(p: Phone) -> None:
     p.type("Password", "demo-password", last=True)
     p.tap("Sign in", last=True)
     p.see("Shuffle everything", 40)
-    p.see("Newly added", 40)
 
 
 def part(which: int, of: int) -> list[str]:
