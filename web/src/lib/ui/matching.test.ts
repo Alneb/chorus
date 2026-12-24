@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matching, placesFor } from "./matching.ts";
+import { begunWith, matching, placesFor } from "./matching.ts";
 
 const labels = (all: readonly { label: string }[]): string[] => all.map((c) => c.label);
 const places = [
@@ -16,6 +16,13 @@ void test("a command is found by the start of any of its words, in any order", (
   assert.deepEqual(labels(matching(all, "song nex")), ["Next song", "Next songs"]);
   assert.deepEqual(matching(all, "ext"), []);
   assert.equal(matching(all, " ").length, 3);
+});
+
+void test("words that begin a command's name mean the command; a word inside it doesn't", () => {
+  const all = [{ label: "Colours: Harbour" }, { label: "Mute" }];
+  assert.equal(begunWith(all, "har"), undefined);
+  assert.equal(begunWith(all, " MU")?.label, "Mute");
+  assert.equal(begunWith(all, " "), undefined);
 });
 
 void test("downloads and tidying are offered to who may open them", () => {

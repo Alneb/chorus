@@ -12,6 +12,12 @@ export function matching<C extends { label: string }>(all: readonly C[], typed: 
   });
 }
 
+/** The command whose name begins with what is typed: that is what Enter should do. */
+export function begunWith<C extends { label: string }>(all: readonly C[], typed: string): C | undefined {
+  const asked = plain(typed).trim();
+  return asked === "" ? undefined : all.find((c) => plain(c.label).startsWith(asked));
+}
+
 /** The places this account may open: the library's care is a curator's, and a guest has a few pages. */
 export function placesFor<P extends { to?: Route }>(places: readonly P[], who: { guest: boolean; curate: boolean }): P[] {
   return places.filter(({ to }) => {

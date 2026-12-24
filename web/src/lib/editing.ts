@@ -44,7 +44,8 @@ export async function editing(it: Ref): Promise<Editing> {
     }
     case "release_group": {
       const [g, said] = await Promise.all([group(it.id), api.GET("/api/library/release-groups/{id}/genres", { params: { path: { id: it.id } } }).then(must)]);
-      return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }, genresField(said.genres)] };
+      return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [
+        { key: "title", label: "Title", now: g.group.title }, { key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }, genresField(said.genres)] };
     }
     case "genre": {
       const g = await genreOf(it.id);
@@ -65,13 +66,27 @@ async function undoAll(events: readonly Schemas["EventDto"][]): Promise<void> {
   for (const { id } of [...events].reverse()) must(await api.POST("/api/history/{id}/undo", { params: { path: { id } } }));
 }
 
+/** An album is called what its first edition is called; the others of that name follow, whichever is shown first later. */
+async function renameAlbum(id: Schemas["ReleaseGroupUid"], title: string): Promise<void> {
+  const { group: g, editions } = await group(id);
+  for (const x of editions.filter((x) => x.id === g.default_edition || x.title === g.title)) {
+    must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: x.id } }, body: { title } }));
+  }
+}
+
 /** Answers how to take it back at once, where the server tells which changes it made. */
 export async function saveEdit(of: Ref, typed: Record<string, unknown>): Promise<(() => Promise<void>) | undefined> {
   const body = taken(typed);
   switch (of.kind) {
     case "recording": must(await api.PATCH("/api/library/recordings/{id}", { params: { path: { id: of.id } }, body })); break;
     case "release": must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: of.id } }, body })); break;
-    case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body })); break;
+    case "release_group": {
+      const { title, ...rest } = body;
+      if (typeof title === "string") await renameAlbum(of.id, title);
+      if (Object.keys(rest).length === 0) break;
+      must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body: rest }));
+      break;
+    }
     case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body })); break;
     case "genre": {
       const events = must(await api.PATCH("/api/genres/{id}", { params: { path: { id: of.id } }, body }));

@@ -102,7 +102,7 @@
           fetch={() => placed(h.hit ?? "")} />
       {:else}
         {#if mine.length === 0}
-          <li>{r.providers.length === 0 ? "No stream sources are set up on this server." : "Nothing found."}</li>
+          <li>{r.providers.length === 0 ? "No songs found. This server has no stream sources." : "No songs found."}</li>
         {/if}
       {/each}
     </ul>
