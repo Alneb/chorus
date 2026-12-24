@@ -152,8 +152,33 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 
 `python3 docs/scripts/library-health.py DB` checks a database for states that these rules should never leave.
 
+## How well remasters are recognised
+
+Measured on 24 December 2026 with the catalogue file: 282 artists with remastered songs, 88,610 songs. Each remaster was
+compared with the same artist's other songs of that name [G-072]. A program that shares no code with chorus read which
+titles say the same but for the remaster.
+
+| The two songs | Pairs | One | A question | Two |
+|---|---|---|---|---|
+| Same title but for the remaster, lengths within 2 s | 2,678 | 2,653 | 14 | 11 |
+| Same title but for the remaster, 2 to 7 s apart | 1,558 | 31 | 1,139 | 388 |
+| Same title but for the remaster, further apart | 1,864 | 8 | 0 | 1,856 |
+| One names another version ("Live", "Remix", "Demo") | 3,040 | 18 | 3 | 3,019 |
+
+- The 11 that stay two are written with other spaces or marks: "Bigfoot" and "Big Foot". The 14 questions have one song
+  from a live album.
+- A remaster of a radio edit, a remix or a new recording stays apart from the plain song. The first row leaves out the 90
+  such pairs.
+- In 2,493 more pairs the titles differ in other words, such as a guest or the film a song is from. chorus made 318 of
+  them one. The 26 of these that were read through looked right.
+- No wrong join by name and length was found. Of the 18 in the last row, 16 share an ISRC and the other two are the
+  same recording. A few of the 16 are different mixes that their label gave one code.
+- Of all pairs of one artist's songs with one ISRC, 0.3 % are more than 15 s apart: an edit and the full song, or two songs
+  of one concert. chorus joins them, because it trusts the code.
+
 ## Limitations
 
 - A song's page lists the remixes, edits and samples of it that are here, and what it was made from. A medley's songs are not listed [G-019].
-- Fingerprints are not compared, and how reliably remasters are told apart has not been measured [G-072].
+- Fingerprints are not compared.
+- An ISRC joins two recordings whatever their lengths, although some labels gave one code to two versions.
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

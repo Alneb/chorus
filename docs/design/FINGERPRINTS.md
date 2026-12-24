@@ -62,5 +62,4 @@ answer is a list of MusicBrainz recordings with a score, and none is linked unti
 
 ## Limitations
 
-- Fingerprints are stored but not compared with each other, so a remaster isn't told from an original by its sound
-  [G-072].
+- Fingerprints are stored but not compared with each other, so a remaster isn't told from an original by its sound.

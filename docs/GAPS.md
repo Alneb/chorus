@@ -124,7 +124,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | The review inbox decides merges and MusicBrainz matches; other kinds of question cannot be decided there. | [STORE](design/STORE.md) |
-| G-072 | missing | M5 | E | How reliably remasters are told apart from original releases has not been measured. | [IDENTITY](design/IDENTITY.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. A picture in a file cannot be replaced by another. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -243,6 +242,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-089 | done | M1 | A | Playlist files found by a scan are imported by the server for the oldest enabled administrator. | [SETTINGS](design/SETTINGS.md) |
 | G-090 | done | M3 | C | The terminal app uses the server's ranked search when it is online. | [TUI](design/TUI.md) |
 | G-092 | done | M6 | D | Cache budgets and the scan schedule are server settings with a page in the web app. | [SETTINGS](design/SETTINGS.md) |
+| G-072 | done | M5 | E | Measured on 88,610 songs of the catalogue: of the remasters that belong to their original, 99 % are joined with it, and no wrong join by name and length was found. | [IDENTITY](design/IDENTITY.md) |
 | G-093 | done | M4 | E | A user can choose which lyrics are shown first or add their own; `songLyrics` version 2 is served. | [LYRICS](design/LYRICS.md) |
 | G-094 | done | M4 | E | Lyrics are also read from `.txt`, `.elrc`, `.ttml` and `.srt` files beside the song. | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics timed in MPEG frames are read. | [LYRICS](design/LYRICS.md) |
@@ -457,9 +457,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 42 | 9 | 11 | 62 |
+| E: library quality | 43 | 9 | 10 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 277 | 46 | 42 | 365 |
+| **all** | 278 | 46 | 41 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
 | M4 | 36 | 6 | 4 | 46 |
-| M5 | 11 | 4 | 6 | 21 |
+| M5 | 12 | 4 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 47 | 9 | 5 | 61 |
