@@ -77,6 +77,9 @@ fn add_role(known: &mut Vec<RoleRow>, role: RoleRow) {
     }
 }
 
+/// Recording, artist, name, role, credited as, source, what more.
+type StoredRole = (i64, String, String, String, Option<String>, String, Option<String>);
+
 impl Store {
     /// A recording with its appearances (editions the read shows) and roles.
     pub async fn recording_detail(&self, id: Id<Recording>, hidden: HiddenRows) -> Result<Option<RecordingDetail>> {
@@ -168,9 +171,7 @@ impl Store {
     /// Who did what on these recordings (a JSON list of row ids), by row id.
     async fn roles_of(&self, shown: &str, all: bool) -> Result<HashMap<i64, Vec<RoleRow>>> {
         let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
-        // Recording, artist, name, role, credited as, source, what more.
-        type Row = (i64, String, String, String, Option<String>, String, Option<String>);
-        let rows: Vec<Row> = sqlx::query_as(
+        let rows: Vec<StoredRole> = sqlx::query_as(
             "SELECT cr.recording_id, a.uuid, al.text, cr.role, cr.credited_as, cr.source, cr.attributes ->> '$.what'
              FROM credit_role cr
              JOIN artist a ON a.id = cr.artist_id
