@@ -347,7 +347,7 @@ async fn a_cover_is_written_only_where_there_is_none() {
     tags.set(TagField::Cover, &[]).unwrap();
     tags.save(&two).unwrap();
     b.scan().await;
-    assert!(pictures().is_empty());
+    assert_eq!(pictures(), [""; 0]);
 
     let fill = Fill::Library(vec![TagField::Cover]);
     let p = plan(b.shelf(), b.user, &[b.album().await], &fill).await.unwrap();
@@ -357,7 +357,7 @@ async fn a_cover_is_written_only_where_there_is_none() {
     assert_eq!(pictures(), b.held(TagField::Cover));
     b.scan().await;
     assert_eq!(undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap().counts.done, 1);
-    assert!(pictures().is_empty());
+    assert_eq!(pictures(), [""; 0]);
     assert_eq!(b.held(TagField::Cover).len(), 1, "the other keeps its own");
 
     let typed = Fill::Typed(vec![TagSet { field: TagField::Cover, values: vec!["0".repeat(64)] }]);
@@ -380,12 +380,12 @@ async fn files_are_named_by_their_place_from_the_shell() {
     let p = plan(std::slice::from_ref(&two)).await.unwrap();
     assert_eq!(tags.write(&b.art, &b.ears, &p.uuid).await.unwrap().counts.done, 1);
     let held = async || {
-        let held = tags.held_under(&[b.root.clone()], &[TagField::Mood]).await.unwrap();
+        let held = tags.held_under(std::slice::from_ref(&b.root), &[TagField::Mood]).await.unwrap();
         held.into_iter().filter(|h| !h.tags.is_empty()).map(|h| h.path).collect::<Vec<_>>()
     };
     assert_eq!(held().await.iter().map(|p| b.root.join(p.as_path())).collect::<Vec<_>>(), [two]);
 
     let back = tags.plan_back(b.user, &p.uuid, None).await.unwrap();
     assert_eq!(tags.write(&b.art, &b.ears, &back.uuid).await.unwrap().undoes.as_deref(), Some(p.uuid.as_str()));
-    assert!(held().await.is_empty());
+    assert_eq!(held().await.len(), 0);
 }
