@@ -55,7 +55,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-007 | partial | M8 | B | Remote copies stream, but segments and disc copies cannot be played: `/stream/copies/{id}` answers 404 for them. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-161 | partial | M8 | B | The extractor's update check does not compare speed with the previous version, nor test SoundCloud and Bandcamp fully. | [DISCOVERY](design/DISCOVERY.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
-| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. An album's whole track list is not used to tell its songs apart. | [DISCOVERY](design/DISCOVERY.md) |
+| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |

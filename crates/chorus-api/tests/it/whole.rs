@@ -573,3 +573,47 @@ async fn words_of_a_shared_song(w: &World, hit: &Value) {
     let track = placed["track"]["id"].as_str().unwrap();
     assert_eq!(w.call("GET", &format!("/api/library/tracks/{track}/waveform"), None).await["levels"], json!([]));
 }
+
+/// Its own search finds none of these songs: the provider writes them in another script [G-170].
+#[tokio::test]
+async fn a_saved_albums_songs_are_known_by_the_whole_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = common::store(dir.path()).await;
+    let mut tx = store.write().await.unwrap();
+    let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = common::session(&store, alice).await;
+    let theirs = ["朝", "昼", "夕", "夜", "夢"];
+    let ours = ["Morning", "Noon", "Evening", "Night", "Dream"];
+    let lengths = [200, 310, 95, 244, 420];
+    let ids: Vec<String> = (0..5).map(|i| format!("bylistsong{i}")).collect();
+    let rows: Vec<(&str, &str, &str, u64)> =
+        (0..5).map(|i| (ids[i].as_str(), theirs[i], "Burial", lengths[i] + 1)).collect();
+    let mut canned = Canned::ytmusic(&rows);
+    canned.album = Some(RemoteAlbum {
+        target: AlbumRef::parse(ProviderId::YtMusic, "MPREb_untrue01").unwrap(),
+        title: "One Day".into(),
+        artists: vec!["Burial".into()],
+        year: None,
+        album_type: Some("Album".into()),
+        thumbnail: None,
+        tracks: canned.rows.clone(),
+        tags: Vec::new(),
+    });
+    let songs: Vec<(&str, u64)> = (0..5).map(|i| (ours[i], lengths[i] * 1000)).collect();
+    let source = FixedSource::release(MBID, "One Day", "Burial", &songs).unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    state.discover = Discover::new(vec![Arc::new(canned)], None);
+    state.ports = Ports::none().with_metadata(Metadata::new(store, vec![Arc::new(source)]));
+    let s = Arc::new(state);
+    let app = router(s.clone());
+    let at = json!({ "at": format!("musicbrainz:{MBID}") });
+    let (status, text) = common::call(&app, req("POST", "/api/discover/save", &key, Some(&at))).await;
+    assert_eq!((status, &json_of(&text)["left"]), (StatusCode::OK, &json!(5)), "{text}");
+    let whole = Services::new(&s.store).whole(&s.discover, s.ports.metadata.as_ref(), &s.art, &s.key);
+    assert!(whole.look_for_saved(FAR).await.unwrap());
+    for id in ids {
+        let stream = format!("ytmusic:{id}").parse().unwrap();
+        assert!(s.store.recording_of_stream(&stream).await.unwrap().is_some(), "{id}");
+    }
+}
