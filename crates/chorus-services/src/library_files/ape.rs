@@ -176,7 +176,7 @@ impl ApeTags {
         let gone = matches!(&value, ItemValue::Text(s) | ItemValue::Locator(s) if s.is_empty());
         let spelt = old.map_or(name, ApeItem::key).to_owned();
         let item = ApeItem::new(spelt, value).map_err(|e| format!("{name} can't be written: {e}"))?;
-        let mut new = Some(item).filter(|_| !gone);
+        let mut new = (!gone).then_some(item);
         for held in std::mem::take(&mut self.tag) {
             if !held.key().eq_ignore_ascii_case(name) {
                 self.tag.push(held);

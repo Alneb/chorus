@@ -34,6 +34,7 @@ impl FromIterator<(TrackUid, TrackFacts)> for Known {
 
 impl Known {
     /// This and `newer`, which counts where both tell of a song.
+    #[must_use]
     pub fn and(&self, newer: Self) -> Self {
         let mut both = self.0.clone();
         both.extend(newer.0);

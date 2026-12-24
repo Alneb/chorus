@@ -462,6 +462,25 @@ pub mod testutil {
         sqlx::query_scalar(sql).fetch_all(store.reader()).await.unwrap()
     }
 
+    /// The album added last is the first of the series `mbid`, as MusicBrainz would say.
+    pub async fn newest_album_in_series(store: &Store, mbid: &str, name: &str) {
+        use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Share, Source};
+        let group: i64 =
+            sqlx::query_scalar("SELECT max(release_group_id) FROM release").fetch_one(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let record = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, mbid).unwrap();
+        let row = tx.put_payload(&record, "{}").await.unwrap();
+        let claim = super::NewClaim {
+            field: FieldId::ReleaseGroup(ReleaseGroupField::Series),
+            entity: group,
+            value: chorus_metadata::series::SeriesPlace::new(mbid, name, Some("1")).unwrap().to_string(),
+            source: Source::MusicBrainz,
+            share: Share::FULL,
+        };
+        tx.put_claims(super::claim::Origin::Record(row), &[claim]).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     /// Where a recording's present copy begins and ends in its file (milliseconds).
     pub async fn cut(store: &Store, recording: RecordingId) -> (Option<i64>, Option<i64>) {
         sqlx::query_as(

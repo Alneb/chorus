@@ -87,7 +87,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/accent.rs:110 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-client-core/src/accent.rs:138 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/queue_sync.rs:339 clippy::unwrap_used`
-- `crates/chorus-domain/src/matching.rs:260 clippy::cast_precision_loss`
+- `crates/chorus-domain/src/matching.rs:261 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:5 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:11 clippy::cast_possible_truncation`
 - `crates/chorus-domain/src/num.rs:17 clippy::cast_possible_truncation`
@@ -100,7 +100,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:447 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:449 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -405,7 +405,7 @@ None.
 - `TagField::spec crates/chorus-domain/src/tags.rs:165 (CCN 52)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:554 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
-- `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
+- `matching::score crates/chorus-domain/src/matching.rs:285 (CCN 35)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:195 (CCN 32)`
 - `App::activate crates/chorus-tui/src/app.rs:1324 (CCN 29)`
 - `Key::parse crates/chorus-tui/src/action.rs:377 (CCN 27)`

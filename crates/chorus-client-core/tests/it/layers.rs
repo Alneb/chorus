@@ -26,7 +26,7 @@ use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::sink_test_support::add_account;
-use chorus_store::testutil::{add_file, artist, file};
+use chorus_store::testutil::{add_file, artist, file, newest_album_in_series};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
 use chorus_wire::sinks::AccountTarget;
@@ -772,6 +772,10 @@ async fn call_with_a_question_and_an_account(server: &support::Server) {
     let question = api.reviews(None, None, 5, 0).await.unwrap().items[0].id;
     api.review(question).await.unwrap();
     api.decide_review(question, Verdict::Reject).await.unwrap();
+
+    let series = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
+    newest_album_in_series(&server.store, series, "The Bootleg Series").await;
+    assert_eq!(api.series(series).await.unwrap().albums.len(), 1);
 
     let account = api.sinks().await.unwrap().accounts[0].id;
     api.set_sink_enabled(account, false).await.unwrap();
