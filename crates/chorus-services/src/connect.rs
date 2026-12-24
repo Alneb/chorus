@@ -672,6 +672,9 @@ impl Hub {
             ClientMsg::Command { target, command } => {
                 let current = room.session.player().or(room.session.moving_to()).map(|s| s.who);
                 let to = room.reachable(target.or(current).ok_or(ConnectError::NoActivePlayer)?)?;
+                if matches!(command, Remote::Pause) {
+                    info!(device = %room.name(to), by = %room.name(conn), "connect: paused from another device");
+                }
                 room.order(to, conn, Command::Remote(within_reach(command)));
                 Ok(None)
             }

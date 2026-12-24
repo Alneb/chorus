@@ -509,7 +509,7 @@ void test("an artist turned away is on the page of what was learned, and comes b
     const who = items.find((a) => a.name === "The Testers");
     assert.ok(who !== undefined);
     await page.goto(`/artist/${who.id}`);
-    await page.getByRole("button", { name: /^More about/ }).first().click();
+    await page.getByRole("button", { name: "More about The Testers" }).click();
     await page.getByRole("menuitem", { name: "No more of this artist" }).click();
     await page.getByRole("link", { name: "History" }).first().click();
     await page.getByRole("link", { name: "What it learned" }).click();
