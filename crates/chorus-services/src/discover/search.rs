@@ -10,7 +10,7 @@
 //! * the rows come in the owner's provider order (YouTube Music, SoundCloud, Bandcamp, YouTube),
 //!   each provider's own order kept.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -75,6 +75,31 @@ fn stopped(e: &StreamError) -> SearchStatus {
     }
 }
 type Pending = oneshot::Receiver<Answer>;
+
+/// The providers that gave no answer when a person asked them last, and why.
+#[derive(Debug, Default)]
+pub(super) struct Silent(Mutex<BTreeMap<ProviderId, (Instant, StreamError)>>);
+
+impl Silent {
+    /// A failure older than this says nothing about the answer at hand: longer than a search waits.
+    const NEWS: Duration = Duration::from_secs(30);
+
+    /// How a person's question to `provider` went. "Not found" is an answer.
+    pub(super) fn heard(&self, provider: ProviderId, failure: Option<&StreamError>) {
+        let silent =
+            |e: &&StreamError| e.trips_breaker() || matches!(e, StreamError::CircuitOpen(..) | StreamError::Busy(..));
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match failure.filter(silent) {
+            Some(e) => drop(all.insert(provider, (Instant::now(), e.clone()))),
+            None => drop(all.remove(&provider)),
+        }
+    }
+
+    fn why(&self) -> Option<String> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.values().find(|(at, _)| at.elapsed() < Self::NEWS).map(|(_, e)| e.said())
+    }
+}
 
 /// One question to one provider. Who asks is part of it: one that somebody waits for may be let through
 /// where chorus's own isn't.
@@ -244,6 +269,12 @@ impl Discover {
         Ok(vec![one])
     }
 
+    /// Why what a person just had looked for got no answer, in words for them; `None`: nobody failed, or it only
+    /// took too long.
+    pub fn silence(&self) -> Option<String> {
+        self.inner.silent.why()
+    }
+
     /// Whether one of the providers was asked this already: its answer is here or on its way.
     pub(super) fn begun(&self, text: &str, kinds: Kinds, limit: u8) -> bool {
         let Some(q) = SearchQuery::new(text, limit) else { return false };
@@ -279,6 +310,9 @@ impl Discover {
             let out = budget::asked_by(*who, under_way.of.found_by(&p, &q, kinds)).await;
             if let Ok(hits) = &out {
                 under_way.of.inner.cache.put(key.clone(), hits.clone());
+            }
+            if *who == Who::Person {
+                under_way.of.inner.silent.heard(p.id(), out.as_ref().err());
             }
             let took = t.elapsed();
             debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -396,6 +430,7 @@ mod tests {
         assert!(matches!(a.providers[1].status, SearchStatus::Failed { .. }));
         assert_eq!(a.providers[2].status, SearchStatus::Late);
         assert_eq!(a.hits.len(), 1);
+        assert_eq!(d.silence().as_deref(), Some("SoundCloud gives this server nothing right now: down"));
         // The late provider finishes in the background; the same search now has its rows.
         tokio::time::sleep(ms(400)).await;
         let a = d.search("Karma Police", Kinds::ALL, 5, ms(150)).await.unwrap();

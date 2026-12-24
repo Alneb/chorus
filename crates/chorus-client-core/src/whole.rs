@@ -53,7 +53,38 @@ pub enum Found {
     /// A person chooses from this page.
     Choose(FullPage),
     /// Why there is nothing to play.
-    Nothing(&'static str),
+    Nothing(String),
+}
+
+/// Why a song that was looked for can't be had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Absent {
+    /// Those asked don't have it, or it has no name to ask for.
+    Nowhere(&'static str),
+    /// Not everybody answered: who didn't, and why.
+    Unanswered(String),
+}
+
+impl Absent {
+    fn of(found: &SongFound) -> Self {
+        match found.outcome {
+            EntryLookup::NoProvider => {
+                let why = found.why.clone();
+                Self::Unanswered(why.unwrap_or_else(|| "no stream source answered: try again later".to_owned()))
+            }
+            EntryLookup::NoName => Self::Nowhere("this song has no artist to look for"),
+            EntryLookup::Found | EntryLookup::Unsure | EntryLookup::NoResult => {
+                Self::Nowhere("no stream source has this song")
+            }
+        }
+    }
+
+    pub fn said(self) -> String {
+        match self {
+            Self::Nowhere(why) => why.to_owned(),
+            Self::Unanswered(why) => why,
+        }
+    }
 }
 
 pub async fn open(api: &Api, place: Place) -> Result<FullPage, Failure> {
@@ -70,21 +101,22 @@ pub async fn find(api: &Api, id: &str, title: &str) -> Result<Found, Failure> {
 
 /// The parts that say something, joined with " · ".
 /// The song a listed one plays: itself, the one the providers surely have, or (`false`) their best
-/// guess; `None` when they have nothing. A stream gets its place here.
-pub async fn best(api: &Api, play: &PlayWithDto) -> Result<Option<(TrackDto, bool)>, Failure> {
+/// guess; [`Absent`] when they have nothing. A stream gets its place here.
+pub async fn best(api: &Api, play: &PlayWithDto) -> Result<Result<(TrackDto, bool), Absent>, Failure> {
     let (hit, sure) = match play {
-        PlayWithDto::Ours { track } => return Ok(Some(((**track).clone(), true))),
+        PlayWithDto::Ours { track } => return Ok(Ok(((**track).clone(), true))),
         PlayWithDto::Hit { id } => (id.clone(), true),
         PlayWithDto::Find { id } => {
             let found = api.find_song(id).await?;
             let sure = found.outcome == EntryLookup::Found;
+            let absent = Absent::of(&found);
             match found.offers.into_iter().find_map(|o| o.hit) {
                 Some(hit) => (hit, sure),
-                None => return Ok(None),
+                None => return Ok(Err(absent)),
             }
         }
     };
-    Ok(Some((api.materialise(&hit).await?.track, sure)))
+    Ok(Ok((api.materialise(&hit).await?.track, sure)))
 }
 
 fn line(parts: impl IntoIterator<Item = Option<String>>) -> String {
@@ -133,7 +165,7 @@ pub fn artist_page(a: FullArtistDto) -> FullPage {
     let held = a.albums.iter().filter(|c| c.held > 0).count();
     let sub = line([
         Some(format!("{} albums, {held} with songs here", a.albums.len())),
-        (!a.complete).then(|| "only the albums we know of".to_owned()),
+        (!a.complete).then(|| a.why.unwrap_or_else(|| "only the albums we know of".to_owned())),
     ]);
     let rows = a.albums.into_iter().map(card_row).collect();
     FullPage { place: Some(Place::Artist(a.at)), title: a.name, sub, rows }
@@ -157,6 +189,7 @@ fn card_row(c: AlbumCardDto) -> FullRow {
 }
 
 pub fn found(f: SongFound, title: &str) -> Found {
+    let absent = Absent::of(&f);
     let offers = f.offers.into_iter().filter_map(|h| {
         let badge = h.badge().to_owned();
         Some(FullRow {
@@ -175,11 +208,7 @@ pub fn found(f: SongFound, title: &str) -> Found {
             sub: "none of these is surely it".into(),
             rows,
         }),
-        (EntryLookup::NoProvider, _) => Found::Nothing("no stream source answered: try again later"),
-        (EntryLookup::NoName, _) => Found::Nothing("this song has no artist to look for"),
-        (EntryLookup::Found | EntryLookup::Unsure | EntryLookup::NoResult, _) => {
-            Found::Nothing("no stream source has this song")
-        }
+        _ => Found::Nothing(absent.said()),
     }
 }
 
@@ -229,14 +258,17 @@ mod tests {
 
     #[test]
     fn nothing_is_chosen_for_the_person() {
-        let none = SongFound { outcome: EntryLookup::NoResult, offers: Vec::new() };
-        assert_eq!(found(none, "x"), Found::Nothing("no stream source has this song"));
+        let none = |outcome, why: Option<&str>| SongFound { outcome, offers: Vec::new(), why: why.map(str::to_owned) };
+        let nothing = |f| if let Found::Nothing(why) = found(f, "x") { why } else { panic!("there is nothing") };
+        assert_eq!(nothing(none(EntryLookup::NoResult, None)), "no stream source has this song");
+        assert_eq!(nothing(none(EntryLookup::NoProvider, None)), "no stream source answered: try again later");
+        assert_eq!(nothing(none(EntryLookup::NoProvider, Some("YouTube is down"))), "YouTube is down");
         let offer = json!({"hit": "h", "provider": "ytmusic", "kind": "song", "provider_ref": "4IJI6soiQhI",
             "title": "Raver", "artists": ["Burial"], "album": null, "duration_ms": null, "year": null, "cover_url": null,
             "explicit": false, "version": "original", "album_type": null, "web_url": null});
         let found_as = |outcome| {
             let offers = vec![serde_json::from_value(offer.clone()).unwrap()];
-            found(SongFound { outcome, offers }, "Raver")
+            found(SongFound { outcome, offers, why: None }, "Raver")
         };
         assert_eq!(found_as(EntryLookup::Found), Found::Sure("h".into()));
         let Found::Choose(page) = found_as(EntryLookup::Unsure) else { panic!("it must ask") };

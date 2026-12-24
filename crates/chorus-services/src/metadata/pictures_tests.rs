@@ -9,8 +9,12 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::lookup::{
+    Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
+};
+use chorus_metadata::model::{
+    EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseGroupField, Share, Source,
+};
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{AlbumOrder, Editions, PictureOf, SourceLink, Store};
@@ -22,6 +26,7 @@ use crate::art::{self, ArtCache};
 const RELEASE: &str = "11111111-1111-4111-8111-111111111111";
 const GROUP: &str = "22222222-2222-4222-8222-222222222222";
 const ARTIST: &str = "33333333-3333-4333-8333-333333333333";
+const SINGLE: &str = "44444444-4444-4444-8444-444444444444";
 
 /// Has the pictures it is given, by record id; counts every question.
 struct Shelf {
@@ -267,4 +272,88 @@ async fn a_source_that_is_down_is_not_no_picture() {
     let full = Shelf::new(Source::CoverArtArchive, [(GROUP, png(1))]);
     let kept = gathering(&store, &art, vec![full.clone()]).outside_picture(&album).await.unwrap();
     assert_eq!((kept, full.asked().len()), (None, 0), "a real none is remembered");
+}
+
+/// MusicBrainz, which lists a single and an album of any artist and has no links.
+struct TwoRecords;
+
+impl MetadataSource for TwoRecords {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Artist], by_isrc: false, by_barcode: false, text_search: false }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> {
+        ready(self.decode(r, "{}").map(Some))
+    }
+    fn decode(&self, r: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        Ok(Record {
+            reference: r.clone(),
+            facts: Facts::default(),
+            tracks: vec![],
+            stated: vec![],
+            related: vec![],
+            payload: payload.to_owned(),
+        })
+    }
+    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
+        ready(Ok(Vec::new()))
+    }
+    fn contents(&self, _: &RecordRef, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
+        let of = |id: &str, kind: &str| {
+            let record = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, id).unwrap();
+            let field = FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType);
+            let kind = Stated { field, value: kind.to_owned(), share: Share::FULL };
+            self.decode(&record, "").map(|r| Record { stated: vec![kind], ..r })
+        };
+        ready([of(SINGLE, "Single"), of(GROUP, "Album")].into_iter().collect())
+    }
+}
+
+#[tokio::test]
+async fn an_artist_nobody_has_a_portrait_of_shows_an_albums_cover_until_there_is_one() {
+    let (store, dir) = store().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let artist = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, ARTIST).unwrap();
+    let with = |sources: Vec<Arc<dyn AnyPictures>>| {
+        Metadata::new(store.clone(), vec![Arc::new(TwoRecords)]).with_pictures(art.clone(), sources)
+    };
+    let covers = Shelf::new(Source::CoverArtArchive, [(GROUP, png(1)), (SINGLE, png(2))]);
+    let m = with(vec![covers.clone()]);
+    assert!(m.outside_picture(&artist).await.unwrap().is_some());
+    assert_eq!(covers.asked(), [GROUP], "the album before the single");
+    assert!(m.outside_picture(&artist).await.unwrap().is_some());
+    assert_eq!(covers.asked().len(), 1, "kept");
+    let faces = Shelf::new(Source::Fanart, [(ARTIST, png(3))]);
+    let stand_in = m.outside_picture(&artist).await.unwrap();
+    let own = with(vec![covers, faces]).outside_picture(&artist).await.unwrap();
+    assert!(own.is_some() && own != stand_in, "their portrait goes first once there is one");
+}
+
+/// The archive gets the cover of a new record in its first days.
+#[tokio::test]
+async fn none_is_believed_for_weeks_but_not_of_a_new_record() {
+    let (store, dir) = store().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let album = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, GROUP).unwrap();
+    let empty = Shelf::new(Source::CoverArtArchive, []);
+    let m = gathering(&store, &art, vec![empty.clone()]);
+    assert_eq!(m.outside_picture(&album).await.unwrap(), None);
+    assert_eq!(m.picture_of_new(&album).await.unwrap(), None);
+    assert_eq!(m.picture_of_new(&album).await.unwrap(), None);
+    assert_eq!(empty.asked().len(), 2, "asked in spite of the long memory, once for the day");
+}
+
+#[tokio::test]
+async fn an_artist_of_the_library_without_a_portrait_shows_one_of_their_covers() {
+    let (store, dir) = library().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let covers = Shelf::new(Source::CoverArtArchive, [(GROUP, png(1))]);
+    gathering(&store, &art, vec![covers]).gather_pass(10).await.unwrap();
+    let services = crate::Services::new(&store);
+    let artist = Id::from_raw(1);
+    assert_eq!(services.library().portrait(&art, artist, None).await.unwrap(), None);
+    let shown = services.library().stand_in_cover(&art, artist, None).await.unwrap().unwrap();
+    assert_eq!(std::fs::read(shown).unwrap(), png(1));
 }

@@ -727,6 +727,14 @@ pub enum Trouble {
     Refused { why: String },
 }
 
+/// Why the streaming services gave no answer: the server's words, where it has any.
+pub(crate) fn unanswered(why: Option<String>) -> String {
+    why.map_or_else(
+        || "The streaming services didn’t answer in time. Try again later.".to_owned(),
+        |why| format!("{}.", crate::shelf::capital(why.trim_end_matches('.'))),
+    )
+}
+
 impl Trouble {
     pub(crate) fn of(e: impl std::fmt::Display) -> Self {
         Self::Failed { why: e.to_string() }

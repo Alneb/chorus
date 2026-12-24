@@ -53,7 +53,9 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val playing = playingSong()
-  val versions = asked(song, Elsewhere(emptyList(), emptyList(), emptyList()), "versions $song") { model.core.versions(song) }
+  var silent by remember(song) { mutableStateOf<String?>(null) }
+  val versions = asked(song, Elsewhere(emptyList(), emptyList(), emptyList(), ""), "versions $song", { silent = it }) { model.core.versions(song) }
+  val away = LocalAway.current
   var covers by remember(song) { mutableStateOf(false) }
   LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("name") {
@@ -92,6 +94,8 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     elsewhere("Other versions to stream", versions.versions, playing, model)
     if (covers) elsewhere("Covers", versions.covers, playing, model)
     else if (versions.covers.isNotEmpty()) item("covers") { Quiet("Covers: ${versions.covers.size}", Modifier.padding(GUTTER, 12.dp)) { covers = true } }
+    val why = silent ?: versions.silent
+    if (why != "" && !away) item("silent") { Soft("There may be more versions to stream. $why") }
   }
 }
 

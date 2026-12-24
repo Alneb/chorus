@@ -27,7 +27,7 @@ use crate::error::Result;
 use crate::metadata::albums::album_key;
 use crate::recommend::Recommend;
 use crate::services::write;
-use crate::whole::{AlbumCard, ArtistAt, ListFrom, Whole};
+use crate::whole::{AlbumCard, ArtistAt, ListFrom, Sight, Whole};
 
 const DAY_MS: i64 = 86_400_000;
 /// Things kept for a day's shelf.
@@ -68,7 +68,7 @@ pub struct SongToTry {
     pub artist_mbid: Option<Mbid<Artist>>,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
-    /// Its cover, looked for when the day's list is made.
+    /// Its cover: the one its proposal names, else looked for when the day's list is made.
     #[serde(default)]
     pub thumbnail: Option<Picture>,
     /// The provider's row that surely is it, found with the day's list ([`crate::discover::hits::keep_hits`]);
@@ -218,11 +218,11 @@ impl Recommend<'_> {
         rested_first(&mut all, &lately, |s| &s.item);
         all.truncate(A_DAY);
         // A source's album shows its record's picture (the Cover Art Archive's, the catalogue file's),
-        // fetched here so the page shows it at once; a provider is asked only when that has none,
-        // once per album, here where the day's shelf is made, never at the page's request.
+        // fetched here so the page shows it at once; a provider is asked only when that has none (not when
+        // the archive is away: the page asks it again), once per album, never at the page's request.
         for s in &mut all {
             let Ok(mut album) = serde_json::from_str::<AlbumToTry>(&s.shown) else { continue };
-            if !whole.pictured(album.thumbnail.as_ref()).await
+            if whole.sight(album.thumbnail.as_ref(), false).await == Sight::Nowhere
                 && let Some(found) = whole.provider_picture(&album.artist, &album.title).await
             {
                 album.thumbnail = Some(found);

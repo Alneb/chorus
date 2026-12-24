@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -65,6 +66,13 @@ fun edge(pixels: Int): Int = EDGES.firstOrNull { it >= pixels } ?: EDGES.last()
 
 private fun corners(size: Dp) = RoundedCornerShape(if (size < 64.dp) 7.dp else if (size < 200.dp) 8.dp else 16.dp)
 
+/** How much of a picture's side its letter takes, as on the web. */
+private const val LETTER = 0.42f
+private val SIGN = Regex("[\\p{L}\\p{N}]")
+
+/** What stands in a picture's place: the name's first letter or digit, whatever signs come before it. */
+private fun initial(name: String): String = SIGN.find(name)?.value?.uppercase() ?: "♪"
+
 /** A cover, or the first letter of what it stands for until (or unless) there is one. Never spoken: the name stands
  *  beside it. */
 @Composable
@@ -72,7 +80,7 @@ fun Cover(name: String?, of: String, size: Dp, modifier: Modifier = Modifier, ro
   val colours = LocalColours.current
   val shape = if (round) CircleShape else corners(size)
   Box(modifier.clearAndSetSemantics { }.size(size).clip(shape).background(colours.hover), Alignment.Center) {
-    Text(of.take(1).uppercase(), style = Type.heading, color = colours.rest)
+    Text(initial(of), style = Type.heading.copy(fontSize = with(LocalDensity.current) { (size * LETTER).toSp() }, lineHeight = TextUnit.Unspecified), color = colours.rest)
     if (name != null) Picture(name, size)
   }
 }

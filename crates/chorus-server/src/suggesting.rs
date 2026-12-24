@@ -16,6 +16,7 @@ use chorus_providers::fresh::{self, FreshRelease};
 use chorus_providers::http::ProviderError;
 use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz, TopRecording};
 use chorus_services::background::Job;
+use chorus_services::discover::cover::{MbSource, Picture, RecordKind, RecordRef};
 use chorus_services::suggestions::{SongToTry, SongVoice};
 use chorus_store::SuggestionKind;
 use tracing::{debug, info, warn};
@@ -28,6 +29,8 @@ const EVERY: Duration = Duration::from_secs(2 * 3600);
 /// some were heard.
 const ARTISTS_ASKED: usize = 12;
 const SONGS_EACH: usize = 12;
+/// Suggested artists a page shows.
+const ARTISTS_SHOWN: usize = 20;
 /// How long ListenBrainz may be out of reach before it is a warning: a few passes. Until then each
 /// failed pass is noted quietly and made up for by the next (LB has short outages).
 const GRACE_MS: i64 = 12 * 3600 * 1000;
@@ -41,12 +44,30 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
     let mut jobs = vec![
         weeklies::bringing(api.store.clone(), sealer.clone()),
         suggesting(api.clone(), sealer),
+        picturing(api.clone()),
         parting(api.clone()),
     ];
     if outside {
         jobs.push(releasing(api.clone()));
     }
     jobs
+}
+
+/// The pictures of the artists people are suggested: found here, so that no page waits for them. What is kept or
+/// known to have none is not asked for again.
+fn picturing(api: Arc<ApiState>) -> Job {
+    Job::new("pictures of suggested artists", EVERY, move || {
+        let api = api.clone();
+        async move {
+            let now = chorus_services::scrobble::now();
+            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+                let artists = api.svc().recommend().artists_for(u.user.id, now, ARTISTS_SHOWN).await?;
+                whole.picture_artists(&artists).await;
+            }
+            Ok(false)
+        }
+    })
 }
 
 /// Streams that stand on an album of ours but are of another one with its name leave it.
@@ -256,6 +277,7 @@ async fn best_known(lb: &ListenBrainz, artist: &str) -> Vec<SongToTry> {
 }
 
 fn to_try(r: TopRecording) -> SongToTry {
+    let release = r.pictured.and_then(|id| RecordRef::new(MbSource::MusicBrainz, RecordKind::Release, id).ok());
     SongToTry {
         mbid: r.mbid,
         title: r.title,
@@ -263,7 +285,7 @@ fn to_try(r: TopRecording) -> SongToTry {
         artist_mbid: r.artist_mbids.first().and_then(|a| Mbid::parse(a).ok()),
         album: r.album,
         duration_ms: r.duration_ms,
-        thumbnail: None,
+        thumbnail: release.as_ref().and_then(Picture::of_record),
         row: String::new(),
         familiar: false,
     }

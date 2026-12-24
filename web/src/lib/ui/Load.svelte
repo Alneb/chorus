@@ -8,7 +8,8 @@
       `last`: what this device was told the last time, shown until the answer is here.
       `still`: what was shown from the last time stays for this visit when the answer is another: a page
       doesn't rearrange itself under a reader. The new one is there the next time.
-      `extra`: the page is whole without it, so without the server it is simply left out. */
+      `extra`: the page is whole without it, so without the server, or where there is none, it is simply left out,
+      and nothing says that it is waited for. */
   // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
   const { load, last, on, waiting, meanwhile, extra = false, still = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; still?: boolean; children: Snippet<[T]> } = $props();
 
@@ -68,7 +69,7 @@
 
 {#if got.kind === "here"}
   {@render children(got.value)}
-{:else if got.kind === "failed" && extra && !live.connected}<!-- left out -->
+{:else if got.kind === "failed" && extra && (got.gone || !live.connected)}<!-- left out -->
 {:else if got.kind === "failed" && got.gone}
   <p class="failed" role="alert">This isn’t here any more. <a href="/">Go home</a></p>
 {:else if got.kind === "failed"}
@@ -78,8 +79,8 @@
   </div>
 {:else if meanwhile !== undefined}
   {@render meanwhile()}
-{:else if waiting !== undefined}
-  <p class="waiting" role="status">{waiting}</p>
+{:else if waiting !== undefined || !extra}
+  <p class="waiting" role="status">{waiting ?? "Loading…"}</p>
 {/if}
 
 <style>
@@ -88,8 +89,10 @@
     color: var(--ink-soft);
     animation: late 0s 0.5s both;
   }
+  /* Until then it takes no room either: a quick answer moves nothing. */
   @keyframes late {
     from {
+      position: absolute;
       opacity: 0;
     }
   }

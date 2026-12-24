@@ -295,6 +295,9 @@ pub struct EntryFound {
     /// `unsure` only, the likeliest first. Choosing one: give it a track
     /// (`/api/discover/materialise`), then match the entry to its recording.
     pub offers: Vec<RemoteHitDto>,
+    /// `no_provider` only: who gave no answer and why, a sentence without its end.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// Invite a user, change their role, or (`role: null`) take them off. Owner only.

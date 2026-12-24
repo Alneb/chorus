@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Command, Dialog } from "bits-ui";
   import { tick } from "svelte";
-  import { playlists, search, type Playlist } from "../data";
+  import { messageOf, playlists, search, type Playlist } from "../data";
   import { count } from "../format";
   import { player } from "../player";
   import { router } from "../router.svelte";
@@ -16,6 +16,8 @@
   type Found = Awaited<ReturnType<typeof search>>;
   let typed = $state("");
   let found: Found | undefined = $state.raw();
+  /** Why the library wasn't searched. */
+  let trouble: string | undefined = $state();
   /** What Enter does. */
   let chosen = $state("");
   /** Chosen by the arrows or the pointer since the last key typed. */
@@ -31,12 +33,12 @@
   // The library answers a moment after the last key; a late answer to older words is dropped.
   $effect(() => {
     const q = typed.trim();
-    found = undefined;
+    found = trouble = undefined;
     picked = false;
     if (q === "" || !palette.open || standing.guest) return;
     let current = true;
     const timer = setTimeout(() => {
-      search(q).then((r) => { if (current) void answered(r, q); }, () => undefined);
+      search(q).then((r) => { if (current) void answered(r, q); }, (e: unknown) => { if (current) trouble = messageOf(e); });
     }, 180);
     return () => {
       current = false;
@@ -105,6 +107,7 @@
                 {#if c.key !== undefined}<kbd>{c.key}</kbd>{/if}
               </Command.Item>
             {/each}
+            {#if trouble !== undefined}<p class="none" role="status">Your library wasn’t searched: {trouble}</p>{/if}
             {#if shown.length + listed.length === 0 && (found === undefined ? standing.guest : found.tracks.length + found.albums.length + found.artists.length === 0)}
               <p class="none">Nothing called “{typed}”.</p>
             {/if}

@@ -116,6 +116,9 @@ pub struct FullArtistDto {
     pub albums: Vec<AlbumCardDto>,
     pub list_from: String,
     pub complete: bool,
+    /// Why there may be more albums: who gave no answer and why, a sentence without its end.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// `GET /api/discover/artist/songs`: what people know an artist by, the best known first.
@@ -143,6 +146,9 @@ pub struct SongFound {
     pub outcome: EntryLookup,
     /// The likeliest first; play one through `/api/discover/materialise`.
     pub offers: Vec<RemoteHitDto>,
+    /// `no_provider` only: who gave no answer and why, a sentence without its end.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// `POST /api/discover/save`.

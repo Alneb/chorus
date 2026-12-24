@@ -667,10 +667,11 @@ export class BrowserPlayer extends Queued implements Player {
         }
       }
     }
-    const why = await failureReason(track.id);
-    notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
+    // The server knows of no trouble: then it is on this side.
+    const why = (await failureReason(track.id)) ?? "this browser can’t play what the server sent";
+    notices.say(`“${track.title}” could not be played: ${why}.`);
     this.#leave("error");
-    this.#passOver(why ?? "the song can't be played");
+    this.#passOver(why);
   }
 
   /** One song is passed over; several in a row mean that something else is wrong. */

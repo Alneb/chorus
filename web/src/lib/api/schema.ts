@@ -5944,6 +5944,8 @@ export interface components {
             offers: components["schemas"]["RemoteHitDto"][];
             outcome: components["schemas"]["EntryLookup"];
             track?: components["schemas"]["TrackDto"] | null;
+            /** @description `no_provider` only: who gave no answer and why, a sentence without its end. */
+            why?: string | null;
         };
         /**
          * @description What an entry said about its song, kept forever so it can be matched again (and exported
@@ -6282,6 +6284,8 @@ export interface components {
              *     the catalogue file).
              */
             picture_url?: string | null;
+            /** @description Why there may be more albums: who gave no answer and why, a sentence without its end. */
+            why?: string | null;
         };
         /** @description One song of an album's list. */
         FullTrackDto: {
@@ -9380,6 +9384,8 @@ export interface components {
             offers: components["schemas"]["RemoteHitDto"][];
             /** @description `found`: the one offer is the song. `unsure`: a person has to choose. */
             outcome: components["schemas"]["EntryLookup"];
+            /** @description `no_provider` only: who gave no answer and why, a sentence without its end. */
+            why?: string | null;
         };
         /** @description Which song a named row is. */
         SongIs: {
@@ -10310,6 +10316,8 @@ export interface components {
             silent: components["schemas"]["ProviderId"][];
             /** @description The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`. */
             versions: components["schemas"]["VersionDto"][];
+            /** @description Why the first of them didn't, a sentence without its end; `null`: it took too long. */
+            why?: string | null;
         };
         /**
          * @description How the caller authenticated.

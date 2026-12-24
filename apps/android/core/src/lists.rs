@@ -13,7 +13,7 @@ use chorus_wire::song::SongIs;
 use crate::app::Chorus;
 use crate::beyond::{Listed, offered, placed};
 use crate::live::Live;
-use crate::views::Trouble;
+use crate::views::{Trouble, unanswered};
 
 /// Somebody a playlist is shared with.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -185,7 +185,7 @@ impl Chorus {
                 EntryLookup::Unsure => Sought::Pick { songs: found.offers.iter().filter_map(offered).collect() },
                 EntryLookup::NoName => nothing("Without a title and an artist it can’t be looked for."),
                 EntryLookup::NoResult => nothing("No streaming service has it."),
-                EntryLookup::NoProvider => nothing("The streaming services don’t answer. Try again later."),
+                EntryLookup::NoProvider => nothing(&unanswered(found.why)),
             })
         })
         .await

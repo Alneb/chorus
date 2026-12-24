@@ -160,6 +160,7 @@ fn artist_dto(state: &ApiState, urls: &Urls, a: FullArtist) -> FullArtistDto {
         albums: a.albums.into_iter().map(|c| card_dto(state, urls, c)).collect(),
         list_from: list_from(a.list),
         complete: a.complete,
+        why: a.why,
     }
 }
 
@@ -285,7 +286,8 @@ pub async fn find(
         .iter()
         .map(|h| RemoteHitDto { hit: sign_listed(&state.key, h, &listing, now), ..hit_dto(h, &state.key, now) });
     let offers = offers.collect();
-    Ok(Json(SongFound { outcome, offers }))
+    let why = if outcome == EntryLookup::NoProvider { state.discover.silence() } else { None };
+    Ok(Json(SongFound { outcome, offers, why }))
 }
 
 /// Save an album: its songs with a known stream get their place here and the album is loved. The

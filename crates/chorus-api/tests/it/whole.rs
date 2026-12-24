@@ -196,7 +196,7 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
     let raver = find(1).await;
     assert_eq!((&raver["outcome"], &raver["offers"][0]["title"]), (&json!("found"), &json!("Raver")), "{raver}");
     assert!(raver["offers"][0]["hit"].is_string(), "it can be played");
-    assert_eq!(find(2).await, json!({"outcome": "no_result", "offers": []}));
+    assert_eq!(find(2).await, json!({"outcome": "no_result", "offers": [], "why": null}));
     let (status, _) = w.try_call("POST", "/api/discover/find", Some(json!({"id": "bm9wZQ.00"}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "only songs this server listed");
 

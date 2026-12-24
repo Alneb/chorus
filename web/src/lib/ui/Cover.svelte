@@ -2,6 +2,7 @@
   // A cover, or a plain square with the album's first letter where there is none.
   import { mediaUrl } from "../app";
   import { sized } from "../data";
+  import { initial } from "../format";
   import { live } from "../live.svelte";
   import { comesLater, isNone } from "../noPicture";
   import { pictureOf } from "../view";
@@ -56,7 +57,7 @@
 
 <span class="cover" class:circle={round}>
   {#if src === undefined}
-    <span class="letter" aria-hidden="true" style:--size="{size}px">{name.trim().charAt(0).toUpperCase()}</span>
+    <span class="letter" aria-hidden="true" style:--size="{size}px">{initial(name)}</span>
   {:else}
     <img {src} alt="" loading="lazy" decoding="async" onerror={() => void fail()} />
   {/if}

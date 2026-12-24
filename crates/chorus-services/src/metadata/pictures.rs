@@ -12,6 +12,8 @@
 //! * "None" is remembered and asked again later (`lookup_cache`). A source that is down or refuses
 //!   us is left alone for the rest of the pass; the others go on.
 
+mod outside;
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -414,76 +416,6 @@ impl Metadata {
             }
         }
         Ok(false)
-    }
-
-    /// The picture of a record that isn't the library's (an album on an artist's page, an artist
-    /// suggested on Discover; owner, 2026-12-14: they showed a letter where a cover belongs), from
-    /// the first source that has one, else from what the record names: an artist's Wikidata item
-    /// and Spotify page (the catalogue file). Fetched once and kept in the art cache; "none" is
-    /// remembered like the background pass's (`lookup_cache`, the same keys), so a page shown
-    /// again asks nobody. `None` when nobody has one, or pictures are off.
-    ///
-    /// # Errors
-    /// A store error, or [`MetadataError::Source`] when a source that may have it couldn't answer
-    /// now ([`MetadataError::is_passing`]) and no other had one: that is not "none" [G-440].
-    pub async fn outside_picture(&self, reference: &RecordRef) -> Result<Option<std::path::PathBuf>, MetadataError> {
-        let Some(g) = &self.gallery else { return Ok(None) };
-        let key = picture_key(reference);
-        if let Some(kept) = g.art.remembered(&key).await {
-            return Ok(Some(kept));
-        }
-        let mut unanswered = None;
-        if let Some(bytes) = self.fetch_outside(g, reference, &mut unanswered).await? {
-            return Ok(g.art.remember(&key, &bytes).await);
-        }
-        let stand_ins = match self.stand_in_records(reference).await {
-            Ok(found) => found,
-            Err(MetadataError::Source(e)) if e.class != RetryClass::Permanent => {
-                unanswered.get_or_insert(e);
-                Vec::new()
-            }
-            Err(e) => {
-                debug!(error = %e, "no record to find a picture through");
-                Vec::new()
-            }
-        };
-        for r in &stand_ins {
-            if let Some(bytes) = self.fetch_outside(g, r, &mut unanswered).await? {
-                return Ok(g.art.remember(&key, &bytes).await);
-            }
-        }
-        unanswered.map_or(Ok(None), |e| Err(e.into()))
-    }
-
-    /// The bytes of `reference`'s picture from the first source that has it and isn't known to
-    /// have none. A source that fails now is passed over and kept in `unanswered` (the first one).
-    async fn fetch_outside(
-        &self,
-        g: &Gallery,
-        reference: &RecordRef,
-        unanswered: &mut Option<SourceError>,
-    ) -> Result<Option<Vec<u8>>, MetadataError> {
-        let key = picture_key(reference);
-        for source in g.sources.iter().filter(|s| s.has(reference)) {
-            let name = source.name();
-            if !self.store.lookup_due(name, &key).await? {
-                continue;
-            }
-            match source.fetch(reference).await {
-                Ok(Some(p)) => return Ok(Some(p.bytes)),
-                Ok(None) => {}
-                Err(e) if e.class == RetryClass::Permanent => debug!(error = %e, "a picture can't be had"),
-                Err(e) => {
-                    debug!(source = %name, error = %e, "no picture now; asked again next time");
-                    unanswered.get_or_insert(e);
-                    continue;
-                }
-            }
-            let mut tx = self.store.write().await?;
-            tx.put_lookup(name, &key, LookupAnswer::NotFound).await?;
-            tx.commit().await?;
-        }
-        Ok(None)
     }
 
     /// [`Metadata::stand_in_records`], best effort: a source that can't answer names none.

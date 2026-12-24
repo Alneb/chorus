@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use chorus_client_core::format::plural;
-use chorus_client_core::whole;
+use chorus_client_core::whole::{self, Absent};
 use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{ContextRef, QueueOp};
 use chorus_wire::whole::PlayWithDto;
@@ -15,7 +15,7 @@ use tokio::task::JoinSet;
 use crate::app::Chorus;
 use crate::live::Live;
 use crate::steer::{self, Ask};
-use crate::views::{Place, Song, Trouble};
+use crate::views::{Place, Song, Trouble, unanswered};
 
 #[uniffi::export]
 impl Chorus {
@@ -39,8 +39,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let how = How::read(&play)?;
-            let track =
-                how.track(&live, false).await?.ok_or_else(|| Trouble::of("No streaming service has this song."))?;
+            let track = how.track(&live, false).await?;
             live.shelf().song(track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))
         })
         .await
@@ -81,29 +80,35 @@ impl How {
         }
     }
 
-    /// Its track, given a place when it has none; `None` when nobody has the song.
+    /// Its track, given a place when it has none; [`Trouble::Refused`] when nobody has the song.
     /// `soon`: it is to play first, so its stream is looked for meanwhile.
-    async fn track(&self, live: &Live, soon: bool) -> Result<Option<TrackUid>, Trouble> {
+    async fn track(&self, live: &Live, soon: bool) -> Result<TrackUid, Trouble> {
         let play = match self {
-            Self::Track(id) => return Ok(Some(*id)),
+            Self::Track(id) => return Ok(*id),
             Self::Hit(id) => PlayWithDto::Hit { id: id.clone() },
             Self::Find(id) => PlayWithDto::Find { id: id.clone() },
         };
         let found = whole::best(live.session.client.api(), &play).await.map_err(Trouble::of)?;
-        Ok(found.map(|(track, _)| {
-            let id = track.id;
-            if soon {
-                live.session.look_ahead(&track);
-            }
-            live.know([track]);
-            id
-        }))
+        let (track, _) = found.map_err(absent)?;
+        let id = track.id;
+        if soon {
+            live.session.look_ahead(&track);
+        }
+        live.know([track]);
+        Ok(id)
+    }
+}
+
+fn absent(of: Absent) -> Trouble {
+    match of {
+        Absent::Nowhere(_) => Trouble::Refused { why: "No streaming service has this song.".to_owned() },
+        Absent::Unanswered(why) => Trouble::of(unanswered(Some(why))),
     }
 }
 
 /// The track of a [`crate::beyond::Listed::play`], given a place when it has none.
 pub async fn had(live: &Live, play: &str) -> Result<TrackUid, Trouble> {
-    How::read(play)?.track(live, false).await?.ok_or_else(|| Trouble::of("Nobody has this song."))
+    How::read(play)?.track(live, false).await
 }
 
 /// A list on its way to the player.
@@ -112,13 +117,15 @@ struct Playlisting {
     songs: Vec<How>,
     got: Vec<Option<TrackUid>>,
     turn: u64,
+    /// Why the last song that couldn't be asked for wasn't, unlike one nobody has.
+    trouble: Option<String>,
 }
 
 impl Playlisting {
     fn new(live: Live, songs: &[String]) -> Result<Self, Trouble> {
         let songs = songs.iter().map(|s| How::read(s)).collect::<Result<Vec<_>, _>>()?;
         let turn = live.started.fetch_add(1, Ordering::Relaxed) + 1;
-        Ok(Self { live, got: vec![None; songs.len()], songs, turn })
+        Ok(Self { live, got: vec![None; songs.len()], songs, turn, trouble: None })
     }
 
     fn stopped(&self) -> bool {
@@ -146,11 +153,10 @@ impl Playlisting {
         }
         let there: Vec<(usize, TrackUid)> = self.got.iter().enumerate().filter_map(|(i, t)| Some((i, (*t)?))).collect();
         if there.is_empty() {
-            let away = self.live.away();
-            return Err(Trouble::of(if away {
-                "These songs are looked for by your server, and it can’t be reached."
+            return Err(Trouble::of(if self.live.away() {
+                "These songs are looked for by your server, and it can’t be reached.".to_owned()
             } else {
-                "None of these songs could be found."
+                self.trouble.unwrap_or_else(|| "None of these songs could be found.".to_owned())
             }));
         }
         let at = from.map(|f| there.iter().position(|(i, _)| *i >= f).unwrap_or(0));
@@ -172,7 +178,8 @@ impl Playlisting {
             }
         }
         let left = self.got.iter().filter(|t| t.is_none()).count();
-        Ok(begun.says.or_else(|| (left > 0).then(|| format!("{} couldn’t be found.", plural(left, "song")))))
+        let lost = self.trouble.map_or_else(|| ".".to_owned(), |why| format!(": {why}"));
+        Ok(begun.says.or_else(|| (left > 0).then(|| format!("{} couldn’t be found{lost}", plural(left, "song")))))
     }
 
     /// The songs whose stream is known, all at once; song `first` begins.
@@ -192,10 +199,14 @@ impl Playlisting {
         self.put(i, answer);
     }
 
-    fn put(&mut self, i: usize, answer: Result<Option<TrackUid>, Trouble>) {
+    fn put(&mut self, i: usize, answer: Result<TrackUid, Trouble>) {
         match answer {
-            Ok(track) => self.got[i] = track,
-            Err(e) => tracing::warn!(error = %e, "a listed song couldn't be had"),
+            Ok(track) => self.got[i] = Some(track),
+            Err(Trouble::Refused { .. }) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "a listed song couldn't be had");
+                self.trouble = Some(e.to_string());
+            }
         }
     }
 

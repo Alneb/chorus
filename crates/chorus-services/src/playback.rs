@@ -18,6 +18,7 @@ use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
 use chorus_domain::user::Standing;
+use chorus_providers::stream::budget;
 use chorus_store::{CopyRow, PlaySource, PlayableFile, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
@@ -129,6 +130,10 @@ impl PlaybackError {
     /// What the player shows: whose trouble it is, the service's, the way to it, or chorus's own.
     pub fn said(&self) -> String {
         match self {
+            // What still plays is all that can be done about it.
+            Self::Stream(e) if budget::keeps_out(e) => {
+                format!("{}. Songs that are files on the server still play", e.said())
+            }
             Self::Stream(e) => e.said(),
             Self::NoAnswer(provider, why) => match Cause::of(why) {
                 Cause::Unknown => Cause::NoAnswer.says(*provider),
@@ -594,6 +599,12 @@ mod tests {
         let until = chorus_domain::time::UnixMs(chorus_providers::http::now().0 + 90_000);
         let e = PlaybackError::Stream(StreamError::CircuitOpen(ProviderId::YtMusic, until, Cause::Unknown));
         assert_eq!(e.said(), "YouTube Music gives this server nothing right now; try again in 2 min");
+        let e = PlaybackError::Stream(StreamError::CircuitOpen(ProviderId::YouTube, until, Cause::Limited));
+        assert_eq!(
+            e.said(),
+            "YouTube refuses this server, which asked it too often; chorus asks it again in 2 min. Songs that are \
+             files on the server still play"
+        );
         assert_eq!(PlaybackError::NotFound.said(), "no playable file for this track");
     }
 

@@ -1,7 +1,7 @@
 // "Download all their albums": what only streams here, then each album that isn't here, one after the
 // other, so that the streaming services are asked as gently as by a person who opens them.
 import type { Schemas } from "../api/client";
-import { fullArtist, type Track } from "../data";
+import { fullArtist, messageOf, type Track } from "../data";
 import { ask as ownNow, ownable } from "../downloads";
 import { wanted } from "../discography";
 import { count } from "../format";
@@ -43,6 +43,7 @@ async function run(name: string, songs: readonly Track[], albums: readonly Schem
   let asked = 0;
   let without = 0;
   let row = 0;
+  let why = "";
   try {
     if (songs.length > 0) asked += await ownNow(songs);
     for (const [i, a] of albums.entries()) {
@@ -53,7 +54,8 @@ async function run(name: string, songs: readonly Track[], albums: readonly Schem
         asked += got.asked;
         if (got.nothing) without++;
         row = 0;
-      } catch {
+      } catch (e) {
+        why = messageOf(e);
         without++;
         row++;
       }
@@ -61,7 +63,7 @@ async function run(name: string, songs: readonly Track[], albums: readonly Schem
   } finally {
     going = undefined;
   }
-  const end = mine.stopped ? "Stopped. " : row === ENOUGH ? "Stopped: the last albums couldn’t be asked for. " : "";
+  const end = mine.stopped ? "Stopped. " : row === ENOUGH ? `Stopped: the last albums couldn’t be asked for. ${why} ` : "";
   const left = without > 0 ? ` ${count(without, "album")} couldn’t be found now.` : "";
   notices.say(`${end}The server is downloading ${count(asked, "song")} by ${name}. See Downloads.${left}`);
 }

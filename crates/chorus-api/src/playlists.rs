@@ -446,7 +446,7 @@ pub(crate) async fn entry_found(
     found: FoundEntry,
     now: chorus_domain::time::UnixMs,
 ) -> Result<EntryFound, ApiError> {
-    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new() };
+    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new(), why: None };
     Ok(match found {
         FoundEntry::Plays { recording, kept } => {
             let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
@@ -465,7 +465,9 @@ pub(crate) async fn entry_found(
         }
         FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),
         FoundEntry::NotFound(NotFound::NoResult) => ended(EntryLookup::NoResult),
-        FoundEntry::NotFound(NotFound::Partly | NotFound::NoProvider) => ended(EntryLookup::NoProvider),
+        FoundEntry::NotFound(NotFound::Partly | NotFound::NoProvider) => {
+            EntryFound { why: state.discover.silence(), ..ended(EntryLookup::NoProvider) }
+        }
     })
 }
 

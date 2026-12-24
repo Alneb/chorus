@@ -494,7 +494,17 @@ don't know, or both as they were found. A day's list has at most 20 of its 30 so
 the choice only orders it, so it holds at once.
 
 **Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
-song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
+song is kept with it; one that isn't sure is looked for when somebody plays it.
+
+**Pictures** are fetched in the background, so a page waits for none.
+
+- **Songs:** the cover in the Cover Art Archive that ListenBrainz names with the song, else the picture of the row that was
+  found, else a service is asked for its album. The first needs no service, so songs have covers while YouTube refuses.
+- **Albums and releases:** their record's picture, else a service's.
+- **Artists:** every 2 hours those suggested then are looked for: the library's own picture, else a portrait from the
+  sources, else the cover of one of their albums ([COVER-ART](COVER-ART.md)).
+- When the archive doesn't answer, no service is asked in its place: the page asks the archive again.
+- The archive needs `--cover-art-archive`.
 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 
@@ -634,7 +644,7 @@ player, search, the downloads and the server page. The causes (`stream/said.rs`)
 
 | Cause | What an app says |
 |---|---|
-| The service limits this server (a bot check, a 429) | "YouTube is limiting this server, which asked it too often; try again in 12 min" |
+| The service refuses this server (a bot check, a 429) | "YouTube refuses this server, which asked it too often; chorus asks it again in 12 min". A song that doesn't play for it adds "Songs that are files on the server still play" |
 | chorus waits by itself, within its budget | "chorus is holding back so that YouTube doesn't block this server; …" |
 | No answer, or not in time | "the server gets no answer from YouTube" |
 | The service fails itself (5xx) | "YouTube has a problem of its own" |
@@ -642,6 +652,12 @@ player, search, the downloads and the server page. The causes (`stream/said.rs`)
 | chorus can't read its answers | "YouTube changed something that chorus can't read yet" |
 | Another country, an age check, protected, not out yet | says which; nothing is paused for it |
 | The song is gone | "this song is no longer on its streaming service" |
+
+**A look-up nobody answered isn't "not found".** `Discover::silence` keeps, for half a minute, why a service gave a person
+no answer. A song looked for (`SongFound`, `EntryFound`), a song's versions (`VersionList`) and an artist's albums
+(`FullArtistDto`) carry it as `why`, and an artist's page or best known songs that only a silent service could tell of
+answer 409 with it. Without a `why` the services were only too slow. What an app says of a list some songs of which
+can't be had ends with the last such reason.
 
 ## 19. In the code
 

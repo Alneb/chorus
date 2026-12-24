@@ -9,6 +9,7 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::listen::EndReason;
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
+use chorus_wire::playlists::EntryLookup;
 use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDelivery, ListenDto, ListenRecap, StatsStep};
 use chorus_wire::song::SongIs;
 
@@ -19,7 +20,7 @@ use crate::shelf::{self, Shelf};
 use crate::steer::{self, Ask};
 use crate::views::{
     Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Recap, Since, Sounding, Statistics,
-    Trouble, Week, Where,
+    Trouble, Week, Where, unanswered,
 };
 
 /// Albums on one shelf.
@@ -168,7 +169,7 @@ impl Chorus {
     }
 
     /// Find the song of a listen known by name only, at the streaming services: a song for
-    /// [`Self::play`], the best guess when none is sure; `None` when nothing was found.
+    /// [`Self::play`], the best guess when none is sure; `None` when nobody has it.
     pub async fn find_listen(self: Arc<Self>, key: String) -> Result<Option<Listened>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
@@ -178,6 +179,9 @@ impl Chorus {
             let track = match (found.track, found.offers.first().and_then(|o| o.hit.as_deref())) {
                 (Some(track), _) => track,
                 (None, Some(hit)) => api.materialise(hit).await.map_err(Trouble::of)?.track,
+                (None, None) if found.outcome == EntryLookup::NoProvider => {
+                    return Err(Trouble::of(unanswered(found.why)));
+                }
                 (None, None) => return Ok(None),
             };
             live.know([track.clone()]);

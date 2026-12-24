@@ -24,6 +24,17 @@ export function broken(e: unknown): string {
   return e instanceof SyntaxError ? "A login page answers instead of chorus. Reload the page to sign in." : unreached();
 }
 
+/** Why nobody could say whether a song is to be had: the server's words, where it has any. */
+export function unanswered(why: string | null | undefined): string {
+  return why === null || why === undefined ? "The streaming services didn’t answer in time. Try again later." : serviceTrouble("", why);
+}
+
+/** What is said of a list `left` songs of which can't be had; `why`: somebody didn't answer, else nobody has them. */
+export function lost(left: number, all: number, why: string | undefined): string {
+  if (left === all) return why ?? "None of its songs could be found.";
+  return `${left === 1 ? "1 song" : `${left.toLocaleString()} songs`} of it couldn’t be found${why === undefined ? "." : `: ${why}`}`;
+}
+
 /** One streaming service's own trouble, as a sentence. */
 export function serviceTrouble(name: string, message: string | null | undefined): string {
   const said = message ?? `${name} didn’t answer`;

@@ -23207,6 +23207,13 @@
                 "type": "null"
               }
             ]
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`no_provider` only: who gave no answer and why, a sentence without its end."
           }
         }
       },
@@ -24500,6 +24507,13 @@
               "null"
             ],
             "description": "Their picture, served by chorusd: the library's, else their record's (Wikidata, fanart.tv,\nthe catalogue file)."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there may be more albums: who gave no answer and why, a sentence without its end."
           }
         }
       },
@@ -34360,6 +34374,13 @@
           "outcome": {
             "$ref": "#/components/schemas/EntryLookup",
             "description": "`found`: the one offer is the song. `unsure`: a person has to choose."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`no_provider` only: who gave no answer and why, a sentence without its end."
           }
         }
       },
@@ -37323,6 +37344,13 @@
               "$ref": "#/components/schemas/VersionDto"
             },
             "description": "The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the first of them didn't, a sentence without its end; `null`: it took too long."
           }
         }
       },

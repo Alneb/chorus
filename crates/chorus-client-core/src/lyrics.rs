@@ -14,21 +14,22 @@
 //! * **Look now** (G-220): when the server has no synced version, `load` asks it once per song
 //!   per session to look the song up now (`POST …/lyrics/fetch`; the server's provider, never
 //!   the internet from here: the owner's rule, 2026-12-11), and answers the versions after it.
-//!   A failed look is not retried until the next session; the server's sweep keeps trying.
+//!   What wasn't found is not asked for again until the next session; a look nobody answered is, and is an error
+//!   where the song has no words at all.
 //! * **Following:** [`current_line`] is the domain's binary search with the version's offset
 //!   and a small lead ([`LEAD_MS`]), so a line lights up as it starts to be sung, not after.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chorus_domain::id::RecordingUid;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::time::Position;
-use chorus_wire::lyrics::{LyricsFetchResult, LyricsList, LyricsOwnIn, LyricsSayIn};
+use chorus_wire::lyrics::{LyricsFetchOutcome, LyricsFetchResult, LyricsList, LyricsOwnIn, LyricsSayIn};
 use thiserror::Error;
 
-use crate::api::{Api, Failure};
+use crate::api::{Admission, Api, Failure};
 use crate::cover::{read_if_exists, write_atomically};
 
 /// How far ahead of the stamp a line becomes current (tuna's feel: 0.2 s).
@@ -38,6 +39,8 @@ pub const LEAD_MS: i64 = 200;
 pub enum LyricsError {
     #[error(transparent)]
     Api(#[from] Failure),
+    #[error("the lyrics services don't answer right now")]
+    Unanswered,
     #[error("lyrics cache: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -88,7 +91,7 @@ impl LyricsStore {
         let path = self.cached_path(recording);
         match self.api.recording_lyrics(recording).await {
             Ok(list) => {
-                let list = self.look_now_if_unsynced(recording, list).await;
+                let list = self.look_now_if_unsynced(recording, list).await?;
                 self.keep(recording, &list)?;
                 Ok(list)
             }
@@ -114,7 +117,8 @@ impl LyricsStore {
     pub(crate) async fn bring(&self, recording: RecordingUid) -> Result<(), LyricsError> {
         let mut list = self.api.recording_lyrics(recording).await?;
         if list.versions.is_empty() {
-            list = self.look_now_if_unsynced(recording, list).await;
+            // Nobody waits for them: they are asked for again another day.
+            list = self.look_now_if_unsynced(recording, list.clone()).await.unwrap_or(list);
         }
         Ok(self.keep(recording, &list)?)
     }
@@ -174,27 +178,35 @@ pub fn is_asked(path: &str) -> bool {
 
 impl LyricsStore {
     /// `list`, or the versions after the server looked the song up now when `list` has nothing
-    /// synced (and this session hasn't asked about it yet).
-    async fn look_now_if_unsynced(&self, recording: RecordingUid, list: LyricsList) -> LyricsList {
-        if !needs_look(&list) {
-            return list;
+    /// synced (and this session hasn't asked about it yet). Without any words an answer that didn't come is an error,
+    /// not "no words", and is asked for again.
+    async fn look_now_if_unsynced(&self, recording: RecordingUid, list: LyricsList) -> Result<LyricsList, LyricsError> {
+        if !needs_look(&list) || !self.asked().insert(recording) {
+            return Ok(list);
         }
-        {
-            let mut asked = self.asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if !asked.insert(recording) {
-                return list;
-            }
-        }
+        let nothing = list.versions.is_empty();
         match self.api.fetch_recording_lyrics(recording).await {
+            Ok(r) if nothing && r.outcome == LyricsFetchOutcome::Unavailable => {
+                self.asked().remove(&recording);
+                Err(LyricsError::Unanswered)
+            }
             Ok(r) => {
                 tracing::debug!(%recording, outcome = ?r.outcome, "lyrics looked up now");
-                r.lyrics
+                Ok(r.lyrics)
+            }
+            Err(e) if nothing && e.admission() == Admission::Retry => {
+                self.asked().remove(&recording);
+                Err(e.into())
             }
             Err(e) => {
                 tracing::debug!(%recording, error = %e, "lyrics look-up failed; keeping what the server had");
-                list
+                Ok(list)
             }
         }
+    }
+
+    fn asked(&self) -> MutexGuard<'_, HashSet<RecordingUid>> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

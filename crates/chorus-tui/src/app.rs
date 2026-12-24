@@ -391,7 +391,7 @@ pub struct App {
     pub matching: Matching,
     /// The playing playlist's songs still to find, and why entries weren't found [G-318].
     follow: Option<Follow>,
-    pub missing: HashMap<PlaylistEntryUid, &'static str>,
+    pub missing: HashMap<PlaylistEntryUid, String>,
     /// The read-only popup [G-304].
     pub reading: Reading,
     /// The Listens popup's state [G-086].

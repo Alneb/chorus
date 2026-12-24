@@ -10,7 +10,7 @@
 </script>
 
 <!-- Its place is kept while somebody is asked, so nothing below it jumps. -->
-<Load extra load={() => artistSongs(at).catch(() => undefined)} last={() => artistSongs.last(at)}>
+<Load extra load={() => artistSongs(at)} last={() => artistSongs.last(at)}>
   {#snippet meanwhile()}
     <section aria-busy="true">
       <h2>Popular</h2>
@@ -18,7 +18,7 @@
     </section>
   {/snippet}
   {#snippet children(known)}
-    {#if known !== undefined && known.songs.length > 0}
+    {#if known.songs.length > 0}
       <section>
         <h2>Popular</h2>
         <ListedSongs tracks={known.songs} cover={undefined} {...source === undefined ? {} : { source }} ranked shown={more ? known.songs.length : FIRST} />

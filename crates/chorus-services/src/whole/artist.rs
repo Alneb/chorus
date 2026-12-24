@@ -109,7 +109,7 @@ impl Whole<'_> {
                 _ => {}
             }
         }
-        let at = at.ok_or(ServiceError::NotFound("artist"))?;
+        let at = at.ok_or_else(|| self.nobody_of_the_name())?;
         // A page without albums says there are none: not when nobody could tell.
         if let (true, Some(e)) = (cards.is_empty(), silent) {
             return Err(unanswered(e));
@@ -174,8 +174,16 @@ impl Whole<'_> {
         let kinds = Kinds { tracks: true, albums: false, artists: false };
         let mut songs = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?.hits;
         songs.retain(|h| h.artists.iter().any(|a| NameKey::artist(a) == key));
-        let from = songs.first().map_or(ProviderId::YtMusic, |h| h.target.provider());
-        Ok((songs, from))
+        let from = songs.first().map(|h| h.target.provider());
+        match (from, self.discover.silence()) {
+            (None, Some(why)) => Err(ServiceError::Conflict(why)),
+            (from, _) => Ok((songs, from.unwrap_or(ProviderId::YtMusic))),
+        }
+    }
+
+    /// No provider named the artist: nobody has them, or somebody didn't answer.
+    fn nobody_of_the_name(&self) -> ServiceError {
+        self.discover.silence().map_or(ServiceError::NotFound("artist"), ServiceError::Conflict)
     }
 
     async fn artist_of_ours(&self, uid: ArtistUid, patience: Patience) -> Result<FullArtist> {
@@ -211,14 +219,17 @@ impl Whole<'_> {
         let complete = list.1 != ListFrom::Ours;
         // Nobody who lists everything knows them (yet): a provider's page has at least the main albums.
         let searches = patience == Patience::Page;
-        if !complete
-            && searches
-            && let Some(page) = self.provider_artist(&row.name, &ours).await
-        {
-            let from = ListFrom::Provider(page.target.provider());
-            list = (remote_cards(page), from);
+        let mut why = None;
+        if !complete && searches {
+            if let Some(page) = self.provider_artist(&row.name, &ours).await {
+                let from = ListFrom::Provider(page.target.provider());
+                list = (remote_cards(page), from);
+            } else {
+                why = self.discover.silence();
+            }
         }
-        self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
+        let shelf = self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await?;
+        Ok(FullArtist { why, ..shelf })
     }
 
     /// What the source that knows an artist of ours has to `ask` of them, and which source that is.
@@ -278,7 +289,7 @@ impl Whole<'_> {
             let dated = |c: &AlbumCard| c.date.map(|d| d.to_string());
             dated(b).cmp(&dated(a)).then_with(|| a.title.cmp(&b.title))
         });
-        Ok(FullArtist { at, name, near, albums, list, complete })
+        Ok(FullArtist { at, name, near, albums, list, complete, why: None })
     }
 
     /// The artists of ours beside one the library doesn't have, from the records kept already: nobody

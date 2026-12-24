@@ -335,6 +335,20 @@ impl Library<'_> {
     pub async fn portrait(&self, art: &ArtCache, artist: Id<Artist>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::portrait(self.store, art, artist, size).await?)
     }
+
+    /// The cover that stands for an artist without a portrait: one of their albums'.
+    pub async fn stand_in_cover(
+        &self,
+        art: &ArtCache,
+        artist: Id<Artist>,
+        size: Option<u32>,
+    ) -> Result<Option<PathBuf>> {
+        let Some(album) = self.store.artist(artist).await?.and_then(|a| a.cover) else { return Ok(None) };
+        match self.store.resolve_uid(album).await?.id() {
+            Some(album) => self.cover(art, album, size).await,
+            None => Ok(None),
+        }
+    }
 }
 
 /// What [`Library::mix`] picked, and how.

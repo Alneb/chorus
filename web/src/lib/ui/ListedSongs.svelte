@@ -9,6 +9,7 @@
   import { offline } from "../offline.svelte";
   import { notices } from "../notices.svelte";
   import type { Source } from "../player";
+  import { unanswered } from "../trouble";
   import DiscHead from "./DiscHead.svelte";
   import StreamRow from "./StreamRow.svelte";
   /** `source`: the album, when it is here. `ranked`: songs of many albums, each with its cover and its
@@ -26,7 +27,6 @@
   const ASK = "This is the best guess. Is it one of these?";
   const NOTHING: Record<string, string> = {
     no_result: "No service has this song.",
-    no_provider: "No service answered. Try again later.",
     no_name: "This song has no artist to look for.",
   };
 
@@ -36,7 +36,7 @@
       if (got.others.length > 0) guessed(at, got.others);
       return got.track;
     }
-    choices = { ...choices, [at]: { offers: got.offers, said: NOTHING[got.outcome] ?? ASK, open: true } };
+    choices = { ...choices, [at]: { offers: got.offers, said: got.outcome === "no_provider" ? unanswered(got.why) : (NOTHING[got.outcome] ?? ASK), open: true } };
     return undefined;
   }
 

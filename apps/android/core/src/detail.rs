@@ -13,7 +13,7 @@ use crate::app::{Chorus, recording};
 use crate::beyond::{Listed, offered};
 use crate::live::Live;
 use crate::shelf::{Shelf, capital};
-use crate::views::{Album, Place, Song, Trouble};
+use crate::views::{Album, Place, Song, Trouble, unanswered};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Told {
@@ -82,6 +82,8 @@ pub struct Elsewhere {
     /// The song by its artist, sung or mixed another time.
     pub versions: Vec<Listed>,
     pub covers: Vec<Listed>,
+    /// Why there may be more: a service gave no answer. Empty: all did.
+    pub silent: String,
 }
 
 #[uniffi::export]
@@ -126,7 +128,9 @@ impl Chorus {
                 let some = list.versions.iter().filter(|v| v.kin == kin);
                 some.filter_map(|v| offered(&v.hit)).collect()
             };
-            Ok(Elsewhere { same: of(Kin::Same), versions: of(Kin::Version), covers: of(Kin::Cover) })
+            let (same, versions, covers) = (of(Kin::Same), of(Kin::Version), of(Kin::Cover));
+            let silent = if list.silent.is_empty() { String::new() } else { unanswered(list.why) };
+            Ok(Elsewhere { same, versions, covers, silent })
         })
         .await
     }
