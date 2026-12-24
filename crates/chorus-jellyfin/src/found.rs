@@ -12,7 +12,7 @@ use chorus_domain::id::{TrackId, TrackUid};
 use chorus_domain::scope::Scope;
 use chorus_domain::stream::StreamRef;
 use chorus_services::discover::beyond::{Beyond, FoundSong, Typed};
-use chorus_services::discover::cover::fetch_found;
+use chorus_services::discover::cover;
 use chorus_services::discover::guid::{guid, is_streams};
 use chorus_services::model::{DeviceRow, Named, TrackRow};
 use chorus_services::scrobble::now;
@@ -134,7 +134,7 @@ pub(crate) async fn item(app: &JellyfinState, id: Uuid, sources: bool) -> Result
 pub(crate) async fn picture(app: &JellyfinState, raw: &str, size: Option<u32>) -> Result<Option<PathBuf>, Refused> {
     let Ok(id) = Uuid::parse_str(raw) else { return Ok(None) };
     let Some(picture) = shown(app, id).await?.and_then(|song| song.picture) else { return Ok(None) };
-    Ok(fetch_found(&app.art, None, &picture, size).await.unwrap_or_else(|e| {
+    Ok(cover::fetch_found(&app.art, None, &picture, size).await.unwrap_or_else(|e| {
         debug!(error = %e, "a found song's picture can't be had");
         None
     }))
