@@ -272,8 +272,8 @@ async fn streams_are_looked_up_after_musicbrainz_and_a_failure_is_retried_sooner
 async fn a_cached_match_links_once_the_library_has_the_recording() {
     let w = world().await;
     let store = w.s.store();
-    let text = listen(&w, 1_700_000_000_000, "Burial", "Kindred", Some(690)).await;
-    let mb = FakeMb::new(vec![mb_hit(KINDRED, "Burial", "Kindred", 690, None)]);
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Kindred", Some(200)).await;
+    let mb = FakeMb::new(vec![mb_hit(KINDRED, "Burial", "Kindred", 200, None)]);
     let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
     assert_eq!((r.matched, r.linked), (1, 0), "MusicBrainz knows it; the library doesn't yet");
     let mut f = file("Sync/kindred.opus", "Kindred", 3, Codec::Opus);
@@ -363,8 +363,12 @@ async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list()
     add_file(store, &other).await;
     let clear = listen(&w, 1_700_000_300_000, "Metric", "Help I'm Alive", None).await;
     assert!(store.link_of(w.user, &clear.key()).await.unwrap().is_some());
-    // The same, but some seconds longer: another version, perhaps.
-    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", Some(220)).await;
+    // The same, but a minute longer, and an id says that it is this one.
+    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", Some(260)).await;
+    let mut tx = store.write().await.unwrap();
+    let told = Link::new(gimme, LinkMethod::Mbid, "an id").unwrap();
+    assert!(tx.link_key(w.user, &main_artist.key(), &told).await.unwrap());
+    tx.commit().await.unwrap();
     let exact = listen(&w, 1_700_000_600_000, "Burial", "Near Dark", Some(200)).await;
     assert_eq!(store.link_of(w.user, &main_artist.key()).await.unwrap().unwrap().recording, gimme);
     let s = w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap();
