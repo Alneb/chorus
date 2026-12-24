@@ -240,13 +240,14 @@ fun PageSong(place: Place, page: Page, i: Int, song: Song, playing: Boolean) {
 
 /** Say which song a best guess is: the guess itself, or another it was chosen from. */
 private fun which(model: Model, menus: MenuHost, list: String, entry: String) = model.attempt {
-  val offers = model.core.guessOffers(list, entry)
+  val doubt = model.core.guessOffers(list, entry)
+  val offers = doubt.songs
   fun take(o: Listed) = model.then({ model.core.pickEntry(list, entry, o.play) }) { model.said.value = "“${o.title}” it is" }
   if (offers.isEmpty()) model.said.value = "This song was found meanwhile."
   else menus.open(
-    "Is this the song?", "${offers[0].title} · ${offers[0].artist}", offers[0].cover,
+    "Is this the song?", "The playlist says ${doubt.asked}", offers[0].cover,
     offers.mapIndexed { i, o ->
-      if (i == 0) Choice(Glyph.CHECK, "Yes, it’s right") { take(o) }
+      if (i == 0) Choice(Glyph.CHECK, "Yes, it’s ${offers[0].title} · ${offers[0].artist}") { take(o) }
       else Choice(Glyph.RING, listOf(o.title, o.artist, clock(o.durationMs.toLong())).filter { it != "" }.joinToString(" · ")) { take(o) }
     },
   )

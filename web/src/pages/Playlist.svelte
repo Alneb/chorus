@@ -126,7 +126,7 @@
     const s = rows[i]?.entry.song;
     const entry = rows[i]?.entry;
     if (!guessed(s) || entry === undefined || !mine || standing.guest) return undefined;
-    return (e) => { chooseGuess(e, s, (t) => match(id, entry.id, t.recording)); };
+    return (e) => { chooseGuess(e, s, entry.hints, (t) => match(id, entry.id, t.recording)); };
   }
 
   /** Songs on screen nobody looked up yet are looked up now, a few at a time (the background

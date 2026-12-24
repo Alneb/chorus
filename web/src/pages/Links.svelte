@@ -193,7 +193,7 @@
             {#snippet acts()}
               {#if guessed(song)}
                 <button type="button" class="quiet small" onclick={() => { notices.attempt(link(g.map((x) => ({ key: x.key, recording: song.track.recording })))); }}>Yes</button>
-                {#if song.others.length > 1}<button type="button" class="quiet small" aria-haspopup="menu" onclick={(e) => { chooseGuess(e, song, (chosen) => link(g.map((x) => ({ key: x.key, recording: chosen.recording })))); }}>Another</button>{/if}
+                {#if song.others.length > 1}<button type="button" class="quiet small" aria-haspopup="menu" onclick={(e) => { chooseGuess(e, song, t, (chosen) => link(g.map((x) => ({ key: x.key, recording: chosen.recording })))); }}>Another</button>{/if}
                 <button type="button" class="quiet small" onclick={() => { notices.attempt(notThis(g)); }}>Not this one</button>
               {/if}
               <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>{guessed(song) ? "Search" : "Choose the song"}</button>

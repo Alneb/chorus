@@ -47,6 +47,15 @@ pub enum Sought {
     },
 }
 
+/// A best guess of a playlist, to be judged.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Doubt {
+    /// What the playlist names: "Low Water by Glass Ferry".
+    pub asked: String,
+    /// What the guess was chosen from, the guess itself first; empty when it is no guess any more.
+    pub songs: Vec<Listed>,
+}
+
 /// A deleted playlist. For a while it can come back `whole`, by its id; after that an imported one can still be let
 /// back by the next import, by its source.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -178,21 +187,25 @@ impl Chorus {
         .await
     }
 
-    /// What the best guess of an entry was chosen from, the guess itself first: a person says which it is
-    /// ([`Self::pick_entry`]). Empty when it is no guess any more.
-    pub async fn guess_offers(self: Arc<Self>, playlist: String, entry: String) -> Result<Vec<Listed>, Trouble> {
+    /// The best guess of an entry: a person says which song it is ([`Self::pick_entry`]).
+    pub async fn guess_offers(self: Arc<Self>, playlist: String, entry: String) -> Result<Doubt, Trouble> {
         let (live, id) = self.playlist(&playlist)?;
         let entry: PlaylistEntryUid = entry.parse().map_err(Trouble::of)?;
         self.on_core(async move {
             let list = live.session.client.reads().playlist(id).await.map_err(Trouble::of)?;
-            Ok(match list.entries.into_iter().find(|e| e.id == entry).map(|e| e.song) {
-                Some(SongIs::Guess { track, others }) => {
+            let Some(entry) = list.entries.into_iter().find(|e| e.id == entry) else {
+                return Ok(Doubt { asked: String::new(), songs: Vec::new() });
+            };
+            let asked = [entry.hints.title, entry.hints.artist].into_iter().flatten().collect::<Vec<_>>().join(" by ");
+            let songs = match entry.song {
+                SongIs::Guess { track, others } => {
                     let guess = placed(&live, *track);
                     // The rows begin with the one the guess is.
                     std::iter::once(guess).chain(others.iter().skip(1).filter_map(offered)).collect()
                 }
                 _ => Vec::new(),
-            })
+            };
+            Ok(Doubt { asked, songs })
         })
         .await
     }

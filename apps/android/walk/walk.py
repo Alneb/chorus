@@ -461,9 +461,9 @@ def a_best_guess_is_said_to_be_right(p: Phone) -> None:
     p.see("Best guesses (1)")
     look(p, "songs-to-check")
     p.tap("Lantern is the best guess")
-    p.see("Is this the song?")
+    p.see("The playlist says Low Water by Glass Ferry")
     look(p, "playlist-guess-menu")
-    p.tap("Yes, it’s right")
+    p.tap("Yes, it’s Lantern")
     p.gone("Best guesses")
     p.see("Slow Tide")
 
