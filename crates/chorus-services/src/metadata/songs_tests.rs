@@ -3,6 +3,7 @@
 use std::future::ready;
 use std::sync::{Arc, Mutex};
 
+use chorus_domain::id::Isrc;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError, Stated};
 use chorus_metadata::model::{
@@ -143,4 +144,95 @@ async fn a_streamed_song_is_asked_about_by_the_catalogues_isrc() {
     assert!(link.link.confidence <= 0.9);
     let links = store.source_links(EntityKind::Recording, other).await.unwrap();
     assert!(links.iter().all(|l| l.link.record.source != Source::MusicBrainz));
+}
+
+/// Two songs, each at MusicBrainz twice with nothing in their names and lengths to choose by.
+const TWINS: [(&str, [(&str, &str); 2]); 2] = [
+    (
+        "Archangel",
+        [("11111111-1111-4111-8111-111111111111", "GBBKS0700001"), ("22222222-2222-4222-8222-222222222222", TOLD)],
+    ),
+    (
+        "Near Dark",
+        [
+            ("33333333-3333-4333-8333-333333333333", "GBBKS0700003"),
+            ("55555555-5555-4555-8555-555555555555", "GBBKS0700004"),
+        ],
+    ),
+];
+const TOLD: &str = "GBBKS0700002";
+
+/// Has [`TWINS`], and remembers whether it was asked by an ISRC.
+#[derive(Default)]
+struct Twice {
+    by_isrc: Mutex<bool>,
+}
+
+fn twins() -> Vec<Record> {
+    let one = |title, (id, isrc): (&str, &str)| {
+        let mut r = recording(Source::MusicBrainz, RecordKind::Recording, id, (title, isrc));
+        r.facts.artists = vec!["Yoshimasa Terui".into()];
+        r
+    };
+    TWINS.iter().flat_map(|(title, two)| two.iter().map(|r| one(title, *r))).collect()
+}
+
+impl MetadataSource for Twice {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Recording], by_isrc: true, by_barcode: false, text_search: true }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> + Send {
+        ready(Ok(twins().into_iter().find(|t| t.reference == *r)))
+    }
+    fn decode(&self, r: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(twins().into_iter().find(|t| t.reference == *r).unwrap())
+    }
+    fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        *self.by_isrc.lock().unwrap() |= !q.facts.isrcs.is_empty();
+        let mut all = twins();
+        all.retain(|t| q.kind == RecordKind::Recording && t.facts.title == q.facts.title);
+        ready(Ok(all))
+    }
+}
+
+/// Of records that fit alike, the one with the ISRC the song's stream tells is taken. The ISRC itself is never asked
+/// by, and the link goes when the ISRC turns out to be another song's.
+#[tokio::test]
+async fn what_a_match_told_chooses_between_records_that_fit_alike() {
+    let (store, _dir) = store().await;
+    let song = streamed(&store, "4IJI6soiQhI", "Archangel").await;
+    let other = streamed(&store, "4IJI6soiQh2", "Near Dark").await;
+    let says = async |id: &str, isrc: &str| {
+        let mut tx = store.write().await.unwrap();
+        tx.keep_stream_isrc(&format!("ytmusic:{id}").parse().unwrap(), &Isrc::parse(isrc).unwrap()).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    says("4IJI6soiQhI", TOLD).await;
+
+    let source = Arc::new(Twice::default());
+    let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.songs_asked, r.songs), (2, 1), "nobody can tell the other one's twins apart: {r:?}");
+    assert!(!*source.by_isrc.lock().unwrap());
+    let linked = async |id: i64| {
+        let links = store.source_links(EntityKind::Recording, id).await.unwrap();
+        links.into_iter().find(|l| !l.blocked && l.link.record.source == Source::MusicBrainz).map(|l| l.link)
+    };
+    let link = linked(song).await.unwrap();
+    // By text: no song is merged for it.
+    assert_eq!((link.record.external_id(), link.method), (TWINS[0].1[1].0, LinkMethod::Text));
+    assert!(link.confidence <= 0.9);
+    assert!(linked(other).await.is_none());
+
+    // Told of nobody now: that says nothing against the link.
+    says("4IJI6soiQhI", "GBBKS0700009").await;
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert!(linked(song).await.is_some());
+    says("4IJI6soiQh2", TOLD).await;
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert!(linked(song).await.is_none(), "it is the other song's");
 }
