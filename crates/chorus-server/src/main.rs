@@ -365,8 +365,8 @@ async fn serve(
     let settings = seed_settings(store, waits, mib, read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
-    let key_file = key_path(db, server_key);
-    check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
+    let (key_file, spool) = (key_path(db, server_key), beside_db(db, "import-spool"));
+    check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &spool]).await?;
     let ears = hearing.ears(&ffmpeg);
     let scans = open_scans(store, &ears, scan).await?;
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
@@ -411,17 +411,12 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(
-            &sink_config,
-            sealer(&key_file)?,
-            &scrobbles,
-            beside_db(db, "import-spool"),
-        )
-        .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
-        .with_metadata(metadata.clone())
-        .with_discs(discs.copier(store, &metadata, &scans))
-        .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
-        .with_map(map.clone()),
+        ports: chorus_server::api_ports::ports(&sink_config, sealer(&key_file)?, &scrobbles, spool)
+            .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
+            .with_metadata(metadata.clone())
+            .with_discs(discs.copier(store, &metadata, &scans))
+            .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
+            .with_map(map.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
