@@ -3,8 +3,7 @@
 
 use std::sync::Arc;
 
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::http::StatusCode;
 use chorus_auth::{ServerKey, app_password};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::scope::Scope;
@@ -13,6 +12,7 @@ use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover};
 use serde_json::{Value, json};
 
+use crate::file_server::serve;
 use crate::http::{fixture_over, get, json};
 
 const OTHER: &str = "st-ytmusic.4IJI6soiQh2";
@@ -97,27 +97,6 @@ async fn a_found_song_is_loved_listed_and_scrobbled_like_any_other() {
     assert!(scrobbles.store().track(track).await.unwrap().is_some());
     let gone = ask("star?id=st-ytmusic.4IJI6soiQh9").await;
     assert_eq!(gone["error"]["code"], 70, "{gone}");
-}
-
-/// A file server on this machine: `bytes`, whole or from a place on.
-async fn serve(bytes: Vec<u8>) -> String {
-    let file = move |headers: HeaderMap| {
-        let bytes = bytes.clone();
-        async move {
-            let range =
-                headers.get(header::RANGE).and_then(|r| r.to_str().ok()?.strip_prefix("bytes=")?.split_once('-'));
-            let Some((from, to)) = range else { return bytes.into_response() };
-            let last = bytes.len() - 1;
-            let (from, to) = (from.parse::<usize>().unwrap(), to.parse::<usize>().map_or(last, |t| t.min(last)));
-            let place = format!("bytes {from}-{to}/{}", bytes.len());
-            (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, place)], bytes[from..=to].to_vec()).into_response()
-        }
-    };
-    let app = axum::Router::new().route("/song.webm", axum::routing::get(file));
-    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/song.webm", socket.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(socket, app).await });
-    url
 }
 
 #[tokio::test]

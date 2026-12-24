@@ -8,14 +8,18 @@ use axum::response::{IntoResponse, Response};
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{Id, PlaylistId};
 use chorus_domain::key::{KeyKind, sort_key};
+use chorus_domain::scope::Scope;
+use chorus_services::discover::beyond::Typed;
+use chorus_services::discover::guid::is_streams;
 use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Marks, NameRange};
 use chorus_services::model::{DeviceRow, GenreRow, ListScope, Named, PlaylistRow, TrackRow, Years};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::dto::{self, Look};
-use crate::request::{Call, Refused, named};
-use crate::{JellyfinState, playlists};
+use crate::found::More;
+use crate::request::{Call, Refused, guid, named};
+use crate::{JellyfinState, found, playlists};
 
 /// What a search looks through at most, best first.
 const FOUND: u32 = 500;
@@ -54,9 +58,10 @@ pub(crate) async fn answer(
             paged(app, call, device, all).await?
         }
         ["items", id] if Uuid::parse_str(id).is_ok_and(|id| id == dto::LIBRARY) => dto::library(&app.server_id),
-        ["items", id] => one(app, call, device, named(app, id).await?).await?,
-        [_, id, "instantmix"] => mix(app, call, device, named(app, id).await?).await?,
-        [_, id, "similar"] => similar(app, call, device, named(app, id).await?).await?,
+        ["items", id] => by_id(app, call, device, id).await?.ok_or(Refused::NotFound("item"))?,
+        // A mix is asked for to play it, and begins with the song.
+        [_, id, "instantmix"] => mix(app, call, device, found::used(app, device, id).await?).await?,
+        [_, id, "similar"] => similar(app, call, device, id).await?,
         _ => return Err(Refused::NotFound("this part of Jellyfin's API is not here")),
     };
     Ok(Json(body).into_response())
@@ -84,19 +89,31 @@ fn asked(call: &Call) -> Option<Vec<Asked>> {
     (!types.is_empty()).then(|| types.iter().filter_map(of).collect())
 }
 
+/// The item an id names. A song a search showed is read as it was shown, and gets no row by it.
+async fn by_id(app: &JellyfinState, call: &Call, device: &DeviceRow, raw: &str) -> Result<Option<Value>, Refused> {
+    match (found::find(app, raw).await?, Uuid::parse_str(raw)) {
+        (Some(item), Ok(_)) => Ok(Some(found::as_asked(one(app, call, device, item).await?, raw))),
+        (None, Ok(id)) => found::item(app, id, true).await,
+        (_, Err(_)) => Ok(None),
+    }
+}
+
 /// The items `ids=` names, in that order.
 async fn by_ids(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Vec<Place>, Refused> {
     let ids = call.ids("ids")?;
-    let mut found = app.svc().ids().named(&ids).await?;
+    let mut found = found::find_all(app, &ids).await?;
     let mut places = Vec::new();
     for id in ids {
         match found.remove(&id) {
+            Some(song) if is_streams(id) => {
+                places.push(Place::Ready(found::as_asked(one(app, call, device, song).await?, &guid(id))));
+            }
             Some(Named::Track(t)) => places.push(Place::Song(t.raw())),
             Some(Named::Album(a)) => places.push(Place::Album(a.raw())),
             Some(Named::Artist(a)) => places.push(Place::Artist(a.raw())),
             Some(other) => places.push(Place::Ready(one(app, call, device, other).await?)),
             None if id == dto::LIBRARY => places.push(Place::Ready(dto::library(&app.server_id))),
-            None => {}
+            None => places.extend(found::item(app, id, call.wants("mediasources")).await?.map(Place::Ready)),
         }
     }
     Ok(places)
@@ -126,15 +143,20 @@ async fn list(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Va
         return only(app, call, device, kind, scope).await;
     }
     let mut places = Vec::new();
+    let mut open = false;
     for kind in kinds {
         match kind {
             Asked::Rows(kind) => {
                 let wish = wish(app, call, kind, scope.clone()).await?;
+                open |= is_open(kind, &wish);
                 places.extend(rows(app, call, device, kind, wish).await?);
             }
             Asked::Playlists => places.extend(own_playlists(app, call, device).await?),
             Asked::Genres => places.extend(genres(app, call).await?),
         }
+    }
+    if open {
+        beyond(app, call, device, &mut places).await?;
     }
     paged(app, call, device, places).await
 }
@@ -156,13 +178,49 @@ async fn only(
     let page = call.page();
     let shuffled = wish.sorts.iter().any(|(s, _)| *s == ListSort::Random);
     if !shuffled || call.get("searchterm").is_some() || page.1 == 0 || call.get("limit").is_none() {
-        let places = rows(app, call, device, kind, wish).await?;
+        let open = is_open(kind, &wish);
+        let mut places = rows(app, call, device, kind, wish).await?;
+        if open {
+            beyond(app, call, device, &mut places).await?;
+        }
         return paged(app, call, device, places).await;
     }
     let who = (device.user.id, device.id);
     let dealt = app.lists.deal(app.svc(), who, kind, wish, page, FirstPage::GoesOn).await?;
     let places = dealt.ids.iter().map(|id| place(kind, *id)).collect();
     Ok(dto::page(described(app, call, device, places).await?, dealt.total, page.0))
+}
+
+/// Whether songs of the streaming providers may follow a list: it is of songs, and narrowed by nothing they
+/// don't have (a love, a genre, an album here).
+fn is_open(kind: ListKind, wish: &ListWish) -> bool {
+    kind == ListKind::Songs
+        && wish.loved != Some(true)
+        && wish.played != Some(true)
+        && wish.names == NameRange::default()
+        && wish.years.is_empty()
+        && wish.scope == ListScope { streams: true, ..ListScope::default() }
+}
+
+/// The providers' songs for the words of a search, after all the library has for them. They follow the first
+/// page only: an app that pages on reads the library to its end.
+async fn beyond(app: &JellyfinState, call: &Call, device: &DeviceRow, places: &mut Vec<Place>) -> Result<(), Refused> {
+    let (start, limit) = call.page();
+    let room = limit.saturating_sub(places.len());
+    let Some(words) = call.get("searchterm").filter(|_| start == 0 && room > 0 && device.allows(Scope::Stream)) else {
+        return Ok(());
+    };
+    let songs: Vec<i64> =
+        places.iter().filter_map(|p| if let Place::Song(id) = p { Some(*id) } else { None }).collect();
+    let mine = app.svc().library().track_rows(&songs).await?;
+    let typed = Typed { device: device.id, words, room };
+    for more in found::beyond(app, typed, &mine, call.wants("mediasources")).await {
+        places.push(match more {
+            More::Here(track) => Place::Song(track.raw()),
+            More::Found(item) => Place::Ready(item),
+        });
+    }
+    Ok(())
 }
 
 const fn place(kind: ListKind, id: i64) -> Place {
@@ -216,7 +274,7 @@ async fn ids_of(
     if asked.is_empty() {
         return Ok(None);
     }
-    Ok(Some(app.svc().ids().named(&asked).await?.into_values().filter_map(pick).collect()))
+    Ok(Some(found::find_all(app, &asked).await?.into_values().filter_map(pick).collect()))
 }
 
 /// The request's filters and sorts.
@@ -507,7 +565,12 @@ async fn mix(app: &JellyfinState, call: &Call, device: &DeviceRow, item: Named) 
 }
 
 /// `…/{id}/Similar`: for an artist, the related ones that are here; else albums of the same genre.
-async fn similar(app: &JellyfinState, call: &Call, device: &DeviceRow, item: Named) -> Result<Value, Refused> {
+async fn similar(app: &JellyfinState, call: &Call, device: &DeviceRow, raw: &str) -> Result<Value, Refused> {
+    let Some(item) = found::find(app, raw).await? else {
+        // Nothing is known around a song that was only shown.
+        by_id(app, call, device, raw).await?.ok_or(Refused::NotFound("item"))?;
+        return Ok(dto::page(Vec::new(), 0, 0));
+    };
     let most = call.number("limit").map_or(12, |n| n as usize).min(100);
     let places: Vec<Place> = if let Named::Artist(a) = item {
         let related = app.svc().recommend().related_artists(a, most).await?;
