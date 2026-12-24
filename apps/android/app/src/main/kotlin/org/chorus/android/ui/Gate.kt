@@ -177,11 +177,18 @@ fun GateScreen() {
 
   if (page) {
     GatePage(server, { page = false }) { pass ->
-      // Nothing was asked for: what is sent now is right, or the page's own way isn't a cookie.
+      // No cookie yet: either nobody asks for one here, or this is the login page itself, waiting to be filled in.
       if (pass == null) {
-        model.core.awake()
-        page = false
-        return@GatePage null
+        return@GatePage try {
+          model.core.ways(server, null)
+          model.core.awake()
+          page = false
+          null
+        } catch (_: Trouble.Gated) {
+          null
+        } catch (e: Trouble) {
+          e.said()
+        }
       }
       use(pass).also {
         if (it == null) {
