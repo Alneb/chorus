@@ -14,6 +14,7 @@
 //!   [`Discover::prepare`] (the top search hit, what plays next);
 //! * [`Discover::providers`]: each provider's state and the extractor's health (G-189).
 
+pub mod beyond;
 pub mod cache;
 pub mod cookies;
 pub mod cover;
@@ -74,6 +75,8 @@ struct Inner {
     cache: cache::AnswerCache<cache::Key, Vec<RemoteHit>>,
     /// The searches the providers are answering now.
     asked: search::Asked,
+    /// The songs shown to apps that know only a library.
+    beyond: beyond::Memory,
     albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
     /// The HTTP client for audio, made on first use.
@@ -201,6 +204,7 @@ impl Discover {
                 updater,
                 cache: cache::AnswerCache::default(),
                 asked: search::Asked::default(),
+                beyond: beyond::Memory::default(),
                 albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 audio: OnceLock::new(),

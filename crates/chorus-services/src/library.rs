@@ -77,6 +77,8 @@ impl Library<'_> {
         fn album(id: Id<Release>) -> Option<AlbumRow>;
         fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;
         fn track(id: Id<Track>) -> Option<TrackRow>;
+        /// The track a stream is filed on, once somebody used it.
+        fn track_of_stream(stream: &StreamRef) -> Option<Id<Track>>;
         fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
         fn tracks_ordered(order: TrackOrder, limit: u32, offset: u32) -> Vec<TrackRow>;
         fn tracks_after(after: i64, limit: u32) -> Keyset<TrackRow>;
