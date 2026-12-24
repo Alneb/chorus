@@ -817,7 +817,7 @@ mod tests {
         let budget = Arc::new(Budget::open(None).with_cookies(cookies));
         let g = Guarded::new(Refuses).with_budget(budget.clone());
         let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
-        for _ in 0..BreakerPolicy::default().failures + 1 {
+        for _ in 0..=BreakerPolicy::default().failures {
             assert!(matches!(g.resolve(&video).await, Err(StreamError::Unavailable(..))));
             assert!(matches!(g.resolve(&video).await, Err(StreamError::CircuitOpen(..))), "refused: it waits");
             budget.other_cookies();

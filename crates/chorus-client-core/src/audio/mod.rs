@@ -49,7 +49,10 @@ pub struct StreamUrl {
 /// Given why the server has no stream: the song elsewhere, or the reasons on both sides for the listener. It waits for
 /// the network, so only the audio threads call it.
 #[derive(Clone)]
-pub struct LastWay(pub std::sync::Arc<dyn Fn(&str) -> Result<StreamUrl, String> + Send + Sync>);
+pub struct LastWay(pub std::sync::Arc<AskElsewhere>);
+
+/// Given why the server has no stream: the song elsewhere, or the reasons.
+pub type AskElsewhere = dyn Fn(&str) -> Result<StreamUrl, String> + Send + Sync;
 
 impl std::fmt::Debug for LastWay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
