@@ -4,15 +4,17 @@
 //! One plain request gets a stream's address, as long as it comes from a client YouTube trusts with one.
 //! Which client that is changes every few months, so it isn't written here: the server's running yt-dlp
 //! says it with each track (`track_look_up`), and its nightly updates reach this app without a release.
-//! Whatever goes wrong here, the server is asked as before.
+//! Whatever goes wrong here, the server is asked as before. When YouTube refuses the server too, this app asks
+//! once more ([`LookUps::last_way`]).
 //!
 //! * The address holds only for whoever asked (it names their IP): this app reads the bytes too.
 //! * A visitor without a name is taken for a bot; YouTube gives the name ([`VISITOR`]).
 //! * Turned away twice, or failing [`FAILURES`] times in a row, the app leaves YouTube alone for
 //!   [`REST`] and everything goes through the server.
+//! * All of this holds for one network only: on another one YouTube sees another address ([`LookUps::moved`]).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use chorus_domain::id::TrackUid;
@@ -27,7 +29,7 @@ use tokio::sync::OnceCell;
 use tracing::{debug, info};
 
 use crate::api::Api;
-use crate::audio::Hears;
+use crate::audio::{Hears, LastWay, StreamUrl};
 
 /// The most bytes asked for in one request (yt-dlp's number: YouTube slows down more).
 pub const PART: u64 = 10 * 1024 * 1024;
@@ -37,6 +39,9 @@ const DEADLINE: Duration = Duration::from_secs(5);
 const MAX_WAIT: Duration = Duration::from_secs(3);
 const REST: Duration = Duration::from_secs(15 * 60);
 const FAILURES: u32 = 3;
+/// After a question for a song that the server couldn't get, the next such one waits this long; twice as long after
+/// each, [`REST`] at most, until YouTube sends a song again.
+const LAST_AGAIN: Duration = Duration::from_secs(60);
 /// How long an address found is used again. It holds for six hours, but only on the network it was asked from.
 const KEPT: Duration = Duration::from_secs(10 * 60);
 /// An answer is some 200 KB.
@@ -44,6 +49,9 @@ const MAX_ANSWER: usize = 4 << 20;
 
 const PLAYER: &str = "player";
 const VISITOR: &str = "visitor_id";
+
+/// Beside the server's own reason: the song can't be had from here either.
+pub(crate) const NOR_HERE: &str = "This device can't get the song from YouTube either";
 
 /// A stream this app can read now.
 #[derive(Clone, PartialEq, Eq)]
@@ -74,6 +82,17 @@ enum LookUpError {
     Network(String),
 }
 
+impl LookUpError {
+    /// For the listener, beside why the server has no stream.
+    fn said(&self) -> &'static str {
+        match self {
+            Self::TurnedAway(_) => "YouTube refuses this device too",
+            Self::NotThisOne(_) | Self::Shape(_) => NOR_HERE,
+            Self::Network(_) => "This device gets no answer from YouTube either",
+        }
+    }
+}
+
 impl From<reqwest::Error> for LookUpError {
     fn from(e: reqwest::Error) -> Self {
         Self::Network(e.without_url().to_string())
@@ -86,32 +105,88 @@ pub struct LookUps(Arc<Inner>);
 
 #[derive(Debug)]
 struct Inner {
-    http: reqwest::Client,
     /// Where tests send what would go to YouTube and its file servers.
     stand_in: Option<String>,
-    /// Who YouTube says we are. Kept in memory only: each start is somebody new.
-    visitor: Mutex<Option<String>>,
     state: Mutex<State>,
-    /// What was asked lately, answered or not yet: who asks for the same song waits for that answer.
-    lately: Mutex<HashMap<TrackUid, (Instant, Answer)>>,
 }
 
 type Answer = Arc<OnceCell<Option<Found>>>;
 
-#[derive(Debug, Default)]
+/// How a song is wanted from YouTube.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Want {
+    /// Only where the listener's quality setting takes it as it is.
+    AsSet,
+    /// As it is, whatever the setting says.
+    AsItIs,
+}
+
+/// What is known on the network this device is on.
+#[derive(Debug)]
 struct State {
+    /// Counts the networks: what began on an earlier one says nothing about this one.
+    network: u64,
+    http: reqwest::Client,
+    /// Who YouTube says we are. Kept in memory only: each start is somebody new.
+    visitor: Option<String>,
     failures: u32,
     resting_until: Option<Instant>,
+    /// What was asked lately, answered or not yet: who asks for the same song waits for that answer.
+    lately: HashMap<(TrackUid, Want), (Instant, Answer)>,
+    last: LastWays,
+}
+
+/// The questions for songs that the server couldn't get.
+#[derive(Debug, Default)]
+struct LastWays {
+    /// How many since YouTube last sent a song.
+    asked: u32,
+    /// None before this.
+    again: Option<Instant>,
+    /// How the last one failed.
+    said: Option<&'static str>,
+}
+
+impl State {
+    fn on(network: u64) -> Self {
+        // Only a broken TLS set-up fails here, and then the server's own client failed before.
+        let http =
+            reqwest::Client::builder().connect_timeout(DEADLINE).read_timeout(DEADLINE * 4).build().unwrap_or_default();
+        Self {
+            network,
+            http,
+            visitor: None,
+            failures: 0,
+            resting_until: None,
+            lately: HashMap::new(),
+            last: LastWays::default(),
+        }
+    }
+
+    /// Nothing was asked yet.
+    fn is_new(&self) -> bool {
+        self.visitor.is_none()
+            && self.failures == 0
+            && self.resting_until.is_none()
+            && self.lately.is_empty()
+            && self.last.again.is_none()
+    }
+
+    fn resting(&self) -> bool {
+        self.resting_until.is_some_and(|t| Instant::now() < t)
+    }
+
+    /// YouTube answers this device.
+    fn welcome(&mut self) {
+        self.resting_until = None;
+        self.last = LastWays::default();
+    }
 }
 
 impl Default for LookUps {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl LookUps {
@@ -125,16 +200,26 @@ impl LookUps {
     }
 
     fn with(stand_in: Option<String>) -> Self {
-        // Only a broken TLS set-up fails here, and then the server's own client failed before.
-        let http =
-            reqwest::Client::builder().connect_timeout(DEADLINE).read_timeout(DEADLINE * 4).build().unwrap_or_default();
-        Self(Arc::new(Inner {
-            http,
-            stand_in,
-            visitor: Mutex::default(),
-            state: Mutex::default(),
-            lately: Mutex::default(),
-        }))
+        Self(Arc::new(Inner { stand_in, state: Mutex::new(State::on(0)) }))
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What is known, unless this device has left `network` since.
+    fn still(&self, network: u64) -> Option<MutexGuard<'_, State>> {
+        Some(self.state()).filter(|st| st.network == network)
+    }
+
+    /// This device is on another network, so YouTube sees another address: the rest, the failures, the visitor's name
+    /// and the addresses found belong to the old one. Costs nothing before the first question.
+    pub fn moved(&self) {
+        let mut st = self.state();
+        if !st.is_new() {
+            debug!("look-up: another network, so everything starts over");
+            *st = State::on(st.network + 1);
+        }
     }
 
     /// Somebody is about to play `track`: ask now, so [`Self::find`] has the answer sooner.
@@ -143,45 +228,67 @@ impl LookUps {
         tokio::spawn(async move { this.find(&api, track, provider).await });
     }
 
-    /// `track`'s stream, got without the server; `None`: ask the server for it.
+    /// `track`'s stream, got without the server; `None`: ask the server for it, as when the listener's quality
+    /// setting wants it converted.
     pub async fn find(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<Found> {
-        let answer = {
-            let mut lately = lock(&self.0.lately);
-            lately.retain(|_, (at, _)| at.elapsed() < KEPT);
-            lately.entry(track).or_insert_with(|| (Instant::now(), Answer::default())).1.clone()
-        };
-        let found = answer.get_or_init(|| self.look_up(api, track, provider)).await.clone();
-        if found.is_none() {
-            self.forget(track);
-        }
-        found
+        self.find_as(api, track, provider, Want::AsSet).await
     }
 
-    fn forget(&self, track: TrackUid) {
-        lock(&self.0.lately).remove(&track);
+    /// [`Self::find`] for who takes the stream as it is, whatever the setting says (a download).
+    pub async fn find_as_it_is(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<Found> {
+        self.find_as(api, track, provider, Want::AsItIs).await
+    }
+
+    async fn find_as(&self, api: &Api, track: TrackUid, provider: ProviderId, want: Want) -> Option<Found> {
+        loop {
+            let (network, answer) = {
+                let mut st = self.state();
+                st.lately.retain(|_, (at, _)| at.elapsed() < KEPT);
+                let kept = st.lately.entry((track, want)).or_insert_with(|| (Instant::now(), Answer::default()));
+                let answer = kept.1.clone();
+                (st.network, answer)
+            };
+            let found = answer.get_or_init(|| self.look_up(api, track, provider, want, network)).await.clone();
+            // An answer from the network this device has left is of no use here.
+            let Some(mut st) = self.still(network) else { continue };
+            if found.is_none() {
+                st.lately.remove(&(track, want));
+            }
+            return found;
+        }
     }
 
     /// What the player tells of `track`'s address when it reads it: only then it is known to work.
     pub fn hears(&self, track: TrackUid) -> Hears {
-        let this = self.clone();
-        Hears(Arc::new(move |well| this.read(track, well)))
+        let (this, network) = (self.clone(), self.state().network);
+        Hears(Arc::new(move |well| this.read(track, well, network)))
     }
 
     /// `track`'s address was read, or refused.
-    pub(crate) fn read(&self, track: TrackUid, well: bool) {
-        if well {
-            lock(&self.0.state).failures = 0;
-            return;
+    fn read(&self, track: TrackUid, well: bool, network: u64) {
+        {
+            let Some(mut st) = self.still(network) else { return };
+            if well {
+                st.failures = 0;
+                return;
+            }
+            st.lately.retain(|(of, _), _| *of != track);
         }
-        self.forget(track);
-        self.failed(false);
+        self.failed(false, network);
     }
 
-    async fn look_up(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<Found> {
-        if !matches!(provider, ProviderId::YtMusic | ProviderId::YouTube) || self.resting(api) {
+    async fn look_up(
+        &self,
+        api: &Api,
+        track: TrackUid,
+        provider: ProviderId,
+        want: Want,
+        network: u64,
+    ) -> Option<Found> {
+        if !of_youtubes(provider) || self.resting(api) {
             return None;
         }
-        let how = match api.track_look_up(track).await {
+        let how = match api.track_look_up(track, want == Want::AsItIs).await {
             Ok(how) => how,
             Err(e) => {
                 debug!(%track, error = %e, "look-up: the server didn't say how (an older one can't)");
@@ -194,11 +301,8 @@ impl LookUps {
             return None;
         };
         let began = Instant::now();
-        let out = match tokio::time::timeout(DEADLINE, self.ask_each(&video, &how.clients)).await {
-            Ok(out) => out,
-            Err(_) => Err(LookUpError::Network("it took too long".into())),
-        };
-        self.settle(api, &out);
+        let out = self.ask_in_time(&video, &how.clients, network).await;
+        self.settle(api, &out, network);
         match out {
             Ok(found) => {
                 debug!(%track, ms = began.elapsed().as_millis(), "look-up: found without the server");
@@ -211,17 +315,110 @@ impl LookUps {
         }
     }
 
+    /// For when the server can't get `track` either: this app asks YouTube once more, as somebody new, even while it
+    /// leaves YouTube alone. `None`: `provider` isn't YouTube's. Must be made inside the async runtime; the audio
+    /// threads call it.
+    pub fn last_way(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<LastWay> {
+        if !of_youtubes(provider) {
+            return None;
+        }
+        let (this, api, runtime) = (self.clone(), api.clone(), tokio::runtime::Handle::current());
+        Some(LastWay(Arc::new(move |why: &str| {
+            let (tx, rx) = mpsc::sync_channel(1);
+            let (look_ups, api) = (this.clone(), api.clone());
+            runtime.spawn(async move { tx.send(look_ups.ask_last(&api, track).await) });
+            match rx.recv() {
+                Ok(Ok(url)) => Ok(url),
+                Ok(Err(Some(here))) => Err(format!("{why}. {here}")),
+                // Nothing to add; or the app is closing.
+                Ok(Err(None)) | Err(_) => Err(why.to_owned()),
+            }
+        })))
+    }
+
+    /// The last question for `track`; the error is for the listener, if there is anything to say.
+    async fn ask_last(&self, api: &Api, track: TrackUid) -> Result<StreamUrl, Option<&'static str>> {
+        let kept = {
+            let st = self.state();
+            let kept = st.lately.get(&(track, Want::AsItIs)).filter(|(at, _)| at.elapsed() < KEPT);
+            kept.and_then(|(_, answer)| answer.get().cloned().flatten()).map(|found| (found, st.network))
+        };
+        if let Some((found, network)) = kept {
+            return Ok(self.last_address(track, found, network));
+        }
+        let how = match api.track_look_up(track, true).await {
+            Ok(how) => how,
+            Err(e) => {
+                debug!(%track, error = %e, "look-up: the server didn't say how");
+                return Err(None);
+            }
+        };
+        let Some(video) = how.video.filter(|_| !how.clients.is_empty()) else { return Err(None) };
+        let network = {
+            let mut st = self.state();
+            if st.last.again.is_some_and(|t| Instant::now() < t) {
+                return Err(st.last.said);
+            }
+            let wait = LAST_AGAIN.saturating_mul(2_u32.saturating_pow(st.last.asked)).min(REST);
+            st.last.again = Some(Instant::now() + wait);
+            st.last.asked += 1;
+            st.visitor = None;
+            st.network
+        };
+        info!(%track, "look-up: the server can't get the song; asking YouTube from here");
+        match self.ask_in_time(&video, &how.clients, network).await {
+            Ok(found) => {
+                if let Some(mut st) = self.still(network) {
+                    let answer = Arc::new(OnceCell::new_with(Some(Some(found.clone()))));
+                    st.lately.insert((track, Want::AsItIs), (Instant::now(), answer));
+                }
+                Ok(self.last_address(track, found, network))
+            }
+            Err(e) => {
+                info!(%track, error = %e, "look-up: nor does this app get the song");
+                if matches!(e, LookUpError::NotThisOne(_)) {
+                    // It answers; only this song can't be had.
+                    if let Some(mut st) = self.still(network) {
+                        st.welcome();
+                    }
+                } else {
+                    self.failed(matches!(e, LookUpError::TurnedAway(_)), network);
+                    if let Some(mut st) = self.still(network) {
+                        st.last.said = Some(e.said());
+                    }
+                }
+                Err(Some(e.said()))
+            }
+        }
+    }
+
+    /// `found` for the player. Once it is read, YouTube is asked as usual again.
+    fn last_address(&self, track: TrackUid, found: Found, network: u64) -> StreamUrl {
+        let this = self.clone();
+        let hears = Hears(Arc::new(move |well| {
+            if well && let Some(mut st) = this.still(network) {
+                st.welcome();
+            }
+            this.read(track, well, network);
+        }));
+        StreamUrl { part: Some(PART), hears: Some(hears), ..found.url.into() }
+    }
+
     /// The bytes of `found` from `from`, at most [`PART`].
     pub(crate) async fn open(&self, found: &Found, from: u64) -> Option<reqwest::Response> {
         let last = from.saturating_add(PART).min(found.bytes).saturating_sub(1);
-        let req = self.0.http.get(&found.url).header(RANGE, format!("bytes={from}-{last}"));
+        let req = self.http().get(&found.url).header(RANGE, format!("bytes={from}-{last}"));
         let resp = req.send().await.ok()?;
         // Anything else starts at another byte.
         (resp.status() == StatusCode::PARTIAL_CONTENT).then_some(resp)
     }
 
+    fn http(&self) -> reqwest::Client {
+        self.state().http.clone()
+    }
+
     fn resting(&self, api: &Api) -> bool {
-        let resting = lock(&self.0.state).resting_until.is_some_and(|t| Instant::now() < t);
+        let resting = self.state().resting();
         if resting {
             api.set_looks_up(false);
         }
@@ -229,33 +426,43 @@ impl LookUps {
     }
 
     /// Learn from an answer: whether to go on, and whether the server may leave streams to us.
-    fn settle(&self, api: &Api, out: &Result<Found, LookUpError>) {
+    fn settle(&self, api: &Api, out: &Result<Found, LookUpError>, network: u64) {
         match out {
             Ok(_) => api.set_looks_up(true),
             // YouTube works, this song doesn't.
             Err(LookUpError::NotThisOne(_)) => {}
-            Err(e) if self.failed(matches!(e, LookUpError::TurnedAway(_))) => api.set_looks_up(false),
+            Err(e) if self.failed(matches!(e, LookUpError::TurnedAway(_)), network) => api.set_looks_up(false),
             Err(_) => {}
         }
     }
 
     /// One more failure; `true` when YouTube is left alone from now on.
-    fn failed(&self, turned_away: bool) -> bool {
-        let mut st = lock(&self.0.state);
+    fn failed(&self, turned_away: bool, network: u64) -> bool {
+        let Some(mut st) = self.still(network) else { return false };
+        // A failure meanwhile doesn't make the rest longer.
+        if st.resting() {
+            return true;
+        }
         st.failures += 1;
         let enough = turned_away || st.failures >= FAILURES;
         if enough {
             info!(minutes = REST.as_secs() / 60, "look-up: leaving YouTube alone; the server asks for a while");
-            *st = State { failures: 0, resting_until: Some(Instant::now() + REST) };
+            st.failures = 0;
+            st.resting_until = Some(Instant::now() + REST);
         }
         enough
     }
 
+    async fn ask_in_time(&self, video: &str, clients: &[LookUpClientDto], network: u64) -> Result<Found, LookUpError> {
+        let asked = tokio::time::timeout(DEADLINE, self.ask_each(video, clients, network)).await;
+        asked.unwrap_or_else(|_| Err(LookUpError::Network("it took too long".into())))
+    }
+
     /// The first client that gets the video; else what the last one was told.
-    async fn ask_each(&self, video: &str, clients: &[LookUpClientDto]) -> Result<Found, LookUpError> {
+    async fn ask_each(&self, video: &str, clients: &[LookUpClientDto], network: u64) -> Result<Found, LookUpError> {
         let mut last = LookUpError::Shape("no client to be");
         for client in clients {
-            match self.ask(video, client).await {
+            match self.ask(video, client, network).await {
                 Ok(found) => return Ok(found),
                 Err(e) => last = e,
             }
@@ -263,23 +470,25 @@ impl LookUps {
         Err(last)
     }
 
-    async fn ask(&self, video: &str, client: &LookUpClientDto) -> Result<Found, LookUpError> {
-        let known = lock(&self.0.visitor).clone();
+    async fn ask(&self, video: &str, client: &LookUpClientDto, network: u64) -> Result<Found, LookUpError> {
+        let known = self.still(network).and_then(|st| st.visitor.clone());
         let was_known = known.is_some();
         let visitor = match known {
             Some(v) => v,
-            None => self.introduce(client).await?,
+            None => self.introduce(client, network).await?,
         };
         let answer = match self.player(video, client, &visitor).await {
             // The name wore out: once more as somebody new.
             Err(LookUpError::TurnedAway(_)) if was_known => {
-                let visitor = self.introduce(client).await?;
+                let visitor = self.introduce(client, network).await?;
                 self.player(video, client, &visitor).await
             }
             other => other,
         };
-        if matches!(answer, Err(LookUpError::TurnedAway(_))) {
-            lock(&self.0.visitor).take();
+        if matches!(answer, Err(LookUpError::TurnedAway(_)))
+            && let Some(mut st) = self.still(network)
+        {
+            st.visitor = None;
         }
         let ((url, bytes), wait) = answer?;
         tokio::time::sleep(wait).await;
@@ -290,10 +499,12 @@ impl LookUps {
     }
 
     /// A name for this visitor, from YouTube.
-    async fn introduce(&self, client: &LookUpClientDto) -> Result<String, LookUpError> {
+    async fn introduce(&self, client: &LookUpClientDto, network: u64) -> Result<String, LookUpError> {
         let answer: Named = self.post(VISITOR, client, None, json!({})).await?;
         let name = answer.response_context.and_then(|c| c.visitor_data).ok_or(LookUpError::Shape("no visitor name"))?;
-        *lock(&self.0.visitor) = Some(name.clone());
+        if let Some(mut st) = self.still(network) {
+            st.visitor = Some(name.clone());
+        }
         Ok(name)
     }
 
@@ -345,8 +556,7 @@ impl LookUps {
         }
         let base = self.0.stand_in.as_ref().unwrap_or(&origin);
         let mut req = self
-            .0
-            .http
+            .http()
             .post(format!("{base}/youtubei/v1/{what}?prettyPrint=false"))
             .header(ORIGIN, &origin)
             .header("X-YouTube-Client-Name", client.name_id)
@@ -379,7 +589,7 @@ impl LookUps {
 
     /// One byte of it, for the length YouTube didn't say.
     async fn check(&self, url: String) -> Result<Found, LookUpError> {
-        let resp = self.0.http.get(&url).header(RANGE, "bytes=0-0").send().await?;
+        let resp = self.http().get(&url).header(RANGE, "bytes=0-0").send().await?;
         if resp.status() != StatusCode::PARTIAL_CONTENT {
             return Err(LookUpError::Network(format!("the stream answers {}", resp.status())));
         }
@@ -499,6 +709,11 @@ impl Player {
         });
         Duration::from_millis(ms.sum())
     }
+}
+
+/// Whether an app can ask for `provider`'s streams by itself.
+fn of_youtubes(provider: ProviderId) -> bool {
+    matches!(provider, ProviderId::YtMusic | ProviderId::YouTube)
 }
 
 /// Whether an address in an answer is one of YouTube's file servers.

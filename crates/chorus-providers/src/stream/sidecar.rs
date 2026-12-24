@@ -5,8 +5,8 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, St
 use chorus_domain::time::UnixMs;
 
 use super::{
-    BoxFuture, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, Transport, hits_from_items, of_stream,
+    BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
+    Transport, hits_from_items, of_stream,
 };
 use crate::extract::Extractor;
 use crate::extract::protocol::{self as p, ResolveItem, SearchScope, SidecarProvider};
@@ -134,11 +134,6 @@ pub(crate) fn extractor_health(x: &Extractor, provider: ProviderId) -> ProviderH
         ExtractorHealth::Broken { error } => ProviderState::Broken { reason: error.clone() },
     };
     ProviderHealth { provider, state, extractor: Some(h) }
-}
-
-/// How an app asks YouTube by itself, as the running yt-dlp does.
-pub(crate) fn look_up_clients(x: &Extractor) -> Vec<LookUpClient> {
-    x.status().versions.map(|v| v.look_up_clients).unwrap_or_default()
 }
 
 /// A page kind this provider doesn't have.

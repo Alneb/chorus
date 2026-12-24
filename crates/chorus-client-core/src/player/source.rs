@@ -139,8 +139,13 @@ impl TrackSource for ServerSource {
                 let url = t.stream_url.ok_or("this device's key may not stream (no `stream` scope)")?;
                 (url, t.streamed.is_some())
             };
+            let last = match (&look_ups, t.streamed) {
+                (Some(l), Some(p)) if streamed => l.last_way(&api, track, p),
+                _ => None,
+            };
             let served = StreamUrl {
                 gate: api.gate(),
+                last,
                 ..api.resolve(&on_network(url, api.line().network())).map_err(|e| e.to_string())?.to_string().into()
             };
             let found = match (&look_ups, t.streamed) {

@@ -10064,7 +10064,7 @@
         "tags": [
           "library"
         ],
-        "summary": "How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes\ncome from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server\nas usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.",
+        "summary": "How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes\ncome from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server\nas usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.\nIt is answered as usual while YouTube refuses this server.",
         "operationId": "track_look_up",
         "parameters": [
           {
@@ -10073,6 +10073,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/TrackUid"
+            }
+          },
+          {
+            "name": "as_it_is",
+            "in": "query",
+            "description": "Take the stream as it is, also when the quality setting wants a transcode: for a download, or when this\nserver can't get the stream.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

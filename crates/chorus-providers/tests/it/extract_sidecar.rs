@@ -128,6 +128,23 @@ async fn a_process_that_answers_nothing_is_restarted() {
     x.shutdown().await;
 }
 
+/// An update must not leave the apps without a way to YouTube until somebody asks the new environment something.
+#[tokio::test]
+async fn what_apps_look_up_with_outlasts_a_change_of_environment() {
+    let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let x = Extractor::new(launch_with(old.path(), &[("FAKE_CLIENT", "101")]));
+    let ids = || x.look_up_clients().iter().map(|c| c.name_id).collect::<Vec<_>>();
+    assert_eq!(ids(), [0; 0], "nothing ran yet");
+    x.start().await.unwrap();
+    assert_eq!(ids(), [101]);
+    x.relaunch(launch_with(new.path(), &[("FAKE_CLIENT", "28")])).await;
+    assert_eq!(x.status().versions, None, "the new one hasn't started");
+    assert_eq!(ids(), [101]);
+    x.start().await.unwrap();
+    assert_eq!(ids(), [28]);
+    x.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_crash_fails_the_request_in_flight_and_the_next_one_restarts() {
     let dir = tempfile::tempdir().unwrap();
