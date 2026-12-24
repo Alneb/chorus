@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.release_id AS \"release!: i64\", t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", rec.uuid AS \"rec_uid!: String\",\n                      m.position AS \"disc!: i64\", m.format, m.title AS mtitle,\n                      t.position, t.number, t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\",\n                      COALESCE(t.duration_ms, rec.duration_ms) AS \"duration?: i64\", rec.hidden AS \"hidden!: bool\",\n                      EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS \"playable!: bool\",\n                      (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.provider IS NOT NULL\n                         AND NOT EXISTS (SELECT 1 FROM track_copy l WHERE l.track_id = t.id AND l.playable = 1 AND l.kind = 'local')\n                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS \"streamed?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)\n                 AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id\n                                 WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')\n               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, rtrim(t.number, '0123456789'),\n                        length(t.number), t.number, t.title, t.id",
+  "query": "SELECT t.release_id AS \"release!: i64\", t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", rec.uuid AS \"rec_uid!: String\",\n                      m.position AS \"disc!: i64\", m.format, m.title AS mtitle,\n                      t.position, t.number, t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\",\n                      COALESCE(t.duration_ms, rec.duration_ms) AS \"duration?: i64\", rec.hidden AS \"hidden!: bool\",\n                      EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS \"playable!: bool\",\n                      EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'local') AS \"file_here!: bool\",\n                      (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'remote'\n                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS \"streams?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)\n                 AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id\n                                 WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')\n               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, rtrim(t.number, '0123456789'),\n                        length(t.number), t.number, t.title, t.id",
   "describe": {
     "columns": [
       {
@@ -148,8 +148,14 @@
         "origin": "Expression"
       },
       {
-        "name": "streamed?: String",
+        "name": "file_here!: bool",
         "ordinal": 14,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "streams?: String",
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -177,8 +183,9 @@
       true,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "08791701e27fac404db25a11afc723b584b5113c14779e6765062b7743055154"
+  "hash": "fcb5b08d3c710bc07ebf297949985d329c1dbe49a034b70327db0c3332e13e87"
 }

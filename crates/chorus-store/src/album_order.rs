@@ -37,8 +37,8 @@ impl Store {
     /// is theirs when one of its editions is, also if the one in front names others.
     pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
         let (raw, every) = (id.raw(), editions == Editions::Every);
-        let ids = sqlx::query_scalar!(
-            r#"SELECT r.id AS "id!: i64" FROM release r
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN release_year y ON y.release_id = r.id
                WHERE r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0))
@@ -47,10 +47,10 @@ impl Store {
                                               AND (o.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0)))
                  AND ((?2 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1))
                       OR (NOT ?2 AND r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id)))
-               ORDER BY y.year, ra.text COLLATE NOCASE, r.id"#,
-            raw,
-            every
+               ORDER BY y.year, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id",
         )
+        .bind(raw)
+        .bind(every)
         .fetch_all(self.reader())
         .await?;
         self.album_rows(&ids).await
@@ -80,20 +80,20 @@ impl Store {
     ) -> Result<Vec<AlbumRow>> {
         let (offset, size, every) = (i64::from(offset), i64::from(size), editions == Editions::Every);
         let (low, high, way) = (from.min(to), from.max(to), if from > to { -1 } else { 1 });
-        let ids = sqlx::query_scalar!(
-            r#"SELECT r.id AS "id!: i64" FROM release r
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM release r
                JOIN release_year y ON y.release_id = r.id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE r.hidden = 0 AND r.owned = 1 AND y.year BETWEEN ?1 AND ?2
                  AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
-               ORDER BY y.year * ?4, ra.text COLLATE NOCASE, r.id LIMIT ?5 OFFSET ?6"#,
-            low,
-            high,
-            every,
-            way,
-            size,
-            offset
+               ORDER BY y.year * ?4, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id LIMIT ?5 OFFSET ?6",
         )
+        .bind(low)
+        .bind(high)
+        .bind(every)
+        .bind(way)
+        .bind(size)
+        .bind(offset)
         .fetch_all(self.reader())
         .await?;
         self.album_rows(&ids).await
@@ -106,7 +106,7 @@ impl Store {
     /// its computed columns (docs/design/PERF.md).
     pub async fn albums(&self, order: AlbumOrder, editions: Editions, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
         let (offset, size, every) = (i64::from(offset), i64::from(size), editions == Editions::Every);
-        let ids = match order {
+        let ids: Vec<i64> = match order {
             AlbumOrder::Newest => {
                 sqlx::query_scalar!(
                     r#"SELECT r.id AS "id!: i64" FROM release r WHERE r.hidden = 0 AND r.owned = 1
@@ -120,15 +120,15 @@ impl Store {
                 .await?
             }
             AlbumOrder::AlphabeticalByName => {
-                sqlx::query_scalar!(
-                    r#"SELECT ra.release_id AS "id!: i64" FROM release_alias ra JOIN release r ON r.id = ra.release_id
+                sqlx::query_scalar(
+                    "SELECT ra.release_id FROM release_alias ra JOIN release r ON r.id = ra.release_id
                        WHERE ra.is_primary = 1 AND r.hidden = 0 AND r.owned = 1
                          AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
-                       ORDER BY ra.text COLLATE NOCASE, ra.release_id LIMIT ?1 OFFSET ?2"#,
-                    size,
-                    offset,
-                    every
+                       ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, ra.release_id LIMIT ?1 OFFSET ?2",
                 )
+                .bind(size)
+                .bind(offset)
+                .bind(every)
                 .fetch_all(self.reader())
                 .await?
             }
@@ -136,15 +136,15 @@ impl Store {
                 // By the first credited artist, walking a partial index (`artist_credit_part_first_by_name`). Every
                 // release has a first credit (the store refuses uncredited files), so none is
                 // missing from this order.
-                sqlx::query_scalar!(
-                    r#"SELECT r.id AS "id!: i64" FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
+                sqlx::query_scalar(
+                    "SELECT r.id FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
                        WHERE c.position = 0 AND r.hidden = 0 AND r.owned = 1
                          AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
-                       ORDER BY c.credited_as COLLATE NOCASE, c.credit_id, r.id LIMIT ?1 OFFSET ?2"#,
-                    size,
-                    offset,
-                    every
+                       ORDER BY ifnull(c.sorts_as, c.credited_as) COLLATE NOCASE, c.credit_id, r.id LIMIT ?1 OFFSET ?2",
                 )
+                .bind(size)
+                .bind(offset)
+                .bind(every)
                 .fetch_all(self.reader())
                 .await?
             }

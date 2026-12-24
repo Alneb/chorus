@@ -64,6 +64,12 @@ crate::wire_enum! {
         Comment = "comment",
         Copyright = "copyright",
         EncodedBy = "encoded_by",
+        /// What a player turns this song by, to `ReplayGain` 2's reference ("-6.53 dB").
+        TrackGain = "track_gain",
+        /// Its highest sample, 1 at full scale.
+        TrackPeak = "track_peak",
+        AlbumGain = "album_gain",
+        AlbumPeak = "album_peak",
         RecordingMbid = "recording_mbid",
         TrackMbid = "track_mbid",
         ReleaseMbid = "release_mbid",
@@ -194,6 +200,18 @@ impl TagField {
             Self::Comment => Spec(Text, CommentFrame, "COMMENT", Atom(*b"\xa9cmt")),
             Self::Copyright => Spec(Text, Frame("TCOP"), "COPYRIGHT", Atom(*b"cprt")),
             Self::EncodedBy => Spec(Text, Frame("TENC"), "ENCODEDBY", Atom(*b"\xa9too")),
+            Self::TrackGain => {
+                Spec(Text, UserText("REPLAYGAIN_TRACK_GAIN"), "REPLAYGAIN_TRACK_GAIN", free("replaygain_track_gain"))
+            }
+            Self::TrackPeak => {
+                Spec(Text, UserText("REPLAYGAIN_TRACK_PEAK"), "REPLAYGAIN_TRACK_PEAK", free("replaygain_track_peak"))
+            }
+            Self::AlbumGain => {
+                Spec(Text, UserText("REPLAYGAIN_ALBUM_GAIN"), "REPLAYGAIN_ALBUM_GAIN", free("replaygain_album_gain"))
+            }
+            Self::AlbumPeak => {
+                Spec(Text, UserText("REPLAYGAIN_ALBUM_PEAK"), "REPLAYGAIN_ALBUM_PEAK", free("replaygain_album_peak"))
+            }
             Self::RecordingMbid => Spec(Uuid, FileId(MB_OWNER), "MUSICBRAINZ_TRACKID", free("MusicBrainz Track Id")),
             Self::TrackMbid => Spec(
                 Uuid,

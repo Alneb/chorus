@@ -15,7 +15,7 @@ use chorus_metadata::model::FieldId;
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use tokio::sync::watch;
 
-use crate::Result;
+use crate::{Result, sorts_as};
 
 /// An open write transaction (see the module docs).
 #[derive(Debug)]
@@ -102,6 +102,9 @@ impl WriteTx {
         self.settle_claims().await?;
         let mut last = None;
         let changes = std::mem::take(&mut self.changes);
+        if !changes.is_empty() {
+            sorts_as::read(&mut self.tx).await?;
+        }
         for change in changes.iter().flatten() {
             let user = match change.visibility() {
                 Visibility::Shared => None,

@@ -223,7 +223,13 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     let friend_key = common::session(&store, friend).await;
     let state = Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false));
     let live = state.server_settings.subscribe();
-    let w = World { app: router(state), admin: admin_key, friend: friend_key, _dir: dir };
+    let w = World {
+        background: state.background.clone(),
+        app: router(state),
+        admin: admin_key,
+        friend: friend_key,
+        _dir: dir,
+    };
     let path = "/api/admin/settings";
 
     assert_eq!(w.call(&w.friend, "GET", path, None).await.0, StatusCode::FORBIDDEN);
@@ -320,7 +326,13 @@ async fn a_start_flag_locks_read_only_mode_until_a_start_without_it() {
     tx.commit().await.unwrap();
     let admin_key = common::session(&store, admin).await;
     let state = Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false));
-    let w = World { app: router(state), admin: admin_key.clone(), friend: admin_key, _dir: dir };
+    let w = World {
+        background: state.background.clone(),
+        app: router(state),
+        admin: admin_key.clone(),
+        friend: admin_key,
+        _dir: dir,
+    };
     let path = "/api/admin/settings";
 
     // Turned on over the API first (an undoable entry), then the start flag locks it.

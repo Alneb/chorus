@@ -204,10 +204,11 @@
     {@const found = part ? rows.filter((r) => (only === undefined || why(r.entry) === only) && (!finding || hasWords(words, named(r)))) : rows}
     {@const ordered = mine && !part && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
+    {@const long = tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0)}
     <PageHead title={p.name}>
       {#snippet picture()}<span class="covers"><Quad {tracks} name={p.name} size={216} /></span>{/snippet}
       <p class="soft">
-        {count(entries.length, "song")}{lost === 0 ? "" : ` · ${lost} not found`} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
+        {count(entries.length, "song")}{lost === 0 ? "" : ` · ${lost} not found`}{long === 0 ? "" : ` · ${span(long)}`}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
       </p>
       {#snippet acts()}
         <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "playlist", id }, ids, player.shuffled ? undefined : 0); }}>

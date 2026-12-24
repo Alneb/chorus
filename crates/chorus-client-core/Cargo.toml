@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain.workspace = true
+# How names in other scripts read: lists sort by it as the server does.
+chorus-search.workspace = true
 # The API's bodies and event-socket messages: the server's own definitions (CLIENT-CORE.md §Wire types).
 chorus-wire.workspace = true
 # `blocking`: the audio engine reads stream URLs on its own threads (audio/source.rs).

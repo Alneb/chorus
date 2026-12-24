@@ -564,6 +564,15 @@ mod tests {
             );
             assert_eq!(side.albums.len(), 1);
         }
+        // Whose they are and the album they are on say as well that they are files.
+        for (entity, sql) in [
+            (LibraryEntity::Artist, "SELECT uuid FROM artist LIMIT 1"),
+            (LibraryEntity::ReleaseGroup, "SELECT uuid FROM release_group LIMIT 1"),
+        ] {
+            let uuid: String = sqlx::query_scalar(sql).fetch_one(store.reader()).await.unwrap();
+            let side = store.review_side(entity, &uuid).await.unwrap().expect("a live side");
+            assert!(side.folder.is_some() && side.provider.is_none(), "{side:?}");
+        }
         assert_eq!(store.review(item).await.unwrap().as_ref(), Some(row));
         let decided = ReviewFilter { state: Some(ReviewState::Accepted), limit: 10, ..ReviewFilter::default() };
         assert_eq!(store.reviews(decided).await.unwrap().1, 0);

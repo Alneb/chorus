@@ -80,15 +80,21 @@ const text = (v: string | number | null | undefined): string => (v === null || v
 /** "flac" as "FLAC", "vorbis" as "Vorbis". */
 const codec = (c: string): string => (c.length <= 4 ? c.toUpperCase() : words(c));
 
+/** Where one of our own comes from: the files here, or the service it streams from. */
+export function origin(it: Schemas["SideFacts"]): string {
+  const from = it.provider;
+  if (from === "ytmusic" || from === "youtube" || from === "soundcloud" || from === "bandcamp") return `Streams from ${provider(from)}`;
+  return typeof it.folder !== "string" ? "" : it.id.kind === "recording" ? "Your file" : "Your files";
+}
+
 /** What is known of one of our own, in words, to compare with the other side. */
 export function knownOf(it: Schemas["SideFacts"]): Known {
-  const from = it.provider;
   return {
     title: it.title, artist: text(it.artist), album: it.albums.join(", "), version: text(it.version), year: text(it.year),
     length: it.duration_ms === null || it.duration_ms === undefined ? "" : clock(it.duration_ms),
     songs: it.id.kind === "recording" ? "" : count(it.count, "song"),
     format: (it.codecs ?? []).map(codec).join(", "),
-    from: from === "ytmusic" || from === "youtube" || from === "soundcloud" || from === "bandcamp" ? `Streams from ${provider(from)}` : typeof it.folder === "string" ? "Your file" : "",
+    from: origin(it),
     folder: text(it.folder), code: text(it.code), id: text(it.mbid),
   };
 }

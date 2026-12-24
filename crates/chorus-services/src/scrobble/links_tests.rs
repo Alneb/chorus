@@ -368,6 +368,12 @@ async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list()
     assert_eq!(s[0].link.key, main_artist.key());
     assert!(s[0].score.why.contains("artist exact without decorations"), "{}", s[0].score.why);
     assert!(s.iter().all(|x| x.link.key != exact.key() && x.link.key != clear.key()));
+    // One read of all the songs says of each what the read of one does.
+    let facts = store.facts_for_review(w.user).await.unwrap();
+    assert_eq!(facts.len(), 3);
+    for (id, f) in &facts {
+        assert_eq!(store.recording_facts(*id).await.unwrap().as_ref(), Some(f));
+    }
     // Confirmed: a manual link to the same recording.
     w.s.link_key(w.user, &main_artist.key(), gimme, "owner").await.unwrap().unwrap();
     assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 0);

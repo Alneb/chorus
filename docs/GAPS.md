@@ -102,7 +102,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-225 | missing | M3 | C | Some logic that every client needs still lives in the terminal app instead of the shared client library. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
 | G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
@@ -113,11 +112,9 @@ The web app, which is also the interface of the desktop app.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-001 | partial | M1 | D | Deleting a user, with a 30-day grace period to restore the account, is implemented but still needs end-to-end verification. | [API-ADMIN](design/API-ADMIN.md) |
-| G-014 | missing | M6 | D | The queue's API response does not embed track details, so the web app looks them up separately. | [CONNECT](design/CONNECT.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
-| G-396 | partial | M6 | D | Rows do not show that a song has both a file and a stream; only the song's page does. | [WEB](design/WEB.md) |
 
 ### E: Library quality
 
@@ -134,8 +131,8 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-062 | missing | M5 | E | The review inbox decides merges and MusicBrainz matches; other kinds of question cannot be decided there. | [STORE](design/STORE.md) |
 | G-072 | missing | M5 | E | How reliably remasters are told apart from original releases has not been measured. | [IDENTITY](design/IDENTITY.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
-| G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers and loudness into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-190 | partial | M5 | E | Tags cannot be written to APE files, and credit roles, loudness and covers are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-190 | partial | M5 | E | Tags cannot be written to APE files, and covers and the credits besides the composer are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-193 | partial | M5 | E | Only one set of naming rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | partial | M5 | E | Labels and catalogue numbers are not written from the library, there are no saved templates, and `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -143,7 +140,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
-| G-302 | partial | M4 | E | The volume of stored source values has not been measured at 100,000 tracks. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
@@ -166,7 +162,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
-| G-042 | missing | M1 | F | Old listening-mark events in the journal are kept without a retention limit. | [STORE](design/STORE.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | missing | M9 | F | Playlists cannot be exported to ListenBrainz, and other users' ListenBrainz playlists cannot be followed. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
@@ -201,6 +196,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
+| G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-002 | done | M2 | D | Import progress survives a server restart, and an interrupted import resumes. | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | The summary of the last scan's identification step is stored with the scan. | [API-CURATION](design/API-CURATION.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries are matched again after scans and merges, and expired sessions are purged. | [API](design/API.md) |
@@ -404,6 +400,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-393 | done | M6 | D | Songs can be sorted by plays and by rating. | [WEB](design/WEB.md) |
 | G-394 | done | M6 | D | The large library lists can be sorted by year, length, plays and rating. | [WEB](design/WEB.md) |
 | G-395 | done | M6 | D | An album page keeps the chosen order when it includes songs that are not in the library. | [WEB](design/WEB.md) |
+| G-396 | done | M6 | D | Rows show that a song has both a file and a stream, and which service has it. | [WEB](design/WEB.md) |
 | G-397 | done | M6 | D | The web app's phone layout supports swipe gestures. | [WEB](design/WEB.md) |
 | G-398 | done | M6 | D | The phone layout has the device picker and shows where music is playing. | [WEB](design/WEB.md) |
 | G-399 | done | M6 | D | The history can be sorted as a whole. | [WEB](design/WEB.md) |
@@ -446,6 +443,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
+| G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
+| G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
+| G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 
 ## Totals
 
@@ -455,20 +455,20 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 40 | 14 | 7 | 61 |
-| C: terminal app and shared client | 52 | 11 | 6 | 69 |
-| D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 35 | 16 | 11 | 62 |
-| F: later | 15 | 10 | 23 | 48 |
-| **all** | 255 | 61 | 49 | 365 |
+| C: terminal app and shared client | 53 | 11 | 5 | 69 |
+| D: web app | 49 | 3 | 1 | 53 |
+| E: library quality | 36 | 15 | 11 | 62 |
+| F: later | 16 | 10 | 22 | 48 |
+| **all** | 260 | 59 | 46 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 45 | 5 | 5 | 55 |
+| M1 | 46 | 5 | 4 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
-| M4 | 31 | 11 | 4 | 46 |
+| M4 | 32 | 10 | 4 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
-| M6 | 43 | 2 | 3 | 48 |
+| M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 41 | 14 | 6 | 61 |
 | M9 | 0 | 3 | 3 | 6 |

@@ -578,6 +578,7 @@ impl Beside {
         }));
         let settings = api.server_settings.subscribe();
         api.background.start(chorus_server::housekeeping::erasing(store.clone()));
+        api.background.start(chorus_server::housekeeping::journals(store.clone()));
         api.background.start(chorus_server::housekeeping::scanning(store.clone(), api.scans.clone(), settings));
         // After the startup scan, so new library files are matched first.
         api.background.start(chorus_server::playlists::mirroring(store.clone(), api.server_settings.subscribe()));

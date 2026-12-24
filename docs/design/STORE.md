@@ -10,7 +10,7 @@ the writer and the change log. Its methods take and return types of `chorus-doma
 ## Migrations
 
 The schema is in `crates/chorus-store/migrations`: `0001_schema.sql` and numbered changes up to
-`0045_cover_mark.sql`. The server applies missing ones when it starts.
+`0055_sorts_as.sql`. The server applies missing ones when it starts.
 
 - **A released migration never changes.** sqlx compares checksums and refuses a database whose migration was edited. Add a
   new file with the next number instead.
@@ -114,6 +114,9 @@ Listens, likes and playlists point at recordings, and a disk that is away for a 
 - **`event`** is the journal: who changed what, with evidence and an undo log of every row that was inserted, changed or
   deleted. Undoing replays the log backwards. A person's own marks are undone by setting the earlier value again, so that
   the services hear of it too.
+- **Old entries of a person's own marks** are dropped once a day, 200 at a time: those older than a year that were undone,
+  or whose mark has changed since. An entry that can still be undone stays however old it is, and so do the marks
+  themselves, which have tables of their own. The library's history and playlists' histories are kept whole.
 - **A merge** moves every row that names the merged entity. The tables are listed in `merge.rs`, and a test compares the
   list with the schema's foreign keys. A new table that references a library entity fails that test until it is listed.
 - **`user_override`** protects a field a person edited from being computed again.

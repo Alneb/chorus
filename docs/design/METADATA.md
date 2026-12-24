@@ -194,7 +194,7 @@ tracks' ISRCs, then title and artist. At most five full records are read per edi
 | Outcome | When | Effect |
 |---|---|---|
 | Sure | An id in the tags says so; ISRCs agree on at least half of the tracks; or title and artists agree with every track, with half of the tracks, or with one shared id | Linked, as one event you can undo |
-| Doubtful | Less than that, but the titles agree or at least three tracks do | One question in the review inbox |
+| Doubtful | Less than that, but the titles agree, or all our tracks do and they are three or more | One question in the review inbox |
 | Nothing | No candidate fits | Asked again later, with a longer wait each time |
 
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
@@ -298,6 +298,20 @@ Neighbouring artists, the list of new releases, and genres.
 | `artist_edge` | Neighbouring artists and shared membership |
 | `user_override` | What a person set, field by field |
 
+What the sources said takes about half a gigabyte at 100,000 songs when everything is identified and every source is on,
+about 5.5 KB a song. `docs/scripts/claim-weight.py` fills the tables with a small made-up library, answers of the services'
+shape included, and scales it up; with a database as its argument it measures that one.
+
+| Step | Adds at 100,000 songs | Mostly |
+|---|---|---|
+| The files' tags, fully tagged | 157 MiB | 1.8 million claims, a third of it their indexes |
+| Every album at MusicBrainz | 176 MiB | 65 MiB of records, 77 MiB of claims |
+| Every song in the catalogue | 108 MiB | a record, a link and a kept answer for each song |
+| Every artist at MusicBrainz, Wikidata and ListenBrainz | 92 MiB | the texts, and 100 neighbours each |
+
+This is an estimate, not a measurement of a real library: a scan in many parts leaves pages less full, and values a source
+took back stay beside the new ones. The number of songs decides, so nothing is dropped or thinned out for its size.
+
 ## 11. API and clients: exploring and correcting
 
 `{kind}` is `artist`, `release_group`, `release` or `recording`. An id that was merged away answers 308 to its successor.
@@ -396,7 +410,12 @@ A name in another script can be shown in Latin letters beside the original.
 - An artist's own romanised alias is used where a source gives one. Otherwise chorus generates a reading, from a
   dictionary for Japanese and by letter for other scripts.
 - Text written only in Han characters is read as Japanese unless that is impossible.
-- A generated reading is never stored and never used to decide identity. Search also finds names by it.
+- A generated reading is never used to decide identity. Search also finds names by it.
+- Lists place a name in another script by its Latin form: of an artist the sort name if that is Latin, else the
+  romanised alias, else the reading; of titles and printed credits the reading. "Волна" stands under V. The server keeps
+  the form in `sorts_as` beside the name, so that a list still comes from an index; it is read when a change is committed,
+  and again when the title, the sort name or the romanised alias changes. The clients' own lists follow the same rule
+  (`sorting` in `chorus-client-core`).
 - `POST /api/romanise` answers readings for up to 1,000 texts, 100,000 bytes together.
 
 ## Limitations
@@ -407,4 +426,4 @@ A name in another script can be shown in Latin letters beside the original.
 - Agreement between several services does not make a proposal by itself [G-134], and the scorer is not learned from
   decisions [G-229].
 - The tables for labels and series are not filled [G-057].
-- Lists are not sorted by a generated reading where no source gives a sort name [G-368].
+- An album list of one genre places names in other scripts after the Latin ones, not by their readings.

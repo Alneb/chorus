@@ -147,11 +147,12 @@ pub fn length(seconds: u64) -> String {
 /// "2007 · 13 songs · 52 min".
 /// `lost`: how many more songs nobody could tell.
 fn facts(year: Option<i32>, songs: &[Song], lost: usize) -> String {
-    let length = length(songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000);
+    let ms = songs.iter().map(|s| s.duration_ms).sum::<u64>();
+    let length = (ms > 0).then(|| length(ms / 1000));
     let all = songs.len() + lost;
     let number = if all == 1 { "1 song".to_owned() } else { format!("{all} songs") };
     let lost = (lost > 0).then(|| format!("{lost} not found"));
-    year.map(|y| y.to_string()).into_iter().chain([number]).chain(lost).chain([length]).collect::<Vec<_>>().join(" · ")
+    year.map(|y| y.to_string()).into_iter().chain([number]).chain(lost).chain(length).collect::<Vec<_>>().join(" · ")
 }
 
 #[cfg(test)]
@@ -165,5 +166,6 @@ mod tests {
             [told(41_000), told(60_000), told(3_660_000)],
             ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
         );
+        assert_eq!(facts(None, &[], 0), "0 songs", "no length of nothing");
     }
 }

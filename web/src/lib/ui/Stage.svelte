@@ -94,7 +94,7 @@
         {#if t !== undefined}
           <ServerGet {t} /><Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
           <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" onclick={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}><Icon name="more" /></button>
-          <small class="cut"><StreamNotice><Source streamed={t.streamed} track={t.id} /> {formatFrom(t)}</StreamNotice></small>
+          <small class="cut"><StreamNotice><Source streamed={t.streamed} also={t.also_streams} track={t.id} /> {formatFrom(t)}</StreamNotice></small>
         {/if}
       </span>
       <Transport />

@@ -4,6 +4,7 @@
 
 use chorus_domain::entity::{Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, LibraryDirId};
+use chorus_domain::loudness::Loudness;
 use chorus_domain::path::FileLoc;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::UnixMs;
@@ -93,6 +94,10 @@ pub struct LibraryTags {
     pub status: Option<String>,
     pub country: Option<String>,
     pub barcode: Option<String>,
+    /// By name; the same person once.
+    pub composers: Vec<String>,
+    /// Measured on this very file; `None` until then.
+    pub loudness: Option<Loudness>,
 }
 
 fn list<T: for<'de> Deserialize<'de>>(column: &'static str, json: &str) -> Result<Vec<T>> {
@@ -125,15 +130,15 @@ impl Store {
         }))
     }
 
-    /// The first composer of a file's song.
-    pub async fn first_composer(&self, file: i64) -> Result<Option<String>> {
+    /// The composers of a file's song, each once, the first named first.
+    async fn composers_of_file(&self, file: i64) -> Result<Vec<String>> {
         Ok(sqlx::query_scalar(
             "SELECT al.text FROM copy c JOIN credit_role cr ON cr.recording_id = c.recording_id AND cr.role = 'composer'
              JOIN artist_alias al ON al.artist_id = cr.artist_id AND al.is_primary = 1
-             WHERE c.file_id = ? ORDER BY cr.rowid LIMIT 1",
+             WHERE c.file_id = ? GROUP BY cr.artist_id ORDER BY MIN(cr.id)",
         )
         .bind(file)
-        .fetch_optional(self.reader())
+        .fetch_all(self.reader())
         .await?)
     }
 
@@ -190,7 +195,7 @@ impl Store {
                       r.status AS "status: String", r.country AS "country: String", r.barcode AS "barcode: String",
                       r.date_year, r.date_month, r.date_day,
                       g.id AS "grp!: i64", g.mbid AS "group_mbid: String", g.primary_type AS "primary_type: String",
-                      g.secondary_types AS "secondary_types!: String"
+                      g.secondary_types AS "secondary_types!: String", c.loudness AS "loudness: String"
                FROM copy c JOIN recording rec ON rec.id = c.recording_id
                JOIN track t ON t.id = c.track_id
                JOIN medium m ON m.id = t.medium_id
@@ -234,6 +239,8 @@ impl Store {
             status: r.status,
             country: r.country,
             barcode: r.barcode,
+            composers: self.composers_of_file(file).await?,
+            loudness: crate::loudness::loudness_of(r.loudness)?,
         }))
     }
 

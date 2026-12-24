@@ -174,7 +174,11 @@ fun From(song: Song) {
     val away = LocalAway.current
     Drawn(Glyph.KEEP, if (away) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = if (away) soft else LocalColours.current.accent)
   }
-  if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
+  if (song.streams == null) {
+    val also = song.alsoStreams
+    Drawn(Glyph.DISC, if (also == null) "A file on your server" else "A file on your server, and $also has it too", size = 15.dp, tint = soft)
+    if (also != null) Drawn(Glyph.STREAM, null, size = 12.dp, tint = soft)
+  }
   else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
   else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)
 }

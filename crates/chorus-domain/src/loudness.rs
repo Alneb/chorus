@@ -27,6 +27,17 @@ impl Level {
         let x100 = |v: i32| narrow(f64::from(v) / 100.0);
         (x100(REFERENCE_X100 - self.lufs_x100) + preamp_db).min(-x100(self.peak_x100))
     }
+
+    /// The gain to the reference as a file's `REPLAYGAIN_*_GAIN` says it. Not held back: the player that reads
+    /// it has the peak for that.
+    pub fn gain_tag(self) -> String {
+        format!("{:.2} dB", f64::from(REFERENCE_X100 - self.lufs_x100) / 100.0)
+    }
+
+    /// The peak as `REPLAYGAIN_*_PEAK` says it: 1 at full scale.
+    pub fn peak_tag(self) -> String {
+        format!("{:.6}", 10f64.powf(f64::from(self.peak_x100) / 2_000.0))
+    }
 }
 
 /// A track's levels: its own, and its album's (one gain for the whole album keeps quiet songs
@@ -77,5 +88,13 @@ mod tests {
         // A quiet minute next to a loud one: 3 dB under the loud one, not the average of the two.
         assert_eq!(album_level(&[(60_000, l(-1_000, 0)), (60_000, l(-4_000, -900))]), Some(l(-1_301, 0)));
         assert_eq!(album_level(&[]), None);
+    }
+
+    #[test]
+    fn levels_read_as_taggers_write_them() {
+        let loud = Level { lufs_x100: -980, peak_x100: 40 };
+        assert_eq!((loud.gain_tag().as_str(), loud.peak_tag().as_str()), ("-8.20 dB", "1.047129"));
+        let quiet = Level { lufs_x100: -2_305, peak_x100: -600 };
+        assert_eq!((quiet.gain_tag().as_str(), quiet.peak_tag().as_str()), ("5.05 dB", "0.501187"));
     }
 }

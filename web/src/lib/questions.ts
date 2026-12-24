@@ -1,7 +1,7 @@
 // What Tidy up asks, in plain words, and which questions are alike, so one answer can do for all of
 // them. The rules only: questions.test.ts.
 import type { Schemas } from "./api/client";
-import { SAME_LENGTH_MS } from "./besides.ts";
+import { alike as sameName, SAME_LENGTH_MS } from "./besides.ts";
 
 /** What tells one kind of question from another. */
 type Review = Pick<Schemas["ReviewDto"], "kind" | "evidence">;
@@ -15,11 +15,11 @@ export interface Ask {
 }
 
 const ASKS: Partial<Record<Schemas["ReviewKind"], Ask>> = {
-  merge_recordings: { ask: "Are these the same recording?", yes: "Same song", no: "Different songs" },
-  merge_releases: { ask: "Are these the same edition?", yes: "Same edition", no: "Different editions" },
-  group_editions: { ask: "Are these editions of one album?", yes: "One album", no: "Two albums" },
-  merge_artists: { ask: "Is this one artist?", yes: "One artist", no: "Two artists" },
-  match_mb: { ask: "Is your album this one?", yes: "Yes, that’s it", no: "No, it isn’t" },
+  merge_recordings: { ask: "Are these the same recording?", yes: "Make them one song", no: "Keep them apart" },
+  merge_releases: { ask: "Are these the same edition?", yes: "Make them one edition", no: "Keep them apart" },
+  group_editions: { ask: "Are these editions of one album?", yes: "Show them as one album", no: "Keep them apart" },
+  merge_artists: { ask: "Is this one artist?", yes: "Make them one artist", no: "Keep them apart" },
+  match_mb: { ask: "Is your album this one?", yes: "Yes, that’s my album", no: "No, another album" },
 };
 
 export const asks = (kind: Schemas["ReviewKind"]): Ask => ASKS[kind] ?? { ask: "Is this right?", yes: "Yes", no: "No" };
@@ -37,21 +37,55 @@ function said<K extends Schemas["Evidence"]["kind"]>(r: Review, kind: K): Eviden
 
 function sortOf(r: Review): Sort {
   if (r.kind === "merge_recordings") {
-    if (said(r, "live_album") !== undefined) return { key: "song-live", title: "One is from a live album", why: "The name fits and the length nearly does, so it may be a concert or the studio recording. Listen to both to tell." };
+    if (said(r, "live_album") !== undefined) return { key: "song-live", title: "One is from a live album", why: "It may be a concert or the studio recording: listen to both." };
     const length = said(r, "duration");
-    if (length === undefined) return { key: "song-unknown", title: "Same name, but one length isn’t known", why: "Listen to both to tell." };
-    if (Math.abs(length.delta_ms) <= SAME_LENGTH_MS) return { key: "song-code", title: "Same name and length, released apart", why: "Each has a release code of its own. That is usually a reissue of the same recording, sometimes a new mix." };
-    return { key: "song-length", title: "Same name, a few seconds apart", why: "Often just a longer fade or silence at the end; sometimes another take." };
+    if (length === undefined) return { key: "song-unknown", title: "Same name, but one length isn’t known", why: "Listen to both." };
+    if (Math.abs(length.delta_ms) <= SAME_LENGTH_MS) return { key: "song-code", title: "Same name and length, released apart", why: "Usually a reissue, sometimes a new mix." };
+    return { key: "song-length", title: "Same name, a few seconds apart", why: "Often just a longer end, sometimes another take." };
+  }
+  if (r.kind === "merge_artists") {
+    if (said(r, "mbid") !== undefined) return { key: "artist-id", title: "Two names, one entry at MusicBrainz", why: "" };
+    if (said(r, "text") !== undefined) return { key: "artist-spelling", title: "Only accents, capitals or signs differ", why: "" };
   }
   if (r.kind === "match_mb") {
     const songs = said(r, "tracks");
     return songs !== undefined && songs.of > 0 && songs.agreeing === songs.of
-      ? { key: "album-every", title: "Every song fits, but not the name or the rest", why: "Saying yes gives your album its dates, label and picture." }
-      : { key: "album-some", title: "Some songs fit", why: "It may be another edition of your album, or another album." };
+      ? { key: "album-every", title: "Every song fits, but not the name or the rest", why: "" }
+      : { key: "album-some", title: "Some songs fit", why: "It may be another edition, or another album." };
   }
-  if (r.kind === "merge_releases") return { key: "edition", title: "Files without an album name", why: "chorus put them with the album in the same folder. Saying no takes that back." };
-  if (r.kind === "group_editions") return { key: "group", title: "One album or two", why: "The names agree and they share songs." };
-  return { key: r.kind, title: asks(r.kind).ask, why: "" };
+  if (r.kind === "merge_releases") return { key: "edition", title: "Files without an album name", why: "chorus put them with the album in the same folder." };
+  if (r.kind === "group_editions") return { key: "group", title: "The names agree", why: "" };
+  return { key: r.kind, title: "", why: "" };
+}
+
+/** What chorus would answer, and why; nothing where a person has to look or listen. */
+export interface Advice {
+  verdict: Schemas["Verdict"];
+  why: string;
+}
+
+/** What the answer is read from. */
+export interface Asked extends Review {
+  sides: readonly { now?: Pick<Schemas["SideFacts"], "title" | "artist" | "count"> | null }[];
+  candidates?: readonly Pick<Schemas["ProposalDto"], "title" | "tracks">[];
+}
+
+export function advice(r: Asked): Advice | undefined {
+  const [a, b] = r.sides.map((s) => s.now ?? undefined);
+  if (r.kind === "merge_artists") {
+    if (said(r, "mbid") !== undefined) return { verdict: "accept", why: "MusicBrainz has one entry for both." };
+    if (a !== undefined && b !== undefined && sameName(a.title, b.title)) return { verdict: "accept", why: "It is one name, written in two ways." };
+  }
+  if (r.kind === "merge_recordings" && typeof a?.artist === "string" && typeof b?.artist === "string" && !sameName(a.artist, b.artist)) return { verdict: "reject", why: "Others play on one of them." };
+  if (r.kind === "group_editions" && a !== undefined && b !== undefined && Math.min(a.count, b.count) === 1 && Math.max(a.count, b.count) > 3) return { verdict: "reject", why: "One is a single song, the other a whole album." };
+  if (r.kind === "match_mb") {
+    const [songs, theirs] = [said(r, "tracks"), r.candidates?.[0]];
+    if (a === undefined || songs === undefined || typeof theirs?.title !== "string" || sameName(a.title, theirs.title)) return undefined;
+    const missing = songs.of - songs.agreeing;
+    if (missing > 0) return { verdict: "reject", why: `It has another name, and ${String(missing)} of your ${String(songs.of)} songs ${missing === 1 ? "isn’t" : "aren’t"} on it.` };
+    if ((theirs.tracks ?? 0) >= songs.of * 2) return { verdict: "reject", why: "It has another name and many more songs: probably a collection." };
+  }
+  return undefined;
 }
 
 export interface Alike<R> extends Sort {
@@ -74,11 +108,11 @@ type Kind = Schemas["ReviewKind"];
 
 /** What a yes does, before it is given. */
 const DOES: Partial<Record<Kind, string>> = {
-  merge_recordings: "They become one song: plays, hearts and playlists are added up, both files are kept and the better one plays.",
-  merge_releases: "They become one edition: each song keeps both files and the better one plays.",
-  group_editions: "They are shown as one album with two editions. No song changes.",
-  merge_artists: "They become one artist, with the albums and plays of both.",
-  match_mb: "Your album takes its dates, label and picture from that one. Your files don’t change.",
+  merge_recordings: "Plays, hearts and playlists are added up. Both files stay and the better one plays.",
+  merge_releases: "Each song keeps both files and the better one plays.",
+  group_editions: "One album with two editions. No song changes.",
+  merge_artists: "One page, with the albums and plays of both.",
+  match_mb: "Your album takes its dates, label and picture. Your files don’t change.",
 };
 export const does = (kind: Kind): string => DOES[kind] ?? "";
 

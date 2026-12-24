@@ -170,7 +170,7 @@ fn sorted_hits(library: &Library, ranked: &[Hit], choice: Choice) -> Vec<Hit> {
             .iter()
             .map(|h| match h {
                 Hit::Artist(a) => {
-                    let name = library.artist(*a).map(|a| a.name.clone());
+                    let name = library.artist(*a).map(|a| a.sorts_as.clone());
                     Keys { title: name.clone(), artist: name, ..Keys::default() }
                 }
                 Hit::Album(g) => album_keys(library, *g),
