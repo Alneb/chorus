@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use chorus_api::ApiState;
 use chorus_api::mode::Deployment;
-use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
+use chorus_api::ports::{BoxFuture, DiscogsPages, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
 use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
@@ -17,9 +17,11 @@ use chorus_domain::id::{RecordingUid, TrackUid, UserId};
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_services::background::{Background, Job};
+use chorus_services::metadata::MetadataError;
 use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
+use chorus_wire::discogs::{DiscogsList, DiscogsPage, DiscogsRow};
 
 #[derive(Debug)]
 pub struct Server {
@@ -98,6 +100,27 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
     start_with(Arc::new(Unwired), hook).await
 }
 
+/// Discogs with one album, one list and one find.
+#[derive(Debug)]
+struct Pages;
+
+impl DiscogsPages for Pages {
+    fn page<'a>(&'a self, kind: &'a str, id: u64) -> BoxFuture<'a, Result<Option<DiscogsPage>, MetadataError>> {
+        let page = DiscogsPage { at: format!("{kind}/{id}"), title: "Low Water".into(), ..DiscogsPage::default() };
+        Box::pin(async move { Ok(Some(page)) })
+    }
+    fn list<'a>(&'a self, _: &'a str, _: u64, _: u32) -> BoxFuture<'a, Result<Option<DiscogsList>, MetadataError>> {
+        Box::pin(async { Ok(Some(DiscogsList { items: vec![low_water()], next: Some(2) })) })
+    }
+    fn search<'a>(&'a self, _: &'a str, _: u32) -> BoxFuture<'a, Result<DiscogsList, MetadataError>> {
+        Box::pin(async { Ok(DiscogsList { items: vec![low_water()], next: None }) })
+    }
+}
+
+fn low_water() -> DiscogsRow {
+    DiscogsRow { at: "master/7".into(), title: "Low Water".into(), note: String::new() }
+}
+
 /// A server that can link scrobble accounts ([`Links`]).
 pub async fn start_linked() -> Server {
     start_with(Arc::new(Links), None).await
@@ -134,18 +157,20 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
-        ports: Ports::new(links, Arc::new(Unwired)).with_metadata(chorus_services::metadata::Metadata::new(
-            store.clone(),
-            vec![std::sync::Arc::new(
-                chorus_services::metadata::fixed::FixedSource::release(
-                    "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
-                    "Untrue",
-                    "Burial",
-                    &[("Archangel", 200_000), ("Nowhere Here", 1_000)],
-                )
-                .unwrap(),
-            )],
-        )),
+        ports: Ports::new(links, Arc::new(Unwired))
+            .with_metadata(chorus_services::metadata::Metadata::new(
+                store.clone(),
+                vec![std::sync::Arc::new(
+                    chorus_services::metadata::fixed::FixedSource::release(
+                        "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                        "Untrue",
+                        "Burial",
+                        &[("Archangel", 200_000), ("Nowhere Here", 1_000)],
+                    )
+                    .unwrap(),
+                )],
+            ))
+            .with_discogs(Some(Arc::new(Pages))),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
         discover: chorus_services::discover::Discover::new(
             vec![Arc::new(chorus_services::discover::Canned::ytmusic(&[(
