@@ -251,9 +251,9 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 Looking at a song or guessing one puts it into the database. A best guess is deleted 14 days after it was made when its
 playlist entry or listen has its song by then.
 
-A rule exists for the streamed songs themselves (`Store::drop_unkept`): one goes when nobody played, loved, listed, queued or
-marked it, and no app keeps it ([SYNC](SYNC.md#what-an-app-keeps)). It deletes nothing while an app that was used in the last
-180 days hasn't said what it keeps. The server doesn't run it yet [G-312].
+A streamed song is deleted 30 days after it was found when nobody played, loved, listed, queued or marked it, and no app keeps
+it ([SYNC](SYNC.md#what-an-app-keeps)). Nothing is deleted while an app that was used in the last 180 days hasn't said what
+it keeps, which apps before 0.0.18 can't. The server looks every hour (`Store::drop_unkept`).
 
 ## 7. The stream cache and owning a song
 
@@ -600,7 +600,6 @@ Rules:
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].
-- Streamed songs that nobody kept are never cleaned up from the database [G-312].
 - Playlist songs that stay unrecognised aren't listed by cause [G-318].
 - A song whose service names no album is a single until an album that lists it is opened [G-362].
 - The terminal app has no Downloads screen [G-420].
