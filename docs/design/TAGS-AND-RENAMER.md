@@ -87,8 +87,9 @@ haven't changed.
 The album's own cover, the one chorus shows for that edition, goes in as the front cover. Another edition's cover is
 never used. A file that holds any picture keeps it and gets no other, unless `replace_cover` is asked. Then the cover
 takes the place of the file's front picture, or of its only one; its other pictures, and the kind and description of the
-replaced one, stay. A file with several pictures of which none is the front is left alone. In an MP4 file, which doesn't
-say what its pictures are, the first one counts as the front.
+replaced one, stay. A file with several pictures of which none is the front is left alone, and
+the preview says so; so is an MP3 that has the album's cover already, beside the picture it would replace. In an MP4
+file, which doesn't say what its pictures are, the first one counts as the front.
 
 JPEG and PNG up to 8 MiB are written as they are. Another kind, or a larger picture, becomes a JPEG with sides of at most
 1,500 pixels. A plan names the picture by the hash of its bytes; if the album shows another cover by the time the file is

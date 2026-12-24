@@ -304,15 +304,44 @@ async fn a_cover_goes_in_and_out_of_every_format() {
     }
 }
 
+/// A small picture, one for each shade.
+pub(super) fn png(shade: u8) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(8, 8, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// Two pictures of one kind and description in an MP3: both stay, and what would make them one is refused.
+#[tokio::test]
+async fn two_front_pictures_of_an_mp3_both_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = song(dir.path(), KINDS[1]) else { return };
+    let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
+    let [first, second, new] = [1, 2, 3].map(|shade| Arc::new(Cover::of(png(shade)).unwrap()));
+    let mut tags = NativeTags::read(&path, type_of(&path).unwrap()).unwrap();
+    tags.set_cover(&first).unwrap();
+    tags.add_picture(&second, PictureType::CoverFront).unwrap();
+    tags.save(&path).unwrap();
+    let held = || NativeTags::read(&path, type_of(&path).unwrap()).unwrap().get(TagField::Cover);
+    assert_eq!(held(), [first.hash.clone(), second.hash.clone()]);
+
+    let was = std::fs::read(&path).unwrap();
+    let put = |cover: &Cover| {
+        [TagChange { field: TagField::Cover, before: held(), after: vec![cover.hash.clone(), second.hash.clone()] }]
+    };
+    let twice = rewrite_tags(&permit, &ears, (&path, seen(&path)), "a", &put(&second), Some(second.clone())).await;
+    assert!(matches!(&twice, Err(WriteRefusal::Tags(why)) if why.contains("already")), "{twice:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), was);
+    assert_eq!(files_in(dir.path()), 1);
+
+    rewrite_tags(&permit, &ears, (&path, seen(&path)), "b", &put(&new), Some(new.clone())).await.unwrap();
+    assert_eq!(held(), [new.hash.clone(), second.hash.clone()]);
+}
+
 /// A cover takes the place of the front picture in every format; the one behind it stays, and the old one goes back.
 #[tokio::test]
 async fn a_cover_takes_the_place_of_another_in_every_format() {
     let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
-    let png = |shade: u8| {
-        let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbImage::from_pixel(8, 8, image::Rgb([shade; 3])).write_to(&mut out, image::ImageFormat::Png).unwrap();
-        out.into_inner()
-    };
     let (behind, new) = (Cover::as_it_was(png(1)), Arc::new(Cover::of(png(2)).unwrap()));
     for kind in KINDS {
         let dir = tempfile::tempdir().unwrap();
@@ -321,7 +350,7 @@ async fn a_cover_takes_the_place_of_another_in_every_format() {
         let mut two = NativeTags::read(&path, file).unwrap();
         let old = two.get(TagField::Cover).remove(0);
         let first = Arc::new(Cover::as_it_was(two.picture(&old).unwrap().to_vec()));
-        two.add_picture(&behind).unwrap();
+        two.add_picture(&behind, PictureType::CoverBack).unwrap();
         two.save(&path).unwrap();
         let held = || NativeTags::read(&path, file).unwrap().get(TagField::Cover);
         let had = held();
