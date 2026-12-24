@@ -2,6 +2,7 @@
 //! once, the others are looked for in the background, and only a sure answer is taken. What isn't
 //! sure stays on the album's page for a person to choose. Nothing is downloaded.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use chorus_domain::entity::Release;
@@ -10,6 +11,7 @@ use chorus_domain::key::NameKey;
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::Title;
+use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{AlbumSave, LoneStream, NewStream, RowSource, TrackPlace};
 use tracing::{info, warn};
@@ -70,8 +72,8 @@ impl Whole<'_> {
         Ok(saved)
     }
 
-    /// Look for one saved album's missing songs; `false` when no album waits. The providers are
-    /// asked one song at a time.
+    /// Look for one saved album's missing songs; `false` when no album waits. The providers are asked for the album,
+    /// then for what it lacks, one song at a time.
     pub async fn look_for_saved(&self, now: UnixMs) -> Result<bool> {
         if !chorus_providers::stream::budget::may_look() {
             return Ok(false);
@@ -105,8 +107,12 @@ impl Whole<'_> {
         let album = self.album(&at, now).await?;
         let mut parts = self.parts(&album, now).await?;
         let (looked, mut unanswered) = (parts.wanted.len(), false);
+        let mut listed = self.listed_there(&album, looked).await;
         for id in std::mem::take(&mut parts.wanted) {
-            let (found, listing) = self.find(&id).await?;
+            let (found, listing) = match listed.remove(&id) {
+                Some(hit) => (Identified::Sure(Box::new(hit)), self.open_wanted(&id)?.at),
+                None => self.find(&id).await?,
+            };
             match found {
                 Identified::Sure(hit) => {
                     let id = sign_listed(self.key, &hit, &listing, now).ok_or(ServiceError::NotFound("stream"))?;
@@ -123,6 +129,20 @@ impl Whole<'_> {
         let release = self.place(&album, &parts, save.user, first).await?;
         info!(looked, found = parts.streams.len(), unanswered, "looked for a saved album's songs");
         Ok(Search { placed: release.is_some(), unanswered })
+    }
+
+    /// The songs to look for that a provider's album of this name has, by their id. For a single song its own search is
+    /// as good.
+    async fn listed_there(&self, album: &FullAlbum, wanted: usize) -> HashMap<String, RemoteHit> {
+        if wanted < 2 {
+            return HashMap::new();
+        }
+        let rows = self.by_list(album).await.into_iter();
+        rows.filter_map(|(i, hit)| match &album.tracks.get(i)?.play {
+            PlayWith::Find(id) => Some((id.clone(), hit)),
+            PlayWith::Ours(_) | PlayWith::Hit(_) => None,
+        })
+        .collect()
     }
 
     async fn parts(&self, album: &FullAlbum, now: UnixMs) -> Result<Parts> {

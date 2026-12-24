@@ -14,6 +14,7 @@
 mod about;
 mod artist;
 mod best;
+mod by_list;
 mod pictures;
 use pictures::record_picture;
 mod save;
@@ -654,12 +655,16 @@ impl Whole<'_> {
         sign_token(self.key, PURPOSE, &serde_json::to_vec(wanted).unwrap_or_default())
     }
 
+    fn open_wanted(&self, id: &str) -> Result<Wanted> {
+        open_token(self.key, PURPOSE, id)
+            .and_then(|p| serde_json::from_slice(&p).ok())
+            .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))
+    }
+
     /// Look for a listed song at the providers. It changes nothing: a sure row is given to play, the
     /// others to choose from. Also where it is listed, for [`sign_listed`].
     pub async fn find(&self, id: &str) -> Result<(Identified, Listing)> {
-        let wanted: Wanted = open_token(self.key, PURPOSE, id)
-            .and_then(|p| serde_json::from_slice(&p).ok())
-            .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))?;
+        let wanted = self.open_wanted(id)?;
         Ok((self.discover.identify(self.store, &wanted.hints).await?, wanted.at))
     }
 }

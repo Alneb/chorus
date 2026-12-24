@@ -236,8 +236,10 @@ matched by its title, its artist and all known songs; anything less links nothin
 `POST /api/discover/save` puts an album into the user's collection without downloading it.
 
 1. Songs whose stream is known get their place at once, and the album is loved.
-2. The others are looked for in the background. Only sure matches are taken. When a service doesn't answer, chorus tries
-   again every 2 hours, 24 times at most.
+2. The others are looked for in the background: first the album itself at the services. When four songs of five agree by
+   title and length, or every length does at its place in five songs or more, its songs are taken from that list, also
+   those written in another script. What is left is looked for song by song. Only sure matches are taken. When a
+   service doesn't answer, chorus tries again every 2 hours, 24 times at most.
 3. What isn't sure stays on the album's page for a person to choose.
 
 A saved album without files is under Loved albums, not among the library's albums.
@@ -643,7 +645,7 @@ Rules:
 
 - The update test covers no Bandcamp and compares no speeds [G-161].
 - YouTube Music's moods, charts and new releases aren't used [G-162].
-- The matcher doesn't use an album's whole track list [G-170].
+- A song looked for by itself isn't compared with the track list of the album it names [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - Subsonic's `search3` gives no songs from the services [G-179].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
