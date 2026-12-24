@@ -134,8 +134,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and covers and the credits besides the composer are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Writing tags is protected by checks, a verified temporary copy and an atomic replace; its latest safety checks need more testing. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-193 | partial | M5 | E | Only one set of naming rules can be saved. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-197 | partial | M5 | E | Labels and catalogue numbers are not written from the library, there are no saved templates, and `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-197 | partial | M5 | E | `chorusd tags` does not exist. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
@@ -143,7 +142,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
-| G-331 | partial | M4 | E | An artist's genres can be set by hand. Genres cannot be renamed, hidden or merged, and a song's or album's cannot be set. | [GENRES](design/GENRES.md) |
+| G-331 | partial | M4 | E | People cannot add genres of their own to a song or an album. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -308,6 +307,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-194 | done | M5 | E | Files that would exchange names with each other are moved: one of them steps aside first. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | done | M5 | E | A scan recognises files that were moved outside chorus and keeps their history. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | done | M1 | A | Writing playlist files can be switched off, and a changed playlist is written at once. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-193 | done | M5 | E | Naming rules have filters, and several sets can be saved under names. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-199 | done | M6 | E | The web app writes one set of values to many files, and has a table to edit the tags of each file. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-200 | done | M6 | D | The web app browses albums, editions, artists and songs, and searches the library. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | done | M6 | D | The web app plays music, shows lyrics, records listens and controls other devices. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -457,9 +457,9 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 40 | 14 | 7 | 61 |
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 49 | 3 | 1 | 53 |
-| E: library quality | 36 | 15 | 11 | 62 |
+| E: library quality | 37 | 14 | 11 | 62 |
 | F: later | 16 | 10 | 22 | 48 |
-| **all** | 260 | 59 | 46 | 365 |
+| **all** | 261 | 58 | 46 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 32 | 10 | 4 | 46 |
-| M5 | 9 | 6 | 6 | 21 |
+| M5 | 10 | 5 | 6 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 41 | 14 | 6 | 61 |

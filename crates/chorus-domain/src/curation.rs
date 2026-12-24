@@ -162,6 +162,7 @@ crate::wire_enum! {
         ReleaseGroup = "release_group",
         Release = "release",
         Recording = "recording",
+        Genre = "genre",
     }
 }
 

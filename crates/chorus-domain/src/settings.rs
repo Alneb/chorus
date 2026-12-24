@@ -4,7 +4,7 @@
 use crate::catalog::HiddenRows;
 use crate::download::DownloadFormat;
 use crate::naming::{NamePattern, PatternError};
-use crate::path_rules::{PathRules, RuleError};
+use crate::path_rules::{PathRuleSet, PathRules, RuleError, RuleSetError};
 
 crate::wire_enum! {
     /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
@@ -98,6 +98,8 @@ crate::wire_enum! {
         /// Where the library's files belong ([`PathRules`]), for the reorganiser a person starts;
         /// unset is [`crate::path_rules::DEFAULT_RULES`].
         PathRules = "path_rules",
+        /// Rules kept under a name ([`PathRuleSet`]), to be taken up again.
+        PathRuleSets = "path_rule_sets",
     }
 }
 
@@ -168,8 +170,8 @@ impl SettingLock {
 }
 
 /// One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-/// a flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,
-/// by key.
+/// a flag, a number, an optional text (`null` = unset): a path, a name pattern or a choice, or
+/// named sets of rules, by key.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
@@ -177,6 +179,7 @@ pub enum SettingValue {
     Flag(bool),
     Number(u32),
     Text(Option<String>),
+    Sets(Vec<PathRuleSet>),
 }
 
 impl std::fmt::Display for SettingValue {
@@ -186,6 +189,8 @@ impl std::fmt::Display for SettingValue {
             Self::Number(n) => write!(f, "{n}"),
             Self::Text(Some(p)) => f.write_str(p),
             Self::Text(None) => f.write_str("(unset)"),
+            Self::Sets(sets) if sets.is_empty() => f.write_str("(none)"),
+            Self::Sets(sets) => f.write_str(&sets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")),
         }
     }
 }
@@ -203,6 +208,8 @@ enum ValueKind {
     Choice,
     /// [`PathRules`].
     Rules,
+    /// [`PathRuleSet`]s.
+    Sets,
 }
 
 impl ServerSettingKey {
@@ -221,6 +228,7 @@ impl ServerSettingKey {
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
             Self::PathRules => ValueKind::Rules,
+            Self::PathRuleSets => ValueKind::Sets,
         }
     }
 
@@ -236,6 +244,7 @@ impl ServerSettingKey {
             ValueKind::Number => BadSetting::NotANumber(self),
             ValueKind::Path => BadSetting::NotAPath(self),
             ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => BadSetting::NotText(self),
+            ValueKind::Sets => BadSetting::NotSets(self),
         }
     }
 }
@@ -245,7 +254,7 @@ impl SettingValue {
     /// number, or a text (`none` unsets it).
     ///
     /// # Errors
-    /// Text that isn't a flag or a number for such a key.
+    /// Text that isn't a flag or a number for such a key; sets of rules, which are kept in the web app.
     pub fn parse_for(key: ServerSettingKey, text: &str) -> Result<Self, BadSetting> {
         match key.kind() {
             ValueKind::Flag => match text.to_ascii_lowercase().as_str() {
@@ -253,6 +262,7 @@ impl SettingValue {
                 "false" | "off" | "no" | "0" => Ok(Self::Flag(false)),
                 _ => Err(BadSetting::NotAFlag(key)),
             },
+            ValueKind::Sets => Err(BadSetting::NotSets(key)),
             ValueKind::Number => text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key)),
             ValueKind::Path | ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => {
                 Ok(Self::Text(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned)))
@@ -276,6 +286,10 @@ pub enum BadSetting {
     Pattern(PatternError),
     #[error("path_rules: {0}")]
     Rules(RuleError),
+    #[error("{0} takes a list of named rules: change it in the web app, under Tidy up, Files")]
+    NotSets(ServerSettingKey),
+    #[error("path_rule_sets: {0}")]
+    RuleSets(RuleSetError),
     #[error("{key} takes one of {choices}")]
     NotAChoice { key: ServerSettingKey, choices: String },
     #[error("{0}")]
@@ -311,6 +325,8 @@ pub struct ServerSettings {
     pub lyrics_lookup: bool,
     /// `None` = [`PathRules::default`].
     pub path_rules: Option<PathRules>,
+    /// Checked ones.
+    pub path_rule_sets: Vec<PathRuleSet>,
 }
 
 /// 100 TB: more is a slip of the finger.
@@ -334,6 +350,7 @@ impl Default for ServerSettings {
             download_format: DownloadFormat::Original,
             lyrics_lookup: true,
             path_rules: None,
+            path_rule_sets: Vec::new(),
         }
     }
 }
@@ -355,7 +372,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 15] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 16] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -375,6 +392,7 @@ impl ServerSettings {
             (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
             (ServerSettingKey::PathRules, SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned()))),
+            (ServerSettingKey::PathRuleSets, SettingValue::Sets(self.path_rule_sets.clone())),
         ]
     }
 
@@ -418,6 +436,9 @@ impl ServerSettings {
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
             (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
                 self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
+            }
+            (ServerSettingKey::PathRuleSets, SettingValue::Sets(s)) => {
+                self.path_rule_sets = PathRuleSet::checked(s).map_err(BadSetting::RuleSets)?;
             }
             (k, _) => return Err(k.wrong_kind()),
         }
@@ -477,6 +498,8 @@ pub struct ServerSettingsPatch {
     pub lyrics_lookup: Option<bool>,
     /// As typed; checked when it is applied.
     pub path_rules: Option<Option<String>>,
+    /// All of them; checked when it is applied.
+    pub path_rule_sets: Option<Vec<PathRuleSet>>,
 }
 
 impl ServerSettingsPatch {
@@ -493,7 +516,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 15] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 16] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -511,6 +534,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
             (ServerSettingKey::LyricsLookup, self.lyrics_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::PathRules, self.path_rules.map(SettingValue::Text)),
+            (ServerSettingKey::PathRuleSets, self.path_rule_sets.map(SettingValue::Sets)),
         ]
     }
 }
@@ -590,6 +614,14 @@ mod tests {
         assert_eq!(s.download_format, DownloadFormat::Opus);
         let wrong = s.set(ServerSettingKey::DownloadFormat, SettingValue::Text(Some("flac".into())));
         assert!(wrong.unwrap_err().to_string().contains("original, opus, m4a, mp3"));
+        let set = PathRuleSet { name: "Rips".into(), rules: crate::path_rules::DEFAULT_RULES.into() };
+        s.set(ServerSettingKey::PathRuleSets, SettingValue::Sets(vec![set.clone()])).unwrap();
+        let stored = serde_json::to_string(&SettingValue::Sets(vec![set.clone()])).unwrap();
+        assert_eq!(serde_json::from_str::<SettingValue>(&stored).unwrap(), SettingValue::Sets(vec![set.clone()]));
+        assert_eq!(serde_json::from_str::<SettingValue>("[]").unwrap(), SettingValue::Sets(vec![]));
+        let twice = s.set(ServerSettingKey::PathRuleSets, SettingValue::Sets(vec![set.clone(), set]));
+        assert!(matches!(twice, Err(BadSetting::RuleSets(RuleSetError::Twice(_)))), "{twice:?}");
+        assert!(SettingValue::parse_for(ServerSettingKey::PathRuleSets, "Rips").is_err());
         // every key round-trips through its stored value
         let mut back = ServerSettings::default();
         for (key, value) in s.entries() {

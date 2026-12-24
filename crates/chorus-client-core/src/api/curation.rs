@@ -64,7 +64,7 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/history/{id}/undo"), None).await
     }
 
-    /// Merge `from` into `into` by hand (the same kind; not artists yet).
+    /// Merge `from` into `into` by hand (the same kind).
     pub async fn merge(&self, from: LibraryRef, into: LibraryRef) -> Result<EventDto, Failure> {
         self.send(Method::POST, "api/merges", Some(&MergeRequest { from, into })).await
     }

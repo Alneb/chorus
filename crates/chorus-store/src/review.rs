@@ -52,6 +52,7 @@ pub(crate) const fn merge_kind(kind: ReviewKind) -> Option<MergeKind> {
         Some(LibraryEntity::ReleaseGroup) => Some(MergeKind::ReleaseGroup),
         Some(LibraryEntity::Release) => Some(MergeKind::Release),
         Some(LibraryEntity::Artist) => Some(MergeKind::Artist),
+        Some(LibraryEntity::Genre) => Some(MergeKind::Genre),
         None => None,
     }
 }
@@ -291,7 +292,8 @@ impl WriteTx {
                     .fetch_optional(self.conn())
                     .await?
             }
-            MergeKind::Track => None,
+            // No review asks about these.
+            MergeKind::Track | MergeKind::Genre => None,
         };
         if own.is_some() {
             return Ok(own);

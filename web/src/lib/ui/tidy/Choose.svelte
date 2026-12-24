@@ -1,9 +1,10 @@
 <script lang="ts">
   // Look something of one kind up in the library and choose it.
   import { untrack } from "svelte";
-  import { edition, search } from "../../data";
-  import { clock } from "../../format";
+  import { edition, genres, search } from "../../data";
+  import { clock, count } from "../../format";
   import { notices } from "../../notices.svelte";
+  import { says } from "../../search";
   import { KINDS, type Kind, type Ref } from "../../tidy";
   import Load from "../Load.svelte";
   const { kind, start, not, choose }: { kind: Kind; start: string; not?: string; choose: (ref: Ref, name: string) => void } = $props();
@@ -12,6 +13,9 @@
   let q = $state(untrack(() => start));
 
   async function find(text: string): Promise<Found[]> {
+    if (kind === "genre") {
+      return (await genres()).filter((g) => says(text, g.name)).map((g) => ({ id: g.id, name: g.name, about: count(g.songs, "song"), ref: () => Promise.resolve({ kind: "genre", id: g.id }) }));
+    }
     const r = await search(text);
     switch (kind) {
       case "recording":

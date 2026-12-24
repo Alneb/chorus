@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct GenreDto {
     pub id: GenreUid,
-    /// MusicBrainz's spelling when it names the genre, else the first one a file used.
+    /// The name somebody gave it; else MusicBrainz's spelling when it names the genre, else the first one a file used.
     pub name: String,
     pub songs: u32,
     /// Editions with at least one song of it.
@@ -17,6 +17,17 @@ pub struct GenreDto {
     /// The cover of one of them, signed: always the same one while they stay. Not in the index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+}
+
+/// What to correct of a genre; what is absent stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GenreEdit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `true`: in no list, and no song shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 /// Every genre with its songs, for a device that browses them without the server.

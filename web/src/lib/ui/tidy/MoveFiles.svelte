@@ -8,6 +8,7 @@
   import Load from "../Load.svelte";
   import { canUndo, Plan, type Work } from "./plan.svelte";
   import PlanActs from "./PlanActs.svelte";
+  import RuleSets from "./RuleSets.svelte";
   type File = Schemas["MoveFileDto"];
   /** `admin`: may save the rules for good. */
   const { admin }: { admin: boolean } = $props();
@@ -53,7 +54,7 @@
     must(await api.PATCH("/api/admin/settings", { body: { path_rules: rules } }));
     saved = must(await api.GET("/api/moves/rules"));
     draft = saved.rules;
-    notices.say("Rules saved");
+    notices.say("These rules are used from now on");
   }
 </script>
 
@@ -73,6 +74,7 @@
         <label class="rules"><small>They are read from the top: the first one that fits a file says where it goes</small>
           <textarea class="field" rows="13" spellcheck="false" autocapitalize="off" wrap="off" bind:value={draft} aria-invalid={problem !== undefined} aria-describedby="rules-problem"></textarea></label>
         <p id="rules-problem" role="status">{#if problem !== undefined}Line {wrong?.line ?? 1}: {problem}{/if}</p>
+        <RuleSets sets={saved.sets ?? []} bind:draft inForce={saved.rules} sound={problem === undefined} {admin} saved={(sets) => { if (saved !== undefined) saved = { ...saved, sets }; }} />
         <details>
           <summary>What the rules can say</summary>
           <p>A rule is <code>when</code>, a condition and <code>:</code>, and under it <code>keep</code> (the file stays), <code>as downloads</code> (where a download of it would go now) or <code>path</code> and where it goes. The ending (.flac) is added for you.</p>
@@ -83,7 +85,7 @@
       </details>
       <div class="plan-acts">
         <button type="button" class="go" disabled={plan.looking || problem !== undefined} onclick={() => { notices.attempt(look()); }}>{plan.looking ? "Looking at the files…" : "See what would move"}</button>
-        {#if admin && draft !== saved.rules}<button type="button" class="quiet" disabled={problem !== undefined} onclick={() => { notices.attempt(save(draft)); }}>Save these rules</button>{/if}
+        {#if admin && draft !== saved.rules}<button type="button" class="quiet" disabled={problem !== undefined} onclick={() => { notices.attempt(save(draft)); }}>Use these from now on</button>{/if}
         {#if draft !== start}<button type="button" class="quiet" onclick={() => { draft = start; }}>Start from chorus’s own</button>{/if}
       </div>
     {:else}

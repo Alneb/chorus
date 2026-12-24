@@ -56,6 +56,8 @@ impl Store {
             LibraryEntity::Release => self.holder::<Release>(&mut conn, uuid).await?,
             LibraryEntity::ReleaseGroup => self.holder::<ReleaseGroup>(&mut conn, uuid).await?,
             LibraryEntity::Artist => self.holder::<Artist>(&mut conn, uuid).await?,
+            // No review asks about genres.
+            LibraryEntity::Genre => return Ok(None),
         };
         let Some(id) = holder else { return Ok(None) };
         match entity {
@@ -63,6 +65,7 @@ impl Store {
             LibraryEntity::Release => self.release_side(id).await,
             LibraryEntity::ReleaseGroup => self.group_side(id).await,
             LibraryEntity::Artist => self.artist_side(id).await,
+            LibraryEntity::Genre => Ok(None),
         }
     }
 

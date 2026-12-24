@@ -821,6 +821,19 @@ async fn moves_are_previewed_before_they_are_done() {
     assert_eq!(checked["line"], 1, "{checked}");
     assert_eq!(w.call("POST", "/api/moves", Some(bad)).await.0, StatusCode::BAD_REQUEST);
 
+    // Rules kept under a name are there for whoever may move files, and don't change the ones in force.
+    assert_eq!(rules["sets"], json!([]));
+    let kept = json!([{"name": "Rips", "rules": "when always:\n  keep\n"}]);
+    let at = "/api/admin/settings";
+    let page = w.ok("PATCH", at, Some(json!({"path_rule_sets": kept}))).await;
+    let now = w.ok("GET", "/api/moves/rules", None).await;
+    assert_eq!((&now["sets"], &now["rules"]), (&kept, &rules["default"]));
+    let unreadable = json!({"path_rule_sets": [{"name": "Rips", "rules": "when never:"}]});
+    assert_eq!(w.call("PATCH", at, Some(unreadable)).await.0, StatusCode::BAD_REQUEST);
+    let change = page["history"][0]["id"].as_str().unwrap();
+    w.ok("POST", &format!("{at}/history/{change}/undo"), None).await;
+    assert_eq!(w.ok("GET", "/api/moves/rules", None).await["sets"], json!([]), "taken back");
+
     let (status, plan) = w.call("POST", "/api/moves", Some(of)).await;
     assert_eq!((status, plan["state"].as_str()), (StatusCode::CREATED, Some("planned")), "{plan}");
     let id = plan["id"].as_str().unwrap();
@@ -930,4 +943,55 @@ async fn an_artists_picture_is_chosen_and_taken_back() {
     assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NO_CONTENT);
     assert_eq!(shown().await, Value::Null);
     assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NOT_FOUND, "none was chosen");
+}
+
+/// G-331: a genre is renamed, hidden and made one with another; each comes back.
+#[tokio::test]
+async fn genres_are_corrected_and_each_change_comes_back() {
+    let w = World::new().await;
+    for (n, genre) in [(3, "Bleep Pop"), (4, "Chiptune")] {
+        let mut f = untrue(n, &format!("Extra {n}"));
+        f.tags.genres = vec![genre.into()];
+        add_file(&w.store, &f).await;
+        w.extra.lock().unwrap().push(f);
+    }
+    let names = async |uri: &str| -> Vec<(String, u64)> {
+        let all = w.ok("GET", uri, None).await;
+        let one = |g: &Value| (g["name"].as_str().unwrap().to_owned(), g["songs"].as_u64().unwrap());
+        all.as_array().unwrap().iter().map(one).collect()
+    };
+    let list = |all: &[(&str, u64)]| all.iter().map(|(n, s)| ((*n).to_owned(), *s)).collect::<Vec<_>>();
+    let genres = w.ok("GET", "/api/genres", None).await;
+    let [bleep, chip] = [0, 1].map(|i: usize| genres[i]["id"].as_str().unwrap().to_owned());
+    let uri = format!("/api/genres/{bleep}");
+
+    for (body, says) in [(json!({}), "nothing"), (json!({"name": "chip tune"}), "make the two one")] {
+        let (status, why) = w.call("PATCH", &uri, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{why}");
+        assert!(why.to_string().contains(says), "{why}");
+    }
+    let edit = json!({"name": "Bitpop", "hidden": true});
+    assert_eq!(w.call_as(&w.friend, "PATCH", &uri, Some(edit.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.call_as(&w.friend, "GET", "/api/genres/hidden", None).await.0, StatusCode::FORBIDDEN);
+    let events = w.ok("PATCH", &uri, Some(edit)).await;
+    let kinds: Vec<&Value> = events.as_array().unwrap().iter().map(|e| &e["kind"]).collect();
+    assert_eq!(kinds, [&json!("rename"), &json!("set_override")], "{events}");
+    w.rescan().await;
+    assert_eq!(names("/api/genres").await, list(&[("Chiptune", 1)]));
+    assert_eq!(names("/api/genres/hidden").await, list(&[("Bitpop", 1)]));
+    for e in events.as_array().unwrap().iter().rev() {
+        w.ok("POST", &format!("/api/history/{}/undo", e["id"].as_str().unwrap()), None).await;
+    }
+    assert_eq!(names("/api/genres").await, list(&[("Bleep Pop", 1), ("Chiptune", 1)]));
+
+    let pair = json!({"from": {"kind": "genre", "id": bleep}, "into": {"kind": "genre", "id": chip}});
+    let (status, merged) = w.call("POST", "/api/merges", Some(pair)).await;
+    assert_eq!(status, StatusCode::CREATED, "{merged}");
+    assert_eq!(merged["into"], json!({"kind": "genre", "id": chip}));
+    w.rescan().await;
+    assert_eq!(names("/api/genres").await, list(&[("Chiptune", 2)]));
+    let told = w.ok("GET", &format!("/api/library/genre/{chip}/history"), None).await;
+    assert_eq!(told["items"].as_array().map(Vec::len), Some(1), "{told}");
+    w.ok("POST", &format!("/api/history/{}/undo", merged["id"].as_str().unwrap()), None).await;
+    assert_eq!(names("/api/genres").await, list(&[("Bleep Pop", 1), ("Chiptune", 1)]));
 }
