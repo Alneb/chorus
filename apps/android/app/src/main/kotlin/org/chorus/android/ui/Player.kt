@@ -125,7 +125,9 @@ private fun Gone(heard: Heard, length: Long, modifier: Modifier = Modifier) {
 }
 
 fun MenuHost.devices(p: Player, song: Song, model: Model) = open(
-  "Play on", song.title, song.cover,
+  "Play on",
+  if (p.devices.size < 2 && p.ready.isEmpty()) "Open chorus on another phone or computer to play there." else song.title,
+  song.cover,
   p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name, chosen = d.chosen) { model.core.playOn(d.id) } } +
     p.ready.map { a -> Choice(Glyph.DEVICE, a.name) { model.handApp(a.device) } } +
     // They play something already: a tap opens what.

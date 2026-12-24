@@ -41,6 +41,8 @@ sealed interface Question {
   data class Name(val title: String, val does: String, val now: String, val label: String = "Name", val empty: Boolean = false, val act: (String) -> Unit) : Question
   /** Stars for `place`; `now` are those given, 0 for none. */
   data class Rate(val what: String, val place: Place, val now: Int) : Question
+  /** Which song the line `entry` of a playlist is; `asked`: what the playlist says it is, `words`: the same, to search with. */
+  data class Song(val asked: String, val words: String, val playlist: String, val entry: String) : Question
   data class Sure(val title: String, val text: String, val does: String, val act: () -> Unit) : Question
 }
 
@@ -50,6 +52,7 @@ fun Asked(question: Question, next: (Question) -> Unit, close: () -> Unit) {
     is Question.Which -> Which(question, next, close)
     is Question.Name -> Name(question, close)
     is Question.Rate -> Rating(question, close)
+    is Question.Song -> ChooseSong(question, close)
     is Question.Sure -> AlertDialog(
       close,
       confirmButton = { TextButton({ close(); question.act() }) { Text(question.does) } },
