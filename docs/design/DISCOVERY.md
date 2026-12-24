@@ -90,11 +90,16 @@ still starts.
 |---|---|---|---|
 | YouTube Music | from Rust; the sidecar when the answer has an unknown form | yt-dlp | Opus |
 | YouTube | yt-dlp | yt-dlp | Opus |
-| SoundCloud | its search API, through yt-dlp; songs only | yt-dlp | AAC, sent in pieces (HLS) |
+| SoundCloud | its own API, through yt-dlp | yt-dlp | AAC, sent in pieces (HLS) |
 | Bandcamp | from Rust | from Rust; yt-dlp as fallback | MP3 128 kbps |
 
 YouTube holds what isn't on YouTube Music, such as concerts and uploads. SoundCloud tracks that play only in its own apps
 are left out. Sound is passed on as it comes and is not converted, unless the listener's settings ask for it.
+
+**SoundCloud's albums and artists.** An album is a playlist that its owner marks as an album, EP or single. Other
+playlists aren't shown. A record is left out when none of its first songs can play, which is the case for most records of
+labels. An account counts as an artist when it has songs and is verified or has 100 followers. Anybody can take a band's
+name there, so on the page of an artist, SoundCloud's part is used only when no other service knows the name.
 
 **Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
 keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
@@ -636,10 +641,8 @@ Rules:
 
 - The update test covers no Bandcamp and compares no speeds [G-161].
 - YouTube Music's moods, charts and new releases aren't used [G-162].
-- SoundCloud's playlists and user pages can't be opened [G-164].
 - The matcher doesn't use an album's whole track list [G-170].
 - Missing songs aren't requested by themselves [G-175].
-- There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].

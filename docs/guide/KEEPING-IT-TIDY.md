@@ -42,6 +42,7 @@ Choose **Correct it…** in its menu, or on a genre's page. Which parts the page
 |---|---|
 | **Details** | Change titles, names, dates and other facts |
 | **Picture** | **Choose a picture** of your own, or **Take it back** |
+| **Belongs with** | Say which artists an artist belongs with: **Add an artist**, then choose what they are to each other (a member, a former name…) |
 | **Editions** | Press **Another album** beside one that doesn't belong |
 | **Songs** | Press **That is another recording** when a song isn't the one on the other albums |
 | **Hide it from everybody** | Take a song or a genre out of the lists without deleting a file. Hidden genres are at the end of **Genres**, with **Show again** |

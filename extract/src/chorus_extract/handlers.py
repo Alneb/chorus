@@ -214,31 +214,92 @@ def health() -> dict[str, Any]:
     return {**v, "problems": problems}
 
 
-# SoundCloud's search API, the one yt-dlp's ``scsearch`` calls. Its raw rows say whether a track
+# SoundCloud's own API, the one yt-dlp's ``scsearch`` calls. Its raw rows say whether a track
 # is playable (DRM, 30 s previews) and carry the label's credits; yt-dlp's flat entries don't.
-SOUNDCLOUD_SEARCH = "https://api-v2.soundcloud.com/search/tracks"
+SOUNDCLOUD_API = "https://api-v2.soundcloud.com/"
+# The most rows, and the most tracks named by their ids, that one request may ask for.
+MAX_ROWS_ASKED = 50
+# The songs of an album are read up to this many: five requests at most.
+MAX_ALBUM_TRACKS = 200
 
 
-def soundcloud_search(r: Search) -> dict[str, Any]:
-    """Raw api-v2 rows through yt-dlp's SoundCloud extractor, which owns the client id (scraped
+def _soundcloud(path: str, **query: Any) -> Any:
+    """A raw api-v2 answer through yt-dlp's SoundCloud extractor, which owns the client id (scraped
     from soundcloud.com's scripts, cached, refreshed on 401/403). Its ``_call_api`` is internal
     to yt-dlp: a change there shows as an ``extractor`` error and the canary catches it."""
     ie = _ydl().get_info_extractor("SoundcloudSearch")
     ie.initialize()
-    # Ask for more than wanted: unplayable (DRM, preview) rows are dropped.
-    want = min(MAX_ROWS_ASKED, r.limit * 2)
-    page = ie._call_api(  # noqa: SLF001 - see the docstring
-        SOUNDCLOUD_SEARCH,
-        r.query,
-        query={"q": r.query, "limit": want, "offset": 0, "linked_partitioning": 1},
-        headers=getattr(ie, "_HEADERS", None) or {},
-        note="Searching",
+    return ie._call_api(  # noqa: SLF001 - see the docstring
+        SOUNDCLOUD_API + path, path, query=query, headers=getattr(ie, "_HEADERS", None) or {}, note=f"Asking for {path}"
     )
-    rows = (page or {}).get("collection") or []
-    return {"items": items.compact([items.soundcloud_track(t) for t in rows])[: r.limit]}
 
 
-MAX_ROWS_ASKED = 50
+def _collection(page: Any) -> list[Any]:
+    rows = page.get("collection") if isinstance(page, dict) else page
+    return rows if isinstance(rows, list) else []
+
+
+SOUNDCLOUD_ROWS = {
+    "tracks": ("search/tracks", items.soundcloud_track),
+    "albums": ("search/albums", items.soundcloud_album),
+    "artists": ("search/users", items.soundcloud_user),
+}
+
+
+def soundcloud_search(r: Search) -> dict[str, Any]:
+    path, row = SOUNDCLOUD_ROWS[r.scope]
+    # Ask for more than wanted: unplayable (DRM, preview) rows and accounts of listeners are dropped.
+    want = min(MAX_ROWS_ASKED, r.limit * 2)
+    rows = _collection(_soundcloud(path, q=r.query, limit=want, offset=0, linked_partitioning=1))
+    return {"items": items.compact([row(t) for t in rows])[: r.limit]}
+
+
+def soundcloud_album(r: Album) -> dict[str, Any]:
+    a = _soundcloud(f"playlists/{r.browse_id}", representation="full")
+    head = items.soundcloud_album(a)
+    if not head:
+        raise ProtocolError("not_found", "SoundCloud has no such album, or none of it plays here")
+    listed = [t for t in a.get("tracks") or [] if isinstance(t, dict) and t.get("id")][:MAX_ALBUM_TRACKS]
+    # Only the first few come whole; the rest are ids, and are asked for together.
+    whole = {t["id"]: t for t in listed if t.get("title")}
+    bare = [t["id"] for t in listed if t["id"] not in whole]
+    for i in range(0, len(bare), MAX_ROWS_ASKED):
+        ids = ",".join(str(n) for n in bare[i : i + MAX_ROWS_ASKED])
+        whole.update({t["id"]: t for t in _collection(_soundcloud("tracks", ids=ids)) if t.get("id")})
+    tracks = []
+    for n, t in enumerate(listed, start=1):
+        it = items.soundcloud_track(whole.get(t["id"]))
+        if it:
+            tracks.append({**it, "album": {"name": head["title"], "id": head["id"]}, "track": n})
+    return {
+        "title": head["title"],
+        "artists": head["artists"],
+        "year": head["year"],
+        "album_type": head["album_type"],
+        "thumbnail": head["thumbnail"] or (tracks[0]["thumbnail"] if tracks else None),
+        "tracks": tracks,
+    }
+
+
+def soundcloud_artist(r: Artist) -> dict[str, Any]:
+    u = _soundcloud(f"users/{r.channel_id}")
+    if not isinstance(u, dict) or not u.get("username"):
+        raise ProtocolError("not_found", "SoundCloud has no such user")
+
+    def rows(what: str, row) -> list[dict[str, Any]]:
+        page = _soundcloud(f"users/{r.channel_id}/{what}", limit=MAX_ROWS_ASKED)
+        return items.compact([row(x) for x in _collection(page)])
+
+    records = rows("albums", items.soundcloud_album)
+    single = ("single", "ep")
+    return {
+        "name": u["username"],
+        "thumbnail": items.soundcloud_picture(u.get("avatar_url")),
+        "songs": rows("toptracks", items.soundcloud_track),
+        "albums": [a for a in records if (a["album_type"] or "").lower() not in single],
+        "singles": [a for a in records if (a["album_type"] or "").lower() in single],
+        "related": [],
+    }
 
 
 def search(r: Search) -> dict[str, Any]:
@@ -388,6 +449,8 @@ def resolve_item(r: ResolveItem) -> dict[str, Any]:
 
 
 def album(r: Album) -> dict[str, Any]:
+    if r.provider == "soundcloud":
+        return soundcloud_album(r)
     a = _ytm().get_album(r.browse_id)
     fallback_album = {"name": a.get("title") or "", "id": r.browse_id}
     tracks = []
@@ -407,6 +470,8 @@ def album(r: Album) -> dict[str, Any]:
 
 
 def artist(r: Artist) -> dict[str, Any]:
+    if r.provider == "soundcloud":
+        return soundcloud_artist(r)
     a = _ytm().get_artist(r.channel_id)
 
     def section(key: str, f) -> list[dict[str, Any]]:

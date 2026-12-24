@@ -21,7 +21,7 @@ use chorus_domain::title::RecordingVersion;
 use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
-use super::{Actor, Decision, Step, audited, corrupt};
+use super::{Actor, Decision, Relation, Step, audited, corrupt};
 use crate::library::TagArtist;
 use crate::{Result, StoreError, WriteTx};
 
@@ -54,6 +54,13 @@ pub enum Edit {
     ArtistKind(Id<Artist>, Option<ArtistKind>),
     ArtistSortName(Id<Artist>, Option<String>),
     ArtistDisambiguation(Id<Artist>, Option<String>),
+    /// How two artists belong together (`relate.rs`); `about`: whose page it is said on.
+    Relate {
+        about: Id<Artist>,
+        relation: Relation,
+        /// `false` takes back what a person stated.
+        holds: bool,
+    },
     /// What the artist plays, the main genre first, in the place of what the sources say; `None`: as they say.
     ArtistGenres(Id<Artist>, Option<Vec<String>>),
     /// `true` hides the recording; `false` shows it again.
@@ -148,6 +155,7 @@ impl Edit {
             Self::ArtistKind(..) => ("artist", "kind"),
             Self::ArtistSortName(..) => ("artist", "sort_name"),
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
+            Self::Relate { .. } => ("artist", "relation"),
             Self::ArtistGenres(..) => ("artist", "genre"),
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::RenameGenre(..) => ("genre", "name"),
@@ -167,12 +175,14 @@ impl Edit {
         };
         Ok(match self {
             // Renames add aliases; a move needs the database to find its disc ([`WriteTx::move_track`]);
-            // a credit rule re-reads credits (`credit_rule.rs`); an album's artists are looked up or made.
+            // a credit rule re-reads credits (`credit_rule.rs`); an album's artists are looked up or made; a relation
+            // is a row of its own.
             Self::RenameArtist(..)
             | Self::RenameRelease(..)
             | Self::RenameRecording(..)
             | Self::MoveTrack { .. }
             | Self::GroupArtists(..)
+            | Self::Relate { .. }
             | Self::CreditRule { .. } => None,
             Self::ReleaseDate(id, d) => {
                 let parts = [
@@ -246,7 +256,8 @@ impl Edit {
             | Self::ArtistKind(id, _)
             | Self::ArtistSortName(id, _)
             | Self::ArtistDisambiguation(id, _)
-            | Self::ArtistGenres(id, _) => id.raw(),
+            | Self::ArtistGenres(id, _)
+            | Self::Relate { about: id, .. } => id.raw(),
             Self::RenameRelease(id, _)
             | Self::ReleaseDate(id, _)
             | Self::ReleaseStatus(id, _)
@@ -297,6 +308,7 @@ fn payload_of(edit: &Edit, moving: Option<&TrackAt>, about: Value) -> Result<Val
         Edit::MoveTrack { release, .. } => json!(release.raw()),
         Edit::CreditRule { text, .. } => json!(text),
         Edit::GroupArtists(_, parts) => json!(printed(parts)),
+        Edit::Relate { relation, holds, .. } => json!(holds.then_some(relation.kind.as_str())),
         _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
     };
     match (edit, moving) {
@@ -304,6 +316,7 @@ fn payload_of(edit: &Edit, moving: Option<&TrackAt>, about: Value) -> Result<Val
         (Edit::CreditRule { parts, .. }, _) => {
             payload["parts"] = parts.iter().map(|p| json!({"name": p.name, "join": p.join})).collect();
         }
+        (Edit::Relate { relation: r, .. }, _) => payload["related"] = json!([r.from.raw(), r.to.raw()]),
         (Edit::MoveTrack { track, release, .. }, Some(at)) => {
             payload["track"] = json!(track.raw());
             payload["releases"] = json!([at.release, release.raw()]);
@@ -324,23 +337,13 @@ impl WriteTx {
     pub async fn edit_because(&mut self, edit: &Edit, actor: &Actor, evidence: Vec<Evidence>) -> Result<i64> {
         let why = Decision { actor: actor.clone(), evidence, confidence: None, scorer: None, features: None };
         let edit = &*self.as_spelled(edit).await?;
-        let (entity, field) = edit.label();
+        let (_, field) = edit.label();
         let mut steps = Vec::new();
         let moving = match edit {
             Edit::MoveTrack { track, release, .. } => Some(self.check_move(*track, *release).await?),
             _ => None,
         };
-        let (journal_entity, journal_id) = match (edit, &moving) {
-            (Edit::CopyProvenance(id, _) | Edit::CopyService(id, _), _) => {
-                ("recording", Some(self.copy_recording(id.raw()).await?))
-            }
-            (_, Some(at)) => ("recording", Some(at.recording)),
-            // The artist the rule stops naming, if a credit prints the text yet.
-            (Edit::CreditRule { text, parts }, _) => {
-                ("artist", self.credit_rule_subjects(text, parts).await?.first().copied())
-            }
-            _ => (entity, Some(edit.subject())),
-        };
+        let (journal_entity, journal_id) = self.journaled_as(edit, moving.as_ref()).await?;
         if let Edit::PinDefaultEdition(group, Some(release)) = edit {
             self.require_edition_of(*group, *release).await?;
         }
@@ -364,6 +367,7 @@ impl WriteTx {
                 let text = payload.to_string();
                 sqlx::query!("UPDATE event SET payload = ? WHERE id = ?", text, event).execute(self.conn()).await?;
             }
+            (Edit::Relate { relation, holds, .. }, ..) => self.relate(*relation, *holds, &mut steps).await?,
             (_, _, Some(place)) => self.set_edited(edit, &place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
@@ -384,6 +388,21 @@ impl WriteTx {
         self.record_edit(edit, journal_entity, journal_id).await?;
         self.record_releases(&payload);
         Ok(event)
+    }
+
+    /// The entity the journal names for an edit, and its row.
+    async fn journaled_as(&mut self, edit: &Edit, moving: Option<&TrackAt>) -> Result<(&'static str, Option<i64>)> {
+        Ok(match (edit, moving) {
+            (Edit::CopyProvenance(id, _) | Edit::CopyService(id, _), _) => {
+                ("recording", Some(self.copy_recording(id.raw()).await?))
+            }
+            (_, Some(at)) => ("recording", Some(at.recording)),
+            // The artist the rule stops naming, if a credit prints the text yet.
+            (Edit::CreditRule { text, parts }, _) => {
+                ("artist", self.credit_rule_subjects(text, parts).await?.first().copied())
+            }
+            _ => (edit.label().0, Some(edit.subject())),
+        })
     }
 
     /// The edit with its genres as they are spelled here; another one as it is.
@@ -782,6 +801,9 @@ impl WriteTx {
         }
         for a in payload["created"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
             self.record(Change::Artist { id: Id::from_raw(a), op: Op::Delete });
+        }
+        for a in payload["related"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+            self.record(Change::Artist { id: Id::from_raw(a), op: Op::Upsert });
         }
         let entity = payload["entity"].as_str().unwrap_or_default();
         let Some(id) = payload["id"].as_i64() else {

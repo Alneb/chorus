@@ -14,7 +14,7 @@ use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, Id, RecordingUid, ReleaseG
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_services::model::{Actor, Edit, HasUid, Separate, SeparateCopies};
+use chorus_services::model::{Actor, Edit, HasUid, Relation, Separate, SeparateCopies};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::curation::EventDto;
 use chorus_wire::edits::{
@@ -73,7 +73,7 @@ fn date(s: &str) -> Result<PartialDate, ApiError> {
         .ok_or(ApiError::BadRequest("a date is YYYY, YYYY-MM or YYYY-MM-DD"))
 }
 
-/// Rename an artist, or correct its kind, sort name or disambiguation.
+/// Rename an artist, correct its kind, sort name or disambiguation, or say how it belongs with another.
 #[utoipa::path(patch, path = "/api/library/artists/{id}", tag = "curation", operation_id = "edit_artist",
     params(("id" = ArtistUid, Path)), request_body = ArtistEdit,
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -96,6 +96,11 @@ pub async fn edit_artist(
     }
     if let Some(d) = body.disambiguation {
         edits.push(Edit::ArtistDisambiguation(id, d));
+    }
+    if let Some(r) = body.relation {
+        let other = row(&state, r.artist, "artist").await?;
+        let (from, to) = if r.outgoing { (id, other) } else { (other, id) };
+        edits.push(Edit::Relate { about: id, relation: Relation { from, kind: r.kind, to }, holds: r.holds });
     }
     if let Some(g) = body.genres {
         edits.push(Edit::ArtistGenres(id, g));

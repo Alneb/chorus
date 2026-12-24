@@ -14,7 +14,7 @@ from unittest import mock
 
 from chorus_extract import __main__ as loop
 from chorus_extract import handlers, items
-from chorus_extract.protocol import ProtocolError, Resolve, ResolveItem, Search, parse
+from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, parse
 
 
 class Parse(unittest.TestCase):
@@ -40,8 +40,17 @@ class Parse(unittest.TestCase):
             (5, ResolveItem("bandcamp", "https://a.bandcamp.com/track/b-c")),
         )
 
+    def test_a_page_names_its_provider(self):
+        self.assertEqual(parse({"id": 1, "kind": "album", "browse_id": "MPREb_1"}), (1, Album("MPREb_1", "ytmusic")))
+        self.assertEqual(
+            parse({"id": 1, "kind": "artist", "provider": "soundcloud", "channel_id": "475471"}),
+            (1, Artist("475471", "soundcloud")),
+        )
+
     def test_rejects_urls_and_unknowns(self):
         bad = [
+            {"id": 1, "kind": "album", "provider": "soundcloud", "browse_id": "MPREb_1"},
+            {"id": 1, "kind": "album", "provider": "bandcamp", "browse_id": "MPREb_1"},
             {"id": 1, "kind": "resolve", "provider": "ytmusic", "video_id": "https://evil/x"},
             {"id": 1, "kind": "resolve", "provider": "spotify", "video_id": "4IJI6soiQhI"},
             {"id": 1, "kind": "search", "provider": "youtube", "query": "q", "scope": "songs"},
@@ -105,6 +114,68 @@ class Items(unittest.TestCase):
             {**row, "streamable": False},
         ):
             self.assertIsNone(items.soundcloud_track(unplayable), unplayable)
+
+    def test_a_soundcloud_album_is_a_record_and_not_a_list(self):
+        plays = {"media": {"transcodings": [{"format": {"protocol": "hls"}}]}}
+        song = {"id": 1, "title": "One", "publisher_metadata": {"artist": "Kai Moreno"}, **plays}
+        row = {
+            "id": 77, "title": "Star Quest", "is_album": True, "set_type": "ep", "user": {"username": "A Label"},
+            "tracks": [song, {"id": 2}], "release_date": "2019-03-08T00:00:00Z",
+            "artwork_url": "https://i1.sndcdn.com/artworks-x-large.jpg",
+        }
+        it = items.soundcloud_album(row)
+        self.assertEqual((it["kind"], it["id"], it["year"], it["album_type"]), ("album", "77", 2019, "EP"))
+        self.assertEqual(it["artists"][0]["name"], "Kai Moreno", "the songs' artist, not the label's account")
+        other = {"id": 3, "title": "Two", "publisher_metadata": {"artist": "Somebody"}, **plays}
+        self.assertEqual(items.soundcloud_album({**row, "tracks": [song, other]})["artists"][0]["name"], "A Label")
+        self.assertIsNone(items.soundcloud_album({**row, "is_album": False}), "somebody's list")
+        self.assertIsNone(items.soundcloud_album({}))
+        self.assertIsNone(items.soundcloud_album({**row, "tracks": [{**song, "policy": "SNIP"}, {"id": 2}]}), "previews")
+
+    def test_a_soundcloud_user_without_songs_or_followers_is_no_artist(self):
+        u = {"id": 5, "username": "Kai Moreno", "track_count": 3, "followers_count": 120, "verified": False}
+        it = items.soundcloud_user(u)
+        self.assertEqual((it["kind"], it["title"]), ("artist", "Kai Moreno"))
+        self.assertIsNone(items.soundcloud_user({**u, "track_count": 0}))
+        self.assertIsNone(items.soundcloud_user({**u, "followers_count": 2}))
+        self.assertIsNotNone(items.soundcloud_user({**u, "followers_count": 2, "verified": True}))
+
+    def test_a_soundcloud_album_page_asks_for_the_songs_it_only_names(self):
+        def song(n, **more):
+            hls = {"format": {"protocol": "hls"}, "snipped": False}
+            return {"id": n, "title": f"Song {n}", "duration": 60000, "media": {"transcodings": [hls]}, **more}
+
+        asked = []
+
+        def api(path, **query):
+            asked.append((path, query))
+            if path == "tracks":
+                return [song(3), song(2, policy="BLOCK")]  # in an order of its own
+            album = {"id": 77, "title": "Star Quest", "is_album": True, "user": {"username": "Kai"}}
+            return {**album, "tracks": [song(1), {"id": 2}, {"id": 3}]}
+
+        with mock.patch.object(handlers, "_soundcloud", api):
+            a = handlers.album(Album("77", "soundcloud"))
+        self.assertEqual([(t["id"], t["track"]) for t in a["tracks"]], [("1", 1), ("3", 3)], "no song that can't play")
+        self.assertEqual(a["tracks"][1]["album"], {"name": "Star Quest", "id": "77"})
+        self.assertEqual(asked[1], ("tracks", {"ids": "2,3"}))
+        with mock.patch.object(handlers, "_soundcloud", lambda *_, **__: {}), self.assertRaises(ProtocolError) as e:
+            handlers.album(Album("1", "soundcloud"))
+        self.assertEqual(e.exception.cls, "not_found")
+
+    def test_a_soundcloud_users_page_tells_albums_from_singles(self):
+        pages = {
+            "users/5": {"id": 5, "username": "Kai", "avatar_url": "https://i1.sndcdn.com/avatars-x-large.jpg"},
+            "users/5/albums": {"collection": [
+                {"id": 1, "title": "Long", "is_album": True, "set_type": "album"},
+                {"id": 2, "title": "Short", "is_album": True, "set_type": "single"},
+            ]},
+            "users/5/toptracks": {"collection": []},
+        }
+        with mock.patch.object(handlers, "_soundcloud", lambda path, **_: pages[path]):
+            a = handlers.artist(Artist("5", "soundcloud"))
+        self.assertEqual(([x["title"] for x in a["albums"]], [x["title"] for x in a["singles"]]), (["Long"], ["Short"]))
+        self.assertEqual((a["name"], a["thumbnail"]), ("Kai", "https://i1.sndcdn.com/avatars-x-t500x500.jpg"))
 
     def test_rows_without_ids_are_dropped(self):
         self.assertIsNone(items.ytmusic_search_row({"resultType": "song", "title": "x"}))

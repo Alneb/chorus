@@ -17,7 +17,7 @@ shared things too (the store's seams).
 | File | Lines | Q | Q by chance | z | The big communities |
 |---|---|---|---|---|---|
 | `crates/chorus-tui/src/app.rs` | 1868 | 0.32 | 0.28 | 4.5 | 264 lines: `App::on_event`, `App::overlay_list`, `App::name_queue`, `App::library_arrived` +13<br>258 lines: `App::run`, `App::shuffle_all`, `App::play_selected_copy`, `App::remove_account` +18 |
-| `crates/chorus-store/src/merge.rs` | 1598 | 0.45 | 0.38 | 3.0 | 266 lines: `WriteTx::merge_rows`, `WriteTx::prepare_release_merge`, `WriteTx::record_merge`, `WriteTx::record_credited` +9<br>213 lines: `WriteTx::reverse`, `WriteTx::leave_redirect`, `WriteTx::shape`, `WriteTx::fetch_objects` +10<br>160 lines: `WriteTx::undo_any`, `WriteTx::write_event`, `WriteTx::refuse_if_survivor_moved`, `WriteTx::merge_after` +6 |
+| `crates/chorus-store/src/merge.rs` | 1601 | 0.45 | 0.38 | 3.0 | 266 lines: `WriteTx::merge_rows`, `WriteTx::prepare_release_merge`, `WriteTx::record_merge`, `WriteTx::record_credited` +9<br>213 lines: `WriteTx::reverse`, `WriteTx::leave_redirect`, `WriteTx::shape`, `WriteTx::fetch_objects` +10<br>160 lines: `WriteTx::undo_any`, `WriteTx::write_event`, `WriteTx::refuse_if_survivor_moved`, `WriteTx::merge_after` +6 |
 | `crates/chorus-client-core/src/audio/engine.rs` | 989 | 0.43 | 0.26 | 11.1 | 231 lines: `engine::engine`, `Worker::fill`, `Worker::run`, `Worker::track_ended` +8<br>185 lines: `Worker::handle`, `Worker::opened`, `Worker::undo_switch_if_unheard`, `Worker::seek` +13<br>162 lines: `Renderer::play_into`, `Renderer::apply`, `Renderer::catch_up_generation`, `Renderer::render` +6 |
 | `crates/chorus-client-core/src/player.rs` | 904 | 0.32 | 0.25 | 3.0 | 195 lines: `player::spawn`, `Actor::run`, `Actor::publish`, `Actor::restore_kept` +6<br>109 lines: `Actor::command`, `Actor::play`, `Actor::pause`, `Actor::go_to` +3<br>103 lines: `Actor::edit`, `Actor::advance_from`, `Actor::after`, `Actor::before` +9<br>83 lines: `Actor::start_from`, `Actor::load_again`, `Actor::end_play_at`, `Actor::mark_current` +4 |
 | `crates/chorus-domain/src/naming.rs` | 797 | 0.38 | 0.28 | 3.1 | 127 lines: `Facts::value`, `naming::stem_within`, `Placed::fit`, `NamePattern::place_known` +6<br>109 lines: `Reader::take`, `NamePattern::parse`, `naming::field`, `naming::check_parts` +5 |
@@ -32,7 +32,7 @@ shared things too (the store's seams).
 | `crates/chorus-tui/src/app.rs` | 1868 | 4 | 3 | 10 | 0.32 | 4.5 | 21 % | yes |
 | `crates/chorus-domain/src/naming.rs` | 797 | 3 | 2 | 7 | 0.38 | 3.1 | 40 % | yes |
 | `crates/chorus-client-core/src/player.rs` | 904 | 6 | 5 | 9 | 0.32 | 3.0 | 39 % | yes |
-| `crates/chorus-store/src/merge.rs` | 1598 | 7 | 6 | 11 | 0.45 | 3.0 | 30 % | yes |
+| `crates/chorus-store/src/merge.rs` | 1601 | 7 | 6 | 11 | 0.45 | 3.0 | 30 % | yes |
 | `crates/chorus-store/src/claim.rs` | 667 | 2 | 1 | 4 | 0.46 | 2.7 | 47 % | yes |
 | `crates/chorus-store/src/smart.rs` | 449 | 2 | 0 | 2 | 0.44 | 2.4 | 56 % |  |
 | `crates/chorus-store/src/identify.rs` | 1000 | 2 | 1 | 4 | 0.36 | 2.4 | 54 % |  |
@@ -75,19 +75,19 @@ shared things too (the store's seams).
 | `crates/chorus-domain/src/listen.rs` | 693 | 19 | 14 | 20 | 0.67 |  | 33 % |  |
 | `crates/chorus-client-core/src/discover.rs` | 368 | 7 | 3 | 7 | 0.67 |  | 41 % |  |
 | `crates/chorus-store/src/playlist_mirror.rs` | 444 | 5 | 2 | 5 | 0.66 |  | 35 % |  |
-| `crates/chorus-api/src/edits.rs` | 393 | 18 | 15 | 18 | 0.66 |  | 20 % |  |
+| `crates/chorus-api/src/edits.rs` | 398 | 18 | 15 | 18 | 0.66 |  | 20 % |  |
 | `crates/chorus-tui/src/ui/overlay.rs` | 603 | 15 | 12 | 15 | 0.65 |  | 24 % |  |
 | `crates/chorus-providers/src/import/mod.rs` | 358 | 8 | 5 | 8 | 0.64 |  | 23 % |  |
 | `crates/chorus-services/src/discover/mod.rs` | 375 | 17 | 14 | 18 | 0.62 |  | 27 % |  |
 | `crates/chorus-tui/src/services.rs` | 988 | 38 | 36 | 45 | 0.61 |  | 11 % |  |
 | `crates/chorus-api/src/curation.rs` | 531 | 8 | 6 | 11 | 0.61 |  | 23 % |  |
-| `crates/chorus-domain/src/stream.rs` | 744 | 23 | 18 | 27 | 0.61 |  | 16 % |  |
 | `crates/chorus-providers/src/http.rs` | 617 | 6 | 5 | 10 | 0.58 |  | 25 % |  |
 | `crates/chorus-jellyfin/src/request.rs` | 396 | 7 | 5 | 10 | 0.58 |  | 35 % |  |
 | `crates/chorus-tui/src/action.rs` | 800 | 9 | 6 | 11 | 0.57 |  | 32 % |  |
 | `crates/chorus-api/src/status.rs` | 414 | 5 | 3 | 8 | 0.56 |  | 29 % |  |
 | `crates/chorus-server/src/watcher.rs` | 815 | 3 | 2 | 7 | 0.55 |  | 29 % |  |
 | `crates/chorus-client-core/src/journal.rs` | 334 | 6 | 3 | 7 | 0.55 |  | 30 % |  |
+| `crates/chorus-domain/src/stream.rs` | 781 | 24 | 19 | 28 | 0.55 |  | 17 % |  |
 | `crates/chorus-auth/src/lib.rs` | 530 | 8 | 6 | 10 | 0.55 |  | 35 % |  |
 | `crates/chorus-api/src/pairing.rs` | 466 | 4 | 2 | 7 | 0.54 |  | 45 % |  |
 | `crates/chorus-domain/src/playlist.rs` | 425 | 14 | 11 | 14 | 0.53 |  | 28 % |  |
@@ -157,7 +157,6 @@ shared things too (the store's seams).
 | `crates/chorus-api/src/playlists.rs` | 806 | 19 | 18 | 23 | 0.34 |  | 41 % |  |
 | `crates/chorus-services/src/background.rs` | 506 | 9 | 8 | 11 | 0.33 |  | 27 % |  |
 | `crates/chorus-client-core/src/queue_sync.rs` | 514 | 3 | 2 | 5 | 0.33 |  | 44 % |  |
-| `crates/chorus-domain/src/tags.rs` | 431 | 1 | 0 | 2 | 0.33 |  | 84 % |  |
 | `crates/chorus-store/src/radio.rs` | 394 | 2 | 0 | 4 | 0.33 |  | 37 % |  |
 | `crates/chorus-client-core/src/lyrics.rs` | 341 | 8 | 7 | 12 | 0.33 |  | 23 % |  |
 | `crates/chorus-domain/src/asset.rs` | 378 | 3 | 1 | 4 | 0.33 |  | 66 % |  |
@@ -177,6 +176,7 @@ shared things too (the store's seams).
 | `crates/chorus-client-core/src/audio/decode.rs` | 361 | 1 | 0 | 2 | 0.30 |  | 58 % |  |
 | `crates/chorus-subsonic/src/lib.rs` | 941 | 3 | 2 | 6 | 0.29 |  | 38 % |  |
 | `crates/chorus-store/src/library_op.rs` | 439 | 3 | 2 | 5 | 0.29 |  | 54 % |  |
+| `crates/chorus-domain/src/tags.rs` | 428 | 1 | 0 | 3 | 0.29 |  | 67 % |  |
 | `crates/chorus-store/src/download.rs` | 628 | 8 | 7 | 10 | 0.29 |  | 30 % |  |
 | `crates/chorus-client-core/src/line.rs` | 437 | 5 | 4 | 8 | 0.28 |  | 28 % |  |
 | `crates/chorus-services/src/metadata/pictures.rs` | 521 | 8 | 7 | 10 | 0.28 |  | 36 % |  |
@@ -199,6 +199,7 @@ shared things too (the store's seams).
 | `crates/chorus-services/src/discover/stream_cache.rs` | 399 | 1 | 0 | 3 | 0.27 |  | 46 % |  |
 | `crates/chorus-store/src/lyrics.rs` | 485 | 1 | 0 | 4 | 0.27 |  | 41 % |  |
 | `crates/chorus-store/src/album_list.rs` | 588 | 2 | 1 | 5 | 0.27 |  | 38 % |  |
+| `crates/chorus-services/src/whole/artist.rs` | 554 | 2 | 1 | 5 | 0.27 |  | 41 % |  |
 | `crates/chorus-store/src/jobs.rs` | 306 | 1 | 0 | 3 | 0.27 |  | 41 % |  |
 | `crates/chorus-api/src/library.rs` | 609 | 8 | 7 | 11 | 0.26 |  | 51 % |  |
 | `crates/chorus-store/src/separate_copies.rs` | 396 | 1 | 0 | 3 | 0.26 |  | 41 % |  |
@@ -207,7 +208,6 @@ shared things too (the store's seams).
 | `crates/chorus-metadata-sources/src/musicbrainz/records.rs` | 305 | 2 | 1 | 5 | 0.25 |  | 40 % |  |
 | `crates/chorus-client-core/src/smart_draft.rs` | 332 | 2 | 1 | 3 | 0.25 |  | 60 % |  |
 | `crates/chorus-client-core/src/offline/worker.rs` | 644 | 2 | 1 | 4 | 0.25 |  | 42 % |  |
-| `crates/chorus-services/src/whole/artist.rs` | 517 | 2 | 1 | 5 | 0.24 |  | 42 % |  |
 | `crates/chorus-store/src/playlist_access.rs` | 414 | 1 | 0 | 3 | 0.24 |  | 71 % |  |
 | `crates/chorus-services/src/discover/identify.rs` | 482 | 3 | 2 | 6 | 0.24 |  | 42 % |  |
 | `crates/chorus-store/src/namesake.rs` | 619 | 1 | 0 | 2 | 0.24 |  | 53 % |  |
@@ -221,7 +221,7 @@ shared things too (the store's seams).
 | `crates/chorus-store/src/playlist_journal.rs` | 325 | 2 | 1 | 3 | 0.21 |  | 83 % |  |
 | `crates/chorus-services/src/scrobble/reports.rs` | 367 | 1 | 0 | 2 | 0.20 |  | 71 % |  |
 | `crates/chorus-store/src/playlist_folder.rs` | 345 | 3 | 2 | 5 | 0.20 |  | 39 % |  |
-| `crates/chorus-services/src/connect.rs` | 729 | 4 | 3 | 6 | 0.20 |  | 45 % |  |
+| `crates/chorus-services/src/connect.rs` | 732 | 4 | 3 | 6 | 0.20 |  | 45 % |  |
 | `crates/chorus-tui/src/page.rs` | 330 | 2 | 1 | 4 | 0.19 |  | 57 % |  |
 | `crates/chorus-services/src/suggestions.rs` | 501 | 2 | 1 | 4 | 0.18 |  | 77 % |  |
 | `crates/chorus-store/src/delivery.rs` | 314 | 2 | 1 | 3 | 0.17 |  | 72 % |  |
@@ -235,7 +235,7 @@ shared things too (the store's seams).
 | `crates/chorus-store/src/artist_graph.rs` | 327 | 2 | 1 | 4 | 0.08 |  | 40 % |  |
 | `crates/chorus-store/src/taste.rs` | 307 | 2 | 1 | 3 | 0.08 |  | 90 % |  |
 | `crates/chorus-client-core/src/media_keys.rs` | 326 | 3 | 2 | 3 | 0.00 |  | 96 % |  |
-| `crates/chorus-providers/src/extract/protocol.rs` | 459 | 3 | 3 | 3 | 0.00 |  | 36 % |  |
+| `crates/chorus-providers/src/extract/protocol.rs` | 497 | 5 | 4 | 5 | 0.00 |  | 40 % |  |
 | `crates/chorus-providers/src/stream/mod.rs` | 406 | 16 | 15 | 16 | 0.00 |  | 49 % |  |
 | `crates/chorus-store/src/album_order.rs` | 305 | 1 | 0 | 1 | 0.00 |  | 100 % |  |
 | `crates/chorus-store/src/review.rs` | 408 | 3 | 2 | 3 | 0.00 |  | 93 % |  |
@@ -257,9 +257,9 @@ shared things too (the store's seams).
 | `crates/chorus-server/src/sinks.rs` | 602 | 4 | 2 | 6 | 0.33 | -0.8 | 34 % |  |
 | `crates/chorus-tui/src/ui/views.rs` | 969 | 4 | 3 | 8 | 0.48 | -1.0 | 31 % |  |
 | `crates/chorus-server/src/main.rs` | 730 | 3 | 2 | 5 | 0.31 | -1.1 | 71 % |  |
+| `crates/chorus-store/src/edit.rs` | 956 | 3 | 2 | 6 | 0.36 | -1.2 | 28 % |  |
 | `crates/chorus-client-core/src/flat.rs` | 366 | 3 | 2 | 5 | 0.31 | -1.5 | 51 % |  |
 | `crates/chorus-domain/src/radio.rs` | 725 | 9 | 8 | 13 | 0.35 | -1.5 | 37 % |  |
-| `crates/chorus-store/src/edit.rs` | 934 | 3 | 2 | 7 | 0.34 | -2.2 | 23 % |  |
 | `crates/chorus-domain/src/lyrics.rs` | 884 | 13 | 12 | 16 | 0.40 | -2.2 | 49 % |  |
 | `crates/chorus-services/src/scanner.rs` | 812 | 8 | 7 | 13 | 0.35 | -2.5 | 43 % |  |
 | `crates/chorus-services/src/playlists.rs` | 444 | 21 | 20 | 24 | 0.43 | -3.9 | 44 % |  |

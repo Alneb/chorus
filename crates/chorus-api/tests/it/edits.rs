@@ -706,6 +706,40 @@ async fn an_artist_that_is_two_splits() {
     assert_eq!(by(&swamp).await, burial, "undo: one again");
 }
 
+/// Both artists' pages say it, each its own way round; undo takes it off both.
+#[tokio::test]
+async fn an_artist_is_said_to_be_a_member_of_another() {
+    let w = World::new().await;
+    let mut other = file("Sync/Radiohead/OK/01.opus", "Airbag", 1, Codec::Opus);
+    other.tags.album = "OK".into();
+    other.tags.artists = vec![artist("Radiohead")];
+    other.tags.album_artists = vec![artist("Radiohead")];
+    w.add(other).await;
+    let of = async |group: &str| {
+        let page = w.ok("GET", &format!("/api/library/release-groups/{}", group_id(&w, group).await), None).await;
+        page["group"]["credit"][0]["artist"].as_str().unwrap().to_owned()
+    };
+    let (person, band) = (of("Untrue").await, of("OK").await);
+    let uri = format!("/api/library/artists/{person}");
+    let body = json!({"relation": {"kind": "member_of", "outgoing": true, "artist": band, "holds": true}});
+    let (status, _) = w.call_as(&w.friend, "PATCH", &uri, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let page = w.ok("PATCH", &uri, Some(body)).await;
+    assert_eq!(
+        (page["relations"][0]["artist"].as_str(), page["relations"][0]["outgoing"].as_bool()),
+        (Some(band.as_str()), Some(true))
+    );
+    let theirs = format!("/api/library/artists/{band}/profile");
+    let page = w.ok("GET", &theirs, None).await;
+    let tie = &page["relations"][0];
+    assert_eq!(
+        (tie["artist"].as_str(), tie["outgoing"].as_bool(), tie["source"].as_str()),
+        (Some(person.as_str()), Some(false), Some("user"))
+    );
+    w.undo(&w.last_event("set_override").await).await;
+    assert_eq!(w.ok("GET", &theirs, None).await["relations"], json!([]));
+}
+
 #[tokio::test]
 async fn an_albums_artist_is_corrected_on_every_edition_survives_a_rescan_and_undoes() {
     let w = World::new().await;

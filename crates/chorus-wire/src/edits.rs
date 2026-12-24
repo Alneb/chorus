@@ -4,8 +4,8 @@
 //! `Option<Option<T>>`. Each field present becomes one journal event, undoable alone.
 
 use chorus_domain::asset::{Provenance, Service};
-use chorus_domain::catalog::ArtistKind;
-use chorus_domain::id::{CopyUid, EventUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::catalog::{ArtistKind, ArtistRelationKind};
+use chorus_domain::id::{ArtistUid, CopyUid, EventUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -24,9 +24,24 @@ pub struct ArtistEdit {
     pub sort_name: Option<Option<String>>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub disambiguation: Option<Option<String>>,
+    /// How it belongs with another artist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<RelationEdit>,
     /// What they play, the main genre first; `null`: what the sources say.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub genres: Option<Option<Vec<String>>>,
+}
+
+/// One relation between two artists, stated by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelationEdit {
+    pub kind: ArtistRelationKind,
+    /// `true`: "this artist `kind` `artist`"; `false`: "`artist` `kind` this artist".
+    pub outgoing: bool,
+    pub artist: ArtistUid,
+    /// `false` takes back what a person stated. What a source says can't be taken out.
+    pub holds: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

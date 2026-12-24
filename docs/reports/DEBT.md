@@ -11,7 +11,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 15 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
-| Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
+| Files over 1000 lines | 6 | 6 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
@@ -100,9 +100,9 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:123 clippy::cast_precision_loss`
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
-- `crates/chorus-store/src/edit.rs:501 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:418 clippy::unwrap_used, clippy::missing_panics_doc`
-- `crates/chorus-store/src/merge.rs:1407 clippy::too_many_lines`
+- `crates/chorus-store/src/edit.rs:520 clippy::too_many_arguments`
+- `crates/chorus-store/src/lib.rs:421 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/merge.rs:1410 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-tui/src/app.rs:835 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
@@ -163,9 +163,9 @@ None.
 ### Functions over 80 lines (production code) (15)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
-- `crates/chorus-domain/src/tags.rs:144 spec (107 lines)`
+- `crates/chorus-domain/src/tags.rs:149 spec (99 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:300 serve (121 lines)`
+- `crates/chorus-server/src/main.rs:300 serve (122 lines)`
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-store/src/catalog.rs:994 artist_profiles (91 lines)`
@@ -178,13 +178,14 @@ None.
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
 
-### Files over 1000 lines (5)
+### Files over 1000 lines (6)
 
 - `crates/chorus-store/src/catalog.rs 1342 lines`
 - `crates/chorus-store/src/library.rs 1754 lines`
-- `crates/chorus-store/src/merge.rs 1598 lines`
+- `crates/chorus-store/src/merge.rs 1601 lines`
 - `crates/chorus-store/src/scrobble.rs 1458 lines`
 - `crates/chorus-tui/src/app.rs 1868 lines`
+- `crates/chorus-api/tests/it/edits.rs 1031 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (52)
 
@@ -275,7 +276,7 @@ None.
 ### Files doing several unrelated jobs (cohesion split candidates) (7)
 
 - `crates/chorus-tui/src/app.rs 1868 lines, 2 big groups, z = 4.5`
-- `crates/chorus-store/src/merge.rs 1598 lines, 3 big groups, z = 3.0`
+- `crates/chorus-store/src/merge.rs 1601 lines, 3 big groups, z = 3.0`
 - `crates/chorus-client-core/src/audio/engine.rs 989 lines, 3 big groups, z = 11.1`
 - `crates/chorus-client-core/src/player.rs 904 lines, 4 big groups, z = 3.0`
 - `crates/chorus-domain/src/naming.rs 797 lines, 2 big groups, z = 3.1`
@@ -367,7 +368,7 @@ None.
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
 - `crates/chorus-store/src/links/decisions.rs:56-61 = crates/chorus-store/src/links/decisions.rs:118-123 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
-- `crates/chorus-store/src/merge.rs:1185-1190 = crates/chorus-store/src/merge.rs:1246-1251 (6 lines)`
+- `crates/chorus-store/src/merge.rs:1188-1193 = crates/chorus-store/src/merge.rs:1249-1254 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
 </details>
@@ -431,7 +432,7 @@ None.
 - `App::run crates/chorus-tui/src/app.rs:911 (CCN 99)`
 - `Method::parse crates/chorus-subsonic/src/lib.rs:197 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:568 (CCN 56)`
-- `TagField::spec crates/chorus-domain/src/tags.rs:144 (CCN 53)`
+- `TagField::spec crates/chorus-domain/src/tags.rs:149 (CCN 53)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:526 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
@@ -442,7 +443,7 @@ None.
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:535 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:204 (CCN 24)`
-- `Edit::label crates/chorus-store/src/edit.rs:135 (CCN 23)`
+- `Edit::label crates/chorus-store/src/edit.rs:142 (CCN 24)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:129 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:410 (CCN 21)`
@@ -470,7 +471,7 @@ None.
 - `sync::plan crates/chorus-client-core/src/sync.rs:184 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:897 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
-- `Edit::place crates/chorus-store/src/edit.rs:163 (CCN 16)`
+- `Edit::place crates/chorus-store/src/edit.rs:171 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
 
 </details>

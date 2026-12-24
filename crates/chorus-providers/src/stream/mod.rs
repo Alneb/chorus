@@ -3,8 +3,8 @@
 //!
 //! Adapters: [`ytmusic::YtMusic`] (filtered searches, albums, artists with related artists, the
 //! watch radio) and [`youtube::new`] (uploads that aren't on YouTube Music, the last tier),
-//! both through the `chorus-extract` sidecar ([`crate::extract::Extractor`]). B2 adds SoundCloud
-//! and Bandcamp.
+//! both through the `chorus-extract` sidecar ([`crate::extract::Extractor`]), as is
+//! [`soundcloud::new`]. [`bandcamp::Bandcamp`] is native.
 //!
 //! The trait is object-safe (boxed futures) so chorus-services holds a list of
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.

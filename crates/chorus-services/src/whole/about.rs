@@ -138,5 +138,9 @@ fn addresses(page: &ArtistRef) -> Vec<String> {
         let bare = key.trim_end_matches('/');
         return vec![format!("{bare}/"), bare.to_owned()];
     }
+    // The number is on none of SoundCloud's public pages, so MusicBrainz won't have it: the albums must tell.
+    if page.provider() == ProviderId::SoundCloud {
+        return vec![format!("https://api.soundcloud.com/users/{key}")];
+    }
     vec![format!("https://music.youtube.com/channel/{key}"), format!("https://www.youtube.com/channel/{key}")]
 }

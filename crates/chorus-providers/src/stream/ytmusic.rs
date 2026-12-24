@@ -68,8 +68,31 @@ impl YtMusic {
     }
 }
 
+/// One search as a page for each of the `kinds`, all asked for at once: `ask` gives a scope's page, `songs` is
+/// what the provider calls its songs.
+pub(crate) async fn search_pages<F>(
+    provider: ProviderId,
+    kinds: Kinds,
+    songs: SearchScope,
+    ask: impl Fn(SearchScope) -> F + Send + Sync,
+) -> Result<Vec<RemoteHit>, StreamError>
+where
+    F: Future<Output = Result<Vec<RemoteHit>, StreamError>> + Send,
+{
+    let page = |on: bool, scope| {
+        let asked = on.then(|| ask(scope));
+        async move { if let Some(page) = asked { Some(page.await) } else { None } }
+    };
+    let (songs, albums, artists) = tokio::join!(
+        page(kinds.tracks, songs),
+        page(kinds.albums, SearchScope::Albums),
+        page(kinds.artists, SearchScope::Artists),
+    );
+    merge_pages(provider, [songs, albums, artists].into_iter().flatten().collect())
+}
+
 /// Partial answers from parallel pages: what answered, or the first failure when none did.
-pub(crate) fn merge_pages(
+fn merge_pages(
     provider: ProviderId,
     pages: Vec<Result<Vec<RemoteHit>, StreamError>>,
 ) -> Result<Vec<RemoteHit>, StreamError> {
@@ -100,15 +123,7 @@ impl StreamProvider for YtMusic {
     }
 
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
-        Box::pin(async move {
-            let ask = |on: bool, scope| async move { if on { Some(self.page(q, scope).await) } else { None } };
-            let (songs, albums, artists) = tokio::join!(
-                ask(kinds.tracks, SearchScope::Songs),
-                ask(kinds.albums, SearchScope::Albums),
-                ask(kinds.artists, SearchScope::Artists),
-            );
-            merge_pages(ID, [songs, albums, artists].into_iter().flatten().collect())
-        })
+        Box::pin(search_pages(ID, kinds, SearchScope::Songs, move |scope| self.page(q, scope)))
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
@@ -120,50 +135,11 @@ impl StreamProvider for YtMusic {
     }
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
-        Box::pin(async move {
-            let AlbumRef::YtMusic(browse) = r else {
-                return Err(StreamError::BadRequest(format!("not a YouTube Music album: {}", r.key())));
-            };
-            let a = self
-                .x
-                .ask(&p::Album { browse_id: browse.clone() })
-                .await
-                .map_err(|e| StreamError::from_extract(ID, e))?;
-            let a = a.value;
-            Ok(RemoteAlbum {
-                target: r.clone(),
-                title: a.title,
-                artists: a.artists.into_iter().map(|x| x.name).collect(),
-                year: a.year,
-                album_type: a.album_type,
-                thumbnail: a.thumbnail,
-                tracks: hits_from_items(ID, &a.tracks),
-                tags: Vec::new(),
-            })
-        })
+        Box::pin(super::sidecar::album_page(&self.x, ID, r))
     }
 
     fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
-        Box::pin(async move {
-            let ArtistRef::YtMusic(channel) = r else {
-                return Err(StreamError::BadRequest(format!("not a YouTube Music artist: {}", r.key())));
-            };
-            let a = self
-                .x
-                .ask(&p::Artist { channel_id: channel.clone() })
-                .await
-                .map_err(|e| StreamError::from_extract(ID, e))?;
-            let a = a.value;
-            Ok(RemoteArtist {
-                target: r.clone(),
-                name: a.name,
-                thumbnail: a.thumbnail,
-                songs: hits_from_items(ID, &a.songs),
-                albums: hits_from_items(ID, &a.albums),
-                singles: hits_from_items(ID, &a.singles),
-                related: hits_from_items(ID, &a.related),
-            })
-        })
+        Box::pin(super::sidecar::artist_page(&self.x, ID, r))
     }
 
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {
