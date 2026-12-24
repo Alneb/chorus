@@ -12,7 +12,7 @@ use chorus_domain::id::{TrackId, TrackUid};
 use chorus_domain::scope::Scope;
 use chorus_domain::stream::StreamRef;
 use chorus_services::discover::beyond::{Beyond, FoundSong, Typed};
-use chorus_services::discover::cover;
+use chorus_services::discover::cover::fetch_found;
 use chorus_services::discover::guid::{guid, is_streams};
 use chorus_services::model::{DeviceRow, Named, TrackRow};
 use chorus_services::scrobble::now;
