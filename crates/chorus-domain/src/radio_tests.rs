@@ -101,6 +101,32 @@ fn the_same_radio_gives_the_same_plan_and_another_one_differs() {
     assert_ne!(of(7), of(8));
 }
 
+/// A song played meanwhile, or a new one, moves the others to another place in the world.
+#[test]
+fn where_a_song_stands_in_the_world_changes_nothing() {
+    let w = world();
+    let mut moved = world();
+    moved.songs.insert(0, Song { artist: 30, known: Known::New, weight: 0.0, sound: None, name: 9999 });
+    for seed in 0..10 {
+        let names = |w: &World, first: usize| -> Vec<u64> {
+            let past = [Step { song: first, back: false, went: Went::Heard }];
+            let picks = plan(w, Controls::default(), &past, &[], SHOWN, seed);
+            picks.iter().map(|p| w.songs[p.song].name).collect()
+        };
+        assert_eq!(names(&w, 0), names(&moved, 1), "seed {seed}");
+    }
+}
+
+#[test]
+fn a_song_that_left_the_world_keeps_its_place_in_the_radio() {
+    let gone = Step { song: usize::MAX, back: false, went: Went::Heard };
+    let past = [Step { song: 0, ..gone }, gone, gone, gone, gone, gone, gone];
+    for seed in 0..10 {
+        let next = plan(&world(), Controls::default(), &past, &[], 1, seed);
+        assert!(next[0].back, "six played since the start's artist, who is due: seed {seed}");
+    }
+}
+
 #[test]
 fn no_song_twice_and_an_artist_rests() {
     let w = world();
