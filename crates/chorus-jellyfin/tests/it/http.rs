@@ -1,18 +1,20 @@
 //! The requests Finamp makes, in process: a small library, sign-in, lists, a song played.
 
 use std::net::IpAddr;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
-use chorus_auth::AuthError;
 use chorus_auth::pairing::{Pairings, Started, Timing};
 use chorus_auth::password::{PasswordLogins, hash_password};
+use chorus_auth::{AuthError, ServerKey};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_domain::user::UserName;
 use chorus_jellyfin::{Door, JellyfinState, router};
+use chorus_services::discover::Discover;
 use chorus_services::listing::Lists;
 use chorus_services::scrobble::Scrobbles;
 use chorus_store::testutil::{DIR, add_file, file, seed_lib};
@@ -25,9 +27,10 @@ const WHO: &str = r#"MediaBrowser Client="Finamp", Device="Pixel 8",DeviceId="d-
 const PW: &str = "correct horse";
 
 #[derive(Debug)]
-struct TestDoor {
+pub struct TestDoor {
     passwords: PasswordLogins,
     pairings: Pairings,
+    pub key: ServerKey,
 }
 
 impl Door for TestDoor {
@@ -43,18 +46,26 @@ impl Door for TestDoor {
     fn pairings(&self) -> &Pairings {
         &self.pairings
     }
+    fn key(&self) -> &ServerKey {
+        &self.key
+    }
 }
 
-struct World {
+pub struct World {
     app: axum::Router,
-    store: Store,
-    door: Arc<TestDoor>,
+    pub store: Store,
+    pub door: Arc<TestDoor>,
     user: UserId,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 /// Three songs on two albums by one artist; "Swim" is newer and has its file on disk.
 async fn world() -> World {
+    world_over(Discover::none()).await
+}
+
+/// The same with these providers.
+pub async fn world_over(discover: Discover) -> World {
     let dir = tempfile::tempdir().unwrap();
     let lib = dir.path().join("lib");
     std::fs::create_dir_all(lib.join("Swim")).unwrap();
@@ -74,41 +85,54 @@ async fn world() -> World {
     let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.set_password_hash(user, Some(&hash_password(PW).unwrap())).await.unwrap();
     tx.commit().await.unwrap();
-    let door = Arc::new(TestDoor { passwords: PasswordLogins::default(), pairings: Pairings::new(Timing::default()) });
+    let app = app_over(&store, dir.path(), discover).await;
+    World { app: app.0, store, door: app.1, user, dir }
+}
+
+/// The adapter as a server started in `dir` has it.
+async fn app_over(store: &Store, dir: &Path, discover: Discover) -> (axum::Router, Arc<TestDoor>) {
+    let key = ServerKey::load_or_create(&dir.join("server.key")).unwrap();
+    let (passwords, pairings) = (PasswordLogins::default(), Pairings::new(Timing::default()));
+    let door = Arc::new(TestDoor { passwords, pairings, key });
     let state = JellyfinState {
         store: store.clone(),
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
-        transcoder: chorus_services::transcode::Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
-        art: chorus_services::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap(),
-        discover: chorus_services::discover::Discover::none(),
+        transcoder: chorus_services::transcode::Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
+        art: chorus_services::art::ArtCache::new(dir.join("art"), 1 << 20).unwrap(),
+        discover,
         scrobbles: Scrobbles::new(store.clone()),
         door: door.clone(),
         server_id: "0".repeat(32),
         lists: Lists::default(),
     };
-    World { app: router(Arc::new(state)), store, door, user, _dir: dir }
+    (router(Arc::new(state)), door)
 }
 
 impl World {
-    async fn send(&self, method: &str, path: &str, auth: &str, body: Option<Value>) -> (StatusCode, Vec<u8>) {
+    /// The server stops and starts: what it had in memory is gone.
+    pub async fn restart(&mut self, discover: Discover) {
+        (self.app, self.door) = app_over(&self.store, self.dir.path(), discover).await;
+    }
+
+    pub async fn send(&self, method: &str, path: &str, auth: &str, body: Option<Value>) -> (StatusCode, Vec<u8>) {
         let req = Request::builder().method(method).uri(format!("/jellyfin{path}")).header(header::AUTHORIZATION, auth);
         let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
         let resp = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
         (resp.status(), resp.into_body().collect().await.unwrap().to_bytes().to_vec())
     }
 
-    async fn json(&self, method: &str, path: &str, auth: &str, body: Option<Value>) -> Value {
+    pub async fn json(&self, method: &str, path: &str, auth: &str, body: Option<Value>) -> Value {
         let (status, bytes) = self.send(method, path, auth, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {}", String::from_utf8_lossy(&bytes));
         if bytes.is_empty() { Value::Null } else { serde_json::from_slice(&bytes).unwrap() }
     }
 
-    async fn get(&self, path: &str, auth: &str) -> Value {
+    pub async fn get(&self, path: &str, auth: &str) -> Value {
         self.json("GET", path, auth, None).await
     }
 
     /// Sign in with the password: the header later requests carry, and the user's id.
-    async fn sign_in(&self) -> (String, String) {
+    pub async fn sign_in(&self) -> (String, String) {
         let body = json!({ "Username": "owner", "Pw": PW });
         let r = self.json("POST", "/Users/AuthenticateByName", WHO, Some(body)).await;
         let token = r["AccessToken"].as_str().unwrap();
@@ -121,11 +145,11 @@ impl World {
     }
 }
 
-fn names(list: &Value) -> Vec<&str> {
+pub fn names(list: &Value) -> Vec<&str> {
     list["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap()).collect()
 }
 
-fn id(item: &Value) -> &str {
+pub fn id(item: &Value) -> &str {
     item["Id"].as_str().unwrap()
 }
 

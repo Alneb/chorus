@@ -10,6 +10,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::rating::Stars;
 use chorus_domain::time::UnixMs;
+use chorus_services::discover::beyond::FoundSong;
 use chorus_services::listing::Marks;
 use chorus_services::model::{AlbumRow, ArtistRow, GenreRow, PlaylistRow, RowSource, TrackRow};
 use chorus_services::romanise::reading;
@@ -97,21 +98,26 @@ impl Look<'_> {
     pub fn song(&self, t: &TrackRow) -> Value {
         let (id, album) = (guid(t.uid.uuid()), guid(t.album_uid.uuid()));
         let p = &self.marks.personal;
-        let artists = credited(&t.artist, t.artist_uid.map(Uid::uuid));
         let of_album = self.albums.get(&t.album_id.raw());
         let lead = of_album.map_or(t.artist.as_str(), |a| a.artist.as_str());
         let lead_id = of_album.map_or(t.artist_uid, |a| a.artist_uid);
-        let mut out = json!({
-            "Name": t.title, "ServerId": self.server, "Id": id, "Type": "Audio", "MediaType": "Audio", "IsFolder": false,
-            "SortName": sort_key(&reading(&t.title, []), KeyKind::Text), "CanDownload": true, "LocationType": "FileSystem",
-            "RunTimeTicks": ticks(t.duration_ms.unwrap_or(0)), "Container": container(t),
-            "Album": t.album, "AlbumId": album, "ParentId": album, "AlbumPrimaryImageTag": album,
-            "AlbumArtist": lead, "AlbumArtists": credited(lead, lead_id.map(Uid::uuid)),
-            "Artists": [t.artist], "ArtistItems": artists,
-            "Genres": t.genres, "GenreItems": self.genre_items(&t.genres), "ImageTags": {}, "BackdropImageTags": [],
-            "UserData": user_data(&id, p.tracks.contains_key(&t.id), p.track_ratings.get(&t.id).copied(),
-                self.marks.song_plays.get(&t.id.raw())),
-        });
+        let marks = user_data(
+            &id,
+            p.tracks.contains_key(&t.id),
+            p.track_ratings.get(&t.id).copied(),
+            self.marks.song_plays.get(&t.id.raw()),
+        );
+        let mut out = Sound::of(t).item(self.server, &marks);
+        out["Album"] = json!(t.album);
+        out["AlbumId"] = json!(album);
+        out["ParentId"] = json!(album);
+        out["AlbumPrimaryImageTag"] = json!(album);
+        out["AlbumArtist"] = json!(lead);
+        out["AlbumArtists"] = credited(lead, lead_id.map(Uid::uuid));
+        out["Artists"] = json!([t.artist]);
+        out["ArtistItems"] = credited(&t.artist, t.artist_uid.map(Uid::uuid));
+        out["Genres"] = json!(t.genres);
+        out["GenreItems"] = self.genre_items(&t.genres);
         premiere(&mut out, t.year);
         if let Some(n) = t.number {
             out["IndexNumber"] = json!(n);
@@ -124,8 +130,7 @@ impl Look<'_> {
             out["NormalizationGain"] = json!(l.track.gain_db(0.0));
         }
         if self.sources {
-            out["MediaSources"] = json!([source(t, false)]);
-            out["MediaStreams"] = out["MediaSources"][0]["MediaStreams"].clone();
+            with_source(&mut out, source(t, false));
         }
         out
     }
@@ -194,38 +199,104 @@ pub(crate) fn container(t: &TrackRow) -> String {
     by_name.unwrap_or_else(|| t.codec.as_str().to_owned())
 }
 
+fn with_source(out: &mut Value, source: Value) {
+    out["MediaStreams"] = source["MediaStreams"].clone();
+    out["MediaSources"] = Value::Array(vec![source]);
+}
+
+/// A song that only a streaming provider has yet, as a search showed it. It has no album or artist to open.
+pub(crate) fn found(server: &str, id: Uuid, song: &FoundSong, sources: bool) -> Value {
+    let id = guid(id);
+    let provider = song.stream.provider();
+    let sound = Sound {
+        id: id.clone(),
+        title: &song.title,
+        container: provider.container().to_owned(),
+        codec: provider.usual_codec(),
+        kbps: None,
+        size: None,
+        duration_ms: song.duration_ms.unwrap_or(0),
+    };
+    let mut out = sound.item(server, &user_data(&id, false, None, None));
+    out["ParentId"] = json!(guid(LIBRARY));
+    out["Artists"] = json!(song.artists);
+    out["AlbumArtist"] = json!(song.artists.first());
+    if let Some(album) = &song.album {
+        out["Album"] = json!(album);
+    }
+    if song.picture.is_some() {
+        out["ImageTags"] = json!({ "Primary": id });
+    }
+    premiere(&mut out, song.year);
+    if sources {
+        with_source(&mut out, sound.source(false));
+    }
+    out
+}
+
 /// The one file of a song. Every app can play it as it is through `/Items/{id}/File`, or ask for a
 /// transcode at `/Audio/{id}/…`. `lyrics`: it has some (apps ask for them only then).
 pub(crate) fn source(t: &TrackRow, lyrics: bool) -> Value {
-    let id = guid(t.uid.uuid());
-    let (codec, kbps) = t.sent_as();
-    let bit_rate = kbps.map(|k| k.saturating_mul(1_000));
-    let mut streams = vec![media_stream("Audio", 0)];
-    streams[0]["Codec"] = json!(codec.as_str());
-    streams[0]["DisplayTitle"] = json!(shown(codec, kbps));
-    streams[0]["BitRate"] = json!(bit_rate);
-    streams[0]["IsDefault"] = json!(true);
-    if lyrics {
-        streams.push(media_stream("Lyric", 1));
-        streams[1]["Codec"] = json!("lrc");
-        streams[1]["IsExternal"] = json!(true);
-        streams[1]["IsTextSubtitleStream"] = json!(true);
+    Sound::of(t).source(lyrics)
+}
+
+/// What is said of every song, wherever it comes from.
+struct Sound<'a> {
+    id: String,
+    title: &'a str,
+    container: String,
+    codec: Codec,
+    kbps: Option<u32>,
+    size: Option<u64>,
+    duration_ms: u64,
+}
+
+impl<'a> Sound<'a> {
+    fn of(t: &'a TrackRow) -> Self {
+        let (codec, kbps) = t.sent_as();
+        // A stream comes through this server like a file does, so it isn't "remote" to the app (which would
+        // look for an address of its own); how long it is in bytes nobody knows before it is fetched, nor how long a
+        // part of a file is before it is cut.
+        let size = match &t.source {
+            RowSource::File { size, part: false, .. } => Some(*size),
+            RowSource::File { .. } | RowSource::Stream(_) => None,
+        };
+        let duration_ms = t.duration_ms.unwrap_or(0);
+        Self { id: guid(t.uid.uuid()), title: &t.title, container: container(t), codec, kbps, size, duration_ms }
     }
-    // A stream comes through this server like a file does, so it isn't "remote" to the app (which would
-    // look for an address of its own); how long it is in bytes nobody knows before it is fetched, nor how long a part
-    // of a file is before it is cut.
-    let size = match &t.source {
-        RowSource::File { size, part: false, .. } => Some(*size),
-        RowSource::File { .. } | RowSource::Stream(_) => None,
-    };
-    json!({
-        "Id": id, "Name": t.title, "Protocol": "File", "Type": "Default", "Container": container(t), "Size": size,
-        "Bitrate": bit_rate, "RunTimeTicks": ticks(t.duration_ms.unwrap_or(0)), "ETag": id,
-        "IsRemote": false, "SupportsTranscoding": true, "SupportsDirectStream": true, "SupportsDirectPlay": true,
-        "IsInfiniteStream": false, "RequiresOpening": false, "RequiresClosing": false, "RequiresLooping": false,
-        "SupportsProbing": true, "ReadAtNativeFramerate": false, "IgnoreDts": false, "IgnoreIndex": false,
-        "GenPtsInput": false, "DefaultAudioStreamIndex": 0, "MediaStreams": streams, "MediaAttachments": [], "Formats": [],
-    })
+
+    fn item(&self, server: &str, marks: &Value) -> Value {
+        json!({
+            "Name": self.title, "ServerId": server, "Id": self.id, "Type": "Audio", "MediaType": "Audio", "IsFolder": false,
+            "SortName": sort_key(&reading(self.title, []), KeyKind::Text), "CanDownload": true, "LocationType": "FileSystem",
+            "RunTimeTicks": ticks(self.duration_ms), "Container": self.container,
+            "AlbumArtists": [], "Artists": [], "ArtistItems": [], "Genres": [], "GenreItems": [],
+            "ImageTags": {}, "BackdropImageTags": [], "UserData": marks,
+        })
+    }
+
+    fn source(&self, lyrics: bool) -> Value {
+        let bit_rate = self.kbps.map(|k| k.saturating_mul(1_000));
+        let mut streams = vec![media_stream("Audio", 0)];
+        streams[0]["Codec"] = json!(self.codec.as_str());
+        streams[0]["DisplayTitle"] = json!(shown(self.codec, self.kbps));
+        streams[0]["BitRate"] = json!(bit_rate);
+        streams[0]["IsDefault"] = json!(true);
+        if lyrics {
+            streams.push(media_stream("Lyric", 1));
+            streams[1]["Codec"] = json!("lrc");
+            streams[1]["IsExternal"] = json!(true);
+            streams[1]["IsTextSubtitleStream"] = json!(true);
+        }
+        json!({
+            "Id": self.id, "Name": self.title, "Protocol": "File", "Type": "Default", "Container": self.container,
+            "Size": self.size, "Bitrate": bit_rate, "RunTimeTicks": ticks(self.duration_ms), "ETag": self.id,
+            "IsRemote": false, "SupportsTranscoding": true, "SupportsDirectStream": true, "SupportsDirectPlay": true,
+            "IsInfiniteStream": false, "RequiresOpening": false, "RequiresClosing": false, "RequiresLooping": false,
+            "SupportsProbing": true, "ReadAtNativeFramerate": false, "IgnoreDts": false, "IgnoreIndex": false,
+            "GenPtsInput": false, "DefaultAudioStreamIndex": 0, "MediaStreams": streams, "MediaAttachments": [], "Formats": [],
+        })
+    }
 }
 
 fn media_stream(kind: &str, index: u32) -> Value {

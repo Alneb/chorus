@@ -7,7 +7,8 @@
 //! * **One route,** dispatched here: Jellyfin's paths and query names ignore case, and its apps
 //!   rely on it (`/Audio/{id}/Universal`, `userId`, `UserId`).
 //! * **Ids** are chorus's public uuids without dashes, as Jellyfin writes its own. They don't say
-//!   their kind, so one read finds it (`Ids::named`).
+//!   their kind, so one read finds it (`Ids::named`). A song that only a streaming service has yet has an id
+//!   made from its stream ([`found`]).
 //! * **Signing in** gives the app a device of its own with an API key, revoked like any other
 //!   ([`account`]). Quick Connect is chorus's pairing under Jellyfin's names.
 //! * **Plays** are reported as playback, not as finished scrobbles: chorus judges them by its own
@@ -17,6 +18,7 @@
 
 mod account;
 mod dto;
+mod found;
 mod items;
 mod marks;
 mod media;
@@ -34,9 +36,9 @@ use axum::extract::{Request, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
-use chorus_auth::AuthError;
 use chorus_auth::pairing::{Pairings, Started};
 use chorus_auth::password::PasswordLogins;
+use chorus_auth::{AuthError, ServerKey};
 use chorus_domain::scope::Scope;
 use chorus_services::art::ArtCache;
 use chorus_services::discover::Discover;
@@ -53,7 +55,7 @@ use crate::request::{Call, Refused};
 pub const BASE: &str = "/jellyfin";
 
 /// How people sign in on this server: what the native API already has, so both share their limits
-/// (failed passwords, pairings started). The server binary implements it.
+/// (failed passwords, pairings started), and the key behind it. The server binary implements it.
 pub trait Door: fmt::Debug + Send + Sync {
     /// Password logins, when this server has them.
     fn passwords(&self) -> Option<&PasswordLogins>;
@@ -62,6 +64,8 @@ pub trait Door: fmt::Debug + Send + Sync {
     /// Start a pairing for a device so named. `None`: too many from this address.
     fn start_pairing(&self, name: &str, from: Option<IpAddr>) -> Result<Option<Started>, AuthError>;
     fn pairings(&self) -> &Pairings;
+    /// What the ids of found songs are made with.
+    fn key(&self) -> &ServerKey;
 }
 
 /// What the adapter needs.
@@ -142,7 +146,7 @@ async fn answer(app: &Arc<JellyfinState>, call: Call) -> Result<Response, Refuse
         }
         ["audio", _, "lyrics"] | ["items", _, "playbackinfo"] => {
             need(Scope::Library)?;
-            media::about(app, device.user.id, &path).await
+            media::about(app, &device, &path).await
         }
         ["audio", _, ..] | ["items", _, "file" | "download"] => {
             need(Scope::Stream)?;

@@ -12,6 +12,7 @@ use chorus_services::model::{DeviceRow, Named, NewEntry, Place};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::found::{Forgotten, used_all};
 use crate::items::Looks;
 use crate::request::{Call, Refused, field, guid, named, parse_ids, text};
 use crate::{JellyfinState, dto};
@@ -130,7 +131,7 @@ pub(crate) async fn songs(
 /// New entries for the songs these ids name; an album is its songs, a playlist its own.
 async fn entries(app: &JellyfinState, device: &DeviceRow, ids: &[Uuid]) -> Result<Vec<NewEntry>, Refused> {
     let svc = app.svc();
-    let found = svc.ids().named(ids).await?;
+    let found = used_all(app, device, ids, Forgotten::Ask).await?;
     let mut recordings: Vec<RecordingId> = Vec::new();
     for id in ids {
         match found.get(id) {
