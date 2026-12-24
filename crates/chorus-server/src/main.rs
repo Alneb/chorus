@@ -134,6 +134,9 @@ enum Cmd {
         #[command(subcommand)]
         cmd: chorus_server::discover::ExtractCmd,
     },
+    /// The files' own tags: what they hold, writing what the library knows into them, and taking that back. Files
+    /// are changed only by `apply` and `undo`.
+    Tags(chorus_server::tags_cmd::TagsArgs),
     /// How well the shufflers keep artists and albums apart on this library (read-only; a
     /// developer's measurement, SHUFFLE.md §Measured).
     ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
@@ -673,6 +676,7 @@ async fn main() -> anyhow::Result<()> {
             let art = beside_db(&cli.db, "art-cache");
             chorus_server::metadata::run(&store, &cli.musicbrainz, &cli.metadata, &art, cmd).await?;
         }
+        Cmd::Tags(args) => chorus_server::tags_cmd::run(&store, &beside_db(&cli.db, "art-cache"), args).await?,
         Cmd::Playlist { root, cmd } => {
             let root = root.context("--root (or CHORUS_LIBRARY) is required")?;
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;

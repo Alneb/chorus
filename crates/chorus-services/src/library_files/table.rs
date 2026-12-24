@@ -4,7 +4,7 @@ use std::path::Path;
 
 use chorus_domain::path::LibPath;
 use chorus_domain::tags::{TagField, TagSet};
-use chorus_store::{FileScope, Store};
+use chorus_store::{FileScope, IndexedFile, Store};
 
 use super::native::{NativeTags, type_of};
 use super::ops::{OpError, files_of};
@@ -26,10 +26,13 @@ pub struct Held {
 
 /// Read `fields` from the files of `scopes`, in the order of their paths.
 pub(super) async fn held(store: &Store, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
-    let files = files_of(store, scopes, MOST_ROWS).await?;
+    held_in(files_of(store, scopes, MOST_ROWS).await?, fields).await
+}
+
+pub(super) async fn held_in(files: Vec<IndexedFile>, fields: &[TagField]) -> Result<Vec<Held>, OpError> {
     let fields = fields.to_vec();
     let read = move || {
-        let row = |f: chorus_store::IndexedFile| {
+        let row = |f: IndexedFile| {
             let path = f.at.abs();
             let (tags, why) = match tags_in(&path, &fields) {
                 Ok(tags) => (tags, writable(&path).err().map(|e| e.to_string())),

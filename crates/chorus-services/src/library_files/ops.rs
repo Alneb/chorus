@@ -25,7 +25,7 @@ use super::rewrite::{
     Seen, WriteRefusal, copy_path, fingerprint, pictured, put, raw_tags, rewrite_tags, same, writable,
 };
 use super::said;
-use super::table::{Held, held};
+use super::table::{Held, MOST_ROWS, held, held_in};
 use crate::art::ArtCache;
 use crate::hearing::Ears;
 use crate::library_writes::permit;
@@ -85,6 +85,22 @@ pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -
     if files.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
     }
+    not_too_many(files, most)
+}
+
+/// The library's files that `paths` (whole ones) name or have below them, each once.
+async fn files_under(store: &Store, paths: &[PathBuf], most: usize) -> Result<Vec<IndexedFile>, OpError> {
+    let mut files = store.files_in(FileScope::Everything).await?;
+    let mut seen = HashSet::new();
+    files.retain(|f| seen.insert(f.file) && paths.iter().any(|p| f.at.abs().starts_with(p)));
+    // A mistyped one must not pass unseen among the others.
+    if let Some(none) = paths.iter().find(|p| !files.iter().any(|f| f.at.abs().starts_with(p))) {
+        return Err(OpError::Refused(format!("the library has no song at {}", none.display())));
+    }
+    not_too_many(files, most)
+}
+
+fn not_too_many(files: Vec<IndexedFile>, most: usize) -> Result<Vec<IndexedFile>, OpError> {
     if files.len() > most {
         return Err(OpError::Refused(format!("{} files at once; at most {most}", files.len())));
     }
@@ -93,8 +109,11 @@ pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -
 
 /// Look at the files and say what writing `fill` into them would change. Nothing is written.
 pub async fn plan(shelf: Shelf<'_>, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+    plan_for(shelf, user, files_of(shelf.store, scopes, MOST_FILES).await?, fill).await
+}
+
+async fn plan_for(shelf: Shelf<'_>, user: UserId, mut files: Vec<IndexedFile>, fill: &Fill) -> Result<OpRow, OpError> {
     let store = shelf.store;
-    let mut files = files_of(store, scopes, MOST_FILES).await?;
     let all = match fill {
         Fill::Typed(sets) => typed(sets)?,
         Fill::Library(_) | Fill::Each(_) => Vec::new(),
@@ -459,6 +478,53 @@ impl TagWrites<'_> {
     pub async fn held(&self, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
         held(self.store, scopes, fields).await
     }
+
+    /// [`Self::plan`] for the files at or below `paths` (whole ones), as a person at the server's shell names them.
+    ///
+    /// # Errors
+    /// The library has nothing at one of them, or too many files.
+    pub async fn plan_under(
+        &self,
+        art: &ArtCache,
+        user: UserId,
+        paths: &[PathBuf],
+        fill: &Fill,
+    ) -> Result<OpRow, OpError> {
+        let files = files_under(self.store, paths, MOST_FILES).await?;
+        plan_for(Shelf { store: self.store, art }, user, files, fill).await
+    }
+
+    /// [`Self::held`] for the files at or below `paths`.
+    ///
+    /// # Errors
+    /// As [`Self::plan_under`].
+    pub async fn held_under(&self, paths: &[PathBuf], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
+        held_in(files_under(self.store, paths, MOST_ROWS).await?, fields).await
+    }
+
+    /// Write the plan `uuid` and wait for it, outside the server: `chorusd tags`. Whoever calls scans afterwards.
+    ///
+    /// # Errors
+    /// As [`Scans::write_tags`], and while another change to the files is under way.
+    pub async fn write(&self, art: &ArtCache, ears: &Ears, uuid: &str) -> Result<OpRow, OpError> {
+        // The server's own lock holds only inside it.
+        if !self.store.running_library_ops().await?.is_empty() {
+            return Err(OpError::Refused(
+                "another change to the files is under way; one that was cut off ends when the server starts again"
+                    .into(),
+            ));
+        }
+        let plan = self.store.library_op(uuid).await?.ok_or(OpError::NotFound)?;
+        apply(Shelf { store: self.store, art }, ears, uuid, &plan.plan_hash).await
+    }
+
+    /// The plan that takes back what `uuid` wrote (`only`: in these of its files), for [`Self::write`].
+    ///
+    /// # Errors
+    /// As [`Scans::take_back_tags`].
+    pub async fn plan_back(&self, user: UserId, uuid: &str, only: Option<&[u32]>) -> Result<OpRow, OpError> {
+        way_back(self.store, user, uuid, only).await
+    }
 }
 
 impl Scans {
@@ -502,7 +568,6 @@ impl Scans {
 }
 
 /// [`Scans::write_tags`], waited for.
-#[cfg(test)]
 pub(super) async fn apply(shelf: Shelf<'_>, ears: &Ears, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
     let store = shelf.store;
     let op = begin(store, OpKind::TagWrite, uuid, plan_hash).await?;
