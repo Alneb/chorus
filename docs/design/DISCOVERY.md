@@ -680,7 +680,7 @@ An audio CD put into a drive of the server is copied into the library by itself 
    counts once two looks agree. Drives that a remote console pretends to have are left out.
 2. **Which disc.** `cyanrip` reads the table of contents, which gives MusicBrainz's disc id. Of several releases with
    that id, the one with the disc's own barcode is taken, else an official one, with a cover, the earliest. A disc that
-   is in the library already is left alone.
+   was copied already is left alone.
 3. **The drive's offset.** Every kind of drive reads a fixed number of samples too early or too late. It is found out
    once per model, with the first disc other people have copied too, and kept.
 4. **Copying.** Every part is read until two readings agree. Each song is then compared with other people's copies

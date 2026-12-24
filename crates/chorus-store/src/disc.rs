@@ -169,6 +169,12 @@ impl WriteTx<'_> {
         Ok(())
     }
 
+    /// The server stopped amid these: they wait to be in a drive again.
+    pub async fn discs_broken_off(&mut self) -> Result<()> {
+        sqlx::query("UPDATE disc SET state = 'waiting' WHERE state = 'copying'").execute(self.conn()).await?;
+        Ok(())
+    }
+
     /// Copy it once more when it is next in a drive. `false`: there is no such disc, or it is being copied now.
     pub async fn disc_again(&mut self, disc: i64) -> Result<bool> {
         let done = sqlx::query("UPDATE disc SET state = 'waiting' WHERE id = ? AND state <> 'copying'")
@@ -346,6 +352,21 @@ mod tests {
         let all = store.discs(10).await.unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!((all[0].state, all[0].trouble.as_deref()), (DiscState::Failed, Some("the drive went away")));
+    }
+
+    #[tokio::test]
+    async fn a_disc_the_server_stopped_amid_waits_to_be_put_in_again() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let (left, done) = (tx.disc_begun(&disc('a')).await.unwrap(), tx.disc_begun(&disc('b')).await.unwrap());
+        tx.disc_ended(done, None).await.unwrap();
+        tx.discs_broken_off().await.unwrap();
+        tx.commit().await.unwrap();
+        let states: Vec<_> = store.discs(9).await.unwrap().iter().map(|d| (d.id, d.state)).collect();
+        assert!(
+            states.contains(&(left, DiscState::Waiting)) && states.contains(&(done, DiscState::Done)),
+            "{states:?}"
+        );
     }
 
     #[tokio::test]

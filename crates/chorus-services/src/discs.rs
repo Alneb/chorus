@@ -202,6 +202,9 @@ impl Copier {
             info!(stage = "cd", tool = %self.0.tool.0.display(), "not here: audio CDs aren't copied");
             return;
         }
+        if let Err(e) = self.pick_up().await {
+            warn!(stage = "cd", "the discs of before can't be looked up: {e}");
+        }
         let mut last: HashMap<String, Disc> = HashMap::new();
         let mut busy: HashMap<String, AbortHandle> = HashMap::new();
         // Dropped with this: a copy doesn't outlive the server.
@@ -236,6 +239,13 @@ impl Copier {
             }
             tokio::time::sleep(LOOK).await;
         }
+    }
+
+    async fn pick_up(&self) -> Result<(), chorus_store::StoreError> {
+        let mut tx = self.0.store.write().await?;
+        tx.discs_broken_off().await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The drives without a copy going on, as they are now.
