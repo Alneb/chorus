@@ -325,9 +325,9 @@ mod tests {
             ]
         );
         let genre = LibraryRef::Genre(uid(6));
-        let named = EventDto { from: Some(genre), ..event(3, EventKind::Rename, None, None) };
-        assert!(keys(&[], std::slice::from_ref(&named)).is_empty(), "no document to look up");
-        assert_eq!(event_lines(&[named], &names), ["renamed a genre · ana"]);
+        let renamed = EventDto { from: Some(genre), ..event(3, EventKind::Rename, None, None) };
+        assert!(keys(&[], std::slice::from_ref(&renamed)).is_empty(), "no document to look up");
+        assert_eq!(event_lines(&[renamed], &names), ["renamed a genre · ana"]);
         let doc = serde_json::json!({"edition": {"title": "Untrue"}, "tracks": []});
         assert_eq!(text_in(&doc, "title"), Some("Untrue"), "a page wraps its entity");
     }
