@@ -200,7 +200,8 @@ tracks' ISRCs, then title and artist. At most five full records are read per edi
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
 tells the editions apart.
 
-**Songs on their own** are looked for by ISRC, then by artist and title. One is linked only when a single record fits, and
+**Songs on their own** are looked for by ISRC, then by artist and title. A stream has no ISRC of its own, so the local
+catalogue's is asked with when it knows the song. One is linked only when a single record fits, and
 no question is asked otherwise.
 
 **A search by a person** uses the same sources through `POST /api/metadata/lookup` (§11). Candidates for an edition are
@@ -250,7 +251,8 @@ a shorter interval.
 One request a second is little for a library of streamed songs, so chorus asks for less and in order:
 
 - **Ten questions in one request.** Most streamed songs aren't in MusicBrainz, and one answer says so of ten of them. If the
-  answer is longer than one page (100 hits), the ten are halved. Questions by id, barcode or ISRC still go one release at a time.
+  answer is longer than one page (100 hits), the ten are halved. Questions by id or
+  barcode still go one release at a time.
 - **Only albums with our title are read whole.** No other can be ours.
 - **People first.** What somebody waits for goes before the background's requests.
 - **Failures are tried again:** three times in the background, once while somebody waits. **Why:** MusicBrainz often answers

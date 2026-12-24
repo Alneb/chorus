@@ -41,6 +41,8 @@ pub mod pictures;
 mod pictures_tests;
 pub mod relations;
 pub mod songs;
+#[cfg(test)]
+mod songs_tests;
 
 use std::future::Future;
 use std::pin::Pin;
