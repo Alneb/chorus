@@ -230,8 +230,8 @@ pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, OriginPlay, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
-#[cfg(any(test, feature = "test-util"))]
 pub use series::SeriesRow;
+#[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};
