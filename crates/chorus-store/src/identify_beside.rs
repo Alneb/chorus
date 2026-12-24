@@ -2,6 +2,7 @@
 //! for what comes of it (`identify.rs` has the passes).
 
 use std::pin::Pin;
+use std::time::Duration;
 
 use sqlx::sqlite::SqliteConnection;
 
@@ -13,14 +14,16 @@ use crate::{Result, Store, WriteTx};
 /// What reads and judges a kind, on the connection it is given.
 type Judge<T> = for<'c> fn(&'c mut SqliteConnection) -> Pin<Box<dyn Future<Output = Result<T>> + Send + 'c>>;
 
-/// Judged this often without the writer before it is held for the judging. Just after a start every job changes the
-/// library, and judging it under the writer kept what people save waiting for seconds.
-const TRIES: u32 = 4;
+/// The seconds waited before each try to judge without the writer; after the last it is held for the judging. Just
+/// after a start every job changes the library for a minute or so, and judging it under the writer kept what people
+/// save waiting for five seconds.
+const PAUSES: [u64; 7] = [0, 0, 1, 3, 8, 20, 40];
 
 impl Store {
     /// What `judge` finds, and the writer to apply it with: the library is as it was judged.
     async fn judged<T>(&self, judge: Judge<T>) -> Result<(WriteTx, T)> {
-        for _ in 0..TRIES {
+        for pause in PAUSES {
+            tokio::time::sleep(Duration::from_secs(pause)).await;
             let (at, found) = {
                 let mut conn = self.reader().acquire().await?;
                 (generation(&mut conn).await?, judge(&mut conn).await?)

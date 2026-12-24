@@ -18,6 +18,8 @@ use super::MetadataError;
 const SURE: f64 = 0.9;
 /// Artists looked at in one read.
 const PAGE: u32 = 500;
+/// Links stored in one write: at a start many wait for the writer, so neither one by one nor all at once.
+const TOGETHER: usize = 50;
 
 fn cores<'a>(titles: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
     titles.map(|t| Title::parse(t).core_key().into_string()).filter(|c| !c.is_empty()).collect()
@@ -68,16 +70,14 @@ pub async fn identify_artists(store: &Store, map: &dyn MusicMap) -> Result<u32, 
         for ours in &page {
             found.extend(link(ours, &map.called(&ours.key).await?));
         }
-        if found.is_empty() {
-            continue;
+        for some in found.chunks(TOGETHER) {
+            let mut tx = store.write().await?;
+            for (link, why) in some {
+                let linked = tx.link_source((link.entity, link.id), std::slice::from_ref(link), why).await?;
+                done += u32::from(linked.added > 0);
+            }
+            tx.commit().await?;
         }
-        // Together: at a start many wait for the writer, and each of these would wait anew.
-        let mut tx = store.write().await?;
-        for (link, why) in found {
-            let linked = tx.link_source((link.entity, link.id), std::slice::from_ref(&link), &why).await?;
-            done += u32::from(linked.added > 0);
-        }
-        tx.commit().await?;
     }
     if done > 0 {
         info!(artists = done, "artists named by the map of music");
