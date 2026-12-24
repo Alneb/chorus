@@ -81,7 +81,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 | Listening | `play`, `play_event`, `listen`, `listen_link`, `listen_link_block`, `listen_tombstone`, `mb_lookup` | no |
 | Forwarding | `scrobble_account`, `outbox`, `sink_ack`, `sink_job` | no |
 | Marks | `liked`, `star`, `rating`, `exclusion`, `bookmark`, `copy_preference`, `copy_rule` | no |
-| Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted` | no |
+| Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted`, `playlist_on_lb`, `playlist_follow` | no |
 | Queue | `play_queue`, `past_queue` | no |
 | Streams and downloads | `download`, `album_save`, `suggestion`, `artist_top`, `extractor_env` | no |
 | Sync | `change` | no |
@@ -156,6 +156,9 @@ Listens, likes and playlists point at recordings, and a disk that is away for a 
   CSV.
 - A playlist is `static`, `smart` (made from rules, refreshed every 10 minutes), `external` or `generated`. Only a static
   one can be edited by hand; any can be copied.
+- An external one with a row in `playlist_follow` is read again from its source and never edited here; `playlist_on_lb`
+  says how a playlist stands that is kept at ListenBrainz
+  ([Playlists at ListenBrainz](SINKS-IMPORTS.md#playlists-at-listenbrainz)).
 - An entry points at a recording, or keeps what is known about a song that was not found.
 - A deleted playlist is kept whole for 30 days. A deleted import is not imported again.
 - When a user is erased, a trigger hands their shared playlists to another member
