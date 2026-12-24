@@ -1,7 +1,6 @@
 <script lang="ts" generics="T">
   // A list of which only the first are shown until somebody asks for the rest.
   import type { Snippet } from "svelte";
-  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
   const { of, few = 10, row }: { of: readonly T[]; few?: number; row: Snippet<[T]> } = $props();
   let all = $state(false);
 </script>
