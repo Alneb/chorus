@@ -20,6 +20,7 @@ use chorus_metadata_sources::fanart::{self, Fanart};
 use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
 use chorus_metadata_sources::music_map::MapFile;
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
+use chorus_metadata_sources::song_map::SongFile;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
 use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz};
@@ -71,6 +72,8 @@ pub enum MetadataCmd {
 
 /// The name a map of music is found by in the catalogue's folder.
 const MAP_NAME: &str = "music-map.db";
+/// The name a song file is found by, beside the map of music or in the catalogue's folder.
+const SONGS_NAME: &str = "song-map.db";
 
 /// The sources' flags besides MusicBrainz's.
 #[derive(Debug, Clone, clap::Args)]
@@ -84,6 +87,11 @@ pub struct SourceArgs {
     /// radio goes by what the sources say of the library's own artists.
     #[arg(long, global = true, env = "CHORUS_MUSIC_MAP")]
     pub music_map: Option<PathBuf>,
+    /// The song file prepared by docs/scripts/song-map.py: which songs the same people play, for songs to try that need
+    /// no ListenBrainz account (read only). Unless set, `song-map.db` beside the map of music or the catalogue file, when
+    /// there is one at the start.
+    #[arg(long, global = true, env = "CHORUS_SONG_MAP")]
+    pub song_map: Option<PathBuf>,
     /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
     /// matched with MusicBrainz. Off by default: it sends those albums' MusicBrainz ids out.
     #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
@@ -192,6 +200,25 @@ impl SourceArgs {
             Ok(map) => Some(Arc::new(map)),
             Err(e) => {
                 warn!(path = %path.display(), error = %e, "the music map can't be opened: running without it");
+                None
+            }
+        }
+    }
+
+    /// The song file: the one that is set, else the one that lies beside the map or the catalogue.
+    fn songs_path(&self) -> Option<PathBuf> {
+        let beside = [self.map_path(), self.catalogue.clone()].into_iter().flatten();
+        let mut beside = beside.map(|p| p.with_file_name(SONGS_NAME)).filter(|p| p.is_file());
+        self.song_map.clone().or_else(|| beside.next())
+    }
+
+    /// The song file. One that can't be opened leaves the rest running.
+    pub async fn songs(&self) -> Option<chorus_services::songs_to_try::Songs> {
+        let path = self.songs_path()?;
+        match SongFile::open(&path).await {
+            Ok(songs) => Some(Arc::new(songs)),
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "the song file can't be opened: running without it");
                 None
             }
         }
@@ -513,6 +540,21 @@ mod tests {
         std::fs::write(path(MAP_NAME), "").unwrap();
         assert_eq!(flags(&[]), Some(path(MAP_NAME)));
         assert_eq!(flags(&["--music-map", "/other.db"]), Some(PathBuf::from("/other.db")));
+    }
+
+    #[test]
+    fn a_song_file_is_found_beside_the_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let (map, songs) = (dir.path().join("my-map.db"), dir.path().join(SONGS_NAME));
+        let map = map.display().to_string();
+        let flags = |more: &[&str]| {
+            let line = ["chorusd", "--music-map", map.as_str()].into_iter().chain(more.iter().copied());
+            Flags::parse_from(line).sources.songs_path()
+        };
+        assert_eq!(flags(&[]), None);
+        std::fs::write(&songs, "").unwrap();
+        assert_eq!(flags(&[]), Some(songs));
+        assert_eq!(flags(&["--song-map", "/other.db"]), Some(PathBuf::from("/other.db")));
     }
 
     #[tokio::test]

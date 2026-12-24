@@ -146,7 +146,7 @@ pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
-pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS};
+pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, SongHeard};
 pub use artist_top::ArtistTop;
 pub use audio_facts::{AudioFacts, SongSound, UnheardFile, VanishedFile};
 pub use auth::{

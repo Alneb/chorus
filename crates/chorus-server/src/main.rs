@@ -408,7 +408,8 @@ async fn serve(
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
             .with_metadata(metadata.clone())
             .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
-            .with_map(map.clone()),
+            .with_map(map.clone())
+            .with_songs(sources.songs().await),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),

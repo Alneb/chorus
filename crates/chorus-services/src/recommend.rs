@@ -23,7 +23,7 @@ use crate::services::{area, pass_write};
 const DAY_MS: i64 = 86_400_000;
 /// Artists whose neighbours are read for one user's suggestions. With 300 the many half-liked ones together
 /// outvoted the favourites: 60 found a quarter more of the artists one listener took up later.
-const SEEDS: usize = 120;
+pub(crate) const SEEDS: usize = 120;
 /// A song is worth finding again after this long, when it was played this often.
 const FORGOTTEN_AFTER_MS: i64 = 270 * DAY_MS;
 const PLAYED_OFTEN: u32 = 5;
@@ -89,8 +89,8 @@ const VOICES: [(Proposer, f64); 6] = [
     (Proposer::Source(Source::YouTubeMusic), 0.5),
 ];
 /// Of so many suggestions in a row, so many at most of one side of the user's taste.
-const ROW: usize = 20;
-const OF_ONE_SIDE: usize = 4;
+pub(crate) const ROW: usize = 20;
+pub(crate) const OF_ONE_SIDE: usize = 4;
 /// Artists each of them may propose.
 const PROPOSED: usize = 100;
 /// Suggestions led by the same favourite, whoever proposed them.
@@ -216,7 +216,7 @@ impl Recommend<'_> {
     }
 
     /// What the map says of these artists; nothing without one.
-    async fn near_on(map: Option<&Map>, artists: &[Mbid<Artist>]) -> Vec<MapNear> {
+    pub(crate) async fn near_on(map: Option<&Map>, artists: &[Mbid<Artist>]) -> Vec<MapNear> {
         let Some(map) = map else { return Vec::new() };
         let ids: Vec<String> = artists.iter().map(ToString::to_string).collect();
         map.near_each(&ids).await.unwrap_or_else(|e| {

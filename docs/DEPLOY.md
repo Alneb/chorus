@@ -430,6 +430,7 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--acoustid-user-key-file` | `CHORUS_ACOUSTID_USER_KEY_FILE` | none | File with an AcoustID user key; the service requires it from 2027-01-01 |
 | `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
 | `--music-map` | `CHORUS_MUSIC_MAP` | `music-map.db` beside the catalogue file | A map of who is played by the same people, for [radios](design/RADIO.md#the-map-of-music). Without it a radio knows fewer artists |
+| `--song-map` | `CHORUS_SONG_MAP` | `song-map.db` beside the map or the catalogue file | A file of which songs the same people play, for [songs to try](design/DISCOVERY.md#song-file) without a ListenBrainz account |
 
 chorus uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink
 Media, LLC.

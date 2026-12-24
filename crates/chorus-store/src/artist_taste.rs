@@ -32,6 +32,14 @@ pub struct ArtistHeard {
     pub counted: u32,
 }
 
+/// A song a user played, by the names its listens came with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SongHeard {
+    pub title: String,
+    pub artist: Mbid<Artist>,
+    pub plays: u32,
+}
+
 /// What a user said about an artist of the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistMarks {
@@ -111,6 +119,32 @@ impl Store {
                 })
             })
             .collect())
+    }
+
+    /// The songs the user played at least twice, the most played first, whether the library has them or not. A song is
+    /// there once for each way its listens name it.
+    pub async fn songs_heard(&self, user: UserId, most: u32) -> Result<Vec<SongHeard>> {
+        let rows: Vec<(String, Option<String>, i64)> = sqlx::query_as(
+            "WITH heard AS (
+                 SELECT messy_key, title, artist_mbids ->> 0 AS listed, count(*) AS n
+                 FROM listen WHERE user_id = ?1 GROUP BY messy_key HAVING count(*) > 1)
+             SELECT h.title, coalesce(
+                 (SELECT a.mbid FROM listen_link k JOIN recording c ON c.id = k.recording_id
+                    JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
+                    JOIN artist a ON a.id = p.artist_id
+                   WHERE k.user_id = ?1 AND k.messy_key = h.messy_key), h.listed), h.n
+             FROM heard h
+             ORDER BY h.n DESC, h.messy_key LIMIT ?2",
+        )
+        .bind(user.raw())
+        .bind(most)
+        .fetch_all(self.reader())
+        .await?;
+        let song = |(title, artist, n): (String, Option<String>, i64)| {
+            let artist = Mbid::parse(artist?.as_str()).ok()?;
+            Some(SongHeard { title, artist, plays: u32::try_from(n).unwrap_or(u32::MAX) })
+        };
+        Ok(rows.into_iter().filter_map(song).collect())
     }
 
     /// The user's marks on artists of the library that have any.

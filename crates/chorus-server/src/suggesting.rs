@@ -1,7 +1,7 @@
 //! The day's artists, albums and songs to try, found in the background for each person.
-//! Songs come from ListenBrainz, which tells them only to
-//! somebody with an account: each person's own is used, and who has none gets no songs. New releases
-//! need none: the list of all of them is asked for once a day, for everybody.
+//! Songs come from the song file, where the server has one, and from ListenBrainz, which tells them only to
+//! somebody with an account: each person's own is used. Without either there are no songs. New releases
+//! need no account: the list of all of them is asked for once a day, for everybody.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,7 +18,7 @@ use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz, TopRecordin
 use chorus_services::background::Job;
 use chorus_services::discover::cover::{MbSource, Picture, RecordKind, RecordRef};
 use chorus_services::suggestions::{SongToTry, SongVoice};
-use chorus_store::SuggestionKind;
+use chorus_store::{SinkAccount, SuggestionKind};
 use tracing::{debug, info, warn};
 
 use crate::weeklies;
@@ -29,6 +29,8 @@ const EVERY: Duration = Duration::from_secs(2 * 3600);
 /// some were heard.
 const ARTISTS_ASKED: usize = 12;
 const SONGS_EACH: usize = 12;
+/// Songs asked of the song file: what was shown rests for two weeks, and some were heard.
+const FILE_SONGS: usize = 600;
 /// Suggested artists a page shows.
 const ARTISTS_SHOWN: usize = 20;
 /// How long ListenBrainz may be out of reach before it is a warning: a few passes. Until then each
@@ -229,11 +231,36 @@ impl Failing {
 }
 
 async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> anyhow::Result<()> {
-    let Some(account) = weeklies::account(&api.store, user).await? else {
-        debug!(user = user.raw(), "no ListenBrainz account: no songs to try");
-        return Ok(());
+    let recommend = api.svc().recommend();
+    let mut proposed = Vec::new();
+    if let Some(file) = &api.ports.songs {
+        let list = recommend.songs_for(file, api.ports.radio.map.as_ref(), user, now, FILE_SONGS).await?;
+        proposed.push((SongVoice::SongFile, list));
+    }
+    // What the file proposes doesn't wait for ListenBrainz, whose failure is still told.
+    let told = match weeklies::account(&api.store, user).await? {
+        Some(account) => from_listenbrainz(api, sealer, &account, now).await.map(|more| proposed.extend(more)),
+        None => {
+            debug!(user = user.raw(), "no ListenBrainz account");
+            Ok(())
+        }
     };
-    let lb = weeklies::client(sealer, &account)?;
+    if proposed.iter().any(|p| !p.1.is_empty()) {
+        let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+        recommend.prepare_songs(Some(&whole), user, now, proposed).await?;
+    }
+    told
+}
+
+/// What ListenBrainz recommends to the user, and the songs it knows best of the artists suggested to them.
+async fn from_listenbrainz(
+    api: &ApiState,
+    sealer: &Sealer,
+    account: &SinkAccount,
+    now: UnixMs,
+) -> anyhow::Result<Vec<(SongVoice, Vec<SongToTry>)>> {
+    let user = account.user;
+    let lb = weeklies::client(sealer, account)?;
     let recommended = match lb.recommended(&account.account_name).await {
         Ok(songs) => songs,
         // LB knows no such user (the account's name is not theirs there): the artists' songs still come.
@@ -250,24 +277,15 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
             _ => return Err(e.into()),
         },
     };
-    let recommend = api.svc().recommend();
     let mut best = Vec::new();
+    let recommend = api.svc().recommend();
     for a in recommend.artists_to_try(api.ports.radio.map.as_ref(), user, now, ARTISTS_ASKED).await? {
         best.push(best_known(&lb, &a.artist.mbid.to_string()).await);
     }
     // Each artist's best known song first, then each one's second.
     let of_artists = (0..SONGS_EACH).flat_map(|i| best.iter().filter_map(move |songs| songs.get(i).cloned())).collect();
     let recommended = recommended.into_iter().map(to_try).collect();
-    let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
-    recommend
-        .prepare_songs(
-            Some(&whole),
-            user,
-            now,
-            vec![(SongVoice::Recommended, recommended), (SongVoice::OfArtists, of_artists)],
-        )
-        .await?;
-    Ok(())
+    Ok(vec![(SongVoice::Recommended, recommended), (SongVoice::OfArtists, of_artists)])
 }
 
 /// The songs of one artist; none when they can't be had now, which leaves the others' songs and
@@ -294,6 +312,7 @@ fn to_try(r: TopRecording) -> SongToTry {
         thumbnail: release.as_ref().and_then(Picture::of_record),
         row: String::new(),
         familiar: false,
+        because: None,
     }
 }
 

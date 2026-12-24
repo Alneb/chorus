@@ -160,6 +160,7 @@ mod tests {
             thumbnail: None,
             row: String::new(),
             familiar: false,
+            because: None,
         };
         let shown = serde_json::to_string(&song).unwrap();
         let list = [Suggestion { item: song.mbid, artist: None, shown, sources: Vec::new() }];

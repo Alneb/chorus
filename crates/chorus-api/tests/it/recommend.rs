@@ -129,9 +129,10 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(home["shelves"][0]["albums"][0]["date"], json!(today));
     assert_eq!(home["shelves"][2]["albums"][0]["at"], "musicbrainz:x");
     assert_eq!(home["shelves"][3]["songs"][0]["play"]["kind"], "find");
+    assert_eq!(home.get("no_songs"), None, "there are some");
     assert_eq!(dismiss(no(true)).await, StatusCode::NO_CONTENT);
     assert_eq!(get(key, "/api/discover/home").await["shelves"].as_array().unwrap().len(), 2, "theirs left with them");
 
     // Somebody who played nothing gets nothing, least of all other people's taste.
-    assert_eq!(get(theirs.expose(), "/api/discover/home").await, json!({"shelves": []}));
+    assert_eq!(get(theirs.expose(), "/api/discover/home").await, json!({"shelves": [], "no_songs": "no_source"}));
 }
