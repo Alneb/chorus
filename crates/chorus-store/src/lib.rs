@@ -69,7 +69,6 @@ mod loudness;
 mod lyrics;
 mod lyrics_own;
 mod lyrics_say;
-mod mb_cache;
 mod merge;
 mod merge_marks;
 mod misplaced;
@@ -91,7 +90,6 @@ mod queue;
 mod radio;
 mod rating;
 mod recap;
-mod recording_facts;
 mod refused;
 mod relations;
 mod release_facts;
@@ -173,7 +171,7 @@ pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
 pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTags, printed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
-pub use links::{Relinked, ReviewLink, TextProgress, UnlinkedGroup};
+pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
@@ -181,7 +179,6 @@ pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
-pub use mb_cache::MbCached;
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
     PlaylistEditRow, Relation, Separate, SeparateCopies, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
@@ -199,7 +196,6 @@ pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, Pla
 pub use queue::{QueueRefusal, StoredQueue};
 pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
 pub use recap::{Recap, RecapQuery, Streak};
-pub use recording_facts::RecordingFacts;
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};

@@ -1,25 +1,29 @@
-//! Link management (the model is docs/design/SCROBBLES.md §Link management). What MusicBrainz
-//! answered about a text is in `mb_cache.rs`.
+//! Link management and the MusicBrainz lookup cache (the model is
+//! docs/design/SCROBBLES.md §Link management and §Matching).
 //!
 //! * Reports: unlinked keys grouped with their listen counts (Alistral's `unlinked`), and every
 //!   automatic link with its text and recording, for the services to score ("possibly wrong",
 //!   Alistral's `wrong-mapping`).
-//! * A person's decisions: link a key to a recording (`manual`, never overwritten by the
-//!   resolver) or unlink it, optionally keeping it unlinked (`listen_link_block`). Every listen
-//!   with the key is logged as changed, so clients sync; likes that followed the old link follow
-//!   the new one, and ListenBrainz hears about it (feedback moves to the new MBID).
+//! * What a person decides, and what the resolver changes its mind about, is in [`decisions`].
+//! * What MusicBrainz said of each text is kept in [`musicbrainz`].
 
 use std::collections::HashMap;
 
-use chorus_domain::change::{Change, Op};
-use chorus_domain::id::{Id, ListenId, RecordingId, UserId};
-use chorus_domain::link::{Link, LinkMethod, StreamLookup, TextState};
+use chorus_domain::id::{Id, ListenId, Mbid, RecordingId, UserId};
+use chorus_domain::link::{LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 
-use crate::mb_cache::{MbCached, mb_cached};
-use crate::scrobble::{corrupt, raw_text};
-use crate::{Result, Store, UnlinkedKey, WriteTx};
+use musicbrainz::mb_cached;
+
+use crate::scrobble::{corrupt, duration, raw_text};
+use crate::{RecordingNames, Result, Store, UnlinkedKey};
+
+mod decisions;
+mod musicbrainz;
+
+pub use decisions::Relinked;
+pub use musicbrainz::MbCached;
 
 /// An unlinked key with its listens counted (newest text shown).
 #[derive(Debug, Clone, PartialEq)]
@@ -74,15 +78,12 @@ pub struct ReviewLink {
     pub why: String,
 }
 
-/// What a person's link or unlink changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Relinked {
-    /// The recording the key pointed at before.
-    pub before: Option<RecordingId>,
-    /// Listens with the key (each logged as changed).
-    pub listens: u64,
-    /// Likes that moved with the key.
-    pub likes: u64,
+/// A library recording's names, length and MBID (what a listen is scored against).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingFacts {
+    pub names: RecordingNames,
+    pub length: Option<DurationMs>,
+    pub mbid: Option<Mbid<chorus_domain::entity::Recording>>,
 }
 
 fn key_of(s: &str) -> Result<MessyKey> {
@@ -91,6 +92,37 @@ fn key_of(s: &str) -> Result<MessyKey> {
 
 fn count(n: i64) -> u64 {
     u64::try_from(n).unwrap_or(0)
+}
+
+fn split(s: Option<String>) -> Vec<String> {
+    s.map(|s| s.split('\x1f').map(str::to_owned).collect()).unwrap_or_default()
+}
+
+/// A recording as the queries of its facts give it: several names in one text, `char(31)` between them.
+#[derive(sqlx::FromRow)]
+struct FactsRow {
+    id: i64,
+    duration_ms: Option<i64>,
+    mbid: Option<String>,
+    titles: Option<String>,
+    artist: Option<String>,
+    releases: Option<String>,
+}
+
+impl FactsRow {
+    fn into_facts(self) -> Result<RecordingFacts> {
+        let mbid = self.mbid.map(|m| Mbid::parse(&m).map_err(|_| corrupt("recording", "mbid", m))).transpose()?;
+        Ok(RecordingFacts {
+            names: RecordingNames {
+                id: Id::from_raw(self.id),
+                titles: split(self.titles),
+                artist: self.artist.unwrap_or_default(),
+                releases: split(self.releases),
+            },
+            length: duration(self.duration_ms),
+            mbid,
+        })
+    }
 }
 
 impl Store {
@@ -216,6 +248,52 @@ impl Store {
             .collect()
     }
 
+    /// A library recording's names (its own title first), length and MBID.
+    pub async fn recording_facts(&self, recording: RecordingId) -> Result<Option<RecordingFacts>> {
+        let id = recording.raw();
+        let r = sqlx::query!(
+            r#"SELECT rec.id AS "id!: i64", rec.duration_ms, rec.mbid,
+                      (SELECT group_concat(a.text, char(31) ORDER BY a.is_primary DESC, a.text) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
+                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
+                        WHERE t.recording_id = rec.id) AS "releases: String"
+               FROM recording rec WHERE rec.id = ?"#,
+            id
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(|r| {
+            let row = FactsRow {
+                id: r.id,
+                duration_ms: r.duration_ms,
+                mbid: r.mbid,
+                titles: r.titles,
+                artist: r.artist,
+                releases: r.releases,
+            };
+            row.into_facts()
+        })
+        .transpose()
+    }
+
+    /// [`Self::recording_facts`] of every song [`Self::links_for_review`] names, in one read: asked one by
+    /// one, 11,000 of them kept the page waiting (owner, 2026-12-24).
+    pub async fn facts_for_review(&self, user: UserId) -> Result<HashMap<RecordingId, RecordingFacts>> {
+        let rows: Vec<FactsRow> = sqlx::query_as(
+            "SELECT rec.id, rec.duration_ms, rec.mbid,
+                    (SELECT group_concat(a.text, char(31) ORDER BY a.is_primary DESC, a.text) FROM recording_alias a WHERE a.recording_id = rec.id) AS titles,
+                    (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS artist,
+                    (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
+                      WHERE t.recording_id = rec.id) AS releases
+             FROM recording rec
+             WHERE rec.id IN (SELECT k.recording_id FROM listen_link k WHERE k.user_id = ? AND k.method != 'manual')",
+        )
+        .bind(user.raw())
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(|r| Ok((Id::from_raw(r.id), r.into_facts()?))).collect()
+    }
+
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
     /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
@@ -272,144 +350,5 @@ impl Store {
                 Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
-    }
-}
-
-impl WriteTx {
-    /// Whether a person keeps `key` unlinked for `user`.
-    pub(crate) async fn kept_unlinked(&mut self, user: UserId, key: &MessyKey) -> Result<bool> {
-        let (u, k) = (user.raw(), key.as_str());
-        let n = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM listen_link_block WHERE user_id = ? AND messy_key = ?) AS "b!: bool""#,
-            u,
-            k
-        )
-        .fetch_one(self.conn())
-        .await?;
-        Ok(n)
-    }
-
-    async fn listen_ids(&mut self, user: UserId, key: &MessyKey) -> Result<Vec<i64>> {
-        let (u, k) = (user.raw(), key.as_str());
-        Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM listen WHERE user_id = ? AND messy_key = ?"#, u, k)
-            .fetch_all(self.conn())
-            .await?)
-    }
-
-    /// A person links `key` to `recording` (method `manual`: the resolver never changes it, and
-    /// a "keep unlinked" mark is lifted). Every listen with the key is logged as changed; likes
-    /// that followed the old link move to the new recording, and unlinked likes of the text are
-    /// linked. `None` when the user has nothing with this key.
-    pub async fn link_manually(
-        &mut self,
-        user: UserId,
-        key: &MessyKey,
-        recording: RecordingId,
-        why: &str,
-    ) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
-        let link =
-            Link::new(recording, LinkMethod::Manual, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
-        let before = self.linked(user, key).await?;
-        let likes = match before {
-            Some(old) if old != recording => self.move_key_likes(user, key, old, Some(recording)).await?,
-            _ => 0,
-        };
-        self.link_key(user, key, &link).await?;
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
-    }
-
-    /// The resolver found a better answer for `key` than `from`: the link moves, and likes that followed it
-    /// too. Nothing changes when the link isn't the resolver's own any more, or no longer points at `from`.
-    pub async fn move_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId, link: &Link) -> Result<bool> {
-        if !self.take_own_link(user, key, from).await? {
-            return Ok(false);
-        }
-        self.move_key_likes(user, key, from, Some(link.found.target)).await?;
-        self.link_key(user, key, link).await
-    }
-
-    /// The resolver no longer takes `from` for `key`'s song: the link goes, the likes that followed it are
-    /// unlinked likes again, and the text is looked up anew. Nothing changes as in [`Self::move_link`].
-    pub async fn drop_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
-        if !self.take_own_link(user, key, from).await? {
-            return Ok(false);
-        }
-        self.move_key_likes(user, key, from, None).await?;
-        sqlx::query("DELETE FROM listen_lookup WHERE user_id = ? AND messy_key = ?")
-            .bind(user.raw())
-            .bind(key.as_str())
-            .execute(self.conn())
-            .await?;
-        for id in self.listen_ids(user, key).await? {
-            self.record(Change::Listen { user, id: Id::from_raw(id), op: Op::Upsert });
-        }
-        Ok(true)
-    }
-
-    /// Delete the link of `key` to `from`, when the resolver made it.
-    async fn take_own_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
-        let gone = sqlx::query(
-            "DELETE FROM listen_link WHERE user_id = ? AND messy_key = ? AND recording_id = ?
-               AND method NOT IN ('manual', 'library')",
-        )
-        .bind(user.raw())
-        .bind(key.as_str())
-        .bind(from.raw())
-        .execute(self.conn())
-        .await?;
-        Ok(gone.rows_affected() > 0)
-    }
-
-    /// A person removes `key`'s link. With `keep`, the key is also kept unlinked (the resolver
-    /// won't link it again); without, the resolver may find a link on its next pass. Likes that
-    /// followed the link become unlinked likes again. `None` when the user has nothing with this
-    /// key.
-    pub async fn unlink(&mut self, user: UserId, key: &MessyKey, keep: bool) -> Result<Option<Relinked>> {
-        let ids = self.listen_ids(user, key).await?;
-        if ids.is_empty() && !self.key_has_likes(user, key).await? {
-            return Ok(None);
-        }
-        let (u, k, now) = (user.raw(), key.as_str(), self.now().0);
-        let before = self.linked(user, key).await?;
-        sqlx::query!("DELETE FROM listen_link WHERE user_id = ? AND messy_key = ?", u, k).execute(self.conn()).await?;
-        if keep {
-            sqlx::query!(
-                "INSERT OR IGNORE INTO listen_link_block (user_id, messy_key, decided_at) VALUES (?, ?, ?)",
-                u,
-                k,
-                now
-            )
-            .execute(self.conn())
-            .await?;
-        } else {
-            sqlx::query!("DELETE FROM listen_link_block WHERE user_id = ? AND messy_key = ?", u, k)
-                .execute(self.conn())
-                .await?;
-        }
-        let likes = match before {
-            Some(old) => self.move_key_likes(user, key, old, None).await?,
-            None => 0,
-        };
-        if before.is_some() {
-            for id in &ids {
-                self.record(Change::Listen { user, id: Id::from_raw(*id), op: Op::Upsert });
-            }
-        }
-        Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
-    }
-
-    async fn key_has_likes(&mut self, user: UserId, key: &MessyKey) -> Result<bool> {
-        let (u, k) = (user.raw(), key.as_str());
-        Ok(sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM liked WHERE user_id = ? AND messy_key = ?) AS "b!: bool""#,
-            u,
-            k
-        )
-        .fetch_one(self.conn())
-        .await?)
     }
 }

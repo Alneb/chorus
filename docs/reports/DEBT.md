@@ -101,7 +101,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:510 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:422 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:418 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1373 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -317,7 +317,7 @@ None.
 | `crates/chorus-providers/src/import/listenbrainz.rs` | 1 |
 | `crates/chorus-services/src/library_files/moves.rs` | 1 |
 | `crates/chorus-services/src/playlists.rs` | 1 |
-| `crates/chorus-store/src/links.rs` | 1 |
+| `crates/chorus-store/src/links/decisions.rs` | 1 |
 | `crates/chorus-store/src/mark.rs` | 1 |
 | `docs/scripts/debt.py` | 1 |
 
@@ -366,7 +366,7 @@ None.
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
-- `crates/chorus-store/src/links.rs:309-314 = crates/chorus-store/src/links.rs:371-376 (6 lines)`
+- `crates/chorus-store/src/links/decisions.rs:56-61 = crates/chorus-store/src/links/decisions.rs:118-123 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 

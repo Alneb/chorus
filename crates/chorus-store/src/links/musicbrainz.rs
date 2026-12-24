@@ -1,5 +1,5 @@
-//! `mb_lookup`: one row per text MusicBrainz was asked about, so it is never asked twice (a miss is asked again after
-//! a doubling wait, a day to 32 days). The model is docs/design/SCROBBLES.md §Matching.
+//! `mb_lookup`: one row per text MusicBrainz was asked about, so it is never asked twice (a miss is asked again
+//! after a doubling wait, a day to 32 days).
 
 use chorus_domain::listen::MessyKey;
 use chorus_domain::matching::MbRecording;
@@ -20,8 +20,7 @@ pub enum MbCached {
     NoMatch { misses: u32, check_again_at: UnixMs },
 }
 
-/// A row of `mb_lookup`, column by column.
-pub(crate) fn mb_cached(
+pub(super) fn mb_cached(
     outcome: Option<&str>,
     hit: Option<String>,
     score: Option<f64>,
