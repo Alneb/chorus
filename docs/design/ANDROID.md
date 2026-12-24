@@ -53,6 +53,7 @@ step.
 | `core/` | the bridge: one UniFFI object, `Chorus`, with records made for the screens |
 | `bindgen/` | writes the Kotlin interface from the built library, so the two can't disagree |
 | `app/` | the Kotlin app: `Model.kt` (the core's news as flows), `PlaybackService.kt`, and the screens in `ui/` |
+| `authelia/` | a library that knows nothing of chorus: Authelia's login for any app ([README](../../apps/android/authelia/README.md)) |
 | `walk/` | a script that uses the app on an emulator |
 
 Kotlin hands ids back to the core and knows no rules. Reads answer at once from memory, and what may wait is `suspend`.

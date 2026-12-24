@@ -90,8 +90,13 @@ The Kotlin app can also open the login page itself. Once chorus answers behind i
 `Cookie` header, so no token is needed. When the page forgets the phone, a line over every page leads back to it. Both ways
 can be changed after signing in, under **Settings → Login page** (`Gate.kt`, `App::pass_gate`); what plays goes on.
 
-Passkeys and security keys work on that page as in a browser: the app may name a page's address to Android's credential
-manager (`CREDENTIAL_MANAGER_SET_ORIGIN`), and only the page shown is ever named. The person's passkey app must accept that
+In front of an Authelia the app needs no page: it asks for the name, the password and the second step itself
+(`AutheliaLogin.kt`), by the library in `apps/android/authelia`, which other apps can use too (its README). It finds Authelia
+by where the gate sends a browser. **Use the web page** is there for what the library can't do, and any other gate gets the
+page at once.
+
+Passkeys and security keys work on that page as in a browser, and in the app's own login the same way: the app may name a page's address to Android's credential
+manager (`CREDENTIAL_MANAGER_SET_ORIGIN`), and only the login shown is ever named. The person's passkey app must accept that
 from chorus. Authnkey accepts it from any app; one that keeps a list of browsers, such as Google's, refuses.
 
 **The stored login.** A new login replaces the old one only once the server has accepted its key. Only a key the server

@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import io.github.alneb.authelia.Authelia
+import io.github.alneb.authelia.AutheliaTrouble
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.chorus.android.said
@@ -94,10 +96,37 @@ fun WebPage(title: String, note: String, url: String, close: () -> Unit, loaded:
   }
 }
 
-/** The login page in front of `server` (its address with the slash after it). Once chorus itself answers behind it, `pass`
- *  gets the header that says so and answers what is wrong with it, if anything. */
+/** The login page in front of `server` (its address with the slash after it): the app's own for an Authelia, its web page for
+ *  any other. Once chorus itself answers behind it, `pass` gets the header that says so and answers what is wrong with it,
+ *  if anything. */
 @Composable
 fun GatePage(server: String, close: () -> Unit, pass: suspend (String?) -> String?) {
+  var authelia by remember(server) { mutableStateOf<Authelia?>(null) }
+  var web by remember(server) { mutableStateOf<Boolean?>(null) }
+  LaunchedEffect(server) {
+    authelia = try {
+      Authelia.inFrontOf(probe(server))
+    } catch (_: AutheliaTrouble) {
+      null
+    }
+    if (web == null) web = authelia == null
+  }
+  val found = authelia
+  when {
+    web == true -> GateWebPage(server, close, pass)
+    found != null -> AutheliaLogin(found, close, { web = true }, pass)
+    else -> {
+      BackHandler(onBack = close)
+      Soft("Looking for the login page…")
+    }
+  }
+}
+
+/** What chorus answers to anyone, and a login page doesn't let by. */
+private fun probe(server: String) = "${server}api/auth/methods"
+
+@Composable
+private fun GateWebPage(server: String, close: () -> Unit, pass: suspend (String?) -> String?) {
   // The last of them is enough, but it must be looked at.
   val arrived = remember { Channel<Unit>(Channel.CONFLATED) }
   val ask by rememberUpdatedState(pass)
@@ -105,7 +134,7 @@ fun GatePage(server: String, close: () -> Unit, pass: suspend (String?) -> Strin
   LaunchedEffect(server) {
     for (one in arrived) problem = ask(passOf(CookieManager.getInstance().getCookie(server)))
   }
-  WebPage("Sign in to reach your server", problem ?: "At the login page in front of it. This closes by itself.", "${server}api/auth/methods", close) { url ->
+  WebPage("Sign in to reach your server", problem ?: "At the login page in front of it. This closes by itself.", probe(server), close) { url ->
     if (url.startsWith(server)) arrived.trySend(Unit)
   }
 }

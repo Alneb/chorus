@@ -854,6 +854,23 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.tap("Open the gate", 40)
         p.gone("A login page is in the way", 30)
         look(p, "gate-passed")
+        # The same at an Authelia, whose login the app does itself.
+        gate.authelia = True
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        p.tap("A login page is in the way")
+        p.tap("Open the login page")
+        p.see("Stay signed in", 40)
+        look(p, "authelia")
+        p.type("User name", "owner")
+        p.type("Password", "gate-password")
+        p.tap("Sign in", last=True)
+        p.type("One-time code", "123456")
+        look(p, "authelia-code")
+        p.tap("Send the code")
+        p.gone("A login page is in the way", 30)
 
 
 def sign_in(p: Phone, url: str) -> None:

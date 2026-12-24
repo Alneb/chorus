@@ -77,6 +77,8 @@ android {
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 dependencies {
+  // Authelia's login page, without the page.
+  implementation(project(":authelia"))
   implementation(platform("androidx.compose:compose-bom:2026.01.01"))
   implementation("androidx.compose.ui:ui")
   implementation("androidx.compose.foundation:foundation")

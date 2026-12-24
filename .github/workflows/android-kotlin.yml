@@ -99,7 +99,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chorus-kotlin-reports
-          path: apps/android/app/build/reports
+          path: |
+            apps/android/app/build/reports
+            apps/android/authelia/build/reports
 
   # On a release the APK was walked with on its way to main.
   walk:

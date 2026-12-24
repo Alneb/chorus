@@ -93,7 +93,8 @@ address, and the account must exist: `chorusd user add <name>`.
 [Forgotten passwords](PEOPLE.md#forgotten-passwords-lost-devices).
 
 ### A login page is in the way
-The Android app opens the gate's login page when you press **Open the login page**, also later under **Settings → Login page**.
+The Android app takes you to the gate's login when you press **Open the login page**, also later under **Settings → Login
+page**. For Authelia the app asks for your name and password itself; other gates show their web page.
 You sign in there again when the gate forgets you. A security key needs Android 14 and a passkey app that lets chorus ask,
 such as Authnkey. For every other app, let the apps' paths through the gate, or give the
 app the gate's token under **Custom headers** when it signs in. [Apps behind a login gate](../DEPLOY.md#apps-behind-a-login-gate) has both.

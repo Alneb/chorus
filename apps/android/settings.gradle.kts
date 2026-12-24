@@ -17,4 +17,4 @@ dependencyResolutionManagement {
   }
 }
 rootProject.name = "chorus-android"
-include(":app")
+include(":app", ":authelia")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlsplit
@@ -18,6 +19,8 @@ class Gate:
     def __init__(self, port: int) -> None:
         self.behind = port
         self.remembers = 1
+        # As Authelia: another address (here, another path) with an API that asks for a password, then a code.
+        self.authelia = False
         gate = self
 
         class Door(BaseHTTPRequestHandler):
@@ -29,12 +32,37 @@ class Gate:
             def answer(self) -> None:
                 body = self.rfile.read(int(self.headers.get("content-length") or 0))
                 at = urlsplit(self.path)
-                if at.path == "/the-gate" and self.command == "POST":
+                if gate.authelia and at.path.startswith("/auth/api/"):
+                    self.login(at.path.removeprefix("/auth/api/"), json.loads(body or b"{}"))
+                elif at.path == "/the-gate" and self.command == "POST":
                     self.say(303, b"", ("location", parse_qs(at.query)["to"][0]), ("set-cookie", f"gate={gate.remembers}; Path=/; HttpOnly"))
                 elif f"gate={gate.remembers}" not in (self.headers.get("cookie") or "").split("; "):
+                    if gate.authelia and self.headers.get("sec-fetch-mode"):
+                        here = f"http://{self.headers['host']}"
+                        self.say(302, b"", ("location", f"{here}/auth/?rd={quote(here + self.path, safe='')}&rm=GET"))
+                        return
                     self.say(200, PAGE.format(to=quote(self.path, safe="")).encode(), ("content-type", "text/html"))
                 else:
                     self.through(body)
+
+            def login(self, path: str, asked: dict[str, str]) -> None:
+                """The few answers of Authelia's API that a login with a one-time code needs."""
+                half = "half=1" in (self.headers.get("cookie") or "").split("; ")
+                good = {
+                    "firstfactor": asked.get("username") == "owner" and asked.get("password") == "gate-password",
+                    "secondfactor/totp": half and asked.get("token") == "123456",
+                }
+                data: dict[str, object] | None = {
+                    "state": {"authentication_level": int(half), "factor_knowledge": half},
+                    "user/info": {"method": "totp", "has_totp": True, "has_webauthn": False},
+                    "configuration": {"available_methods": ["totp"]},
+                }.get(path)
+                cookie = []
+                if good.get(path):
+                    cookie = [("set-cookie", "half=1; Path=/" if path == "firstfactor" else f"gate={gate.remembers}; Path=/; HttpOnly")]
+                    data = {"redirect": asked["targetURL"]} if path == "secondfactor/totp" else {}
+                answer = {"status": "KO", "message": "no"} if data is None else {"status": "OK", "data": data}
+                self.say(401 if data is None else 200, json.dumps(answer).encode(), ("content-type", "application/json"), *cookie)
 
             def say(self, status: int, body: bytes, *headers: tuple[str, str]) -> None:
                 self.send_response(status)
