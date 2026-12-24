@@ -110,6 +110,7 @@ mod same_cover;
 mod scan;
 mod scrobble;
 mod search;
+mod series;
 mod settings;
 mod settle;
 mod sink;
@@ -224,6 +225,7 @@ pub use scrobble::{
     RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
 #[cfg(any(test, feature = "test-util"))]
+pub use series::SeriesRow;
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};

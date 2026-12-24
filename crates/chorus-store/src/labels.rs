@@ -28,6 +28,12 @@ const SHOWN: &str = "release_group g
          ORDER BY n.owned DESC, (n.id IS a.default_release_id) DESC, n.id LIMIT 1)
      JOIN label l ON l.id = +rl.label_id";
 
+/// The edition here that stands for each album (`g` = the album, `r` = the edition, `ra` = its title, `y` = its year).
+pub(crate) const IN_FRONT: &str = "JOIN album_front f ON f.release_group_id = g.id
+     JOIN release r ON r.id = f.release_id AND r.owned = 1
+     JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+     JOIN release_year y ON y.release_id = r.id";
+
 /// Signs that tell two names apart, which a name's key leaves out.
 const TELLING: &str = "+#$%=";
 
@@ -132,10 +138,7 @@ impl Store {
         // Each album with an edition on it, and of those the ones that show it.
         let sql = format!(
             "SELECT r.id FROM {SHOWN}
-               JOIN album_front f ON f.release_group_id = g.id
-               JOIN release r ON r.id = f.release_id AND r.owned = 1
-               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               JOIN release_year y ON y.release_id = r.id
+               {IN_FRONT}
              WHERE l.key = ?1
                AND g.id IN (SELECT o.release_group_id FROM label k JOIN release_label ol ON ol.label_id = k.id
                             JOIN release o ON o.id = ol.release_id WHERE k.key = ?1)

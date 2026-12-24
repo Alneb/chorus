@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **285**
-- called by client-core: **241 of 285 (85 %)**
-- reached from the TUI (through client-core): **114 of 285 (40 %)** certain, at most 134 counting ambiguous names
-- called by the web: **275 of 285 (96 %)**
-- client-core public functions the TUI reaches: **393 of 906 (43 %)** certain, at most 668
-- client code: client-core 30,425 lines, chorus-tui 12,248 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **289**
+- called by client-core: **245 of 289 (85 %)**
+- reached from the TUI (through client-core): **115 of 289 (40 %)** certain, at most 135 counting ambiguous names
+- called by the web: **279 of 289 (97 %)**
+- client-core public functions the TUI reaches: **391 of 920 (42 %)** certain, at most 672
+- client code: client-core 31,335 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (206: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -233,6 +233,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports`, `fetch::path` | yes | yes |
 | `POST /api/playlists/deleted-imports/restore` | `restore_import` | `Api::restore_import` | yes | yes |
 | `POST /api/playlists/deleted/{id}/restore` | `restore_playlist` | `Api::restore_playlist` | — | yes |
+| `POST /api/playlists/follow` | `follow_playlist` | `Api::follow_playlist` | — | yes |
 | `POST /api/playlists/preview` | `preview_smart_playlist` | `Api::preview_smart_playlist` | yes | yes |
 | `DELETE /api/playlists/{id}` | `delete_playlist` | `Api::delete_playlist` | yes | yes |
 | `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_playlists`, `Api::deleted_imports`, `fetch::path` | yes | yes |
@@ -247,6 +248,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/playlists/{id}/history` | `playlist_history` | `Api::playlist`, `Api::playlist_history`, `fetch::path` | yes | yes |
 | `POST /api/playlists/{id}/history/{edit}/undo` | `undo_playlist_edit` | `Api::undo_playlist_edit` | yes | yes |
 | `POST /api/playlists/{id}/like-all` | `like_all` | `Api::like_all` | — | yes |
+| `DELETE /api/playlists/{id}/listenbrainz` | `take_off_listenbrainz` | `Api::delete_playlist`, `Api::take_off_listenbrainz` | yes | yes |
+| `PUT /api/playlists/{id}/listenbrainz` | `put_on_listenbrainz` | `Api::put_on_listenbrainz` | — | yes |
 | `PUT /api/playlists/{id}/members` | `set_member` | `Api::set_member` | yes | yes |
 | `PUT /api/playlists/{id}/owner` | `transfer_playlist` | `Api::transfer_playlist` | yes | yes |
 | `POST /api/plays` | `post_events` | `Api::post_plays` | maybe | yes |
@@ -267,6 +270,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/reviews/{id}` | `decide_review` | `Api::decide_review`, `Api::decide_reviews` | yes | yes |
 | `POST /api/romanise` | `romanise` | `Api::romanise` | — | yes |
 | `GET /api/search` | `search` | `Api::search` | yes | yes |
+| `GET /api/series/{id}` | `series` | `Api::series` | — | yes |
 | `GET /api/sinks` | `sink_list` | `Api::sinks` | yes | yes |
 | `POST /api/sinks/lastfm/finish` | `sink_lastfm_finish` | `Api::lastfm_finish` | yes | yes |
 | `POST /api/sinks/lastfm/start` | `sink_lastfm_start` | `Api::lastfm_start` | yes | yes |

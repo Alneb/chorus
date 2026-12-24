@@ -243,6 +243,9 @@ export const labelAlbums = Object.assign(
   { last: (name: string) => firstOnLabel.last(name) },
 );
 
+/** A series, with the albums of it that are here by their numbers. */
+export const series = kept("library", async (id: string) => must(await api.GET("/api/series/{id}", { params: { path: { id } } })), { lasting: "series" });
+
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });

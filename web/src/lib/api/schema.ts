@@ -3974,6 +3974,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A series by its MusicBrainz id, with the albums of it that the library has. */
+        get: operations["series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sinks": {
         parameters: {
             query?: never;
@@ -6599,6 +6616,8 @@ export interface components {
              */
             members?: components["schemas"]["CreditedArtistDto"][];
             picture?: components["schemas"]["PictureDto"] | null;
+            /** @description The series an album of the library belongs to. */
+            series?: components["schemas"]["SeriesPlaceDto"][];
             text?: components["schemas"]["InfoTextDto"] | null;
         };
         /** @description A text to show with its source, page and licence. */
@@ -8887,6 +8906,24 @@ export interface components {
          *     offline intent gives the same order when the server replays it).
          */
         Seed: number;
+        SeriesAlbumDto: {
+            album: components["schemas"]["AlbumDto"];
+            number?: string | null;
+        };
+        /** @description A series and the albums of it that the library has. */
+        SeriesDto: {
+            /** @description By their numbers; those without one last, by year. */
+            albums: components["schemas"]["SeriesAlbumDto"][];
+            name: string;
+        };
+        /** @description An album's place in a series. */
+        SeriesPlaceDto: {
+            /** @description Its MusicBrainz id, for `GET /api/series/{id}`. */
+            id: string;
+            name: string;
+            /** @description The album's number in it, as the source writes it ("5", "Vol. 3"). */
+            number?: string | null;
+        };
         /** @description `GET /api/admin/overview`: the server at a glance. */
         ServerOverview: {
             /**
@@ -10836,6 +10873,9 @@ export type SchemaSearchOutcome = components['schemas']['SearchOutcome'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaSeed = components['schemas']['Seed'];
+export type SchemaSeriesAlbumDto = components['schemas']['SeriesAlbumDto'];
+export type SchemaSeriesDto = components['schemas']['SeriesDto'];
+export type SchemaSeriesPlaceDto = components['schemas']['SeriesPlaceDto'];
 export type SchemaServerOverview = components['schemas']['ServerOverview'];
 export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
 export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto'];
@@ -21329,6 +21369,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
+    series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDto"];
+                };
+            };
+            /** @description no album here was ever in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

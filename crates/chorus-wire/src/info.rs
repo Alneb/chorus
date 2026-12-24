@@ -3,6 +3,7 @@
 use chorus_domain::source::Source;
 use serde::{Deserialize, Serialize};
 
+use crate::library::AlbumDto;
 use crate::whole::CreditedArtistDto;
 
 /// What the metadata sources say about an artist or album beyond its facts. Every part may be
@@ -24,6 +25,9 @@ pub struct InfoDto {
     /// The labels an album of the library came out on.
     #[serde(default)]
     pub labels: Vec<String>,
+    /// The series an album of the library belongs to.
+    #[serde(default)]
+    pub series: Vec<SeriesPlaceDto>,
     /// The members of a band the library doesn't have, each with their page. Empty for the library's own
     /// (its profile has them).
     #[serde(default)]
@@ -31,6 +35,33 @@ pub struct InfoDto {
     /// The bands of an artist the library doesn't have.
     #[serde(default)]
     pub member_of: Vec<CreditedArtistDto>,
+}
+
+/// An album's place in a series.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SeriesPlaceDto {
+    /// Its MusicBrainz id, for `GET /api/series/{id}`.
+    pub id: String,
+    pub name: String,
+    /// The album's number in it, as the source writes it ("5", "Vol. 3").
+    pub number: Option<String>,
+}
+
+/// A series and the albums of it that the library has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SeriesDto {
+    pub name: String,
+    /// By their numbers; those without one last, by year.
+    pub albums: Vec<SeriesAlbumDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SeriesAlbumDto {
+    pub number: Option<String>,
+    pub album: AlbumDto,
 }
 
 /// A text to show with its source, page and licence.

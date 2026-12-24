@@ -16,7 +16,7 @@ use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
 const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups+media+genres";
 const RECORDING_INC: &str = "artist-credits+isrcs+releases+release-groups+genres";
 const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
-const GROUP_INC: &str = "url-rels+genres";
+const GROUP_INC: &str = "url-rels+series-rels+genres";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
 

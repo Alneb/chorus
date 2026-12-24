@@ -55,6 +55,7 @@ pub mod queue;
 pub mod radio;
 pub mod recommend;
 mod romanise;
+mod series;
 mod service_call;
 pub mod settings;
 pub mod sinks;
@@ -296,6 +297,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(composers::composers))
         .routes(routes!(composers::composer_tracks))
         .routes(routes!(labels::label_albums))
+        .routes(routes!(series::series))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
         .routes(routes!(library::lossy_albums))

@@ -1,5 +1,7 @@
 //! The web service's JSON. Search hits share a document's shape with fewer fields.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use super::WsIsrc;
@@ -182,13 +184,23 @@ pub(super) struct Relation {
     pub(super) url: Option<Page>,
     pub(super) recording: Option<RecordingStub>,
     pub(super) work: Option<WorkStub>,
+    pub(super) series: Option<SeriesStub>,
     pub(super) begin: Option<String>,
     pub(super) end: Option<String>,
     #[serde(default)]
     pub(super) attributes: Vec<String>,
+    /// What was written beside an attribute: the "number" in a series.
+    #[serde(default, rename = "attribute-values")]
+    pub(super) values: BTreeMap<String, String>,
     /// The page is gone or the membership over.
     #[serde(default)]
     pub(super) ended: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct SeriesStub {
+    pub(super) id: String,
+    pub(super) name: String,
 }
 
 #[derive(Debug, Deserialize)]

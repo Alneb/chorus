@@ -16249,6 +16249,56 @@
         ]
       }
     },
+    "/api/series/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A series by its MusicBrainz id, with the albums of it that the library has.",
+        "operationId": "series",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no album here was ever in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sinks": {
       "get": {
         "tags": [
@@ -25508,6 +25558,13 @@
               }
             ]
           },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPlaceDto"
+            },
+            "description": "The series an album of the library belongs to."
+          },
           "text": {
             "oneOf": [
               {
@@ -33127,6 +33184,67 @@
         "format": "int64",
         "description": "A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued\noffline intent gives the same order when the server replays it).",
         "minimum": 0
+      },
+      "SeriesAlbumDto": {
+        "type": "object",
+        "required": [
+          "album"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SeriesDto": {
+        "type": "object",
+        "description": "A series and the albums of it that the library has.",
+        "required": [
+          "name",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesAlbumDto"
+            },
+            "description": "By their numbers; those without one last, by year."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesPlaceDto": {
+        "type": "object",
+        "description": "An album's place in a series.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its MusicBrainz id, for `GET /api/series/{id}`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's number in it, as the source writes it (\"5\", \"Vol. 3\")."
+          }
+        }
       },
       "ServerOverview": {
         "type": "object",

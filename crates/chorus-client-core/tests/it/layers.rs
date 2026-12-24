@@ -243,6 +243,7 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.composers().await);
     seen.note(&api.composer_tracks(artist, 0, 10).await);
     seen.note(&api.label_albums("Quay & Sons", 0, 10).await);
+    seen.note(&api.series("b1a9c0e9-d987-4042-ae91-78d6a3267d69").await);
     seen.note(&api.album_years().await);
     seen.note(&api.holed_albums().await);
     seen.note(&api.lossy_albums(5).await);

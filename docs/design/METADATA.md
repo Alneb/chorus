@@ -449,5 +449,4 @@ A name in another script can be shown in Latin letters beside the original.
   `lookup_cache` [G-306].
 - Agreement between several services does not make a proposal by itself [G-134], and the scorer is not learned from
   decisions [G-229].
-- Nothing tells the series of an album; the table for it is not filled [G-057].
 - An album list of one genre places names in other scripts after the Latin ones, not by their readings.

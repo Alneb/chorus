@@ -18,7 +18,7 @@ use chorus_domain::user::Standing;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, LossyAlbum, Materialised,
-    MixCandidate, PlaySource, Spares, Store, TrackOrder, TrackRow, YearRow, Years, one_each, one_of_each,
+    MixCandidate, PlaySource, SeriesRow, Spares, Store, TrackOrder, TrackRow, YearRow, Years, one_each, one_of_each,
 };
 use tracing::warn;
 
@@ -69,6 +69,8 @@ impl Library<'_> {
         fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
         /// One page of the albums on a label, in any spelling of its name, the latest first.
         fn label_albums(name: &str, limit: u32, offset: u32) -> Vec<AlbumRow>;
+        /// A series by its MusicBrainz id, with the albums of it that are here.
+        fn series(mbid: &str) -> Option<SeriesRow>;
         /// Everyone who wrote a song here, by name.
         fn composers() -> Vec<ComposerRow>;
         fn composer_tracks(composer: Id<Artist>, limit: u32, offset: u32) -> Vec<TrackRow>;

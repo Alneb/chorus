@@ -68,6 +68,25 @@ async fn a_missing_record_and_an_id_that_is_none_ask_nothing_twice() {
     assert_eq!(m.seen().len(), 1, "an id that isn't an MBID never reaches a URL");
 }
 
+/// G-057: asked for with the links, in the one request an album's record takes.
+#[tokio::test]
+async fn an_album_document_has_the_series_it_is_in() {
+    let series = "0a1b2c3d-d987-4042-ae91-78d6a3267d69";
+    let body = format!(
+        r#"{{"id":"{ID}","title":"Live 1966","primary-type":"Album","secondary-types":["Live"],
+        "relations":[{{"type":"part of","target-type":"series","direction":"forward","attributes":["number"],
+                       "attribute-values":{{"number":"4"}},"ordering-key":4,
+                       "series":{{"id":"{series}","name":"The Bootleg Series","type":"Release group series"}}}},
+                     {{"type":"wikidata","attribute-values":{{}},"url":{{"resource":"https://www.wikidata.org/wiki/Q1"}}}}]}}"#
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let r = source(&m).by_id(&reference(RecordKind::ReleaseGroup)).await.unwrap().unwrap();
+    assert_eq!(m.seen()[0].param("inc").as_deref(), Some("url-rels+series-rels+genres"));
+    let said: Vec<_> = r.values(FieldId::ReleaseGroup(ReleaseGroupField::Series)).collect();
+    assert_eq!(said, [format!("The Bootleg Series #4 https://musicbrainz.org/series/{series}")]);
+    assert_eq!(r.values(FieldId::ReleaseGroup(ReleaseGroupField::Link)).count(), 1);
+}
+
 #[tokio::test]
 async fn an_artist_document_has_aliases_and_members() {
     let body = format!(

@@ -65,7 +65,7 @@ fun PageScreen(place: Place) {
   var page by remember(place) { mutableStateOf(model.core.page(place)) }
   var arranging by remember(place) { mutableStateOf(false) }
   var why by remember(place) { mutableStateOf<Trouble?>(null) }
-  val asks = place is Place.Genre || place is Place.Composer || place is Place.Edition
+  val asks = place is Place.Genre || place is Place.Composer || place is Place.Edition || place is Place.Series
   var tries by remember(place) { mutableIntStateOf(0) }
   LaunchedEffect(place, tries) {
     if (asks) try {

@@ -12,7 +12,7 @@ use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_metadata::lookup::{Record, Stated};
 use chorus_metadata::model::{
-    EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Share, Source,
+    EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, ReleaseGroupField, Share, Source,
 };
 use chorus_store::{
     Actor, Decision, EditionFacts, MergeKind, NewLocalFile, SourceLink, Store, StoreOptions, TagArtist, TagFacts,
@@ -151,6 +151,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     a_genre_lists_its_songs_and_albums(&app, &key).await;
 
     a_label_lists_its_albums(&app, &store, &key, &album_id).await;
+    a_series_lists_its_albums(&app, &store, &key, &album_id).await;
 
     an_artists_portrait_comes_with_their_information(&app, &store, dir.path(), &key).await;
 
@@ -369,6 +370,16 @@ async fn a_genre_lists_its_songs_and_albums(app: &axum::Router, key: &str) {
     }
 }
 
+/// A source's record of something here, and what it says of it.
+async fn says(store: &Store, (entity, id): (EntityKind, i64), reference: RecordRef, stated: Vec<Stated>) {
+    let mut tx = store.write().await.unwrap();
+    let record = reference.clone();
+    tx.link_unjournaled(&SourceLink { entity, id, record, method: LinkMethod::Text, confidence: 0.9 }).await.unwrap();
+    let (facts, payload) = (Facts::default(), "{}".into());
+    tx.put_record_claims(&Record { reference, facts, tracks: vec![], stated, related: vec![], payload }).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
 /// G-057: an album names its labels, and each leads to the albums on it, in any spelling.
 async fn a_label_lists_its_albums(app: &axum::Router, store: &Store, key: &str, album: &str) {
     let uid = chorus_domain::id::Uid::<chorus_domain::entity::Release>::parse(album).unwrap();
@@ -376,27 +387,7 @@ async fn a_label_lists_its_albums(app: &axum::Router, store: &Store, key: &str, 
     let reference = RecordRef::new(Source::Discogs, RecordKind::Release, "7").unwrap();
     let label =
         |value: &str| Stated { field: FieldId::Release(ReleaseField::Label), value: value.into(), share: Share::FULL };
-    let mut tx = store.write().await.unwrap();
-    tx.link_unjournaled(&SourceLink {
-        entity: EntityKind::Release,
-        id,
-        record: reference.clone(),
-        method: LinkMethod::Text,
-        confidence: 0.9,
-    })
-    .await
-    .unwrap();
-    tx.put_record_claims(&Record {
-        reference,
-        facts: Facts::default(),
-        tracks: vec![],
-        stated: vec![label("Quay & Sons"), label("Harbour")],
-        related: vec![],
-        payload: "{}".into(),
-    })
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
+    says(store, (EntityKind::Release, id), reference, vec![label("Quay & Sons"), label("Harbour")]).await;
 
     let read = |uri: &'static str| async move {
         let (st, body) = get(app, uri, Some(key), None).await;
@@ -412,6 +403,38 @@ async fn a_label_lists_its_albums(app: &axum::Router, store: &Store, key: &str, 
     }
     assert_eq!(get(app, "/api/labels/albums", Some(key), None).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(get(app, "/api/labels/albums?name=Harbour", None, None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// G-057: an album names the series it is in, and that leads to the albums of it.
+async fn a_series_lists_its_albums(app: &axum::Router, store: &Store, key: &str, album: &str) {
+    const SERIES: &str = "0a1b2c3d-d987-4042-ae91-78d6a3267d69";
+    let uid = chorus_domain::id::Uid::<chorus_domain::entity::Release>::parse(album).unwrap();
+    let release = store.resolve_uid(uid).await.unwrap().id().unwrap();
+    let group = store.album_of(release).await.unwrap().unwrap();
+    let reference =
+        RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, "b1a9c0e9-d987-4042-ae91-78d6a3267d69").unwrap();
+    let stated = Stated {
+        field: FieldId::ReleaseGroup(ReleaseGroupField::Series),
+        value: format!("The Bootleg Series #5 https://musicbrainz.org/series/{SERIES}"),
+        share: Share::FULL,
+    };
+    says(store, (EntityKind::ReleaseGroup, group.raw()), reference, vec![stated]).await;
+
+    let read = |uri: String| async move {
+        let (st, body) = get(app, &uri, Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{uri}");
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let groups = read("/api/library/release-groups".into()).await;
+    let info = read(format!("/api/library/release-groups/{}/info", groups["items"][0]["id"].as_str().unwrap())).await;
+    let named = serde_json::json!([{"id": SERIES, "name": "The Bootleg Series", "number": "5"}]);
+    assert_eq!(info["series"], named, "{info}");
+    let series = read(format!("/api/series/{SERIES}")).await;
+    let one = &series["albums"][0];
+    assert_eq!((&series["name"], &one["number"]), (&Value::from("The Bootleg Series"), &Value::from("5")), "{series}");
+    assert_eq!(one["album"]["id"], Value::from(album), "{series}");
+    assert_eq!(get(app, "/api/series/nothing", Some(key), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(app, &format!("/api/series/{SERIES}"), None, None).await.0, StatusCode::UNAUTHORIZED);
 }
 
 /// G-246: a random mix says which shuffler picked it and with what seed; the seed repeats it.

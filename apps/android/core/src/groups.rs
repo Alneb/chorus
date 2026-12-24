@@ -10,6 +10,7 @@ use chorus_client_core::format::plural;
 use chorus_client_core::genres::PAGE;
 use chorus_client_core::library::Hit;
 use chorus_client_core::sorting::{self, Keys, Order};
+use chorus_domain::id::ReleaseUid;
 use chorus_wire::genres::{ComposerDto, GenreDto};
 use chorus_wire::library::{Page, TrackDto};
 
@@ -137,7 +138,7 @@ impl Chorus {
         .await
     }
 
-    /// Get the songs of a genre, a composer or an edition, so that [`Chorus::page`] knows them. Any other place has its own.
+    /// Get the songs of a genre, a composer, a series or an edition, so that [`Chorus::page`] knows them. Any other place has its own.
     pub async fn gather(self: Arc<Self>, place: Place) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { gather(&live, place).await }).await
@@ -161,6 +162,16 @@ async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
             let all = client.composers().await.map_err(Trouble::of)?;
             let composer = all.into_iter().find(|c| c.id == id).ok_or_else(gone)?;
             (composer.name, every(|from| client.composer_tracks(id, from, PAGE)).await)
+        }
+        Place::Series { id } => {
+            let series = live.session.client.api().series(id).await.map_err(|e| Trouble::asking(&e))?;
+            // The mirror has the songs of every album; one it hasn't heard of yet is left out until it has.
+            let shelf = live.shelf();
+            let here = |e: ReleaseUid| shelf.library.albums.values().find(|a| a.edition == Some(e));
+            let tracks = series.albums.iter().filter_map(|a| here(a.album.id)).flat_map(|a| a.tracks.iter().copied());
+            let group = Group { name: series.name, tracks: tracks.collect() };
+            live.put_group(place, group);
+            return Ok(());
         }
         Place::Edition { id, .. } => {
             let edition = api.album(id.parse().map_err(Trouble::of)?).await.map_err(|e| Trouble::asking(&e))?;

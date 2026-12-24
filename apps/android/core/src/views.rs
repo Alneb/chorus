@@ -284,6 +284,10 @@ pub enum Place {
     Label {
         name: String,
     },
+    /// A series of albums, by its MusicBrainz id. Known after [`crate::app::Chorus::gather`].
+    Series {
+        id: String,
+    },
     /// Another edition of an album than the one shown first. Known after [`crate::app::Chorus::gather`].
     Edition {
         album: String,

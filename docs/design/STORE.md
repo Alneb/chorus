@@ -118,6 +118,18 @@ An album's page names its labels, and each opens the albums on it: `GET /api/lab
   page from them, which works offline.
 - Two labels of exactly one name are one here: Discogs tells them apart by a number, which is left out.
 
+### Series
+
+An album's page names the series it is in with its number there ("The Bootleg Series 5"), and each opens the library's
+albums of it by their numbers: `GET /api/series/{id}`.
+
+- **Only MusicBrainz tells them.** They come with the links of an album's own record, in the same request. An album looked
+  up before that gets its series when its record is old and read again.
+- **What is said stays a claim** on the album (`series`): name, number and the series' page in one value. **`series`** and
+  **`release_group_series`** are worked out from it.
+- **A series is known by its MusicBrainz id,** which is also its public id. It takes the name that was said last.
+- Clients get an album's series with its information, so they are not in the mirror and need the server.
+
 ### Hidden, never deleted
 
 Listens, likes and playlists point at recordings, and a disk that is away for a day must not erase them.
@@ -234,7 +246,7 @@ Speed on large libraries is in [Performance](PERF.md).
 
 ## Limitations
 
-- Some tables have no writer yet: the series and videos of releases [G-057].
+- Some tables have no writer yet: the videos of releases [G-057].
 - Lyrics in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole album and
   given to none of its songs [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].
