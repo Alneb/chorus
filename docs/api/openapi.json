@@ -21085,6 +21085,13 @@
               "null"
             ],
             "description": "Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or\nwhen this copy can't be streamed yet (segments, remote, missing)."
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A stream's public page, when its id alone tells it."
           }
         }
       },

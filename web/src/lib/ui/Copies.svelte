@@ -64,6 +64,7 @@
           <small class="cut" title={c.path}>{[place(c), origin(c), clock(c.duration_ms)].filter((x) => x !== "").join(" · ")}</small>
         </span>
         <span class="state">{c.status !== "present" ? "missing" : c.plays_by_default ? (c.pinned ? "plays, your choice" : "plays") : ""}</span>
+        {#if c.web_url}<a class="quiet small" href={c.web_url} target="_blank" rel="noreferrer">Open its page</a>{/if}
         {#if copies.length > 1 && c.status === "present"}
           <button type="button" class="quiet small" onclick={() => { notices.attempt(pin(c)); }}>{c.pinned ? "Let chorus choose" : "Always play this"}</button>
           {@const a = album(c)}

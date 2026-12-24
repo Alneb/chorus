@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.recording_id AS \"rec!: i64\", c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\",\n                      c.media AS \"media!: String\", c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: bool\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps,\n                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS \"provenance!: String\", c.service,\n                      c.status AS \"status!: String\", c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider, c.playable AS \"playable!: bool\",\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR c.status = 'present')\n               ORDER BY c.recording_id, c.status = 'present' DESC, c.pick_rank DESC, c.id",
+  "query": "SELECT c.recording_id AS \"rec!: i64\", c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\",\n                      c.media AS \"media!: String\", c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: bool\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps,\n                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS \"provenance!: String\", c.service,\n                      c.status AS \"status!: String\", c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider, c.provider_ref, c.playable AS \"playable!: bool\",\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR c.status = 'present')\n               ORDER BY c.recording_id, c.status = 'present' DESC, c.pick_rank DESC, c.id",
   "describe": {
     "columns": [
       {
@@ -224,8 +224,19 @@
         }
       },
       {
-        "name": "playable!: bool",
+        "name": "provider_ref",
         "ordinal": 20,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      },
+      {
+        "name": "playable!: bool",
+        "ordinal": 21,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -236,7 +247,7 @@
       },
       {
         "name": "track_uid?: String",
-        "ordinal": 21,
+        "ordinal": 22,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -247,7 +258,7 @@
       },
       {
         "name": "release_uid?: String",
-        "ordinal": 22,
+        "ordinal": 23,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -258,7 +269,7 @@
       },
       {
         "name": "added!: i64",
-        "ordinal": 23,
+        "ordinal": 24,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -293,10 +304,11 @@
       false,
       true,
       true,
+      true,
       false,
       true,
       false
     ]
   },
-  "hash": "c72a35f11bd8ba2578b8827f57d699d9aa53b21511a25a417a6da9f185f05a33"
+  "hash": "ef099195823958204e9ebf1161e03f678a5fae267927de126b9193f08ecfacaa"
 }

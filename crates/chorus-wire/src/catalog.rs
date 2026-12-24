@@ -290,6 +290,9 @@ pub struct CopyDto {
     /// The library file (relative to the library), for local and cached copies.
     pub path: Option<String>,
     pub provider: Option<String>,
+    /// A stream's public page, when its id alone tells it.
+    #[serde(default)]
+    pub web_url: Option<String>,
     /// The track and edition whose tags named this copy.
     pub found_on_track: Option<TrackUid>,
     pub found_on_edition: Option<ReleaseUid>,

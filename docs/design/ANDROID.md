@@ -156,7 +156,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Hand a playlist over | `hand_over` |  |  |
 | Browse albums and their editions | `albums`, `page`, `editions` |  |  |
 | Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related`, `wrote` |  |  |
-| A song's details, its copies and its other versions at the providers | `details`, `choose_copy`, `versions` |  |  |
+| A song's details, its copies and its other versions at the providers | `details`, `told`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
 | A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `radio`, `turn_radio`, `stop_radio` |  |  |

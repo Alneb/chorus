@@ -108,6 +108,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
     model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
     Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) }.takeIf { member },
+    Choice(Glyph.FORTH, "Share", group = Group.MORE) { model.tell(song.id) }.takeIf { member },
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }

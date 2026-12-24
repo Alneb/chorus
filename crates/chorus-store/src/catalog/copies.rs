@@ -8,6 +8,7 @@ use chorus_domain::catalog::HiddenRows;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::stream::{ProviderId, StreamRef};
 
 use super::{opt_wire, raw_ids, u64_of, wire};
 use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, u32_of, uid_of};
@@ -50,6 +51,8 @@ pub struct CopyRow {
     /// The library file, for local and cached copies.
     pub path: Option<String>,
     pub provider: Option<String>,
+    /// A stream's public page, when its id alone tells it.
+    pub web_url: Option<String>,
     /// The track (and its release) whose tags named this copy.
     pub found_on: Option<(Uid<Track>, Uid<Release>)>,
     pub added_at: i64,
@@ -57,6 +60,10 @@ pub struct CopyRow {
     pub choice: CopyChoice,
     /// `/stream/copies/{id}` can play it (a present local whole file).
     pub streamable: bool,
+}
+
+fn web_page(provider: Option<&str>, key: Option<&str>) -> Option<String> {
+    StreamRef::parse(ProviderId::parse(provider?)?, key?).ok()?.web_url()
 }
 
 impl Store {
@@ -87,7 +94,7 @@ impl Store {
             r#"SELECT c.recording_id AS "rec!: i64", c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String",
                       c.media AS "media!: String", c.codec AS "codec!: String", c.codec_known AS "codec_known!: bool", c.lossless AS "lossless!: bool", c.bitrate_kbps,
                       c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String", c.service,
-                      c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.playable AS "playable!: bool",
+                      c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.provider_ref, c.playable AS "playable!: bool",
                       t.uuid AS "track_uid?: String", rel.uuid AS "release_uid?: String", c.added_at AS "added!: i64"
                FROM copy c
                LEFT JOIN file f ON f.id = c.file_id
@@ -135,6 +142,7 @@ impl Store {
                 segment,
                 streamable: r.playable,
                 path: r.path,
+                web_url: web_page(r.provider.as_deref(), r.provider_ref.as_deref()),
                 provider: r.provider,
                 found_on,
                 added_at: r.added,
@@ -190,5 +198,24 @@ impl Store {
             mtime_ms: r.mtime.unwrap_or(0),
             bitrate_kbps,
         })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_page;
+
+    #[test]
+    fn a_stream_has_the_public_page_its_id_tells() {
+        let page = |provider, key| web_page(Some(provider), Some(key));
+        for (provider, key, at) in [
+            ("youtube", "4IJI6soiQhI", "https://www.youtube.com/watch?v=4IJI6soiQhI"),
+            ("ytmusic", "4IJI6soiQhI", "https://music.youtube.com/watch?v=4IJI6soiQhI"),
+            ("bandcamp", "https://a.bandcamp.com/track/b", "https://a.bandcamp.com/track/b"),
+        ] {
+            assert_eq!(page(provider, key).as_deref(), Some(at));
+        }
+        assert_eq!(page("soundcloud", "123456"), None, "its id tells no page");
+        assert_eq!(web_page(None, None), None, "a file");
     }
 }
