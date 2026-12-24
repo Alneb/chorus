@@ -28,6 +28,7 @@ use crate::playlist_files::import::{ImportReport, import_dir};
 use crate::playlist_files::places::Places;
 use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
 use crate::services::{area, pass, pass_write, write};
+use crate::transcode::Transcoder;
 use chorus_auth::ServerKey;
 use chorus_domain::link::StreamLookup;
 use chorus_store::{KeptGuess, RetryBefore};
