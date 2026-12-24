@@ -109,7 +109,7 @@ before the song is fetched.
 ### Songs of the streaming services
 
 `search3`, `search2` and `search` fill the first page of songs up with those of the streaming services, 20 at most. A
-device needs the `stream` scope for them. Songs only: albums and artists of the services aren't listed [G-179].
+device needs the `stream` scope for them. `search3` and `search2` do the same with albums and artists.
 
 - **No song twice.** One that is among the library's answer is left out: same title, version and artist, and nearly the
   same length. One that is here but wasn't found by the words is listed as the library's own.
@@ -120,6 +120,9 @@ device needs the `stream` scope for them. Songs only: albums and artists of the 
 - **A row on the first use.** A song that is only shown isn't stored. It gets its place in the library when an app
   streams, downloads, stars, rates, scrobbles, bookmarks or queues it, or puts it into a playlist. Its `st-` id stays
   valid beside the `tr-` id it has from then on.
+- **Albums and artists are never stored.** Their ids are `sa-<service>.<its id there>` and `sr-…`. `getAlbum`,
+  `getArtist` and `getMusicDirectory` read them from the service. Their songs are used like any other found song. An
+  album or artist itself can't be starred or rated, and has no `getAlbumInfo` or `getArtistInfo` [G-179].
 - Before that, `getSong` and `getCoverArt` answer from what the search said, which the server remembers for a day and
   until it restarts. After that, a song that is used is looked up at its service.
 

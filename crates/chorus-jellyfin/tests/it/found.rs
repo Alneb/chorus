@@ -6,10 +6,10 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::scope::Scope;
-use chorus_domain::stream::StreamRef;
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::user::UserName;
 use chorus_services::discover::guid::guid;
-use chorus_services::discover::{Canned, Discover};
+use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist};
 use serde_json::{Value, json};
 
 use crate::file_server::serve;
@@ -81,6 +81,49 @@ async fn found_songs_follow_the_librarys_and_reading_stores_nothing() {
     assert_eq!(status(&w, "GET", &unseen, &auth).await, StatusCode::NOT_FOUND);
     assert_eq!(status(&w, "DELETE", &format!("/UserFavoriteItems/{steps}"), &auth).await, StatusCode::NOT_FOUND);
     assert!(!has_row(&w, "4IJI6soiQh2").await);
+}
+
+#[tokio::test]
+async fn found_albums_and_artists_follow_and_open() {
+    let mut all = canned();
+    let album = RemoteAlbum {
+        target: AlbumRef::parse(ProviderId::YtMusic, "MPREb_swim0000001").unwrap(),
+        title: "Swim".into(),
+        artists: vec!["Daphni".into()],
+        year: Some(2010),
+        album_type: None,
+        thumbnail: None,
+        tracks: all.rows[1..].to_vec(),
+        tags: Vec::new(),
+    };
+    all.artist = Some(RemoteArtist {
+        target: ArtistRef::parse(ProviderId::YtMusic, "UCdaphni").unwrap(),
+        name: "Daphni".into(),
+        thumbnail: None,
+        songs: vec![all.rows[2].clone()],
+        albums: vec![album.as_hit()],
+        singles: Vec::new(),
+        related: Vec::new(),
+    });
+    all.album = Some(album);
+    let w = world_over(Discover::new(vec![Arc::new(all)], None)).await;
+    let (auth, _) = w.sign_in().await;
+    let search = "Recursive=true&SearchTerm=swim%20daphni";
+    let albums = w.get(&format!("/Items?IncludeItemTypes=MusicAlbum&{search}"), &auth).await;
+    assert_eq!(names(&albums), ["Swim"], "{albums}");
+    let artists = w.get(&format!("/Artists?{search}"), &auth).await;
+    assert_eq!(names(&artists), ["Daphni"], "{artists}");
+    let (album, artist) = (id(&albums["Items"][0]).to_owned(), id(&artists["Items"][0]).to_owned());
+
+    assert_eq!(w.get(&format!("/Items/{album}"), &auth).await["Type"], "MusicAlbum");
+    let songs = w.get(&format!("/Items?ParentId={album}"), &auth).await;
+    assert_eq!(names(&songs), ["Odessa Steps", "Swim"], "{songs}");
+    assert_eq!(songs["Items"][1]["IndexNumber"], 2);
+    let theirs = w.get(&format!("/Items?IncludeItemTypes=MusicAlbum&AlbumArtistIds={artist}"), &auth).await;
+    assert_eq!(names(&theirs), ["Swim"], "{theirs}");
+    let top = w.get(&format!("/Items?IncludeItemTypes=Audio&ArtistIds={artist}"), &auth).await;
+    assert_eq!(names(&top), ["Swim"], "{top}");
+    assert!(!has_row(&w, "4IJI6soiQh3").await, "nothing is stored");
 }
 
 #[tokio::test]
