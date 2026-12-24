@@ -1,8 +1,8 @@
 // The searches that led somewhere, the last one first. Pure, so `npm test` covers it.
 const KEPT = 8;
 
-/** A web address in place of words: the server says what it leads to. */
-export const isLink = (words: string): boolean => /^\s*https?:\/\//.test(words);
+/** A web address or `spotify:track:…` in place of words: the server says what it leads to. */
+export const isLink = (words: string): boolean => /^\s*(https?:\/\/|spotify:\w+:\S)/.test(words);
 
 /** What an address asks to look for: its own words, or what another app shared: the link in that, else all of it. */
 export function wanted(query: string): string {

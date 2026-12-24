@@ -7,7 +7,7 @@ use chorus_client_core::api::Failure;
 use chorus_client_core::discover;
 use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
-use chorus_domain::stream::RemoteKind;
+use chorus_domain::stream::{RemoteKind, is_link};
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
 use chorus_wire::info::InfoDto;
 use chorus_wire::library::TrackDto;
@@ -181,7 +181,7 @@ impl Chorus {
             let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");
             let shelf = live.shelf();
             // What a link leads to is shown whether or not the library has it.
-            let link = words.starts_with("https://") || words.starts_with("http://");
+            let link = is_link(&words);
             let songs = found.hits.iter().filter(|h| link || !shelf.has(&h.title, &h.artists.join(", ")));
             Ok(Streams {
                 songs: songs.filter_map(offered).collect(),
