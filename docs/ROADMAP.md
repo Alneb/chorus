@@ -11,10 +11,13 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 **Discovery**
 - **Suggestions from people:** Bandcamp, blogs and radio stations; songs to try without a ListenBrainz account [G-184].
 
-## Later
-- Bandcamp purchases as FLAC [G-219], and songs caught from other apps [G-185].
-- Concerts: your own videos and YouTube's, on the artist's page [G-141] [G-476].
+**Your own music**
 - Separate libraries, one per person [G-041].
+- Audio CDs copied to the library, checked for errors and tagged [G-483], and Bandcamp purchases as FLAC [G-219].
+
+## Later
+- Songs caught from other apps [G-185].
+- Concerts: your own videos and YouTube's, on the artist's page [G-141] [G-476].
 
 ## Always
 - Faster and more dependable sync, offline use and moving playback between devices.

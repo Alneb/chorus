@@ -7,7 +7,7 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, fullAlbum, learn, must, playlist, profile, startRadio, type Track } from "../data";
+import { album, edition, fullAlbum, learn, must, playlist, profile, Refused, startRadio, type Track } from "../data";
 import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
 import { copyText } from "../copied";
@@ -263,12 +263,15 @@ async function keep(tracks: readonly Track[], on: boolean): Promise<void> {
 
 /** Have the server fetch all of it that only streams; of an album also the songs nobody played yet. */
 async function own(s: Subject): Promise<void> {
-  const at = s.kind === "album" ? (await fullAlbum(`chorus:${s.album.id}`).catch(() => undefined))?.at : undefined;
+  const full = s.kind === "album" ? fullAlbum(`chorus:${s.album.id}`) : undefined;
+  const at = (await full?.catch(() => undefined))?.at;
   if (at !== undefined) {
     await downloadAlbum(at);
     return;
   }
   const missing = ownable(await tracksOf(s));
+  // Without the album's list nobody knows whether songs are missing: "nothing" would be a guess.
+  if (missing.length === 0) await full?.catch((e: unknown) => { if (!(e instanceof Refused && e.gone)) throw e; });
   if (missing.length === 0) notices.say("There is nothing to download.");
   else await download(missing);
 }

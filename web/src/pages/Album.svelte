@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
+  import { album, artist, edition, fullAlbum, groupInfo, messageOf, Refused, type Track } from "../lib/data";
   import { discHeads } from "../lib/discs";
   import { count, source, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
@@ -47,10 +47,14 @@
     else player.play({ kind: "album", id }, ids, i);
   }
   /** The whole album, the songs that aren't here included; only what is here when nobody knows more. */
-  interface Full { of: typeof id; whole: Schemas["FullAlbumDto"] | undefined }
+  interface Full { of: typeof id; whole: Schemas["FullAlbumDto"] | undefined; why?: string }
   async function full(): Promise<Full> {
     const of = id;
-    return heard({ of, whole: await fullAlbum(`chorus:${of}`).catch(() => undefined) });
+    try {
+      return heard({ of, whole: await fullAlbum(`chorus:${of}`) });
+    } catch (e: unknown) {
+      return heard({ of, whole: undefined, ...e instanceof Refused && e.gone ? {} : { why: messageOf(e) } });
+    }
   }
   /** What it was the last time, until then. */
   async function fullBefore(): Promise<Full | undefined> {
@@ -109,7 +113,8 @@
           {@render here()}
         {/if}
         <p class="rest" role="status">
-          {#if w === undefined}Nobody could be asked for songs that may be missing here.
+          {#if w === undefined && got.why !== undefined}Whether songs are missing here couldn’t be looked up: {got.why}
+          {:else if w === undefined}Nobody could be asked for songs that may be missing here.
           {:else if w.saving === "looking"}Looking for the songs that are missing…
           {:else if missing.length > 0}{count(missing.length, "song")} of it {missing.length === 1 ? "isn’t" : "aren’t"} here, by the list of {source(w.list_from)}.
           {:else if w.list_from === "ours"}This may not be the whole album: these are the songs of it here.
