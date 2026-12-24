@@ -54,7 +54,7 @@ pub trait MusicMap: Send + Sync + Debug {
     fn around<'a>(&'a self, start: &'a [MapName], most: usize) -> MapFuture<'a>;
 
     /// Everybody whose own name has this key, with their MusicBrainz id and best known songs: to tell who an artist
-    /// is. Never by a credit several artists share.
+    /// is. The best known first. Never by a credit several artists share.
     fn called<'a>(&'a self, _key: &'a str) -> NamesFuture<'a> {
         Box::pin(async { Ok(Vec::new()) })
     }

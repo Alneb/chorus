@@ -116,18 +116,13 @@ pub struct Uid<T> {
 }
 
 impl<T> Uid<T> {
-    /// A fresh time-ordered id (the store's, or a client's made offline).
-    pub fn new_v7() -> Self {
-        Self::from_uuid(Uuid::now_v7())
-    }
-
     /// Wrap a uuid read from a row or a request.
     pub const fn from_uuid(uuid: Uuid) -> Self {
         Self { uuid, kind: PhantomData }
     }
 
     /// A fixed id from a number, for tests and fixtures (`00000000-…-000000000007`). Real ids
-    /// are minted ([`Self::new_v7`]), never derived.
+    /// are minted (`Uuid::now_v7`), never derived.
     pub const fn from_u128(n: u128) -> Self {
         Self::from_uuid(Uuid::from_u128(n))
     }
@@ -396,7 +391,6 @@ mod tests {
         assert_eq!(serde_json::to_string(&u).unwrap(), "\"0190f3a4-7b2c-7d3e-8f40-123456789abc\"");
         assert_eq!(format!("{u:?}"), "Uid<Recording>(0190f3a4-7b2c-7d3e-8f40-123456789abc)");
         assert_eq!(Uid::<Recording>::parse("00000000-0000-0000-0000-000000000000"), Err(IdError::NilUuid));
-        assert_eq!(Uid::<Artist>::new_v7().uuid().get_version_num(), 7);
     }
 
     #[test]

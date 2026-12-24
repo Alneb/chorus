@@ -21,6 +21,9 @@ pub struct InfoDto {
     pub discogs: Option<String>,
     /// An artist's portrait. Of an album only a picture a person chose, without `url`: it is the album's cover.
     pub picture: Option<PictureDto>,
+    /// The labels an album of the library came out on.
+    #[serde(default)]
+    pub labels: Vec<String>,
     /// The members of a band the library doesn't have, each with their page. Empty for the library's own
     /// (its profile has them).
     #[serde(default)]

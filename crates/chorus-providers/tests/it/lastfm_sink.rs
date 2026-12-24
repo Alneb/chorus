@@ -1,6 +1,5 @@
 //! The Last.fm client against a local mock server (never the real service, never real keys):
-//! signed form posts, batches of 50, per-scrobble ignores, error codes, web auth and the history
-//! fetch.
+//! signed form posts, batches of 50, per-scrobble ignores, error codes, web auth and the tags.
 
 use crate::mock;
 use std::collections::BTreeMap;
@@ -144,7 +143,7 @@ async fn now_playing_and_love_and_no_session() {
 #[tokio::test]
 async fn what_last_fm_has_against_the_application_is_kept_apart() {
     let m = Mock::start(|s| match s.param("method").as_deref() {
-        Some("track.love" | "user.getRecentTracks") => ok(r#"{"error":33,"message":"Pro Required"}"#),
+        Some("track.love") => ok(r#"{"error":33,"message":"Pro Required"}"#),
         Some("track.updateNowPlaying") => ok(r#"{"nowplaying":{}}"#),
         _ => ok(r#"{"error":13,"message":"Invalid method signature supplied"}"#),
     })
@@ -153,8 +152,6 @@ async fn what_last_fm_has_against_the_application_is_kept_apart() {
     let text = listen(0).text;
     assert_eq!(c.set_love(&text, true).await.unwrap_err().class, RetryClass::Permanent);
     assert!(c.standing().needs_pro().is_some() && c.standing().refusal().is_none());
-    let e = c.recent_tracks_page("u", 1, None, None).await.unwrap_err();
-    assert!(e.message.contains("export file"), "{e}");
     c.submit(&[listen(0)]).await;
     let refusal = c.standing().refusal().unwrap();
     assert!(refusal.reason.contains("error 13"), "{refusal:?}");
@@ -210,29 +207,6 @@ async fn polling_waits_for_approval_and_stops_on_other_errors() {
     let e = client(&expired, false).poll_session(&token).await.unwrap_err();
     assert_eq!(e.class, chorus_domain::retry::RetryClass::Auth);
     assert!(e.message.contains("error 15"));
-}
-
-#[tokio::test]
-async fn recent_tracks_pages_feed_the_importer() {
-    let page = include_str!("../data/lastfm/recenttracks-page.json");
-    let m = Mock::start(move |_| ok(page)).await;
-    let raw = client(&m, false).recent_tracks_page("synthetic-user", 2, Some(1_600_000_000), None).await.unwrap();
-    let s = &m.seen()[0];
-    assert_eq!(s.method, "GET");
-    for (k, v) in [
-        ("method", "user.getRecentTracks"),
-        ("user", "synthetic-user"),
-        ("page", "2"),
-        ("limit", "200"),
-        ("extended", "1"),
-        ("from", "1600000000"),
-    ] {
-        assert_eq!(s.param(k).as_deref(), Some(v), "{k}");
-    }
-    assert!(s.param("api_sig").is_none(), "reads aren't signed");
-    let mut n = 0;
-    let report = chorus_providers::import::lastfm::parse_page(&raw, &mut |_| n += 1).unwrap();
-    assert_eq!((report.listens, n), (2, 2));
 }
 
 #[tokio::test]

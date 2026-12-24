@@ -95,7 +95,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
 | G-152 | partial | M3 | C | Weighted shuffle offline does not know the user's play history, so its first song may differ from the server's choice. | [SHUFFLE](design/SHUFFLE.md) |
 | G-224 | partial | M3 | C | "Shuffle the whole library" plays a sample of at most 10,000 songs instead of the full library. | [SHUFFLE](design/SHUFFLE.md) |
-| G-225 | missing | M3 | C | Some logic that every client needs still lives in the terminal app instead of the shared client library. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
@@ -118,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
-| G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
+| G-057 | partial | M4 | E | An album names its label as text. A label has no page with its albums, and the series of an album is not known: nothing fills the tables for them. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -154,7 +153,6 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
-| G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
 | G-341 | partial | M11 | F | The older Android app (the web app in a native shell) is slower and less complete offline than the Kotlin app. | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
@@ -318,6 +316,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-221 | done | M3 | C | Lyrics in the terminal app are clickable and can be moved through with the keyboard. | [LYRICS](design/LYRICS.md) |
 | G-222 | done | M3 | C | The terminal app's Now view and help are laid out from the current keys. | [TUI](design/TUI.md) |
 | G-223 | done | M1 | A | All outside services, their keys and their limits are documented. | [SERVICES](design/SERVICES.md) |
+| G-225 | done | M3 | C | What clients share is in the shared client library, and the desktop and Android apps are built on it. The terminal app keeps its screens, keys and popups, and small helpers that only those use. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-226 | done | M3 | C | The terminal app's library can be filtered and sorted. | [TUI](design/TUI.md) |
 | G-227 | done | M2 | A | A YouTube Music listening history is imported from a Google Takeout export. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-228 | done | M6 | D | The statistics include a yearly recap. | [SCROBBLES](design/SCROBBLES.md) |
@@ -368,6 +367,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-334 | done | M4 | F | Kept source records are refreshed when they grow old. | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | done | M4 | F | An artist's picture is read from `artist.jpg` in the artist's folder, or chosen in the web app; an album's cover is chosen there too. | [COVER-ART](design/COVER-ART.md) |
 | G-336 | done | M5 | E | A file moved from one library directory to another is recognised. | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-337 | done | M12 | F | One table says how the apps answer each API operation without the server, and a test compares it with the code. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-338 | done | M4 | D | The web app has its own player in the browser. | [WEB](design/WEB.md) |
 | G-339 | done | M4 | D | The browser shows lists, lyrics and times by the same rules as the other clients. | [WEB](design/WEB.md) |
 | G-344 | done | M4 | D | The player shows a waveform of the song. | [STYLE](design/STYLE.md) |
@@ -455,17 +455,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
-| C: terminal app and shared client | 54 | 11 | 4 | 69 |
+| C: terminal app and shared client | 55 | 11 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
-| F: later | 19 | 9 | 20 | 48 |
-| **all** | 287 | 40 | 38 | 365 |
+| F: later | 20 | 8 | 20 | 48 |
+| **all** | 289 | 39 | 37 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 48 | 10 | 3 | 61 |
+| M3 | 49 | 10 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
@@ -474,7 +474,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 2 | 1 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 3 | 2 | 5 | 10 |
+| M12 | 4 | 1 | 5 | 10 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

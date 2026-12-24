@@ -994,7 +994,8 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         look(p, "authelia-wrong")
         # To its end, and all of it away; the words go with it.
         p.tap("Password")
-        p.shell("input keyevent 123 67 67 67 67 67")
+        time.sleep(1)  # the tap places the cursor, wherever it lands: away on both sides of it
+        p.shell("input keyevent" + " 67" * 6 + " 112" * 6)
         p.gone("Wrong name or password")
         p.shell("input text gate-password")
         p.tap("Sign in", last=True)

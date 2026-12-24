@@ -101,6 +101,7 @@ mod tests {
             links: vec![WebLinkDto { kind: "wikipedia".into(), url: url.into() }],
             discogs: None,
             picture: None,
+            labels: vec![],
             members: vec![],
             member_of: vec![],
         };
@@ -121,6 +122,7 @@ mod tests {
             links: vec![],
             discogs: None,
             picture: None,
+            labels: vec![],
             members: vec![],
             member_of: vec![],
         };

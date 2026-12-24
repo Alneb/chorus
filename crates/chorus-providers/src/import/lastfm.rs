@@ -1,5 +1,4 @@
-//! Last.fm history as `user.getRecentTracks` JSON pages: what [`crate::lastfm::LastFm::recent_tracks_page`]
-//! fetches, and what the common exporters save.
+//! Last.fm history as `user.getRecentTracks` JSON pages, as the common exporters save them.
 //!
 //! Accepted shapes: one API page `{"recenttracks": {"track": [...], "@attr": {...}}}`, or a JSON
 //! array of pages, each either that or the bare inner object `{"track": [...]}` (the shape
@@ -59,13 +58,6 @@ pub fn parse_reader<R: BufRead>(mut r: R, emit: &mut dyn FnMut(ExternalListen)) 
     Ok(report)
 }
 
-/// Parse one page's JSON text (as fetched).
-pub fn parse_page(json: &str, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
-    let mut report = ImportReport::default();
-    page(json, &mut report, emit)?;
-    Ok(report)
-}
-
 fn page(json: &str, report: &mut ImportReport, emit: &mut dyn FnMut(ExternalListen)) -> Result<(), ImportError> {
     let v: Value =
         serde_json::from_str(json).map_err(|e| ImportError::Json { row: report.rows, message: e.to_string() })?;
@@ -120,9 +112,9 @@ mod tests {
     const PAGE: &str = include_str!("../../tests/data/lastfm/recenttracks-page.json");
 
     #[test]
-    fn a_fetched_page_with_now_playing_and_blanks() {
+    fn a_page_with_now_playing_and_blanks() {
         let mut ls = Vec::new();
-        let r = parse_page(PAGE, &mut |l| ls.push(l)).unwrap();
+        let r = parse_reader(PAGE.as_bytes(), &mut |l| ls.push(l)).unwrap();
         assert_eq!((r.rows, r.listens), (4, 2), "{r:?}");
         assert_eq!(r.skipped.get(&SkipReason::NowPlaying), Some(&1));
         assert_eq!(r.skipped.get(&SkipReason::NoArtist), Some(&1));

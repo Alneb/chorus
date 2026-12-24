@@ -133,7 +133,7 @@ impl MapFile {
         let rows: Vec<(i64, Option<String>, String, Option<String>)> = sqlx::query_as(
             "SELECT a.id, a.mbid, a.name, s.title FROM artist a LEFT JOIN song s ON s.artist = a.id
               WHERE a.key = ?1 OR a.id IN (SELECT artist FROM other_name WHERE key = ?1 AND credit = 0)
-              ORDER BY a.id, s.place",
+              ORDER BY a.listeners DESC, a.id, s.place",
         )
         .bind(key)
         .fetch_all(db)
@@ -301,7 +301,9 @@ mod tests {
             found.into_iter().map(|a| (a.name, a.songs.len())).collect::<Vec<_>>()
         };
         assert_eq!(called(&map, "bee").await, [("B".to_owned(), 2)]);
-        assert_eq!(called(&map, "a").await, [("A".to_owned(), 0), ("A".to_owned(), 0)]);
+        let both = map.called("a").await.unwrap();
+        assert_eq!(both[0].mbid.as_deref(), Some("m4"), "the best known first");
+        assert_eq!(both.len(), 2);
         assert_eq!(called(&map, "b and somebody").await, []);
         let (_dir, old) = file(FILE).await;
         assert_eq!(called(&old.unwrap(), "b").await, []);

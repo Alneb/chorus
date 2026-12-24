@@ -46,8 +46,8 @@ your queue and keeps going. Most songs are ones you know, some are new to you, a
 now and then.
 
 It listens to you: a song you skip makes its artist a little rarer, one you hear to the end brings more like it. The next
-three songs stay as they are, and the ones after them, in softer letters, follow. Each says why it is there: "near
-Reincidentes", "back again". You can move, add and take out songs as in any queue.
+three songs stay as they are, and the ones after them, in softer letters, follow. A song's menu
+says why it is there: "near Reincidentes", "back again". You can move, add and take out songs as in any queue.
 
 **To change how it goes**, press **Radio controls** over the next songs:
 

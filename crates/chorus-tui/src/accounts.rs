@@ -114,7 +114,7 @@ mod tests {
 
     fn account(name: &str) -> SinkDto {
         SinkDto {
-            id: ScrobbleAccountUid::new_v7(),
+            id: ScrobbleAccountUid::from_u128(1),
             protocol: Sink::ListenBrainz,
             base_url: BaseUrl::parse("https://api.listenbrainz.org").unwrap(),
             user: "owner".into(),
@@ -149,7 +149,8 @@ mod tests {
     #[test]
     fn removing_takes_two_presses_on_the_same_account() {
         let mut a = Accounts::default();
-        a.arrived(Ok(SinkList { accounts: vec![account("alice"), account("bob")], lastfm_available: false }));
+        let bob = SinkDto { id: ScrobbleAccountUid::from_u128(2), ..account("bob") };
+        a.arrived(Ok(SinkList { accounts: vec![account("alice"), bob], lastfm_available: false }));
         let (alice, bob) = (a.accounts()[0].id, a.accounts()[1].id);
         assert_eq!(a.remove_pressed(), Removal::Armed);
         a.rows.select(Some(1));

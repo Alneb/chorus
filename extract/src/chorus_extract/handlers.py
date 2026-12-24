@@ -139,6 +139,11 @@ def refused(e: BaseException) -> bool:
     return any(s in _text(e) for s in REFUSED)
 
 
+def bot_check(e: BaseException) -> bool:
+    """Whether YouTube wants a sign-in to believe that a person asks."""
+    return "not a bot" in _text(e)
+
+
 def _network(e: BaseException) -> bool:
     """The service wasn't reached, or answered something that isn't its API (a block page)."""
     kinds: tuple[type[BaseException], ...] = (TimeoutError, ConnectionError, json.JSONDecodeError)
@@ -341,11 +346,13 @@ def _has_audio(info: dict[str, Any]) -> bool:
 
 def _video(url: str) -> dict[str, Any]:
     """A video's page through yt-dlp: the light way first (``options.light_youtube_args``), then
-    yt-dlp's own default for what that can't play, or answers only with a picture. Not after a bot
-    check, a rate limit or a dead network: asking six more times makes those worse.
+    yt-dlp's own default for what that can't play, or answers only with a picture. Not after a rate
+    limit or a dead network: asking six more times makes those worse.
 
     A session YouTube turned away is thrown out: it goes by the visitor it once gave us, and this
-    thread would go on being that visitor until the process ended."""
+    thread would go on being that visitor until the process ended. A bot check is asked once more, as
+    somebody new and yt-dlp's own way: it comes and goes, and one client may get it while another
+    plays (2026-12-24)."""
     ydl = _ydl()
     saved = ydl.params.get("extractor_args")
     ydl.params["extractor_args"] = {**(saved or {}), "youtube": options.light_youtube_args()}
@@ -358,13 +365,14 @@ def _video(url: str) -> dict[str, Any]:
         if classify(e).cls == "unavailable":
             if refused(e):
                 _local.ydl = None
-            raise
+            if not bot_check(e):
+                raise
         print(f"the light way failed, trying yt-dlp's default: {e}"[:300], file=sys.stderr)
     finally:
         ydl.params["extractor_args"] = saved or {}
     LOG.start()  # the first try's lines say nothing about this answer
     try:
-        return ydl.extract_info(url, download=False) or {}
+        return _ydl().extract_info(url, download=False) or {}
     except Exception as e:  # noqa: BLE001 - only looked at
         if refused(e):
             _local.ydl = None

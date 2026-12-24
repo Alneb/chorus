@@ -508,6 +508,13 @@ pub type AlbumRef = PageRef<BandcampItemUrl>;
 /// An artist page at a provider (a YouTube Music channel, a SoundCloud user, a Bandcamp band or label page).
 pub type ArtistRef = PageRef<BandcampBandUrl>;
 
+/// Whether this is a link and not words to look for: a web address, or Spotify's own form (`spotify:track:…`).
+pub fn is_link(text: &str) -> bool {
+    let text = text.trim();
+    let of_spotify = |rest: &str| rest.contains(':') && !rest.contains(char::is_whitespace);
+    text.starts_with("https://") || text.starts_with("http://") || text.strip_prefix("spotify:").is_some_and(of_spotify)
+}
+
 /// What a remote row points at. The row's kind follows from it, so a "song" pointing at an
 /// album page can't be built.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -789,6 +796,16 @@ mod tests {
             assert_eq!(StreamRef::from_url(url), None, "{url}");
         }
         assert!("mixcloud:x".parse::<StreamRef>().is_err() && "tIOBLlehkpA".parse::<StreamRef>().is_err());
+    }
+
+    #[test]
+    fn a_link_is_told_from_words() {
+        for link in [" https://a.bandcamp.com/track/b", "http://x", "spotify:track:4uLU6hMCjMI75M1A2tKUQC"] {
+            assert!(is_link(link), "{link}");
+        }
+        for words in ["say https://", "http", "spotify", "spotify: a session: live"] {
+            assert!(!is_link(words), "{words}");
+        }
     }
 
     #[test]

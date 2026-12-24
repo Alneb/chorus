@@ -38,6 +38,8 @@ The page's typed client takes a `fetch` of its own. In the app that `fetch` hand
 | Anything else | sent | 503 with a reason the page shows |
 
 - **A sorted or filtered list** the mirror can't put in the right order is a 503, not a wrong list.
+- **The table of every operation** is the [offline plan](CLIENT-CORE.md#the-offline-plan); a test compares it with the
+  code.
 - **While a change waits, newer ones wait behind it,** so an old change can't land on top of a newer one.
 - **A proxy's 502 to 504** counts as no answer, because a proxy stays up when chorus is down. An error with chorus's own
   body, `{"error": …}`, is an answer and goes to the page.

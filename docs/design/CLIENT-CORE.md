@@ -247,6 +247,9 @@ Other changes made offline have an outbox of their own: [MIRROR §Writes](MIRROR
 What a client can do without the server, for each API operation, and the call behind it.
 
 - **mirror:** a read the local mirror answers, with the server's own answer.
+- **derived:** a read put together from the mirror, which says a little less than the server's
+  ([MIRROR](MIRROR.md#flat-pages)).
+- **kept:** a read answered with what this device was told the last time, if it was.
 - **queued:** a write that works offline. It shows at once and is sent in order when the server is there: the changes
   of `writes::Op`, plays, and edits of the queue.
 - **online:** it needs the server. Offline the call fails at once, and a client shows it as unavailable. Most deletes,
@@ -254,8 +257,11 @@ What a client can do without the server, for each API operation, and the call be
 
 **Why deletes and member changes aren't queued:** sent late, they could undo what somebody else did meanwhile.
 
+The desktop app's bridge ([APP](APP.md#3-the-bridge)) follows the same table: without the server it answers the page's
+reads as the table says.
+
 `crates/chorus-client-core/tests/it/parity.rs` compares this table with the code. Every operation of the OpenAPI
-document must be in it exactly once, so a new route needs a row.
+document must be in it exactly once, so a new route needs a row, and every read is asked as the bridge asks it.
 
 | Operation | Route | Offline | client-core |
 |---|---|---|---|
@@ -316,11 +322,11 @@ document must be in it exactly once, so a new route needs a row.
 | `set_lastfm_app` | `PUT /api/admin/lastfm` | online | — (browser only, or a person's own account action) |
 | `admin_sync_playlist_files` | `POST /api/admin/playlist-files/sync` | online | — (browser only, or a person's own account action) |
 | `admin_users` | `GET /api/admin/users` | online | — (browser only, or a person's own account action) |
-| `album` | `GET /api/library/albums/{id}` | online | `album` |
-| `albums` | `GET /api/library/albums` | online | `albums_after` |
-| `artist` | `GET /api/library/artists/{id}` | online | `artist` |
+| `album` | `GET /api/library/albums/{id}` | derived | `album` |
+| `albums` | `GET /api/library/albums` | derived | `albums_after` |
+| `artist` | `GET /api/library/artists/{id}` | derived | `artist` |
 | `artist_image` | `GET /artist-image/{id}` | online | a signed URL the UI fetches |
-| `artists` | `GET /api/library/artists` | online | `artists_after` |
+| `artists` | `GET /api/library/artists` | derived | `artists_after` |
 | `changes` | `GET /api/sync` | online | `sync` |
 | `clear_copy_pin` | `DELETE /api/copy-pins/{recording}` | online | `set_copy_pin` |
 | `copy_pins` | `GET /api/copy-pins` | online | `copy_pins` |
@@ -397,7 +403,7 @@ document must be in it exactly once, so a new route needs a row.
 | `list_recording_versions` | `GET /api/library/recordings/{id}/versions` | online | `recording_versions` |
 | `recording_genres` | `GET /api/library/recordings/{id}/genres` | online | `recording_genres` (only the page that corrects them asks) |
 | `find_entry` | `POST /api/playlists/{id}/entries/find` | online | `find_entry` (the server searches the providers) |
-| `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
+| `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | kept | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now) |
 | `say_recording_lyrics` | `PUT /api/library/recordings/{id}/lyrics` | online | `say_recording_lyrics` (`LyricsStore::say` keeps the answer on disk too) |
 | `write_own_lyrics` | `PUT /api/library/recordings/{id}/lyrics/own` | online | `write_own_lyrics` (the desktop app's page keeps the answer on disk through `LyricsStore::heard`) |
@@ -449,14 +455,14 @@ document must be in it exactly once, so a new route needs a row.
 | `say_artist` | `PUT /api/taste/artists/{id}` | online | `say_artist` |
 | `forget_artist` | `DELETE /api/taste/artists/{id}` | online | `forget_artist` |
 | `say_genre` | `PUT /api/taste/genres` | online | `say_genre` |
-| `genres` | `GET /api/genres` | online | `genres` |
+| `genres` | `GET /api/genres` | derived | `genres` |
 | `genre_index` | `GET /api/genres/index` | online | `genre_index` |
-| `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
-| `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `genre_tracks` | `GET /api/genres/{id}/tracks` | derived | `genre_tracks` |
+| `genre_albums` | `GET /api/genres/{id}/albums` | derived | `genre_albums` |
 | `hidden_genres` | `GET /api/genres/hidden` | online | `hidden_genres` |
 | `edit_genre` | `PATCH /api/genres/{id}` | online | `edit_genre` (two are made one with `merge`) |
-| `composers` | `GET /api/composers` | online | `composers` |
-| `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
+| `composers` | `GET /api/composers` | derived | `composers` |
+| `composer_tracks` | `GET /api/composers/{id}/tracks` | derived | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
@@ -480,7 +486,7 @@ document must be in it exactly once, so a new route needs a row.
 | `restore_playlist` | `POST /api/playlists/deleted/{id}/restore` | online | `restore_playlist` |
 | `restore_import` | `POST /api/playlists/deleted-imports/restore` | online | `restore_import` |
 | `scan_status` | `GET /api/admin/scans` | online | `scan_status` |
-| `search` | `GET /api/search` | online | `search` |
+| `search` | `GET /api/search` | derived | `search` |
 | `set_admin_settings` | `PATCH /api/admin/settings` | online | `set_admin_settings` |
 | `set_copy_pin` | `PUT /api/copy-pins/{recording}` | online | `set_copy_pin` |
 | `set_copy_rule` | `PUT /api/copy-rules` | online | `set_copy_rule` |
@@ -529,7 +535,7 @@ document must be in it exactly once, so a new route needs a row.
 | `hand_app` | `POST /api/apps/{device}/hand` | online | `hand_app` |
 | `take_app` | `POST /api/apps/{device}/take` | online | `take_app` |
 | `token` | `POST /api/auth/token` | online | `password_token` |
-| `track` | `GET /api/library/tracks/{id}` | online | `track` |
+| `track` | `GET /api/library/tracks/{id}` | derived | `track` |
 | `track_ids` | `GET /api/library/track-ids` | online | `track_ids` |
 | `tracks` | `GET /api/library/tracks` | online | `tracks_after` |
 | `transfer_playlist` | `PUT /api/playlists/{id}/owner` | online | `transfer_playlist` |

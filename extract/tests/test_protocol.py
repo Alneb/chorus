@@ -264,14 +264,20 @@ class LightFirst(unittest.TestCase):
         answer, asked, light = self.ask(Exception("This video is not available"), {"url": "u"})
         self.assertEqual((answer, asked), ({"url": "u"}, [light, {}]))
 
-    def test_a_bot_check_is_not_asked_again(self):
-        refused = Exception("Sign in to confirm you’re not a bot")
-        answer, asked, light = self.ask(refused)
-        self.assertEqual((answer, asked), (refused, [light]))
+    def test_a_bot_check_is_asked_once_more_and_a_rate_limit_is_not(self):
+        bot = Exception("Sign in to confirm you\u2019re not a bot")
+        answer, asked, light = self.ask(bot, {"url": "u"})
+        self.assertEqual((answer, asked), ({"url": "u"}, [light, {}]))
+        answer, asked, _ = self.ask(bot, bot)
+        self.assertEqual((answer, len(asked)), (bot, 2))
+        limited = Exception("HTTP Error 429: Too Many Requests")
+        answer, asked, _ = self.ask(limited)
+        self.assertEqual((answer, asked), (limited, [light]))
 
     def test_a_session_turned_away_is_not_used_again(self):
         handlers._local.ydl = "the visitor YouTube refuses"
-        self.ask(Exception("Sign in to confirm you\u2019re not a bot"))
+        bot = Exception("Sign in to confirm you\u2019re not a bot")
+        self.ask(bot, bot)
         self.assertIsNone(handlers._local.ydl)
         handlers._local.ydl = "kept"
         self.ask({"url": "u"})

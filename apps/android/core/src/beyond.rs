@@ -7,7 +7,7 @@ use chorus_client_core::api::Failure;
 use chorus_client_core::discover;
 use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
-use chorus_domain::stream::RemoteKind;
+use chorus_domain::stream::{RemoteKind, is_link};
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
 use chorus_wire::info::InfoDto;
 use chorus_wire::library::TrackDto;
@@ -138,6 +138,8 @@ pub struct About {
     pub links: Vec<Link>,
     /// Its page for [`Chorus::discogs`]; `search`: nobody says which it is. `None`: the server doesn't show Discogs.
     pub discogs: Option<String>,
+    /// Of an album of the library.
+    pub labels: Vec<String>,
     /// Of a band the library doesn't have.
     pub members: Vec<Credited>,
     /// The bands of an artist the library doesn't have.
@@ -181,7 +183,7 @@ impl Chorus {
             let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");
             let shelf = live.shelf();
             // What a link leads to is shown whether or not the library has it.
-            let link = words.starts_with("https://") || words.starts_with("http://");
+            let link = is_link(&words);
             let songs = found.hits.iter().filter(|h| link || !shelf.has(&h.title, &h.artists.join(", ")));
             Ok(Streams {
                 songs: songs.filter_map(offered).collect(),
@@ -625,9 +627,10 @@ fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
         }
         None => (String::new(), String::new(), None),
     };
-    let any =
-        !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty() || info.discogs.is_some();
-    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands })
+    let labels = info.labels;
+    let any = [text.is_empty(), links.is_empty(), labels.is_empty(), members.is_empty(), bands.is_empty()];
+    let any = info.discogs.is_some() || any.contains(&false);
+    any.then_some(About { text, from, page, links, discogs: info.discogs, labels, members, bands })
 }
 
 /// "official homepage" as a person says it.
@@ -709,6 +712,8 @@ mod tests {
         let told = told.unwrap();
         assert_eq!((told.from.as_str(), told.links[0].name.as_str()), ("Wikidata, CC BY-SA 4.0", "Home page"));
         assert_eq!(info(json!({"mbid": null, "picture": null, "text": null, "links": []})), None);
+        let album = info(json!({"mbid": null, "picture": null, "text": null, "links": [], "labels": ["Hyperdub"]}));
+        assert_eq!(album.unwrap().labels, ["Hyperdub"]);
         let band = info(json!({
             "mbid": null, "picture": null, "text": null, "links": [],
             "members": [{"name": "Damon Albarn", "at": "musicbrainz:1"}, {"name": "Alex James", "at": null}],

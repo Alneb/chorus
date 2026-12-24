@@ -14,7 +14,7 @@ this script measures it from the code, per API operation:
     → web: web/src names the route ("/api/…" or `/api/…${id}`), as the web calls the API itself.
 
 It also says how much client code sits outside client-core: lines of chorus-tui and, of those,
-the files that never touch the terminal (ratatui/crossterm), the candidates for client-core [G-225].
+the files that never touch the terminal (ratatui/crossterm). Those hold the state of its screens and popups.
 
 Static: reads sources, never builds.
 
@@ -198,8 +198,7 @@ def summary(s: dict) -> list[str]:
         f"certain, at most {s['core_pub_tui_upper']}",
         f"- client code: client-core {s['core_lines']:,} lines, chorus-tui {s['tui_lines']:,} lines; "
         f"TUI files that never touch the terminal: {len(s['tui_no_term'])} "
-        f"({s['tui_no_term_lines']:,} lines: {', '.join(Path(f).name for f in s['tui_no_term'])}), "
-        "the first candidates for client-core [G-225]",
+        f"({s['tui_no_term_lines']:,} lines: {', '.join(Path(f).name for f in s['tui_no_term'])})",
         f"- ambiguous names ({len(s['dupes'])}: defined twice in client-core, or also in chorus-tui; "
         "the call graph can't tell them apart, so they only count toward the upper bounds; "
         "a TUI cell `maybe` is reached only through one of them)",
