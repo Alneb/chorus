@@ -6,6 +6,7 @@ import { must, type Playlist, type Track } from "../data";
 import type { Listed } from "../found";
 import { marks } from "../marks.svelte";
 import { notices } from "../notices.svelte";
+import { learnRomanised, romanised } from "../romanised.svelte";
 import { chosen, isUsual, withChoice, type Kept, type SortPlace } from "../sortMemory";
 import { readStored, writeStored } from "../stored";
 import { arranged, trackKeys, type Choice, type Keys } from "../view";
@@ -66,7 +67,11 @@ class Sorts {
   arrange<T>(at: SortPlace, rows: readonly T[], keys: (row: T) => Keys): T[] {
     const choice = this.of(at);
     if (choice.by === "plays") queueMicrotask(() => { plays.want(); });
-    return arranged(rows, keys, choice);
+    const by = choice.by;
+    const names = by === "own" ? [] : rows.map((r) => keys(r)[by]).filter((v) => typeof v === "string");
+    // They move to their place once their readings are here.
+    if (names.length > 0) queueMicrotask(() => { learnRomanised(names); });
+    return arranged(rows, keys, choice, romanised);
   }
 }
 

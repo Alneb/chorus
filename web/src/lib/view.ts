@@ -86,13 +86,14 @@ export function trackKeys(t: Track): Keys {
   return { title: t.title, artist: t.artist, album: t.album, year: t.year ?? null, length: t.duration_ms ?? null };
 }
 
-/** `rows` in the order chosen. Rows without the value come last both ways; ties keep the list's order. */
-export function arranged<T>(rows: readonly T[], keys: (row: T) => Keys, { by, reversed }: Choice): T[] {
+/** `rows` in the order chosen. Rows without the value come last both ways; ties keep the list's order. A name in another
+ * script stands where `reads` says it does in Latin letters. */
+export function arranged<T>(rows: readonly T[], keys: (row: T) => Keys, { by, reversed }: Choice, reads: (name: string) => string | undefined = () => undefined): T[] {
   if (by === "own") return reversed ? rows.toReversed() : [...rows];
   const turn = STARTS_DESCENDING.has(by) === reversed ? 1 : -1;
   const value = (k: Keys): string | number | undefined => {
     const v = k[by] ?? undefined;
-    return typeof v === "string" ? textKey(v, by === "artist") : v;
+    return typeof v === "string" ? textKey(reads(v) ?? v, by === "artist") : v;
   };
   return rows
     .map((row) => ({ row, v: value(keys(row)) }))

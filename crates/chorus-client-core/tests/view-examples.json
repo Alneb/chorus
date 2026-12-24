@@ -57,7 +57,7 @@
     { "why": "ß is ss", "by": "album", "reversed": false, "rows": [{ "album": "Strasse b" }, { "album": "Straße a" }], "order": [1, 0] },
     { "why": "the final sigma is a sigma", "by": "album", "reversed": false, "rows": [{ "album": "ΣΊΣΥΦΟΣ β" }, { "album": "σίσυφος α" }], "order": [1, 0] },
     { "why": "initials are one word, apostrophes vanish, & is and", "by": "title", "reversed": false, "rows": [{ "title": "Rena" }, { "title": "R.E.M." }, { "title": "Dont b" }, { "title": "Don’t a" }, { "title": "A & c" }, { "title": "A and b" }, { "title": "A. Rahman" }], "order": [5, 4, 6, 3, 2, 1, 0] },
-    { "why": "other scripts sort as written", "by": "title", "reversed": false, "rows": [{ "title": "米津玄師" }, { "title": "ＡＢＣ" }, { "title": "नमस्ते" }, { "title": "Ж" }], "order": [1, 3, 2, 0] },
+    { "why": "other scripts sort by how they read", "by": "title", "reversed": false, "readings": { "米津玄師": "Mi Jin Xuan Shi", "नमस्ते": "namaste", "Ж": "Zh" }, "rows": [{ "title": "米津玄師" }, { "title": "ＡＢＣ" }, { "title": "नमस्ते" }, { "title": "Ж" }], "order": [1, 0, 2, 3] },
     { "why": "empty or blank counts as missing", "by": "owner", "reversed": true, "rows": [{ "owner": " " }, { "owner": "ana" }, { "owner": "" }, { "owner": "bo" }], "order": [3, 1, 0, 2] }
   ],
   "lyrics": {

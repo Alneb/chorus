@@ -32,7 +32,8 @@ void test("a choice is said and turned the same way", () => {
 void test("rows sort the same", () => {
   for (const e of examples.sorts) {
     const rows = e.rows.map((keys, i) => ({ keys, i }));
-    assert.deepEqual(arranged(rows, (r) => r.keys, choice(e)).map((r) => r.i), e.order, e.why);
+    const readings = new Map(Object.entries("readings" in e ? e.readings : {}));
+    assert.deepEqual(arranged(rows, (r) => r.keys, choice(e), (name) => readings.get(name)).map((r) => r.i), e.order, e.why);
   }
 });
 

@@ -126,6 +126,17 @@ pub async fn start_linked() -> Server {
     start_with(Arc::new(Links), None).await
 }
 
+fn untrue() -> chorus_services::metadata::fixed::FixedSource {
+    let songs = [("Archangel", 200_000), ("Nowhere Here", 1_000)];
+    chorus_services::metadata::fixed::FixedSource::release(
+        "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+        "Untrue",
+        "Burial",
+        &songs,
+    )
+    .unwrap()
+}
+
 async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
     let (store, dir) = chorus_store::testutil::store_with_lib().await;
     let mut tracks = Vec::new();
@@ -158,18 +169,7 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
         ports: Ports::new(links, Arc::new(Unwired))
-            .with_metadata(chorus_services::metadata::Metadata::new(
-                store.clone(),
-                vec![std::sync::Arc::new(
-                    chorus_services::metadata::fixed::FixedSource::release(
-                        "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
-                        "Untrue",
-                        "Burial",
-                        &[("Archangel", 200_000), ("Nowhere Here", 1_000)],
-                    )
-                    .unwrap(),
-                )],
-            ))
+            .with_metadata(chorus_services::metadata::Metadata::new(store.clone(), vec![Arc::new(untrue())]))
             .with_discogs(Some(Arc::new(Pages))),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
         discover: chorus_services::discover::Discover::new(

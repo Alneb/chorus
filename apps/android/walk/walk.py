@@ -516,6 +516,8 @@ def a_folder(p: Phone) -> None:
     home(p)
     library(p)
     p.tap("Playlists")
+    # They are one list until folders are asked for.
+    p.tap("Folders")
     p.see("Walks")
     look(p, "playlist-folder")
     p.tap("Walks")
@@ -746,6 +748,19 @@ def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
     home(p)
 
 
+def only_what_is_here(p: Phone) -> None:
+    """Every album listed has songs on the phone: the kept one, and any the radio fetched ahead."""
+    artists = ("Harbour Lights · ", "The Quiet Mile · ", "東京カーブ · ", "Marrow · ", "Tin Orchard · ")
+    until = time.monotonic() + 12
+    while True:
+        lines = [n.says for n in p.settled() if n.says.startswith(artists)]
+        elsewhere = [says for says in lines if not says.endswith((" here", " on this phone"))]
+        if lines and not elsewhere:
+            return
+        if time.monotonic() > until:
+            raise Missing(f"listed without a song on the phone: {elsewhere}" if lines else "no album is listed")
+
+
 @step
 def kept_songs_play_offline(p: Phone) -> None:
     album(p, "Bone Dry")
@@ -771,9 +786,8 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.back()
     p.tap("Which music")
     p.tap("On this phone")
-    # One that wasn't played: songs fetched ahead while another plays are on the phone too.
-    p.gone("Long Road")
     p.see("Bone Dry")
+    only_what_is_here(p)
     look(p, "library-here")
     p.tap("Which music")
     p.tap("Everything")
@@ -793,7 +807,7 @@ def kept_songs_play_offline(p: Phone) -> None:
         p.see("Bone Dry")
         look(p, "home-offline")
         library(p)
-        p.gone("Long Road")
+        only_what_is_here(p)
         # A playlist made without the server is there at once.
         p.tap("Playlists")
         p.tap("New")
