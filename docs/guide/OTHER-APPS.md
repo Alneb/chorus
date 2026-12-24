@@ -82,5 +82,4 @@ Apps that only report what you play elsewhere are described in
 ## Limitations
 - OpenSubsonic: no search in the streaming services [G-179], no public shares [G-031], no jukebox
   [G-122], no radio stations [G-123] and no podcasts [G-124].
-- Jellyfin: jumping in a converted song may wait until the whole song is ready [G-460]. Moving the queue has not
-  been tried with Finamp itself yet [G-461].
+- Jellyfin: moving the queue has not been tried with Finamp itself yet [G-461].

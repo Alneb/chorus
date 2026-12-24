@@ -566,6 +566,7 @@ fn choose(codec: Codec, kbps: Option<u32>, wish: &StreamWish<'_>, preset: Option
 /// The shared HTTP conversion (feature `http`).
 #[cfg(feature = "http")]
 pub mod http;
+pub mod pieces;
 
 #[cfg(test)]
 mod tests {

@@ -273,9 +273,11 @@ async fn a_song_streams_and_its_play_becomes_a_listen() {
         w.send("GET", &format!("/Audio/{}/main.m3u8?audioBitRate=128000&ApiKey={token}", id(&song)), "", None).await;
     let list = String::from_utf8(list).unwrap();
     assert!(
-        list.starts_with("#EXTM3U") && list.contains("stream.mp3?audioCodec=mp3&audioBitRate=128000&ApiKey="),
+        list.starts_with("#EXTM3U") && list.contains("\nhls1/main/0.mp3?audioCodec=mp3&audioBitRate=128000&ApiKey="),
         "{list}"
     );
+    let past = format!("/Audio/{}/hls1/main/900.mp3?ApiKey={token}", id(&song));
+    assert_eq!(w.send("GET", &past, "", None).await.0, StatusCode::NOT_FOUND, "no such piece");
     let info = w.get(&format!("/Items/{}/PlaybackInfo", id(&song)), &auth).await;
     assert_eq!(info["MediaSources"][0]["Container"], "opus");
     assert_eq!(info["MediaSources"][0]["MediaStreams"].as_array().unwrap().len(), 1, "no lyrics to ask for");

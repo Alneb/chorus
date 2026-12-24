@@ -204,6 +204,8 @@ pub struct Transcoder {
     copying: Arc<tokio::sync::Mutex<()>>,
     /// As much for [`Self::remux`], song by song: its provider may be slow.
     remuxing: Arc<disk_cache::Turns>,
+    /// How long somebody waits for a transcode in the making to be whole.
+    patience: Duration,
 }
 
 impl Transcoder {
@@ -227,7 +229,14 @@ impl Transcoder {
             making: Making::default(),
             copying: Arc::default(),
             remuxing: Arc::default(),
+            patience: WHOLE_SOON,
         })
+    }
+
+    /// The same, for who reads along at once and never seeks (`playback::pieces`).
+    #[must_use]
+    pub fn at_once(&self) -> Self {
+        Self { patience: Duration::ZERO, ..self.clone() }
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
@@ -366,7 +375,7 @@ impl Transcoder {
         }
         let (part, mut grown) = self.making.join(&entry)?;
         // Its sender goes when the entry is in its place, or when the transcode broke off.
-        if tokio::time::timeout(WHOLE_SOON, async { while grown.changed().await.is_ok() {} }).await.is_ok() {
+        if tokio::time::timeout(self.patience, async { while grown.changed().await.is_ok() {} }).await.is_ok() {
             return hit(entry).map(TranscodeStream::Cached);
         }
         let (tx, rx) = mpsc::channel(16);
@@ -549,7 +558,7 @@ fn broke_off() -> std::io::Error {
     std::io::Error::other("the transcode ended early")
 }
 
-/// How long somebody waits for a transcode in the making to be whole.
+/// [`Transcoder::under_way`]'s usual patience.
 const WHOLE_SOON: Duration = Duration::from_secs(10);
 
 /// How much is read and sent at once.
@@ -873,6 +882,10 @@ mod tests {
         let key = SourceKey { path: "song", size: 1, mtime_ms: 1 };
         let p = Profile::new(StreamFormat::Opus, 64);
         assert!(t.under_way(key, p).await.is_none(), "nobody makes it");
+        let making = Keep::new(t.cache_path(key, p), Arc::clone(&t.budget), &t.making);
+        let got = tokio::time::timeout(SOON, t.at_once().under_way(key, p)).await.unwrap();
+        assert!(matches!(got, Some(TranscodeStream::Live(_))), "who reads along waits for nothing");
+        drop(making);
         for (sh, whole) in [("printf song; sleep 0.2", true), ("printf so; sleep 0.2; exit 1", false)] {
             let entry = t.cache_path(key, p);
             let keep = Keep::new(entry.clone(), Arc::clone(&t.budget), &t.making);
