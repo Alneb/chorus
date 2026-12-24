@@ -38,6 +38,17 @@ pub(super) struct Walked {
 }
 
 impl Walked {
+    /// The list a file at `path` belongs in; `None`: a scan doesn't read it.
+    fn list_for(&mut self, path: &Path) -> Option<&mut Vec<Found>> {
+        match LibraryFile::of_path(path)? {
+            LibraryFile::Audio => Some(&mut self.audio),
+            LibraryFile::Lyrics(_) => Some(&mut self.sidecars),
+            LibraryFile::Cue => Some(&mut self.sheets),
+            // Imported after the scans.
+            LibraryFile::Playlist(_) => None,
+        }
+    }
+
     /// `path` couldn't be looked at.
     fn miss(&mut self, root: &LibRoot, path: Option<&Path>, why: String) {
         match path.and_then(|p| root.relativise(p).ok()) {
@@ -124,13 +135,7 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
                 continue;
             }
         };
-        let list = match LibraryFile::of_path(entry.path()) {
-            Some(LibraryFile::Audio) => &mut out.audio,
-            Some(LibraryFile::Lyrics(_)) => &mut out.sidecars,
-            Some(LibraryFile::Cue) => &mut out.sheets,
-            // Playlist files are imported after the scans.
-            Some(LibraryFile::Playlist(_)) | None => continue,
-        };
+        let Some(list) = out.list_for(entry.path()) else { continue };
         if !entry.file_type().is_file() {
             continue;
         }

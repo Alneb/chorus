@@ -255,12 +255,7 @@ impl WriteTx {
         };
         let recording = Id::from_raw(rec);
 
-        let root = self.ensure_root(dir, &f.path).await?;
-        let fp = FileFingerprint { size: f.size, mtime: f.mtime };
-        let file = self.upsert_file(FileKind::Audio, &f.path, fp, (dir, root.map(|r| r.0)), scan).await?;
-        if let Some(raw) = &f.raw_tags {
-            self.record_tags(file, raw).await?;
-        }
+        let file = self.index_audio(dir, f, scan).await?;
         // A copy already there keeps its origin here; `settle_origins` reads its (new) path at the scan's end.
         let origin = match self.leave_parts(file).await? {
             Some(of_its_parts) => of_its_parts,
@@ -276,6 +271,17 @@ impl WriteTx {
             self.record(Change::Assets { recording: Id::from_raw(prev) });
         }
         Ok(recording)
+    }
+
+    /// The file itself, whatever is in it: its row and its tags.
+    async fn index_audio(&mut self, dir: i64, f: &NewLocalFile, scan: ScanId) -> Result<i64> {
+        let root = self.ensure_root(dir, &f.path).await?;
+        let fp = FileFingerprint { size: f.size, mtime: f.mtime };
+        let file = self.upsert_file(FileKind::Audio, &f.path, fp, (dir, root.map(|r| r.0)), scan).await?;
+        if let Some(raw) = &f.raw_tags {
+            self.record_tags(file, raw).await?;
+        }
+        Ok(file)
     }
 
     /// Where the file's tags (and what was done by hand since to `copy`, the one it has) put it, each part created if

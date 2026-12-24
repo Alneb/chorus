@@ -42,7 +42,29 @@ pub struct StreamUrl {
     pub spare: Option<Box<StreamUrl>>,
     /// Who hears whether it could be read.
     pub hears: Option<Hears>,
+    /// For the server's stream: what is left when the server can't get the song now.
+    pub last: Option<LastWay>,
 }
+
+/// Given why the server has no stream: the song elsewhere, or the reasons on both sides for the listener. It waits for
+/// the network, so only the audio threads call it.
+#[derive(Clone)]
+pub struct LastWay(pub std::sync::Arc<dyn Fn(&str) -> Result<StreamUrl, String> + Send + Sync>);
+
+impl std::fmt::Debug for LastWay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LastWay")
+    }
+}
+
+/// What is left when a stream fails doesn't make it another one.
+impl PartialEq for LastWay {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for LastWay {}
 
 /// Told `true` when a stream opens, `false` when it is refused or breaks off for good.
 #[derive(Clone)]
@@ -79,7 +101,7 @@ impl From<&str> for StreamUrl {
 
 impl From<String> for StreamUrl {
     fn from(url: String) -> Self {
-        Self { url, gate: None, part: None, spare: None, hears: None }
+        Self { url, gate: None, part: None, spare: None, hears: None, last: None }
     }
 }
 

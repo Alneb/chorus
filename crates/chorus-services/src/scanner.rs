@@ -248,29 +248,7 @@ impl Scanner {
             let moved = self.moved(&read, &known, &mut lost).await;
             let read_ms = read_started.elapsed().as_millis();
             let write_started = Instant::now();
-            let mut tx = self.store.write().await?;
-            for item in read {
-                match item {
-                    Ok(file) => {
-                        let key = path_key(&file.file.path);
-                        if let Some(id) = moved.get(&key) {
-                            tx.file_moved(dir, *id, &file.file.path).await?;
-                        } else if !known.contains_key(&key) {
-                            counts.new += 1;
-                        }
-                        if !write(&mut tx, scan, &file, cues.again.contains(&key)).await? {
-                            counts.errors += 1;
-                        }
-                        reread.insert(key);
-                        counts.read += 1;
-                    }
-                    Err(e) => {
-                        warn!(stage = "read", error = %e, "could not read a file; it stays out of the index");
-                        counts.errors += 1;
-                    }
-                }
-            }
-            tx.commit().await?;
+            reread.extend(self.write_batch((dir, scan), read, &moved, (&known, &cues.again), counts).await?);
             self.report(started_at, ScanStage::Read, counts.read + counts.errors, total);
             let write_ms = write_started.elapsed().as_millis();
             info!(
@@ -289,6 +267,43 @@ impl Scanner {
         self.settle_origins(dir).await?;
         self.go_on()?;
         self.identify_and_sweep(started_at, scan, counts, walk_complete).await
+    }
+
+    /// Write what was read of a batch into the index, in one transaction. `moved`: the lost files among it, by their
+    /// new place; `again`: those read again though unchanged. Returns the keys of the files read.
+    async fn write_batch(
+        &self,
+        (dir, scan): (LibraryDirId, ScanId),
+        read: Vec<Result<ReadFile, String>>,
+        moved: &HashMap<String, i64>,
+        (known, again): (&HashMap<String, FileFingerprint>, &HashSet<String>),
+        counts: &mut ScanCounts,
+    ) -> Result<Vec<String>, ScanError> {
+        let mut keys = Vec::with_capacity(read.len());
+        let mut tx = self.store.write().await?;
+        for item in read {
+            match item {
+                Ok(file) => {
+                    let key = path_key(&file.file.path);
+                    if let Some(id) = moved.get(&key) {
+                        tx.file_moved(dir, *id, &file.file.path).await?;
+                    } else if !known.contains_key(&key) {
+                        counts.new += 1;
+                    }
+                    if !write(&mut tx, scan, &file, again.contains(&key)).await? {
+                        counts.errors += 1;
+                    }
+                    keys.push(key);
+                    counts.read += 1;
+                }
+                Err(e) => {
+                    warn!(stage = "read", error = %e, "could not read a file; it stays out of the index");
+                    counts.errors += 1;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(keys)
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have

@@ -553,22 +553,33 @@ pub async fn track_skips(
     Ok(Json(skips.into_iter().map(Into::into).collect()))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LookUpQuery {
+    /// Take the stream as it is, also when the quality setting wants a transcode: for a download, or when this
+    /// server can't get the stream.
+    pub as_it_is: Option<bool>,
+}
+
 /// How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
 /// come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
 /// as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
+/// It is answered as usual while YouTube refuses this server.
 #[utoipa::path(get, path = "/api/library/tracks/{id}/look-up", tag = "library", operation_id = "track_look_up",
-    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    params(("id" = TrackUid, Path), LookUpQuery), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = LookUpDto), (status = 404, body = ErrorBody)))]
 pub async fn track_look_up(
     auth: Open<StreamScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, uid }: Found<Track>,
+    Query(q): Query<LookUpQuery>,
 ) -> Result<Json<LookUpDto>, ApiError> {
     guests::guests_track(&state, &auth.principal, id, uid).await?;
     let user = auth.principal.user();
     let device = if let Principal::Device(d) = &auth.principal { Some(d.id) } else { None };
     let who = (user.id, user.standing);
-    let found = state.svc().library().look_up(&state.discover, id, who, device).await.map_err(service_err)?;
+    let as_it_is = q.as_it_is.unwrap_or(false);
+    let found = state.svc().library().look_up(&state.discover, id, who, device, as_it_is).await.map_err(service_err)?;
     let (video, clients) = found.map_or((None, Vec::new()), |l| (Some(l.video.as_str().to_owned()), l.clients));
     let clients = clients
         .into_iter()

@@ -34,6 +34,26 @@ pub(super) struct Library<'a> {
     pub(super) walk_complete: bool,
 }
 
+impl Library<'_> {
+    fn changed(&self, f: &Found) -> bool {
+        self.known.get(&f.key) != Some(&f.fp)
+    }
+
+    /// The folders in which a sheet is gone; `sheets`: those that are here.
+    fn without_their_sheet(&self, sheets: &[Found]) -> HashSet<String> {
+        if !self.walk_complete {
+            return HashSet::new();
+        }
+        let here: HashSet<&str> = sheets.iter().map(|s| s.key.as_str()).collect();
+        let is_gone = |key: &str| {
+            LibraryFile::of_path(Path::new(key)) == Some(LibraryFile::Cue)
+                && !here.contains(key)
+                && !self.unread.iter().any(|place| walk::is_in(key, place))
+        };
+        self.known.keys().filter(|key| is_gone(key)).map(|key| folder(key).to_owned()).collect()
+    }
+}
+
 /// The sheet that divides an audio file.
 #[derive(Debug, Clone)]
 pub(super) struct Division {
@@ -69,6 +89,14 @@ fn stem(key: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
+fn by_folder(files: &[Found]) -> HashMap<&str, Vec<&Found>> {
+    let mut out: HashMap<&str, Vec<&Found>> = HashMap::new();
+    for f in files {
+        out.entry(folder(&f.key)).or_default().push(f);
+    }
+    out
+}
+
 fn read_sheet(root: &LibRoot, f: &Found) -> Result<Sheet, String> {
     let at = |e: &dyn std::fmt::Display| format!("{}: {e}", f.key);
     if f.fp.size > LONGEST {
@@ -87,40 +115,25 @@ impl Scanner {
         lib: Library<'_>,
         counts: &mut ScanCounts,
     ) -> Result<Cues, ScanError> {
-        let changed = |f: &Found| lib.known.get(&f.key) != Some(&f.fp);
-        let here: HashSet<&str> = sheets.iter().map(|s| s.key.as_str()).collect();
-        let is_gone = |key: &str| {
-            LibraryFile::of_path(Path::new(key)) == Some(LibraryFile::Cue)
-                && !here.contains(key)
-                && !lib.unread.iter().any(|place| walk::is_in(key, place))
-        };
         // Where a sheet's word changed, by folder: a sheet only speaks of files beside it.
-        let mut news: HashSet<String> = lib
-            .known
-            .keys()
-            .filter(|key| lib.walk_complete && is_gone(key))
-            .map(|key| folder(key).to_owned())
-            .collect();
+        let mut news = lib.without_their_sheet(&sheets);
         if sheets.is_empty() && news.is_empty() {
             return Ok(Cues::default());
         }
         let busy: HashSet<String> = sheets
             .iter()
             .chain(lib.audio)
-            .filter(|f| changed(f))
+            .filter(|f| lib.changed(f))
             .map(|f| folder(&f.key).to_owned())
             .chain(news.iter().cloned())
             .collect();
         let (to_read, idle): (Vec<Found>, Vec<Found>) = sheets.into_iter().partition(|s| busy.contains(folder(&s.key)));
         let mut seen: Vec<String> = idle.into_iter().map(|s| s.key).collect();
         info!(stage = "cue", to_read = to_read.len(), unchanged = seen.len(), "reading CUE sheets");
-        let mut beside: HashMap<&str, Vec<&Found>> = HashMap::new();
-        for f in lib.audio {
-            beside.entry(folder(&f.key)).or_default().push(f);
-        }
+        let beside = by_folder(lib.audio);
         let (mut of, mut broken, mut new) = (HashMap::new(), HashSet::new(), Vec::new());
         for (sheet, f) in self.read_sheets(to_read).await {
-            let is_new = changed(&f);
+            let is_new = lib.changed(&f);
             let sheet = match sheet {
                 Ok(sheet) => Arc::new(sheet),
                 Err(e) => {
@@ -152,7 +165,7 @@ impl Scanner {
             let at = folder(&f.key);
             // Which file a broken sheet is of can't be told: what is divided beside it stays so.
             news.contains(at)
-                && !changed(f)
+                && !lib.changed(f)
                 && (of.contains_key(&f.key) || divided.contains(&f.key) && !broken.contains(at))
         };
         let again = lib.audio.iter().filter(reread).map(|f| f.key.clone()).collect();

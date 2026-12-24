@@ -48,7 +48,8 @@ of unknown length. The Android app draws it in the position bar.
 An answer of 403, 404 or 410 means that the address is no longer valid. The player then takes the spare address at
 once, if it has one. A spare is only used when its file has the same length, because the bytes must continue the same
 file. Songs that an app looks up itself have the server's stream as the spare
-([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)).
+([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)). When the server answers 502 or 503 for such a song, the app asks YouTube once more
+by itself.
 
 ## Constants
 
