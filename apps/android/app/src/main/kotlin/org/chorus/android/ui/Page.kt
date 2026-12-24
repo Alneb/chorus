@@ -151,8 +151,8 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (place is Place.Artist) {
         about?.let { item("about") { AboutIt(it) } }
         wrote?.let { w -> item("wrote") { Line("Songs they wrote", w.note, { nav.open(w.place) }) } }
-        if (page.songs.isNotEmpty()) item("songs") { Section("Songs") }
       }
+      if (page.songs.isNotEmpty() && (place is Place.Artist || page.albums.isNotEmpty())) item("songs") { Section("Songs") }
       // Some of the album isn't here: all of it, in its order.
       itemsIndexed(whole, { i, _ -> "whole $i" }, { _, _ -> "song" }) { i, s ->
         ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
