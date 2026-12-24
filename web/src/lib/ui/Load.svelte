@@ -2,7 +2,7 @@
   // Waits for data, says what went wrong, and offers another try. When `on` changes it asks again
   // and keeps showing what it has until the answer is here.
   import { untrack, type Snippet } from "svelte";
-  import { messageOf } from "../data";
+  import { messageOf, Refused } from "../data";
   import { live } from "../live.svelte";
   /** `waiting`: said when the answer takes longer than a moment. `meanwhile`: shown until then.
       `last`: what this device was told the last time, shown until the answer is here.
@@ -12,7 +12,7 @@
   // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
   const { load, last, on, waiting, meanwhile, extra = false, still = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; still?: boolean; children: Snippet<[T]> } = $props();
 
-  type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
+  type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string; gone: boolean };
   let got: State = $state.raw({ kind: "waiting" });
   let tries = $state(0);
   /** `on` at the last question: only a new `on` is the same question again (a refresh). */
@@ -57,7 +57,7 @@
         // What is on screen is still the best there is; the next change or visit asks again.
         if ((refresh || old) && got.kind === "here") return;
         answered = true;
-        got = { kind: "failed", why: messageOf(e) };
+        got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.status === 404 };
       },
     );
     return () => {
@@ -69,6 +69,8 @@
 {#if got.kind === "here"}
   {@render children(got.value)}
 {:else if got.kind === "failed" && extra && !live.connected}<!-- left out -->
+{:else if got.kind === "failed" && got.gone}
+  <p class="failed" role="alert">This isn’t here any more. <a href="/">Go home</a></p>
 {:else if got.kind === "failed"}
   <div class="failed" role="alert">
     <p>{got.why}</p>
@@ -90,6 +92,9 @@
     from {
       opacity: 0;
     }
+  }
+  .failed a {
+    text-decoration: underline;
   }
   .failed {
     display: grid;

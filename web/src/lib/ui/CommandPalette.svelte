@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Command, Dialog } from "bits-ui";
+  import { tick } from "svelte";
   import { playlists, search, type Playlist } from "../data";
   import { count } from "../format";
   import { player } from "../player";
@@ -9,12 +10,16 @@
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import PlaylistPicture from "./PlaylistPicture.svelte";
-  import { matching } from "./matching";
+  import { begunWith, matching } from "./matching";
   import { commands, palette } from "./palette.svelte";
 
   type Found = Awaited<ReturnType<typeof search>>;
   let typed = $state("");
   let found: Found | undefined = $state.raw();
+  /** What Enter does. */
+  let chosen = $state("");
+  /** Chosen by the arrows or the pointer since the last key typed. */
+  let picked = false;
   const shown = $derived(palette.open ? matching(commands(), typed) : []);
 
   let lists: readonly Playlist[] = $state.raw([]);
@@ -27,16 +32,27 @@
   $effect(() => {
     const q = typed.trim();
     found = undefined;
+    picked = false;
     if (q === "" || !palette.open || standing.guest) return;
     let current = true;
     const timer = setTimeout(() => {
-      search(q).then((r) => { if (current) found = r; }, () => undefined);
+      search(q).then((r) => { if (current) void answered(r, q); }, () => undefined);
     }, 180);
     return () => {
       current = false;
       clearTimeout(timer);
     };
   });
+
+  /** The music comes above the commands, so Enter goes to it, unless the words begin a command's name. */
+  async function answered(r: Found, q: string): Promise<void> {
+    found = r;
+    await tick();
+    const [song, album, artist] = [r.tracks[0], r.albums[0], r.artists[0]];
+    const music = song ? `song ${song.id}` : album ? `album ${album.id}` : artist && `artist ${artist.id}`;
+    const first = begunWith(shown, q)?.label ?? music;
+    if (first !== undefined && !picked) chosen = first;
+  }
 
   const title = $derived(standing.guest ? "Do something" : "Do something, or find music");
 
@@ -58,7 +74,7 @@
     <Dialog.Overlay class="palette-behind" />
     <Dialog.Content class="palette" aria-describedby={undefined}>
       <Dialog.Title class="palette-title">{title}</Dialog.Title>
-      <Command.Root shouldFilter={false} loop label="Commands">
+      <Command.Root shouldFilter={false} loop label="Commands" bind:value={chosen} onkeydown={(e) => { if (e.key.startsWith("Arrow")) picked = true; }} onpointermove={() => { picked = true; }}>
         <label class="ask">
           <Icon name="search" />
           <Command.Input bind:value={typed} placeholder={title} autocomplete="off" spellcheck={false} />
