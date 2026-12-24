@@ -15,6 +15,7 @@
 //! (sync, format, language), built only by [`Version::from_text`], so a row's `sync` column can
 //! never disagree with its body. Reading parses the body again (microseconds per song).
 
+use crate::matching::fold;
 use crate::time::Position;
 
 crate::wire_enum! {
@@ -593,6 +594,44 @@ pub fn sidecar_match(sidecar_stem: &str, audio_stem: &str) -> Option<SidecarMatc
     Language::parse(tag).map(SidecarMatch::Language)
 }
 
+/// A song in a longer file, by what somebody calls a file of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SongName<'a> {
+    pub number: Option<u32>,
+    pub title: &'a str,
+}
+
+impl SongName<'_> {
+    /// "03 - Title", "Title", "Artist - Title", "03. Artist - Title". Letters and digits count: a file's name can't hold
+    /// every sign of a title. A number that is another song's makes it that song's.
+    fn is_called(self, stem: &str) -> bool {
+        let letters = |s: &str| fold(s).chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+        let title = letters(self.title);
+        let is_title = |s: &str| {
+            let after_dash = s.match_indices(" - ").map(|(at, dash)| &s[at + dash.len()..]);
+            !title.is_empty() && std::iter::once(s).chain(after_dash).any(|s| letters(s) == title)
+        };
+        let rest = stem.trim_start_matches(|c: char| c.is_ascii_digit());
+        let number: Option<u32> = stem[..stem.len() - rest.len()].parse().ok();
+        match (number, self.number) {
+            // "99 Problems" and "1979" begin with a number that is no place.
+            _ if letters(stem) == title && !title.is_empty() => true,
+            (Some(said), Some(is)) if said != is => false,
+            (Some(_), _) => is_title(rest.trim_start_matches(|c: char| !c.is_alphanumeric())),
+            (None, _) => is_title(stem),
+        }
+    }
+
+    /// As [`sidecar_match`], for a song without a file of its own.
+    pub fn sidecar_match(self, sidecar_stem: &str) -> Option<SidecarMatch> {
+        if self.is_called(sidecar_stem) {
+            return Some(SidecarMatch::Bare);
+        }
+        let (stem, tag) = sidecar_stem.rsplit_once('.')?;
+        Language::parse(tag).filter(|_| self.is_called(stem)).map(SidecarMatch::Language)
+    }
+}
+
 /// The kind of a sidecar version: a language-tagged one is a romanisation when written in Latin
 /// script on purpose, a translation when a bare sidecar holds the original, else the original.
 pub fn sidecar_kind(m: &SidecarMatch, bare_exists: bool) -> LyricsKind {
@@ -622,6 +661,26 @@ pub fn precedence(kind: LyricsKind, lyrics: &Lyrics, source: LyricsSource) -> Pr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_song_in_a_longer_file_has_the_lyrics_file_called_after_it() {
+        let song = SongName { number: Some(3), title: "What's Yours?" };
+        for stem in [
+            "What's Yours",
+            "03 - whats yours",
+            "3. What's Yours_",
+            "Moth Choir - What's Yours",
+            "03 Moth Choir - What's Yours",
+        ] {
+            assert_eq!(song.sidecar_match(stem), Some(SidecarMatch::Bare), "{stem}");
+        }
+        assert_eq!(song.sidecar_match("03 What's Yours.es"), Language::parse("es").map(SidecarMatch::Language));
+        for stem in ["02 What's Yours", "What's Yours Too", "03", "Untrue"] {
+            assert_eq!(song.sidecar_match(stem), None, "{stem}");
+        }
+        assert_eq!(SongName { number: Some(8), title: "99 Lamps" }.sidecar_match("99 Lamps"), Some(SidecarMatch::Bare));
+        assert_eq!(SongName { number: Some(1), title: "???" }.sidecar_match("01 - "), None);
+    }
 
     fn synced(text: &str) -> Synced {
         match parse(text).lyrics {

@@ -144,7 +144,7 @@ pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
 pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS};
 pub use artist_top::ArtistTop;
-pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
+pub use audio_facts::{AudioFacts, SongSound, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
@@ -179,7 +179,8 @@ pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
-    AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, SongInFile,
+    TagArtist, TagFacts,
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};

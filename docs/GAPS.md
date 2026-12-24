@@ -117,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The series of an album is not known, nor a release's videos: nothing fills the tables for them. | [STORE](design/STORE.md) |
-| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Those songs get no loudness (ReplayGain), no fingerprint and so no answer from AcoustID, and no lyrics from files. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
+| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -161,7 +161,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-442 | partial | M1 | F | The desktop app does not support guest accounts, and guest access in the Android app needs more testing. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
-| G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this needs more testing; search always goes through the server. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
+| G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
 | G-461 | partial | M14 | F | Remote control of Finamp and moving the queue to and from it have not been tried with the app itself. | [JELLYFIN](design/JELLYFIN.md) |
 | G-476 | missing | M14 | F | The artist page does not list concerts from YouTube or from the user's own videos. | [ROADMAP](ROADMAP.md) |
 

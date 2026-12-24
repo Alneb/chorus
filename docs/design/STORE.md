@@ -216,6 +216,10 @@ file with several tracks, else a `CUESHEET` tag in the file.
   end changes nothing either, and the scan reports it.
 - **To play such a song**, `Transcoder::cut` in `chorus-services` cuts it out once as FLAC, exact to the sample, and keeps it
   with the transcodes. Ranges, transcodes, archives, waveforms and downloads all start from the cut (`song_file.rs`).
+- **Loudness** is measured of each song's own part, and of the album from its songs. **AcoustID** is asked with the
+  fingerprint of the song's part and the song's length.
+- **Lyrics files** in the same folder belong to the song they are called after: `03 - Title.lrc`, `Title.lrc` or
+  `Artist - Title.lrc`, with a language as elsewhere (`Title.es.lrc`). One that could be of two songs is of none.
 - **Nothing changes the file** for one of its songs: the tag writer, the renamer and their undo refuse it.
 
 ## Trying it out
@@ -231,5 +235,6 @@ Speed on large libraries is in [Performance](PERF.md).
 ## Limitations
 
 - Some tables have no writer yet: the series and videos of releases [G-057].
-- The songs a CUE sheet makes of one file have no loudness, fingerprint or lyrics from files [G-060].
+- Lyrics in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole album and
+  given to none of its songs [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

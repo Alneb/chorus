@@ -95,7 +95,9 @@ The code is `crates/chorus-client-core/src/lookup.rs`.
 
 ## Limitations
 
-- Searches always go through the server [G-450]. A song from a search result can be played while YouTube refuses the
+- The look-ups have not been tried on many devices and networks [G-450].
+- Searches always go through the server. YouTube refuses plays and searches separately, and chorus pauses each by
+  itself ([DISCOVERY](DISCOVERY.md) §4), so a search usually works while plays are refused. A song from a search result can be played while YouTube refuses the
   server, but a song that is known by name only (from a chart or a full album list) must be searched for first.
 - A new address within the same network isn't noticed, for example when a router reconnects.
 - Downloads as MP3 or in a low quality need the server's conversion, and so the server's own access to YouTube.

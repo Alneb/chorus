@@ -25,6 +25,17 @@ pub struct FilePart {
     pub tags: TagFacts,
 }
 
+/// A song of a divided file.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SongInFile {
+    /// The file, by its path in its directory.
+    pub path: String,
+    /// Where it begins, in milliseconds: which of the file's songs it is.
+    pub start: i64,
+    pub number: Option<i64>,
+    pub title: String,
+}
+
 /// A copy the file has already.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 struct Had {
@@ -167,7 +178,10 @@ impl WriteTx {
         }
         sqlx::query(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
-                             sample_rate = ?, channels = ?, segment_start_ms = ?, segment_end_ms = ?, status = 'present'
+                             sample_rate = ?, channels = ?, segment_start_ms = ?, segment_end_ms = ?, status = 'present',
+                             -- As for a whole file: other audio is measured again, a corrected name isn't.
+                             loudness = CASE WHEN codec = ? AND duration_ms IS ? AND segment_start_ms IS ?
+                                             AND loudness <> 'null' THEN loudness END
              WHERE id = ?",
         )
         .bind(at.recording)
@@ -179,6 +193,9 @@ impl WriteTx {
         .bind(song.channels.map(i64::from))
         .bind(u64_to_i64(part.start.0))
         .bind(part.end.map(|e| u64_to_i64(e.0)))
+        .bind(song.codec.as_str())
+        .bind(song.duration.map(|d| u64_to_i64(d.0)))
+        .bind(u64_to_i64(part.start.0))
         .bind(copy.id)
         .execute(self.conn())
         .await?;
@@ -252,6 +269,18 @@ impl Store {
         Ok(sqlx::query_scalar(
             "SELECT DISTINCT f.path FROM copy c JOIN file f ON f.id = c.file_id
              WHERE c.segment_start_ms IS NOT NULL AND f.dir_id = ? ORDER BY f.path",
+        )
+        .bind(dir.raw())
+        .fetch_all(self.reader())
+        .await?)
+    }
+
+    /// The songs of the divided files of a directory, by what a file beside them may be called after.
+    pub async fn songs_in_files(&self, dir: LibraryDirId) -> Result<Vec<SongInFile>> {
+        Ok(sqlx::query_as(
+            "SELECT f.path, c.segment_start_ms AS start, t.position AS number, t.title
+               FROM copy c JOIN file f ON f.id = c.file_id JOIN track t ON t.id = c.track_id
+              WHERE c.segment_start_ms IS NOT NULL AND c.status = 'present' AND f.dir_id = ? ORDER BY f.path, start",
         )
         .bind(dir.raw())
         .fetch_all(self.reader())

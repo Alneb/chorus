@@ -41,6 +41,8 @@ pub struct StoredLyrics {
 #[derive(Debug, Clone)]
 pub struct SidecarVersion {
     pub audio: LibPath,
+    /// Where the song begins in it, in milliseconds, if it is one of several in the file.
+    pub start: Option<i64>,
     pub version: Version,
 }
 
@@ -49,19 +51,19 @@ fn corrupt(column: &'static str, value: String) -> StoreError {
 }
 
 impl WriteTx {
-    /// The recording a scanned audio file of this scan's directory is a whole-file copy of.
-    async fn audio_recording(&mut self, scan: ScanId, audio: &str) -> Result<Option<(i64, i64)>> {
-        let id = scan.raw();
-        let row = sqlx::query!(
-            r#"SELECT f.id AS "file!: i64", c.recording_id AS "rec!: i64" FROM file f JOIN copy c ON c.file_id = f.id
-               WHERE f.dir_id = (SELECT dir_id FROM scan WHERE id = ?) AND f.path = ? AND f.kind = 'audio'
-                 AND c.segment_start_ms IS NULL"#,
-            id,
-            audio
+    /// The recording a scanned audio file of this scan's directory is a copy of; of a divided one, the song that begins
+    /// at `start`.
+    async fn audio_recording(&mut self, scan: ScanId, audio: &str, start: Option<i64>) -> Result<Option<(i64, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT f.id, c.recording_id FROM file f JOIN copy c ON c.file_id = f.id
+              WHERE f.dir_id = (SELECT dir_id FROM scan WHERE id = ?) AND f.path = ? AND f.kind = 'audio'
+                AND c.segment_start_ms IS ?",
         )
+        .bind(scan.raw())
+        .bind(audio)
+        .bind(start)
         .fetch_optional(self.conn())
-        .await?;
-        Ok(row.map(|r| (r.file, r.rec)))
+        .await?)
     }
 
     /// Insert versions best first; a second version with the same (recording, source, kind,
@@ -118,7 +120,7 @@ impl WriteTx {
     /// [`WriteTx::upsert_local_file`] in the same scan). `versions` empty: the tags no longer hold
     /// lyrics, and the old ones go.
     pub async fn replace_embedded_lyrics(&mut self, scan: ScanId, audio: &LibPath, versions: &[Version]) -> Result<()> {
-        let Some((file, rec)) = self.audio_recording(scan, path_str(audio)?).await? else {
+        let Some((file, rec)) = self.audio_recording(scan, path_str(audio)?, None).await? else {
             return Ok(());
         };
         self.clear_file_lyrics(file).await?;
@@ -145,7 +147,7 @@ impl WriteTx {
         self.clear_file_lyrics(file).await?;
         let mut attached = 0;
         for a in attach {
-            let Some((_, rec)) = self.audio_recording(scan, path_str(&a.audio)?).await? else { continue };
+            let Some((_, rec)) = self.audio_recording(scan, path_str(&a.audio)?, a.start).await? else { continue };
             self.insert_versions(rec, LyricsSource::File, Some(file), &[&a.version]).await?;
             self.record(Change::Assets { recording: Id::from_raw(rec) });
             attached += 1;
@@ -385,10 +387,10 @@ mod tests {
         let f = file("Sync/a/1.opus", "Archangel", 1, Codec::Opus);
         tx.upsert_local_file(&f, first).await.unwrap();
         let fp = FileFingerprint { size: 10, mtime: UnixMs(1) };
-        let attach = [SidecarVersion { audio: f.path.clone(), version: v("[00:01.00] a") }];
+        let attach = [SidecarVersion { audio: f.path.clone(), start: None, version: v("[00:01.00] a") }];
         assert_eq!(tx.upsert_sidecar(first, &path("Sync/a/1.lrc"), fp, &attach).await.unwrap(), 1);
         // A sidecar whose song is not indexed keeps its row and attaches to nothing.
-        let orphan = [SidecarVersion { audio: path("Sync/a/9.opus"), version: v("x") }];
+        let orphan = [SidecarVersion { audio: path("Sync/a/9.opus"), start: None, version: v("x") }];
         assert_eq!(tx.upsert_sidecar(first, &path("Sync/a/9.lrc"), fp, &orphan).await.unwrap(), 0);
         tx.commit().await.unwrap();
         let rec = rec_of(&store, "Archangel").await;

@@ -189,3 +189,32 @@ async fn a_divided_file_that_moved_keeps_its_songs() {
     assert_eq!((counts.new, counts.gone), (0, 0));
     assert_eq!(texts(&store, "SELECT uuid FROM copy ORDER BY segment_start_ms").await, copies);
 }
+
+/// The words lie beside the long file, in files called after its songs.
+#[tokio::test]
+async fn lyrics_files_called_after_the_songs_of_a_file_are_theirs() {
+    let (store, dir, sheet) = album(SHEET).await;
+    let folder = sheet.parent().unwrap();
+    std::fs::write(folder.join("02 - Sour Times.lrc"), "[00:01.00] a line\n").unwrap();
+    std::fs::write(folder.join("Sour Times.es.lrc"), "[00:01.00] una linea\n").unwrap();
+    std::fs::write(folder.join("01 - Sour Times.lrc"), "[00:01.00] of another place\n").unwrap();
+    let lib = dir.path().join("lib");
+    scan(&store, &lib).await;
+    let words = async |title: &str| {
+        let song = store.tracks_page(100, 0).await.unwrap().into_iter().find(|t| t.title == title).unwrap();
+        let mut all: Vec<_> =
+            store.lyrics_of(song.recording).await.unwrap().into_iter().map(|l| (l.kind.as_str(), l.body)).collect();
+        all.sort();
+        all
+    };
+    let sour = words("Sour Times").await;
+    let said: Vec<_> = sour.iter().map(|(kind, body)| (*kind, body.contains("a line"))).collect();
+    assert_eq!(said, [("original", true), ("translation", false)]);
+    assert_eq!(words("Myst\u{e9}rons").await, []);
+
+    // A sheet with other places: the words follow the song.
+    let text = String::from_utf8_lossy(SHEET).replace("00:01:00", "00:01:15");
+    std::fs::write(&sheet, &*text).unwrap();
+    scan(&store, &lib).await;
+    assert_eq!(words("Sour Times").await.len(), 2);
+}

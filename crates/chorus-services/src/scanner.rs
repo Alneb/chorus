@@ -41,7 +41,7 @@ use chorus_domain::curation::ScanStage;
 use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::library_file::{LibraryFile, Sidecar};
-use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
+use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, SongName, Version};
 use chorus_domain::lyrics_file;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
@@ -49,7 +49,7 @@ use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{
     AlbumFrom, EditionFacts, FileFingerprint, FilePart, IdentifyReport, NewLocalFile, ScanCounts, ScanId,
-    SidecarVersion, Store, StoreError, TagArtist, TagFacts, WriteTx,
+    SidecarVersion, SongInFile, Store, StoreError, TagArtist, TagFacts, WriteTx,
 };
 use chorus_wire::curation::ScanProgress;
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
@@ -263,6 +263,7 @@ impl Scanner {
         }
 
         self.keep_sheets(scan, &cues.read).await?;
+        let songs = songs.with_parts(self.store.songs_in_files(dir).await?);
         self.read_sidecars(scan, sidecars, &known, &songs, &reread, counts).await?;
         self.settle_origins(dir).await?;
         self.go_on()?;
@@ -459,8 +460,12 @@ impl Scanner {
                 let named = !matched.is_empty();
                 let attach: Vec<SidecarVersion> = matched
                     .into_iter()
-                    .filter_map(|(audio, kind, language)| {
-                        Version::from_text(&text, kind, language).map(|version| SidecarVersion { audio, version })
+                    .filter_map(|(audio, start, kind, language)| {
+                        Version::from_text(&text, kind, language).map(|version| SidecarVersion {
+                            audio,
+                            start,
+                            version,
+                        })
                     })
                     .collect();
                 if !named {
@@ -567,7 +572,25 @@ fn bare_key(rel: &LibPath) -> Option<(PathBuf, String)> {
 }
 
 /// The walk's audio files by folder, for matching sidecars to songs.
-struct SongIndex(HashMap<PathBuf, Vec<(String, LibPath)>>);
+struct SongIndex {
+    files: HashMap<PathBuf, Vec<(String, LibPath)>>,
+    /// Those of divided files [G-060], which have no file to be called after.
+    parts: HashMap<PathBuf, Vec<(SongInFile, LibPath)>>,
+}
+
+/// What a sidecar gives to a song: the song's file, where it begins in it, and the version's kind and language.
+type Given = (LibPath, Option<i64>, LyricsKind, Option<Language>);
+
+fn language_of(m: SidecarMatch) -> Option<Language> {
+    match m {
+        SidecarMatch::Bare => None,
+        SidecarMatch::Language(l) => Some(l),
+    }
+}
+
+fn name_of(song: &SongInFile) -> SongName<'_> {
+    SongName { number: song.number.and_then(|n| u32::try_from(n).ok()), title: &song.title }
+}
 
 impl SongIndex {
     fn new(audio: &[Found]) -> Self {
@@ -577,30 +600,45 @@ impl SongIndex {
                 by_dir.entry(dir).or_default().push((stem.to_owned(), f.rel.clone()));
             }
         }
-        Self(by_dir)
+        Self { files: by_dir, parts: HashMap::new() }
     }
 
-    /// The songs a sidecar belongs to, each with the version's kind and language. Several
-    /// songs can share one (`song.flac` and `song.opus` side by side): it attaches to each.
-    fn matches(
-        &self,
-        sidecar: &LibPath,
-        bare: &HashSet<(PathBuf, String)>,
-    ) -> Vec<(LibPath, LyricsKind, Option<Language>)> {
+    /// The songs of divided files too, as the index has them after the audio was read.
+    fn with_parts(mut self, songs: Vec<SongInFile>) -> Self {
+        for song in songs {
+            let Ok(file) = LibPath::existing(&song.path) else { continue };
+            if let Some((dir, _)) = folder_and_stem(&file) {
+                self.parts.entry(dir).or_default().push((song, file));
+            }
+        }
+        self
+    }
+
+    /// The songs a sidecar belongs to. Several songs can share one (`song.flac` and `song.opus` side by side): it
+    /// attaches to each.
+    fn matches(&self, sidecar: &LibPath, bare: &HashSet<(PathBuf, String)>) -> Vec<Given> {
         let Some((dir, stem)) = folder_and_stem(sidecar) else { return Vec::new() };
-        let Some(songs) = self.0.get(&dir) else { return Vec::new() };
-        songs
-            .iter()
-            .filter_map(|(song_stem, song)| {
-                let m = lyrics::sidecar_match(stem, song_stem)?;
-                let kind = lyrics::sidecar_kind(&m, bare.contains(&(dir.clone(), song_stem.to_lowercase())));
-                let language = match m {
-                    SidecarMatch::Bare => None,
-                    SidecarMatch::Language(l) => Some(l),
-                };
-                Some((song.clone(), kind, language))
+        let of_files = self.files.get(&dir).into_iter().flatten().filter_map(|(song_stem, song)| {
+            let m = lyrics::sidecar_match(stem, song_stem)?;
+            let kind = lyrics::sidecar_kind(&m, bare.contains(&(dir.clone(), song_stem.to_lowercase())));
+            Some((song.clone(), None, kind, language_of(m)))
+        });
+        let found: Vec<Given> = of_files.collect();
+        if found.is_empty() { self.matching_parts(&dir, stem, bare) } else { found }
+    }
+
+    /// The song in a longer file that a sidecar is called after; none if it could be one of two.
+    fn matching_parts(&self, dir: &Path, stem: &str, bare: &HashSet<(PathBuf, String)>) -> Vec<Given> {
+        let parts = self.parts.get(dir).into_iter().flatten();
+        let named = parts.filter_map(|(song, file)| Some((song, file, name_of(song).sidecar_match(stem)?)));
+        let found: Vec<Given> = named
+            .map(|(song, file, m)| {
+                let is_bare = |s: &str| name_of(song).sidecar_match(s) == Some(SidecarMatch::Bare);
+                let kind = lyrics::sidecar_kind(&m, bare.iter().any(|(d, s)| d == dir && is_bare(s)));
+                (file.clone(), Some(song.start), kind, language_of(m))
             })
-            .collect()
+            .collect();
+        if found.len() == 1 { found } else { Vec::new() }
     }
 }
 

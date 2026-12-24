@@ -47,11 +47,11 @@ impl Metadata {
         self
     }
 
-    /// The recordings that sound like this one's best file, best first. Nothing is linked.
+    /// The recordings that sound like this one, best first. Nothing is linked.
     pub async fn identify(&self, recording: Id<Recording>, source: Source) -> Result<Vec<Heard>, MetadataError> {
         let with = self.identifier.as_ref().filter(|i| i.name() == source).ok_or(MetadataError::Off(source))?;
-        let file = self.store.file_of(recording).await?.ok_or(MetadataError::NotFound("file"))?;
-        let print = with.ears.print(&file.abs()).await?;
+        let sound = self.store.sound_of(recording).await?.ok_or(MetadataError::NotFound("file"))?;
+        let print = with.ears.print(&sound).await?;
         Ok(with.lookup.ask(&print).await?)
     }
 }
