@@ -201,3 +201,28 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
     let (s, _) = common::call(&app, req("POST", &find(&json!("0".repeat(32))), key, None)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+/// A love brought over from Last.fm, of a song nobody here has or listened to.
+#[tokio::test]
+async fn a_loved_song_the_library_lacks_is_found_and_stays_loved() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let text = ListenText::new("Burial", "Raver", None).unwrap();
+    let key = chorus_store::LikeKey { recording: None, text: Some(text.clone()), recording_mbid: None };
+    tx.set_like(user, &key, Some(chorus_domain::like::Feeling::Love)).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let songs = [("tIOBLlehkpA", "Raver", "Burial", 310)];
+    state.discover = chorus_services::discover::Discover::new(
+        vec![Arc::new(chorus_services::discover::Canned::ytmusic(&songs))],
+        None,
+    );
+    let now = UnixMs(1_800_000_000_000);
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
+    let pass =
+        state.scrobbles.look_up_streams(with, common::never_again(), 10, std::time::Duration::ZERO).await.unwrap();
+    assert_eq!((pass.tried, pass.found), (1, 1));
+    let song = store.link_of(user, &text.key()).await.unwrap().unwrap().recording;
+    assert_eq!(store.feeling_about(user, song).await.unwrap(), Some(chorus_domain::like::Feeling::Love));
+}

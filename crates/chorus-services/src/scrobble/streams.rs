@@ -173,8 +173,8 @@ impl Scrobbles {
         Ok(())
     }
 
-    /// One pass of the background lookup: up to `budget` texts of everybody, the most listened
-    /// first, never tried or due again by `retry`. `pause` between two keeps the
+    /// One pass of the background lookup: up to `budget` texts of everybody, loves without a listen
+    /// first (half of it at most), then the most listened, never tried or due again by `retry`. `pause` between two keeps the
     /// providers' rate limits.
     pub async fn look_up_streams(
         &self,
@@ -183,7 +183,9 @@ impl Scrobbles {
         budget: u32,
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
-        let due = self.store.texts_to_look_up(retry, budget).await?;
+        let mut due = self.store.loves_to_look_up(retry, budget.div_ceil(2)).await?;
+        let rest = budget.saturating_sub(u32::try_from(due.len()).unwrap_or(budget));
+        due.extend(self.store.texts_to_look_up(retry, rest).await?);
         EntryLookups::pass(due, budget, pause, move |t| async move {
             match self.look_up(t.user, &t.key, &t.text, with).await {
                 Ok(FoundEntry::Plays { .. }) => Ok(Looked::Found),

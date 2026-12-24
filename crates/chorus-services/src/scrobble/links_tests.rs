@@ -7,7 +7,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, Isrc, Mbid, RecordingId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget};
-use chorus_domain::link::{LinkMethod, StreamLookup};
+use chorus_domain::link::{Link, LinkMethod, StreamLookup};
 use chorus_domain::matching::MbRecording;
 use chorus_domain::outbox::{Job, Sink};
 use chorus_domain::retry::RetryClass;
@@ -637,4 +637,50 @@ async fn a_shared_link_leaves_alone_who_wants_none_and_moves_loves() {
     assert_eq!(store.link_of(leo, &key).await.unwrap().unwrap().recording, w.archangel);
     assert_eq!(store.feeling_about(leo, w.near_dark).await.unwrap(), None);
     assert_eq!(store.feeling_about(leo, w.archangel).await.unwrap(), Some(Feeling::Love));
+}
+
+/// Last.fm's loves, brought over: nobody here listened to them.
+#[tokio::test]
+async fn a_love_without_a_listen_is_looked_for_too() {
+    let w = world().await;
+    let store = w.s.store();
+    let love = async |title: &str, feeling| {
+        let text = ListenText::new("Kode9", title, None).unwrap();
+        w.s.set_like(w.user, LikeTarget::Text(Box::new(text.clone())), Some(feeling)).await.unwrap();
+        text
+    };
+    let text = love("Black Sun", Feeling::Love).await;
+    love("Bacteria", Feeling::Hate).await;
+    let retry = RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
+    let due = async || {
+        let due = store.loves_to_look_up(retry, 10).await.unwrap();
+        due.into_iter().map(|t| t.text.title().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(due().await, ["Black Sun"], "not the hated one");
+
+    // MusicBrainz tells the length, though this person has no listens; then the stream is due once more.
+    let mut tx = store.write().await.unwrap();
+    tx.note_text_lookup(w.user, &text.key(), StreamLookup::Unsure).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(due().await.is_empty(), "just tried");
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Kode9", "Black Sun", 200, None)]);
+    let r = super::musicbrainz::sweep(store, &mb, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.matched), (1, 1));
+    assert_eq!(due().await, ["Black Sun"]);
+
+    // Found: the love goes to the song and nothing is asked again.
+    let link = Link::new(w.near_dark, LinkMethod::Provider, "found").unwrap();
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.link_key(w.user, &text.key(), &link).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
+    assert_eq!(due().await, Vec::<String>::new());
+    assert_eq!(super::musicbrainz::sweep(store, &mb, 10).await.unwrap().looked_up, 0);
+
+    // One that was listened to waits with the listens, once.
+    love("Sine", Feeling::Love).await;
+    listen(&w, 1_700_000_000_000, "Kode9", "Sine", Some(200)).await;
+    assert_eq!(due().await, Vec::<String>::new());
+    assert_eq!(store.texts_to_look_up(retry, 10).await.unwrap().len(), 1);
 }
