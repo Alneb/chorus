@@ -79,7 +79,7 @@ fn suggested_dto(shown: &Shown<'_>, s: SuggestedArtist) -> SuggestedArtistDto {
     SuggestedArtistDto {
         artist: shown.artist(s.artist),
         because: s.because.into_iter().map(|a| shown.artist(a)).collect(),
-        sources: s.sources.iter().map(|s| s.as_str().to_owned()).collect(),
+        sources: s.sources,
     }
 }
 
@@ -155,7 +155,7 @@ pub async fn home(
         let albums = albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect();
         shelves.push(Shelf::ComingReleases { albums });
     }
-    let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
+    let artists = svc.artists_to_try(state.ports.radio.map.as_ref(), user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
         let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };
         shelves.push(Shelf::ArtistsForYou { artists: artists.into_iter().map(|a| suggested_dto(&shown, a)).collect() });
