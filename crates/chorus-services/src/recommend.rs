@@ -78,14 +78,15 @@ impl Proposer {
 /// Those who propose artists, each with its say. ListenBrainz found the most artists somebody took up later, but mostly
 /// names everybody knows; the map names others. With more than half of ListenBrainz' say it cost right ones
 /// (docs/design/DISCOVERY.md, "People with similar taste"). The catalogue's shared songs count a quarter, as the hold-out
-/// test set, and so do Last.fm and YouTube Music, which weren't measured. The first two go by what people play, so their reasons come first.
+/// test set, and so do Last.fm and YouTube Music, which weren't measured. The first two go by what people play, so
+/// their reasons come first.
 const VOICES: [(Proposer, f64); 6] = [
     (Proposer::Source(Source::ListenBrainz), 2.0),
     (Proposer::Map, 1.0),
     (Proposer::Source(Source::MusicBrainz), 0.5),
     (Proposer::Source(Source::Catalogue), 0.5),
     (Proposer::Source(Source::LastFm), 0.5),
-    (Proposer::Source(Source::YtMusic), 0.5),
+    (Proposer::Source(Source::YouTubeMusic), 0.5),
 ];
 /// Of so many suggestions in a row, so many at most of one side of the user's taste.
 const ROW: usize = 20;

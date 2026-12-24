@@ -153,7 +153,7 @@ impl Served {
                 list.public = body["playlist"]["extension"][EXT]["public"] == true;
             }
             [_, "item", "add", at] => {
-                let at = at.parse().unwrap();
+                let at: usize = at.parse().unwrap();
                 list.songs.splice(at..at, songs_in(&body));
             }
             [_, "item", "delete"] => {

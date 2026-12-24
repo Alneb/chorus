@@ -234,7 +234,7 @@ pub(crate) fn page_names_soon(store: &Store, artist: ArtistId, page: &RemoteArti
 
 /// [`page_names`] for an artist by their id.
 pub(crate) async fn page_of(store: &Store, artist: Mbid<Artist>, page: &RemoteArtist) {
-    const SOURCE: Source = Source::YtMusic;
+    const SOURCE: Source = Source::YouTubeMusic;
     if page.target.provider() != ProviderId::YtMusic || page.related.is_empty() {
         return;
     }

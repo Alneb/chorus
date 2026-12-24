@@ -286,7 +286,7 @@ async fn a_page_names_related_artists_when_they_are_known_here() {
         related: vec![row("Actress"), row("Nobody Knows"), row("Kode9")],
     };
     super::neighbours::page_of(&store, burial(), &page).await;
-    let got: Vec<_> = said_by(&store, Source::YtMusic).await.into_iter().map(|a| a.0).collect();
+    let got: Vec<_> = said_by(&store, Source::YouTubeMusic).await.into_iter().map(|a| a.0).collect();
     assert_eq!(got, ["Actress", "Kode9"]);
 }
 
