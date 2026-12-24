@@ -54,8 +54,9 @@ async fn joint_names(conn: &mut SqliteConnection) -> Result<Vec<(String, Vec<Nam
                              AND l.state = 'linked' AND l.method <> 'text')
             AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = a.id)
             AND NOT EXISTS (SELECT 1 FROM rating s WHERE s.artist_id = a.id)
-            AND NOT EXISTS (SELECT 1 FROM event e WHERE e.kind = 'credit_rule'
-                             AND json_extract(e.payload, '$.value') = p.credited_as)
+            -- The rules are read once: asked for each name, this held the one writing connection for 11 to 25 s.
+            AND p.credited_as NOT IN (SELECT json_extract(e.payload, '$.value') FROM event e
+                                       WHERE e.kind = 'credit_rule' AND json_extract(e.payload, '$.value') IS NOT NULL)
           GROUP BY p.credited_as ORDER BY p.credited_as",
     )
     .fetch_all(&mut *conn)
