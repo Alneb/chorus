@@ -409,4 +409,74 @@ mod tests {
         names.add("平野義久", "Yoshihisa Hirano", AliasRelation::Same, AliasSource::MusicBrainz);
         assert_eq!(judge(&wanted, &names, &rows), Identified::Sure(Box::new(found)));
     }
+
+    /// A song of the public test set, and what YouTube Music answered for it on 2026-12-24.
+    #[derive(serde::Deserialize)]
+    struct Case {
+        title: String,
+        artist: String,
+        album: Option<String>,
+        secs: u64,
+        /// What is hard about it.
+        why: String,
+        /// The rows that are the song, marked by hand. None: whatever is taken is wrong.
+        right: Vec<usize>,
+        rows: Vec<(String, Vec<String>, Option<String>, Option<u64>)>,
+    }
+
+    /// A wrong song is worse than a question [G-171]. How many are sure may only rise.
+    #[test]
+    fn the_public_test_set_is_never_answered_wrong() {
+        let set = include_str!("../../tests/fixtures/stream-search.jsonl");
+        let set: Vec<Case> = set.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let could = set.iter().filter(|c| !c.right.is_empty()).count();
+        let mut wrong = Vec::new();
+        let mut asked = Vec::new();
+        // All that a playlist can say; without the album; and only the names, as in a list of listens.
+        for (says, album, length, at_least) in
+            [("all", true, true, 40), ("no album", false, true, 40), ("names", false, false, 20)]
+        {
+            let mut sure = 0;
+            for c in &set {
+                let rows: Vec<RemoteHit> = c
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (title, artists, album, secs))| RemoteHit {
+                        target: RemoteRef::Track {
+                            stream: format!("ytmusic:row{i:08}").parse().unwrap(),
+                            kind: TrackKind::Song,
+                        },
+                        version: chorus_domain::title::Title::parse(title).version(),
+                        artists: artists.clone(),
+                        album: album.clone(),
+                        duration_ms: secs.map(|s| s * 1000),
+                        ..row(title, "", 0, RecordingVersion::Original)
+                    })
+                    .collect();
+                let wanted = Wanted {
+                    title: &c.title,
+                    artist: &c.artist,
+                    album: c.album.as_deref().filter(|_| album),
+                    duration_ms: length.then_some(c.secs * 1000),
+                    origin: SongOrigin::Release,
+                };
+                match judge(&wanted, &Aliases::default(), &rows) {
+                    Identified::Sure(hit) => {
+                        let at = rows.iter().position(|r| r.target == hit.target).unwrap();
+                        sure += 1;
+                        if !c.right.contains(&at) {
+                            wrong.push(format!("{says}: {} by {} ({}): {}", c.title, c.artist, c.why, hit.title));
+                        }
+                    }
+                    _ if c.right.is_empty() => {}
+                    _ => asked.push(format!("{says}: {} by {} ({})", c.title, c.artist, c.why)),
+                }
+            }
+            println!("{says}: {sure} sure of {could}");
+            assert!(sure >= at_least, "{says}: only {sure} sure of {could}; asked: {asked:#?}");
+        }
+        println!("asked: {asked:#?}");
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }
