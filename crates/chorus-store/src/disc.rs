@@ -115,7 +115,7 @@ const ROWS: &str = "SELECT d.id, d.disc_id, d.state, d.title, d.artist, d.releas
         JOIN release r ON r.id = t.release_id WHERE f.disc = d.id ORDER BY f.track LIMIT 1) AS album
      FROM disc d";
 
-impl WriteTx<'_> {
+impl WriteTx {
     /// A disc is being copied, for the first time or again. Its row.
     pub async fn disc_begun(&mut self, disc: &NewDisc) -> Result<i64> {
         let now = self.now().0;
