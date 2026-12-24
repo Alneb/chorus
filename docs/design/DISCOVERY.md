@@ -537,9 +537,10 @@ Without a map, artists are chosen as before.
 **The sides of a taste.** The 120 favourites are put in groups, the strongest first: one that the map has near an earlier
 favourite joins it, any other begins a side. Of any 20 suggestions in a row at most 4 come from one side, while there are others.
 
-**Measured** on listeners the map used wasn't made from, and none of them helped to choose the weight below. Of 557, 30 in 100
-of the artists they play were hidden at random. Of 388, the last 30 in 100 of their history was hidden: which artists did they
-take up later? "Right" is a hidden artist among the first 20 suggestions.
+**Measured** on listeners the map used wasn't made from. Of 557, 30 in 100 of the artists they play were hidden at random. Of
+388, the last 30 in 100 of their history was hidden: which artists did they take up later? "Right" is a hidden artist among
+the first 20 suggestions. The weight below was the best on 600 others first and was checked on these. A first small trial drew
+from the same people: at most 9 of the 557 were in it, and some of the 388 may have been.
 
 | ListenBrainz' lists | | Hidden artists: before | with the map | Taken up later: before | with the map |
 |---|---|---|---|---|---|
@@ -550,10 +551,11 @@ take up later? "Right" is a hidden artist among the first 20 suggestions.
 | | Among the 500 best known | 86 % | 79 % | 86 % | 77 % |
 | | Different artists suggested to all | 667 | 895 | 666 | 900 |
 
-So the suggestions are as right as before or a little more, name fewer artists everybody knows, and differ more between people.
+So the suggestions are about as right as before, on the rebuilt lists a little more. They name fewer artists everybody
+knows, and differ more between people.
 
 - **Real and rebuilt lists:** real ones were at hand for one in seven of the favourites, and there only those favourites count,
-  for the map too. On them the map found no more right ones. The others were rebuilt from other people's public listens by
+  for the map too. On them the map found no more right ones: slightly fewer, within the error. The others were rebuilt from other people's public listens by
   ListenBrainz' rule, since asking for every artist would be thousands of requests. When the map speaks for all favourites
   beside those few real lists, 28.0 % are right (+5.2 ±0.9), and 3.2 % (+0.3 ±0.3): it helps most where ListenBrainz wasn't asked
   or doesn't know an artist. MusicBrainz and the catalogue weren't in the measurement.
