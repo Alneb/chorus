@@ -70,6 +70,9 @@ const FRUITLESS: u32 = 3;
 /// Between those tries, longer each time: a phone changes networks in a second or two.
 const PAUSE: Duration = Duration::from_millis(400);
 
+/// Before a song that doesn't open is asked for once more.
+const AGAIN: Duration = Duration::from_secs(1);
+
 /// An address that answers so won't change its mind: YouTube's belong to the network that asked for them.
 const REFUSED: [StatusCode; 3] = [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
 
@@ -134,7 +137,16 @@ impl HttpSource {
         let StreamUrl { url, part, spare, hears, .. } = remote.clone();
         let given_up = Arc::default();
         let mut s = Self { client, url, part, spare, hears, pos: 0, len: None, ranges: false, body: None, given_up };
-        let resp = s.request(0).map_err(|e| DecodeError::Open(e.to_string()))?;
+        let resp = match s.request(0) {
+            // Often a moment's trouble between the server and the streaming service. A spare is quicker.
+            Err(e) if s.spare.is_none() && e.kind() != io::ErrorKind::PermissionDenied => {
+                tracing::info!(error = %e, "a stream doesn't open: once more");
+                std::thread::sleep(AGAIN);
+                s.request(0)
+            }
+            done => done,
+        };
+        let resp = resp.map_err(|e| DecodeError::Open(e.to_string()))?;
         s.ranges = resp.status() == StatusCode::PARTIAL_CONTENT;
         s.len = if s.ranges { total_from_content_range(&resp) } else { header_u64(&resp, CONTENT_LENGTH.as_str()) };
         s.body = Some(resp);
@@ -405,6 +417,21 @@ mod tests {
             let e = read(url.into()).await.unwrap_err();
             assert!(e.ends_with(told), "{e}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_song_that_does_not_open_is_asked_for_once_more() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        let app = axum::Router::new().fallback(move || {
+            let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+            async move { if first { (StatusCode::BAD_GATEWAY, Vec::new()) } else { (StatusCode::OK, song()) } }
+        });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        assert_eq!(read(url.into()).await.unwrap(), song());
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
     }
 
     #[test]

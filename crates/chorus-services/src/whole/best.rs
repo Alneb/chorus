@@ -4,12 +4,13 @@ use std::collections::HashMap;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, RecordingId};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::Facts;
 use chorus_metadata::normal::{Length, NameKey};
-use chorus_providers::stream::{RemoteArtist, RemoteHit};
+use chorus_providers::stream::RemoteHit;
 use chorus_store::Editions;
 
 use super::pictures::record_picture;
@@ -48,7 +49,7 @@ impl Whole<'_> {
             }
             ArtistAt::Provider(p) => {
                 let page = self.discover.artist(p).await.map_err(unanswered)?;
-                (on_page(page), ListFrom::Provider(p.provider()), None)
+                (heard(page.songs, p.provider()), ListFrom::Provider(p.provider()), None)
             }
             ArtistAt::Record(r) => {
                 let Some(m) = self.metadata else { return Err(ServiceError::NotFound("artist")) };
@@ -56,6 +57,27 @@ impl Whole<'_> {
                 (songs.into_iter().map(recorded).collect(), ListFrom::Source(r.source), None)
             }
         };
+        self.playable(songs, from, artist, now).await
+    }
+
+    /// [`Whole::best_known`] of the artist of this name, as [`Whole::artist_named`] finds them.
+    pub async fn best_known_named(&self, name: &str, now: UnixMs) -> Result<BestKnown> {
+        if !self.closed
+            && let Some(uid) = self.store.artist_of_name(&NameKey::artist(name)).await?
+        {
+            return self.best_known(&ArtistAt::Ours(uid), now).await;
+        }
+        let (hits, from) = self.songs_named(name).await?;
+        self.playable(heard(hits, from), ListFrom::Provider(from), None, now).await
+    }
+
+    async fn playable(
+        &self,
+        songs: Vec<Song>,
+        from: ListFrom,
+        artist: Option<Id<Artist>>,
+        now: UnixMs,
+    ) -> Result<BestKnown> {
         let mut songs = once(songs);
         songs.truncate(SONGS);
         let pictures: Vec<Option<Picture>> = songs.iter().map(|s| s.picture.clone()).collect();
@@ -93,8 +115,8 @@ impl Whole<'_> {
         }
         Ok(match self.provider_artist(&row.name, &ours).await {
             Some(page) => {
-                let from = ListFrom::Provider(page.target.provider());
-                (on_page(page), from)
+                let from = page.target.provider();
+                (heard(page.songs, from), ListFrom::Provider(from))
             }
             None => (Vec::new(), ListFrom::Ours),
         })
@@ -144,8 +166,8 @@ fn recorded(r: Record) -> Song {
     Song { facts: r.facts, hit: None, picture }
 }
 
-fn on_page(page: RemoteArtist) -> Vec<Song> {
-    let from = page.target.provider();
+/// The songs `from` a provider's page or search.
+fn heard(songs: Vec<RemoteHit>, from: ProviderId) -> Vec<Song> {
     let song = |h: RemoteHit| Song {
         facts: Facts {
             title: Some(h.title.clone()),
@@ -157,7 +179,7 @@ fn on_page(page: RemoteArtist) -> Vec<Song> {
         picture: h.thumbnail.clone().map(|address| Picture::provider(from, address)),
         hit: Some(h),
     };
-    page.songs.into_iter().map(song).collect()
+    songs.into_iter().map(song).collect()
 }
 
 #[cfg(test)]

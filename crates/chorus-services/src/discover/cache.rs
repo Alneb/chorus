@@ -17,6 +17,8 @@ use chorus_providers::stream::{Kinds, SearchQuery};
 
 /// How long an answer is reused.
 pub const TTL: Duration = Duration::from_secs(10 * 60);
+/// How long a page of an album or an artist is: they change by the day at most.
+pub const PAGE_TTL: Duration = Duration::from_secs(6 * 3600);
 /// Answers kept; the oldest goes first beyond this.
 pub const CAPACITY: usize = 512;
 
@@ -44,11 +46,18 @@ impl Key {
 #[derive(Debug)]
 pub struct AnswerCache<K, V> {
     map: Mutex<HashMap<K, (Instant, V)>>,
+    ttl: Duration,
 }
 
 impl<K, V> Default for AnswerCache<K, V> {
     fn default() -> Self {
-        Self { map: Mutex::default() }
+        Self::lasting(TTL)
+    }
+}
+
+impl<K, V> AnswerCache<K, V> {
+    pub fn lasting(ttl: Duration) -> Self {
+        Self { map: Mutex::default(), ttl }
     }
 }
 
@@ -60,7 +69,7 @@ impl<K: Eq + Hash + Clone, V: Clone> AnswerCache<K, V> {
     pub fn get(&self, key: &K) -> Option<V> {
         let mut map = lock(&self.map);
         match map.get(key) {
-            Some((at, answer)) if at.elapsed() < TTL => Some(answer.clone()),
+            Some((at, answer)) if at.elapsed() < self.ttl => Some(answer.clone()),
             Some(_) => {
                 map.remove(key);
                 None
@@ -72,7 +81,7 @@ impl<K: Eq + Hash + Clone, V: Clone> AnswerCache<K, V> {
     pub fn put(&self, key: K, answer: V) {
         let mut map = lock(&self.map);
         if map.len() >= CAPACITY {
-            map.retain(|_, (at, _)| at.elapsed() < TTL);
+            map.retain(|_, (at, _)| at.elapsed() < self.ttl);
             if map.len() >= CAPACITY
                 && let Some(oldest) = map.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
             {

@@ -8,15 +8,17 @@ use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::normal::NameKey;
-use chorus_providers::stream::{Kinds, RemoteArtist, RemoteHit};
+use chorus_providers::stream::budget;
+use chorus_providers::stream::{Kinds, RemoteArtist, RemoteHit, StreamError};
 use chorus_store::{AlbumRow, Editions, KnownArtist, Store};
 
 use super::pictures::record_picture;
 use super::{
-    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, SEARCH_WAIT, Whole,
-    in_time, quietly, unanswered, unknown,
+    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, SEARCH_WAIT, SOON,
+    Whole, in_time, quietly, unanswered, unknown,
 };
 use crate::discover::cover::Picture;
+use crate::discover::search::SearchStatus;
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
 use crate::metadata::{Metadata, MetadataError};
@@ -76,22 +78,27 @@ impl Whole<'_> {
         {
             return self.artist_of_ours(uid, Patience::Page).await;
         }
-        let kinds = Kinds { tracks: false, albums: true, artists: true };
-        let answer = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?;
+        let hits = self.hits_of_name(name, &key).await?;
+        let mut pages = self.pages_of(&hits, &key).await.into_iter();
         let mut at = None;
         let mut cards: Vec<AlbumCard> = Vec::new();
-        for hit in answer.hits {
+        let mut silent = None;
+        for hit in hits {
             match &hit.target {
                 RemoteRef::Artist(page) if NameKey::artist(&hit.title) == key => {
                     at = at.or_else(|| Some(page.clone()));
-                    // SoundCloud has no artist pages to read: its albums come as rows.
-                    if let Ok(mut page) = self.discover.artist(page).await {
-                        // A label's page on Bandcamp lists the records of all its bands.
-                        page.albums.retain(|a| {
-                            a.target.provider() != ProviderId::Bandcamp
-                                || a.artists.iter().any(|n| NameKey::artist(n) == key)
-                        });
-                        cards.extend(remote_cards(page));
+                    match pages.next() {
+                        Some(Ok(mut page)) => {
+                            // A label's page on Bandcamp lists the records of all its bands.
+                            page.albums.retain(|a| {
+                                a.target.provider() != ProviderId::Bandcamp
+                                    || a.artists.iter().any(|n| NameKey::artist(n) == key)
+                            });
+                            cards.extend(remote_cards(page));
+                        }
+                        // SoundCloud has no artist pages to read: its albums come as rows.
+                        None | Some(Err(StreamError::Unsupported(..) | StreamError::NotFound)) => {}
+                        Some(Err(e)) => silent = Some(e),
                     }
                 }
                 RemoteRef::Album(_) if hit.artists.iter().any(|a| NameKey::artist(a) == key) => {
@@ -101,10 +108,72 @@ impl Whole<'_> {
             }
         }
         let at = at.ok_or(ServiceError::NotFound("artist"))?;
+        // A page without albums says there are none: not when nobody could tell.
+        if let (true, Some(e)) = (cards.is_empty(), silent) {
+            return Err(unanswered(e));
+        }
         let mut seen = std::collections::HashSet::new();
         cards.retain(|c| seen.insert(album_key(&c.title)));
         let from = ListFrom::Provider(at.provider());
         self.shelf(ArtistAt::Provider(at), name.to_owned(), cards, from, None, false).await
+    }
+
+    /// What the providers have to an artist's name. A page of YouTube Music's is enough to go on with: the slower
+    /// ones are waited for only without it.
+    async fn hits_of_name(&self, name: &str, key: &NameKey) -> Result<Vec<RemoteHit>> {
+        let kinds = Kinds { tracks: false, albums: true, artists: true };
+        let answer = self.discover.search(name, kinds, NAMED_ROWS, SOON).await?;
+        let known = |h: &RemoteHit| {
+            matches!(&h.target, RemoteRef::Artist(a) if a.provider() == ProviderId::YtMusic)
+                && NameKey::artist(&h.title) == *key
+        };
+        let late = answer.providers.iter().any(|p| p.status == SearchStatus::Late);
+        if !late || answer.hits.iter().any(known) {
+            return Ok(answer.hits);
+        }
+        // The same question goes on: nobody is asked twice.
+        Ok(self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?.hits)
+    }
+
+    /// The pages of the artists of this name among `hits`, in their order, all asked for at once.
+    async fn pages_of(&self, hits: &[RemoteHit], key: &NameKey) -> Vec<std::result::Result<RemoteArtist, StreamError>> {
+        let of_name = hits.iter().filter(|h| NameKey::artist(&h.title) == *key);
+        let asked: Vec<_> = of_name
+            .filter_map(|h| if let RemoteRef::Artist(at) = &h.target { Some(at.clone()) } else { None })
+            .map(|at| {
+                let discover = self.discover.clone();
+                let provider = at.provider();
+                let page = async move { discover.artist(&at).await };
+                (provider, tokio::spawn(budget::asked_by(budget::who(), page)))
+            })
+            .collect();
+        let mut pages = Vec::with_capacity(asked.len());
+        for (provider, page) in asked {
+            pages.push(
+                page.await.unwrap_or_else(|_| {
+                    Err(StreamError::Unavailable(provider, "asking for the page broke off".into()))
+                }),
+            );
+        }
+        pages
+    }
+
+    /// The songs the artist of this name is known for, when no page of them is ours: from the first page that has
+    /// any, else those a search finds under the name.
+    pub(super) async fn songs_named(&self, name: &str) -> Result<(Vec<RemoteHit>, ProviderId)> {
+        let key = NameKey::artist(name);
+        let hits = self.hits_of_name(name, &key).await?;
+        for page in self.pages_of(&hits, &key).await.into_iter().flatten() {
+            if !page.songs.is_empty() {
+                let from = page.target.provider();
+                return Ok((page.songs, from));
+            }
+        }
+        let kinds = Kinds { tracks: true, albums: false, artists: false };
+        let mut songs = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?.hits;
+        songs.retain(|h| h.artists.iter().any(|a| NameKey::artist(a) == key));
+        let from = songs.first().map_or(ProviderId::YtMusic, |h| h.target.provider());
+        Ok((songs, from))
     }
 
     async fn artist_of_ours(&self, uid: ArtistUid, patience: Patience) -> Result<FullArtist> {

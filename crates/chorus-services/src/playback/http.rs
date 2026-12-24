@@ -4,6 +4,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use chorus_wire::error::ErrorBody;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
@@ -113,7 +114,9 @@ async fn remote(audio: StreamAudio, asked: Option<ByteRange>, watch: Option<Watc
             if let Some(w) = &watch {
                 w.fail(&e.to_string());
             }
-            return (StatusCode::BAD_GATEWAY, "the provider did not give the stream").into_response();
+            let error =
+                ErrorBody { error: format!("{} did not give the song", stream.provider().display_name()), into: None };
+            return (StatusCode::BAD_GATEWAY, axum::Json(error)).into_response();
         }
     };
     if let Some(w) = &watch {

@@ -28,14 +28,14 @@
   const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
   type Found = Schemas["DiscoverSearch"];
-  const ask = async (words: string): Promise<Found> => {
-    const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12 } } }));
+  const ask = async (words: string, wait_ms: number): Promise<Found> => {
+    const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12, wait_ms } } }));
     if (words === q) share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist"), songs: r.hits.filter(fresh).length });
     return r;
   };
   const load = async (): Promise<Found> => {
     const words = q;
-    const r = await ask(words);
+    const r = await ask(words, 500);
     if (late(r).length > 0) void wait(words);
     return r;
   };
@@ -51,10 +51,9 @@
   /** The server goes on asking the slow ones and keeps what they say: the same question gets it. */
   async function wait(words: string): Promise<void> {
     waiting = true;
-    for (const seconds of [2, 3, 5]) {
-      await new Promise((done) => setTimeout(done, seconds * 1000));
+    for (const wait_ms of [1500, 3000, 5000, 8000]) {
       if (gone || words !== q) return;
-      const found = await ask(words).catch(() => undefined);
+      const found = await ask(words, wait_ms).catch(() => undefined);
       if (words !== q || found === undefined) break;
       fuller = { words, found };
       if (late(found).length === 0) break;
