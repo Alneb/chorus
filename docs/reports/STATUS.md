@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-47 migrations, 116 tables, 109 in use.
+48 migrations, 116 tables, 109 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|

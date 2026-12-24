@@ -114,6 +114,7 @@ chorus tries these in order, and stops at the first sure answer:
 | `library` | The library's own song was played | 1.0 |
 | `mbid` | The submitted MusicBrainz id is in the library | 0.99 |
 | `isrc` | The submitted ISRC is on exactly one song | 0.95 |
+| `shared` | Everybody else here who linked this text by hand chose this song | 0.94 |
 | `acoustid` | The audio's fingerprint matches | 0.93 |
 | `provider` | It is a song at a stream provider | 0.9 |
 | `library_text` | Artist and title are those of exactly one song | 0.8 |
@@ -130,6 +131,16 @@ the named song is meant. Links made before are looked at again after a scan that
 **A found song has to be the one heard.** A song found at a stream service is let go, and the text looked up again, when
 its own title says another version than the text (a slowed upload, a remix, a cover, a concert) and it isn't as long as
 the listen says, or when the two titles share only their end ("Tide - Live" and "Moss and Stone - Live").
+
+### Links shared between people
+
+A link made by hand serves everybody on the server who heard the same text (artist, title and album).
+
+- **Only what people agree on.** When two chose different songs for a text, nobody else gets either.
+- **It follows.** Correcting or removing a link by hand changes the shared ones at once, with the loves made through them.
+- **It is not one's own choice.** An id that came with the listen, or one's own link, stands before it. A text one keeps
+  unlinked stays so. A shared link that reads wrongly shows among one's doubtful links.
+- **It names nobody.** The reason says only that the names were linked by hand on this server.
 
 ### Matching
 
@@ -283,5 +294,4 @@ Loves reach every account that is on.
 
 ## Limitations
 
-- Links by MusicBrainz id or ISRC are not shared between users [G-139].
 - The old Audioscrobbler 1.2 protocol and Last.fm's browser sign-in for clients are not served [G-047].

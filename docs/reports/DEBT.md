@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 11 | 11 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 9 | 9 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
@@ -160,7 +160,7 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (11)
+### Functions over 80 lines (production code) (9)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
@@ -168,8 +168,6 @@ None.
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-store/src/review.rs:106 decide_review (81 lines)`
-- `crates/chorus-store/src/scrobble.rs:585 append_play_events (101 lines)`
-- `crates/chorus-store/src/scrobble.rs:782 insert_listen (83 lines)`
 - `crates/chorus-subsonic/src/lib.rs:526 dispatch (90 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
@@ -177,7 +175,7 @@ None.
 ### Files over 1000 lines (4)
 
 - `crates/chorus-store/src/library.rs 1303 lines`
-- `crates/chorus-store/src/scrobble.rs 1458 lines`
+- `crates/chorus-store/src/scrobble.rs 1194 lines`
 - `crates/chorus-tui/src/app.rs 1868 lines`
 - `crates/chorus-api/tests/it/edits.rs 1031 lines`
 
@@ -360,7 +358,7 @@ None.
 - `crates/chorus-services/src/playlists.rs:381-386 = crates/chorus-services/src/playlists.rs:417-422 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:767-772 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
-- `crates/chorus-store/src/links/decisions.rs:56-61 = crates/chorus-store/src/links/decisions.rs:118-123 (6 lines)`
+- `crates/chorus-store/src/links/decisions.rs:86-91 = crates/chorus-store/src/links/decisions.rs:149-154 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 

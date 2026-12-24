@@ -1,5 +1,5 @@
-//! Scrobbles: plays and their raw events, listens, links from text to recordings, and the
-//! outbox (the model is docs/design/SCROBBLES.md).
+//! Scrobbles: listens, links from text to recordings, and the outbox; plays and their raw events in [`plays`]
+//! (the model is docs/design/SCROBBLES.md).
 //!
 //! The rules live in chorus-domain (`judge`, `same_listen`, `LinkMethod::may_replace`,
 //! `Delivery::after`); this module applies them inside write transactions, where the single
@@ -10,22 +10,24 @@
 //! are not synced: clients don't mirror them.
 
 use chorus_domain::change::{Change, Op};
-use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Recording, Release};
-use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, TrackId, Uid, UserId};
+use chorus_domain::id::{Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, TrackId, Uid, UserId};
 
 use crate::sink::AccountRef;
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
-    EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, LONGEST_SONG, ListenFacts, ListenOrigin, ListenText,
-    MAX_EVENTS_PER_PLAY, MAX_TEXT, MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict,
-    continues, judge, listens_in, same_listen,
+    EndReason, ImportSource, LONGEST_SONG, ListenFacts, ListenOrigin, ListenText, MAX_TEXT, MessyKey, NewListen,
+    OriginKind, PlayId, same_listen,
 };
 use chorus_domain::outbox::Job;
 use chorus_domain::stream::ProviderId;
-use chorus_domain::time::{DurationMs, Position, UnixMs};
+use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::{Result, Store, StoreError, WriteTx};
+
+mod plays;
+
+pub use plays::{PlayHeader, PlayProgress, PlayRefusal};
 
 /// Duplicate detection looks this far either side of a new listen, at most. `same_listen` may
 /// allow up to one track length across sources; tracks over an hour only dedup within the hour.
@@ -117,84 +119,6 @@ pub struct TrackListenFacts {
     pub track: TrackId,
     pub recording: RecordingId,
     pub text: ListenText,
-}
-
-// ───────────────────────────── plays ─────────────────────────────
-
-/// Who played what, for [`WriteTx::append_play_events`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlayHeader {
-    pub user: UserId,
-    pub device: DeviceId,
-    pub play: PlayId,
-    pub track: TrackId,
-    /// The track's length (the rule needs it).
-    pub duration: Option<DurationMs>,
-}
-
-/// Why events for a play were refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlayRefusal {
-    /// The play id is already used by another device (UUIDs don't collide by accident).
-    OtherDevice,
-    /// The play is known with another song (recording): a play is one song.
-    OtherTrack,
-    /// An event names another play than the header.
-    MixedPlays,
-    /// The play would hold more than `MAX_EVENTS_PER_PLAY` events (nothing of this batch is
-    /// stored: the caller drops the transaction).
-    TooManyEvents,
-}
-
-/// Where a play stands after new events.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlayProgress {
-    pub verdict: PlayVerdict,
-    /// Listens the whole playthrough is worth: this play with those it took the song over from or
-    /// handed it to (`continues`).
-    pub listens: u32,
-    /// Listens already made from the playthrough before these events.
-    pub emitted: u32,
-    /// When the playthrough started.
-    pub since: Option<UnixMs>,
-    /// Events that were new (the rest were resent).
-    pub new_events: u32,
-    /// The recording heard (it survives the copy: a rescan may drop the file, a merge moves it).
-    pub recording: Option<RecordingId>,
-    pub duration: Option<DurationMs>,
-}
-
-/// The columns of one stored event.
-struct EventColumns {
-    kind: &'static str,
-    position: i64,
-    to: Option<i64>,
-    reason: Option<&'static str>,
-}
-
-fn columns(kind: PlayEventKind) -> EventColumns {
-    let p = |p: Position| i64::try_from(p.0).unwrap_or(i64::MAX);
-    let (position, to, reason) = match kind {
-        PlayEventKind::Started { at } | PlayEventKind::Paused { at } | PlayEventKind::Resumed { at } => {
-            (p(at), None, None)
-        }
-        PlayEventKind::Seeked { from, to } => (p(from), Some(p(to)), None),
-        PlayEventKind::Ended { at, reason } => (p(at), None, Some(reason.as_str())),
-    };
-    EventColumns { kind: kind.name(), position, to, reason }
-}
-
-fn event_kind(kind: &str, position: i64, to: Option<i64>, reason: Option<&str>) -> Option<PlayEventKind> {
-    let pos = |v: i64| u64::try_from(v).ok().map(Position);
-    let at = pos(position)?;
-    Some(match kind {
-        "started" => PlayEventKind::Started { at },
-        "paused" => PlayEventKind::Paused { at },
-        "resumed" => PlayEventKind::Resumed { at },
-        "seeked" => PlayEventKind::Seeked { from: at, to: pos(to?)? },
-        "ended" => PlayEventKind::Ended { at, reason: EndReason::parse(reason?)? },
-        _ => return None,
-    })
 }
 
 // ───────────────────────────── listens ─────────────────────────────
@@ -579,202 +503,6 @@ impl Store {
 }
 
 impl WriteTx {
-    /// Store a play's new events (resent ones are ignored), judge the whole play again, and
-    /// cache the verdict on the play. The caller makes the listens the verdict adds
-    /// (`listens - emitted`) and then calls [`Self::add_listens_emitted`].
-    pub async fn append_play_events(
-        &mut self,
-        h: &PlayHeader,
-        events: &[PlayEvent],
-    ) -> Result<std::result::Result<PlayProgress, PlayRefusal>> {
-        if events.iter().any(|e| e.play != h.play || e.device != h.device) {
-            return Ok(Err(PlayRefusal::MixedPlays));
-        }
-        let id = h.play.uuid().hyphenated().to_string();
-        let (user, device, track) = (h.user.raw(), h.device.raw(), h.track.raw());
-        let recording = sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM track WHERE id = ?"#, track)
-            .fetch_optional(self.conn())
-            .await?;
-        let existing = sqlx::query!(
-            r#"SELECT user_id, device_id, recording_id, duration_ms, listens_emitted FROM play WHERE id = ?"#,
-            id
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let (emitted, recording_now, len) = match existing {
-            Some(p) if p.user_id != user || p.device_id != device => return Ok(Err(PlayRefusal::OtherDevice)),
-            // A play is one song: another edition of the same recording is the same play.
-            Some(p) if p.recording_id.is_some() && p.recording_id != recording => {
-                return Ok(Err(PlayRefusal::OtherTrack));
-            }
-            Some(p) => (
-                u32::try_from(p.listens_emitted).unwrap_or(u32::MAX),
-                p.recording_id.map(Id::from_raw),
-                duration(p.duration_ms),
-            ),
-            None => {
-                let (now, len) = (self.now().0, h.duration.map(ms));
-                let first = events.iter().map(|e| e.at.0).min().unwrap_or(now);
-                let copy = crate::browse::served_copy(self.conn(), h.track, Some(h.user), Network::Any).await?;
-                sqlx::query!(
-                    "INSERT INTO play (id, user_id, device_id, copy_id, recording_id, duration_ms, started_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    id,
-                    user,
-                    device,
-                    copy,
-                    recording,
-                    len,
-                    first,
-                    now
-                )
-                .execute(self.conn())
-                .await?;
-                (0, recording.map(Id::from_raw), h.duration)
-            }
-        };
-        let mut new_events = 0;
-        for e in events {
-            let c = columns(e.kind);
-            let seq = i64::from(e.seq.0);
-            let at = e.at.0;
-            let done = sqlx::query!(
-                "INSERT OR IGNORE INTO play_event (play_id, seq, at, kind, position_ms, to_ms, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                id,
-                seq,
-                at,
-                c.kind,
-                c.position,
-                c.to,
-                c.reason
-            )
-            .execute(self.conn())
-            .await?;
-            new_events += u32::try_from(done.rows_affected()).unwrap_or(0);
-        }
-        let all = self.play_events(h.play, h.device).await?;
-        if all.len() > MAX_EVENTS_PER_PLAY {
-            return Ok(Err(PlayRefusal::TooManyEvents));
-        }
-        let verdict = judge(&all, len);
-        let heard = i64::try_from(verdict.heard.get()).unwrap_or(i64::MAX);
-        let ended = verdict.ended.map(EndReason::as_str);
-        let started = verdict.started_at.map(|t| t.0);
-        let now = self.now().0;
-        sqlx::query!(
-            "UPDATE play SET heard_ms = ?, ended = ?, started_at = COALESCE(?, started_at), updated_at = ? WHERE id = ?",
-            heard,
-            ended,
-            started,
-            now,
-            id
-        )
-        .execute(self.conn())
-        .await?;
-        let others = self.handed_over(h, recording_now, &all).await?;
-        let mut heard = verdict.heard;
-        let (mut emitted, mut since) = (emitted, verdict.started_at);
-        for (events, made) in &others {
-            let v = judge(events, len);
-            heard = heard.plus(v.heard);
-            emitted = emitted.saturating_add(*made);
-            since = since.into_iter().chain(v.started_at).min();
-        }
-        let listens = listens_in(heard, len);
-        Ok(Ok(PlayProgress { verdict, listens, emitted, since, new_events, recording: recording_now, duration: len }))
-    }
-
-    /// The other plays of the same playthrough, each with its events and the listens it made: the
-    /// song moved between devices or tabs, perhaps more than once. Found anew for every batch, so
-    /// the order in which devices report doesn't matter.
-    async fn handed_over(
-        &mut self,
-        h: &PlayHeader,
-        recording: Option<RecordingId>,
-        events: &[PlayEvent],
-    ) -> Result<Vec<(Vec<PlayEvent>, u32)>> {
-        let (Some(recording), Some(first), Some(last)) = (recording, events.first(), events.last()) else {
-            return Ok(Vec::new());
-        };
-        let (id, user, rec) = (h.play.uuid().hyphenated().to_string(), h.user.raw(), recording.raw());
-        let from = first.at.0.saturating_sub(HANDOVER_WITHIN_MS);
-        let to = last.at.0.saturating_add(HANDOVER_WITHIN_MS);
-        let rows = sqlx::query!(
-            r#"SELECT id AS "id!: String", device_id, listens_emitted FROM play
-               WHERE recording_id = ? AND user_id = ? AND id <> ? AND started_at BETWEEN ? AND ?
-               ORDER BY started_at DESC LIMIT 50"#,
-            rec,
-            user,
-            id,
-            from,
-            to
-        )
-        .fetch_all(self.conn())
-        .await?;
-        let mut rest = Vec::with_capacity(rows.len());
-        for r in rows {
-            let play = PlayId::parse(&r.id).ok_or_else(|| corrupt("play", "id", &r.id))?;
-            let events = self.play_events(play, Id::from_raw(r.device_id)).await?;
-            rest.push((events, u32::try_from(r.listens_emitted).unwrap_or(u32::MAX)));
-        }
-        let mut chain: Vec<(Vec<PlayEvent>, u32)> = Vec::new();
-        loop {
-            let joins = |e: &[PlayEvent]| {
-                let touches = |o: &[PlayEvent]| continues(o, e) || continues(e, o);
-                touches(events) || chain.iter().any(|(o, _)| touches(o))
-            };
-            let (found, left): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(e, _)| joins(e));
-            if found.is_empty() {
-                return Ok(chain);
-            }
-            chain.extend(found);
-            rest = left;
-        }
-    }
-
-    /// Every stored event of a play.
-    async fn play_events(&mut self, play: PlayId, device: DeviceId) -> Result<Vec<PlayEvent>> {
-        let id = play.uuid().hyphenated().to_string();
-        let rows = sqlx::query!(
-            r#"SELECT seq, at, kind, position_ms, to_ms, reason FROM play_event WHERE play_id = ? ORDER BY seq"#,
-            id
-        )
-        .fetch_all(self.conn())
-        .await?;
-        rows.into_iter()
-            .map(|r| {
-                let kind = event_kind(&r.kind, r.position_ms, r.to_ms, r.reason.as_deref())
-                    .ok_or_else(|| corrupt("play_event", "kind", &r.kind))?;
-                let seq = u32::try_from(r.seq).map_err(|_| corrupt("play_event", "seq", r.seq.to_string()))?;
-                Ok(PlayEvent { device, play, seq: EventSeq(seq), at: UnixMs(r.at), kind })
-            })
-            .collect()
-    }
-
-    /// The public page of the stream a play came from; `None` for a file, or a service without one.
-    pub async fn page_of_play(&mut self, play: PlayId) -> Result<Option<String>> {
-        let id = play.uuid().hyphenated().to_string();
-        let r = sqlx::query!(
-            r#"SELECT c.provider, c.provider_ref FROM play p JOIN copy c ON c.id = p.copy_id
-               WHERE p.id = ? AND c.kind = 'remote'"#,
-            id
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let Some(r) = r else { return Ok(None) };
-        Ok(crate::browse::stream_of(r.provider, r.provider_ref)?.web_url())
-    }
-
-    /// Record that a play has produced `n` more listens.
-    pub async fn add_listens_emitted(&mut self, play: PlayId, n: u32) -> Result<()> {
-        let id = play.uuid().hyphenated().to_string();
-        let n = i64::from(n);
-        sqlx::query!("UPDATE play SET listens_emitted = listens_emitted + ? WHERE id = ?", n, id)
-            .execute(self.conn())
-            .await?;
-        Ok(())
-    }
-
     /// Store a listen unless it is a duplicate of one already stored (`same_listen`). A new
     /// listen's key is linked when the submitter named its recording (method `library`) or the
     /// caller `resolved` it; it is appended to the change log, and queued for each enabled sink
@@ -797,6 +525,24 @@ impl WriteTx {
         if let Some(dup) = self.find_duplicate(l, &key, recording).await? {
             return Ok(ListenInsert::Duplicate(dup));
         }
+        let id = self.listen_row(l, &key, play).await?;
+        self.record(Change::Listen { user: l.user, id, op: Op::Upsert });
+        if let Some(r) = l.recording {
+            let why = format!("played from the library as “{} – {}”", l.text.artist(), l.text.title());
+            let link =
+                Link::new(r, LinkMethod::Library, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
+            self.link_key(l.user, &key, &link).await?;
+        } else if let Some(link) = resolved {
+            self.link_key(l.user, &key, link).await?;
+        }
+        if l.origin.forwarded() {
+            self.enqueue(id, l.user).await?;
+        }
+        Ok(ListenInsert::Inserted(id))
+    }
+
+    /// Write a listen's row; its id.
+    async fn listen_row(&mut self, l: &NewListen, key: &MessyKey, play: Option<PlayId>) -> Result<ListenId> {
         let t = &l.text;
         let (user, at, k) = (l.user.raw(), l.at.0, key.as_str());
         let (artist, title, release) = (t.artist(), t.title(), t.release());
@@ -847,20 +593,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
-        let id: ListenId = Id::from_raw(id);
-        self.record(Change::Listen { user: l.user, id, op: Op::Upsert });
-        if let Some(r) = l.recording {
-            let why = format!("played from the library as “{} – {}”", t.artist(), t.title());
-            let link =
-                Link::new(r, LinkMethod::Library, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
-            self.link_key(l.user, &key, &link).await?;
-        } else if let Some(link) = resolved {
-            self.link_key(l.user, &key, link).await?;
-        }
-        if l.origin.forwarded() {
-            self.enqueue(id, l.user).await?;
-        }
-        Ok(ListenInsert::Inserted(id))
+        Ok(Id::from_raw(id))
     }
 
     pub(crate) async fn linked(&mut self, user: UserId, key: &MessyKey) -> Result<Option<RecordingId>> {
@@ -1088,8 +821,11 @@ pub struct DeletedListen {
 mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::device::DeviceKind;
+    use chorus_domain::id::DeviceId;
+    use chorus_domain::listen::{EventSeq, PlayEvent, PlayEventKind};
     use chorus_domain::outbox::{Outcome, backoff};
     use chorus_domain::retry::RetryClass;
+    use chorus_domain::time::Position;
 
     use super::*;
     use crate::sink::test_support::add_account;

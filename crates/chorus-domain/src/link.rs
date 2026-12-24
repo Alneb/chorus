@@ -19,6 +19,8 @@ crate::wire_enum! {
         Mbid = "mbid",
         /// The submitted ISRC is on exactly one recording in the library.
         Isrc = "isrc",
+        /// Everybody else here who linked the same text by hand chose this recording.
+        Shared = "shared",
         /// An audio fingerprint (AcoustID) matched a library recording.
         AcoustId = "acoustid",
         /// A provider's own id for the track (a YouTube Music or Bandcamp id) is on a library
@@ -88,6 +90,7 @@ impl LinkMethod {
             Self::Manual | Self::Library => 1.0,
             Self::Mbid => 0.99,
             Self::Isrc => 0.95,
+            Self::Shared => 0.94,
             Self::AcoustId => 0.93,
             Self::Provider | Self::MusicBrainz => 0.9,
             Self::LibraryText => 0.8,
@@ -98,10 +101,12 @@ impl LinkMethod {
     /// our own library beats a fuzzy MusicBrainz score, however high.
     pub const fn rank(self) -> u8 {
         match self {
-            Self::Manual => 7,
-            Self::Library => 6,
-            Self::Mbid => 5,
-            Self::Isrc => 4,
+            Self::Manual => 8,
+            Self::Library => 7,
+            Self::Mbid => 6,
+            Self::Isrc => 5,
+            // A person looked, though not the one who heard it.
+            Self::Shared => 4,
             // The same audio; it can still be another release's master of the song.
             Self::AcoustId => 3,
             // An exact id, but the provider's own: its track may map to another edition.
@@ -116,14 +121,20 @@ impl LinkMethod {
     pub const fn respects_block(self) -> bool {
         match self {
             Self::Manual | Self::Library => false,
-            Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider | Self::LibraryText | Self::MusicBrainz => true,
+            Self::Mbid
+            | Self::Isrc
+            | Self::Shared
+            | Self::AcoustId
+            | Self::Provider
+            | Self::LibraryText
+            | Self::MusicBrainz => true,
         }
     }
 
     /// How the UI files the reason.
     pub const fn why_source(self) -> WhySource {
         match self {
-            Self::Manual => WhySource::User,
+            Self::Manual | Self::Shared => WhySource::User,
             Self::Library | Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider => WhySource::ExactId,
             Self::LibraryText | Self::MusicBrainz => WhySource::TagMatch,
         }
@@ -213,5 +224,10 @@ mod tests {
         assert!(!LinkMethod::LibraryText.upgradable_by(false, false), "no id: nothing new to learn");
         assert!(!LinkMethod::Manual.upgradable_by(true, true), "a person's choice stays");
         assert!(!LinkMethod::Library.upgradable_by(true, true));
+        assert!(LinkMethod::Shared.upgradable_by(true, false), "the id was sent with this very listen");
+        assert!(
+            LinkMethod::Shared.may_replace(LinkMethod::LibraryText)
+                && !LinkMethod::Shared.may_replace(LinkMethod::Manual)
+        );
     }
 }
