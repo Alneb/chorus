@@ -282,11 +282,18 @@ def words_in_another_script(p: Phone) -> None:
 def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
     open_player(p, "Morning")
+    # Paused, the song stands still: any other place is a jump. In its middle, for with the words at their top a pull
+    # down closes them.
+    p.tap("Pause")
+    paused(p)
+    p.tap("Position")
+    until = time.monotonic() + 12
+    while (at := paused(p)) < 20_000:
+        if time.monotonic() > until:
+            raise Missing(f"a tap on the middle of the song went to {at} ms")
+        time.sleep(0.5)
     p.tap("Lyrics")
     p.see("Line number")
-    # Paused, the song stands still: any other place is a jump.
-    p.tap("Pause")
-    at = paused(p)
     # The list moves, a short touch goes a finger's width, a quick one flings.
     for y0, y1, ms in ((1500, 1000, 500), (1000, 1200, 500), (1300, 1240, 150), (1500, 900, 120), (1150, 1000, 80)):
         p.swipe(540, y0, 540, y1, ms)
