@@ -132,7 +132,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
-| G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`, and nothing reads the table `work`. | [STATUS](reports/STATUS.md) |
 
 ### F: Later
@@ -407,6 +406,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
+| G-412 | done | M4 | E | The service is not guessed, by design, for files another program downloaded into a folder that names none: their tags seldom say it. It can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | The service a copy came from can be corrected. | [STORE](design/STORE.md) |
 | G-421 | done | M4 | D | The players show the progress and the failures of a loading stream. | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | done | M8 | B | All albums of an artist can be downloaded in one step. | [DISCOVERY](design/DISCOVERY.md) |
@@ -457,16 +457,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 45 | 7 | 10 | 62 |
+| E: library quality | 46 | 7 | 9 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 282 | 42 | 41 | 365 |
+| **all** | 283 | 42 | 40 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
-| M4 | 38 | 4 | 4 | 46 |
+| M4 | 39 | 4 | 3 | 46 |
 | M5 | 13 | 3 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
