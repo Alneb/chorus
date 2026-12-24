@@ -118,6 +118,15 @@ fn a_title_that_says_nothing_asks_nothing() {
 }
 
 #[test]
+fn what_a_program_writes_when_it_knows_nothing_is_no_tag() {
+    let blank = |field, value: &str| is_blank(field, &[value.to_owned()]);
+    assert!(is_blank(TagField::Title, &[]));
+    assert!(blank(TagField::Title, "Track 03") && blank(TagField::Artist, "Unknown Artist"));
+    assert!(blank(TagField::Album, "Unknown album") && blank(TagField::Date, " "));
+    assert!(!blank(TagField::Title, "Cloudbusting") && !blank(TagField::Album, "Untrue"));
+}
+
+#[test]
 fn each_field_comes_from_the_first_source_that_has_it() {
     let names = read("Kate Bush/hounds of love/05 - cloudbusting.flac");
     let mut mb =

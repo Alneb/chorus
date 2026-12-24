@@ -9,6 +9,7 @@
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
+//! * [`untagged`]: which song a file without tags is.
 //! * [`pictures`]: articles, covers and portraits.
 //! * [`words`]: genres from the words people tag music with.
 //! * [`about`]: who and what a page outside the library is, and the text about it.
@@ -47,6 +48,7 @@ pub mod relations;
 pub mod songs;
 #[cfg(test)]
 mod songs_tests;
+pub mod untagged;
 pub mod words;
 #[cfg(test)]
 mod words_tests;

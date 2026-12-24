@@ -39,6 +39,8 @@ use crate::musicbrainz::MusicBrainzArgs;
 
 /// Releases asked about per pass: about two minutes at one request a second.
 const PER_PASS: u32 = 50;
+/// Files without tags asked about per pass: a few requests each.
+const UNTAGGED_PER_PASS: usize = 25;
 /// Covers, portraits and articles asked for per pass.
 const GATHERED_PER_PASS: u32 = 200;
 /// Songs linked to the catalogue per pass.
@@ -129,11 +131,13 @@ pub struct SourceArgs {
     #[arg(long, global = true, env = "CHORUS_FANART_KEY_FILE")]
     pub fanart_key_file: Option<PathBuf>,
     /// File holding the Discogs token of the server's owner: a person can then look albums and
-    /// artists up there. Shown as it is asked for; only the link is kept. Off without it.
+    /// artists up there. Shown as it is asked for; only the link is kept. The server itself asks it about a
+    /// file without tags that no other source knows, by its folder's artist and album. Off without it.
     #[arg(long, global = true, env = "CHORUS_DISCOGS_TOKEN_FILE")]
     pub discogs_token_file: Option<PathBuf>,
     /// File holding an AcoustID application key: a person can then ask which recording a song
-    /// sounds like (needs `--fpcalc`). Off without it.
+    /// sounds like (needs `--fpcalc`). The server itself sends the fingerprint of a file without tags whose name no
+    /// source knows. Off without it.
     #[arg(long, global = true, env = "CHORUS_ACOUSTID_KEY_FILE")]
     pub acoustid_key_file: Option<PathBuf>,
     /// File holding an AcoustID user key: the service asks for one too from 2027-01-01.
@@ -392,6 +396,18 @@ pub fn numbering(metadata: Metadata, every: Duration) -> Job {
         async move {
             let r = metadata.number_pass(PER_PASS).await?;
             Ok(r.stopped.is_none() && r.albums >= PER_PASS)
+        }
+    })
+    .when_due()
+}
+
+/// Look for the songs of files without tags; what is found waits in Tidy up for a yes [G-134].
+pub fn untagged(metadata: Metadata, every: Duration) -> Job {
+    Job::new("files without tags", every, move || {
+        let metadata = metadata.clone();
+        async move {
+            let r = metadata.identify_untagged(UNTAGGED_PER_PASS).await?;
+            Ok(r.stopped.is_none() && r.left > 0)
         }
     })
     .when_due()

@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use chorus_domain::id::Isrc;
 use chorus_domain::tags::{TagField, TagSet};
 
-pub use path::{Reading, Tagged, readings};
+pub use path::{Reading, Tagged, is_blank, readings};
 
 use super::recording::best_recording;
 use super::{ArtistAgreement, Evidence, LengthFit, Purpose, Verdict};
@@ -41,7 +41,7 @@ pub struct Answer {
 /// What a file's tags should say.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Identified {
-    /// Only fields the file has nothing in.
+    /// Only fields the file holds nothing real in ([`is_blank`]).
     pub tags: Vec<TagSet>,
     /// The answer the names are taken from.
     pub best: usize,

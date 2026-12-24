@@ -15999,6 +15999,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "a file has tags by now or can't be written, or the library is read-only; nothing was decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16074,7 +16084,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for\ngood) one review item.",
+        "summary": "Accept (merge the two, link to the first candidate, or write the tags proposed into the file, as the\ncaller) or reject (keep apart for good) one review item. Tags are written in the background, as one change\nto the files among `GET /api/tag-writes`, where it is taken back.",
         "operationId": "decide_review",
         "parameters": [
           {
@@ -16126,6 +16136,16 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the file has tags by now or can't be written, or the library is read-only; nothing was decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -32243,7 +32263,7 @@
             "items": {
               "$ref": "#/components/schemas/ProposalDto"
             },
-            "description": "The source's records the one side may be, the likeliest first: accepting links the first.\nEmpty for merges."
+            "description": "The source's records the one side may be, the likeliest first: accepting links the first. For a file\nwithout tags, who says what song it is. Empty for merges."
           },
           "confidence": {
             "type": [
@@ -32308,6 +32328,13 @@
           },
           "state": {
             "$ref": "#/components/schemas/ReviewState"
+          },
+          "writes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "What accepting writes into the file's tags, for a file without any (`identify_file`)."
           }
         }
       },
@@ -32318,7 +32345,8 @@
           "merge_releases",
           "group_editions",
           "merge_artists",
-          "match_mb"
+          "match_mb",
+          "identify_file"
         ]
       },
       "ReviewOutcome": {
@@ -32327,6 +32355,7 @@
           "merged",
           "already_one",
           "linked",
+          "written",
           "kept_apart",
           "confirmed",
           "undone",

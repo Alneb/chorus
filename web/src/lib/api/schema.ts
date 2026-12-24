@@ -3927,8 +3927,9 @@ export interface paths {
         get: operations["get_review"];
         put?: never;
         /**
-         * Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for
-         *     good) one review item.
+         * Accept (merge the two, link to the first candidate, or write the tags proposed into the file, as the
+         *     caller) or reject (keep apart for good) one review item. Tags are written in the background, as one change
+         *     to the files among `GET /api/tag-writes`, where it is taken back.
          */
         post: operations["decide_review"];
         delete?: never;
@@ -8648,8 +8649,8 @@ export interface components {
         /** @description A review item: a question chorus wasn't sure enough to decide alone. */
         ReviewDto: {
             /**
-             * @description The source's records the one side may be, the likeliest first: accepting links the first.
-             *     Empty for merges.
+             * @description The source's records the one side may be, the likeliest first: accepting links the first. For a file
+             *     without tags, who says what song it is. Empty for merges.
              */
             candidates?: components["schemas"]["ProposalDto"][];
             /**
@@ -8669,11 +8670,13 @@ export interface components {
             /** @description What it is about: both sides of a merge, or the one thing a source's record may be. */
             sides: components["schemas"]["SideDto"][];
             state: components["schemas"]["ReviewState"];
+            /** @description What accepting writes into the file's tags, for a file without any (`identify_file`). */
+            writes?: components["schemas"]["TagSet"][];
         };
         /** @enum {string} */
-        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "match_mb";
+        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "match_mb" | "identify_file";
         /** @enum {string} */
-        ReviewOutcome: "merged" | "already_one" | "linked" | "kept_apart" | "confirmed" | "undone" | "expired";
+        ReviewOutcome: "merged" | "already_one" | "linked" | "written" | "kept_apart" | "confirmed" | "undone" | "expired";
         /** @description `GET /api/reviews`. */
         ReviewPage: {
             items: components["schemas"]["ReviewDto"][];
@@ -21188,6 +21191,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a file has tags by now or can't be written, or the library is read-only; nothing was decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     get_review: {
@@ -21268,6 +21280,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the file has tags by now or can't be written, or the library is read-only; nothing was decided */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

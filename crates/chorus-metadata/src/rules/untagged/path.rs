@@ -4,6 +4,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use chorus_domain::tags::TagField;
 use chorus_domain::upload::{is_number, parts};
 
 use crate::model::Facts;
@@ -36,9 +37,7 @@ pub struct Reading {
 impl Reading {
     /// The title names no song: "Track 03", "Unknown".
     pub fn is_silent(&self) -> bool {
-        let words = fold(&self.title);
-        let words: String = words.chars().filter(|c| c.is_alphabetic()).collect();
-        words.is_empty() || SILENT.contains(&words.as_str())
+        is_silent(&self.title)
     }
 
     /// The question to ask, and what an answer is judged against. None without a title and an artist.
@@ -55,6 +54,25 @@ impl Reading {
             ..Facts::default()
         })
     }
+}
+
+fn is_silent(title: &str) -> bool {
+    let words: String = fold(title).chars().filter(|c| c.is_alphabetic()).collect();
+    words.is_empty() || SILENT.contains(&words.as_str())
+}
+
+fn is_nobody(name: &str) -> bool {
+    let name = fold(name);
+    name.is_empty() || NOBODY.contains(&name.as_str())
+}
+
+/// Whether a tag holds nothing, or only what a program writes when it knows nothing ("Track 03", "Unknown Artist").
+pub fn is_blank(field: TagField, values: &[String]) -> bool {
+    values.iter().all(|v| match field {
+        TagField::Title => is_silent(v),
+        TagField::Artist | TagField::Artists | TagField::Album | TagField::AlbumArtist => is_nobody(v),
+        _ => v.trim().is_empty(),
+    })
 }
 
 /// Titles that programs give to songs they know nothing of, in letters alone.
@@ -248,7 +266,7 @@ impl Place {
             folders.pop();
         }
         let Some(folder) = folders.pop() else { return Self { disc, ..Self::default() } };
-        let named = |name: &str| (!NOBODY.contains(&fold(name).as_str()) && !name.is_empty()).then(|| name.to_owned());
+        let named = |name: &str| (!is_nobody(name)).then(|| name.to_owned());
         let (above, bare) = (folders.pop(), undated(&folder));
         // "Burial - Untrue (2007)".
         if let [artist, album] = parts(bare)[..]
