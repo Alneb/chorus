@@ -37,12 +37,14 @@ Moves that chorus makes itself are described in [Tags and files](TAGS-AND-RENAME
 
 ## AcoustID
 
-AcoustID is asked only when a person asks, about one song. The fingerprint and the length are sent, nothing else. The
-answer is a list of MusicBrainz recordings with a score, and none is linked until the person links it.
+AcoustID is asked about one song when a person asks, and in the background about
+[files without tags](TAGS-AND-RENAMER.md#files-without-tags) that no source knows by name. The fingerprint and the length
+are sent, nothing else. The answer is a list of MusicBrainz recordings with a score. None is linked, and no tag is
+written, until a person says so.
 
 - It needs an application key (`--acoustid-key-file`) and `--fpcalc`. From 2027-01-01 the service also requires a user key
   (`--acoustid-user-key-file`).
-- The score is shown as evidence, not as a verdict. AcoustID's own ids aren't kept, because one of them can stand for
+- To a person who asks, the score is shown as evidence, not as a verdict. AcoustID's own ids aren't kept, because one of them can stand for
   several recordings.
 - At most one request is sent per 350 ms.
 

@@ -1,5 +1,5 @@
-//! Discogs (<https://www.discogs.com/developers>): releases, masters (our albums) and artists, asked for only
-//! when a person looks something up.
+//! Discogs (<https://www.discogs.com/developers>): releases, masters (our albums) and artists, asked for
+//! when a person looks something up, and for the album of a file without tags.
 //!
 //! **Its terms decide what happens to an answer** (its API terms, 2026-12-16): it may not be shown when more
 //! than six hours older than discogs.com's, nor kept longer than needed. So records come without a payload, which
