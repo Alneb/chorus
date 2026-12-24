@@ -167,7 +167,7 @@ fn file(path: &str, title: &str, track: u32, bitrate: u32) -> NewLocalFile {
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
-            composers: Vec::new(),
+            people: Vec::new(),
             genres: Vec::new(),
         },
     }

@@ -14,7 +14,7 @@
   import WriteTags from "./WriteTags.svelte";
 
   const SHOWN: readonly Tag[] = ["album", "album_artist", "artist", "date", "genre", "disc_number"];
-  const MORE: readonly Tag[] = ["composer", "original_date", "label", "catalog_number", "release_type", "disc_subtitle", "media", "language", "grouping", "mood", "comment", "compilation"];
+  const MORE: readonly Tag[] = ["composer", "lyricist", "producer", "remixer", "conductor", "original_date", "label", "catalog_number", "release_type", "disc_subtitle", "media", "language", "grouping", "mood", "comment", "compilation"];
   const COLUMNS: readonly Tag[] = ["disc_number", "track_number", "title", "artist", "album", "album_artist", "date", "genre"];
   const HINTS: Partial<Record<Tag, string>> = { date: "2007-10-29, or only 2007", original_date: "2007-10-29, or only 2007", compilation: "1 for yes" };
 

@@ -142,6 +142,28 @@ fn genres_are_split_and_codes_dropped() {
     assert_eq!(f.genres, ["Dubstep", "Ambient", "Pop/Rock"]);
 }
 
+/// Who did what [G-190]: ID3's one frame for the words is the lyricist's.
+#[test]
+fn everybody_the_tags_name_is_read() {
+    let named = |kind, items: &[(ItemKey, &str)]| {
+        let mut tag = Tag::new(kind);
+        for (key, who) in items {
+            tag.push(lofty::tag::TagItem::new(*key, lofty::tag::ItemValue::Text((*who).into())));
+        }
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x").unwrap());
+        f.people.into_iter().map(|(role, who)| (role, who.name)).collect::<Vec<_>>()
+    };
+    let one = |role, name: &str| (role, name.to_owned());
+    let items = [(ItemKey::Producer, "Zoe; Ann"), (ItemKey::Composer, "Bach"), (ItemKey::Writer, "Bob")];
+    let rest = [one(CreditRole::Producer, "Zoe"), one(CreditRole::Producer, "Ann")];
+    for (kind, words) in [(TagType::Id3v2, CreditRole::Lyricist), (TagType::VorbisComments, CreditRole::Writer)] {
+        let got = named(kind, &items);
+        assert_eq!(got[..2], [one(CreditRole::Composer, "Bach"), one(words, "Bob")], "{kind:?}");
+        assert_eq!(got[2..], rest, "{kind:?}");
+    }
+    assert_eq!(named(TagType::VorbisComments, &[]), []);
+}
+
 /// Slice 5: the release's facts as taggers write them (Picard's field names).
 #[test]
 fn edition_facts_from_tags() {

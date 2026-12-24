@@ -56,17 +56,31 @@ the other fields are written only with values you type.
 | `artist_mbids` | `TXXX:MusicBrainz Artist Id` | `MUSICBRAINZ_ARTISTID` | `MusicBrainz Artist Id` | yes |
 | `album_artist_mbids` | `TXXX:MusicBrainz Album Artist Id` | `MUSICBRAINZ_ALBUMARTISTID` | `MusicBrainz Album Artist Id` | yes |
 | `composer` | `TCOM` | `COMPOSER` | `©wrt` | yes |
+| `lyricist` | `TEXT` | `LYRICIST` | `LYRICIST` | yes |
+| `conductor` | `TPE3` | `CONDUCTOR` | `CONDUCTOR` | yes |
+| `remixer` | `TPE4` | `REMIXER` | `REMIXER` | yes |
+| `producer`, `arranger`, `engineer` | in `TIPL`: `producer`, `arranger`, `engineer` | `PRODUCER`, `ARRANGER`, `ENGINEER` | `PRODUCER`, `ARRANGER`, `ENGINEER` | yes |
+| `mixer`, `dj_mixer` | in `TIPL`: `mix`, `DJ-mix` | `MIXER`, `DJMIXER` | `MIXER`, `DJMIXER` | yes |
 | `track_gain`, `track_peak` | `TXXX:REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `REPLAYGAIN_TRACK_GAIN`, `…_PEAK` | `replaygain_track_gain`, `…_peak` | once measured |
 | `album_gain`, `album_peak` | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `REPLAYGAIN_ALBUM_GAIN`, `…_PEAK` | `replaygain_album_gain`, `…_peak` | once the whole album is measured |
 | `cover` | `APIC` | `METADATA_BLOCK_PICTURE`, in FLAC a picture block | `covr` | yes, when chosen, into files without a picture; it can't be typed |
 | `chorus_recording` | `TXXX:CHORUS_RECORDING_ID` | `CHORUS_RECORDING_ID` | `org.chorus:recording_id` | yes, when chosen; it can't be typed |
 
 These can be typed but are not filled from the library: the sort names, `script`, `language`,
-`lyricist`, `conductor`, `remixer`, `grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
+`grouping`, `mood`, `bpm`, `key`, `compilation`, `comment`, `copyright`,
 `encoded_by`, `track_mbid` and `work_mbids`. `TagField` in `chorus-domain` is the complete list.
 
 Without a choice of fields, a write covers `title`, `artist`, `album`, `album_artist`, `track_number`, `disc_number` and
 `date`.
+
+### Who did what
+
+A scan reads the people a file names besides its artists: composer, lyricist, writer, arranger, producer, engineer,
+mixer, DJ mixer, remixer and conductor. They show on the song's page, and the library can write them into its other
+files. When a file says nothing about a role but another file of the same song does, that credit stays.
+
+After the update that brought this, the next scan reads the files that seem to name somebody once more, although they
+haven't changed.
 
 ### Covers
 
@@ -294,6 +308,7 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 ## Limitations
 
-- APE tags and the credits besides the composer are not written [G-190].
+- APE tags are not written, and a picture in a file is not replaced by another [G-190].
+- Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].

@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::catalog::CreditRole;
 use crate::id::Isrc;
 use crate::release::PartialDate;
 
@@ -55,6 +56,11 @@ crate::wire_enum! {
         Lyricist = "lyricist",
         Conductor = "conductor",
         Remixer = "remixer",
+        Producer = "producer",
+        Arranger = "arranger",
+        Engineer = "engineer",
+        Mixer = "mixer",
+        DjMixer = "dj_mixer",
         Grouping = "grouping",
         Genre = "genre",
         Mood = "mood",
@@ -124,6 +130,8 @@ pub enum NativeKey {
     UserText(&'static str),
     /// An `ID3v2` `UFID` frame with this owner.
     FileId(&'static str),
+    /// The people named for this in the `ID3v2` `TIPL` frame, a list of who did what.
+    Involved(&'static str),
     /// The `ID3v2` `COMM` frame without a description.
     CommentFrame,
     /// A Vorbis comment.
@@ -151,7 +159,7 @@ const fn level(name: &'static str, mp4: &'static str) -> Spec {
 impl TagField {
     /// (values, ID3, Vorbis comment, MP4). A position has no Vorbis name here: see [`Place`].
     const fn spec(self) -> Spec {
-        use NativeKey::{Atom, CommentFrame, Frame, Freeform, Position, UserText};
+        use NativeKey::{Atom, CommentFrame, Frame, Freeform, Involved, Position, UserText};
         use TagKind::{Date, Flag, Isrcs, Number, Text, Texts, Year};
         const fn free(name: &'static str) -> NativeKey {
             Freeform(ITUNES, name)
@@ -200,6 +208,11 @@ impl TagField {
             Self::Lyricist => Spec(Texts, Frame("TEXT"), "LYRICIST", free("LYRICIST")),
             Self::Conductor => Spec(Texts, Frame("TPE3"), "CONDUCTOR", free("CONDUCTOR")),
             Self::Remixer => Spec(Texts, Frame("TPE4"), "REMIXER", free("REMIXER")),
+            Self::Producer => Spec(Texts, Involved("producer"), "PRODUCER", free("PRODUCER")),
+            Self::Arranger => Spec(Texts, Involved("arranger"), "ARRANGER", free("ARRANGER")),
+            Self::Engineer => Spec(Texts, Involved("engineer"), "ENGINEER", free("ENGINEER")),
+            Self::Mixer => Spec(Texts, Involved("mix"), "MIXER", free("MIXER")),
+            Self::DjMixer => Spec(Texts, Involved("DJ-mix"), "DJMIXER", free("DJMIXER")),
             Self::Grouping => Spec(Text, Frame("TIT1"), "GROUPING", Atom(*b"\xa9grp")),
             Self::Genre => Spec(Texts, Frame("TCON"), "GENRE", Atom(*b"\xa9gen")),
             Self::Mood => Spec(Text, Frame("TMOO"), "MOOD", free("MOOD")),
@@ -272,6 +285,22 @@ impl TagField {
 
     pub const fn kind(self) -> TagKind {
         self.spec().0
+    }
+
+    /// What the people a field names did, for a field that names people besides the artists.
+    pub const fn role(self) -> Option<CreditRole> {
+        Some(match self {
+            Self::Composer => CreditRole::Composer,
+            Self::Lyricist => CreditRole::Lyricist,
+            Self::Conductor => CreditRole::Conductor,
+            Self::Remixer => CreditRole::Remixer,
+            Self::Producer => CreditRole::Producer,
+            Self::Arranger => CreditRole::Arranger,
+            Self::Engineer => CreditRole::Engineer,
+            Self::Mixer => CreditRole::Mixer,
+            Self::DjMixer => CreditRole::DjMixer,
+            _ => return None,
+        })
     }
 
     /// Where the field lives in `format`.
@@ -374,29 +403,40 @@ impl Place {
             Self::Disc => *b"disk",
         }
     }
+
+    /// Whether an item of the raw tags holds this place.
+    fn is(self, format: TagFormat, key: &str) -> bool {
+        match format {
+            TagFormat::Id3 => key == self.frame(),
+            TagFormat::Vorbis => self.vorbis().iter().any(|n| key.eq_ignore_ascii_case(n)),
+            TagFormat::Mp4 => is_code(key, self.atom()),
+        }
+    }
+}
+
+/// Whether `key` spells an MP4 atom's code, byte for character.
+fn is_code(key: &str, code: [u8; 4]) -> bool {
+    key.chars().eq(code.iter().map(|&b| char::from(b)))
 }
 
 impl NativeKey {
     /// Whether an item of the raw tags (`file_tags`: its key and description) is this one.
     pub fn is(self, format: TagFormat, key: &str, desc: Option<&str>) -> bool {
-        let code = |c: [u8; 4]| key.chars().eq(c.iter().map(|&b| char::from(b)));
+        let said_of = |frame: &str, d: &str| key == frame && desc.is_some_and(|x| x.eq_ignore_ascii_case(d));
         match self {
             Self::Frame(id) => key == id,
-            Self::UserText(d) => key == "TXXX" && desc.is_some_and(|x| x.eq_ignore_ascii_case(d)),
+            Self::UserText(d) => said_of("TXXX", d),
             Self::FileId(owner) => key == "UFID" && desc == Some(owner),
+            Self::Involved(did) => said_of("TIPL", did),
             Self::CommentFrame => key == "COMM" && desc.is_none(),
             Self::Vorbis(name) => key.eq_ignore_ascii_case(name),
-            Self::Atom(c) => code(c),
+            Self::Atom(c) => is_code(key, c),
             Self::Freeform(mean, name) => key
                 .strip_prefix("----:")
                 .and_then(|k| k.strip_prefix(mean))
                 .and_then(|k| k.strip_prefix(':'))
                 .is_some_and(|n| n.eq_ignore_ascii_case(name)),
-            Self::Position(place, _) => match format {
-                TagFormat::Id3 => key == place.frame(),
-                TagFormat::Vorbis => place.vorbis().iter().any(|n| key.eq_ignore_ascii_case(n)),
-                TagFormat::Mp4 => code(place.atom()),
-            },
+            Self::Position(place, _) => place.is(format, key),
         }
     }
 }
@@ -451,5 +491,7 @@ mod tests {
         assert!(of(TagField::TrackTotal, TagFormat::Vorbis, "TOTALTRACKS", None));
         assert!(of(TagField::Media, TagFormat::Mp4, "----:com.apple.iTunes:MEDIA", None));
         assert!(!of(TagField::Comment, TagFormat::Id3, "COMM", Some("iTunNORM")));
+        assert!(of(TagField::Mixer, TagFormat::Id3, "TIPL", Some("mix")));
+        assert!(!of(TagField::Mixer, TagFormat::Id3, "TIPL", Some("DJ-mix")));
     }
 }

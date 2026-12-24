@@ -34,6 +34,7 @@ use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
 use chorus_domain::audio::Codec;
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::curation::ScanStage;
 use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
@@ -50,7 +51,7 @@ use chorus_store::{
 };
 use chorus_wire::curation::ScanProgress;
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
-use lofty::tag::{ItemKey, Tag};
+use lofty::tag::{ItemKey, Tag, TagType};
 use thiserror::Error;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -752,6 +753,32 @@ fn credit(display: &[String], names: &[String], mbids: &[Mbid<chorus_domain::ent
     parts
 }
 
+/// Everybody the tags name besides the artists, by what they did.
+fn people(tag: Option<&Tag>) -> Vec<(CreditRole, TagArtist)> {
+    // ID3 has one frame for who wrote the words, which lofty takes for "writer".
+    let writer = match tag.map(Tag::tag_type) {
+        Some(TagType::Id3v2) => CreditRole::Lyricist,
+        _ => CreditRole::Writer,
+    };
+    [
+        (CreditRole::Composer, ItemKey::Composer),
+        (CreditRole::Lyricist, ItemKey::Lyricist),
+        (writer, ItemKey::Writer),
+        (CreditRole::Arranger, ItemKey::Arranger),
+        (CreditRole::Producer, ItemKey::Producer),
+        (CreditRole::Engineer, ItemKey::Engineer),
+        (CreditRole::Mixer, ItemKey::MixEngineer),
+        (CreditRole::DjMixer, ItemKey::MixDj),
+        (CreditRole::Remixer, ItemKey::Remixer),
+        (CreditRole::Conductor, ItemKey::Conductor),
+    ]
+    .into_iter()
+    .map(|(role, key)| (role, texts(tag, key)))
+    .filter(|(_, names)| !names.is_empty())
+    .flat_map(|(role, names)| credit(&names, &[], &[]).into_iter().map(move |who| (role, who)))
+    .collect()
+}
+
 /// What the tags say, with the gaps filled from the path (title ← file stem, album ← folder).
 pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
     let path = rel.as_path();
@@ -767,8 +794,6 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
         .map(|t| t.get_strings(ItemKey::MusicBrainzArtistId).filter_map(|s| Mbid::parse(s.trim()).ok()).collect())
         .unwrap_or_default();
     let artists = credit(&texts(tag, ItemKey::TrackArtist), &texts(tag, ItemKey::TrackArtists), &artist_mbids);
-    let composer = texts(tag, ItemKey::Composer);
-    let composers = if composer.is_empty() { Vec::new() } else { credit(&composer, &[], &[]) };
     let album_artist = texts(tag, ItemKey::AlbumArtist);
     let album_artists = if album_artist.is_empty() { artists.clone() } else { credit(&album_artist, &[], &[]) };
 
@@ -792,7 +817,7 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
                 }
                 all
             }),
-        composers,
+        people: people(tag),
         genres: texts(tag, ItemKey::Genre)
             .iter()
             .flat_map(|v| chorus_domain::genre::split_genres(v))

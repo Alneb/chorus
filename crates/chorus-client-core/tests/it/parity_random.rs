@@ -5,6 +5,7 @@
 use chorus_client_core::api::Api;
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::audio::Codec;
+use chorus_domain::catalog::CreditRole;
 use chorus_domain::time::UnixMs;
 use chorus_store::testutil::{add_file, artist, file};
 use serde_json::{Value, json};
@@ -68,7 +69,7 @@ impl World {
         f.tags.artists = vec![artist(who)];
         f.tags.album_artists = vec![artist(if self.dice.below(4) == 0 { self.dice.word() } else { who })];
         if self.dice.below(2) == 0 {
-            f.tags.composers = vec![artist(self.dice.word())];
+            f.tags.people = vec![(CreditRole::Composer, artist(self.dice.word()))];
             f.tags.genres = vec![["Ambient", "Electronic", "Pop"][self.dice.below(3)].to_owned()];
         }
         self.mtime += 1;
