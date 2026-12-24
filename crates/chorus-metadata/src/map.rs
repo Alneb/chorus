@@ -45,9 +45,17 @@ pub struct Surroundings {
 
 pub type MapFuture<'a> = Pin<Box<dyn Future<Output = Result<Surroundings, SourceError>> + Send + 'a>>;
 
+pub type NamesFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<MapArtist>, SourceError>> + Send + 'a>>;
+
 /// Who is near whom.
 pub trait MusicMap: Send + Sync + Debug {
     /// Up to `most` artists around `start`, and how near they are to each other. Empty: nobody of the start is
     /// on the map.
     fn around<'a>(&'a self, start: &'a [MapName], most: usize) -> MapFuture<'a>;
+
+    /// Everybody whose own name has this key, with their MusicBrainz id and best known songs: to tell who an artist
+    /// is. Never by a credit several artists share.
+    fn called<'a>(&'a self, _key: &'a str) -> NamesFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }

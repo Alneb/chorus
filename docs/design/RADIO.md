@@ -97,7 +97,7 @@ The map says who is played by the same people. It is one SQLite file made outsid
 | Step | Reads | Needs |
 |---|---|---|
 | `listens` | ListenBrainz's public dump of listens | 0.5 GB of download a file, one kept at a time |
-| `artists` | MusicBrainz's public dump of artists: genres by votes, languages by tags and country | 2 GB, streamed |
+| `artists` | MusicBrainz's public dump of artists: names, genres by votes, languages by tags and country | 2 GB, streamed |
 | `styles` | Discogs' public file of albums: the styles that at least a fifth of an artist's albums have, for the artists MusicBrainz links to one page there | 0.6 GB of download, deleted after reading |
 | `build` | All of them | About 4 GB of memory for 60 files, and about two hours; `--listeners 40` leaves out little-known artists and takes minutes |
 
@@ -105,6 +105,7 @@ The map says who is played by the same people. It is one SQLite file made outsid
 |---|---|
 | `artist` | Name, MusicBrainz id, genres (MusicBrainz's first, then up to five styles of Discogs), languages |
 | `near` | Up to 80 neighbours of each artist and how near they are |
+| `other_name` | The other names MusicBrainz lists for an artist, where they mean one artist only: "Hikaru Utada" for 宇多田ヒカル. Search hints aren't names. `music-map.py names` adds the table to a map made without it, and gives an artist whom the listens name by a joint credit their own name |
 | `song` | Each artist's 12 best known songs. Subsonic's `getTopSongs` uses them too |
 
 Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern

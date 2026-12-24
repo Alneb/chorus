@@ -9,7 +9,8 @@
     music-map.py artists WORK                # MusicBrainz's public dump: genres and countries (streamed, ~2 GB)
     music-map.py styles WORK                 # Discogs' public dump: what the albums of an artist are (streamed, ~0.6 GB)
     music-map.py build WORK map.db           # the map: about 100 MB
-    music-map.py update WORK map.db          # all four, when the public data are newer than the map
+    music-map.py names WORK map.db           # MusicBrainz's other names of its artists, into a map made without them
+    music-map.py update WORK map.db          # all of it, when the public data are newer than the map
     chorusd serve --music-map map.db
 
 Each step can be stopped and started again. Nothing of this server or its users goes in: the map holds counts
@@ -244,15 +245,98 @@ def strongest(votes: dict[str, int]) -> list[str]:
     return [g for g, n in sorted(votes.items(), key=lambda g: (-g[1], g[0])) if n * 4 >= top][:6]
 
 
+def names_of(artist: dict) -> list[tuple[str, str]]:
+    """What MusicBrainz calls an artist ("main") and the names it lists as theirs ("other"). No search hints: they are
+    misspellings, or a game for its composer."""
+    said = [("other", x["name"]) for x in artist.get("aliases") or [] if x.get("type") == "Artist name"]
+    return [(kind, " ".join(name.split())) for kind, name in [("main", artist["name"]), *said]]
+
+
+def other_names(work: Path, has: dict[str, int], keys: set[str]) -> dict[str, int]:
+    """Name keys that aren't in the map (`keys`) -> the one artist of it (`has`: by MusicBrainz id) they mean.
+    A key MusicBrainz has for a second artist means neither: it may be the one who isn't in the map."""
+    artist_key, _ = name_keys()
+    file = work / "names.tsv"
+    if not file.exists():
+        return {}
+    means: dict[str, int] = {}
+    with file.open() as lines:
+        for line in lines:
+            mbid, _, name = line.rstrip("\n").split("\t", 2)
+            if mbid in has and (key := artist_key(name)) and key not in keys:
+                means[key] = has[mbid] if means.get(key, has[mbid]) == has[mbid] else 0
+    with file.open() as lines:
+        for line in lines:
+            mbid, kind, name = line.rstrip("\n").split("\t", 2)
+            if kind == "main" and (key := artist_key(name)) in means and has.get(mbid) != means[key]:
+                means[key] = 0
+    return {key: i for key, i in means.items() if i}
+
+
+def right_names(work: Path, has: dict[str, tuple[int, str]]) -> list[tuple[str, str, int]]:
+    """(name, key, artist) for those the listens name by a joint credit ("The Philadelphia Orchestra, Eugene Ormandy"):
+    a name that is none of the artist's own gives way to MusicBrainz's. `has`: number and name key by MusicBrainz id."""
+    artist_key, _ = name_keys()
+    file = work / "names.tsv"
+    if not file.exists():
+        return []
+    main: dict[str, str] = {}
+    own = set()
+    with file.open() as lines:
+        for line in lines:
+            mbid, kind, name = line.rstrip("\n").split("\t", 2)
+            if mbid in has:
+                if kind == "main":
+                    main[mbid] = name
+                if artist_key(name) == has[mbid][1]:
+                    own.add(mbid)
+    return [(name, key, has[a][0]) for a, name in main.items() if a not in own and (key := artist_key(name))]
+
+
+def put_other_names(db: sqlite3.Connection, work: Path) -> None:
+    before = {mbid: (i, key) for i, mbid, key in db.execute("SELECT id, mbid, key FROM artist")}
+    joint = right_names(work, before)
+    db.executemany("UPDATE artist SET name = ?, key = ? WHERE id = ?", joint)
+    say(len(joint), "artists by their own name instead of a joint credit")
+    # `credit`: only a credit the listens have, maybe of several artists. It finds one, it doesn't say who somebody is.
+    db.execute("CREATE TABLE IF NOT EXISTS other_name (key TEXT PRIMARY KEY, artist INTEGER NOT NULL, credit INTEGER NOT NULL) WITHOUT ROWID")
+    found = db.execute("SELECT id, mbid, key FROM artist").fetchall()
+    keys = {key for *_, key in found}
+    names = {key: (i, 0) for key, i in other_names(work, {mbid: i for i, mbid, _ in found}, keys).items()}
+    # What they were found by until now still finds them, also when this runs a second time.
+    old = db.execute("SELECT key, artist, credit FROM other_name").fetchall()
+    for key, i, credit in [*old, *((key, i, 1) for i, key in before.values())]:
+        if key not in keys:
+            names.setdefault(key, (i, credit))
+    db.execute("DELETE FROM other_name")
+    db.executemany("INSERT INTO other_name VALUES (?, ?, ?)", [(key, *of) for key, of in sorted(names.items())])
+    say(len(names), "other names")
+
+
+def names(work: Path, out: Path) -> None:
+    """Into a map that is made already; chorus sees the old file or the new one, never half of it."""
+    if not (work / "names.tsv").exists():
+        artists(work)
+    beside = out.with_suffix(".new")
+    shutil.copyfile(out, beside)
+    db = sqlite3.connect(beside)
+    put_other_names(db, work)
+    db.commit()
+    db.close()
+    beside.replace(out)
+
+
 def artists(work: Path) -> None:
     root = f"{DUMPS}/data/json-dumps"
     latest = ask(f"{root}/LATEST").decode().strip()
     fetch = subprocess.Popen(["curl", "-sfL", "-A", AGENT, f"{root}/{latest}/artist.tar.xz"], stdout=subprocess.PIPE)
     lines = subprocess.Popen(["tar", "xJO", "mbdump/artist"], stdin=fetch.stdout, stdout=subprocess.PIPE)
     kept = 0
-    with (work / "artists.tmp").open("w") as out:
+    with (work / "artists.tmp").open("w") as out, (work / "names.tmp").open("w") as called_too:
         for line in lines.stdout:
             a = json.loads(line)
+            for kind, name in names_of(a):
+                print(a["id"], kind, name, sep="\t", file=called_too)
             votes = {g["name"]: g["count"] for g in a.get("genres") or [] if g["count"] > 0}
             tags = [t["name"] for t in a.get("tags") or [] if t["count"] > 0]
             area = a.get("area") or {}
@@ -263,6 +347,7 @@ def artists(work: Path) -> None:
                 print(a["id"], "|".join(genres), "|".join(languages), page, sep="\t", file=out)
     if lines.wait() or fetch.wait():
         raise SystemExit("the artists did not arrive whole")
+    (work / "names.tmp").rename(work / "names.tsv")
     (work / "artists.tmp").rename(work / "artists.tsv")
     say(kept, "artists with a genre, a language or a page at Discogs")
 
@@ -604,6 +689,7 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
         db.execute("INSERT INTO artist VALUES (?, ?, ?, ?, ?, ?, ?)", row)
         db.executemany("INSERT INTO near VALUES (?, ?, ?, ?)", [(i + 1, p, b + 1, round(n, 3)) for p, (b, n) in enumerate(zip(near[i][0].tolist(), near[i][1].tolist(), strict=True))])
         db.executemany("INSERT INTO song VALUES (?, ?, ?)", [(i + 1, p, t) for p, t in enumerate(songs_of(db, i, text_key))])
+    put_other_names(db, work)
     index = work / "files.json"
     dump = json.loads(index.read_text())["url"].split("/")[-2] if index.exists() else ""
     meta = {"schema_version": SCHEMA_VERSION, "dump": dump, "artists": len(mbids), "listeners": people, "files": len(stems),
@@ -627,6 +713,9 @@ def main() -> None:
     one.add_argument("--at-once", type=int, default=2, help="files to fetch at the same time (default 2)")
     two = step.add_parser("artists", help="fetch genres and countries")
     two.add_argument("work", type=Path)
+    more = step.add_parser("names", help="put the other names of the artists into a map made without them")
+    more.add_argument("work", type=Path)
+    more.add_argument("out", type=Path)
     also = step.add_parser("styles", help="fetch what the albums of the artists are, from Discogs")
     also.add_argument("work", type=Path)
     three = step.add_parser("build", help="make the map")
@@ -652,6 +741,8 @@ def main() -> None:
             count(a.work, a.stem)
         case "artists":
             artists(a.work)
+        case "names":
+            names(a.work, a.out)
         case "styles":
             styles(a.work)
         case "update":

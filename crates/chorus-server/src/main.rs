@@ -402,7 +402,7 @@ async fn serve(
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
             .with_metadata(metadata.clone())
             .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
-            .with_map(map),
+            .with_map(map.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
@@ -412,7 +412,7 @@ async fn serve(
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
-    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources, &sink_config);
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources, &sink_config, map);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
     sweeps.extend(chorus_server::metadata::best_known(sources, store, &state.tops_asked)?);
     sweeps.extend(sign_in_again.map(|(after, issuer)| idp::signing_in_again(api.clone(), after, issuer)));
@@ -452,9 +452,11 @@ fn metadata_sweeps(
     musicbrainz: &MusicBrainzArgs,
     sources: &chorus_server::metadata::SourceArgs,
     accounts: &Arc<sinks::SinkConfig>,
+    map: Option<chorus_services::radio::Map>,
 ) -> Vec<Job> {
     let (every, catalogue) = (secs(musicbrainz.musicbrainz_sweep_secs), sources.catalogue.is_some());
     let mut sweeps = Vec::new();
+    sweeps.extend(chorus_server::metadata::naming(scrobbles.store().clone(), map, every));
     if let Some(client) = mb_client {
         // The listen resolver and the release matching, both on MusicBrainz's one client: they
         // send listen texts and album titles out (off with --musicbrainz false).

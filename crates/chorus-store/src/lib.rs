@@ -136,7 +136,7 @@ use tokio::sync::watch;
 pub use album_list::{AlbumList, ListedSong, Numbered};
 pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
-pub use artist_find::ArtistToFind;
+pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
 pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS};
 pub use artist_top::ArtistTop;

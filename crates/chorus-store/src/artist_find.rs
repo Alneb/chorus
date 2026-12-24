@@ -7,6 +7,7 @@ use chorus_domain::id::Id;
 use chorus_domain::key::NameKey;
 use chorus_metadata::model::{EntityKind, Source};
 
+use crate::scrobble::corrupt;
 use crate::{Result, Store, WriteTx};
 
 /// An artist to look for by name.
@@ -18,8 +19,44 @@ pub struct ArtistToFind {
     pub albums: Vec<String>,
 }
 
+/// An artist without a MusicBrainz id, by their primary name's key, with the titles of their songs here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownArtist {
+    pub artist: Id<Artist>,
+    pub key: String,
+    pub songs: Vec<String>,
+}
+
 /// An artist's name and the one MusicBrainz id a listen of theirs came with.
 type HeardAs = (i64, String, String, String);
+
+impl Store {
+    /// Artists that nothing but a guess says who they are at MusicBrainz, by id after `after`. A pair a person
+    /// refused stays refused when it is linked ([`WriteTx::link_source`]).
+    pub async fn unknown_artists(&self, after: i64, limit: u32) -> Result<Vec<UnknownArtist>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT a.id, n.key,
+                    (SELECT json_group_array(DISTINCT t.text) FROM artist_credit_part p
+                       JOIN recording r ON r.credit_id = p.credit_id
+                       JOIN recording_alias t ON t.recording_id = r.id WHERE p.artist_id = a.id)
+               FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
+              WHERE a.id > ?1 AND a.mbid IS NULL AND n.key <> ''
+                AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'
+                                   AND l.state = 'linked' AND l.method <> 'text')
+              ORDER BY a.id LIMIT ?2",
+        )
+        .bind(after)
+        .bind(i64::from(limit))
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|(id, key, songs)| {
+                let songs = serde_json::from_str(&songs).map_err(|_| corrupt("recording_alias", "text", songs))?;
+                Ok(UnknownArtist { artist: Id::from_raw(id), key, songs })
+            })
+            .collect()
+    }
+}
 
 impl WriteTx {
     /// A firm link names the artist at `source`: one that was a guess (by name, or from the listens) goes with
