@@ -46,6 +46,11 @@
     display: flex;
     gap: 6px;
   }
+  @media (max-width: 720px) {
+    .acts {
+      flex-direction: column;
+    }
+  }
   p {
     color: var(--ink-soft);
   }
