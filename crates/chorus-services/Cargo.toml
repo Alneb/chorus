@@ -33,6 +33,9 @@ thiserror.workspace = true
 serde.workspace = true
 blake3.workspace = true
 bytes.workspace = true
+# A disc's id at MusicBrainz (`discs::toc`).
+base64 = "0.22"
+sha1.workspace = true
 # Cover art: sniffing picture types and thumbnails (`art`). The features the TUI also uses.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # libwebp: `image` writes only lossless WebP, several times larger for a cover.

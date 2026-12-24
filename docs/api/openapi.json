@@ -5436,6 +5436,84 @@
         ]
       }
     },
+    "/api/discs/look": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Which album the disc in a computer's own drive is. Its songs become tracks, so that they queue and count as plays\nlike any song; only that computer can play them, and they stay out of the library's lists.",
+        "operationId": "look_at_disc",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscContents"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscLooked"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not an audio CD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "MusicBrainz doesn't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/downloads": {
       "get": {
         "tags": [
@@ -22840,6 +22918,54 @@
           }
         }
       },
+      "DiscContents": {
+        "type": "object",
+        "description": "`POST /api/discs/look` [G-485]: what the disc in a computer's own drive says of itself.",
+        "required": [
+          "first",
+          "tracks",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where it ends: the sector after its last one.",
+            "minimum": 0
+          },
+          "first": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number of its first track, nearly always 1.",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscContentsTrack"
+            },
+            "description": "All its tracks, the ones that are files too."
+          }
+        }
+      },
+      "DiscContentsTrack": {
+        "type": "object",
+        "required": [
+          "start",
+          "audio"
+        ],
+        "properties": {
+          "audio": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its first sector. The first song of most discs begins at 0.",
+            "minimum": 0
+          }
+        }
+      },
       "DiscCopy": {
         "type": "object",
         "required": [
@@ -22987,6 +23113,51 @@
               "null"
             ],
             "description": "Why the disc isn't copied."
+          }
+        }
+      },
+      "DiscLooked": {
+        "type": "object",
+        "description": "Which album a disc is.",
+        "required": [
+          "disc_id",
+          "songs"
+        ],
+        "properties": {
+          "disc_id": {
+            "type": "string",
+            "description": "MusicBrainz's disc id."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscSongDto"
+            }
+          },
+          "tell_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MusicBrainz doesn't know the disc: the page to tell it there."
+          }
+        }
+      },
+      "DiscSongDto": {
+        "type": "object",
+        "required": [
+          "number",
+          "track"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number on the disc.",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
           }
         }
       },

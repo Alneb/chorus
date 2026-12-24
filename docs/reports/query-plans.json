@@ -30,6 +30,12 @@
   ],
   "query": "UPDATE release SET status = ?"
  },
+ "0bce02a9fc22": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\", t.title AS \"title!: String\", rec.duration_ms, (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist?: String\", (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\", (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\", c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: i64\", c.bitrate_kbps, c.loudness, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\", (SELECT o.provider FROM copy o WHERE o.recording_id = t.recording_id AND o.kind = 'remote' AND o.playable = 1 ORDER BY o.pick_rank DESC, o.id LIMIT 1) AS \"streams?: String\" FROM track t JOIN medium m ON m.id = t.medium_id JOIN release r ON r.id = t.release_id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN recording rec ON rec.id = t.recording_id JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND (c2.playable = 1 OR c2.kind = 'cd') ORDER BY c2.kind = 'local' DESC, c2.playable DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1) LEFT JOIN file f ON f.id = c.file_id WHERE t.id IN (SELECT value FROM json_each(?1))"
+ },
  "0d645ec4f08c": {
   "plan": [
    "scan release by an index"
@@ -788,12 +794,6 @@
    "sort"
   ],
   "query": "SELECT u.id AS \"id!: i64\", u.name, m.role FROM playlist_member m JOIN user u ON u.id = m.user_id WHERE m.playlist_id = ? ORDER BY u.name COLLATE NOCASE"
- },
- "b964863634db": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\", t.title AS \"title!: String\", rec.duration_ms, (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist?: String\", (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\", (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\", c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: i64\", c.bitrate_kbps, c.loudness, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\", (SELECT o.provider FROM copy o WHERE o.recording_id = t.recording_id AND o.kind = 'remote' AND o.playable = 1 ORDER BY o.pick_rank DESC, o.id LIMIT 1) AS \"streams?: String\" FROM track t JOIN medium m ON m.id = t.medium_id JOIN release r ON r.id = t.release_id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN recording rec ON rec.id = t.recording_id JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND c2.playable = 1 ORDER BY c2.kind = 'local' DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1) LEFT JOIN file f ON f.id = c.file_id WHERE t.id IN (SELECT value FROM json_each(?1))"
  },
  "bac8b0a0a8e9": {
   "plan": [

@@ -4,6 +4,8 @@ use chorus_domain::id::ReleaseUid;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::library::TrackDto;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
@@ -81,4 +83,43 @@ pub enum DiscCopyState {
     Copying,
     Done,
     Failed,
+}
+
+/// `POST /api/discs/look` [G-485]: what the disc in a computer's own drive says of itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscContents {
+    /// The number of its first track, nearly always 1.
+    pub first: u32,
+    /// All its tracks, the ones that are files too.
+    pub tracks: Vec<DiscContentsTrack>,
+    /// Where it ends: the sector after its last one.
+    pub end: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscContentsTrack {
+    /// Its first sector. The first song of most discs begins at 0.
+    pub start: u32,
+    pub audio: bool,
+}
+
+/// Which album a disc is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscLooked {
+    /// MusicBrainz's disc id.
+    pub disc_id: String,
+    /// MusicBrainz doesn't know the disc: the page to tell it there.
+    pub tell_url: Option<String>,
+    pub songs: Vec<DiscSongDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscSongDto {
+    /// Its number on the disc.
+    pub number: u32,
+    pub track: TrackDto,
 }

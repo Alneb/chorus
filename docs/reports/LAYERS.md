@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **294**
-- called by client-core: **250 of 294 (85 %)**
-- reached from the TUI (through client-core): **116 of 294 (39 %)** certain, at most 136 counting ambiguous names
-- called by the web: **284 of 294 (97 %)**
-- client-core public functions the TUI reaches: **400 of 942 (42 %)** certain, at most 689
-- client code: client-core 31,787 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (207: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **297**
+- called by client-core: **253 of 297 (85 %)**
+- reached from the TUI (through client-core): **116 of 297 (39 %)** certain, at most 136 counting ambiguous names
+- called by the web: **287 of 297 (97 %)**
+- client-core public functions the TUI reaches: **400 of 946 (42 %)** certain, at most 690
+- client code: client-core 32,137 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (212: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -27,6 +27,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/admin/background/stop` | `admin_stop_background` | `Api::admin_stop_background` | — | yes |
 | `GET /api/admin/devices` | `admin_devices` | — | — | yes |
 | `DELETE /api/admin/devices/{id}` | `admin_revoke_device` | — | — | yes |
+| `GET /api/admin/discs` | `admin_discs` | `Api::admin_discs` | — | yes |
+| `POST /api/admin/discs/{id}/again` | `admin_copy_disc_again` | `Api::admin_copy_disc_again` | — | yes |
 | `GET /api/admin/extractor` | `admin_extractor` | `Api::admin_extractor` | — | yes |
 | `POST /api/admin/extractor/check` | `admin_extractor_check` | `Api::check_extractor` | — | yes |
 | `DELETE /api/admin/extractor/cookies` | `admin_extractor_remove_cookies` | `Api::remove_youtube_cookies` | — | yes |
@@ -107,6 +109,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/discover/providers` | `discover_providers` | `Api::discover_providers` | yes | yes |
 | `POST /api/discover/save` | `discover_save_album` | `Api::save_album` | yes | yes |
 | `GET /api/discover/search` | `discover_search` | `Api::discover_search` | yes | yes |
+| `POST /api/discs/look` | `look_at_disc` | `Api::look_at_disc` | — | yes |
 | `GET /api/downloads` | `downloads` | `Api::downloads` | — | yes |
 | `POST /api/downloads` | `ask_downloads` | `Api::ask_downloads` | yes | yes |
 | `POST /api/downloads/clear` | `clear_downloads` | `Api::clear_downloads` | — | yes |

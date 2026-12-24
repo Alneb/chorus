@@ -1,13 +1,16 @@
-//! The audio CDs the server copies by itself [G-483].
+//! Audio CDs: those the server copies by itself [G-483], and those in a computer's own drive [G-485].
 
 use std::sync::Arc;
 
 use axum::extract::State;
-use chorus_domain::scope::AdminScope;
+use chorus_domain::scope::{AdminScope, StreamScope};
 use chorus_services::discs;
-use chorus_wire::discs::Discs;
+use chorus_wire::discs::{DiscContents, DiscLooked, DiscSongDto, Discs};
 
 use crate::extract::{Json, Path};
+use crate::library::track_dto;
+use crate::media::Urls;
+use crate::metadata::metadata_err;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -34,4 +37,31 @@ pub async fn copy_disc_again(
         return Err(ApiError::NotFound("disc"));
     }
     discs(auth, State(state)).await
+}
+
+/// Which album the disc in a computer's own drive is. Its songs become tracks, so that they queue and count as plays
+/// like any song; only that computer can play them, and they stay out of the library's lists.
+#[utoipa::path(post, path = "/api/discs/look", tag = "library", operation_id = "look_at_disc",
+    request_body = DiscContents,
+    security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = DiscLooked), (status = 400, body = ErrorBody, description = "not an audio CD"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 502, body = ErrorBody, description = "MusicBrainz doesn't answer now")))]
+pub async fn look(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(contents): Json<DiscContents>,
+) -> Result<Json<DiscLooked>, ApiError> {
+    let metadata = state.ports.metadata.as_ref();
+    let disc = discs::look(&state.store, metadata, &contents).await.map_err(|e| match e {
+        discs::LookError::NoDisc => ApiError::BadRequest("this is no audio CD"),
+        discs::LookError::Metadata(e) => metadata_err(e),
+    })?;
+    let urls = Urls::for_principal(&auth.principal);
+    let mut songs = Vec::with_capacity(disc.songs.len());
+    for (number, track) in disc.songs {
+        let row = state.svc().library().track(track).await.map_err(service_err)?;
+        songs.extend(row.map(|row| DiscSongDto { number, track: track_dto(&state, &urls, &row) }));
+    }
+    Ok(Json(DiscLooked { disc_id: disc.disc_id, tell_url: disc.tell_url, songs }))
 }

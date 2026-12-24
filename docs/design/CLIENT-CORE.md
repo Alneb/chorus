@@ -304,6 +304,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_extractor_remove_cookies` | `DELETE /api/admin/extractor/cookies` | online | `remove_youtube_cookies` |
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
+| `look_at_disc` | `POST /api/discs/look` | online | `look_at_disc` |
 | `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
 | `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |

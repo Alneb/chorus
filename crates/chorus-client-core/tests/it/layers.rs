@@ -508,6 +508,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&found);
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);
+    let disc =
+        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
+    seen.note(&api.look_at_disc(&de(disc)).await);
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);

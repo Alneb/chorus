@@ -243,16 +243,16 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         codec_known: t.codec_known,
         bitrate_kbps: t.bitrate_kbps,
         streamed: match t.source {
-            RowSource::File { .. } => None,
+            RowSource::File { .. } | RowSource::Disc => None,
             RowSource::Stream(provider) => Some(provider),
         },
         also_streams: match t.source {
             RowSource::File { also, .. } => also,
-            RowSource::Stream(_) => None,
+            RowSource::Stream(_) | RowSource::Disc => None,
         },
         loudness: t.loudness,
         cover_url: urls.signed(state, SignedKind::Cover, t.album_uid),
-        stream_url: urls.signed(state, SignedKind::Stream, t.uid),
+        stream_url: if t.source == RowSource::Disc { None } else { urls.signed(state, SignedKind::Stream, t.uid) },
     }
 }
 

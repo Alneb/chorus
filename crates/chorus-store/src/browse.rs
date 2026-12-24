@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_domain::asset::Provenance;
+use chorus_domain::asset::{Provenance, StreamProvider};
 use chorus_domain::audio::{AudioClass, Codec};
 use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel, resolve};
 use chorus_domain::entity::{Artist, Recording, Release, Track};
@@ -110,7 +110,7 @@ impl TrackRow {
                 (Codec::Flac, Some(CD_KBPS))
             }
             RowSource::File { part: true, .. } => (Codec::Flac, self.bitrate_kbps),
-            RowSource::File { .. } | RowSource::Stream(_) => (self.codec, self.bitrate_kbps),
+            RowSource::File { .. } | RowSource::Stream(_) | RowSource::Disc => (self.codec, self.bitrate_kbps),
         }
     }
 }
@@ -127,6 +127,8 @@ pub enum RowSource {
         also: Option<ProviderId>,
     },
     Stream(ProviderId),
+    /// Only on a CD that was in a computer's drive: that computer plays it, the server can't.
+    Disc,
 }
 
 /// One keyset page: the rows, and the `after` for the next page (`None`: this was the last).
@@ -415,8 +417,8 @@ impl Store {
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND c2.playable = 1
-                                      ORDER BY c2.kind = 'local' DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1)
+               JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND (c2.playable = 1 OR c2.kind = 'cd')
+                                      ORDER BY c2.kind = 'local' DESC, c2.playable DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1)
                LEFT JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -451,6 +453,7 @@ impl Store {
                         let part = parts.get(&r.id).is_some_and(|files| files.contains(&path));
                         RowSource::File { path, size: u64_of(r.size.unwrap_or(0)), part, also }
                     }
+                    (None, Some(p)) if p == StreamProvider::Cd.as_str() => RowSource::Disc,
                     (None, provider) => RowSource::Stream(provider_of(provider)?),
                 },
                 genres: genres.remove(&r.id).unwrap_or_default(),
@@ -478,7 +481,7 @@ impl Store {
         Ok(out)
     }
 
-    /// A release's tracks in disc/track order.
+    /// A release's tracks in disc/track order, but for those only a computer with its CD can play.
     pub async fn album_tracks(&self, id: Id<Release>) -> Result<Vec<TrackRow>> {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
@@ -493,7 +496,9 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        self.track_rows(&ids).await
+        let mut rows = self.track_rows(&ids).await?;
+        rows.retain(|t| t.source != RowSource::Disc);
+        Ok(rows)
     }
 
     /// The track to play for each recording: the one with the best playable copy

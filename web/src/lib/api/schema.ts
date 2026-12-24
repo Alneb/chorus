@@ -1428,6 +1428,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discs/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which album the disc in a computer's own drive is. Its songs become tracks, so that they queue and count as plays
+         *     like any song; only that computer can play them, and they stay out of the library's lists.
+         */
+        post: operations["look_at_disc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads": {
         parameters: {
             query?: never;
@@ -5765,6 +5785,29 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        /** @description `POST /api/discs/look` [G-485]: what the disc in a computer's own drive says of itself. */
+        DiscContents: {
+            /**
+             * Format: int32
+             * @description Where it ends: the sector after its last one.
+             */
+            end: number;
+            /**
+             * Format: int32
+             * @description The number of its first track, nearly always 1.
+             */
+            first: number;
+            /** @description All its tracks, the ones that are files too. */
+            tracks: components["schemas"]["DiscContentsTrack"][];
+        };
+        DiscContentsTrack: {
+            audio: boolean;
+            /**
+             * Format: int32
+             * @description Its first sector. The first song of most discs begins at 0.
+             */
+            start: number;
+        };
         DiscCopy: {
             album?: components["schemas"]["ReleaseUid"] | null;
             artist: string;
@@ -5810,6 +5853,22 @@ export interface components {
             tracks?: number | null;
             /** @description Why the disc isn't copied. */
             trouble?: string | null;
+        };
+        /** @description Which album a disc is. */
+        DiscLooked: {
+            /** @description MusicBrainz's disc id. */
+            disc_id: string;
+            songs: components["schemas"]["DiscSongDto"][];
+            /** @description MusicBrainz doesn't know the disc: the page to tell it there. */
+            tell_url?: string | null;
+        };
+        DiscSongDto: {
+            /**
+             * Format: int32
+             * @description Its number on the disc.
+             */
+            number: number;
+            track: components["schemas"]["TrackDto"];
         };
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
@@ -10813,9 +10872,13 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscContents = components['schemas']['DiscContents'];
+export type SchemaDiscContentsTrack = components['schemas']['DiscContentsTrack'];
 export type SchemaDiscCopy = components['schemas']['DiscCopy'];
 export type SchemaDiscCopyState = components['schemas']['DiscCopyState'];
 export type SchemaDiscDrive = components['schemas']['DiscDrive'];
+export type SchemaDiscLooked = components['schemas']['DiscLooked'];
+export type SchemaDiscSongDto = components['schemas']['DiscSongDto'];
 export type SchemaDiscogsFact = components['schemas']['DiscogsFact'];
 export type SchemaDiscogsList = components['schemas']['DiscogsList'];
 export type SchemaDiscogsPage = components['schemas']['DiscogsPage'];
@@ -15062,6 +15125,63 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    look_at_disc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscContents"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscLooked"];
+                };
+            };
+            /** @description not an audio CD */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description MusicBrainz doesn't answer now */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,5 +1,6 @@
 //! A disc from its drive into the library, with a program that stands in for `cyanrip`.
 
+use chorus_wire::discs::DiscContents;
 use lofty::file::TaggedFileExt;
 use lofty::tag::{ItemKey, TagExt};
 
@@ -127,4 +128,22 @@ async fn a_song_that_cannot_be_read_is_told() {
 #[test]
 fn how_much_is_copied_goes_over_the_whole_disc() {
     assert_eq!([percent(1, 0, 4), percent(2, 50, 4), percent(4, 100, 4), percent(9, 100, 4)], [0, 37, 100, 100]);
+}
+
+/// A disc in a computer's own drive has the names MusicBrainz gives it, as soon as it knows them.
+#[tokio::test]
+async fn a_disc_nobody_knew_gets_its_names_later() {
+    let (store, _dir) = chorus_store::testutil::store_with_lib().await;
+    let track = |start| chorus_wire::discs::DiscContentsTrack { start, audio: true };
+    let disc = DiscContents { first: 1, tracks: vec![track(0), track(3450)], end: 21_300 };
+    let title = async |disc: &LookedAt| store.track(disc.songs[1].1).await.unwrap().unwrap().title;
+
+    let before = look(&store, None, &disc).await.unwrap();
+    assert_eq!((title(&before).await.as_str(), before.tell_url.is_some()), ("Track 2", true));
+    let source = FixedSource::release(ID, "Untrue", "Burial", &[("Untitled", 46_000), ("Archangel", 238_000)]).unwrap();
+    let knows = Metadata::new(store.clone(), vec![Arc::new(source)]);
+    let now = look(&store, Some(&knows), &disc).await.unwrap();
+    assert_eq!((title(&now).await.as_str(), now.tell_url.as_ref()), ("Archangel", None));
+    assert_eq!(now.songs.len(), 2);
+    assert_eq!(look(&store, None, &disc).await.unwrap(), now, "nobody needs to be asked again");
 }

@@ -274,6 +274,7 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         RowSource::File { path, size, .. } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
         RowSource::Stream(provider) => (streamed_path(*provider, &t.title), 0),
+        RowSource::Disc => (format!("CD/{}", t.title.replace('/', "_")), 0),
     };
     let suffix =
         std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -292,7 +293,7 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         cover_art: ids::album(t.album_uid),
         size,
         content_type: match &t.source {
-            RowSource::File { .. } => content_type(codec),
+            RowSource::File { .. } | RowSource::Disc => content_type(codec),
             RowSource::Stream(provider) => provider.content_type(),
         },
         suffix,

@@ -8,7 +8,7 @@ use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{Facts, FieldId, ReleaseField};
 use lofty::config::WriteOptions;
 use lofty::file::TaggedFileExt;
-use lofty::tag::{ItemKey, Tag, TagExt};
+use lofty::tag::{ItemKey, Tag, TagExt, TagType};
 
 use super::Stop;
 use crate::downloads::{put, read};
@@ -98,10 +98,16 @@ impl Album {
         })
     }
 
-    /// Write what the song is into its new file, under the names Picard uses. `tracks`: how many the disc has.
+    /// Write what the song is into its new file.
     pub(super) fn tag(&self, file: &Path, track: u32, tracks: u32) -> Result<(), Stop> {
+        let tag = self.tags(track, tracks, read(file)?.primary_tag_type());
+        tag.save_to_path(file, WriteOptions::default()).map_err(Stop::failed)
+    }
+
+    /// What the song is, under the names Picard uses. `tracks`: how many the disc has.
+    pub(super) fn tags(&self, track: u32, tracks: u32, kind: TagType) -> Tag {
         let song = self.song(track);
-        let mut tag = Tag::new(read(file)?.primary_tag_type());
+        let mut tag = Tag::new(kind);
         let facts = [
             (ItemKey::TrackTitle, Some(song.title)),
             (ItemKey::TrackArtist, Some(song.artist)),
@@ -121,7 +127,7 @@ impl Album {
             (ItemKey::MusicBrainzReleaseGroupId, self.group.clone()),
         ];
         put(&mut tag, facts);
-        tag.save_to_path(file, WriteOptions::default()).map_err(Stop::failed)
+        tag
     }
 }
 

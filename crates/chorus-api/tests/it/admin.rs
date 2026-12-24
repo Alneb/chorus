@@ -440,3 +440,31 @@ async fn an_admin_sees_the_copied_discs_and_has_one_copied_again() {
     assert_eq!((status, &seen["discs"][0]["state"]), (StatusCode::OK, &json!("waiting")));
     assert_eq!(w.web("POST", "/api/admin/discs/99/again", &w.admin, None).await.0, StatusCode::NOT_FOUND);
 }
+
+/// A disc in a computer's own drive [G-485]: its songs can stand in a queue, no list shows them, and the disc keeps
+/// them when it is put in again.
+#[tokio::test]
+async fn a_disc_in_somebodys_own_drive_becomes_songs_only_that_computer_plays() {
+    let w = World::new().await;
+    let look = async |body: Value| w.web("POST", "/api/discs/look", &w.admin, Some(body)).await;
+    let disc =
+        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
+    let (status, seen) = look(disc.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert_eq!(seen["songs"].as_array().unwrap().len(), 2);
+    let song = &seen["songs"][1];
+    assert_eq!((&song["number"], &song["track"]["title"]), (&json!(2), &json!("Track 2")));
+    assert_eq!((&song["track"]["duration_ms"], &song["track"]["stream_url"]), (&json!(146_666), &json!(null)));
+    assert!(seen["tell_url"].as_str().unwrap().contains("&tracks=2&id="), "MusicBrainz can be told of it");
+    assert_eq!(look(disc).await.1["songs"][1]["track"]["id"], song["track"]["id"], "put in again");
+
+    // Another disc nobody knows is another album.
+    let other = json!({"first": 1, "tracks": [{"start": 0, "audio": true}], "end": 9000});
+    let other = look(other).await.1;
+    assert_ne!(other["songs"][0]["track"]["album_id"], song["track"]["album_id"]);
+
+    let albums = w.web("GET", "/api/library/release-groups", &w.admin, None).await.1;
+    assert!(!albums.to_string().contains("Audio CD"), "{albums}");
+    let none = json!({"first": 1, "tracks": [{"start": 0, "audio": false}], "end": 9000});
+    assert_eq!(look(none).await.0, StatusCode::BAD_REQUEST);
+}

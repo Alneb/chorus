@@ -22,10 +22,13 @@ use crate::scans::Scans;
 mod album;
 mod cyanrip;
 mod drives;
+mod look;
+mod toc;
 
 use album::Album;
 use cyanrip::{Cyanrip, Info, Report, song_file};
 use drives::{Disc, Drive, Places};
+pub use look::{LookError, Looked as LookedAt, look};
 
 /// How often the drives are looked at. Only files udev wrote are read for it.
 const LOOK: Duration = Duration::from_secs(5);
@@ -352,12 +355,7 @@ impl Copier {
         if let Some(d) = before.filter(|d| d.disc.release_mbid.is_none()) {
             return Ok(Album::unknown(d.disc.title.clone(), info.barcode.clone()));
         }
-        let day = chrono::DateTime::from_timestamp_millis(crate::scrobble::now().0).unwrap_or_default();
-        let title = format!("Audio CD {}", day.format("%Y-%m-%d"));
-        let taken = self.0.store.discs(LISTED).await?;
-        let taken = taken.iter().filter(|d| d.disc.title.starts_with(&title)).count();
-        let title = if taken == 0 { title } else { format!("{title} ({})", taken + 1) };
-        Ok(Album::unknown(title, info.barcode.clone()))
+        Ok(Album::unknown(look::new_name(&self.0.store).await?, info.barcode.clone()))
     }
 
     /// How far off the drive reads. It is found out once, with the first disc other people have copied too.
