@@ -366,6 +366,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--lrclib-url` | `CHORUS_LRCLIB_URL` | `https://lrclib.net` | The LRCLIB server |
 | `--lrclib-interval-ms` | `CHORUS_LRCLIB_INTERVAL_MS` | `1000` | Time between requests; at least 1000 for lrclib.net |
 | `--lrclib-sweep-secs` | `CHORUS_LRCLIB_SWEEP_SECS` | `600` | Seconds between background passes |
+| `--genius` | `CHORUS_GENIUS` | `true` | Read lyrics nobody else has from the song's page at Genius, when somebody looks at the song |
 
 ### Information and pictures
 | Flag | Variable | Default | What it does |
@@ -432,6 +433,7 @@ No service is sent your listens unless somebody connects an account for that.
 | ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request. Once a day, a request for the list of new releases | By default |
 | Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |
+| Genius | Artist and title of songs that are looked at and have no lyrics elsewhere | By default |
 | YouTube Music, SoundCloud, Bandcamp, YouTube | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |

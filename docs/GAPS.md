@@ -133,7 +133,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | The review inbox decides merges and MusicBrainz matches; other kinds of question cannot be decided there. | [STORE](design/STORE.md) |
 | G-072 | missing | M5 | E | How reliably remasters are told apart from original releases has not been measured. | [IDENTITY](design/IDENTITY.md) |
-| G-097 | missing | M4 | E | LRCLIB is the only online lyrics source; Musixmatch, Genius, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
+| G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources, write covers and loudness into files, or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-135 | partial | M5 | E | The library can be reorganised by rules, but nothing suggests which old copies could be removed. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files, and credit roles, loudness and covers are not written to any format. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -439,7 +439,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-473 | done | M1 | A | A change that the server keeps failing on does not block the changes after it. | [MIRROR](design/MIRROR.md) |
 | G-474 | done | M1 | A | A remote seek that arrives late does not affect the next song. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-477 | done | M1 | A | Replaced queues can be opened again. | [CONNECT](design/CONNECT.md) |
+| G-477 | done | M1 | A | Replaced queues can be opened again, through the API. | [CONNECT](design/CONNECT.md) |
 | G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
@@ -455,16 +455,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 35 | 17 | 10 | 62 |
 | C: terminal app and shared client | 51 | 12 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 33 | 16 | 13 | 62 |
+| E: library quality | 33 | 17 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 243 | 67 | 56 | 366 |
+| **all** | 243 | 68 | 55 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
-| M4 | 31 | 9 | 6 | 46 |
+| M4 | 31 | 10 | 5 | 46 |
 | M5 | 8 | 7 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

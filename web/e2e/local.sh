@@ -32,7 +32,7 @@ sh "$work/songs.sh"
 chorusd() {
   exec env -i HOME="$work/home" PATH="$PATH" CHORUS_DB="$work/data/chorus.db" CHORUS_LIBRARY="$work/music" \
     CHORUS_LISTEN="127.0.0.1:$port" CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
-    CHORUS_MUSICBRAINZ=false CHORUS_WIKIDATA=false CHORUS_SIMILAR_ARTISTS=false CHORUS_LRCLIB=false CHORUS_DISCOVER=false \
+    CHORUS_MUSICBRAINZ=false CHORUS_WIKIDATA=false CHORUS_SIMILAR_ARTISTS=false CHORUS_LRCLIB=false CHORUS_GENIUS=false CHORUS_DISCOVER=false \
     "$root/target/debug/chorusd" "$@"
 }
 (chorusd user add tester --admin) > /dev/null

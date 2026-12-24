@@ -59,6 +59,7 @@ impl Env {
         c.env("RUST_LOG", "info")
             .env("CHORUS_MUSICBRAINZ", "false")
             .env("CHORUS_LRCLIB", "false")
+            .env("CHORUS_GENIUS", "false")
             .env("CHORUS_SIMILAR_ARTISTS", "false")
             .env("CHORUS_WIKIDATA", "false")
             .arg("--db")

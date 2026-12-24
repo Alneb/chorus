@@ -9,12 +9,14 @@
 //! * [`scrobble::ScrobbleSink`] with [`listenbrainz::ListenBrainz`] and [`lastfm::LastFm`];
 //! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories;
 //! * [`lrclib::Lrclib`]: synced and plain lyrics for songs the files have none for (LYRICS.md §8);
+//! * [`genius::Genius`]: plain lyrics for songs nobody else has them for;
 //! * [`extract`]: the `chorus-extract` sidecar (yt-dlp + ytmusicapi) and its supervisor, and
 //!   [`stream`]: the `StreamProvider` trait with the YouTube Music and YouTube adapters, each
 //!   behind a circuit breaker and a rate bucket (DISCOVERY.md §2, §4).
 
 pub mod extract;
 pub mod fresh;
+pub mod genius;
 pub mod health;
 pub mod http;
 pub mod import;
