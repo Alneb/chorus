@@ -6059,6 +6059,8 @@ export interface components {
             outbox: components["schemas"]["OutboxCountDto"][];
             scan?: components["schemas"]["ScanProgress"] | null;
         };
+        /** @enum {string} */
+        Kin: "same" | "version" | "cover";
         /** @description This server's Last.fm API account (last.fm/api/account/create). Never sent back. */
         LastFmAppIn: {
             api_key: string;
@@ -9506,12 +9508,17 @@ export interface components {
         UserUid: Brand<string, "UserUid">;
         /** @enum {string} */
         Verdict: "accept" | "reject";
+        /** @description A row of a song's other versions. */
+        VersionDto: components["schemas"]["RemoteHitDto"] & {
+            /** @description What it is to the song asked about. */
+            kin: components["schemas"]["Kin"];
+        };
         /** @description `GET /api/library/recordings/{id}/versions`. */
         VersionList: {
             /** @description Providers that didn't answer: the list may lack theirs. */
             silent: components["schemas"]["ProviderId"][];
-            /** @description The likeliest first. Play one through `POST /api/discover/materialise`. */
-            versions: components["schemas"]["RemoteHitDto"][];
+            /** @description The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`. */
+            versions: components["schemas"]["VersionDto"][];
         };
         /**
          * @description How the caller authenticated.
@@ -9723,6 +9730,7 @@ export type SchemaItemState = components['schemas']['ItemState'];
 export type SchemaJobName = components['schemas']['JobName'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
+export type SchemaKin = components['schemas']['Kin'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
@@ -10037,6 +10045,7 @@ export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
 export type SchemaUserSettingsPatch = components['schemas']['UserSettingsPatch'];
 export type SchemaUserUid = components['schemas']['UserUid'];
 export type SchemaVerdict = components['schemas']['Verdict'];
+export type SchemaVersionDto = components['schemas']['VersionDto'];
 export type SchemaVersionList = components['schemas']['VersionList'];
 export type SchemaVia = components['schemas']['Via'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];

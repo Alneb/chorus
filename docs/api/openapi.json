@@ -23268,6 +23268,14 @@
           }
         }
       },
+      "Kin": {
+        "type": "string",
+        "enum": [
+          "same",
+          "version",
+          "cover"
+        ]
+      },
       "LastFmAppIn": {
         "type": "object",
         "description": "This server's Last.fm API account (last.fm/api/account/create). Never sent back.",
@@ -34388,6 +34396,26 @@
           "reject"
         ]
       },
+      "VersionDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RemoteHitDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kin"
+            ],
+            "properties": {
+              "kin": {
+                "$ref": "#/components/schemas/Kin",
+                "description": "What it is to the song asked about."
+              }
+            }
+          }
+        ],
+        "description": "A row of a song's other versions."
+      },
       "VersionList": {
         "type": "object",
         "description": "`GET /api/library/recordings/{id}/versions`.",
@@ -34406,9 +34434,9 @@
           "versions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RemoteHitDto"
+              "$ref": "#/components/schemas/VersionDto"
             },
-            "description": "The likeliest first. Play one through `POST /api/discover/materialise`."
+            "description": "The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`."
           }
         }
       },

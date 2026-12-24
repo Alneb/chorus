@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chorus_client_core::details::{self, CopyDetail, Fact, SongPage, song_page};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid};
+use chorus_domain::stream_match::Kin;
 use chorus_wire::catalog::OtherVersion;
 
 use crate::app::{Chorus, recording};
@@ -64,6 +65,16 @@ pub struct Details {
     pub versions: Vec<Song>,
 }
 
+/// A song at the stream providers.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Elsewhere {
+    /// The same recording.
+    pub same: Vec<Listed>,
+    /// The song by its artist, sung or mixed another time.
+    pub versions: Vec<Listed>,
+    pub covers: Vec<Listed>,
+}
+
 #[uniffi::export]
 impl Chorus {
     /// From this phone's copy of the library, so without the server too.
@@ -88,12 +99,16 @@ impl Chorus {
         .await
     }
 
-    /// Other versions of a song at the stream providers: live, remixed, covered.
-    pub async fn versions(self: Arc<Self>, song: String) -> Result<Vec<Listed>, Trouble> {
+    /// A song at the stream providers: itself, its other versions and its covers.
+    pub async fn versions(self: Arc<Self>, song: String) -> Result<Elsewhere, Trouble> {
         let (live, id) = self.recorded(&song)?;
         self.on_core(async move {
             let list = live.session.client.api().recording_versions(id).await.map_err(Trouble::of)?;
-            Ok(list.versions.iter().filter_map(offered).collect())
+            let of = |kin: Kin| {
+                let some = list.versions.iter().filter(|v| v.kin == kin);
+                some.filter_map(|v| offered(&v.hit)).collect()
+            };
+            Ok(Elsewhere { same: of(Kin::Same), versions: of(Kin::Version), covers: of(Kin::Cover) })
         })
         .await
     }

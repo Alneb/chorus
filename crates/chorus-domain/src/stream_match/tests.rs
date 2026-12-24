@@ -490,6 +490,28 @@ fn a_reading_helps_the_names_and_never_the_version_or_length() {
     assert_eq!(sure(&[reading(TITLE, 200)]), None, "another edit under the same ISRC");
 }
 
+/// "Cry for Judas" (owner, 2026-12-24): the services' rows of a session's take, one of them the whole session.
+#[test]
+fn the_same_recording_is_told_from_the_albums_and_a_whole_concert_is_left_out() {
+    let goats = vec!["The Mountain Goats".to_owned()];
+    let w = Wanted {
+        title: "Cry for Judas - Jordan Lake Sessions Volume 1",
+        artist: "The Mountain Goats",
+        album: Some("The Jordan Lake Sessions: Volumes 1 and 2"),
+        duration_ms: Some(214_000),
+        origin: SongOrigin::Release,
+    };
+    let offers = [
+        offer("Cry for Judas", &goats, 193),
+        offer("Cry for Judas (Jordan Lake Sessions Volume 1)", &goats, 215),
+        Offer { duration_ms: None, ..offer("Cry for Judas (Jordan Lake Sessions Volume 1)", &goats, 0) },
+        offer("Cry for Judas (Jordan Lake Sessions Volume 1)", &goats, 4_823),
+        offer("Cry for Judas (Cover)", &goats, 214),
+    ];
+    let kin: Vec<_> = rank_versions(&w, &offers);
+    assert_eq!(kin, vec![(1, Kin::Same), (2, Kin::Same), (0, Kin::Version), (4, Kin::Cover)]);
+}
+
 /// The owner's case (2026-12-14): the live take from "Radical Action …" (6:57) is wanted; the
 /// providers list the 1969 studio takes (7:14, 10:03), a live video, and a tribute band's cover.
 #[test]
@@ -519,8 +541,13 @@ fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
     // The live album's row is live though its title doesn't say so.
     assert_eq!(score(&w, &offers[2]).version, VersionAgreement::Same);
     assert_eq!(score(&w, &offers[0]).version, VersionAgreement::Conflicting);
-    let order: Vec<usize> = rank_versions(&w, &offers).iter().map(|(i, _)| *i).collect();
-    assert_eq!(order, vec![2, 3, 0, 1, 4], "live takes, closest first; studio takes; the cover last");
+    let order = rank_versions(&w, &offers);
+    use Kin::{Cover, Same, Version};
+    assert_eq!(
+        order,
+        vec![(2, Same), (3, Version), (0, Version), (1, Version), (4, Cover)],
+        "live takes, closest first; studio takes; the cover last"
+    );
     // The matcher's own choice is the live take too.
     assert_eq!(rank(&w, &offers)[0].0, 2);
 }

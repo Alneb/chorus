@@ -309,10 +309,10 @@ impl Whole<'_> {
         };
         let found = self.discover.versions(&wanted).await?;
         let mut hits = Vec::with_capacity(found.hits.len());
-        for hit in found.hits {
-            let RemoteRef::Track { stream, .. } = &hit.target else { continue };
+        for version in found.hits {
+            let RemoteRef::Track { stream, .. } = &version.hit.target else { continue };
             if self.store.recording_of_stream(stream).await? != Some(recording) {
-                hits.push(hit);
+                hits.push(version);
             }
         }
         Ok(Versions { hits, silent: found.silent })

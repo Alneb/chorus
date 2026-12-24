@@ -123,6 +123,7 @@ wire_enum_schema!(
     crate::release::ReleaseStatus,
     crate::release::MediumFormat,
     crate::title::RecordingVersion,
+    crate::stream_match::Kin,
     crate::asset::CopyKind,
     crate::asset::CopyMedia,
     crate::asset::CopyStatus,
