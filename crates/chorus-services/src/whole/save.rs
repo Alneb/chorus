@@ -6,21 +6,20 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use chorus_domain::entity::Release;
-use chorus_domain::id::{Id, Isrc, ReleaseUid, UserId};
+use chorus_domain::id::{Id, ReleaseUid, UserId};
 use chorus_domain::key::NameKey;
 use chorus_domain::release::PartialDate;
-use chorus_domain::stream::StreamRef;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::Title;
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{AlbumSave, LoneStream, NewStream, RowSource, TrackPlace};
+use chorus_store::{AlbumSave, LoneStream, NewStream, RowSource, StreamSays, TrackPlace};
 use tracing::{info, warn};
 
 use super::{AlbumAt, FullAlbum, FullTrack, PlayWith, Whole};
 use crate::discover::cover::Picture;
 use crate::discover::cover::keep_cover_soon;
-use crate::discover::hits::{credit, hit_cover, hit_isrc, open_hit, sign_listed};
+use crate::discover::hits::{credit, hit_cover, hit_says, open_hit, sign_listed};
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -43,8 +42,8 @@ pub struct Saved {
 /// An album's page, sorted by what saving it has to do.
 struct Parts {
     streams: Vec<NewStream>,
-    /// The ISRCs their services tell.
-    isrcs: Vec<(StreamRef, Isrc)>,
+    /// What their services tell.
+    says: Vec<StreamSays>,
     /// For [`Whole::find`].
     wanted: Vec<String>,
     /// The album here already.
@@ -120,7 +119,7 @@ impl Whole<'_> {
                 Identified::Sure(hit) => {
                     let id = sign_listed(self.key, &hit, &listing, now).ok_or(ServiceError::NotFound("stream"))?;
                     parts.cover = parts.cover.or_else(|| hit_cover(self.key, &id, now));
-                    parts.isrcs.extend(hit_isrc(self.key, &id, now));
+                    parts.says.extend(hit_says(self.key, &id, now));
                     parts.streams.extend(stream_for(open_hit(self.key, &id, now)?, &album));
                 }
                 Identified::NotFound(NotFound::Partly | NotFound::NoProvider) => unanswered = true,
@@ -160,7 +159,7 @@ impl Whole<'_> {
             Some(Picture::Provider { from, address }) => CoverUrl::parse(address, *from),
             Some(Picture::CoverArt { .. } | Picture::Catalogue { .. } | Picture::Record { .. }) | None => None,
         };
-        let mut parts = Parts { streams: self.alone(album).await?, isrcs: Vec::new(), wanted: Vec::new(), here, cover };
+        let mut parts = Parts { streams: self.alone(album).await?, says: Vec::new(), wanted: Vec::new(), here, cover };
         for t in &album.tracks {
             match &t.play {
                 PlayWith::Ours(row) => {
@@ -169,7 +168,7 @@ impl Whole<'_> {
                 }
                 PlayWith::Hit(id) => {
                     parts.cover = parts.cover.or_else(|| hit_cover(self.key, id, now));
-                    parts.isrcs.extend(hit_isrc(self.key, id, now));
+                    parts.says.extend(hit_says(self.key, id, now));
                     parts.streams.extend(stream_for(open_hit(self.key, id, now)?, album));
                 }
                 PlayWith::Find(id) => parts.wanted.push(id.clone()),
@@ -241,8 +240,8 @@ impl Whole<'_> {
                 here = (album_key(&name) == title).then_some(release);
             }
         }
-        for (stream, isrc) in &parts.isrcs {
-            tx.keep_stream_isrc(stream, isrc).await?;
+        for says in &parts.says {
+            tx.keep_stream_says(says).await?;
         }
         if let (Some(release), true) = (here, love) {
             tx.star_album(user, release, true).await?;

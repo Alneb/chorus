@@ -11,7 +11,7 @@ use chorus_metadata::model::{
 };
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{artist, store};
-use chorus_store::{NewStream, SourceLink, Store, TrackPlace};
+use chorus_store::{NewStream, SourceLink, Store, StreamSays, TrackPlace, WriteTx};
 
 use super::Metadata;
 
@@ -84,6 +84,13 @@ impl MetadataSource for ByIsrc {
         }
         ready(Ok(Some(self.answer(queries))))
     }
+}
+
+/// The service of the stream tells this ISRC.
+async fn tell(tx: &mut WriteTx, id: &str, isrc: &str) {
+    let stream = format!("ytmusic:{id}").parse().unwrap();
+    let says = StreamSays { stream, isrc: Isrc::parse(isrc).ok(), title: None, album: None, year: None };
+    tx.keep_stream_says(&says).await.unwrap();
 }
 
 async fn streamed(store: &Store, id: &str, title: &str) -> i64 {
@@ -198,8 +205,8 @@ impl MetadataSource for Twice {
     }
 }
 
-/// Of records that fit alike, the one with the ISRC the song's stream tells is taken. The ISRC itself is never asked
-/// by, and the link goes when the ISRC is told of the song no more.
+/// Of records that fit alike, the one with the ISRC the song's stream tells is taken. The ISRC itself isn't asked by
+/// then, and the link goes when the ISRC is told of the song no more.
 #[tokio::test]
 async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     let (store, _dir) = store().await;
@@ -207,7 +214,7 @@ async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     let other = streamed(&store, "4IJI6soiQh2", "Near Dark").await;
     let says = async |id: &str, isrc: &str| {
         let mut tx = store.write().await.unwrap();
-        tx.keep_stream_isrc(&format!("ytmusic:{id}").parse().unwrap(), &Isrc::parse(isrc).unwrap()).await.unwrap();
+        tell(&mut tx, id, isrc).await;
         tx.commit().await.unwrap();
     };
     says("4IJI6soiQhI", TOLD).await;
@@ -234,4 +241,115 @@ async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     says("4IJI6soiQhI", "GBBKS0700009").await;
     metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert!(linked(song).await.is_none());
+}
+
+/// What the source below was asked by, in order.
+type Asked = Mutex<Vec<String>>;
+
+/// Finds nothing by name (it has too many of them) and one record by its ISRC, which is called `title`.
+struct Hidden {
+    source: Source,
+    title: &'static str,
+    length: Option<u64>,
+    asked: Asked,
+}
+
+impl Hidden {
+    fn new(source: Source, title: &'static str, length: Option<u64>) -> Arc<Self> {
+        Arc::new(Self { source, title, length, asked: Asked::default() })
+    }
+
+    fn record(&self) -> Record {
+        let kind = if self.source == Source::Catalogue { RecordKind::Track } else { RecordKind::Recording };
+        let mut r = recording(self.source, kind, THEIRS, (self.title, TOLD));
+        r.facts.artists = vec!["Yoshimasa Terui".into()];
+        r.facts.length = self.length.map(Length::millis);
+        r
+    }
+}
+
+impl MetadataSource for Hidden {
+    fn source(&self) -> Source {
+        self.source
+    }
+    fn capabilities(&self) -> Capabilities {
+        let kinds: &[RecordKind] =
+            if self.source == Source::Catalogue { &[RecordKind::Track] } else { &[RecordKind::Recording] };
+        Capabilities { kinds, by_isrc: true, by_barcode: false, text_search: true }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> + Send {
+        ready(Ok(Some(self.record()).filter(|own| own.reference == *r)))
+    }
+    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(self.record())
+    }
+    fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        if !matches!(q.kind, RecordKind::Recording | RecordKind::Track) {
+            return ready(Ok(vec![]));
+        }
+        let by = q.facts.isrcs.first().or(q.facts.title.as_ref()).cloned().unwrap_or_default();
+        let known = by == TOLD;
+        self.asked.lock().unwrap().push(by);
+        ready(Ok(if known { vec![self.record()] } else { vec![] }))
+    }
+}
+
+/// "Archangel", 115 s long, whose stream tells an ISRC, matched with a source that knows one song by that.
+async fn asked_by_a_told_isrc(theirs: &Arc<Hidden>) -> (Store, tempfile::TempDir, i64, Metadata) {
+    let (store, dir) = store().await;
+    let song = streamed(&store, "4IJI6soiQhI", "Archangel").await;
+    let mut tx = store.write().await.unwrap();
+    tell(&mut tx, "4IJI6soiQhI", TOLD).await;
+    tx.commit().await.unwrap();
+    let metadata = Metadata::new(store.clone(), vec![theirs.clone()]);
+    if theirs.source == Source::Catalogue {
+        metadata.link_catalogue(10).await.unwrap();
+    } else {
+        metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    }
+    (store, dir, song, metadata)
+}
+
+/// Asked by last, and the link is as weak as one the ISRC only chose: by text, and gone with its reason.
+#[tokio::test]
+async fn a_told_isrc_finds_a_song_that_its_name_does_not() {
+    for source in [Source::MusicBrainz, Source::Catalogue] {
+        let theirs = Hidden::new(source, "Archangel", Some(114_826));
+        let (store, _dir, song, metadata) = asked_by_a_told_isrc(&theirs).await;
+        assert_eq!(*theirs.asked.lock().unwrap(), ["Archangel", TOLD], "{source}");
+        let links = store.source_links(EntityKind::Recording, song).await.unwrap();
+        assert_eq!(links.len(), 1, "{source}");
+        assert_eq!((links[0].link.record.external_id(), links[0].link.method), (THEIRS, LinkMethod::Text));
+        assert!(links[0].link.confidence <= 0.9);
+        assert_eq!(store.catalogue_isrcs(song).await.unwrap(), [""; 0], "no surer for being in the catalogue");
+
+        let mut tx = store.write().await.unwrap();
+        tell(&mut tx, "4IJI6soiQhI", "GBBKS0700009").await;
+        tx.commit().await.unwrap();
+        if source == Source::Catalogue {
+            metadata.link_catalogue(10).await.unwrap();
+        } else {
+            metadata.match_pass(source, 10).await.unwrap();
+        }
+        assert_eq!(store.source_links(EntityKind::Recording, song).await.unwrap(), [], "{source}");
+    }
+}
+
+/// The service may tell another song's ISRC: what it finds has to be called the same, and be as long.
+#[tokio::test]
+async fn a_wrong_told_isrc_links_nothing() {
+    for source in [Source::MusicBrainz, Source::Catalogue] {
+        for (title, length) in [
+            ("Near Dark", Some(114_826)),
+            ("Archangel (Live)", Some(150_000)),
+            ("Archangel", Some(200_000)),
+            ("Archangel", None),
+        ] {
+            let theirs = Hidden::new(source, title, length);
+            let (store, _dir, song, _) = asked_by_a_told_isrc(&theirs).await;
+            assert_eq!(*theirs.asked.lock().unwrap(), ["Archangel", TOLD], "{source}, {title}");
+            assert_eq!(store.source_links(EntityKind::Recording, song).await.unwrap(), [], "{source}, {title}");
+        }
+    }
 }

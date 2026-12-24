@@ -271,13 +271,14 @@ impl Store {
         .await?)
     }
 
-    /// The ISRCs of the catalogue's record of this song, while it is linked.
+    /// The ISRCs of the catalogue's record of this song, while it is linked. Not of one that an ISRC a match told
+    /// found: that is no surer than the match ([`Self::ids_told`]).
     pub async fn catalogue_isrcs(&self, recording: i64) -> Result<Vec<String>> {
         Ok(sqlx::query_scalar(
             "SELECT DISTINCT c.value FROM claim c
              WHERE c.recording_id = ?1 AND c.field = 'isrc' AND c.source = 'catalogue' AND c.superseded_at IS NULL
                AND EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = ?1 AND l.source = 'catalogue'
-                             AND l.state = 'linked')
+                             AND l.state = 'linked' AND l.features ->> '$.told' IS NULL)
              ORDER BY c.value",
         )
         .bind(recording)

@@ -18,7 +18,7 @@ chorus_domain::wire_enum! {
         Printed = "printed",
         /// user > a curated database (MusicBrainz) > a catalogue > the file > a guess.
         Canonical = "canonical",
-        /// user > the file > a curated database > a catalogue > a guess (the owner's source of
+        /// user > the file > a curated database > a catalogue > a stream's row > a guess (the owner's source of
         /// truth: "originally the files").
         FileFirst = "file_first",
         /// Every value kept, each with its sources.
@@ -101,7 +101,7 @@ const fn rank(policy: FieldPolicy, kind: SourceKind) -> Option<usize> {
     let order: &[K] = match policy {
         FieldPolicy::Printed | FieldPolicy::Measured => &[K::File],
         FieldPolicy::Canonical => &[K::Person, K::Curated, K::Commercial, K::File, K::Chorus],
-        FieldPolicy::FileFirst => &[K::Person, K::File, K::Curated, K::Commercial, K::Chorus],
+        FieldPolicy::FileFirst => &[K::Person, K::File, K::Curated, K::Commercial, K::Stream, K::Chorus],
         FieldPolicy::Union | FieldPolicy::Evidence => &[],
     };
     let mut i = 0;
@@ -123,7 +123,8 @@ pub struct Consensus<'a> {
     /// for `Evidence` or when no source may supply the value.
     pub shown: Vec<&'a Claim>,
     /// Two sources state different values for a `Canonical` or `FileFirst` field (a badge on the
-    /// field; a review item only when the caller finds identity affected).
+    /// field; a review item only when the caller finds identity affected). A stream's row doesn't count: it only
+    /// fills what nobody else says, and tells a year where others tell the day.
     pub disagreement: bool,
 }
 
@@ -139,7 +140,13 @@ pub fn consensus(field: FieldId, claims: &[Claim]) -> Consensus<'_> {
         }
     };
     let disagreement = matches!(policy, FieldPolicy::Canonical | FieldPolicy::FileFirst)
-        && current.iter().map(|c| c.value.as_str()).collect::<BTreeSet<_>>().len() > 1;
+        && current
+            .iter()
+            .filter(|c| c.source.kind() != SourceKind::Stream)
+            .map(|c| c.value.as_str())
+            .collect::<BTreeSet<_>>()
+            .len()
+            > 1;
     Consensus { policy, shown, disagreement }
 }
 
@@ -220,6 +227,13 @@ mod tests {
         let c = consensus(date, &claims);
         assert_eq!(c.shown[0].source, Source::FileTag);
         assert!(c.disagreement, "two values: a badge");
+
+        // A stream's row fills a gap and contradicts nobody.
+        let streamed = claim(date, "2012", Source::BandcampStream);
+        assert_eq!(consensus(date, std::slice::from_ref(&streamed)).shown[0].value, "2012");
+        let c = [claim(date, "1985", Source::Catalogue), streamed];
+        let c = consensus(date, &c);
+        assert_eq!((c.shown[0].value.as_str(), c.disagreement), ("1985", false));
 
         let name = FieldId::Artist(ArtistField::Name);
         let claims = [claim(name, "Bush, Kate", Source::FileTag), claim(name, "Kate Bush", Source::MusicBrainz)];

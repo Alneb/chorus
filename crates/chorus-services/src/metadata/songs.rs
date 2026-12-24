@@ -8,9 +8,15 @@
 //! service, a playlist entry or a listen (`chorus_store::learnt_ids`). Such a link gives the song no MBID, links no
 //! artist, and goes when no match tells the id any more. Anything else stays unlinked and opens no question: nobody can
 //! tell two such records apart.
+//!
+//! An ISRC that a match told is also asked by, last of all and only when nothing else found the song: a name shared by
+//! many songs hides the right one. It finds the record and proves nothing: title, artist and length must fit as if it
+//! had come by name, and the link is as weak as one that such an id chose.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
+use chorus_domain::id::Isrc;
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
@@ -29,7 +35,7 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 const MAX_HITS: usize = 25;
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
-const BY_CATALOGUE: f64 = 0.9;
+pub(super) const BY_CATALOGUE: f64 = 0.9;
 
 /// A song to ask about.
 struct Song<'a> {
@@ -37,8 +43,34 @@ struct Song<'a> {
     facts: Facts,
     /// The ISRCs are the local catalogue's, not our files'.
     by_catalogue: bool,
-    /// What matches told, for a song whose files name no ISRC. Never asked by.
+    /// What matches told, for a song whose files name no ISRC.
     told: Vec<String>,
+}
+
+impl Song<'_> {
+    /// What a record found by one of these is compared with. An ISRC that isn't our files' only asks: a record with
+    /// another one can still be our song by the text, and one with a told one can be another song.
+    fn judged(&self, by: By) -> Cow<'_, Facts> {
+        if self.by_catalogue && by != By::Isrc {
+            Cow::Owned(Facts { isrcs: Vec::new(), ..self.facts.clone() })
+        } else {
+            Cow::Borrowed(&self.facts)
+        }
+    }
+}
+
+/// What a question names, in the order they are asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// Our files' ISRC, or the catalogue's.
+    Isrc,
+    Text,
+    /// An ISRC that only a match told.
+    ToldIsrc,
+}
+
+impl By {
+    const ALL: [Self; 3] = [Self::Isrc, Self::Text, Self::ToldIsrc];
 }
 
 /// The hits of the questions asked together, by song and ISRC (none: the question by text).
@@ -49,7 +81,7 @@ struct Found {
     record: Record,
     confidence: f64,
     evidence: Vec<Evidence>,
-    /// The id that told it from others that fit as well.
+    /// The id a match told that chose it from others that fit as well, or that found it.
     by: Option<String>,
 }
 
@@ -76,7 +108,7 @@ impl Metadata {
                 songs.push(song);
             }
         }
-        let told = self.songs_together(source, &songs).await?;
+        let told = self.songs_together(source, &songs, &book).await?;
         for song in &songs {
             match self.match_song(source, song, &book, &told).await {
                 Ok(found) => {
@@ -94,7 +126,7 @@ impl Metadata {
     }
 
     /// Take back the links whose reason was an id that no match tells of the song any more.
-    async fn lift_unfounded(&self, source: Source) -> Result<(), MetadataError> {
+    pub(super) async fn lift_unfounded(&self, source: Source) -> Result<(), MetadataError> {
         for (song, record) in self.store.links_without_reason(source).await? {
             let mut tx = self.store.write().await?;
             tx.lapse_song_link(song, &record).await?;
@@ -115,18 +147,22 @@ impl Metadata {
         Ok(Some(Song { ask, facts, by_catalogue, told }))
     }
 
-    /// The songs' questions, several in one request: by ISRC, then by text for those no ISRC found.
-    async fn songs_together(&self, source: Source, songs: &[Song<'_>]) -> Result<Told, MetadataError> {
+    /// The songs' questions, several in one request: by ISRC, then by text for those no ISRC found, then by the ISRCs
+    /// matches told for those still without a record.
+    async fn songs_together(
+        &self,
+        source: Source,
+        songs: &[Song<'_>],
+        book: &AliasBook,
+    ) -> Result<Told, MetadataError> {
         let mut told = Told::new();
-        for text in [false, true] {
+        for by in By::ALL {
             let (mut keys, mut queries) = (Vec::new(), Vec::new());
             for s in songs {
-                let id = s.ask.recording;
-                let found = |f: &Facts| told.get(&key(id, f)).is_some_and(|hits| hits.iter().any(|h| shares(f, h)));
-                if text && by_isrc(&s.facts).any(|f| found(&f)) {
+                if needless(s, by, &told, book) {
                     continue;
                 }
-                let asked: Vec<Facts> = if text { vec![by_text(&s.facts)] } else { by_isrc(&s.facts).collect() };
+                let (id, asked) = (s.ask.recording, questions(s, by));
                 keys.extend(asked.iter().map(|f| key(id, f)));
                 queries.extend(asked.into_iter().map(question));
             }
@@ -189,22 +225,22 @@ impl Metadata {
         book: &AliasBook,
         told: &Told,
     ) -> Result<Option<Found>, MetadataError> {
-        let ours = &song.facts;
-        // Its ISRC only asks: a record with another one can still be our song by the text.
-        let unmarked = song.by_catalogue.then(|| Facts { isrcs: Vec::new(), ..ours.clone() });
-        for facts in by_isrc(ours).chain(std::iter::once(by_text(ours))) {
-            let isrc = !facts.isrcs.is_empty();
-            let judged = if isrc { ours } else { unmarked.as_ref().unwrap_or(ours) };
-            let hits = match told.get(&key(song.ask.recording, &facts)) {
-                // The answer to several questions: only what this one would have found.
-                Some(told) => told.iter().filter(|h| !isrc || shares(&facts, h)).cloned().collect(),
+        for (asked, facts) in By::ALL.into_iter().flat_map(|by| questions(song, by).into_iter().map(move |f| (by, f))) {
+            let isrc = facts.isrcs.first().cloned();
+            let hits = match answer(told, song, asked, &facts) {
+                Some(hits) => hits,
                 None => source.find(&question(facts), MAX_HITS).await?,
             };
-            let Some(Found { record: hit, mut confidence, evidence, by }) = the_one(judged, hits, book, &song.told)
+            let Some(Found { record: hit, mut confidence, evidence, mut by }) =
+                the_one(&song.judged(asked), hits, book, &song.told)
             else {
                 continue;
             };
-            if by.is_some() || isrc && song.by_catalogue {
+            if asked == By::ToldIsrc {
+                // Others of the name were never seen: only this ISRC says that it is this one.
+                by = by.or(isrc);
+            }
+            if by.is_some() || asked == By::Isrc && song.by_catalogue {
                 confidence = confidence.min(BY_CATALOGUE);
             }
             // The hit is a digest; its own record has the genres and the relations.
@@ -224,12 +260,48 @@ fn key(recording: i64, asked: &Facts) -> (i64, Option<String>) {
     (recording, asked.isrcs.first().cloned())
 }
 
-fn by_isrc(ours: &Facts) -> impl Iterator<Item = Facts> + '_ {
-    ours.isrcs.iter().take(2).map(|i| Facts { isrcs: vec![i.clone()], ..Facts::default() })
+/// What to ask about a song, at most two questions of a kind. An ISRC isn't asked by twice.
+fn questions(song: &Song<'_>, by: By) -> Vec<Facts> {
+    let ours = &song.facts;
+    match by {
+        By::Isrc => ours.isrcs.iter().take(2).map(|i| by_isrc(i)).collect(),
+        By::Text => vec![by_text(ours)],
+        By::ToldIsrc => {
+            told_isrcs(&song.told).filter(|i| !ours.isrcs.iter().any(|o| o == i)).take(2).map(by_isrc).collect()
+        }
+    }
 }
 
-fn by_text(ours: &Facts) -> Facts {
+/// The ISRCs among the ids that matches told.
+pub(super) fn told_isrcs(told: &[String]) -> impl Iterator<Item = &str> {
+    told.iter().map(String::as_str).filter(|id| Isrc::parse(id).is_ok())
+}
+
+pub(super) fn by_isrc(isrc: &str) -> Facts {
+    Facts { isrcs: vec![isrc.to_owned()], ..Facts::default() }
+}
+
+pub(super) fn by_text(ours: &Facts) -> Facts {
     Facts { title: ours.title.clone(), artists: ours.artists.clone(), ..Facts::default() }
+}
+
+/// Whether the answers so far leave nothing to ask of this kind.
+fn needless(song: &Song<'_>, by: By, told: &Told, book: &AliasBook) -> bool {
+    let known = |by| questions(song, by).into_iter().filter_map(move |f| answer(told, song, by, &f));
+    match by {
+        By::Isrc => false,
+        By::Text => known(By::Isrc).any(|hits| !hits.is_empty()),
+        By::ToldIsrc => [By::Isrc, By::Text]
+            .into_iter()
+            .any(|by| known(by).any(|hits| the_one(&song.judged(by), hits, book, &song.told).is_some())),
+    }
+}
+
+/// What the questions asked together found for this one. `None`: it wasn't answered among them.
+fn answer(told: &Told, song: &Song<'_>, by: By, asked: &Facts) -> Option<Vec<Record>> {
+    let hits = told.get(&key(song.ask.recording, asked))?;
+    // The answer is to several questions: only what this one would have found.
+    Some(hits.iter().filter(|h| by == By::Text || shares(asked, h)).cloned().collect())
 }
 
 const fn question(facts: Facts) -> Query {

@@ -416,8 +416,8 @@ pub async fn run(
             anyhow::ensure!(args.catalogue.is_some(), "no catalogue file (--catalogue)");
             let r = sources(store, None, args, &agent, None).await?.link_catalogue(u32::MAX).await?;
             println!(
-                "{} songs: {} of {} with an ISRC found by it, {} by artist and title, {} doubtful, {} not there",
-                r.asked, r.by_isrc, r.with_isrc, r.by_text, r.doubtful, r.none
+                "{} songs: {} of {} with an ISRC found by it, {} by artist and title, {} by an ISRC a match told, {} doubtful, {} not there",
+                r.asked, r.by_isrc, r.with_isrc, r.by_text, r.by_told, r.doubtful, r.none
             );
             Ok(())
         }
