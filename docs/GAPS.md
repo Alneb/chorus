@@ -456,17 +456,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
 | C: terminal app and shared client | 54 | 11 | 4 | 69 |
-| D: web app | 50 | 2 | 1 | 53 |
+| D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 44 | 8 | 10 | 62 |
 | F: later | 19 | 9 | 20 | 48 |
-| **all** | 280 | 44 | 41 | 365 |
+| **all** | 281 | 43 | 41 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 48 | 10 | 3 | 61 |
-| M4 | 37 | 5 | 4 | 46 |
+| M4 | 38 | 4 | 4 | 46 |
 | M5 | 12 | 4 | 5 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
