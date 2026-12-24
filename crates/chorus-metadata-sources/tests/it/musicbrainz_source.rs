@@ -195,3 +195,20 @@ async fn a_recordings_credits_are_read_with_its_relations() {
     let said = source(&m).relations(&reference(RecordKind::Release), None).await.unwrap().unwrap();
     assert_eq!((m.seen().len(), said.credits.len()), (1, 4));
 }
+
+/// MusicBrainz has one name of a title that a service writes in two scripts, and no "(Official Video)".
+#[tokio::test]
+async fn a_song_is_searched_by_either_name_of_its_title() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
+    let s = source(&m);
+    for title in ["雨の夜 - Ame no Yoru", "Song (Official Video)", "Part - One"] {
+        let facts = Facts { title: Some(title.into()), artists: vec!["Burial".into()], ..Facts::default() };
+        let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
+        s.candidates(&q, 5).await.unwrap();
+    }
+    let by = r#" AND (artist:"Burial" OR artistname:"Burial")"#;
+    let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
+    let titles =
+        [r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#, r#"recording:"Song""#, r#"recording:"Part - One""#];
+    assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
+}

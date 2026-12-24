@@ -145,6 +145,17 @@ impl Title {
         names
     }
 
+    /// What another place may call it, to search by: the two names of a title written in two scripts, else its
+    /// core without what an upload adds.
+    pub fn searched(&self) -> Vec<&str> {
+        let plain = self.plain();
+        match halves(plain) {
+            Some((one, other)) if NameKey::text(one) != NameKey::text(other) => vec![one, other],
+            Some((one, _)) => vec![one],
+            None => vec![plain],
+        }
+    }
+
     /// A name both have. Weaker than equal cores where it is not all of one: the lengths have to agree.
     /// Two titles in two scripts that share one half only are two songs ("戦い - Battle", "戦い - War").
     pub fn name_in_common(&self, other: &Self) -> Option<NameKey> {

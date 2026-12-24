@@ -199,7 +199,7 @@ fn recording_query(f: &Facts) -> Option<String> {
         return Some(format!("isrc:{isrc}"));
     }
     let title = Title::parse(f.title.as_deref()?);
-    Some(format!("recording:{} AND ({})", phrase(title.core()), by_any(&f.artists)?))
+    Some(format!("{} AND ({})", titled("recording", &title), by_any(&f.artists)?))
 }
 
 /// Any of the first few artists: whom MusicBrainz names first needn't be whom we do.
@@ -213,11 +213,17 @@ fn by_any(artists: &[String]) -> Option<String> {
 /// under "Untrue", and the judge compares the rest.
 fn text_query(f: &Facts) -> Option<String> {
     let title = Title::parse(f.title.as_deref()?);
-    let title = phrase(title.core());
+    let title = titled("release", &title);
     Some(match by_any(&f.artists) {
-        Some(artists) => format!("release:{title} AND ({artists})"),
-        None => format!("release:{title}"),
+        Some(artists) => format!("{title} AND ({artists})"),
+        None => title,
     })
+}
+
+/// The title in `field`; either name of one written in two scripts ("雨 - Ame"), as MusicBrainz has only one of them.
+fn titled(field: &str, title: &Title) -> String {
+    let names: Vec<String> = title.searched().into_iter().map(|name| format!("{field}:{}", phrase(name))).collect();
+    if names.len() > 1 { format!("({})", names.join(" OR ")) } else { names.concat() }
 }
 
 impl MusicBrainz {
