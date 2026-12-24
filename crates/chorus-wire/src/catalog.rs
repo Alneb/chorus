@@ -63,6 +63,9 @@ pub struct ReleaseGroupDto {
     /// a mirror page synced before then).
     #[serde(default)]
     pub added_at: Option<chorus_domain::time::UnixMs>,
+    /// The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's.
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 /// Why the group shows its default edition.

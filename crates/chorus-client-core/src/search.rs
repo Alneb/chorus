@@ -156,6 +156,7 @@ mod tests {
                 added: None,
                 lossless: false,
                 owned: true,
+                labels: vec![],
             },
         );
         lib.by_edition.extend([(e1, g), (e2, g)]);

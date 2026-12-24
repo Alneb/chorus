@@ -1,4 +1,5 @@
-//! Genre [G-245], composer [G-119] and year [G-120] browsing for clients (docs/design/GENRES.md). The server
+//! Genre [G-245], composer [G-119], label [G-057] and year [G-120] browsing for clients
+//! (docs/design/GENRES.md). The server
 //! answers; without it, [`Client`]'s methods read the mirror: the composers from every song's credits, the
 //! genres from the index the sync asks for now and then ([`Api::genre_index`]) [G-332].
 
@@ -71,6 +72,12 @@ impl Api {
         limit: u32,
     ) -> Result<Page<TrackDto>, Failure> {
         self.get(&format!("api/composers/{composer}/tracks?offset={offset}&limit={limit}")).await
+    }
+
+    /// One page of the albums on a label, the latest first. (A mirror has every album's labels.)
+    pub async fn label_albums(&self, name: &str, offset: u32, limit: u32) -> Result<Page<AlbumDto>, Failure> {
+        let query = [("name", name.to_owned()), ("offset", offset.to_string()), ("limit", limit.to_string())];
+        self.with_query::<(), _>(Method::GET, "api/labels/albums", &query, None).await
     }
 
     /// The years the library's albums are from. (Their albums: the mirror has every album's year.)

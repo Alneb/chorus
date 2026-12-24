@@ -188,9 +188,8 @@ async fn the_mirror_follows_the_server() {
     };
     assert!(shaped(None, None).await.0);
 
-    // 9. Copied by 0.0.14, which kept one number for all kinds: the editions, the artists, the songs, their
-    // copies and the lists got a field since.
-    assert_eq!(shaped(state.shape, None).await, (false, 5));
+    // 9. Copied by 0.0.14, which kept one number for all kinds: every kind got a field since.
+    assert_eq!(shaped(state.shape, None).await, (false, 6));
 
     // 10. An upgrade gave the editions and the person's own lists a field: those two are copied, in place.
     let mut old = state.shapes.unwrap();

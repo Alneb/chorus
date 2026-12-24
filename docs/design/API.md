@@ -91,6 +91,7 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | `PATCH /api/genres/{id}`, `GET /api/genres/hidden` | Rename or hide a genre, and the hidden ones. For curators |
 | `GET /api/genres/index?version` | Every genre with its song and album ids, for browsing offline; `genres` is `null` while `version` is current |
 | `GET /api/composers`, `/api/composers/{id}/tracks` | Who wrote the library's songs, and those songs |
+| `GET /api/labels/albums?name` | The albums on a [label](STORE.md#labels), the latest first. In any spelling; empty for an unknown one |
 | `GET /api/search?q&limit` | Artists, albums and tracks together ([Search](SEARCH.md)) |
 
 ### Mixes

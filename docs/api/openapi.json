@@ -6540,6 +6540,68 @@
         ]
       }
     },
+    "/api/labels/albums": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums of the library that came out on a label, the latest first. Empty for a label no album here is on.",
+        "operationId": "label_albums",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Its name, as an album says it. Case, spaces and punctuation make no difference.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AlbumDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/albums": {
       "get": {
         "tags": [
@@ -28037,6 +28099,13 @@
                 "id": {
                   "$ref": "#/components/schemas/ReleaseGroupUid"
                 },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's."
+                },
                 "owned": {
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
@@ -31173,6 +31242,13 @@
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseGroupUid"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's."
           },
           "owned": {
             "type": "boolean",

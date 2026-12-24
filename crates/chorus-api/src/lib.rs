@@ -32,6 +32,7 @@ mod guests;
 mod heard;
 pub mod imports;
 mod info;
+mod labels;
 pub mod library;
 mod library_dirs;
 pub mod likes;
@@ -293,6 +294,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(genres::genre_albums))
         .routes(routes!(composers::composers))
         .routes(routes!(composers::composer_tracks))
+        .routes(routes!(labels::label_albums))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
         .routes(routes!(library::lossy_albums))

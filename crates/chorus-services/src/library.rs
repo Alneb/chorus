@@ -66,6 +66,8 @@ impl Library<'_> {
         fn lossy_albums(user: UserId, limit: u32) -> Vec<LossyAlbum>;
         fn spare_files(limit: u32) -> Spares;
         fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
+        /// One page of the albums on a label, in any spelling of its name, the latest first.
+        fn label_albums(name: &str, limit: u32, offset: u32) -> Vec<AlbumRow>;
         /// Everyone who wrote a song here, by name.
         fn composers() -> Vec<ComposerRow>;
         fn composer_tracks(composer: Id<Artist>, limit: u32, offset: u32) -> Vec<TrackRow>;

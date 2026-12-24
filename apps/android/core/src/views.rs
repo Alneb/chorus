@@ -204,6 +204,8 @@ pub struct Page {
     pub covers: Vec<String>,
     /// An artist's records.
     pub albums: Vec<Album>,
+    /// The labels an album came out on.
+    pub labels: Vec<String>,
     pub songs: Vec<Song>,
     /// Kept on this phone in full (a pin), and how many of its songs are here.
     pub kept: bool,
@@ -264,6 +266,10 @@ pub enum Place {
     },
     Decade {
         from: i32,
+    },
+    /// A record label, by its name.
+    Label {
+        name: String,
     },
     /// Another edition of an album than the one shown first. Known after [`crate::app::Chorus::gather`].
     Edition {
