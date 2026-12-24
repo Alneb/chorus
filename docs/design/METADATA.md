@@ -249,9 +249,12 @@ its artist, title and length (`chorus_store::learnt_ids`):
 | A playlist entry or a listen matched to the song | its ISRC and MusicBrainz id | read from the entry or the listen |
 
 - It is used only for songs whose files name no ISRC, and MusicBrainz isn't asked anything new for it.
-- It never merges songs: the rules for that don't read these ids, nor links made by text, as this one is.
+- It never merges songs. The rules for that don't read these ids, nor links made by text, as this one is. The link
+  gives the song no MusicBrainz id, by which a scan would put a file to it, and says nothing about its artists.
+- A listen counts only when its match is at least 0.9 sure.
 - When a stream is split off, its claim goes with it. An entry or a listen that is matched to another song counts there.
-- A link that was chosen by such an id is undone, in the journal, once the id is told of another song and not of this one.
+- A link that was chosen by such an id is taken back, in the journal, at the next pass after no match tells the id of the
+  song any more. The pair isn't refused, and the song is asked about again like any that wasn't found.
 
 `StreamObservation` in `chorus_domain::stream_evidence` is the type for it: the row's titles, its uploader and its
 length, and why it was picked.

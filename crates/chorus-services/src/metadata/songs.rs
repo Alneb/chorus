@@ -5,7 +5,9 @@
 //!
 //! MusicBrainz lists many songs more than once, so one is only taken when a single record fits, or a single one of
 //! them is on our album, or a single one has an ISRC or the id that a match told of our song [G-307]: the stream's
-//! service, a playlist entry or a listen (`chorus_store::learnt_ids`). Anything else stays unlinked and opens no question: nobody can tell two such records apart.
+//! service, a playlist entry or a listen (`chorus_store::learnt_ids`). Such a link gives the song no MBID, links no
+//! artist, and goes when no match tells the id any more. Anything else stays unlinked and opens no question: nobody can
+//! tell two such records apart.
 
 use std::collections::HashMap;
 
@@ -62,7 +64,7 @@ impl Metadata {
         if !self.source(source)?.can().kinds.contains(&RecordKind::Recording) {
             return Ok(());
         }
-        self.lift_mistaken(source).await?;
+        self.lift_unfounded(source).await?;
         let due = self.store.songs_to_match(source, crate::scrobble::now(), limit).await?;
         if due.is_empty() {
             return Ok(());
@@ -91,14 +93,12 @@ impl Metadata {
         Ok(())
     }
 
-    /// Take back the links that rested on an id of a match somebody has put right since.
-    async fn lift_mistaken(&self, source: Source) -> Result<(), MetadataError> {
-        for event in self.store.links_mistaken(source).await? {
+    /// Take back the links whose reason was an id that no match tells of the song any more.
+    async fn lift_unfounded(&self, source: Source) -> Result<(), MetadataError> {
+        for (song, record) in self.store.links_without_reason(source).await? {
             let mut tx = self.store.write().await?;
-            match tx.undo_event(event, &Actor::Auto).await {
-                Ok(_) => tx.commit().await?,
-                Err(e) => warn!(error = %e, event, "a link that rested on a wrong match can't be taken back"),
-            }
+            tx.lapse_song_link(song, &record).await?;
+            tx.commit().await?;
         }
         Ok(())
     }
@@ -161,7 +161,9 @@ impl Metadata {
             let method = if exact && by.is_none() { LinkMethod::Isrc } else { LinkMethod::Text };
             let link = |entity, id, record| SourceLink { entity, id, record, method, confidence: *confidence };
             let mut links = vec![link(EntityKind::Recording, ask.recording, record.reference.clone())];
-            links.extend(credited(record, &artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
+            // An id that a match told is too little to say who the artists are.
+            let artists = if by.is_some() { &[][..] } else { &artists };
+            links.extend(credited(record, artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
             let why = Decision {
                 actor: Actor::Auto,
                 evidence: evidence.clone(),

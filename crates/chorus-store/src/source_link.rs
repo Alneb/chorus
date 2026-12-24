@@ -2,6 +2,7 @@
 //!
 //! * One decision links several things at once (an album, its edition, its recordings): **one
 //!   event**, one undo ([`WriteTx::link_source`]).
+//! * A link whose reason is gone lapses ([`WriteTx::lapse_song_link`]): nothing is refused.
 //! * An undone or lifted link leaves `blocked` rows: no rule makes that pair again (a person may),
 //!   and the pair becomes a negative training label.
 //! * Linking to MusicBrainz also fills an empty `mbid` column. One another entity already has is
@@ -106,7 +107,10 @@ impl WriteTx {
                 self.delete_link_row(row, &mut steps).await?;
             }
             self.insert_link(l, event, why, &mut steps).await?;
-            done.taken += usize::from(!self.fill_mbid(l, &mut steps).await?);
+            // A scan puts a file with this MBID to the song that has it: too much for an id only a match told [G-307].
+            if why.features.as_ref().is_none_or(|f| f["told"].is_null()) {
+                done.taken += usize::from(!self.fill_mbid(l, &mut steps).await?);
+            }
             self.record_linked(l.entity, l.id);
         }
         self.save_steps(event, &steps).await?;
@@ -150,28 +154,48 @@ impl WriteTx {
             }
             match event {
                 Some(e) if whole => made.push(self.undo_event(e, actor).await?),
-                _ => made.push(self.lift_link(entity, id, row, &record, actor).await?),
+                _ => made.push(self.lift_link((entity, id), row, &record, &Decision::by_hand(actor), true).await?),
             }
         }
         Ok(made)
     }
 
+    /// The reason a song was linked to `record` is gone. Nobody said that they differ: nothing is refused, and the
+    /// song is asked about again like any that wasn't found.
+    pub async fn lapse_song_link(&mut self, song: i64, record: &RecordRef) -> Result<()> {
+        let links = self.links_of(EntityKind::Recording, song, record.source).await?;
+        let Some((row, ..)) = links.into_iter().find(|(_, r, _)| r == record) else { return Ok(()) };
+        let why = Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
+        self.lift_link((EntityKind::Recording, song), row, record, &why, false).await?;
+        let key: String =
+            sqlx::query_scalar("SELECT 'recording:' || uuid || ':' || ifnull(isrc, '') FROM recording WHERE id = ?")
+                .bind(song)
+                .fetch_one(self.conn())
+                .await?;
+        self.put_lookup(record.source, &key, LookupAnswer::NotFound).await
+    }
+
+    /// Take a link back, and with `refuse` keep the pair from being linked again.
     async fn lift_link(
         &mut self,
-        entity: EntityKind,
-        id: i64,
+        (entity, id): (EntityKind, i64),
         row: i64,
         record: &RecordRef,
-        actor: &Actor,
+        why: &Decision,
+        refuse: bool,
     ) -> Result<i64> {
-        let why = Decision::by_hand(actor);
         let named = json!([[entity.as_str(), id, record.kind.as_str(), record.external_id()]]);
         let payload = json!({"entity": entity.as_str(), "id": id, "action": UNLINK, "source": record.source.as_str(),
                              "links": named, "at": self.now().0});
-        let event = self.link_event(&payload, &why).await?;
+        let event = self.link_event(&payload, why).await?;
         let mut steps = Vec::new();
         self.delete_link_row(row, &mut steps).await?;
         self.clear_mbid(entity, id, record, &mut steps).await?;
+        if !refuse {
+            self.save_steps(event, &steps).await?;
+            self.unsaid(&payload).await?;
+            return Ok(event);
+        }
         // The refusal is part of the event: undoing it makes room for the link again.
         let refusal = SourceLink { entity, id, record: record.clone(), method: LinkMethod::User, confidence: 0.0 };
         let blocked = self.write_link(&refusal, BLOCKED, None, None).await?;
@@ -197,6 +221,12 @@ impl WriteTx {
 
     /// The links of `payload` are gone and their pairs blocked: drop what the source said, label them.
     async fn after_lifted(&mut self, payload: &Value) -> Result<()> {
+        self.unsaid(payload).await?;
+        self.label_link(payload, false, "undo").await
+    }
+
+    /// What the source said through the links of `payload` counts no more.
+    async fn unsaid(&mut self, payload: &Value) -> Result<()> {
         let now = self.now().0;
         for row in named_links(payload)? {
             let sql = format!(
@@ -213,7 +243,7 @@ impl WriteTx {
             self.touch_claimed(row.entity, row.id).await?;
             self.record_linked(row.entity, row.id);
         }
-        self.label_link(payload, false, "undo").await
+        Ok(())
     }
 
     /// An unlink was undone: what it superseded is current again.

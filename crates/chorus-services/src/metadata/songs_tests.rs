@@ -199,7 +199,7 @@ impl MetadataSource for Twice {
 }
 
 /// Of records that fit alike, the one with the ISRC the song's stream tells is taken. The ISRC itself is never asked
-/// by, and the link goes when the ISRC turns out to be another song's.
+/// by, and the link goes when the ISRC is told of the song no more.
 #[tokio::test]
 async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     let (store, _dir) = store().await;
@@ -228,11 +228,10 @@ async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     assert!(link.confidence <= 0.9);
     assert!(linked(other).await.is_none());
 
-    // Told of nobody now: that says nothing against the link.
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert!(linked(song).await.is_some(), "it stays while its reason does");
+    // The service tells another one now.
     says("4IJI6soiQhI", "GBBKS0700009").await;
     metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
-    assert!(linked(song).await.is_some());
-    says("4IJI6soiQh2", TOLD).await;
-    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
-    assert!(linked(song).await.is_none(), "it is the other song's");
+    assert!(linked(song).await.is_none());
 }

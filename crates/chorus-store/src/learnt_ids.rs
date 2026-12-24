@@ -4,8 +4,8 @@
 //! They are weak: no rule merges songs by them (`external_id`, which the rules read, never gets one), and they only
 //! tell which of several records that fit a song anyway is its own. The service's ISRC is a claim of the stream's row;
 //! the others are read where they stand, so an entry or a listen that is matched to another song says nothing here
-//! any more. A link that rested on such an id goes when the id turns out to be another song's
-//! ([`Store::links_mistaken`]).
+//! any more. A link that rested on such an id goes when no match tells the id of the song any more
+//! ([`Store::links_without_reason`]).
 
 use chorus_domain::id::{Isrc, Mbid, RecordingId};
 use chorus_domain::stream::StreamRef;
@@ -16,26 +16,38 @@ use crate::claim::{NewClaim, Origin};
 use crate::merge::Step;
 use crate::{Result, Store, StoreError, WriteTx};
 
-/// Every id a match tells, and the song it was matched to. Listens chorus counted itself repeat what the library says.
-const TOLD: &str = "SELECT c.value AS id, c.recording_id FROM claim c JOIN source_record s ON s.id = c.record_id
-      WHERE s.kind = 'stream_row' AND c.field = 'isrc' AND c.superseded_at IS NULL AND c.recording_id IS NOT NULL
-     UNION ALL
-     SELECT upper(replace(e.hints ->> '$.isrc', '-', '')), e.recording_id FROM playlist_entry e
+/// The stream that a `stream_row` claim (`c`, its row `s`) is about still stands at the claim's song. A merge or its undo
+/// may have moved it since.
+const STANDS: &str = "EXISTS (SELECT 1 FROM copy p WHERE p.recording_id = c.recording_id AND p.file_id IS NULL
+    AND p.provider_ref = s.external_id
+    AND p.provider = CASE s.source WHEN 'bandcamp_stream' THEN 'bandcamp' ELSE s.source END)";
+
+/// Every id a playlist entry or a listen tells, and the song it was matched to. Matches of listens that chorus itself
+/// calls doubtful (under 0.9) tell nothing, and listens it counted itself repeat what the library says.
+const TOLD: &str = "SELECT upper(replace(e.hints ->> '$.isrc', '-', '')), e.recording_id FROM playlist_entry e
       WHERE e.recording_id IS NOT NULL AND e.hints ->> '$.isrc' IS NOT NULL
      UNION ALL
      SELECT lower(e.hints ->> '$.recording_mbid'), e.recording_id FROM playlist_entry e
       WHERE e.recording_id IS NOT NULL AND e.hints ->> '$.recording_mbid' IS NOT NULL
      UNION ALL
      SELECT l.isrc, k.recording_id FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
-      WHERE l.origin <> 'played' AND l.isrc IS NOT NULL
+      WHERE k.confidence >= 0.9 AND l.origin <> 'played' AND l.isrc IS NOT NULL
      UNION ALL
      SELECT l.recording_mbid, k.recording_id FROM listen_link k
        JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
-      WHERE l.origin <> 'played' AND l.recording_mbid IS NOT NULL";
+      WHERE k.confidence >= 0.9 AND l.origin <> 'played' AND l.recording_mbid IS NOT NULL";
 
-/// The ids told of one song. SQLite puts the condition into every part of [`TOLD`], where an index serves it.
+/// The ids told of one song. SQLite puts the condition into every part of the union, where an index serves it.
 fn told_of_one() -> String {
-    format!("SELECT DISTINCT id FROM ({TOLD}) WHERE recording_id = ? ORDER BY id")
+    format!(
+        "SELECT DISTINCT id FROM (
+             SELECT c.value AS id, c.recording_id FROM claim c JOIN source_record s ON s.id = c.record_id
+              WHERE s.kind = 'stream_row' AND c.field = 'isrc' AND c.superseded_at IS NULL
+                AND c.recording_id IS NOT NULL AND {STANDS}
+             UNION ALL
+             {TOLD})
+          WHERE recording_id = ? ORDER BY id"
+    )
 }
 
 impl WriteTx {
@@ -97,48 +109,41 @@ impl Store {
 
     /// An ISRC of this song, the surest there is: its files', else what a source says of it now.
     pub async fn isrc_of(&self, recording: RecordingId) -> Result<Option<Isrc>> {
-        let isrc: Option<String> = sqlx::query_scalar(
+        let isrc: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT value FROM (
                  SELECT value, 0 AS rank, id FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc'
                  UNION ALL
                  SELECT c.value, CASE WHEN s.kind = 'stream_row' THEN 2 ELSE 1 END, c.id FROM claim c
                    LEFT JOIN source_record s ON s.id = c.record_id
-                  WHERE c.recording_id = ?1 AND c.field = 'isrc' AND c.superseded_at IS NULL)
-              ORDER BY rank, id LIMIT 1",
-        )
+                  WHERE c.recording_id = ?1 AND c.field = 'isrc' AND c.superseded_at IS NULL
+                    AND (s.kind IS NOT 'stream_row' OR {STANDS}))
+              ORDER BY rank, id LIMIT 1"
+        )))
         .bind(recording.raw())
         .fetch_optional(self.reader())
         .await?;
         Ok(isrc.and_then(|i| Isrc::parse(&i).ok()))
     }
 
-    /// The events that linked a song to `source` because of an id told of it (`features.told`), where the id is told of
-    /// another song now and not of this one: the match it came from was put right.
-    pub async fn links_mistaken(&self, source: Source) -> Result<Vec<i64>> {
-        let resting: Vec<(i64, i64, String)> = sqlx::query_as(
-            "SELECT recording_id, event_id, features ->> '$.told' FROM source_link
+    /// The songs linked to a record of `source` because of an id told of them (`features.told`) that no match tells of
+    /// them any more, with the record.
+    pub async fn links_without_reason(&self, source: Source) -> Result<Vec<(i64, RecordRef)>> {
+        let resting: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT recording_id, external_id, features ->> '$.told' FROM source_link
               WHERE source = ? AND kind = 'recording' AND state = 'linked' AND method = 'text'
-                AND recording_id IS NOT NULL AND event_id IS NOT NULL AND features ->> '$.told' IS NOT NULL",
+                AND recording_id IS NOT NULL AND features ->> '$.told' IS NOT NULL ORDER BY id",
         )
         .bind(source.as_str())
         .fetch_all(self.reader())
         .await?;
-        let mut lost = Vec::new();
-        for (song, event, id) in resting {
+        let mut gone = Vec::new();
+        for (song, record, id) in resting {
             if !self.ids_told(song).await?.contains(&id) {
-                lost.push((event, id));
+                let record = RecordRef::new(source, RecordKind::Recording, record);
+                gone.push((song, record.map_err(|_| StoreError::NotFound("record"))?));
             }
         }
-        // Mostly none, and this reads every listen.
-        if lost.is_empty() {
-            return Ok(Vec::new());
-        }
-        let sql = format!(
-            "SELECT DISTINCT r.value ->> 0 FROM json_each(?) r
-              WHERE r.value ->> 1 IN (SELECT id FROM ({TOLD}) WHERE id IS NOT NULL) ORDER BY 1"
-        );
-        let lost = crate::browse::json_list(&lost)?;
-        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(lost).fetch_all(self.reader()).await?)
+        Ok(gone)
     }
 }
 
@@ -146,12 +151,12 @@ impl Store {
 mod tests {
     use chorus_domain::entity::Copy;
     use chorus_domain::id::Id;
-    use chorus_domain::time::DurationMs;
-    use chorus_metadata::model::EntityKind;
+    use chorus_domain::time::{DurationMs, UnixMs};
+    use chorus_metadata::model::{EntityKind, LinkMethod};
 
     use super::*;
     use crate::testutil::{artist, store};
-    use crate::{Actor, Materialised, NewStream, SeparateCopies, TrackPlace};
+    use crate::{Actor, Decision, Materialised, MergeKind, NewStream, SeparateCopies, SourceLink, TrackPlace};
 
     const ISRC: &str = "QZES71982312";
 
@@ -198,6 +203,58 @@ mod tests {
         // Nothing here to say it of.
         let mut tx = store.write().await.unwrap();
         tx.keep_stream_isrc(&"soundcloud:9".parse().unwrap(), &Isrc::parse(ISRC).unwrap()).await.unwrap();
+    }
+
+    /// A stream that was only one song with another by a merge takes its ISRC back when that is undone.
+    #[tokio::test]
+    async fn an_undone_merge_leaves_no_isrc_behind() {
+        let (store, _dir) = store().await;
+        let one = found(&store, "soundcloud:1", "Archangel", None).await.recording;
+        let two = found(&store, "soundcloud:2", "Near Dark", None).await.recording;
+        let mut tx = store.write().await.unwrap();
+        let why = Decision::by_hand(&Actor::Auto);
+        let event = tx.merge(MergeKind::Recording, two.raw(), one.raw(), &why).await.unwrap();
+        tx.keep_stream_isrc(&"soundcloud:2".parse().unwrap(), &Isrc::parse(ISRC).unwrap()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(told(&store, one).await, [ISRC]);
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(told(&store, one).await.is_empty(), "the stream is the other song's");
+        assert_eq!(store.isrc_of(one).await.unwrap(), None);
+    }
+
+    /// A link chosen by a told id gives the song no MBID, by which a scan would put a file to it, and goes with what
+    /// told it. The pair isn't refused.
+    #[tokio::test]
+    async fn a_link_by_a_told_id_names_no_mbid_and_lapses() {
+        const RECORD: &str = "11111111-1111-4111-8111-111111111111";
+        let (store, _dir) = store().await;
+        let song = found(&store, "soundcloud:1", "Archangel", Some(ISRC)).await.recording.raw();
+        let record = RecordRef::new(Source::MusicBrainz, RecordKind::Recording, RECORD).unwrap();
+        let (entity, method) = (EntityKind::Recording, LinkMethod::Text);
+        let link = SourceLink { entity, id: song, record: record.clone(), method, confidence: 0.9 };
+        let why = Decision { features: Some(json!({ "told": ISRC })), ..Decision::by_hand(&Actor::Auto) };
+        let mut tx = store.write().await.unwrap();
+        tx.link_source((EntityKind::Recording, song), &[link], &why).await.unwrap();
+        tx.commit().await.unwrap();
+        let mbid: Option<String> = sqlx::query_scalar("SELECT mbid FROM recording WHERE id = ?")
+            .bind(song)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(mbid, None);
+        assert!(store.links_without_reason(Source::MusicBrainz).await.unwrap().is_empty());
+        found(&store, "soundcloud:1", "Archangel", Some("QZES71982313")).await;
+        assert_eq!(store.links_without_reason(Source::MusicBrainz).await.unwrap(), [(song, record.clone())]);
+        let mut tx = store.write().await.unwrap();
+        tx.lapse_song_link(song, &record).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.source_links(EntityKind::Recording, song).await.unwrap().is_empty(), "nor is it refused");
+        let now = crate::now();
+        assert!(store.songs_to_match(Source::MusicBrainz, now, 9).await.unwrap().is_empty());
+        let later = UnixMs(now.0 + 8 * 24 * 3_600_000);
+        assert_eq!(store.songs_to_match(Source::MusicBrainz, later, 9).await.unwrap().len(), 1, "asked about again");
     }
 
     /// Asked for every song that is matched: a part that read all the listens would take far too long.
