@@ -42,14 +42,6 @@ impl AuthMode {
         }
     }
 
-    /// Whether the trusted proxy's `Remote-User` is read at all.
-    pub const fn reads_remote_user(self) -> bool {
-        match self {
-            Self::ProxyHeader => true,
-            Self::Local | Self::Oidc | Self::OidcGated => false,
-        }
-    }
-
     /// Whether the web UI sends a browser without a session straight to the identity provider
     /// (no chorus login page).
     pub const fn redirects_to_idp(self) -> bool {
@@ -67,7 +59,7 @@ impl AuthMode {
         }
     }
 
-    /// Whether this mode needs trusted proxy addresses (`--trusted-proxy`).
+    /// Whether this mode reads `Remote-User`, and so needs trusted proxy addresses (`--trusted-proxy`).
     pub const fn needs_trusted_proxy(self) -> bool {
         match self {
             Self::ProxyHeader => true,
@@ -90,15 +82,15 @@ mod tests {
         for m in [AuthMode::Oidc, AuthMode::OidcGated, AuthMode::ProxyHeader] {
             assert!(!m.offers(LoginMethod::Password), "{m}: password login only in local mode");
         }
-        assert!(AuthMode::OidcGated.offers(LoginMethod::Oidc) && !AuthMode::OidcGated.reads_remote_user());
+        assert!(AuthMode::OidcGated.offers(LoginMethod::Oidc) && !AuthMode::OidcGated.needs_trusted_proxy());
         assert_eq!(
-            AuthMode::ALL.iter().filter(|m| m.reads_remote_user()).collect::<Vec<_>>(),
+            AuthMode::ALL.iter().filter(|m| m.needs_trusted_proxy()).collect::<Vec<_>>(),
             [&AuthMode::ProxyHeader]
         );
         assert_eq!(AuthMode::parse("oidc-gated"), Some(AuthMode::OidcGated));
         for m in AuthMode::ALL {
             assert_eq!(m.needs_oidc(), m.offers(LoginMethod::Oidc), "{m}");
-            assert_eq!(m.needs_trusted_proxy(), m.reads_remote_user(), "{m}");
+            assert_eq!(m.needs_trusted_proxy(), m.offers(LoginMethod::Proxy), "{m}");
         }
     }
 }

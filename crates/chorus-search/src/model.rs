@@ -69,15 +69,6 @@ pub struct Weights {
     pub footprint: f32,
 }
 
-impl Weights {
-    /// The most the importance half can add. The defaults keep it below the smallest gap between
-    /// text tiers (a whole-word name match against a whole-word credit-only match), so importance
-    /// reorders close matches and never lifts a clearly worse one (a ranking test pins this).
-    pub fn importance_max(&self) -> f32 {
-        self.library_depth + self.recency + self.footprint
-    }
-}
-
 impl Default for Weights {
     fn default() -> Self {
         Self {

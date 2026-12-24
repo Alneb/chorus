@@ -59,7 +59,7 @@ much of the word was typed.
 | `coverage` | 0.5 | the share of the name that the query covers |
 | `start` | 0.25 | the share of query words that match the name's first words in order |
 
-**Importance.** Each signal is scaled to 0–1, and together they never add more than `importance_max`, 0.35.
+**Importance.** Each signal is scaled to 0–1, and together they never add more than 0.35.
 
 | Signal | Weight | Meaning |
 |---|---|---|

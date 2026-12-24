@@ -66,13 +66,6 @@ pub fn parse_page(json: &str, emit: &mut dyn FnMut(ExternalListen)) -> Result<Im
     Ok(report)
 }
 
-/// `@attr.totalPages` of a fetched page (to know how many to fetch).
-pub fn total_pages(json: &str) -> Option<u32> {
-    let v: Value = serde_json::from_str(json).ok()?;
-    let p = &v["recenttracks"]["@attr"]["totalPages"];
-    p.as_u64().or_else(|| p.as_str()?.parse().ok()).and_then(|n| u32::try_from(n).ok())
-}
-
 fn page(json: &str, report: &mut ImportReport, emit: &mut dyn FnMut(ExternalListen)) -> Result<(), ImportError> {
     let v: Value =
         serde_json::from_str(json).map_err(|e| ImportError::Json { row: report.rows, message: e.to_string() })?;
@@ -138,7 +131,6 @@ mod tests {
         assert_eq!(ls[0].recording_mbid, None, "\"\" is no MBID");
         assert_eq!(ls[1].artist, "Extended Artist", "extended=1 names the artist under `name`");
         assert_eq!(ls[1].artist_mbids, ["a74b1b7f-71a5-4011-9441-d0b5e4122711"]);
-        assert_eq!(total_pages(PAGE), Some(3));
     }
 
     #[test]

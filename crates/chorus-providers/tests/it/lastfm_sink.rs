@@ -180,7 +180,7 @@ async fn web_auth_gets_a_session_key() {
     let token = c.get_token().await.unwrap();
     let url = c.auth_url(&token);
     assert_eq!(url, "https://auth.example.invalid/api/auth/?api_key=test-api-key&token=test-request-token");
-    let session = c.get_session(&token).await.unwrap();
+    let session = c.poll_session(&token).await.unwrap().expect("approved");
     assert_eq!((session.name.as_str(), session.key.expose().as_str()), ("synthetic-user", "new-session-key"));
     let seen = m.seen();
     assert!(seen.iter().all(|s| s.method == "GET" && signature_ok(s)), "auth calls are signed GETs");
@@ -233,7 +233,6 @@ async fn recent_tracks_pages_feed_the_importer() {
     let mut n = 0;
     let report = chorus_providers::import::lastfm::parse_page(&raw, &mut |_| n += 1).unwrap();
     assert_eq!((report.listens, n), (2, 2));
-    assert_eq!(chorus_providers::import::lastfm::total_pages(&raw), Some(3));
 }
 
 #[tokio::test]

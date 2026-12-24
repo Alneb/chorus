@@ -9,7 +9,7 @@
 //!   `<name><value>`, the shared secret appended, MD5, lowercase hex.
 //! * **Batches:** up to [`MAX_SCROBBLES_PER_REQUEST`] scrobbles in array notation.
 //! * **Session key:** the web-auth flow ([`LastFm::get_token`] → the person approves at
-//!   [`LastFm::auth_url`] → [`LastFm::get_session`]), not `auth.getMobileSession`: chorus never
+//!   [`LastFm::auth_url`] → [`LastFm::poll_session`]), not `auth.getMobileSession`: chorus never
 //!   sees the Last.fm password, and getMobileSession is documented "for standalone mobile devices
 //!   only". Session keys don't expire unless the person revokes them.
 //! * **Errors** are read from the body whatever the HTTP status (the docs: "you must inspect the
@@ -203,15 +203,9 @@ impl LastFm {
         format!("{}?api_key={}&token={}", self.auth_url, self.account.api_key.expose(), token.expose())
     }
 
-    /// Step 3: after approval, the session key (keep it; it doesn't expire).
-    pub async fn get_session(&self, token: &Secret<String>) -> Result<Session, ProviderError> {
-        let params = BTreeMap::from([("token".to_owned(), token.expose().clone())]);
-        let v = self.call("auth.getSession", params, Signed::Yes, Method::Get).await?;
-        session_of(&v)
-    }
-
-    /// Step 3 while waiting for the person: `Ok(None)` as long as Last.fm says the token is
-    /// not authorised yet (lfm error 14); any other error is returned (15: the token expired).
+    /// Step 3, while waiting for the person: the session key (keep it; it doesn't expire), or
+    /// `Ok(None)` as long as Last.fm says the token is not authorised yet (lfm error 14); any other
+    /// error is returned (15: the token expired).
     pub async fn poll_session(&self, token: &Secret<String>) -> Result<Option<Session>, ProviderError> {
         let params = BTreeMap::from([("token".to_owned(), token.expose().clone())]);
         match self.call_coded("auth.getSession", params, Signed::Yes, Method::Get).await {

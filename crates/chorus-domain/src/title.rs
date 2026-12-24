@@ -171,10 +171,6 @@ impl Title {
             .unwrap_or(RecordingVersion::Original)
     }
 
-    pub fn is_remaster(&self) -> bool {
-        self.decorations.contains(&Decoration::Remaster)
-    }
-
     /// An album title marked as another edition of the same album: an edition or remaster word.
     pub fn has_edition_word(&self) -> bool {
         self.edition || self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
@@ -718,8 +714,9 @@ mod tests {
         for (t, v) in cases {
             assert_eq!(Title::parse(t).version(), v, "{t}");
         }
-        assert!(Title::parse("Cloudbusting - 2018 Remaster").is_remaster());
-        assert!(Title::parse("Canción (Remasterizado 2015)").is_remaster());
+        for t in ["Cloudbusting - 2018 Remaster", "Canción (Remasterizado 2015)"] {
+            assert!(Title::parse(t).decorations.contains(&Decoration::Remaster), "{t}");
+        }
     }
 
     /// The edition groups of a real library.

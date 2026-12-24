@@ -140,7 +140,10 @@ mod tests {
         );
         assert_eq!(ids(&idx, "halo"), [1, 2]);
         let w = Weights::default();
-        assert!(w.importance_max() < w.field[Field::Name as usize] - w.field[Field::Credit as usize] + w.coverage);
+        // The most importance can add stays below the smallest gap between two kinds of match: it
+        // orders close matches and never lifts a clearly worse one.
+        let most = w.library_depth + w.recency + w.footprint;
+        assert!(most < w.field[Field::Name as usize] - w.field[Field::Credit as usize] + w.coverage);
     }
 
     #[test]

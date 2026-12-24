@@ -91,8 +91,9 @@ impl WriteTx {
         std::mem::take(&mut self.touched)
     }
 
-    /// How many distinct changes are pending (for tests and progress logs).
-    pub fn pending_changes(&self) -> usize {
+    /// How many distinct changes are pending.
+    #[cfg(test)]
+    pub(crate) fn pending_changes(&self) -> usize {
         self.seen.len()
     }
 

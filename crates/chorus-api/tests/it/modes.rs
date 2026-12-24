@@ -64,7 +64,7 @@ async fn each_mode_offers_its_logins_and_only_proxy_header_reads_remote_user() {
         // `Remote-User` from the would-be proxy: believed only in proxy-header.
         let me = Request::get("/api/me").header("remote-user", "owner").body(Body::empty()).unwrap();
         let (st, body) = call(&app, from_peer(me, PROXY)).await;
-        let want = if mode.reads_remote_user() { StatusCode::OK } else { StatusCode::UNAUTHORIZED };
+        let want = if mode.needs_trusted_proxy() { StatusCode::OK } else { StatusCode::UNAUTHORIZED };
         assert_eq!(st, want, "{mode}: {body}");
 
         // Device API keys work in every mode.

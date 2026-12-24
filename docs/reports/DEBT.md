@@ -19,7 +19,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files doing several unrelated jobs (cohesion split candidates) | 5 | 5 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 40 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 10 | 10 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 4 | 4 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 8 | 8 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
@@ -102,7 +102,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:426 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:427 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:378 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -175,7 +175,7 @@ None.
 ### Files over 1000 lines (4)
 
 - `crates/chorus-store/src/library.rs 1306 lines`
-- `crates/chorus-store/src/scrobble.rs 1194 lines`
+- `crates/chorus-store/src/scrobble.rs 1195 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`
 - `crates/chorus-api/tests/it/edits.rs 1059 lines`
 
@@ -321,14 +321,14 @@ None.
 - `crates/chorus-api/src/lyrics.rs:87-94 = crates/chorus-api/src/lyrics.rs:113-118 (8 lines)`
 - `crates/chorus-store/src/browse.rs:331-338 = crates/chorus-store/src/browse.rs:381-388 (8 lines)`
 - `crates/chorus-store/src/browse.rs:487-494 = crates/chorus-store/src/browse.rs:516-523 (8 lines)`
-- `crates/chorus-store/src/catalog/copies.rs:37-44 = crates/chorus-wire/src/catalog.rs:273-280 (8 lines)`
+- `crates/chorus-store/src/catalog/copies.rs:38-45 = crates/chorus-wire/src/catalog.rs:273-280 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:151-157 = crates/chorus-api/src/per_user.rs:166-172 (7 lines)`
 - `crates/chorus-auth/src/lib.rs:110-116 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
 - `crates/chorus-client-core/Cargo.toml:69-75 = crates/chorus-tui/Cargo.toml:36-42 (7 lines)`
 - `crates/chorus-lb/src/audioscrobbler.rs:279-285 = crates/chorus-subsonic/src/response.rs:149-155 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:510-516 = crates/chorus-store/src/catalog/copies.rs:81-87 (7 lines)`
+- `crates/chorus-store/src/catalog.rs:510-516 = crates/chorus-store/src/catalog/copies.rs:88-94 (7 lines)`
 - `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:72-78 (7 lines)`
 - `crates/chorus-store/src/claim.rs:520-526 = crates/chorus-store/src/source_link.rs:718-724 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`
@@ -360,18 +360,12 @@ None.
 
 None.
 
-### Public functions only tests call (10)
+### Public functions only tests call (4)
 
 - `Api::check_extractor crates/chorus-client-core/src/api/admin.rs:99`
 - `SyncEngine::with_pages crates/chorus-client-core/src/sync.rs:364`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:120`
-- `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
-- `Title::is_remaster crates/chorus-domain/src/title.rs:174`
-- `lastfm::total_pages crates/chorus-providers/src/import/lastfm.rs:70`
-- `LastFm::get_session crates/chorus-providers/src/lastfm.rs:207`
-- `LastFm::recent_tracks_page crates/chorus-providers/src/lastfm.rs:226`
-- `Weights::importance_max crates/chorus-search/src/model.rs:76`
-- `WriteTx::pending_changes crates/chorus-store/src/write.rs:95`
+- `LastFm::recent_tracks_page crates/chorus-providers/src/lastfm.rs:219`
 
 ### Functions with cyclomatic complexity over 15 (43)
 
