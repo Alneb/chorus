@@ -34,7 +34,7 @@ KINDS = ["artist", "release_group", "release", "recording"]
 # Measured and Evidence policies (test_metadata_report.py checks this against consensus.rs).
 NOT_ONE_VALUE = {
     "artist": {"alias", "genre", "link"},
-    "release_group": {"secondary_type", "genre", "link"},
+    "release_group": {"secondary_type", "genre", "link", "series"},
     "release": set(),
     "recording": {"isrc", "external_id", "genre", "duration"},
     "track": {"stream_length"},
