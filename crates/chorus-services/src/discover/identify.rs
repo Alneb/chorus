@@ -208,13 +208,8 @@ fn named(hints: &EntryHints) -> Option<(&str, &str)> {
     (title != artist || !["undefined", "null"].contains(&title)).then_some((title, artist))
 }
 
-/// [`judge`] for the song `hints` name.
-pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
-    judge_read(hints, &[], names, rows)
-}
-
-/// [`judge_hints`] for a song that is also called as `readings` say.
-fn judge_read(hints: &EntryHints, readings: &[Reading], names: &Aliases, rows: &[RemoteHit]) -> Identified {
+/// [`judge_as`] for the song `hints` name, which is also called as `readings` say.
+pub(super) fn judge_read(hints: &EntryHints, readings: &[Reading], names: &Aliases, rows: &[RemoteHit]) -> Identified {
     let Some((title, artist)) = named(hints) else {
         return Identified::NotFound(NotFound::NoName);
     };
@@ -224,10 +219,6 @@ fn judge_read(hints: &EntryHints, readings: &[Reading], names: &Aliases, rows: &
 
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
 /// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
-pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
-    judge_as(wanted, &[], names, hits)
-}
-
 fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
@@ -311,13 +302,20 @@ impl Discover {
 
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
+        self.identify_by(hints, names, true).await
+    }
+
+    /// As [`Self::identify_as`]. The other names the song has by its ISRC always count for the rows; the services are
+    /// asked once more in those words only if `ask_again`.
+    pub(crate) async fn identify_by(&self, hints: &EntryHints, names: &Aliases, ask_again: bool) -> Result<Identified> {
         let Some((title, artist)) = named(hints) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let readings = self.readings(hints, names).await;
         let mut answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
         let mut found = judge_read(hints, &readings, names, &answer.hits);
-        if !matches!(found, Identified::Sure(_))
+        if ask_again
+            && !matches!(found, Identified::Sure(_))
             && let Some(words) = other_words(hints, &readings)
         {
             let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -352,6 +350,14 @@ mod tests {
     use chorus_domain::title::RecordingVersion;
 
     use super::*;
+
+    fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
+        judge_as(wanted, &[], names, hits)
+    }
+
+    fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+        judge_read(hints, &[], names, rows)
+    }
 
     fn row(title: &str, artist: &str, ms: u64, version: RecordingVersion) -> RemoteHit {
         RemoteHit {
