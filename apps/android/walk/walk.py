@@ -388,7 +388,7 @@ def about_a_song(p: Phone) -> None:
     # Who wrote it leads to what else they wrote.
     p.tap("Ada Moor")
     p.see("Shuffle")
-    p.see("Songs")
+    p.reach("Songs")
     look(p, "composer")
 
 
