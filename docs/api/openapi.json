@@ -13889,7 +13889,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Follow",
+        "summary": "Follow a public ListenBrainz playlist: a playlist of the caller's with its songs, which nobody changes here\nand which is read again now and then.",
         "operationId": "follow_playlist",
         "requestBody": {
           "content": {
@@ -13912,6 +13912,7 @@
             }
           },
           "400": {
+            "description": "no public playlist there",
             "content": {
               "application/json": {
                 "schema": {
@@ -13930,6 +13931,7 @@
             }
           },
           "409": {
+            "description": "you have it already",
             "content": {
               "application/json": {
                 "schema": {
@@ -13939,6 +13941,7 @@
             }
           },
           "502": {
+            "description": "ListenBrainz didn't answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -14872,7 +14875,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Put",
+        "summary": "Put a playlist on ListenBrainz with the owner's account there, and keep it up to date from then on; again, to\nchange whether it is public (owner only). Songs unknown to MusicBrainz are left out.",
         "operationId": "put_on_listenbrainz",
         "parameters": [
           {
@@ -14905,6 +14908,7 @@
             }
           },
           "400": {
+            "description": "none of its songs can go there, or it comes from there",
             "content": {
               "application/json": {
                 "schema": {
@@ -14932,6 +14936,7 @@
             }
           },
           "409": {
+            "description": "no ListenBrainz account of yours to do it with",
             "content": {
               "application/json": {
                 "schema": {
@@ -14941,6 +14946,7 @@
             }
           },
           "502": {
+            "description": "ListenBrainz refused or didn't answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -14965,7 +14971,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Off",
+        "summary": "Stop keeping a playlist at ListenBrainz (owner only). When it can't be deleted there, nothing changes.",
         "operationId": "take_off_listenbrainz",
         "parameters": [
           {
@@ -14979,6 +14985,7 @@
           {
             "name": "delete",
             "in": "query",
+            "description": "Delete it at ListenBrainz too; else it stays there as it is.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -15006,6 +15013,7 @@
             }
           },
           "409": {
+            "description": "no ListenBrainz account of yours to delete it with",
             "content": {
               "application/json": {
                 "schema": {
@@ -15015,6 +15023,7 @@
             }
           },
           "502": {
+            "description": "ListenBrainz refused or didn't answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -24672,33 +24681,39 @@
       },
       "FollowPlaylist": {
         "type": "object",
+        "description": "`POST /api/playlists/follow`.",
         "required": [
           "address"
         ],
         "properties": {
           "address": {
-            "type": "string"
+            "type": "string",
+            "description": "The address of its page at ListenBrainz."
           }
         }
       },
       "Followed": {
         "type": "object",
+        "description": "Where a followed playlist comes from.",
         "required": [
           "address",
           "gone"
         ],
         "properties": {
           "address": {
-            "type": "string"
+            "type": "string",
+            "description": "Its page."
           },
           "by": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Who made it there."
           },
           "gone": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "It is no longer there, or no longer public: the songs stay as they were."
           }
         }
       },
@@ -28254,6 +28269,7 @@
       },
       "OnListenBrainz": {
         "type": "object",
+        "description": "A playlist as it stands at ListenBrainz, where chorus keeps it up to date.",
         "required": [
           "address",
           "public",
@@ -28264,20 +28280,24 @@
         ],
         "properties": {
           "address": {
-            "type": "string"
+            "type": "string",
+            "description": "Its page."
           },
           "failure": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Why what changed since isn't there yet; it is tried again."
           },
           "gone": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "It was deleted there: nothing is sent until it is put there again."
           },
           "left_out": {
             "type": "integer",
             "format": "int32",
+            "description": "Songs ListenBrainz can't hold: they have no MusicBrainz recording id.",
             "minimum": 0
           },
           "public": {
@@ -29571,6 +29591,17 @@
               "$ref": "#/components/schemas/MemberDto"
             }
           },
+          "on_listenbrainz": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnListenBrainz",
+                "description": "How it stands at ListenBrainz, when its owner put it there (for the owner only)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "playlist": {
             "$ref": "#/components/schemas/PlaylistDto"
           },
@@ -29579,16 +29610,6 @@
               {
                 "$ref": "#/components/schemas/SmartRules",
                 "description": "What fills it (a `smart` one)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "on_listenbrainz": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OnListenBrainz"
               },
               {
                 "type": "null"
@@ -29745,6 +29766,17 @@
               }
             ]
           },
+          "follows": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Followed",
+                "description": "The ListenBrainz playlist it follows: nobody changes its songs here."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/PlaylistUid"
           },
@@ -29783,16 +29815,6 @@
           },
           "updated_at": {
             "$ref": "#/components/schemas/UnixMs"
-          },
-          "follows": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Followed"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         }
       },
@@ -30430,9 +30452,11 @@
       },
       "PutOnListenBrainz": {
         "type": "object",
+        "description": "`PUT /api/playlists/{id}/listenbrainz`.",
         "properties": {
           "public": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Anybody may see it there; else only the owner's account."
           }
         }
       },
@@ -30937,7 +30961,7 @@
           },
           {
             "type": "object",
-            "description": "Shuffle on (an algorithm), another algorithm, or off (`None`). On mid-context, everything\nbut the current track is shuffled; off continues in context order after the current one.",
+            "description": "Shuffle on (an algorithm), another algorithm, or off (`None`). On mid-context, everything\nbut the current track is shuffled; off continues in context order after the current one.\nOf the whole library, only what is still to come is shuffled, and off keeps that order.",
             "required": [
               "op"
             ],
