@@ -758,34 +758,7 @@ impl Store {
                 title: a.title,
             });
         }
-        let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
-        for x in sqlx::query!(
-            r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      cr.role AS "role!: String", cr.credited_as, cr.source AS "source!: String"
-               FROM credit_role cr
-               JOIN artist a ON a.id = cr.artist_id
-               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
-               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
-               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"#,
-            shown,
-            all
-        )
-        .fetch_all(self.reader())
-        .await?
-        {
-            let role = RoleRow {
-                artist_uid: uid_of("artist", x.uid)?,
-                name: x.name,
-                role: wire("credit_role", "role", x.role, CreditRole::parse)?,
-                credited_as: x.credited_as,
-                source: wire("credit_role", "source", x.source, FactSource::parse)?,
-            };
-            // Every file of a song names its composer: once is enough.
-            let known = roles.entry(x.rec).or_default();
-            if !known.contains(&role) {
-                known.push(role);
-            }
-        }
+        let mut roles = self.roles_of(&shown, all).await?;
         let mut versions = self.versions_here(&shown, all).await?;
         let mut related = self.related_here(&shown, all).await?;
         let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
@@ -814,6 +787,39 @@ impl Store {
             out.insert(detail.id, detail);
         }
         Ok(take_in_order(ids, out))
+    }
+
+    /// Who did what on these recordings (a JSON list of row ids), by row id.
+    async fn roles_of(&self, shown: &str, all: bool) -> Result<HashMap<i64, Vec<RoleRow>>> {
+        let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
+        for x in sqlx::query!(
+            r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
+                      cr.role AS "role!: String", cr.credited_as, cr.source AS "source!: String"
+               FROM credit_role cr
+               JOIN artist a ON a.id = cr.artist_id
+               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
+               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"#,
+            shown,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        {
+            let role = RoleRow {
+                artist_uid: uid_of("artist", x.uid)?,
+                name: x.name,
+                role: wire("credit_role", "role", x.role, CreditRole::parse)?,
+                credited_as: x.credited_as,
+                source: wire("credit_role", "source", x.source, FactSource::parse)?,
+            };
+            // Every file of a song names its composer: once is enough.
+            let known = roles.entry(x.rec).or_default();
+            if !known.contains(&role) {
+                known.push(role);
+            }
+        }
+        Ok(roles)
     }
 
     /// The recordings among `ids` the read shows (hidden ones only with `Include`), with their

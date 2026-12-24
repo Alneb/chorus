@@ -17,7 +17,7 @@
 <Load on={changes.library} {load}>
   {#snippet children(albums)}
     {#if albums.length === 0}
-      <p>Every album here has a lossless file.</p>
+      <p>No album of three songs or more is here in lossy files only.</p>
     {:else}
       <ul>
         {#each all ? albums : albums.slice(0, FIRST) as a (a.album.id)}

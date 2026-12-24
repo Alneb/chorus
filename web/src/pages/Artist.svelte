@@ -94,7 +94,7 @@
       <Popular at={`chorus:${id}`} source={of} />
       <!-- One or two songs say nothing about what one plays most. -->
       <Load extra on={changes.history} load={() => mostOf(id)} last={() => mostOf.last(id)}>
-        {#snippet children(songs)}{#if songs.length > 2}<div class="most"><MostPlayed title="You play most" {songs} /></div>{/if}{/snippet}
+        {#snippet children(songs)}{#if songs.length > 2}<div class="most"><MostPlayed title="You play most" {songs} under="album" /></div>{/if}{/snippet}
       </Load>
       <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
       {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}

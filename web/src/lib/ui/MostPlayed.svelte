@@ -6,7 +6,8 @@
   import { player } from "../player";
   import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
-  const { title, songs }: { title: string; songs: readonly Schemas["HeardSong"][] } = $props();
+  /** `under`: what stands under a title. On an artist's page it is the album. */
+  const { title, songs, under = "artist" }: { title: string; songs: readonly Schemas["HeardSong"][]; under?: "artist" | "album" } = $props();
   const FIRST = 5;
 
   function play(from = 0): void {
@@ -22,7 +23,7 @@
     {#each songs.slice(0, FIRST) as { track: t, plays }, i (t.id)}
       <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { play(i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
         <span class="pic"><Cover url={t.cover_url} name={t.album} size={42} /></span>
-        <span><b class="cut title">{t.title}</b><small class="cut">{t.artist}</small></span>
+        <span><b class="cut title">{t.title}</b><small class="cut">{t[under]}</small></span>
         <small class="figures">{count(plays, "play")}</small>
       </button></li>
     {/each}
