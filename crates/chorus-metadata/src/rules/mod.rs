@@ -14,6 +14,7 @@
 mod length;
 pub mod recording;
 pub mod release;
+pub mod untagged;
 
 use chorus_domain::why::{Why, WhySource};
 use serde::{Deserialize, Serialize};
@@ -44,7 +45,7 @@ pub enum Purpose {
     PickOwn,
     /// A playlist entry and a recording.
     MatchPlaylistEntry,
-    /// A tagless file and a fingerprint match (MD5).
+    /// A tagless file and what its name or its sound may be ([`untagged`]).
     IdentifyAudio,
 }
 
