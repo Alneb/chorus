@@ -463,6 +463,7 @@ With the user setting `lb_weeklies`, off by default, chorus brings the playlists
 needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
 - They are looked for every 6 hours and put into the playlist folder `ListenBrainz`, each once.
+- The switch is on the web's playlists page, over "Made for you", and in the settings.
 - Weekly lists leave after 12 weeks. Yearly ones stay. Daily ones aren't taken.
 - A deleted one doesn't come back.
 - Songs that the library lacks are looked up like those of any playlist (§6).

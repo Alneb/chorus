@@ -1,5 +1,7 @@
 //! An artist's page: every album, ours with theirs (a source's discography, else a provider's).
 
+use std::collections::VecDeque;
+
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id, Mbid};
 use chorus_domain::release::PartialDate;
@@ -13,8 +15,8 @@ use chorus_store::{AlbumRow, Editions, KnownArtist, Store};
 
 use super::pictures::record_picture;
 use super::{
-    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, SEARCH_WAIT, Whole,
-    in_time, quietly, unanswered, unknown,
+    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, NEWER_WAIT,
+    SEARCH_WAIT, Whole, in_time, quietly, unanswered, unknown, within,
 };
 use crate::discover::cover::Picture;
 use crate::error::{Result, ServiceError};
@@ -80,12 +82,22 @@ impl Whole<'_> {
         let answer = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?;
         let mut at = None;
         let mut cards: Vec<AlbumCard> = Vec::new();
+        // Every provider's page at once, not one after another.
+        let mut pages: VecDeque<_> = (answer.hits.iter())
+            .filter(|h| NameKey::artist(&h.title) == key)
+            .filter_map(|h| if let RemoteRef::Artist(page) = &h.target { Some(page.clone()) } else { None })
+            .map(|page| {
+                let discover = self.discover.clone();
+                tokio::spawn(async move { discover.artist(&page).await })
+            })
+            .collect();
         for hit in answer.hits {
             match &hit.target {
                 RemoteRef::Artist(page) if NameKey::artist(&hit.title) == key => {
                     at = at.or_else(|| Some(page.clone()));
                     // SoundCloud has no artist pages to read: its albums come as rows.
-                    if let Ok(mut page) = self.discover.artist(page).await {
+                    let Some(asked) = pages.pop_front() else { continue };
+                    if let Ok(Ok(mut page)) = asked.await {
                         // A label's page on Bandcamp lists the records of all its bands.
                         page.albums.retain(|a| {
                             a.target.provider() != ProviderId::Bandcamp
@@ -121,7 +133,13 @@ impl Whole<'_> {
                 m.albums_of_record(&record).await
             };
             let (answer, since) = match patience {
-                Patience::Page => tokio::try_join!(in_time(asked), in_time(since))?,
+                Patience::Page => {
+                    let since = tokio::spawn(since);
+                    let answer = in_time(asked).await?;
+                    // Only the catalogue's list is completed with it.
+                    let wanted = matches!(&answer, Some(Some((_, Source::Catalogue))));
+                    (answer, if wanted { within(NEWER_WAIT, since).await? } else { None })
+                }
                 Patience::Background => (quietly(asked.await)?, quietly(since.await)?),
             };
             let cards = |albums: Vec<Record>| albums.into_iter().filter_map(record_card).collect::<Vec<_>>();

@@ -246,6 +246,33 @@ void test("a song put on a playlist is taken back", () =>
     assert.equal(await held(), 0);
   }));
 
+void test("every playlist is in one list, and folders an import made are tidied", () =>
+  flow("playlist folders", DESK, async (page) => {
+    interface Lists { folders: { id: string; name: string }[]; playlists: { name: string; folder: string | null }[] }
+    const make = async (at: string, data: object): Promise<string> => {
+      const made = await page.context().request.post(at, { data, headers: { Origin: URL } });
+      assert.equal(made.status(), 201);
+      const { id } = JSON.parse(await made.text()) as { id: string };
+      return id;
+    };
+    const top = await make("/api/playlist-folders", { name: "ListenBrainz_recommendations", parent: null });
+    const week = await make("/api/playlist-folders", { name: "W26", parent: top });
+    await make("/api/playlists", { name: "Of that week", folder: week });
+    await page.goto("/playlists");
+    const main = page.getByRole("main");
+    await main.getByText("Of that week").waitFor();
+    assert.equal(await main.getByText("ListenBrainz_recommendations").count(), 0);
+    await main.getByRole("button", { name: "Folders", exact: true }).click();
+    await main.getByText("ListenBrainz").first().waitFor();
+    await main.getByRole("button", { name: "Tidy folders" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Tidy", exact: true }).click();
+    await main.getByRole("button", { name: "Tidy folders" }).waitFor({ state: "detached" });
+    const { folders, playlists } = await ask<Lists>(page, "/api/playlists");
+    assert.deepEqual(folders.map((f) => f.name), ["ListenBrainz"]);
+    assert.equal(playlists.find((p) => p.name === "Of that week")?.folder, folders[0]?.id);
+    await main.getByRole("button", { name: "Folders", exact: true }).click();
+  }));
+
 void test("an album's files are saved as one ZIP", () =>
   flow("files", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
