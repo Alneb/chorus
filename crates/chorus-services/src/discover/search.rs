@@ -14,7 +14,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::provider::ProviderRef;
+use chorus_domain::stream::{ProviderId, RemoteRef, is_link};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::budget::{self, Who};
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
@@ -125,16 +126,25 @@ fn query(text: &str, limit: u8) -> Result<SearchQuery> {
     SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))
 }
 
-/// What a link typed in place of words leads to; words are `None`.
-fn link(text: &str) -> Result<Option<RemoteRef>> {
-    let text = text.trim();
-    if !text.starts_with("https://") && !text.starts_with("http://") {
-        return Ok(None);
+/// What was typed into the search.
+enum Asks<'a> {
+    Words,
+    Page(RemoteRef),
+    /// A Spotify song's id: no service here, but the catalogue file tells which song it is.
+    SpotifySong(&'a str),
+}
+
+fn asks(text: &str) -> Result<Asks<'_>> {
+    if !is_link(text) {
+        return Ok(Asks::Words);
     }
-    RemoteRef::from_url(text).map(Some).ok_or_else(|| {
+    if let Some(id) = ProviderRef::spotify_track(text) {
+        return Ok(Asks::SpotifySong(id));
+    }
+    RemoteRef::from_url(text).map(Asks::Page).ok_or_else(|| {
         ServiceError::Refused(
-            "chorus can’t read this link. It knows songs, albums and artists of YouTube Music and Bandcamp, and \
-             videos of YouTube."
+            "chorus can’t read this link. It knows songs, albums and artists of YouTube Music and Bandcamp, videos \
+             of YouTube and songs of Spotify."
                 .into(),
         )
     })
@@ -144,9 +154,14 @@ impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind. A link is asked for at the provider it leads to.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
-        match link(text)? {
-            Some(at) => self.search_at(|p| p == at.provider(), text.trim(), kinds, limit, deadline).await,
-            None => self.search_at(|_| true, text, kinds, limit, deadline).await,
+        match asks(text)? {
+            Asks::Words => self.search_at(|_| true, text, kinds, limit, deadline).await,
+            Asks::Page(at) => self.search_at(|p| p == at.provider(), text.trim(), kinds, limit, deadline).await,
+            Asks::SpotifySong(id) => {
+                let found = self.spotify_song(id, limit, deadline).await?;
+                let hits = if kinds.tracks { found.hits } else { Vec::new() };
+                Ok(SearchAnswer { query: text.trim().to_owned(), hits, ..found })
+            }
         }
     }
 

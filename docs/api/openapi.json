@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.20"
+    "version": "0.0.21"
   },
   "paths": {
     "/api/admin/background": {
@@ -24940,6 +24940,13 @@
               "null"
             ],
             "description": "Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it\nis, so its name can be searched for there. Missing: this server doesn't show Discogs."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels an album of the library came out on."
           },
           "links": {
             "type": "array",

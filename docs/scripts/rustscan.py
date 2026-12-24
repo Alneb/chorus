@@ -137,7 +137,7 @@ def code_only(line: str, state: dict) -> str:
 
 def scan_file(path: Path) -> FileScan:
     """Every fn with its owner, exact body and line span, plus the file's declared items.
-    `#[cfg(test)]` modules (and everything under `tests/`) are marked as tests. Read once a run: don't change it."""
+    `#[cfg(test)]` and `#[cfg(any(test, …))]` items (and everything under `tests/`) are marked as tests. Read once a run: don't change it."""
     return scan_text(path, path.read_text())
 
 
@@ -159,7 +159,7 @@ def scan_text(path: Path, text: str) -> FileScan:
     for no, line in enumerate(raw, 1):
         code = code_only(line, state)
         stripped = code.strip()
-        if stripped.startswith("#[cfg(test)]"):
+        if stripped.startswith(("#[cfg(test)]", "#[cfg(any(test,")):
             pending_test = True
         im = IMPL_RE.match(code)
         if im:

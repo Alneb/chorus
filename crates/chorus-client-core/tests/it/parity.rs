@@ -176,6 +176,24 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("stream_copy", "media bytes, not data"),
 ];
 
+/// Of these, the reads the mirror still answers, with less than the server says (`flat::answer`).
+const DERIVED: &[&str] = &[
+    "albums",
+    "album",
+    "artists",
+    "artist",
+    "track",
+    "search",
+    "genres",
+    "genre_tracks",
+    "genre_albums",
+    "composers",
+    "composer_tracks",
+];
+
+/// And the ones answered with what this device was told the last time.
+const KEPT: &[&str] = &["list_recording_lyrics"];
+
 /// The flat pages the mirror derives say what the server's do, but for what only it knows.
 /// `genres`: also those, which the mirror asks for only now and then.
 pub(super) async fn flat_pages_agree(api: &Api, mirror: &Mirror, genres: bool) -> Vec<String> {
@@ -503,6 +521,7 @@ async fn the_mirror_answers_like_the_server() {
     assert!(api.genres().await.unwrap().len() > 1 && !api.composers().await.unwrap().is_empty(), "the fixture's");
     let diffs = flat_pages_agree(&api, &mirror, true).await;
     assert!(diffs.is_empty(), "the flat pages after the snapshot:\n{}", diffs.join("\n"));
+    assert_eq!(read_otherwise_than_planned(&mirror).await, [""; 0], "the bridge ≠ the offline plan");
 
     // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
     // each word a prefix, every word required.
@@ -648,11 +667,8 @@ const fn queued_operations(op: &Op) -> &'static [&'static str] {
 /// Queued outside `writes::Op`: the play-event outbox and the queue's replayed intents.
 const QUEUED_ELSEWHERE: &[&str] = &["post_events", "edit"];
 
-/// The offline plan (CLIENT-CORE.md §The offline plan, G-078) against the code: the doc's table
-/// lists every operation once, its `mirror` rows are [`MIRRORED`], every [`ONLINE_ONLY`] read is
-/// `online`, and its `queued` rows are what `writes::Op` and the outboxes send.
-#[test]
-fn the_offline_plan_in_client_core_md_matches_the_code() {
+/// The table of CLIENT-CORE.md §The offline plan: each operation's class.
+fn offline_plan() -> BTreeMap<String, String> {
     let doc =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/design/CLIENT-CORE.md")).unwrap();
     let section = doc.split("## The offline plan").nth(1).expect("CLIENT-CORE.md has §The offline plan");
@@ -661,9 +677,46 @@ fn the_offline_plan_in_client_core_md_matches_the_code() {
     for line in section.lines().filter(|l| l.starts_with("| `")) {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         let (op, class) = (cells[1].trim_matches('`').to_owned(), cells[3].to_owned());
-        assert!(["mirror", "queued", "online"].contains(&class.as_str()), "{op}: unknown class {class:?}");
+        assert!(["mirror", "derived", "kept", "queued", "online"].contains(&class.as_str()), "{op}: class {class:?}");
         assert!(plan.insert(op.clone(), class).is_none(), "{op} is listed twice");
     }
+    plan
+}
+
+/// Every read of the API asked as the apps' bridge asks it without the server (`bridge.rs`): those answered in
+/// another way than the offline plan says [G-337].
+async fn read_otherwise_than_planned(mirror: &Mirror) -> Vec<String> {
+    let plan = offline_plan();
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let mut wrong = Vec::new();
+    for (path, item) in spec["paths"].as_object().unwrap() {
+        let Some(op) = item.get("get").and_then(|op| op["operationId"].as_str()) else { continue };
+        // Any id will do: "not found" is an answer too.
+        let id = Uid::<chorus_domain::entity::Recording>::from_u128(77).to_string();
+        let parts: Vec<&str> = path.split('/').map(|p| if p.starts_with('{') { id.as_str() } else { p }).collect();
+        let asked = parts.join("/") + if op == "search" { "?q=hands" } else { "" };
+        let class = if chorus_client_core::lyrics::is_asked(&asked) {
+            "kept"
+        } else if chorus_client_core::reads::answer(mirror, &asked).await.is_some() {
+            "mirror"
+        } else if chorus_client_core::flat::answer(mirror, &asked).await.is_some() {
+            "derived"
+        } else {
+            "online"
+        };
+        if plan.get(op).map(String::as_str) != Some(class) {
+            wrong.push(format!("{op}: {class}, planned {:?}", plan.get(op)));
+        }
+    }
+    wrong
+}
+
+/// The offline plan (CLIENT-CORE.md §The offline plan, G-078) against the code: the doc's table
+/// lists every operation once, its `mirror` rows are [`MIRRORED`], every other read is [`DERIVED`],
+/// [`KEPT`] or `online`, and its `queued` rows are what `writes::Op` and the outboxes send.
+#[test]
+fn the_offline_plan_in_client_core_md_matches_the_code() {
+    let plan = offline_plan();
     let class_of =
         |want: &str| -> BTreeSet<&str> { plan.iter().filter(|(_, c)| *c == want).map(|(op, _)| op.as_str()).collect() };
 
@@ -685,7 +738,11 @@ fn the_offline_plan_in_client_core_md_matches_the_code() {
     assert_eq!(listed.difference(&all).collect::<Vec<_>>(), Vec::<&String>::new(), "plan rows for no operation");
 
     assert_eq!(class_of("mirror"), MIRRORED.iter().copied().collect(), "mirror rows ≠ the parity test's MIRRORED");
-    let not_online: Vec<_> = ONLINE_ONLY.iter().map(|(op, _)| *op).filter(|op| plan[*op] != "online").collect();
+    assert_eq!(class_of("derived"), DERIVED.iter().copied().collect(), "derived rows ≠ DERIVED");
+    assert_eq!(class_of("kept"), KEPT.iter().copied().collect(), "kept rows ≠ KEPT");
+    let answered = |op: &str| DERIVED.contains(&op) || KEPT.contains(&op);
+    let online = ONLINE_ONLY.iter().map(|(op, _)| *op).filter(|op| !answered(op));
+    let not_online: Vec<_> = online.filter(|op| plan[*op] != "online").collect();
     assert!(not_online.is_empty(), "online-only reads the plan doesn't call online: {not_online:?}");
 
     let (rec, group, artist): (RecordingUid, ReleaseGroupUid, ArtistUid) =

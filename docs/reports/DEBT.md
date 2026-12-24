@@ -19,7 +19,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files doing several unrelated jobs (cohesion split candidates) | 5 | 5 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 40 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 4 | 4 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 1 | 1 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 8 | 8 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
@@ -125,7 +125,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/layers.rs:337 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:456 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:474 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
 - `crates/chorus-jellyfin/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
@@ -345,7 +345,7 @@ None.
 - `crates/chorus-api/src/whole.rs:235-240 = crates/chorus-api/src/whole.rs:250-255 (6 lines)`
 - `crates/chorus-api/src/whole.rs:240-245 = crates/chorus-api/src/whole.rs:255-260 (6 lines)`
 - `crates/chorus-client-core/src/mirror/doc.rs:4-9 = crates/chorus-client-core/src/reads.rs:16-21 (6 lines)`
-- `crates/chorus-domain/src/id.rs:136-141 = crates/chorus-domain/src/id.rs:247-252 (6 lines)`
+- `crates/chorus-domain/src/id.rs:131-136 = crates/chorus-domain/src/id.rs:242-247 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
@@ -360,12 +360,9 @@ None.
 
 None.
 
-### Public functions only tests call (4)
+### Public functions only tests call (1)
 
 - `Api::check_extractor crates/chorus-client-core/src/api/admin.rs:99`
-- `SyncEngine::with_pages crates/chorus-client-core/src/sync.rs:364`
-- `Uid::new_v7 crates/chorus-domain/src/id.rs:120`
-- `LastFm::recent_tracks_page crates/chorus-providers/src/lastfm.rs:219`
 
 ### Functions with cyclomatic complexity over 15 (43)
 
@@ -423,7 +420,7 @@ None.
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:129 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:410 (CCN 21)`
-- `journal::kind_phrase crates/chorus-client-core/src/journal.rs:160 (CCN 20)`
+- `journal::kind_phrase crates/chorus-client-core/src/journal.rs:218 (CCN 20)`
 - `Actor::command crates/chorus-client-core/src/player.rs:729 (CCN 20)`
 - `Scanner::object crates/chorus-providers/src/import/json_stream.rs:221 (CCN 20)`
 - `Key::label crates/chorus-tui/src/action.rs:424 (CCN 20)`

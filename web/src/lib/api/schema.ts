@@ -6492,6 +6492,8 @@ export interface components {
              *     is, so its name can be searched for there. Missing: this server doesn't show Discogs.
              */
             discogs?: string | null;
+            /** @description The labels an album of the library came out on. */
+            labels?: string[];
             /** @description The home page first, then Wikipedia, then the rest by kind. */
             links: components["schemas"]["WebLinkDto"][];
             /** @description Its MusicBrainz id (an album's: the release group's). */

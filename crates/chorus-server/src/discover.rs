@@ -569,10 +569,11 @@ pub fn background(
 
 /// How many playlist songs one pass looks up, the pause between two, how often a pass runs, and
 /// how long before a song nothing was found for is tried again.
-const ENTRY_BUDGET: u32 = 40;
-const ENTRY_PAUSE: Duration = Duration::from_secs(3);
+const ENTRY_BUDGET: u32 = 12;
+/// Long: 40 in two minutes, every hour of the day, is how a bot asks.
+const ENTRY_PAUSE: Duration = Duration::from_secs(4 * 60);
 const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
-const ENTRY_RETRY_MS: i64 = 14 * 24 * 3600 * 1000;
+const ENTRY_RETRY_MS: i64 = 60 * 24 * 3600 * 1000;
 /// The same for a song whose look-up broke off: that was no answer.
 const FAILED_RETRY_MS: i64 = 24 * 3600 * 1000;
 
@@ -582,7 +583,7 @@ fn retry_before(now: UnixMs) -> RetryBefore {
 
 /// Find streams for the playlist songs not in the library, so they play like any other song
 /// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; for an unsure one the
-/// best guess is kept, shown with a "?". Each song is tried once, then again after two weeks
+/// best guess is kept, shown with a "?". Each song is tried once, then again after two months
 /// (after a day when not every service answered).
 pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
     Job::new("playlist songs", ENTRIES_EVERY, move || {

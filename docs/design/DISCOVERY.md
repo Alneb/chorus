@@ -105,6 +105,11 @@ name there, so on the page of an artist, SoundCloud's part is used only when no 
 and Bandcamp, and videos of YouTube. A YouTube link costs one light request, not a resolve. Links of other sites are
 refused with a sentence that says which ones work.
 
+A link to a Spotify song (`open.spotify.com/track/…` or `spotify:track:…`) is looked up in the catalogue file
+([CATALOGUE](CATALOGUE.md)); Spotify isn't asked. The services are then searched for that song, and the answer is the song
+alone, or the rows that may be it when none is sure. A song the file doesn't have, or a server without the file, gets a
+refusal that says so.
+
 **Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
 keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
 
@@ -126,12 +131,13 @@ it is on bandcamp.com.
 |---|---|
 | Somebody who waits | 1 request a second, after a burst of 5 |
 | Work nobody waits for, such as downloads and the next song | 100 an hour |
-| Of these, chorus's own look-ups | 40 an hour |
+| Of these, chorus's own look-ups | 12 an hour, minutes apart |
 | Both of the last two, in an hour that had 250 requests | none |
 
 After a bot check or "too many requests", the work nobody waits for pauses for 30 minutes, and twice as long each time, up
-to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes, one at a time. The counts and the pause are
-in `extract/youtube-budget.json`, so a restart doesn't reset them.
+to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes, one at a time; after an hour without a
+refusal the count starts again. A song refused by the bot check is asked once more, in yt-dlp's own way. The counts and
+the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 
 The native apps can ask YouTube themselves, from their own address ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)).
 
@@ -270,8 +276,8 @@ A background job looks for streams of the playlist songs that the library lacks,
   nobody has here, with a known page, is another name of that artist. A name somebody has stays theirs; two artists with one
   page are judged like others that may be one ([IDENTITY](IDENTITY.md#5-artists-one-entity-many-names)).
 - After an update the kept guesses are judged once more from the rows they came from. No service is asked.
-- A pass runs every hour and looks up 40 songs, with 3 s between two.
-- A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
+- A pass runs every hour and looks up 12 songs, with 4 minutes between two.
+- A song that wasn't found is tried again after 60 days, or after a day when not every service answered.
 
 The same job does this for listens that name a song the library lacks ([SCROBBLES](SCROBBLES.md)), and for loved songs
 nobody here has listened to. A love that came with a MusicBrainz id only has no names to search by. MusicBrainz is asked for

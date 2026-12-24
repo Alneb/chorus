@@ -23,8 +23,10 @@ private const val KEPT = 8
 
 private val LINK = Regex("https?://\\S+")
 
-/** A web address in place of words: the server says what it leads to. */
-fun isLink(words: String): Boolean = words.trim().let { it.startsWith("https://") || it.startsWith("http://") }
+private val PLACE = Regex("(https?://|spotify:\\w+:\\S).*")
+
+/** A web address or `spotify:track:…` in place of words: the server says what it leads to. */
+fun isLink(words: String): Boolean = PLACE.matches(words.trim())
 
 /** What to search for of a text another app shares: the link in it, or all of it on one line. */
 fun shared(text: String): String = LINK.find(text)?.value ?: text.trim().replace(Regex("\\s+"), " ")

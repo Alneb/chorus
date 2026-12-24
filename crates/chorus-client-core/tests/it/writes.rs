@@ -104,7 +104,7 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     assert_eq!((r.sent, r.refused, r.left), (1, 1, 0));
     let refused = writes.refused().await.unwrap();
     assert_eq!(refused.len(), 1);
-    assert!(refused[0].reason.contains("404"), "{}", refused[0].reason);
+    assert_eq!(refused[0].reason, "recording not found");
     assert_eq!(writes.pending().await.unwrap(), []);
 
     // 7. An entry id is the playlist's own: reusing it in another playlist is refused.
@@ -189,7 +189,7 @@ async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
     let r = client.sync().await.unwrap();
     assert_eq!((r.flush.sent, r.flush.refused, r.flush.left), (1, 1, 0));
     let told = client.writes().untold().await.unwrap().unwrap();
-    assert!(told.contains("a change of a playlist") && told.contains("403"), "{told}");
+    assert!(told.contains("a change of a playlist") && told.contains("its rules fill this playlist"), "{told}");
     assert_eq!(client.writes().untold().await.unwrap(), None, "told once");
     assert!(r.pass.is_some(), "the changes of others still come");
     let real = api.playlist(smart).await.unwrap();
@@ -200,7 +200,7 @@ async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
     client.sync().await.unwrap();
     api.delete_playlist(gone).await.unwrap();
     let why = client.write_or_why(Op::RenamePlaylist { playlist: gone, name: "x".to_owned() }).await.unwrap_err();
-    assert!(why.contains("404"), "{why}");
+    assert!(why.contains("playlist not found"), "{why}");
     assert_eq!(client.writes().untold().await.unwrap(), None, "that one was told with the press");
     assert!(client.reads().playlist(gone).await.is_err());
 }

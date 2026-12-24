@@ -185,7 +185,7 @@ listened to is looked up too, before the others and in half of a pass at most. T
 - **A sure result** gets its place in the library as a streamed song, and the text is linked.
 - **Without one, the best guess is kept.** The history shows it with a question mark and can play it. A guess is not a
   link: statistics and services ignore it until a person confirms it.
-- A text is looked up again after two weeks, or after a day when a provider did not answer.
+- A text is looked up again after two months, or after a day when a provider did not answer.
 
 `POST /api/listens/links/{key}/find` does this at once for one text.
 
