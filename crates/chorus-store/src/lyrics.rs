@@ -131,6 +131,26 @@ impl WriteTx {
         Ok(())
     }
 
+    /// The embedded versions of the song that begins at `start` in a divided file, whose tags hold the words of all its
+    /// songs. After [`WriteTx::upsert_file_parts`] in the same scan, which took the old ones away.
+    pub async fn add_part_lyrics(
+        &mut self,
+        scan: ScanId,
+        audio: &LibPath,
+        start: i64,
+        versions: &[Version],
+    ) -> Result<()> {
+        if versions.is_empty() {
+            return Ok(());
+        }
+        let Some((file, rec)) = self.audio_recording(scan, path_str(audio)?, Some(start)).await? else {
+            return Ok(());
+        };
+        self.insert_versions(rec, LyricsSource::Embedded, Some(file), &versions.iter().collect::<Vec<_>>()).await?;
+        self.record(Change::Assets { recording: Id::from_raw(rec) });
+        Ok(())
+    }
+
     /// Index a sidecar `.lrc`: its own `file` row (kind `lyrics`, seen by this scan) and its
     /// versions, one per audio file it matched. An audio file not in the index (unreadable) is
     /// skipped. Returns how many audio files it was attached to.

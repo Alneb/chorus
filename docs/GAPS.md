@@ -117,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | A release's videos are not known: nothing fills the table for them. | [STORE](design/STORE.md) |
-| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
+| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics without times that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |

@@ -230,8 +230,13 @@ file with several tracks, else a `CUESHEET` tag in the file.
   with the transcodes. Ranges, transcodes, archives, waveforms and downloads all start from the cut (`song_file.rs`).
 - **Loudness** is measured of each song's own part, and of the album from its songs. **AcoustID** is asked with the
   fingerprint of the song's part and the song's length.
+- **Discs:** a sheet names its disc in `REM DISCNUMBER`, else the file's tags do. Several long files in one folder whose sheets
+  name the same album and no disc, and begin with the same track number, are its discs in the order of their names. The same
+  songs twice, such as an album as FLAC and as WAV, are one disc.
 - **Lyrics files** in the same folder belong to the song they are called after: `03 - Title.lrc`, `Title.lrc` or
   `Artist - Title.lrc`, with a language as elsewhere (`Title.es.lrc`). One that could be of two songs is of none.
+  Timed lyrics of the whole album, in a file called after the long one or in its tags, are divided as the sound is
+  (`lyrics_file::part_of`): each song gets the lines that begin in its part.
 - **Nothing changes the file** for one of its songs: the tag writer, the renamer and their undo refuse it.
 
 ## Trying it out
@@ -247,6 +252,6 @@ Speed on large libraries is in [Performance](PERF.md).
 ## Limitations
 
 - Some tables have no writer yet: the videos of releases [G-057].
-- Lyrics in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole album and
-  given to none of its songs [G-060].
+- Lyrics without times in the tags of a file that a CUE sheet divides, or in a lyrics file called after it, are of the whole
+  album and given to none of its songs [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

@@ -32,6 +32,8 @@ pub struct SongInFile {
     pub path: String,
     /// Where it begins, in milliseconds: which of the file's songs it is.
     pub start: i64,
+    /// `None`: to the file's end.
+    pub end: Option<i64>,
     pub number: Option<i64>,
     pub title: String,
 }
@@ -91,7 +93,7 @@ impl WriteTx {
         }
         let dir = self.scan_dir(scan).await?;
         let file = self.index_audio(dir, f, scan).await?;
-        // Words in the file's tags are of no one song.
+        // Words in its tags are of all its songs: each gets its own ([`WriteTx::add_part_lyrics`]).
         self.clear_file_lyrics(file).await?;
 
         let had: Vec<Had> = sqlx::query_as(
@@ -278,9 +280,9 @@ impl Store {
     /// The songs of the divided files of a directory, by what a file beside them may be called after.
     pub async fn songs_in_files(&self, dir: LibraryDirId) -> Result<Vec<SongInFile>> {
         Ok(sqlx::query_as(
-            "SELECT f.path, c.segment_start_ms AS start, t.position AS number, t.title
+            r#"SELECT f.path, c.segment_start_ms AS start, c.segment_end_ms AS "end", t.position AS number, t.title
                FROM copy c JOIN file f ON f.id = c.file_id JOIN track t ON t.id = c.track_id
-              WHERE c.segment_start_ms IS NOT NULL AND c.status = 'present' AND f.dir_id = ? ORDER BY f.path, start",
+              WHERE c.segment_start_ms IS NOT NULL AND c.status = 'present' AND f.dir_id = ? ORDER BY f.path, start"#,
         )
         .bind(dir.raw())
         .fetch_all(self.reader())

@@ -62,7 +62,8 @@ on its page; **Let chorus choose** undoes it.
 
 ## An album in one file
 When a CUE sheet (`.cue`) lies beside a long file, chorus shows and plays the songs in it one by one. Edit the sheet and
-scan again, and the songs follow. chorus never writes tags into such a file and never renames it.
+scan again, and the songs follow. Timed lyrics for the whole file (`Album.lrc` beside `Album.flac`) are divided among the
+songs too. chorus never writes tags into such a file and never renames it.
 
 ## One song on a single and on an album
 The same recording is often on a single, an album and a compilation. chorus treats it as one song that stands on several
