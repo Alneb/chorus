@@ -20,9 +20,6 @@ use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::views::{Again, Beside, Device, Part, Place, Player, Queued};
 
-/// Songs already played that the queue's screen still shows.
-const PLAYED_SHOWN: usize = 30;
-
 /// The player as it is now.
 pub fn view(live: &Live) -> Player {
     let snapshot = live.snapshots.borrow().clone();
@@ -95,23 +92,19 @@ pub fn place_of(source: &ContextRef, shelf: &Shelf) -> Option<Place> {
     }
 }
 
-/// The queue's rows, from a little before what plays.
+/// The queue's rows, from what plays.
 pub fn queue(live: &Live) -> Vec<Queued> {
     let queue = live.snapshots.borrow().queue.clone();
     let shelf = live.shelf();
-    let rows: Vec<_> = queue_view::rows(&queue)
+    queue_view::rows(&queue)
         .into_iter()
         .filter_map(|row| match row {
             Row::Entry { section, entry, .. } => Some((section, entry)),
             Row::Heading { .. } => None,
         })
-        .collect();
-    let played = rows.iter().take_while(|(s, _)| *s == Section::Played).count();
-    rows.into_iter()
-        .skip(played.saturating_sub(PLAYED_SHOWN))
         .filter_map(|(section, entry)| {
             let part = match section {
-                Section::Played => Part::Played,
+                Section::Played => return None,
                 Section::Now => Part::Now,
                 Section::Next => Part::Next,
                 Section::From => Part::From,

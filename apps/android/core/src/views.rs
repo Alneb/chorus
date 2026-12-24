@@ -518,7 +518,6 @@ pub struct Player {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Part {
-    Played,
     Now,
     /// Queued by hand: plays before the rest.
     Next,
