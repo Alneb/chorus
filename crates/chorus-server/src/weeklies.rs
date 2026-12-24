@@ -9,7 +9,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::outbox::Sink;
 use chorus_domain::time::UnixMs;
 use chorus_providers::listenbrainz::{ListenBrainz, MadePlaylist};
-use chorus_services::background::Job;
+use chorus_services::background::{Job, WEEKLIES};
 use chorus_services::playlist_files::made;
 use chorus_store::{SinkAccount, Store};
 use tracing::{info, warn};
@@ -21,7 +21,7 @@ const WEEKLY_MS: i64 = 12 * 7 * 24 * 3600 * 1000;
 const FOLDER: &str = "ListenBrainz";
 
 pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Job {
-    Job::new("weekly playlists", EVERY, move || {
+    Job::new(WEEKLIES, EVERY, move || {
         let (store, sealer) = (store.clone(), sealer.clone());
         async move {
             pass(&store, &sealer).await?;

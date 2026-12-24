@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::retry::RetryClass;
-use chorus_metadata_sources::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz, SHARED_RETRIES};
+use chorus_metadata_sources::musicbrainz::{FAILURES, MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz, SHARED_RETRIES};
 use chorus_providers::http::Answer;
+use chorus_providers::stream::budget::{Who, asked_by};
 use mock::{Mock, ok};
 
 const ARCHANGEL: &str = r#"{"id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","score":"100","title":"Archangel","length":238000,
@@ -205,4 +206,60 @@ async fn a_merged_id_leads_to_the_survivor_and_many_ids_are_one_request() {
     assert_eq!(c.recordings(&ids).await.unwrap().len(), 1);
     let last = m.seen().pop().unwrap();
     assert_eq!(last.param("query").unwrap(), format!("rid:({} OR {})", ids[0], ids[1]));
+}
+
+/// 2026-12-23: an error of the server or a lost connection ended nearly every pass that stopped early.
+#[tokio::test]
+async fn an_error_of_the_server_is_tried_again() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let n = calls.clone();
+    let m = Mock::start(move |_| {
+        let mut n = n.lock().unwrap();
+        *n += 1;
+        if *n == 1 { (StatusCode::GATEWAY_TIMEOUT, Vec::new(), String::new()) } else { ok(r#"{"recordings":[]}"#) }
+    })
+    .await;
+    assert_eq!(mb(&m, 0).search("a", "b").await.unwrap(), []);
+    assert_eq!(*calls.lock().unwrap(), 2);
+
+    let down = Mock::start(|_| (StatusCode::INTERNAL_SERVER_ERROR, Vec::new(), String::new())).await;
+    let e = asked_by(Who::Itself, mb(&down, 0).search("a", "b")).await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Transient);
+    assert_eq!(down.seen().len(), 1 + FAILURES as usize);
+    // Somebody waits: told sooner.
+    mb(&down, 0).search("a", "b").await.unwrap_err();
+    assert_eq!(down.seen().len(), 1 + FAILURES as usize + 2);
+}
+
+#[tokio::test]
+async fn somebody_who_waits_goes_before_what_nobody_waits_for() {
+    let m = Mock::start(|_| ok(r#"{"recordings":[]}"#)).await;
+    let c = Arc::new(mb(&m, 60));
+    let by_itself: Vec<_> = (0..6)
+        .map(|_| {
+            let c = c.clone();
+            tokio::spawn(asked_by(Who::Itself, async move { c.search("later", "b").await.unwrap() }))
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    c.search("now", "b").await.unwrap();
+    for h in by_itself {
+        h.await.unwrap();
+    }
+    let seen = m.seen();
+    let at = seen.iter().position(|s| s.param("query").unwrap().contains("now")).unwrap();
+    assert!(at <= 2 && seen.len() == 7, "it was number {at} of {}", seen.len());
+}
+
+#[tokio::test]
+async fn several_songs_are_one_request_unless_a_page_cannot_hold_them() {
+    let songs = |n: usize| vec![("Burial".to_owned(), "Archangel".to_owned()); n];
+    let m = Mock::start(|_| ok(&format!(r#"{{"count":1,"recordings":[{ARCHANGEL}]}}"#))).await;
+    assert_eq!(mb(&m, 0).search_any(&songs(2)).await.unwrap().unwrap().len(), 1);
+    let one = r#"(recording:"Archangel" AND artist:"Burial")"#;
+    assert_eq!(m.seen()[0].param("query").unwrap(), format!("{one} OR {one}"));
+    assert_eq!(mb(&m, 0).search_any(&songs(200)).await.unwrap(), None, "too long for an address");
+    assert_eq!(m.seen().len(), 1);
+    let many = Mock::start(|_| ok(&format!(r#"{{"count":170,"recordings":[{ARCHANGEL}]}}"#))).await;
+    assert_eq!(mb(&many, 0).search_any(&songs(2)).await.unwrap(), None);
 }

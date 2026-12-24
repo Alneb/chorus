@@ -60,6 +60,9 @@ use crate::services::Services;
 const PURPOSE: &str = "wanted-song";
 /// How long a page waits for a provider's search when nobody else knows the album.
 const SEARCH_WAIT: Duration = Duration::from_secs(3);
+
+/// How long a page waits for every provider when the main one has answered.
+const SOON: Duration = Duration::from_millis(1200);
 /// How many mixed albums are asked about in one pass: other programs ask from the same address.
 const PART_AT_ONCE: usize = 5;
 /// How long a page of ours waits for a metadata source. The question goes on after that, and its
@@ -310,10 +313,10 @@ impl Whole<'_> {
         };
         let found = self.discover.versions(&wanted).await?;
         let mut hits = Vec::with_capacity(found.hits.len());
-        for hit in found.hits {
-            let RemoteRef::Track { stream, .. } = &hit.target else { continue };
+        for version in found.hits {
+            let RemoteRef::Track { stream, .. } = &version.hit.target else { continue };
             if self.store.recording_of_stream(stream).await? != Some(recording) {
-                hits.push(hit);
+                hits.push(version);
             }
         }
         Ok(Versions { hits, silent: found.silent })
@@ -852,7 +855,7 @@ fn unknown(e: MetadataError) -> ServiceError {
 fn unanswered(e: StreamError) -> ServiceError {
     match e {
         StreamError::NotFound => ServiceError::NotFound("page"),
-        e => ServiceError::Conflict(e.to_string()),
+        e => ServiceError::Conflict(e.said()),
     }
 }
 

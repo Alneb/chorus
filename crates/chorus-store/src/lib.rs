@@ -64,6 +64,7 @@ mod listen_lookup;
 mod listen_search;
 mod listen_stats;
 mod listing;
+mod lossy;
 mod loudness;
 mod lyrics;
 mod lyrics_own;
@@ -103,6 +104,7 @@ mod settings;
 mod settle;
 mod sink;
 mod smart;
+mod spare;
 mod stream_length;
 mod suggestion;
 mod sync;
@@ -172,6 +174,7 @@ pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, Un
 pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
+pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
@@ -205,12 +208,13 @@ pub use scrobble::{
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};
+pub use spare::{SpareFile, SpareFolder, Spares};
 pub use suggestion::{Met, Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use taste::{MixCandidate, Years, one_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
-pub use versions::VersionHere;
+pub use versions::{RelatedHere, VersionHere};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

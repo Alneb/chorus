@@ -8,15 +8,18 @@
 
 use std::time::Duration;
 
-use chorus_domain::retry::classify_http;
+use chorus_domain::retry::{RetryClass, classify_http};
 use chorus_metadata::lookup::SourceError;
 use chorus_metadata::model::Source;
 use chorus_providers::http::{self, Answer, ProviderError, now, retry_after};
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::Instant;
+use tracing::debug;
 
 /// The pause after an answer before the next request to the same service.
 pub const INTERVAL: Duration = Duration::from_millis(250);
+/// So many pauses after a failure before the second try.
+const WAITS: u32 = 4;
 /// Requests at a time to a host that only hands out pictures.
 pub(crate) const PICTURE_LANES: usize = 4;
 
@@ -62,8 +65,20 @@ impl Web {
         SourceError { origin: self.origin, class: e.class, message: e.message }
     }
 
-    /// Send one GET in turn. `None` for a 404.
+    /// Send one GET in turn, and once more if the service or the connection failed. `None` for a 404.
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Option<reqwest::Response>, SourceError> {
+        let again = req.try_clone();
+        let sent = self.send_once(req).await;
+        let failed = matches!(&sent, Err(e) if e.class == RetryClass::Transient);
+        if failed && let Some(again) = again {
+            debug!(service = self.service, "it failed; trying once more");
+            tokio::time::sleep(self.interval * WAITS).await;
+            return self.send_once(again).await;
+        }
+        sent
+    }
+
+    async fn send_once(&self, req: reqwest::RequestBuilder) -> Result<Option<reqwest::Response>, SourceError> {
         // Never closed, so there is always a turn.
         let turn = self.turns.acquire().await.ok();
         self.begin().await;

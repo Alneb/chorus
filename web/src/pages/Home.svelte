@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
   import { api } from "../lib/api/client";
-  import { albumShelf, everything, heardAlbums, learn, monthsSongs, must, type Album } from "../lib/data";
+  import { albumShelf, everything, heardAlbums, monthsSongs, must, type Album } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed, week } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -11,6 +11,7 @@
   import Cover from "../lib/ui/Cover.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import MostPlayed from "../lib/ui/MostPlayed.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
   import { openMenu } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
@@ -33,8 +34,6 @@
     return () => { clearInterval(timer); };
   });
   const small = new MediaQuery("max-width: 720px");
-  /** The month's songs shown here; "Play these" takes them all. */
-  const FEW = 5;
 
   async function shuffle(): Promise<void> {
     player.play({ kind: "library" }, await everything());
@@ -44,12 +43,6 @@
   let others: Album[] | undefined = $state.raw();
   async function pickOthers(): Promise<void> {
     others = must(await api.GET("/api/library/albums", { params: { query: { order: "random", limit: 24 } } })).items;
-  }
-
-  function onRepeat(songs: Awaited<ReturnType<typeof monthsSongs>>, from = 0): void {
-    const tracks = songs.map((s) => s.track);
-    learn(tracks);
-    player.play({ kind: "tracks" }, tracks.map((x) => x.id), from);
   }
 </script>
 
@@ -80,18 +73,7 @@
   <Load extra on={changes.history} load={monthsSongs}>
     {#snippet children(songs)}
       {#if songs.length > 0}
-        <section>
-          <h2>Most played this month <button type="button" class="these" onclick={() => { onRepeat(songs); }}>Play these</button></h2>
-          <ol class="songs">
-            {#each songs.slice(0, FEW) as { track: t, plays }, i (t.id)}
-              <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { onRepeat(songs, i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
-                <span class="pic"><Cover url={t.cover_url} name={t.album} size={42} /></span>
-                <span><b class="cut title">{t.title}</b><small class="cut">{t.artist}</small></span>
-                <small class="figures">{count(plays, "play")}</small>
-              </button></li>
-            {/each}
-          </ol>
-        </section>
+        <MostPlayed title="Most played this month" {songs} />
       {/if}
     {/snippet}
   </Load>
@@ -180,38 +162,11 @@
     flex-wrap: wrap;
     gap: 10px;
   }
-  .these {
-    /* A thumb's height, without moving the line. */
-    padding: 12px 8px;
-    margin: -12px -8px;
-    color: var(--accent);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .these:hover {
-    text-decoration: underline;
-  }
   .pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 20px 44px;
     padding: 14px 28px;
-  }
-  .songs {
-    margin-inline: -8px;
-  }
-  .songs button {
-    display: grid;
-    grid-template-columns: 42px 1fr auto;
-    align-items: center;
-    gap: 13px;
-    width: 100%;
-    min-height: 54px;
-    padding: 0 8px;
-    border-radius: var(--radius-control);
-  }
-  .pic {
-    --cover-radius: 7px;
   }
   .week p {
     margin-bottom: 16px;

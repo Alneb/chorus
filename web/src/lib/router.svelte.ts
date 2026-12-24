@@ -25,6 +25,8 @@ export type Route =
   /** The plays having these words. */
   | { page: "history"; find: string }
   | { page: "found"; what: "album" | "artist"; at: string }
+  /** A page of Discogs: `master/7`, `search/some words`. */
+  | { page: "discogs"; at: string }
   | { page: "lost" };
 
 export const SETTINGS_TABS = ["look", "playing", "history", "apps", "account"] as const;
@@ -76,6 +78,7 @@ export function parse(path: string): Route {
   if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
   if (first === "history") return { page: "history", find: decoded(second) };
   if (first === "found" && (second === "album" || second === "artist") && third !== "") return { page: "found", what: second, at: decoded(third) };
+  if (first === "discogs") return second === "search" || /^\d+$/.test(third) ? { page: "discogs", at: `${second}/${decoded(third)}` } : { page: "lost" };
   if (first === "edit") {
     if (second === "recording" && isUid<Schemas["RecordingUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
     if (second === "release" && isUid<Schemas["ReleaseUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
@@ -92,6 +95,7 @@ export function href(r: Route): string {
   if (r.page === "settings" && "tab" in r) return r.tab === "look" ? "/settings" : `/settings/${r.tab}`;
   if (r.page === "tidy" && "tab" in r) return r.tab === "todo" ? "/tidy" : `/tidy/${r.tab}`;
   if (r.page === "server" && "tab" in r) return r.tab === "library" ? "/server" : `/server/${r.tab}`;
+  if (r.page === "discogs") return `/discogs/${r.at.split("/", 1)[0] ?? ""}/${encodeURIComponent(r.at.slice(r.at.indexOf("/") + 1))}`;
   if (r.page === "history" && "find" in r) return `/history/${encodeURIComponent(r.find)}`;
   if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
   return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;

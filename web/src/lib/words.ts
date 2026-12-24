@@ -28,15 +28,102 @@ function stamp(ms: number, [open, close]: readonly [string, string]): string {
   return `${open}${two(Math.floor(at / 60_000))}:${two(Math.floor(at / 1000) % 60)}.${String(at % 1000).padStart(3, "0")}${close}`;
 }
 
-/** The text of a version to go on writing from: what its listener wrote, else LRC, timed as they hear it. */
-export function writable(v: Pick<Schemas["LyricsDto"], "content" | "offset_ms" | "text"> | undefined): string {
-  if (v === undefined || v.content.type === "instrumental") return "";
-  if (v.text !== undefined && v.text !== null) return v.text;
-  if (v.content.type === "plain") return v.content.lines.join("\n");
-  const at = (ms: number, marks: readonly [string, string]): string => stamp(ms - v.offset_ms, marks);
-  return v.content.lines.map((l) => {
+/** One line as it is written, and as it is read. */
+interface Line {
+  /** When it comes; nothing for a line that has no time yet. */
+  at: number | undefined;
+  /** What stands behind its time in the file: the text, or each word with a time of its own. */
+  said: string;
+  text: string;
+}
+
+/** The words as one writes them, and the times that go with them. */
+export interface Draft {
+  text: string;
+  /** The lines the text was made from, while the times are out of sight. */
+  lines: readonly Line[];
+}
+
+const LINE: readonly [string, string] = ["[", "]"];
+const WORD: readonly [string, string] = ["<", ">"];
+
+/** `[01:02.50]Words`, line by line; a line without a time has none. */
+function read(timed: string): Line[] {
+  return timed.split("\n").map((l) => {
+    const m = /^\s*\[(\d+):(\d+(?:\.\d+)?)\](.*)$/.exec(l);
+    const said = m?.[3] ?? l;
+    const at = m === null ? undefined : Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000);
+    return { at, said, text: said.replace(/<\d+:[\d.]+>/g, "").trim() };
+  });
+}
+
+/** A version to go on writing from, its times out of sight and timed as its listener hears it. */
+export function draft(v: Pick<Schemas["LyricsDto"], "content" | "offset_ms" | "text"> | undefined): Draft {
+  if (v === undefined || v.content.type === "instrumental") return { text: "", lines: [] };
+  if (v.content.type === "plain") return { text: v.content.lines.join("\n"), lines: [] };
+  // What somebody wrote themselves keeps its offset beside it.
+  const by = typeof v.text === "string" ? 0 : v.offset_ms;
+  const lines = v.content.lines.map((l) => {
     const words = l.words ?? [];
-    return at(l.at_ms, ["[", "]"]) + (words.length === 0 ? l.text : words.map((w) => at(w.at_ms, ["<", ">"]) + w.text).join(""));
+    const said = words.length === 0 ? l.text : words.map((w) => stamp(w.at_ms - by, WORD) + w.text).join("");
+    return { at: Math.max(0, l.at_ms - by), said, text: l.text };
+  });
+  return { text: lines.map((l) => l.text).join("\n"), lines };
+}
+
+/** The same with its times shown. */
+export const shownTimes = (d: Draft): string => timed(d.lines, d.text);
+/** And out of sight again; nothing when no line has one. */
+export function hiddenTimes(text: string): Draft {
+  const lines = read(text);
+  return lines.some((l) => l.at !== undefined) ? { text: lines.map((l) => l.text).join("\n"), lines } : { text, lines: [] };
+}
+
+/** Which old line each new one is: the longest run of lines that are the same, and between them line for line. */
+function matched(old: readonly string[], now: readonly string[]): (number | undefined)[] {
+  const runs = Array.from({ length: old.length + 1 }, () => new Array<number>(now.length + 1).fill(0));
+  const run = (i: number, j: number): number => runs[i]?.[j] ?? 0;
+  for (let i = old.length - 1; i >= 0; i--) {
+    const row = runs[i];
+    for (let j = now.length - 1; row !== undefined && j >= 0; j--) row[j] = old[i] === now[j] ? run(i + 1, j + 1) + 1 : Math.max(run(i + 1, j), run(i, j + 1));
+  }
+  const of = new Array<number | undefined>(now.length).fill(undefined);
+  let [i, j, a, b] = [0, 0, 0, 0];
+  const between = (): void => { while (a < i && b < j) of[b++] = a++; };
+  while (i < old.length && j < now.length) {
+    if (old[i] === now[j]) {
+      between();
+      of[j++] = i++;
+      [a, b] = [i, j];
+    } else if (run(i + 1, j) >= run(i, j + 1)) i++;
+    else j++;
+  }
+  [i, j] = [old.length, now.length];
+  between();
+  return of;
+}
+
+/** A line after the last one with a time comes this much later. */
+const APART = 3000;
+
+/** The text with the times of the lines it was made from. A corrected line keeps its time; a new one comes between
+ *  its neighbours. */
+export function timed(lines: readonly Line[], text: string): string {
+  if (!lines.some((l) => l.at !== undefined)) return text;
+  const now = text.trimEnd().split("\n");
+  const from = matched(lines.map((l) => l.text.trim()), now.map((l) => l.trim())).map((i) => (i === undefined ? undefined : lines[i]));
+  const at = from.map((l) => l?.at);
+  let before = 0;
+  return now.map((said, k) => {
+    let when = at[k];
+    if (when === undefined) {
+      const next = at.findIndex((t, n) => n > k && t !== undefined);
+      const then = next < 0 ? undefined : at[next];
+      when = then === undefined ? before + APART : Math.round(before + Math.max(0, then - before) / (next - k + 1));
+    }
+    before = when;
+    const old = from[k];
+    return stamp(when, LINE) + (old?.text.trim() === said.trim() ? old.said : said.trim());
   }).join("\n");
 }
 

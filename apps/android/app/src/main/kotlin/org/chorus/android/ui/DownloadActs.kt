@@ -1,6 +1,7 @@
 package org.chorus.android.ui
 
 import org.chorus.android.Model
+import org.chorus.android.SEVERAL
 import uniffi.chorus.KeepChoice
 import uniffi.chorus.Place
 import uniffi.chorus.Reached
@@ -13,14 +14,14 @@ fun Model.changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
 
 /** Keep `what` on this phone, or no longer: said with the press, before a song has moved. `here`: it plays there already. */
 fun Model.keep(place: Place, on: Boolean, what: String, here: Boolean = false) {
-  awaited = on
+  awaited = if (!on) null else if (awaited == null) what else SEVERAL
   backTaking(keepSays(what, on, here, away = status.value.reached != Reached.HERE)) { attempt { core.keep(place, !on) } }
   attempt { core.keep(place, on) }
 }
 
 /** `n`: how many of their songs have to come. */
 fun Model.keepAll(places: List<Place>, n: Int) {
-  awaited = true
+  awaited = SEVERAL
   said.value = if (n == 0) "They stay on this phone." else keepSays(songs(n), true, here = false, away = status.value.reached != Reached.HERE)
   attempt { core.keepAll(places) }
 }

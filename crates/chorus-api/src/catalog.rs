@@ -19,14 +19,14 @@ use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
 use chorus_services::model::{
-    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail,
+    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail, VersionHere,
 };
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
-    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelationDto, ReleaseGroupDto,
-    ReleaseGroupPage, RoleDto,
+    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelatedSong, RelationDto,
+    ReleaseGroupDto, ReleaseGroupPage, RoleDto,
 };
-use chorus_wire::discover::VersionList;
+use chorus_wire::discover::{RemoteHitDto, VersionDto, VersionList};
 use chorus_wire::library::Page;
 
 use crate::found::Found;
@@ -398,20 +398,25 @@ fn recording_page_of(r: RecordingDetail) -> RecordingPage {
                 source: x.source,
             })
             .collect(),
-        versions: r
-            .versions
+        versions: r.versions.into_iter().map(other_version).collect(),
+        related: r
+            .related
             .into_iter()
-            .map(|v| OtherVersion {
-                id: v.uid,
-                title: v.title,
-                version: v.version,
-                duration_ms: v.duration_ms,
-                owned: v.owned,
-                is_song: v.is_song,
-                track: v.track,
-                album: v.album,
-            })
+            .map(|x| RelatedSong { tie: x.tie, outgoing: x.outgoing, song: other_version(x.song) })
             .collect(),
+    }
+}
+
+fn other_version(v: VersionHere) -> OtherVersion {
+    OtherVersion {
+        id: v.uid,
+        title: v.title,
+        version: v.version,
+        duration_ms: v.duration_ms,
+        owned: v.owned,
+        is_song: v.is_song,
+        track: v.track,
+        album: v.album,
     }
 }
 
@@ -443,7 +448,14 @@ pub async fn recording_versions(
 ) -> Result<Json<VersionList>, ApiError> {
     let found = crate::whole::whole(&state).versions(id).await.map_err(crate::service_call::service_err)?;
     let now = chorus_domain::time::UnixMs(crate::now_ms());
-    let versions = found.hits.iter().map(|hit| crate::discover::hit_dto(hit, &state.key, now)).collect();
+    let versions = found
+        .hits
+        .into_iter()
+        .map(|v| {
+            let hit = crate::discover::hit_dto(&v.hit, &state.key, now);
+            VersionDto { hit: RemoteHitDto { title: v.title, artists: v.artists, ..hit }, kin: v.kin }
+        })
+        .collect();
     Ok(Json(VersionList { versions, silent: found.silent }))
 }
 

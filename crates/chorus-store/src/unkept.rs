@@ -105,7 +105,7 @@ impl Store {
     }
 
     /// Drop the streamed songs older than `kept_for` that nobody listened to or kept. How many went: none while
-    /// an app in use hasn't said what it keeps. Not run by housekeeping yet [G-312].
+    /// an app in use hasn't said what it keeps.
     pub async fn drop_unkept(&self, kept_for: Duration) -> Result<u64> {
         let mut tx = self.write().await?;
         let before = tx.now().0 - millis(kept_for);

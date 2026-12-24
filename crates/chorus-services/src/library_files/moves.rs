@@ -60,6 +60,8 @@ pub(super) struct Draft {
     /// The parts of `to` before they were made safe for every disk; none: the names count as they are.
     said: Option<Vec<String>>,
     refused: Option<String>,
+    /// The name it has in between, when files would exchange names and this one makes room.
+    aside: Option<String>,
     pub beside: Vec<Beside>,
     /// What a person should know of a move all the same.
     pub note: Option<String>,
@@ -95,8 +97,24 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], rules: &Pat
     let drafts = tokio::task::spawn_blocking(move || settle(drafts, &known))
         .await
         .map_err(|e| OpError::Refused(format!("looking at the files failed: {e}")))?;
-    let items: Vec<NewItem> = drafts.into_iter().map(item).collect();
+    // Room is made before anything takes it.
+    let asides = drafts.iter().filter_map(steps_aside).collect::<Vec<_>>();
+    let items: Vec<NewItem> = asides.into_iter().chain(drafts.into_iter().map(item)).collect();
     keep(store, OpKind::FileMove, user, None, &items).await
+}
+
+/// The first of the two moves of a file that makes room.
+fn steps_aside(d: &Draft) -> Option<NewItem> {
+    let to = d.aside.clone().filter(|_| d.goes().is_some())?;
+    Some(NewItem {
+        file: d.f.file,
+        dir: d.f.dir,
+        path: d.f.at.path().clone(),
+        seen: FileSeen { fp: d.f.fp, tags: None },
+        change: ItemChange::Move { to, beside: Vec::new() },
+        state: ItemState::Planned,
+        note: Some("steps aside first, as another file takes its name".into()),
+    })
 }
 
 fn item(d: Draft) -> NewItem {
@@ -105,10 +123,12 @@ fn item(d: Draft) -> NewItem {
         (None, Some(_)) => ItemState::Planned,
         (None, None) => ItemState::Unchanged,
     };
+    let aside = d.aside.as_deref().filter(|_| state == ItemState::Planned);
     NewItem {
         file: d.f.file,
         dir: d.f.dir,
-        path: d.f.at.path().clone(),
+        // Made of a name the library has, so it is one.
+        path: aside.and_then(|a| LibPath::existing(a).ok()).unwrap_or_else(|| d.f.at.path().clone()),
         seen: FileSeen { fp: d.f.fp, tags: None },
         change: ItemChange::Move { to: d.to.unwrap_or(d.path), beside: d.beside },
         state,
@@ -128,6 +148,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
         to: to.filter(|t| *t != path),
         said: None,
         refused,
+        aside: None,
         beside: Vec::new(),
         note: None,
     };
@@ -242,7 +263,7 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
         m.entry((k.dir, folded(&k.path))).or_default().push(k);
         m
     });
-    let mut order;
+    let order;
     loop {
         // Where each file that leaves lies now.
         let leaving: HashMap<(i64, String), usize> = drafts
@@ -267,20 +288,8 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
             }
         }
         if refused.is_empty() {
-            // A file goes after the one whose place it takes.
-            let waits = |n: usize| {
-                let to = drafts[n].goes()?;
-                leaving.get(&(drafts[n].f.dir.raw(), folded(to))).copied().filter(|m| *m != n)
-            };
-            let (sorted, circle) = in_order(drafts.len(), waits);
-            order = sorted;
-            if circle.is_empty() {
-                break;
-            }
-            refused.extend(circle.into_iter().map(|n| {
-                let other = waits(n).map_or("another", |m| drafts[m].path.as_str());
-                (n, format!("it would trade names with “{other}”: give one of them another name first"))
-            }));
+            order = without_circles(&mut drafts, &leaving);
+            break;
         }
         for (n, why) in refused {
             drafts[n].refused = Some(why);
@@ -292,6 +301,32 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
     let mut out: Vec<(usize, Draft)> = drafts.into_iter().enumerate().collect();
     out.sort_by_key(|(n, d)| (d.goes().is_none(), d.refused.is_none(), rank.get(n).copied()));
     out.into_iter().map(|(_, d)| d).collect()
+}
+
+/// The files in an order in which each goes after the one whose place it takes (`leaving`: who lies where). Of files that
+/// exchange their names in a circle, one steps aside first.
+fn without_circles(drafts: &mut [Draft], leaving: &HashMap<(i64, String), usize>) -> Vec<usize> {
+    loop {
+        let waits = |n: usize| {
+            let to = drafts[n].goes()?;
+            let there = leaving.get(&(drafts[n].f.dir.raw(), folded(to))).copied();
+            there.filter(|m| *m != n && drafts[*m].aside.is_none())
+        };
+        let (order, circle) = in_order(drafts.len(), waits);
+        let Some(first) = circle.first() else { return order };
+        let d = &mut drafts[*first];
+        d.aside = Some(aside(&d.path));
+    }
+}
+
+/// A name for the file at `path` while it makes room, in its folder. It is a song's name like any other: stopped half-way,
+/// the file still plays, and the library knows it.
+fn aside(path: &str) -> String {
+    let own = name(path);
+    let start: String = stem(own).chars().take(40).collect();
+    let mark = &blake3::hash(path.as_bytes()).to_hex()[..12];
+    let ending = &own[stem(own).len()..];
+    within(folder(path), &format!("{} (moving {mark}){ending}", start.trim_end()))
 }
 
 /// Each of `n`, after what it waits for; and those that wait for each other in a circle.
@@ -456,6 +491,12 @@ async fn moved(store: &Store, op: i64, i: &OpItem, to: &LibPath, now: FileSeen) 
     Ok(())
 }
 
+/// Whether the library has the file where the move starts: not when it should have stepped aside first, and couldn't.
+async fn starts_there(store: &Store, i: &OpItem) -> Result<bool, OpError> {
+    let at = store.indexed_as(i.item.file).await?;
+    Ok(at.is_some_and(|(at, _)| i.item.path.as_path().to_str() == Some(at.as_str())))
+}
+
 /// Move one planned file.
 async fn one(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<(), OpError> {
     let to = move_of(i)?.0;
@@ -464,6 +505,9 @@ async fn one(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<(
     let Some(permit) = permit(store).await? else {
         return Err(OpError::Refused("the library was made read-only".into()));
     };
+    if !starts_there(store, i).await? {
+        return Err(OpError::Refused("it isn’t where this move starts".into()));
+    }
     let looked = fingerprint(&from_abs).map_err(|e| OpError::Refused(e.to_string()))?;
     if looked != i.item.seen.fp {
         return Err(OpError::Refused("the file changed since: scan the library and look again".into()));
@@ -582,6 +626,9 @@ pub(super) async fn close(store: &Store, op: &OpRow) -> Result<(), OpError> {
 /// Whether a file of a stopped move is at its new place; noted then.
 async fn arrived(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<bool, OpError> {
     let to = move_of(i)?.0;
+    if !starts_there(store, i).await? {
+        return Ok(false);
+    }
     let (from_abs, to_abs) = (dirs.path(store, &i.item).await?, dirs.at(store, i.item.dir, &to).await?);
     if permit(store).await?.is_some() {
         // The copy goes only while the file it was made of is there.
@@ -619,22 +666,27 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
         leaving.insert(dirs.at(store, i.item.dir, &move_of(i)?.0).await?);
     }
     let mut items = Vec::with_capacity(done.len());
+    // Where the moves planned so far bring a file: one that stepped aside has two.
+    let mut brought = HashMap::new();
     // The last one first, as each took the place another had left.
     for i in done.into_iter().rev() {
         let (to, beside) = move_of(&i)?;
         let old = text(i.item.path.as_path());
         let gone =
             || OpError::Refused(format!("“{}” was changed or moved since: nothing was put back", text(to.as_path())));
-        let Some((at, known)) = store.indexed_as(i.item.file).await? else { return Err(gone()) };
-        if Some(at.as_str()) != to.as_path().to_str() {
-            return Err(gone());
-        }
         let (now, before) = (dirs.at(store, i.item.dir, &to).await?, dirs.path(store, &i.item).await?);
-        let fp = fingerprint(&now).map_err(|_| gone())?;
-        // As it was moved, or as the library knows it since: its tags may have been written.
-        if fp != known && i.after.is_none_or(|a| a.fp != fp) {
-            return Err(gone());
-        }
+        let fp = if let Some((_, fp)) = brought.get(&i.item.file).filter(|(at, _)| *at == to) {
+            *fp
+        } else {
+            let Some((at, known)) = store.indexed_as(i.item.file).await? else { return Err(gone()) };
+            let fp = fingerprint(&now).map_err(|_| gone())?;
+            // As it was moved, or as the library knows it since: its tags may have been written.
+            if Some(at.as_str()) != to.as_path().to_str() || (fp != known && i.after.is_none_or(|a| a.fp != fp)) {
+                return Err(gone());
+            }
+            fp
+        };
+        brought.insert(i.item.file, (i.item.path.clone(), fp));
         if taken(&before) && !leaving.contains(&before) && !one_name(&now, &before) {
             return Err(OpError::Refused(format!("another file is at “{old}” now: nothing was put back")));
         }

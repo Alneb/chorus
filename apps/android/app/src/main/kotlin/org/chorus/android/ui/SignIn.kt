@@ -78,17 +78,6 @@ private fun kinds(ways: Ways): List<Pair<Kind, String>> = buildList {
   add(Kind.KEY to "One made on the web for this device")
 }
 
-private class Header {
-  var name by mutableStateOf("")
-  var value by mutableStateOf("")
-
-  /** As the core reads it; the whole line pasted into one field is as good. */
-  fun line(): String {
-    val (n, v) = name.trim() to value.trim()
-    return if (n.isEmpty()) v else if (v.isEmpty()) n else "${n.removeSuffix(":")}: $v"
-  }
-}
-
 /** The page in a tab of the browser over this app, so the way back is short. */
 private fun open(context: Context, url: String): Boolean = runCatching {
   val tab = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
@@ -112,6 +101,9 @@ fun SignIn() {
   // Secrets aren't written down with the rest of the screen.
   val headers = remember { mutableStateListOf<Header>() }
   var gated by remember { mutableStateOf(false) }
+  // What the login page in front of the server gave, and whether it is open.
+  var pass by remember { mutableStateOf<String?>(null) }
+  var atGate by remember { mutableStateOf(false) }
   var device by rememberSaveable { mutableStateOf("chorus on ${Build.MODEL}") }
   var user by rememberSaveable { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
@@ -121,7 +113,7 @@ fun SignIn() {
   var approve by remember { mutableStateOf<Code?>(null) }
   var busy by remember { mutableStateOf(false) }
   var problem by remember { mutableStateOf<String?>(null) }
-  fun gate(): String? = headers.map { it.line() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
+  fun gate(): String? = gateOf(headers, pass)
 
   fun look() {
     if (busy || server.isBlank()) return
@@ -134,7 +126,7 @@ fun SignIn() {
       } catch (_: Trouble.Gated) {
         problem = if (gate() == null) null else "A web page still answers instead of chorus. Check the address, the header and its token."
         gated = true
-        if (headers.isEmpty()) headers.add(Header())
+        pass = null
       } catch (e: Trouble) {
         problem = e.said()
       } finally {
@@ -176,13 +168,40 @@ fun SignIn() {
     }
   }
 
+  val waits = approve
+  if (atGate) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+      GatePage(model.core.webAddress(server), { atGate = false }) { given ->
+        try {
+          ways = model.core.ways(server, gateOf(headers, given))
+          pass = given
+          kind = null
+          problem = null
+          atGate = false
+          null
+        } catch (_: Trouble.Gated) {
+          null
+        } catch (e: Trouble) {
+          e.said()
+        }
+      }
+    }
+    return
+  }
+  // Signed in at the login page here, and not in the phone's own browser: the server's page opens here too.
+  if (waits != null && pass != null && kind == Kind.BROWSER) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+      WebPage("Let this phone in", "If the page asks for a code, it is ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
+    }
+    return
+  }
   Column(
     Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
     Arrangement.Center,
     Alignment.CenterHorizontally,
   ) {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-      val shown = approve
+      val shown = waits
       val offered = ways
       val asks = kind
       Mark(76.dp)
@@ -191,10 +210,22 @@ fun SignIn() {
         offered == null -> {
           Text("Your music", style = Type.title)
           Text("Which chorus server is it on?", color = LocalColours.current.soft)
-          Field("Server address", server, { server = it }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
-          if (headers.isNotEmpty()) Headers(headers, gated, ::look)
+          Field("Server address", server, { server = it; gated = false; pass = null }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
+          if (gated || headers.isNotEmpty()) {
+            Text(
+              if (gated) "A web page answers at this address, not chorus. If it is a login page in front of your server, sign in there. If it gives apps a token, add that as a custom header instead."
+              else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
+              style = Type.small,
+              color = LocalColours.current.soft,
+            )
+          }
+          HeaderFields(headers, ::look)
           Problem(problem)
-          Fill(if (busy) "Looking…" else "Continue", Modifier.fillMaxWidth(), enabled = !busy && server.isNotBlank(), onClick = ::look)
+          if (gated && headers.isEmpty()) {
+            Fill("Open the login page", Modifier.fillMaxWidth(), Glyph.GLOBE, enabled = !busy) { atGate = true }
+          } else {
+            Fill(if (busy) "Looking…" else "Continue", Modifier.fillMaxWidth(), enabled = !busy && server.isNotBlank(), onClick = ::look)
+          }
           Quiet(if (headers.isEmpty()) "Custom headers" else "Another header", glyph = Glyph.PLUS) { headers.add(Header()) }
         }
         asks == Kind.PASSWORD || asks == Kind.KEY -> {
@@ -260,23 +291,6 @@ private fun Back(title: String, enabled: Boolean, back: () -> Unit) {
 }
 
 @Composable
-private fun Headers(headers: MutableList<Header>, gated: Boolean, go: () -> Unit) {
-  Text(
-    if (gated) "A web page answers at this address, not chorus. Check the address first. If a login page stands in front of your server, paste the header and the token it gives to apps here."
-    else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
-    style = Type.small,
-    color = LocalColours.current.soft,
-  )
-  headers.forEachIndexed { i, header ->
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Field("Header", header.name, { header.name = it }, "X-Token", KeyboardType.Ascii, ImeAction.Next, {}, Modifier.weight(1f))
-      Field("Value", header.value, { header.value = it }, "", KeyboardType.Password, ImeAction.Go, go, Modifier.weight(1.2f), secret = true)
-      Press(Glyph.CLOSE, "Remove header ${i + 1}", { headers.remove(header) }, size = 18.dp)
-    }
-  }
-}
-
-@Composable
 private fun ColumnScope.Approve(code: Code, inBrowser: Boolean, cancel: () -> Unit) {
   val context = LocalContext.current
   val colours = LocalColours.current
@@ -313,12 +327,12 @@ private fun ColumnScope.Approve(code: Code, inBrowser: Boolean, cancel: () -> Un
 }
 
 @Composable
-private fun Problem(text: String?) {
+internal fun Problem(text: String?) {
   if (text != null) Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = LocalColours.current.accent)
 }
 
 @Composable
-private fun Field(label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit, modifier: Modifier = Modifier, secret: Boolean = false) {
+internal fun Field(label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit, modifier: Modifier = Modifier, secret: Boolean = false) {
   OutlinedTextField(
     value, change,
     modifier.fillMaxWidth(),

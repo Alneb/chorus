@@ -198,7 +198,8 @@ fetches the sound with ranges and passes it on.
 - An HLS stream is first made one file, also for a transcode.
 - The song that plays and the one after it are resolved ahead. A search resolves nothing.
 - When a service refuses a song, or gives an address that refuses the sound, another service's stream plays in its place, if the match is sure (§10). It keeps that
-  place for 3 hours, so all parts of a song come from one recording.
+  place for 3 hours, so all parts of a song come from one recording. The service that refused isn't searched for it. When all
+  others answered and none has the song, it isn't looked for again for 15 minutes; one that failed is asked again at once.
 - Which copy plays, when there are several, is in [COPY-RULES](COPY-RULES.md).
 
 **Skipping parts that aren't music.** With `--sponsorblock`, chorus asks SponsorBlock about a YouTube video while it resolves
@@ -241,9 +242,12 @@ A saved album without files is under Loved albums, not among the library's album
 A background job looks for streams of the playlist songs that the library lacks, so they play like the others.
 
 - A sure match is taken. For an unsure one the best guess is kept, and clients show it with a "?".
+- A song is also sure when its title and album are the same, no length speaks against it, and only the script of the
+  artist's name differs.
 - A guess needs a reason: a title like the song's, and with it the artist, the album or the length. A title in other
   words passes when all three of those agree; one in another script, when the artist and the length do. A row without
   that is no answer, and an old guess goes with it.
+- After an update the kept guesses are judged once more from the rows they came from. No service is asked.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
 
@@ -254,9 +258,9 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 Looking at a song or guessing one puts it into the database. A best guess is deleted 14 days after it was made when its
 playlist entry or listen has its song by then.
 
-A rule exists for the streamed songs themselves (`Store::drop_unkept`): one goes when nobody played, loved, listed, queued or
-marked it, and no app keeps it ([SYNC](SYNC.md#what-an-app-keeps)). It deletes nothing while an app that was used in the last
-180 days hasn't said what it keeps. The server doesn't run it yet [G-312].
+A streamed song is deleted 30 days after it was found when nobody played, loved, listed, queued or marked it, and no app keeps
+it ([SYNC](SYNC.md#what-an-app-keeps)). Nothing is deleted while an app that was used in the last 180 days hasn't said what
+it keeps, which apps before 0.0.18 can't. The server looks every hour (`Store::drop_unkept`).
 
 ## 7. The stream cache and owning a song
 
@@ -468,7 +472,7 @@ is the shelf "Coming soon", the soonest first. A release leaves the shelf the da
 With the user setting `lb_weeklies`, off by default, chorus brings the playlists that ListenBrainz makes for the user. It
 needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
-- They are looked for every 6 hours and put into the playlist folder `ListenBrainz`, each once.
+- They are looked for when they are turned on and every 6 hours, and put into the playlist folder `ListenBrainz`, each once.
 - The switch is on the web's playlists page, over "Made for you", and in the settings.
 - Weekly lists leave after 12 weeks. Yearly ones stay. Daily ones aren't taken.
 - A deleted one doesn't come back.
@@ -478,6 +482,8 @@ needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
 - **Missing songs of an album:** `GET /api/library/holes` lists the albums that are mostly here as files, the ones with the
   fewest missing songs first.
+- **Albums in lossy files alone:** `GET /api/library/lossy` lists the albums with at least three songs here and no
+  lossless file in any edition, those the caller plays most first.
 - **Listened but not owned:** `GET /api/listens/songs?by=most&owned=false` lists what the user hears and has no file of.
 - **Spotify playlists:** a CSV file from Exportify in a library directory is imported like any playlist file. Songs are
   matched by ISRC and text.
@@ -554,6 +560,20 @@ program `search_eval` in `chorus-providers` measures search and matching against
 | Only some services answered a look-up | doesn't write the song off, and asks again a day later |
 | The catalogue file is missing | leaves out what depends on it |
 
+**Whose trouble it is** is always said. `StreamError::said` turns a failure into one sentence, and every app shows it: the
+player, search, the downloads and the server page. The causes (`stream/said.rs`):
+
+| Cause | What an app says |
+|---|---|
+| The service limits this server (a bot check, a 429) | "YouTube is limiting this server, which asked it too often; try again in 12 min" |
+| chorus waits by itself, within its budget | "chorus is holding back so that YouTube doesn't block this server; …" |
+| No answer, or not in time | "the server gets no answer from YouTube" |
+| The service fails itself (5xx) | "YouTube has a problem of its own" |
+| It gave an address and then not the audio | "YouTube refused to send this song" |
+| chorus can't read its answers | "YouTube changed something that chorus can't read yet" |
+| Another country, an age check, protected, not out yet | says which; nothing is paused for it |
+| The song is gone | "this song is no longer on its streaming service" |
+
 ## 19. In the code
 
 | Part | Where |
@@ -611,13 +631,11 @@ Rules:
 - Missing songs aren't requested by themselves [G-175].
 - There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
-- ListenBrainz's playlists can't be fetched on demand and don't influence suggestions [G-180].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
 - Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].
-- Streamed songs that nobody kept are never cleaned up from the database [G-312].
 - A song whose service names no album is a single until an album that lists it is opened [G-362].
 - The terminal app has no Downloads screen [G-420].

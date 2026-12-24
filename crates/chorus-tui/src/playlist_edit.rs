@@ -273,6 +273,7 @@ mod tests {
             tracks: vec![],
             places: vec![],
             added: vec![],
+            guesses: std::collections::HashSet::new(),
             gaps: vec![],
             entries: 0,
             editable,

@@ -183,7 +183,7 @@ function album(a: AlbumRef, can: Can): Action[] {
   const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
   if (can.link) out.push("copyLink", "saveFiles");
-  if (can.curate) out.push("correct");
+  if (can.curate) out.push("editTags", "correct");
   return out;
 }
 

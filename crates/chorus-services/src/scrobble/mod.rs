@@ -20,6 +20,7 @@
 //!   [`Scrobbles::musicbrainz_wake`] asks it for a pass now.
 
 pub mod apps;
+mod guesses;
 pub mod likes;
 pub mod links;
 pub mod musicbrainz;

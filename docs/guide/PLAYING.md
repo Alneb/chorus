@@ -16,8 +16,8 @@ search, all songs, the history or Discover goes on as a [radio](#radio) around i
 | Change the order | Drag a song by its handle |
 | Take a song out | Swipe it to the side, or use its menu |
 | Empty what you queued | **Clear** beside **In your queue**; on Android **Clear what I queued** in the queue's menu |
-| Keep the queue | **Save as a playlist** |
-| Return to an older queue | Open the queue, then **Played before** and **Earlier queues** |
+| Keep the queue | **Save as a playlist** in the queue's menu |
+| Go back to an earlier queue | **Earlier queues…** in the queue's menu |
 
 When the queue ends, chorus can go on as a [radio](#radio) around its last songs. The switch is at the end of the queue,
 and under **Settings → Playing**: **Go on as a radio when the queue ends**.
@@ -74,13 +74,14 @@ there. Words in other scripts can have a line in Latin letters below them.
 
 | To | Web | Android |
 |---|---|---|
-| Fix the timing | **Change the lyrics…**, then **The words come too early or too late** | **Timing…** in the lyrics' menu |
-| Choose another version | **Change the lyrics…** | **Other words…** in the lyrics' menu |
-| Write or correct the words | **Change the lyrics…**, or **Write them yourself** | Not available |
+| Fix the timing | **Fix the timing** in the lyrics' menu | **Timing…** in the lyrics' menu |
+| Choose another version | **Which words** in the lyrics' menu | **Other words…** in the lyrics' menu |
+| Write or correct the words | **Edit the words** in the lyrics' menu, or **Write them yourself** | Not available |
 
-What you write yourself only you see. To give a line a time, start it with `[mm:ss.xx]`, for example `[01:12.50]`.
+What you write yourself only you see. The lines keep their times, and a new line gets one between its neighbours. Press
+**Times** to see and change them: a line starts with `[mm:ss.xx]`, for example `[01:12.50]`.
 
-Lyrics come from your files first, then from lyrics files beside them, then from LRCLIB.
+Lyrics come from your files first, then from lyrics files beside them, then from LRCLIB, and last from Genius, whose words have no times.
 
 ## Play on another device
 All your open chorus apps and browser tabs know of each other. **To move the music**, press the device button in the

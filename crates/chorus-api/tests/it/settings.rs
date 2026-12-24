@@ -3,6 +3,8 @@
 
 use crate::common;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -11,12 +13,14 @@ use chorus_api::router;
 use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_services::background::{Background, Job, WEEKLIES};
 use chorus_store::testutil::{add_file, file, store};
 use common::req;
 use serde_json::{Value, json};
 
 struct World {
     app: Router,
+    background: Background,
     admin: String,
     friend: String,
     _dir: tempfile::TempDir,
@@ -35,8 +39,9 @@ impl World {
         let admin_key = common::session(&store, admin).await;
         let friend_key =
             register_device(&store, friend, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
-        let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
-        Self { app, admin: admin_key, friend: friend_key, _dir: dir }
+        let state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+        let background = state.background.clone();
+        Self { app: router(Arc::new(state)), background, admin: admin_key, friend: friend_key, _dir: dir }
     }
 
     async fn call(&self, key: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -367,4 +372,37 @@ async fn a_start_flag_locks_read_only_mode_until_a_start_without_it() {
     // A lock never sets a value: locking a writable library is refused.
     let mut tx = store.write().await.unwrap();
     assert!(tx.set_server_setting_locks(&[SettingLock::ReadOnlyLibraryFlag]).await.is_err());
+}
+
+#[tokio::test]
+async fn turning_the_weekly_playlists_on_looks_for_them_at_once() {
+    let w = World::new().await;
+    let looks = Arc::new(AtomicU32::new(0));
+    let seen = looks.clone();
+    let job = Job::new(WEEKLIES, Duration::from_secs(3600), move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        async { Ok(false) }
+    });
+    w.background.start(job);
+    let after = async |n: u32| {
+        for _ in 0..500 {
+            if looks.load(Ordering::SeqCst) >= n && w.background.list()[0].next_at.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Long enough for one too many to show.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        looks.load(Ordering::SeqCst)
+    };
+    assert_eq!(after(1).await, 1, "at the start");
+    let set = async |on: bool| {
+        w.ok(&w.friend, "PATCH", "/api/me/settings", Some(json!({"lb_weeklies": on}))).await;
+    };
+    set(true).await;
+    assert_eq!(after(2).await, 2, "turned on");
+    set(true).await;
+    set(false).await;
+    assert_eq!(after(2).await, 2, "it was on already, and off needs no look");
+    w.background.stop().await;
 }

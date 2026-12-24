@@ -39,8 +39,8 @@ pub use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::fetch;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
-    Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, Transport,
+    Cause, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, StreamProvider, Transport,
 };
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
@@ -197,8 +197,8 @@ impl Discover {
                 updater,
                 cache: cache::AnswerCache::default(),
                 asked: search::Asked::default(),
-                albums: cache::AnswerCache::default(),
-                artists: cache::AnswerCache::default(),
+                albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
+                artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 audio: OnceLock::new(),
                 kept: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),

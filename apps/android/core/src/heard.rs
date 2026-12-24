@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chorus_client_core::library::Hit;
-use chorus_domain::id::{ReleaseUid, TrackUid};
+use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::listen::EndReason;
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
@@ -28,6 +28,8 @@ const FEW: usize = 5;
 const PAGE: u32 = 100;
 /// The most played, of each kind.
 const TOP: u32 = 10;
+/// As many of an artist's songs stand on their page.
+const MOST_OF: u32 = 5;
 
 /// How often something was played, first and last (0 when never).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -97,13 +99,20 @@ impl Chorus {
     pub async fn sounding(self: Arc<Self>) -> Result<Option<Sounding>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
+            let here = live.session.device.clone();
             let now = live.session.client.api().playing_now().await.map_err(Trouble::of)?.playing;
             Ok(now.map(|p| {
                 let song = p.song.track().map(|track| {
                     live.know([track.clone()]);
                     live.shelf().named(track)
                 });
-                Sounding { title: p.title, artist: p.artist, on: p.device, song, since_ms: p.since.0 }
+                Sounding {
+                    title: p.title,
+                    artist: p.artist,
+                    on: p.device.filter(|d| *d != here),
+                    song,
+                    since_ms: p.since.0,
+                }
             }))
         })
         .await
@@ -158,6 +167,22 @@ impl Chorus {
     ) -> Result<Statistics, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { Box::pin(statistics(&live, days, utc_offset_minutes, families)).await }).await
+    }
+
+    /// The songs of an artist one played most; none when they are too few to say anything.
+    pub async fn most_of(self: Arc<Self>, artist: String) -> Result<Vec<Ranked>, Trouble> {
+        let live = self.signed_in()?;
+        let artist: ArtistUid = artist.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let songs = live.session.client.api().heard_songs_of(artist, MOST_OF).await.map_err(Trouble::of)?;
+            if songs.len() < 3 {
+                return Ok(Vec::new());
+            }
+            live.know(songs.iter().map(|h| h.track.clone()));
+            let shelf = live.shelf();
+            Ok(songs.into_iter().map(|h| song(&shelf, h)).collect())
+        })
+        .await
     }
 
     /// A year, or a month of it (1 to 12), told back.

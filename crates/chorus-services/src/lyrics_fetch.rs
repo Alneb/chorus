@@ -152,6 +152,34 @@ pub async fn lookup_now<L: LyricsLookup>(store: &Store, lookup: &L, rec: Id<Reco
     Ok(LookupNow::Asked(stored))
 }
 
+/// As [`lookup_now`] with `first`; `last` is asked when that gave nothing and the song has no words at all. When neither
+/// has any, `first`'s answer counts.
+pub async fn lookup_in_turn<A: LyricsLookup, B: LyricsLookup>(
+    store: &Store,
+    first: Option<&A>,
+    last: Option<&B>,
+    rec: Id<Recording>,
+) -> Result<Option<LookupNow>> {
+    let nothing = |l: &LookupNow| {
+        matches!(
+            l,
+            LookupNow::Asked(LookupOutcome::NotFound)
+                | LookupNow::AskedRecently(LookupOutcome::NotFound)
+                | LookupNow::Unavailable(_)
+        )
+    };
+    let got = match first {
+        Some(first) => Some(lookup_now(store, first, rec).await?),
+        None => None,
+    };
+    let Some(last) = last.filter(|_| got.as_ref().is_none_or(nothing)) else { return Ok(got) };
+    if !store.lyrics_of(rec).await?.is_empty() {
+        return Ok(got);
+    }
+    let then = lookup_now(store, last, rec).await?;
+    Ok(if nothing(&then) { got.or(Some(then)) } else { Some(then) })
+}
+
 /// What a provider matches on, from a playable track; `None` without a duration (the provider
 /// can't tell takes apart).
 fn song_facts(t: &chorus_store::TrackRow) -> Option<SongFacts> {
@@ -250,6 +278,41 @@ mod tests {
     use chorus_store::testutil::{DIR, file, store};
 
     use super::*;
+
+    /// Has plain words for every song, and counts.
+    struct Last(Mutex<u32>);
+
+    impl LyricsLookup for Last {
+        fn source(&self) -> LyricsSource {
+            LyricsSource::Genius
+        }
+        fn get(&self, _: &SongFacts) -> impl Future<Output = std::result::Result<Fetched, LookupError>> + Send {
+            *self.0.lock().unwrap() += 1;
+            std::future::ready(Ok(Fetched::Lyrics { synced: None, plain: Some("Tell me".into()) }))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_last_source_is_asked_only_for_a_song_without_words() {
+        let (store, _dir) = store().await;
+        for (n, t) in ["Archangel", "Endorphin", "Near Dark", "Busy"].iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            chorus_store::testutil::add_file(&store, &file(&format!("Sync/a/{n}.opus"), t, n, Codec::Opus)).await;
+        }
+        let tracks = store.tracks_page(10, 0).await.unwrap();
+        let (first, last) = (Fake(Mutex::new(Vec::new())), Last(Mutex::new(0)));
+        let ask = async |title: &str| {
+            let rec = tracks.iter().find(|t| t.title == title).unwrap().recording;
+            lookup_in_turn(&store, Some(&first), Some(&last), rec).await.unwrap().unwrap()
+        };
+        assert_eq!(ask("Archangel").await, LookupNow::Asked(LookupOutcome::Found));
+        assert_eq!(ask("Endorphin").await, LookupNow::Asked(LookupOutcome::Instrumental));
+        assert_eq!(*last.0.lock().unwrap(), 0);
+        assert_eq!(ask("Near Dark").await, LookupNow::Asked(LookupOutcome::Found));
+        assert_eq!(ask("Busy").await, LookupNow::Asked(LookupOutcome::Found), "the first one can't answer now");
+        assert_eq!(ask("Near Dark").await, LookupNow::AskedRecently(LookupOutcome::NotFound), "it has words now");
+        assert_eq!(*last.0.lock().unwrap(), 2);
+    }
 
     /// Answers by title; records what it was asked.
     struct Fake(Mutex<Vec<SongFacts>>);

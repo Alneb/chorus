@@ -23,11 +23,13 @@ sealed interface Screen {
   /** An album or an artist the library may not have, by the name the server gives it. */
   data class Far(val album: Boolean, val at: String) : Screen
   data class Open(val place: Place) : Screen
+  /** A page of Discogs: `master/7`, `search/some words`. */
+  data class Discogs(val at: String) : Screen
   /** A page about `id`: a song, a playlist, or nothing in particular. */
   data class Aside(val what: Side, val id: String = "") : Screen
 }
 
-enum class Side { DETAILS, SHARING, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, HOME, SOUND, MORE }
+enum class Side { DETAILS, SHARING, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS, HOLES, HOME, SOUND, GATE, MORE }
 
 internal fun Screen.text(): String = when (this) {
   Screen.Home -> "home"
@@ -37,6 +39,7 @@ internal fun Screen.text(): String = when (this) {
   Screen.History -> "history"
   is Screen.Far -> "${if (album) "far-album" else "far-artist"} $at"
   is Screen.Aside -> "$what $id"
+  is Screen.Discogs -> "discogs $at"
   is Screen.Open -> when (val p = place) {
     is Place.Album -> "album ${p.id}"
     is Place.Artist -> "artist ${p.id}"
@@ -64,6 +67,7 @@ internal fun screen(text: String): Screen {
     "history" -> Screen.History
     "far-album" -> Screen.Far(true, id)
     "far-artist" -> Screen.Far(false, id)
+    "discogs" -> Screen.Discogs(id)
     "album" -> Screen.Open(Place.Album(id))
     "artist" -> Screen.Open(Place.Artist(id))
     "playlist" -> Screen.Open(Place.Playlist(id))

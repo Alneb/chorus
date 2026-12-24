@@ -418,3 +418,69 @@ async fn harmless_characters_stay() {
     assert_eq!(goes(&items, &one), Some(format!("{safe} - 1 - Who- Me.opus").as_str()));
     assert_eq!(goes(&items, two), Some(format!("{safe} - 2 - Shell.opus").as_str()));
 }
+
+/// Songs whose names went round: each lies where another belongs. What a file says is where it lay first.
+async fn mixed_up(names: &[(&str, &str)]) -> Bench {
+    let b = Bench::new(&[], &[]).await;
+    for (track, (is, belongs)) in (1..).zip(names) {
+        b.song(&format!("In/Sorted/A/{is}.opus"), "A", belongs, track).await;
+    }
+    b
+}
+
+impl Bench {
+    /// The song that lies at `name` now, by where it lay first.
+    fn was(&self, name: &str) -> String {
+        let says = std::fs::read_to_string(self.lib.join(format!("In/Sorted/A/{name}.opus"))).unwrap();
+        says.trim_start_matches("In/Sorted/A/").trim_end_matches(".opus").to_owned()
+    }
+
+    /// Do the first `n` moves of `op` on the disk alone, as if the server had stopped right after them.
+    async fn stopped_after(&self, op: &OpRow, n: usize) {
+        self.begin(op).await;
+        for i in self.store.library_op_items(op.id, None, None, 1000).await.unwrap().iter().take(n) {
+            let ItemChange::Move { to, .. } = &i.item.change else { panic!("a move") };
+            std::fs::rename(self.lib.join(i.item.path.as_path()), self.lib.join(to)).unwrap();
+        }
+        recover(&self.store).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn files_exchange_their_names_and_get_them_back() {
+    let b = mixed_up(&[("One", "Two"), ("Two", "One"), ("Red", "Green"), ("Green", "Blue"), ("Blue", "Red")]).await;
+    let before = b.files();
+    let (op, items) = b.plan(BY_ALBUM).await;
+    // Five files, and one of each circle goes in two moves.
+    assert_eq!((op.counts.planned, op.counts.refused), (7, 0), "{items:?}");
+    let done = apply(&b.store, &op.uuid, &op.plan_hash).await.unwrap();
+    assert_eq!((done.counts.done, done.counts.failed), (7, 0));
+    assert_eq!(b.files(), before, "the same names, and none in between is left");
+    assert_eq!(["One", "Two", "Red", "Green", "Blue"].map(|n| b.was(n)), ["Two", "One", "Blue", "Red", "Green"]);
+    assert_eq!(b.plan(BY_ALBUM).await.0.counts.planned, 0, "the library knows");
+
+    assert_eq!(b.undo(&op.uuid).await.unwrap().counts.done, 7);
+    assert_eq!(b.files(), before);
+    assert_eq!(["One", "Red"].map(|n| b.was(n)), ["One", "Red"]);
+}
+
+/// Stopped while a file makes room: it plays under the name it has, and goes back, also in two goes.
+#[tokio::test]
+async fn an_exchange_cut_short_loses_nothing() {
+    let b = mixed_up(&[("One", "Two"), ("Two", "One")]).await;
+    let before = b.files();
+    let (op, items) = b.plan(BY_ALBUM).await;
+    b.stopped_after(&op, 1).await;
+    let ItemChange::Move { to: aside, .. } = &items[0].item.change else { panic!("a move") };
+    assert!(b.files().contains(aside), "{:?}", b.files());
+    assert_eq!(b.store.indexed_as(items[0].item.file).await.unwrap().unwrap().0, *aside);
+    b.undo(&op.uuid).await.unwrap();
+    assert_eq!((b.files(), b.was("One")), (before.clone(), "One".to_owned()));
+
+    // Exchanged whole, and the way back is what stops.
+    let op = b.done(BY_ALBUM).await;
+    let back = super::moves::undo_plan(&b.store, b.user, &op.uuid).await.unwrap();
+    b.stopped_after(&back, 1).await;
+    assert_eq!(b.undo(&op.uuid).await.unwrap().counts.done, 2);
+    assert_eq!((b.files(), b.was("One"), b.was("Two")), (before, "One".to_owned(), "Two".to_owned()));
+}

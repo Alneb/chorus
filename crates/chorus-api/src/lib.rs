@@ -20,6 +20,7 @@ mod composers;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+mod discogs;
 pub mod discover;
 mod downloads;
 pub mod edits;
@@ -226,9 +227,11 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(copy_rules::list, copy_rules::set))
         .routes(routes!(copy_rules::delete))
         .routes(routes!(tag_writes::list, tag_writes::preview))
+        .routes(routes!(tag_writes::held))
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))
+        .routes(routes!(tag_writes::undo_files))
         .routes(routes!(moves::list, moves::preview))
         .routes(routes!(moves::rules))
         .routes(routes!(moves::check))
@@ -283,6 +286,8 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(composers::composer_tracks))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
+        .routes(routes!(library::lossy_albums))
+        .routes(routes!(library::spare_files))
         .routes(routes!(info::artist_info))
         .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))
@@ -304,6 +309,9 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(metadata::metadata_sources))
         .routes(routes!(metadata::metadata_record))
         .routes(routes!(metadata::metadata_lookup))
+        .routes(routes!(discogs::discogs_search))
+        .routes(routes!(discogs::discogs_page))
+        .routes(routes!(discogs::discogs_list))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

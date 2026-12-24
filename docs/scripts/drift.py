@@ -66,7 +66,7 @@ WEB_LATER: dict[str, str] = {}
 
 
 # Tested through an address put together in the test, which a search for the path doesn't see.
-TESTED = {"sink_enable", "sink_disable", "sink_retry", "undo_playlist_edit"}
+TESTED = {"sink_enable", "sink_disable", "sink_retry", "undo_playlist_edit", "undo_tag_write_files"}
 
 
 def read(*globs: str) -> str:
@@ -94,12 +94,14 @@ def schema() -> tuple[dict[str, tuple[bool, bool]], list[str]]:
     names = [n for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY 1")
              if not n.startswith(("sqlite_", "_sqlx")) and "_fts" not in n]
     triggers = " ".join(s for (s,) in db.execute("SELECT sql FROM sqlite_master WHERE type='trigger'"))
+    # Each in one pass: looking through the whole code for every name took a minute.
+    words = set(re.findall(r"\w+", code))
+    written = {t.lower() for t in re.findall(r'\b(?:INTO|UPDATE OR \w+|UPDATE)\s+"?(\w+)', code + triggers, re.I)}
+    read = {t.lower() for t in re.findall(r'\b(?:FROM|JOIN)\s+"?(\w+)', code, re.I)}
     tables, unnamed = {}, []
     for t in names:
-        writes = re.search(rf'\b(INTO|UPDATE|UPDATE OR \w+)\s+"?{t}\b', code + triggers, re.I) is not None
-        reads = re.search(rf'\b(FROM|JOIN)\s+"?{t}\b', code, re.I) is not None
-        tables[t] = (writes or t in BY_NAME, reads or t in BY_NAME)
-        unnamed += [f"{t}.{c[1]}" for c in db.execute(f'PRAGMA table_info("{t}")') if not re.search(rf"\b{c[1]}\b", code)]
+        tables[t] = (t.lower() in written or t in BY_NAME, t.lower() in read or t in BY_NAME)
+        unnamed += [f"{t}.{c[1]}" for c in db.execute(f'PRAGMA table_info("{t}")') if c[1] not in words]
     return tables, unnamed
 
 

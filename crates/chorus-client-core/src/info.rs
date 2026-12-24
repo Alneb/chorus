@@ -99,6 +99,7 @@ mod tests {
                 licence: Some("CC BY-SA 4.0".into()),
             }),
             links: vec![WebLinkDto { kind: "wikipedia".into(), url: url.into() }],
+            discogs: None,
             picture: None,
             members: vec![],
             member_of: vec![],
@@ -114,7 +115,15 @@ mod tests {
                 format!("wikipedia: {url}"),
             ]
         );
-        let none = InfoDto { mbid: None, text: None, links: vec![], picture: None, members: vec![], member_of: vec![] };
+        let none = InfoDto {
+            mbid: None,
+            text: None,
+            links: vec![],
+            discogs: None,
+            picture: None,
+            members: vec![],
+            member_of: vec![],
+        };
         assert!(info_lines(&none, 80)[0].starts_with("Nothing known yet"));
     }
 }

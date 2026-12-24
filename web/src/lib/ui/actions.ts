@@ -438,10 +438,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (s.kind === "artist") attempt(chooseCopies(e, { level: "artist", artist: s.artist.id }));
       return;
     case "editTags":
-      if (songs !== undefined) {
-        tagging.songs = songs.tracks;
+      attempt(tracksOf(s).then((tracks) => {
+        tagging.pick(tracks, of?.kind === "release_group" ? of : undefined);
         router.go({ page: "tidy", tab: "files" });
-      }
+      }));
       return;
     case "correct":
       if (of !== undefined) router.go({ page: "edit", of });

@@ -36,12 +36,14 @@ python3 "$here/../../../docs/scripts/small-map.py" "$work/map.db" "Harbour Light
 chmod 644 "$work/map.db"
 "${run[@]}" -d --name "$name" -v "$work/map.db:/map.db:ro" -e CHORUS_MUSIC_MAP=/map.db -p "127.0.0.1:$port:4533" \
   -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://10.0.2.2:$port" \
-  -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false \
+  -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false -e CHORUS_GENIUS=false \
   -e CHORUS_DISCOVER=false "$image" > /dev/null
 for _ in $(seq 60); do
   [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/me" || true)" = 401 ] && break
   sleep 1
 done
+"${run[@]}" --rm --user 0 --entrypoint chmod "$image" -R a+rwX /data
+python3 "$here/guess.py" "$work/data/chorus.db"
 
 # Still pictures: no animation to wait for, and no keyboard over the page.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done

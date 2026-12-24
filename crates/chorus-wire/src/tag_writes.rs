@@ -23,6 +23,45 @@ pub struct TagWriteIn {
     /// Values typed by the person, the same for every file, instead of what the library says.
     #[serde(default)]
     pub set: Option<Vec<TagSet>>,
+    /// Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out.
+    #[serde(default)]
+    pub each: Option<Vec<TagWriteEach>>,
+}
+
+/// What is typed for one file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TagWriteEach {
+    /// [`FileTagsDto::file`].
+    pub file: i64,
+    /// Only the fields that change.
+    pub set: Vec<TagSet>,
+}
+
+/// `POST /api/file-tags`: whose files to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FileTagsIn {
+    /// A song (all its files), an edition or an album.
+    pub of: LibraryRef,
+    /// More of them.
+    #[serde(default)]
+    pub also: Vec<LibraryRef>,
+    pub fields: Vec<TagField>,
+}
+
+/// What one file's own tags say now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FileTagsDto {
+    /// The file's number on this server.
+    pub file: i64,
+    /// In its library directory.
+    pub path: String,
+    /// The fields asked for that it holds.
+    pub tags: Vec<TagSet>,
+    /// Why its tags can't be read or written.
+    pub note: Option<String>,
 }
 
 /// `POST /api/tag-writes/{id}/apply`.
@@ -31,6 +70,14 @@ pub struct TagWriteIn {
 pub struct TagWriteApply {
     /// The preview's, so nothing but what was seen is written.
     pub plan_hash: String,
+}
+
+/// `POST /api/tag-writes/{id}/undo-files`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TagWriteUndoFiles {
+    /// The files to take back, by their `seq`.
+    pub files: Vec<u32>,
 }
 
 /// One write: a preview (`planned`), under way, or done.
@@ -63,11 +110,15 @@ pub struct TagWriteDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TagWriteFileDto {
+    /// Its number in the write.
+    pub seq: u32,
     /// In its library directory.
     pub path: String,
     pub state: ItemState,
     /// Why it was refused, or failed.
     pub note: Option<String>,
+    /// What was written into it was taken back since.
+    pub taken_back: bool,
     pub changes: Vec<TagChange>,
 }
 

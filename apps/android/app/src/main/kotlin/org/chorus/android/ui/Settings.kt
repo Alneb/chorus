@@ -66,6 +66,7 @@ fun SettingsScreen() {
       }
       Subject("Account", "${account.user} on ${account.server}") {
         Goes("Your devices", "Opens in the browser", account.device) { model.webPage(pages, "settings/apps") }
+        Goes("Login page", "For one in front of your server, or custom headers") { nav.go(Screen.Aside(Side.GATE)) }
         Goes("Sign out") {
           menus.ask(Question.Sure("Sign out?", "The server forgets this phone, and you sign in again the next time.", "Sign out") { model.signOut() })
         }
@@ -79,7 +80,7 @@ fun SettingsScreen() {
 
 /** A page of settings: its name, and its subjects one under the other. */
 @Composable
-private fun SettingsPage(title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun SettingsPage(title: String, content: @Composable ColumnScope.() -> Unit) =
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
     Top(title)
     content()

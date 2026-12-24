@@ -15,6 +15,10 @@ pub struct InfoDto {
     pub text: Option<InfoTextDto>,
     /// The home page first, then Wikipedia, then the rest by kind.
     pub links: Vec<WebLinkDto>,
+    /// Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it
+    /// is, so its name can be searched for there. Missing: this server doesn't show Discogs.
+    #[serde(default)]
+    pub discogs: Option<String>,
     /// An artist's portrait (an album has its cover).
     pub picture: Option<PictureDto>,
     /// The members of a band the library doesn't have, each with their page. Empty for the library's own

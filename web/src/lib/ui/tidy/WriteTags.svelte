@@ -15,8 +15,8 @@
     of: Ref;
     /** More of them, in the same go. */
     also?: readonly Ref[];
-    /** Values typed for all of them, instead of what the library says; none yet: `undefined`. */
-    typed?: Schemas["TagSet"][] | undefined;
+    /** Values typed for all of them or for each file, instead of what the library says; none yet: `undefined`. */
+    typed?: Pick<Schemas["TagWriteIn"], "set" | "each"> | undefined;
     /** Where they are typed. */
     form?: Snippet;
   }
@@ -44,7 +44,7 @@
   const name = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
   const value = (v: readonly string[]): string => (v.length === 0 ? "nothing" : v.join("; "));
 
-  const look = (): Promise<void> => plan.look(async () => must(await api.POST("/api/tag-writes", { body: form === undefined ? { of, also: [...also], fields: [...chosen] } : { of, also: [...also], set: typed ?? [] } })));
+  const look = (): Promise<void> => plan.look(async () => must(await api.POST("/api/tag-writes", { body: form === undefined ? { of, also: [...also], fields: [...chosen] } : { of, also: [...also], ...(typed ?? { set: [] }) } })));
 </script>
 
 {#if plan.work === undefined && form !== undefined}

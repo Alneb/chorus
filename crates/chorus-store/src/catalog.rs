@@ -29,7 +29,7 @@ use chorus_domain::title::RecordingVersion;
 
 use crate::browse::u32_of;
 use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, uid_of};
-use crate::{Result, Store, StoreError, VersionHere};
+use crate::{RelatedHere, Result, Store, StoreError, VersionHere};
 
 /// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +147,8 @@ pub struct RecordingDetail {
     pub roles: Vec<RoleRow>,
     /// The song it is a version of, and the other versions here.
     pub versions: Vec<VersionHere>,
+    /// The songs here it was made from, or that were made from it.
+    pub related: Vec<RelatedHere>,
 }
 
 /// A recording on one edition.
@@ -758,6 +760,39 @@ impl Store {
                 title: a.title,
             });
         }
+        let mut roles = self.roles_of(&shown, all).await?;
+        let mut versions = self.versions_here(&shown, all).await?;
+        let mut related = self.related_here(&shown, all).await?;
+        let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
+        let mut out = HashMap::with_capacity(heads.len());
+        for r in heads {
+            let (versions, related) = crate::versions::said_once(
+                versions.remove(&r.id).unwrap_or_default(),
+                related.remove(&r.id).unwrap_or_default(),
+            );
+            let detail = RecordingDetail {
+                id: Id::from_raw(r.id),
+                uid: uid_of("recording", r.uid)?,
+                title: r.title,
+                credit: credits.get(&r.credit).cloned().unwrap_or_default(),
+                duration_ms: r.duration_ms.map(u64_of),
+                isrc: r.isrc,
+                mbid: r.mbid,
+                version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
+                hidden: r.hidden,
+                owned: r.owned,
+                appearances: appearances.remove(&r.id).unwrap_or_default(),
+                roles: roles.remove(&r.id).unwrap_or_default(),
+                versions,
+                related,
+            };
+            out.insert(detail.id, detail);
+        }
+        Ok(take_in_order(ids, out))
+    }
+
+    /// Who did what on these recordings (a JSON list of row ids), by row id.
+    async fn roles_of(&self, shown: &str, all: bool) -> Result<HashMap<i64, Vec<RoleRow>>> {
         let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
         for x in sqlx::query!(
             r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
@@ -786,28 +821,7 @@ impl Store {
                 known.push(role);
             }
         }
-        let mut versions = self.versions_here(&shown, all).await?;
-        let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
-        let mut out = HashMap::with_capacity(heads.len());
-        for r in heads {
-            let detail = RecordingDetail {
-                id: Id::from_raw(r.id),
-                uid: uid_of("recording", r.uid)?,
-                title: r.title,
-                credit: credits.get(&r.credit).cloned().unwrap_or_default(),
-                duration_ms: r.duration_ms.map(u64_of),
-                isrc: r.isrc,
-                mbid: r.mbid,
-                version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
-                hidden: r.hidden,
-                owned: r.owned,
-                appearances: appearances.remove(&r.id).unwrap_or_default(),
-                roles: roles.remove(&r.id).unwrap_or_default(),
-                versions: versions.remove(&r.id).unwrap_or_default(),
-            };
-            out.insert(detail.id, detail);
-        }
-        Ok(take_in_order(ids, out))
+        Ok(roles)
     }
 
     /// The recordings among `ids` the read shows (hidden ones only with `Include`), with their

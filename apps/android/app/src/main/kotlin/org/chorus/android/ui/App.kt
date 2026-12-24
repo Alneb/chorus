@@ -153,7 +153,7 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
     Column(Modifier.weight(1f).clip(shape).background(theme.panel)) {
       Box(Modifier.fillMaxWidth().ground(above).statusBarsPadding())
       CompositionLocalProvider(LocalTop provides above) {
-        Word(status)
+        Word(status) { nav.go(Screen.Aside(Side.GATE)) }
         Pages(nav)
       }
     }
@@ -167,19 +167,24 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
 
 /** What stands in the way, above every page. */
 @Composable
-private fun Word(status: Status) {
+private fun Word(status: Status, gate: () -> Unit) {
   val colours = LocalColours.current
   val text = when {
     status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
     status.reached == Reached.NO_NETWORK -> "No network. Songs on this phone play; changes are sent later."
     status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
-    status.reached == Reached.LOGIN_PAGE -> "A login page is in the way: this Wi-Fi may want you to sign in first."
+    status.reached == Reached.LOGIN_PAGE -> "A login page is in the way, of your server or of this Wi-Fi. Tap to sign in."
     else -> null
   }
   if (text != null) {
     Text(
       text,
-      Modifier.fillMaxWidth().background(colours.hover).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+      Modifier
+        .fillMaxWidth()
+        .background(colours.hover)
+        .then(if (status.reached == Reached.LOGIN_PAGE) Modifier.presses("Sign in", gate) else Modifier)
+        .padding(horizontal = 16.dp, vertical = 8.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite },
       style = Type.small,
       textAlign = TextAlign.Center,
     )
@@ -216,6 +221,7 @@ private fun Pages(nav: Nav) {
         Screen.Settings -> SettingsScreen()
         Screen.History -> HistoryScreen()
         is Screen.Far -> FarScreen(here)
+        is Screen.Discogs -> DiscogsScreen(here.at)
         is Screen.Open -> PageScreen(here.place)
         is Screen.Aside -> when (here.what) {
           Side.DETAILS -> DetailsScreen(here.id)
@@ -231,6 +237,7 @@ private fun Pages(nav: Nav) {
           Side.DOWNLOADS -> DownloadsScreen()
           Side.HOLES -> MissingSongsScreen()
           Side.SOUND -> SoundScreen()
+          Side.GATE -> GateScreen()
           Side.MORE -> MoreSettingsScreen()
         }
       }

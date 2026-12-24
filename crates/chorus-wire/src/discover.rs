@@ -7,6 +7,7 @@
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{ArtistUid, Mbid};
 use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
+use chorus_domain::stream_match::Kin;
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -59,12 +60,22 @@ pub struct AlsoAt {
     pub web_url: Option<String>,
 }
 
+/// A row of a song's other versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct VersionDto {
+    #[serde(flatten)]
+    pub hit: RemoteHitDto,
+    /// What it is to the song asked about.
+    pub kin: Kin,
+}
+
 /// `GET /api/library/recordings/{id}/versions`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct VersionList {
-    /// The likeliest first. Play one through `POST /api/discover/materialise`.
-    pub versions: Vec<RemoteHitDto>,
+    /// The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`.
+    pub versions: Vec<VersionDto>,
     /// Providers that didn't answer: the list may lack theirs.
     pub silent: Vec<ProviderId>,
 }

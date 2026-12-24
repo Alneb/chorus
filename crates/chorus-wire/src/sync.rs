@@ -116,7 +116,7 @@ pub enum TargetUid {
 pub const MIRROR_SHAPES: MirrorShapes = MirrorShapes {
     editions: 0x8817_1664,
     artists: 0x8de2_ee02,
-    recordings: 0xc91a_e505,
+    recordings: 0x68dd_d99c,
     own: 0x36a4_ce49,
     ..SHAPES_OF_0_0_14
 };

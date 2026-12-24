@@ -2,6 +2,7 @@
 import { api, type Schemas } from "./api/client";
 import { EVERYTHING, stale, idsIn, type Changed } from "./staleness";
 import { keepLast, lastOf } from "./lasting";
+import { answered, broken } from "./trouble";
 import { coverEdge } from "./view";
 
 export { EVERYTHING, type Changed } from "./staleness";
@@ -40,7 +41,7 @@ function said(error: unknown): string | undefined {
 /** The answer's data, or a `Refused` with what the server said. */
 export function must<T>(r: Answer<T>): T {
   if (r.data === undefined) {
-    throw new Refused(said(r.error) ?? `The server answered ${String(r.response.status)}.`, r.response.status);
+    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
   }
   return r.data;
 }
@@ -48,12 +49,12 @@ export function must<T>(r: Answer<T>): T {
 /** Throws unless the answer was a success (for answers without a body). */
 export function mustBeDone(r: Answer<unknown>): void {
   if (!r.response.ok) {
-    throw new Refused(said(r.error) ?? `The server answered ${String(r.response.status)}.`, r.response.status);
+    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
   }
 }
 
 export function messageOf(e: unknown): string {
-  return e instanceof Refused ? e.message : "The server can't be reached.";
+  return e instanceof Refused ? e.message : broken(e);
 }
 
 type Kind = "library" | "playlists" | "history";
@@ -149,6 +150,24 @@ export const artistInfo = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/info", { params: { path: { id } } })),
   { lasting: "artistInfo" },
 );
+
+/** Discogs' pages: its terms let nobody keep them, so each is asked for when it is shown. */
+export async function discogsPage(at: string): Promise<Schemas["DiscogsPage"]> {
+  return must(await api.GET("/api/discogs/{kind}/{id}", { params: { path: discogsAt(at) } }));
+}
+
+export async function discogsList(at: string, page: number): Promise<Schemas["DiscogsList"]> {
+  return must(await api.GET("/api/discogs/{kind}/{id}/list", { params: { path: discogsAt(at), query: { page } } }));
+}
+
+export async function discogsSearch(q: string, page: number): Promise<Schemas["DiscogsList"]> {
+  return must(await api.GET("/api/discogs/search", { params: { query: { q, page } } }));
+}
+
+function discogsAt(at: string): { kind: string; id: number } {
+  const [kind = "", id = ""] = at.split("/");
+  return { kind, id: Number(id) };
+}
 
 export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}/copies", { params: { path: { id } } })).copies,
@@ -273,6 +292,11 @@ const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
 );
 /** The songs played most in the last 30 days, with how often. */
 export const monthsSongs = (): Promise<Schemas["HeardSong"][]> => monthSongs("month");
+
+/** The songs of an artist one played most, with how often. */
+export const mostOf = kept("history", async (artist: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/listens/songs", { params: { query: { by: "most", artist, limit: 50 } } })),
+{ lasting: "mostOf" });
 
 const lastSongs = kept("history", async (limit: `${number}`) =>
   must(await api.GET("/api/listens/songs", { params: { query: { by: "recent", limit: Number(limit) } } })),

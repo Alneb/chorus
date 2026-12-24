@@ -3,9 +3,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chorus_domain::entity::Release;
-use chorus_domain::id::Id;
-
 use crate::album_list::{ListedSong, same_title};
 use crate::{AlbumRow, Result, Store};
 
@@ -113,14 +110,12 @@ impl Store {
         let mut found: Vec<Edition> =
             best.into_values().filter(|e| !e.holes.is_empty() && e.holes.len() <= e.have).collect();
         found.sort_by_key(|e| (e.holes.len(), e.id));
-        let ids: Vec<i64> = found.iter().map(|e| e.id).collect();
-        let mut rows: HashMap<Id<Release>, AlbumRow> =
-            self.album_rows(&ids).await?.into_iter().map(|a| (a.id, a)).collect();
-        let full = |e: Edition| {
-            let album = rows.remove(&Id::from_raw(e.id))?;
-            Some(HoledAlbum { album, have: u32::try_from(e.have).unwrap_or(u32::MAX), holes: e.holes })
+        let full = |(e, album): (Edition, AlbumRow)| HoledAlbum {
+            album,
+            have: u32::try_from(e.have).unwrap_or(u32::MAX),
+            holes: e.holes,
         };
-        Ok(found.into_iter().filter_map(full).collect())
+        Ok(self.with_albums(found, |e| e.id).await?.into_iter().map(full).collect())
     }
 }
 
@@ -129,6 +124,7 @@ mod tests {
     use std::collections::HashSet;
 
     use chorus_domain::audio::Codec;
+    use chorus_domain::id::Id;
 
     use super::*;
     use crate::testutil::{add_file, file, store};

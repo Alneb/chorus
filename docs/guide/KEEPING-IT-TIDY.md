@@ -14,7 +14,7 @@ Open **Tidy up** at the foot of the side bar. If it isn't there, ask an administ
 |---|---|
 | **To decide** | Questions chorus can't answer alone |
 | **Changes** | What was changed, by people and by chorus, with **Undo** |
-| **Missing songs** | Albums you have in part |
+| **Albums** | Albums you have in part, those you have in lossy files only, and lossy files you no longer need because the same song is there in a lossless one |
 | **Artist names** | Names that stand for several artists |
 | **Files** | Tags of many songs, and moving files |
 | **Sources** | What the outside sources know of the library |
@@ -27,7 +27,7 @@ now** leaves it for later. The keys `Y`, `N` and `L` answer yes, no and later.
 You can take back a yes under **Changes**. A no is final: chorus doesn't ask again.
 
 ### Find missing songs
-**Missing songs** lists the albums most of which you have, with what each one lacks. Press **Download** to fetch those
+**Albums with songs missing** lists the albums most of which you have, with what each one lacks. Press **Download** to fetch those
 songs from the streaming services. On Android, the list is under **Downloads → The server → Missing songs**.
 
 ### Split names of several artists
@@ -64,8 +64,11 @@ The tags in your files stay as they are until you write to them. You see every c
 **For one album or song**, choose **Correct it…** and go to **Tags in the files**. This writes what chorus shows,
 corrections included. **Which tags** narrows it.
 
-**To type the tags yourself**, choose **Edit the tags in the files…** in a song's menu. For many songs at once, open
-**Tidy up → Files**, and pick them under **Tags of many songs**.
+**To type the tags yourself**, choose **Edit the tags in the files…** in the menu of a song or an album. For many songs at once, open
+**Tidy up → Files**, and pick them under **Tags of many songs**. **The same into all** writes one album, year or genre
+into every file. **Each file its own** shows a table of what each file says now, where you change single cells. You can
+paste a list of titles down a column, or a part of a spreadsheet. **Number them 1, 2, 3…** gives the files their track
+numbers in the order of their names.
 
 1. Press **See what would change**. Each file is listed with its old and new values. Nothing has been written yet.
 2. Press **Write into … files**.
@@ -103,6 +106,8 @@ when always:
 | `as downloads` | It goes where a download would go |
 | `path …` | It goes there. The ending, such as `.flac`, is added |
 | `[…]` | Left out when a field inside is unknown |
+| `{albumartist:first}` | The letter an artist is sorted under: `B` for The Beatles, `#` for 2 Many DJs |
+| `{albumartist:sort}` | `Beatles, The` |
 
 **What the rules can say** on that page lists every condition and field. Mistakes are shown while you type.
 **See what would move** tries your rules out; an administrator can keep them with **Save these rules**.

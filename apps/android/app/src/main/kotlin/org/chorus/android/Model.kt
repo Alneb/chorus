@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
+import android.webkit.CookieManager
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -186,8 +187,8 @@ class Model(private val context: Context) : Listener {
 
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
-  /** Songs asked for on this phone are on their way: how that ended is said once. */
-  @Volatile internal var awaited = false
+  /** What was asked for on this phone and is on its way, none or several under one name: how that ended is said once. */
+  @Volatile internal var awaited: String? = null
 
   /** What can be done about the line that is said; it goes with the line. */
   val remedy = MutableStateFlow<Remedy?>(null)
@@ -267,6 +268,8 @@ class Model(private val context: Context) : Listener {
   }
 
   fun signOut() = attempt {
+    // Whoever signs in next isn't let in at a login page as this person.
+    if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
     core.signOut()
     readings.clear()
     _lists.value = Lists()
@@ -309,7 +312,7 @@ class Model(private val context: Context) : Listener {
 
   /** Try again what couldn't be downloaded to this phone. */
   fun retryDownloads() {
-    awaited = true
+    awaited = awaited ?: SEVERAL
     core.retryDownloads()
     said.value = "Trying again…"
   }
@@ -399,9 +402,10 @@ class Model(private val context: Context) : Listener {
       scope.launch { readPart() }
     }
     if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
-    if (awaited && before.left > 0u && status.left == 0u) {
-      awaited = false
-      val text = arrivedSays(status.failed.toInt())
+    val what = awaited
+    if (what != null && before.left > 0u && status.left == 0u) {
+      awaited = null
+      val text = arrivedSays(what, status.failed.toInt())
       if (status.failed > 0u) remedy.value = Remedy(text, "Try again", ::retryDownloads)
       said.value = text
     }
@@ -436,9 +440,12 @@ class Model(private val context: Context) : Listener {
 /** A button beside the line `about`. */
 class Remedy(val about: String, val does: String, val act: () -> Unit)
 
-/** What is said once the songs asked for are here; `failed`: how many couldn't be. */
-fun arrivedSays(failed: Int): String = when (failed) {
-  0 -> "What you downloaded is on this phone now."
+/** Stands for more than one thing that was asked for. */
+internal const val SEVERAL = ""
+
+/** What is said once the songs of `what` are here; `failed`: how many couldn't be. */
+fun arrivedSays(what: String, failed: Int): String = when (failed) {
+  0 -> if (what == SEVERAL) "What you downloaded is on this phone now." else "On this phone now: $what"
   1 -> "1 song couldn’t be downloaded. The others are on this phone."
   else -> "$failed songs couldn’t be downloaded. The others are on this phone."
 }

@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 62 done, 0 partial, 0 missing, of 62; and 30 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 32 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (62)
+## Done (63)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -44,13 +44,14 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Play one chosen copy of a song — `choose_copy`
 - Cover art — `cover`
 - Artist and album information — `about`
+- Discogs' pages of an album, an edition, an artist or a label — `discogs`, `discogs_list`
 - Lyrics (synced when the file has timings) — `words`
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
 - Move a song's lines sooner or later; pick a version of its words — `say_words`
 - A year or a month told back, with a picture to share — `recap`
 - Record a listen (scrobble) — `play`
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
-- Recently and most played albums and songs — `home`, `read_heard`
+- Recently and most played albums and songs — `home`, `read_heard`, `most_of`
 - How often one song or artist was played, first and last — `played`
 - Most played artists, and listening statistics — `statistics`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
@@ -60,7 +61,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Browse playlists — `playlists`
 - Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist`
 - Smart playlists: rules fill a playlist — `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules`
-- A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist`
+- A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `love_playlist`
 - A playlist's history and undo — `playlist_changes`, `undo_playlist_change`
 - Share a playlist (members by user name) — `members`, `share`, `unshare`
 - Playlist folders — `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder`
@@ -76,8 +77,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (30)
+## Left to the web (32)
 
+- Albums that are here in lossy files alone (tidying the library stays on the web)
+- Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
 - An album or a playlist as one archive (a ZIP is for a computer; the phone keeps songs by itself)
 - Download folder, name pattern preview and format (administration stays on the web)
 - Write a song's words, or correct them, for oneself (long texts are written at a keyboard; the phone shows them)

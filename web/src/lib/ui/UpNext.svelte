@@ -6,6 +6,7 @@
   import { clip } from "../clip.svelte";
   import { count, span } from "../format";
   import { notices } from "../notices.svelte";
+  import { earlier } from "../pastQueues";
   import { player, type EntryId, type QueueEntry } from "../player";
   import type { Place, Subject } from "../actions/model";
   import { newPlaylist, openMenu } from "./actions";
@@ -16,7 +17,6 @@
   import { InSight } from "./inSight.svelte";
   import { land, lineUp, type Row } from "./lineup";
   import { onLink } from "./links";
-  import PastQueues from "./PastQueues.svelte";
   import PickedBar from "./PickedBar.svelte";
   import { QueueNames } from "./queueNames.svelte";
   import { QueuePicks } from "./queuePicks.svelte";
@@ -73,10 +73,6 @@
   }
 
   // --- Rows --------------------------------------------------------------------------------------
-  /** What played before this song, the last one first and one played again at once only once: shown in
-   *  place of what is next when asked for. */
-  let back = $state(false);
-  const before = $derived(back ? player.played.filter((e, i, all) => e.track !== all[i + 1]?.track).toReversed() : []);
   /** With repeat on, the list begins again after its end; its first songs are shown. */
   const AGAIN = 50;
   const round = $derived(player.again.slice(0, AGAIN));
@@ -86,7 +82,7 @@
     const row = order.from === undefined ? undefined : rows[order.from];
     return row === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { row, i: order.from }];
   });
-  const names = new QueueNames(() => [...before, ...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...picks.chosen]);
+  const names = new QueueNames(() => [...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...picks.chosen]);
 
   /** How long it all plays: counted once every song of it is known. */
   const lasts = $derived.by(() => {
@@ -98,6 +94,19 @@
   async function save(): Promise<void> {
     const songs = await names.whole(entries);
     await newPlaylist([...(player.track === undefined ? [] : [player.track]), ...songs], "Save the queue as a playlist");
+  }
+
+  /** The queue as a whole; the earlier ones are out of the way here. */
+  function whole(e: MouseEvent): void {
+    const at = menu.place(e);
+    menu.show(at, [
+      ...(entries.length === 0 ? [] : [{ label: "Save as a playlist", icon: "playlists" as const, act: () => { notices.attempt(save()); } }]),
+      { label: "Earlier queues…", icon: "history", act: () => { notices.attempt(past(at)); } },
+    ], "Queue");
+  }
+  async function past(at: ReturnType<typeof menu.place>): Promise<void> {
+    const all = await earlier();
+    menu.show(at, all.length === 0 ? [{ label: "No earlier queue yet", act: () => undefined }] : all, "Earlier queues");
   }
 
   /** These entries as one subject; a single one also knows its neighbours. */
@@ -182,11 +191,8 @@
   }
 </script>
 
-<!-- The way to what played and back, at the end of the first heading. -->
-{#snippet turn()}
-  {#if player.played.length > 0 || back || entries.length === 0}
-    <button type="button" class="small" class:turn={back || entries.length === 0} aria-label={back ? "Next songs" : "Played before"} title={back ? "Next songs" : "Played before"} onclick={() => { picks.stop(); back = !back; }}><Icon name={back ? "queue" : "history"} size={17} />{#if back || entries.length === 0}{back ? "Next songs" : "Played before"}{/if}</button>
-  {/if}
+{#snippet ofAll()}
+  <button type="button" class="small" aria-label="More about the queue" title="More" aria-haspopup="menu" onclick={whole}><Icon name="more" size={17} /></button>
 {/snippet}
 
 <!-- Songs of the list that aren't next: a tap plays one. -->
@@ -204,13 +210,9 @@
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
-{#if back}
-  <div class="head"><h3 aria-level="2">Played before</h3><span class="figures">{count(before.length, "song")}</span>{@render turn()}</div>
-  {@render beside(before)}
-  <PastQueues />
-{:else if entries.length === 0}
+{#if entries.length === 0}
   <RadioBar />
-  <div class="head"><h3 aria-level="2">Next</h3>{@render turn()}</div>
+  <div class="head"><h3 aria-level="2">Next</h3><span></span>{@render ofAll()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
   <RadioBar />
@@ -227,8 +229,7 @@
           <h3 aria-level="2">{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}
-            <button type="button" class="small" aria-label="Save as a playlist" title="Save as a playlist" onclick={() => { notices.attempt(save()); }}><Icon name="playlists" size={17} /></button>
-            {@render turn()}
+            {@render ofAll()}
           {/if}
           </div>
         </div>
@@ -259,11 +260,11 @@
     {/each}
   </div>
 {/if}
-{#if round.length > 0 && !back}
+{#if round.length > 0}
   <h4 aria-level="3">Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
-{#if !back && round.length === 0}<div class="on switched"><GoOn /></div>{/if}
+{#if round.length === 0}<div class="on switched"><GoOn /></div>{/if}
 {#if picks.picking || picks.chosen.length > 1}<PickedBar subject={subject(picks.chosen)} all={picks.all} close={picks.stop} />{/if}
 </div>
 
@@ -356,13 +357,6 @@
   .small:hover {
     background: var(--hover);
     color: var(--ink);
-  }
-  .turn {
-    margin-inline: auto -8px;
-  }
-  .head span + .turn,
-  .small + .turn {
-    margin-inline-start: 0;
   }
   @media (pointer: coarse) {
     .small {

@@ -760,18 +760,47 @@ async fn tags_are_previewed_before_they_are_written() {
     let (_, page) = w.call("GET", &uri, None).await;
     assert_eq!(page["files"].as_array().unwrap().len(), 2);
     assert!(page["files"][0]["note"].is_string(), "{page}");
+    assert_eq!((page["files"][1]["seq"].as_u64(), page["files"][1]["taken_back"].as_bool()), (Some(1), Some(false)));
 
     let hash = json!({"plan_hash": "another"});
     assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::CONFLICT);
     let hash = json!({"plan_hash": plan["plan_hash"]});
     assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::ACCEPTED);
     assert_eq!(w.call("POST", &format!("{uri}/undo"), None).await.0, StatusCode::CONFLICT, "nothing was written");
+    let some = json!({"files": [0]});
+    assert_eq!(w.call("POST", &format!("{uri}/undo-files"), Some(some)).await.0, StatusCode::CONFLICT);
     assert_eq!(w.call("GET", "/api/tag-writes/nothing", None).await.0, StatusCode::NOT_FOUND);
     let (_, listed) = w.call("GET", "/api/tag-writes", None).await;
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
     assert_eq!(w.call("POST", "/api/tag-writes/nothing/undo", None).await.0, StatusCode::NOT_FOUND);
     let artist = json!({"of": {"kind": "artist", "id": song.artist_uid}});
     assert_eq!(w.call("POST", "/api/tag-writes", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+}
+
+/// A table of each file's own tags: the files are only rows here, so each says why it can't be read.
+#[tokio::test]
+async fn the_tags_of_each_file_are_read_and_typed() {
+    let w = World::new().await;
+    let song = w.store.tracks_page(1, 0).await.unwrap().remove(0);
+    let of = json!({"kind": "release", "id": song.album_uid});
+    let ask = json!({"of": of, "fields": ["title", "date"]});
+    assert_eq!(w.call_as(&w.friend, "POST", "/api/file-tags", Some(ask.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, rows) = w.call("POST", "/api/file-tags", Some(ask)).await;
+    assert_eq!((status, rows.as_array().map(Vec::len)), (StatusCode::OK, Some(2)), "{rows}");
+    assert!(rows[0]["note"].is_string(), "{rows}");
+
+    let set = json!([{"field": "title", "values": ["New"]}]);
+    let one = json!({"file": rows[0]["file"], "set": set});
+    let (status, plan) = w.call("POST", "/api/tag-writes", Some(json!({"of": of, "each": [one]}))).await;
+    assert_eq!((status, plan["refused"].as_u64()), (StatusCode::CREATED, Some(1)), "the other is left out: {plan}");
+    for (bad, says) in [
+        (json!({"of": of, "each": [one, one]}), StatusCode::BAD_REQUEST),
+        (json!({"of": of, "each": []}), StatusCode::BAD_REQUEST),
+        (json!({"of": of, "each": [one], "set": set}), StatusCode::BAD_REQUEST),
+        (json!({"of": of, "each": [{"file": 999_999, "set": set}]}), StatusCode::CONFLICT),
+    ] {
+        assert_eq!(w.call("POST", "/api/tag-writes", Some(bad.clone())).await.0, says, "{bad}");
+    }
 }
 
 /// The moving itself is tested where it is done (chorus-services `library_files`): here the files are

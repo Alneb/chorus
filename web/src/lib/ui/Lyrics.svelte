@@ -12,13 +12,14 @@
   import { InTurn } from "../inTurn";
   import { player } from "../player";
   import { lineAt, lineStart } from "../view";
+  import Icon from "./Icon.svelte";
   import Load from "./Load.svelte";
   import Latin from "./Latin.svelte";
   import { menu, type Item } from "./menu.svelte";
   import { onlyTaps } from "./tap";
   import { notices } from "../notices.svelte";
   import { standing } from "../standing.svelte";
-  import { moved, versionName, writable } from "../words";
+  import { draft, hiddenTimes, moved, shownTimes, versionName, type Draft } from "../words";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
   type Version = Schemas["LyricsDto"];
@@ -75,8 +76,8 @@
     notices.attempt(turns.run(of, send));
   }
 
-  /** The person's own words while they are written, and the song they are for. */
-  let writing: { of: Track["recording"]; text: string } | undefined = $state();
+  /** The person's own words while they are written, and the song they are for; `raw`: with the times in the text. */
+  let writing: (Draft & { of: Track["recording"]; raw: boolean }) | undefined = $state();
   let saving = $state(false);
 
   async function write(of: Track["recording"], text: string | null): Promise<void> {
@@ -91,13 +92,18 @@
     }
   }
 
-  /** What most songs never need, in one menu after the last line. */
+  const start = (of: Track["recording"], v: Version | undefined): void => { writing = { of, raw: false, ...draft(v) }; };
+  const flip = (w: NonNullable<typeof writing>): void => {
+    writing = { ...w, raw: !w.raw, ...(w.raw ? hiddenTimes(w.text) : { text: shownTimes(w) }) };
+  };
+
+  /** What most songs never need, in one menu at the corner. */
   function choices(all: Version[], v: Version, own: Version | undefined): Item[] {
     const of = track.recording;
     return [
-      ...(standing.guest ? [] : [{ label: own === undefined ? "Correct the words" : "Edit my words", act: () => { writing = { of, text: writable(own ?? v) }; } }]),
-      ...(v.content.type === "synced" ? [{ label: "The words come too early or too late", act: () => { adjusting = of; } }] : []),
-      ...(all.length > 1 ? all.map((x, i) => ({ label: versionName(x), checked: x.id === v.id, ...(i === 0 ? { group: "Show" } : {}), act: () => { say(all, x, x.offset_ms, true); } })) : []),
+      ...(standing.guest ? [] : [{ label: own === undefined ? "Edit the words" : "Edit my words", icon: "edit" as const, act: () => { start(of, own ?? v); } }]),
+      ...(v.content.type === "synced" ? [{ label: "Fix the timing", icon: "history" as const, act: () => { adjusting = of; } }] : []),
+      ...(all.length > 1 ? all.map((x, i) => ({ label: versionName(x), checked: x.id === v.id, ...(i === 0 ? { group: "Which words" } : {}), act: () => { say(all, x, x.offset_ms, true); } })) : []),
     ];
   }
 
@@ -122,20 +128,25 @@
         {@const all = said?.of === track.recording ? said.versions : read}
         {@const v = best(all)}
         {@const own = all.find((x) => x.source === "user")}
+        {#if writing?.of !== track.recording && v !== undefined}
+          {@const items = choices(all, v, own)}
+          {#if items.length > 0}<div class="corner"><button type="button" class="round" aria-label="More about the lyrics" title="More" aria-haspopup="menu" onclick={(e) => { menu.open(e, items, "Lyrics"); }}><Icon name="more" /></button></div>{/if}
+        {/if}
         {#if writing?.of === track.recording}
           {@const w = writing}
-          <form class="write" onsubmit={(e) => { e.preventDefault(); notices.attempt(write(w.of, w.text)); }}>
-            <textarea class="field" aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" {@attach (el) => { el.focus(); }} bind:value={writing.text}></textarea>
-            <p id="how-words">Only you see them. A line that starts with its time, as in [01:23.50], follows the song.</p>
+          <form class="write" onsubmit={(e) => { e.preventDefault(); notices.attempt(write(w.of, w.raw ? w.text : shownTimes(w))); }}>
+            <textarea class="field" class:raw={w.raw} aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" {@attach (el) => { el.focus(); }} bind:value={writing.text}></textarea>
+            <p id="how-words">{w.raw ? "Each line starts with its time, as in [01:23.50]." : w.lines.length > 0 ? "Only you see your words. The lines keep their times." : "Only you see your words."}</p>
             <div>
               <button type="submit" class="go" disabled={saving || w.text.trim() === ""}>Save</button>
               <button type="button" class="quiet" onclick={() => { writing = undefined; }}>Cancel</button>
+              <button type="button" class="quiet" aria-pressed={w.raw} onclick={() => { flip(w); }}>Times</button>
               {#if own !== undefined}<button type="button" class="quiet" disabled={saving} onclick={() => { notices.attempt(write(w.of, null)); }}>Delete yours</button>{/if}
             </div>
           </form>
         {:else if v === undefined}
           <p class="none">No lyrics found for this song.</p>
-          {#if !standing.guest}<button type="button" class="quiet own" onclick={() => { writing = { of: track.recording, text: "" }; }}>Write them yourself</button>{/if}
+          {#if !standing.guest}<button type="button" class="quiet own" onclick={() => { start(track.recording, undefined); }}>Write them yourself</button>{/if}
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
         {:else if v.content.type === "plain"}
@@ -152,17 +163,13 @@
             {/each}
           </div>
         {/if}
-        {#if writing?.of !== track.recording && v !== undefined}
-          {@const items = choices(all, v, own)}
-          {#if items.length > 0}<button type="button" class="change" aria-haspopup="menu" onclick={(e) => { menu.open(e, items, "Lyrics"); }}>Change the lyrics…</button>{/if}
-          {#if adjusting === track.recording && v.content.type === "synced"}
-            <div class="timing" role="group" aria-label="When the words come">
-              <span class="figures" aria-live="polite">{moved(v.offset_ms)}</span>
-              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}>Sooner</button>
-              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}>Later</button>
-              <button type="button" class="go" onclick={() => { adjusting = undefined; }}>Done</button>
-            </div>
-          {/if}
+        {#if writing?.of !== track.recording && adjusting === track.recording && v?.content.type === "synced"}
+          <div class="timing" role="group" aria-label="When the words come">
+            <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}>Later</button>
+            <span class="figures" aria-live="polite">{moved(v.offset_ms)}</span>
+            <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}>Sooner</button>
+            <button type="button" class="round" aria-label="Close the timing" onclick={() => { adjusting = undefined; }}><Icon name="check" /></button>
+          </div>
         {/if}
       {/snippet}
     </Load>
@@ -206,8 +213,13 @@
     min-height: 200px;
     height: auto;
     padding: 9px 14px;
-    font: 0.9rem/1.5 ui-monospace, monospace;
+    font: inherit;
+    font-weight: 400;
+    line-height: 1.6;
     resize: none;
+  }
+  .write textarea.raw {
+    font: 0.9rem/1.5 ui-monospace, monospace;
   }
   .write p {
     color: var(--ink-soft);
@@ -218,30 +230,39 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .change {
-    margin-top: 20px;
-    padding: 12px 0;
-    color: var(--ink-soft);
-    font: inherit;
+  /* Over the end of the first lines, and there however far they are scrolled. */
+  .corner {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+    height: 0;
     font-size: var(--size-text);
-    font-weight: 400;
-    text-decoration: underline;
   }
-  .change:hover {
+  .corner .round {
+    flex: none;
+    background: var(--panel, var(--ground));
+    color: var(--ink-soft);
+  }
+  .corner .round:hover {
     color: var(--ink);
   }
+  .plain,
+  .timed {
+    padding-inline-end: 44px;
+  }
   /* The line that sounds can come up to the middle, also the last. */
-  .timed + .change {
-    margin-bottom: 50%;
+  .timed {
+    padding-bottom: 50%;
   }
   .timing {
     position: sticky;
     bottom: 8px;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px;
+    padding: 6px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     background: var(--panel, var(--ground));
@@ -249,19 +270,13 @@
     font-size: var(--size-text);
   }
   .timing span {
-    flex: 1 0 100%;
+    flex: 1;
     text-align: center;
-  }
-  .timing .go {
-    margin-left: auto;
   }
   .plain p {
     user-select: text;
     min-height: 0.8em;
     padding: 0.16em 0;
-  }
-  .timed:last-child {
-    padding-bottom: 50%;
   }
   .timed button {
     display: block;

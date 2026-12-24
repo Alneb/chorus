@@ -28,6 +28,7 @@ album "Tin Orchard" "Rust" 2021 Jazz "Tom Rill" Morning
 for s in $(seq 10 58); do echo "[00:$s.00]Line number $s of the morning"; done > "$lib/Harbour Lights/First Light/01 Morning.lrc"
 sed -i '1i [00:00.50]Line number 1 of the morning' "$lib/Harbour Lights/First Light/01 Morning.lrc"
 printf '[00:01.00]星の道を歩く\n[00:05.00]夜の電車が来る\n[00:09.00]Plain words here\n' > "$lib/東京カーブ/夜の電車/01 星の道.lrc"
-# A playlist from elsewhere, with a song the library doesn't have.
+# A playlist from elsewhere, with two songs the library doesn't have: the last gets a best guess (guess.py).
 printf '%s\n' '#EXTM3U' '#PLAYLIST:From elsewhere' '#EXTINF:60,Harbour Lights - Morning' 'Harbour Lights/First Light/01 Morning.flac' \
-  '#EXTINF:211,Glass Ferry - Slow Tide' 'lost/Slow Tide.flac' '#EXTINF:60,Marrow - Signal' 'Marrow/Bone Dry/03 Signal.flac' > "$lib/From elsewhere.m3u8"
+  '#EXTINF:211,Glass Ferry - Slow Tide' 'lost/Slow Tide.flac' '#EXTINF:60,Marrow - Signal' 'Marrow/Bone Dry/03 Signal.flac' \
+  '#EXTINF:187,Glass Ferry - Low Water' 'lost/Low Water.flac' > "$lib/From elsewhere.m3u8"

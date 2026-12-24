@@ -168,6 +168,10 @@ impl WriteTx {
                 .bind(SOURCE)
                 .execute(self.conn())
                 .await?;
+                // The other song's page names this one too.
+                for id in [from, to] {
+                    self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+                }
             }
         }
         Ok(())

@@ -28,6 +28,9 @@ const STOP_WAIT: Duration = Duration::from_secs(10);
 /// How long after a panic [`kept_alive`] starts its task again.
 const AFTER_PANIC: Duration = Duration::from_secs(30);
 
+/// The job that brings the playlists ListenBrainz makes for people: turning them on runs it.
+pub const WEEKLIES: &str = "weekly playlists";
+
 /// Something to do again and again.
 pub struct Job {
     name: &'static str,

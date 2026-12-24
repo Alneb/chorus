@@ -6,6 +6,7 @@
   import { clock, count, spelt } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
+  import { byTie } from "../lib/songTies";
   import { menuAt } from "../lib/ui/actions";
   import { notices } from "../lib/notices.svelte";
   import Copies from "../lib/ui/Copies.svelte";
@@ -36,9 +37,9 @@
     const r = await recording.last(id);
     return r === undefined ? undefined : withTrack(r);
   }
-  /** Its other versions that are here. The page doesn't wait for them. */
-  const here = (r: Page): Schemas["TrackUid"][] => (r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [v.track]));
-  const versions = async (ids: readonly Schemas["TrackUid"][]): Promise<Track[]> => (await Promise.all(ids.map(some))).filter((t) => t !== undefined);
+  /** Which of these songs are here. The page doesn't wait for them. */
+  const here = (songs: readonly Schemas["OtherVersion"][]): Schemas["TrackUid"][] => songs.flatMap((v) => (v.track === null || v.track === undefined ? [] : [v.track]));
+  const tracks = async (ids: readonly Schemas["TrackUid"][]): Promise<Track[]> => (await Promise.all(ids.map(some))).filter((t) => t !== undefined);
   const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : spelt(v));
   const year = (t: Track | undefined): string => (t?.year === null || t?.year === undefined ? "" : ` (${String(t.year)})`);
 
@@ -64,7 +65,8 @@
     {/if}
   {/snippet}
   {#snippet children({ r, plays })}
-    {@const others = here(r)}
+    {@const others = here(r.versions ?? [])}
+    {@const made = byTie(r.related ?? []).map(({ title, songs }) => ({ title, ids: here(songs) })).filter((m) => m.ids.length > 0)}
     {@const first = r.appearances[0]}
     {@const song = r.versions?.find((v) => v.is_song)}
     <PageHead title={r.title} cover={plays?.cover_url ?? null}>
@@ -86,15 +88,24 @@
         <button type="button" class="round" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
+    {#snippet these(ids: readonly Schemas["TrackUid"][])}
+      <Load on={changes.library} load={() => tracks(ids)}>
+        {#snippet meanwhile()}<div class="rows" style:--n={ids.length}></div>{/snippet}
+        {#snippet children(all)}<SongTable tracks={all} play={(i) => { const t = all[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />{/snippet}
+      </Load>
+    {/snippet}
     {#if others.length > 0}
       <section class="others">
         <h2>Other versions here <small>{count(others.length, "version")}</small></h2>
-        <Load on={changes.library} load={() => versions(others)}>
-          {#snippet meanwhile()}<div class="rows" style:--n={others.length}></div>{/snippet}
-          {#snippet children(tracks)}<SongTable {tracks} play={(i) => { const t = tracks[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />{/snippet}
-        </Load>
+        {@render these(others)}
       </section>
     {/if}
+    {#each made as m (m.title)}
+      <section class="others">
+        <h2>{m.title}</h2>
+        {@render these(m.ids)}
+      </section>
+    {/each}
     <div class="parts">
       {#if said(r.version) !== "" || r.roles.length > 0 || (r.isrc ?? null) !== null || (r.mbid ?? null) !== null}<section>
         <h2>Details</h2>

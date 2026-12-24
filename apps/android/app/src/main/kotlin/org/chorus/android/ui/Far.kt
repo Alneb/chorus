@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.said
 import uniffi.chorus.About
 import uniffi.chorus.Far
+import uniffi.chorus.Listed
 import uniffi.chorus.Trouble
 
 /** An album or an artist in full that the library doesn't have. */
@@ -69,18 +70,34 @@ fun FarScreen(screen: Screen.Far) {
     when {
       shown != null -> Opened(screen, shown, list) { again++ }
       why != null -> Message(if (screen.album) "This album can’t be shown" else "This artist can’t be shown", why, "Try again") { again++ }
-      else -> Soft(if (screen.album) "Looking up its songs…" else "Looking up their albums…")
+      else -> Coming(screen)
     }
   }
 }
 
+/** What is known before the server has answered: an artist's name, and that something comes. */
 @Composable
-private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: () -> Unit) {
+private fun Coming(screen: Screen.Far) {
+  val name = screen.at.removePrefix("name:").takeIf { !screen.album && it != screen.at }
+  Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
+    if (name != null) {
+      Cover(null, name, 170.dp, round = true)
+      Text(name, style = Type.title)
+    }
+    Asking(true, if (screen.album) "Looking up its songs" else "Looking up their albums")
+  }
+}
+
+@Composable
+private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
   var all by rememberSaveable { mutableStateOf(false) }
   // Asked once the page is answered: by its albums the server tells an artist from a namesake.
-  val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(far.at, screen.album) }
+  val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(page.at, screen.album) }
+  // An artist's songs take longer than the albums; `null`: not told yet.
+  val known = if (screen.album) null else asked<List<Listed>?>(screen, null, "songs ${screen.text()}") { model.core.farSongs(screen.at) }
+  val far = if (screen.album) page else page.copy(songs = known.orEmpty())
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
@@ -91,10 +108,14 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
           ListedLine(s, playing, number = true, under = if (s.artist == by) "" else s.artist) { model.playListed(far.songs, i, false) }
         }
       } else {
+        if (known == null) item("coming") { Asking(true, "Looking up their songs", Modifier.padding(GUTTER, 8.dp)) }
         popular(far.songs, all, playing, { all = true }) { model.playListed(far.songs, it, false) }
       }
+      if (!screen.album && known?.isEmpty() == true && far.shelves.isEmpty()) item("nothing") {
+        Soft("Nobody has songs or albums of theirs right now.")
+      }
       items(far.shelves, { "shelf ${it.title}" }) { CardShelf(it, tile) }
-      about?.let { item("about") { AboutIt(it) } }
+      about?.let { item("about") { AboutIt(it, (far.by.map { w -> w.name } + far.title).joinToString(" ")) } }
       if (far.foot != "") item("foot") { Text(far.foot, Modifier.padding(GUTTER), style = Type.small, color = LocalColours.current.soft) }
     }
   }

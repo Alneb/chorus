@@ -42,6 +42,7 @@
   import Device from "./pages/Device.svelte";
   import Downloads from "./pages/Downloads.svelte";
   import Edit from "./pages/Edit.svelte";
+  import Discogs from "./pages/Discogs.svelte";
   import Found from "./pages/Found.svelte";
   import FoundArtist from "./pages/FoundArtist.svelte";
   import Genre from "./pages/Genre.svelte";
@@ -174,6 +175,7 @@
     {:else if route.page === "album"}{#key route.id}<Album id={route.id} />{/key}
     {:else if route.page === "artist"}{#key route.id}<Artist id={route.id} />{/key}
     {:else if route.page === "found"}{#key route.at}{#if route.what === "album"}<Found at={route.at} />{:else}<FoundArtist at={route.at} />{/if}{/key}
+    {:else if route.page === "discogs"}{#key route.at}<Discogs at={route.at} />{/key}
     {:else if route.page === "song"}{#key route.id}<Song id={route.id} />{/key}
     {:else if route.page === "marks"}<Marks />
     {:else if route.page === "links"}<Links />

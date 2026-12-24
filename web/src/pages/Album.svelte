@@ -2,6 +2,7 @@
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
+  import { discHeads } from "../lib/discs";
   import { count, source, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { download, ownable } from "../lib/downloads";
@@ -96,14 +97,14 @@
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
-    {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { from(ids, i); }} />{/snippet}
+    {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { from(ids, i); }} {...sorts.usual("album") ? { discs: discHeads(tracks), playDisc: (disc: number) => { player.play({ kind: "album", id }, tracks.filter((t) => (t.disc ?? 1) === disc).map((t) => t.id), 0); } } : {}} />{/snippet}
     {#snippet asking()}{@render here()}<p class="rest" role="status">Checking whether songs of it are missing here…</p>{/snippet}
     <Load on={changes.library} load={full} last={fullBefore} meanwhile={asking}>
       {#snippet children(got)}
         {@const w = got.of === id ? got.whole : undefined}
         {@const missing = w?.tracks.filter((t) => !onFile(t)) ?? []}
         {#if w !== undefined && missing.length > 0 && remembered === id}
-          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} cover={w.cover_url ?? a.cover_url} />
+          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} discs={sorts.usual("album")} cover={w.cover_url ?? a.cover_url} />
         {:else}
           {@render here()}
         {/if}
@@ -115,14 +116,14 @@
           {:else}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}
-          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />
+          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} discs={sorts.usual("album")} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />
         {/if}
       {/snippet}
     </Load>
     <Load extra load={() => edition(id)} last={() => edition.last(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />
-        <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+        <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} name={`${a.artist} ${a.name}`} />{/snippet}</Load>
       {/snippet}
     </Load>
     {#if by !== null && by !== undefined}

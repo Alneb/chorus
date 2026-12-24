@@ -57,7 +57,12 @@ pub async fn fill(
                     learned += u32::from(new);
                 }
             }
-            Err(e @ (StreamError::NotFound | StreamError::Unsupported(..) | StreamError::BadRequest(_))) => {
+            Err(
+                e @ (StreamError::NotFound
+                | StreamError::Withheld(..)
+                | StreamError::Unsupported(..)
+                | StreamError::BadRequest(_)),
+            ) => {
                 debug!(%stream, error = %e, "no length for a stream");
             }
             Err(e) if asked.broke_at == Some(copy.raw()) => {

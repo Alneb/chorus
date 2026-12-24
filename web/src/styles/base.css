@@ -53,6 +53,7 @@ button,
 
 h1,
 h2,
+h4,
 p,
 ul,
 ol,
@@ -100,6 +101,18 @@ b {
 
 dt {
   color: var(--ink-soft);
+}
+
+/* How far a gliding line fades at each end (Glide.svelte); registered, so that they can move. */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 /* One line, cut with an ellipsis. */
@@ -839,4 +852,17 @@ textarea.field {
   height: 1px;
   margin: 0;
   clip-path: inset(50%);
+}
+
+/* What a heading offers at its end: "Play these". */
+.these {
+  /* A thumb's height, without moving the line. */
+  padding: 12px 8px;
+  margin: -12px -8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.these:hover {
+  text-decoration: underline;
 }

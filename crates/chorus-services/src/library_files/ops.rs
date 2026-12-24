@@ -2,7 +2,7 @@
 //! and touches nothing; then exactly that plan, file by file, each logged as it is done; and the way
 //! back. A restart finishes the log of what was under way, never the writing.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, UserId};
@@ -20,6 +20,7 @@ use tracing::{info, warn};
 use super::native::{NativeTags, type_of};
 use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same, writable};
 use super::said;
+use super::table::{Held, held};
 use crate::hearing::Ears;
 use crate::library_writes::permit;
 use crate::scans::Scans;
@@ -64,10 +65,12 @@ pub enum Fill {
     Library(Vec<TagField>),
     /// What a person typed, the same for every file; no value takes the field out.
     Typed(Vec<TagSet>),
+    /// What a person typed for each of these files; the others are left out.
+    Each(HashMap<i64, Vec<TagSet>>),
 }
 
-/// Look at the files and say what writing `fill` into them would change. Nothing is written.
-pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+/// The files of `scopes`, each once.
+pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -> Result<Vec<IndexedFile>, OpError> {
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     for scope in scopes {
@@ -76,18 +79,33 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill
     if files.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
     }
-    if files.len() > MOST_FILES {
-        return Err(OpError::Refused(format!("{} files at once; at most {MOST_FILES}", files.len())));
+    if files.len() > most {
+        return Err(OpError::Refused(format!("{} files at once; at most {most}", files.len())));
     }
-    let typed = match fill {
-        Fill::Library(_) => Vec::new(),
+    Ok(files)
+}
+
+/// Look at the files and say what writing `fill` into them would change. Nothing is written.
+pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+    let mut files = files_of(store, scopes, MOST_FILES).await?;
+    let all = match fill {
         Fill::Typed(sets) => typed(sets)?,
+        Fill::Library(_) | Fill::Each(_) => Vec::new(),
     };
+    if let Fill::Each(sets) = fill {
+        files.retain(|f| sets.contains_key(&f.file));
+        if files.len() != sets.len() {
+            return Err(OpError::Refused("one of these files is no longer there: read them again".into()));
+        }
+    }
     let mut items = Vec::with_capacity(files.len());
     for f in files {
         let wanted = match fill {
             Fill::Library(fields) => said(store, f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default(),
-            Fill::Typed(_) => typed.clone(),
+            Fill::Typed(_) => all.clone(),
+            // Of many typed one by one, the person must know which is wrong.
+            Fill::Each(sets) => typed(sets.get(&f.file).map_or(&[], Vec::as_slice))
+                .map_err(|e| OpError::Refused(format!("{}: {e}", f.at.path().as_path().display())))?,
         };
         items.push(looked_at(f, wanted).await?);
     }
@@ -284,12 +302,20 @@ pub(super) async fn finish(store: &Store, op: &OpRow, state: OpState) -> Result<
 
 /// The plan that takes back what `uuid` wrote: every file of it (that an earlier try didn't take back
 /// already), or none. Refused when a file was changed since.
-pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+/// `only`: some of its files, by their number in it.
+pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str, only: Option<&[u32]>) -> Result<OpRow, OpError> {
     let op = store.library_op(uuid).await?.filter(|o| o.kind == OpKind::TagWrite).ok_or(OpError::NotFound)?;
     can_go_back(&op)?;
     let mut items = Vec::new();
     let mut dirs = Dirs::default();
-    for mut i in left_to_undo(store, &op).await? {
+    let mut left = left_to_undo(store, &op).await?;
+    if let Some(only) = only {
+        left.retain(|i| only.contains(&i.seq));
+        if left.is_empty() {
+            return Err(OpError::Refused("none of these files has anything left to take back".into()));
+        }
+    }
+    for mut i in left {
         // It may have been moved since.
         if let Some(now) = store.indexed_as(i.item.file).await?.and_then(|(p, _)| LibPath::existing(p).ok()) {
             i.item.path = now;
@@ -304,12 +330,31 @@ pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<
 /// couldn't write, is finished by the next.
 pub(super) async fn left_to_undo(store: &Store, op: &OpRow) -> Result<Vec<OpItem>, OpError> {
     let back = store.library_op_given_back(op.id).await?;
-    let mut done = files(store, op, ItemState::Done).await?;
-    done.retain(|i| !back.contains(&i.item.file));
-    if done.is_empty() {
+    let done = files(store, op, ItemState::Done).await?;
+    let starts: HashSet<(i64, String)> = done.iter().map(|i| (i.item.file, text(&i.item.path))).collect();
+    let mut left = Vec::with_capacity(done.len());
+    for i in done {
+        if !back.contains(&i.item.file) || half_back(store, &i, &starts).await? {
+            left.push(i);
+        }
+    }
+    if left.is_empty() {
         return Err(OpError::Refused("this was taken back already".into()));
     }
-    Ok(done)
+    Ok(left)
+}
+
+fn text(path: &LibPath) -> String {
+    path.as_path().to_string_lossy().into_owned()
+}
+
+/// Whether a file that went in two moves was only given back the second: it lies where the first, `i`, had put it.
+async fn half_back(store: &Store, i: &OpItem, starts: &HashSet<(i64, String)>) -> Result<bool, OpError> {
+    let ItemChange::Move { to, .. } = &i.item.change else { return Ok(false) };
+    if !starts.contains(&(i.item.file, to.clone())) {
+        return Ok(false);
+    }
+    Ok(store.indexed_as(i.item.file).await?.is_some_and(|(at, _)| at == *to))
 }
 
 /// Whether there is anything to take back.
@@ -333,6 +378,7 @@ impl TagWrites<'_> {
         fn library_ops(kind: OpKind, limit: u32) -> Vec<OpRow>;
         fn library_op(uuid: &str) -> Option<OpRow>;
         fn library_op_items(op: i64, state: Option<ItemState>, after: Option<u32>, limit: u32) -> Vec<OpItem>;
+        fn library_op_given_back(op: i64) -> HashSet<i64>;
     }
 
     /// [`plan`].
@@ -341,6 +387,14 @@ impl TagWrites<'_> {
     /// No files there, or too many.
     pub async fn plan(&self, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
         plan(self.store, user, scopes, fill).await
+    }
+
+    /// What the files of `scopes` hold in these fields now.
+    ///
+    /// # Errors
+    /// No files there, or more than fit a table.
+    pub async fn held(&self, scopes: &[FileScope], fields: &[TagField]) -> Result<Vec<Held>, OpError> {
+        held(self.store, scopes, fields).await
     }
 }
 
@@ -368,12 +422,12 @@ impl Scans {
         Ok(op)
     }
 
-    /// Take back what `uuid` wrote, in the background. Returns the change that does.
+    /// Take back what `uuid` wrote (`only`: in these of its files), in the background. Returns the change that does.
     ///
     /// # Errors
     /// A file was changed since, or it was taken back already; as [`Self::write_tags`] otherwise.
-    pub async fn take_back_tags(&self, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
-        let plan = way_back(self.parts().0, user, uuid).await?;
+    pub async fn take_back_tags(&self, user: UserId, uuid: &str, only: Option<&[u32]>) -> Result<OpRow, OpError> {
+        let plan = way_back(self.parts().0, user, uuid, only).await?;
         self.write_tags(&plan.uuid, &plan.plan_hash).await
     }
 }
@@ -389,7 +443,7 @@ pub(super) async fn apply(store: &Store, ears: &Ears, uuid: &str, plan_hash: &st
 /// [`Scans::take_back_tags`], waited for.
 #[cfg(test)]
 pub(super) async fn undo(store: &Store, ears: &Ears, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
-    let plan = way_back(store, user, uuid).await?;
+    let plan = way_back(store, user, uuid, None).await?;
     apply(store, ears, &plan.uuid, &plan.plan_hash).await
 }
 

@@ -1,7 +1,11 @@
 <script lang="ts">
   // What others wrote about an album or artist, with its source, and the pages about it.
   import type { Schemas } from "../api/client";
-  const { info }: { info: Schemas["InfoDto"] } = $props();
+  import { href } from "../router.svelte";
+  /** `name`: what to look for at Discogs when nobody says which page is this. */
+  const { info, name: called }: { info: Schemas["InfoDto"]; name: string } = $props();
+  const discogs = $derived(info.discogs === "search" ? `search/${called}` : info.discogs ?? undefined);
+  const links = $derived(info.links.filter((l) => discogs === undefined || l.kind !== "discogs"));
   let open = $state(false);
   let block: HTMLElement | undefined = $state();
   /** Closed again from far down, its beginning is on screen. */
@@ -15,7 +19,7 @@
   const name = (kind: string): string => PAGES[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 </script>
 
-{#if text !== "" || info.links.length > 0}
+{#if text !== "" || links.length > 0 || discogs !== undefined}
   <section bind:this={block}>
     <h2>About</h2>
     {#if text !== ""}
@@ -27,8 +31,8 @@
         <small>From {#if info.text?.page === null || info.text?.page === undefined}{name(info.text?.source ?? "")}{:else}<a href={info.text.page} target="_blank" rel="noreferrer">{name(info.text.source)}</a>{/if}{#if info.text?.licence !== null && info.text?.licence !== undefined}, {info.text.licence}{/if}</small>
       </p>
     {/if}
-    {#if info.links.length > 0}
-      <ul>{#each info.links as l (l.url)}<li><a href={l.url} target="_blank" rel="noreferrer">{name(l.kind)}</a></li>{/each}</ul>
+    {#if links.length > 0 || discogs !== undefined}
+      <ul>{#if discogs !== undefined}<li><a href={href({ page: "discogs", at: discogs })}>{info.discogs === "search" ? "Look on Discogs" : "Discogs: editions and credits"}</a></li>{/if}{#each links as l (l.url)}<li><a href={l.url} target="_blank" rel="noreferrer">{name(l.kind)}</a></li>{/each}</ul>
     {/if}
   </section>
 {/if}

@@ -28,6 +28,7 @@ mod browse;
 mod car;
 mod copies;
 mod detail;
+mod discogs;
 mod fetched;
 mod folders;
 mod groups;

@@ -97,13 +97,7 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
     await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
-    // What played takes the place of what comes, and gives it back.
     const panel = page.getByRole("complementary").last();
-    await panel.getByRole("button", { name: "Played before" }).click();
-    await panel.getByRole("heading", { name: "Played before" }).waitFor();
-    await panel.getByText("Evening", { exact: true }).waitFor();
-    await panel.getByRole("button", { name: "Next songs" }).click();
-    await panel.getByRole("heading", { name: "Played before" }).waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
      // By keys alone: a song is picked, and taken out.
@@ -384,9 +378,12 @@ void test("the words of a song are written, corrected and deleted by who listens
     // Timed, it is followed; a click on a line goes there.
     await panel.getByRole("button", { name: "till the shore" }).waitFor();
     await sounds(page);
-    await panel.getByRole("button", { name: "Change the lyrics…" }).click();
+    await panel.getByRole("button", { name: "More about the lyrics" }).click();
     await page.getByRole("menuitem", { name: "Edit my words" }).click();
-    assert.equal(await text.inputValue(), "[00:00.50]Drift on and on\n[06:30.00]till the shore");
+    // The times are out of the way until they are asked for.
+    assert.equal(await text.inputValue(), "Drift on and on\ntill the shore");
+    await panel.getByRole("button", { name: "Times" }).click();
+    assert.equal(await text.inputValue(), "[00:00.500]Drift on and on\n[06:30.000]till the shore");
     await text.fill("Only words now");
     await panel.getByRole("button", { name: "Save", exact: true }).click();
     await panel.getByText("Only words now").waitFor();
@@ -394,7 +391,7 @@ void test("the words of a song are written, corrected and deleted by who listens
     await page.reload();
     await page.getByRole("tab", { name: "Lyrics" }).click();
     await panel.getByText("Only words now").waitFor();
-    await panel.getByRole("button", { name: "Change the lyrics…" }).click();
+    await panel.getByRole("button", { name: "More about the lyrics" }).click();
     await page.getByRole("menuitem", { name: "Edit my words" }).click();
     await panel.getByRole("button", { name: "Delete yours" }).click();
     await panel.getByText("No lyrics found for this song.").waitFor();

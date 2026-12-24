@@ -80,6 +80,11 @@ Every failure is classified once, in `api::Failure`. Everything that sends somet
 While the server is away, reads aren't sent. Changes are still tried or queued, so a wrong verdict loses nothing. When
 the server is back, the outboxes are sent and a sync runs at once.
 
+**An app says whose trouble it is:** this device has no network, chorus can't be reached, only the proxy in front of it
+answers, a login page answers instead, or chorus is there and says itself what failed (a streaming service that limits
+it, mostly). `Failure`'s words and the player's come from one place (`api/failure.rs`); the web's are in
+`web/src/lib/trouble.ts`.
+
 A slow connection isn't an absent one. A read that hasn't begun to answer after 3 s is asked over a new connection too,
 because a phone's old connection may have died without a word.
 
@@ -260,6 +265,9 @@ document must be in it exactly once, so a new route needs a row.
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) |
+| `discogs_page` | `GET /api/discogs/{kind}/{id}` | online | `discogs_page` (never kept: Discogs' terms) |
+| `discogs_list` | `GET /api/discogs/{kind}/{id}/list` | online | `discogs_list` (editions or records, page by page) |
+| `discogs_search` | `GET /api/discogs/search` | online | `discogs_search` |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) |
@@ -345,9 +353,11 @@ document must be in it exactly once, so a new route needs a row.
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
 | `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
 | `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `file_tags` | `POST /api/file-tags` | online | `file_tags` |
 | `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
 | `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
 | `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |
+| `undo_tag_write_files` | `POST /api/tag-writes/{id}/undo-files` | online | `undo_tag_write_files` |
 | `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
 | `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
 | `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |
@@ -444,6 +454,8 @@ document must be in it exactly once, so a new route needs a row.
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
+| `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
+| `spare_files` | `GET /api/library/spare` | online | `spare_files` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

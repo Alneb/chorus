@@ -525,8 +525,7 @@ mod tests {
         // Its mirrors carry the origin, and are never imported back.
         sync_all(&store, &places, &crate::library_writes::LibraryWrite::for_tests()).await.unwrap();
         let mirror = std::fs::read_to_string(
-            root.join("Playlists/owner/ListenBrainz_recommendations/2026/W26")
-                .join("Weekly Jams for owner, week of 2026-06-22 Mon.xspf"),
+            root.join("Playlists/owner/ListenBrainz").join("Weekly Jams for owner, week of 2026-06-22 Mon.xspf"),
         )
         .unwrap();
         assert!(mirror.contains(LB_URL), "{mirror}");

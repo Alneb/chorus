@@ -1,9 +1,11 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -12,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -34,6 +37,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +72,7 @@ fun SearchScreen() {
       kind = Among.ALL
       return@LaunchedEffect
     }
-    delay(180)
+    delay(80)
     try {
       val got = model.core.search(words.trim())
       found = got
@@ -83,22 +88,24 @@ fun SearchScreen() {
   var asking by remember { mutableStateOf(false) }
   var unheard by remember { mutableStateOf<String?>(null) }
   var tries by remember { mutableIntStateOf(0) }
-  LaunchedEffect(words, away, tries) {
+  // The words Search was pressed for: those don't wait for the typing to rest.
+  var pressed by remember { mutableStateOf("") }
+  LaunchedEffect(words, away, tries, words == pressed) {
     val had = model.sought.of(words).streams
     streams = had
     unheard = null
     val wanted = words.trim().length > 1 && had?.slow != false
     asking = wanted && !away
-    if (wanted && away) unheard = "The streaming services are asked once your server can be reached."
+    if (wanted && away) unheard = "Offline: only your library was searched."
     if (!asking) return@LaunchedEffect
-    delay(700)
+    if (words != pressed) delay(500)
     try {
-      for (rest in listOf(2_000L, 3_000, 5_000, 0)) {
-        val got = model.core.searchStreams(words.trim())
+      // The quick ones are shown while the slow ones are waited for.
+      for (wait in listOf(500u, 1_500u, 3_000u, 5_000u, 8_000u)) {
+        val got = grown(streams, model.core.searchStreams(words.trim(), wait))
         streams = got
         model.sought = model.sought.of(words).copy(streams = got)
         if (!got.slow) break
-        delay(rest)
       }
     } catch (e: Trouble) {
       unheard = e.said()
@@ -109,7 +116,8 @@ fun SearchScreen() {
     Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
     val box = remember { FocusRequester() }
     ToTop { box.requestFocus() }
-    Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp).focusRequester(box)) { words = it }
+    Find(words, "Songs, albums, artists", Modifier.padding(top = 12.dp, bottom = 6.dp).focusRequester(box), { pressed = words }) { words = it }
+    Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER).padding(bottom = 6.dp))
     problem?.let { Soft(it) }
     if (words.isBlank()) {
       SearchedLately { words = it }
@@ -141,7 +149,7 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   // Other words or another kind: from the top.
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-    if (none) item("none") { Soft(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.") }
+    if (none) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
     if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
     items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
     items(albums, { "g ${it.id}" }, { "album" }) { a ->
@@ -162,13 +170,13 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Bo
   // One list of songs: a row says itself that it only streams.
   if (streams != null) itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
   val word = when {
-    asking -> "Asking the streaming services…"
+    asking -> null
     unheard != null -> unheard
     streams == null -> null
     streams.silent != "" -> streams.silent
-    streams.slow -> "Not every streaming service has answered yet."
+    streams.slow -> "Some services haven’t answered."
     !streams.asked -> null
-    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (none) "The streaming services have nothing either. Try fewer words, or another spelling." else "The streaming services have nothing more."
+    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (none) "Nothing on the streaming services either." else null
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
@@ -180,6 +188,27 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Bo
   }
   itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
     Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp) })
+  }
+}
+
+/** What came now after what stood there: a row doesn't move from under the finger when a slower service answers. */
+internal fun grown(had: Streams?, got: Streams): Streams {
+  fun <T, K> List<T>.after(before: List<T>?, key: (T) -> K): List<T> {
+    val at = before.orEmpty().withIndex().associate { key(it.value) to it.index }
+    return sortedBy { at[key(it)] ?: Int.MAX_VALUE }
+  }
+  return got.copy(
+    songs = got.songs.after(had?.songs) { it.title to it.artist },
+    albums = got.albums.after(had?.albums) { it.title to it.note },
+    artists = got.artists.after(had?.artists) { it.title },
+  )
+}
+
+/** A thin line that moves while something is asked; its place is kept, so nothing jumps. */
+@Composable
+fun Asking(on: Boolean, what: String, modifier: Modifier = Modifier) {
+  Box(modifier.fillMaxWidth().height(2.dp)) {
+    if (on) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = what }, LocalColours.current.accent, LocalColours.current.hover)
   }
 }
 
@@ -200,7 +229,7 @@ fun Modifier.keyboardAway(): Modifier {
 
 /** Where words are typed to find something. */
 @Composable
-fun Find(words: String, what: String, modifier: Modifier = Modifier, type: (String) -> Unit) {
+fun Find(words: String, what: String, modifier: Modifier = Modifier, go: () -> Unit = {}, type: (String) -> Unit) {
   val colours = LocalColours.current
   val focus = LocalFocusManager.current
   OutlinedTextField(
@@ -213,6 +242,9 @@ fun Find(words: String, what: String, modifier: Modifier = Modifier, type: (Stri
     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colours.hover, unfocusedContainerColor = colours.hover, unfocusedBorderColor = Color.Transparent),
     shape = RoundedCornerShape(10.dp),
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-    keyboardActions = KeyboardActions { focus.clearFocus() },
+    keyboardActions = KeyboardActions {
+      focus.clearFocus()
+      go()
+    },
   )
 }

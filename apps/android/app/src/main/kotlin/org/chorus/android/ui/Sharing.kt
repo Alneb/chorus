@@ -77,18 +77,23 @@ fun PlaylistChangesScreen(playlist: String) {
   }
 }
 
-/** The songs of a playlist nobody could tell, by why: in a long one they are hard to find. */
+/** The songs of a playlist nobody is sure of or nothing plays, by why: in a long one they are hard to find. */
 @Composable
 fun UnknownScreen(playlist: String) {
   val model = LocalModel.current
   val turn by model.turn.collectAsStateWithLifecycle()
   val place = remember(playlist) { Place.Playlist(playlist) }
-  val gaps = remember(playlist, turn) { model.core.page(place)?.gaps.orEmpty() }
+  val page = remember(playlist, turn) { model.core.page(place) }
+  val gaps = page?.gaps.orEmpty()
+  val guesses = page?.guesses.orEmpty().map { it.toInt() }
+  val playing = playingSong()
   val causes = remember(gaps) { gaps.groupBy { it.why }.toList().sortedByDescending { it.second.size } }
   Column(Modifier.fillMaxSize()) {
-    Top("Songs not found")
-    if (gaps.isEmpty()) Message("Every song is there", "Nothing in this playlist is missing.", null) {}
+    Top("Songs to check")
+    if (page == null || gaps.isEmpty() && guesses.isEmpty()) Message("Every song is there", "Nothing in this playlist is missing or a guess.", null) {}
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+      if (guesses.isNotEmpty()) item("guesses") { Section("Best guesses (${guesses.size})") }
+      items(guesses, { page.entries.getOrNull(it) ?: "guess $it" }) { i -> page.songs.getOrNull(i)?.let { PageSong(place, page, i, it, it.id == playing) } }
       for ((why, songs) in causes) {
         item("why $why") { Section("$why (${songs.size})") }
         items(songs, { it.entry ?: "${it.at} ${it.title} ${it.artist}" }) { GapLine(place, it) }

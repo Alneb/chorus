@@ -98,7 +98,7 @@ pub fn context_label(source: Option<&ContextRef>, library: &Library) -> String {
         Some(ContextRef::Artist { id }) => library.artists.iter().find(|a| a.id == *id).map(|a| a.name.clone()),
         Some(ContextRef::Search { query }) => Some(format!("search “{query}”")),
         Some(ContextRef::Library) => Some("your library".to_owned()),
-        Some(ContextRef::Liked) => Some("liked songs".to_owned()),
+        Some(ContextRef::Liked) => Some("loved songs".to_owned()),
         Some(ContextRef::Mix) => Some("a radio".to_owned()),
         Some(ContextRef::Tracks) | None => None,
     };
@@ -175,7 +175,7 @@ mod tests {
             "Next from: Abbey Road · ⇄ balanced (3)"
         );
         assert_eq!(heading_line(Section::Next, 1, "", None), "Next in queue (1)");
-        assert_eq!(context_label(Some(&ContextRef::Liked), &Library::default()), "liked songs");
+        assert_eq!(context_label(Some(&ContextRef::Liked), &Library::default()), "loved songs");
         assert_eq!(context_label(None, &Library::default()), "chosen songs");
     }
 }

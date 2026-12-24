@@ -226,7 +226,8 @@ private fun Listened(listen: Listen) {
   val row: @Composable (Modifier, () -> Unit, () -> Unit) -> Unit = { mark, tap, hold ->
     Line(
       listen.title,
-      listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.how, listen.late).joinToString(" · "),
+      // What says something of this listen stands before the album, which is cut first.
+      listOfNotNull(listen.artist, "best guess".takeIf { listen.guess }, listen.how, listen.late, listen.album.ifEmpty { null }).joinToString(" · "),
       tap,
       mark,
       onHold = hold,

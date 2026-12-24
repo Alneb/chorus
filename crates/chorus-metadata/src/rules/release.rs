@@ -180,12 +180,20 @@ fn album_title(f: &Facts) -> Title {
     Title::parse(shorter.unwrap_or(t))
 }
 
+/// Whether two albums have one title, as they are compared. Without it, and without the ids of our tracks, a record
+/// is never ours: a hit of another title needn't be read whole.
+pub fn same_title(a: &Facts, b: &Facts) -> bool {
+    let core = |f: &Facts| fold(album_title(f).core_key().as_str());
+    let ours = core(a);
+    !ours.is_empty() && ours == core(b)
+}
+
 /// Judge one release record against our release (module docs).
 pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged {
     let alignment = align(&query.tracks, &record.tracks);
     let (ours, theirs) = (album_title(&query.facts), album_title(&record.facts));
     let core = fold(ours.core_key().as_str());
-    let titled = !core.is_empty() && core == fold(theirs.core_key().as_str());
+    let titled = same_title(&query.facts, &record.facts);
     let live = |t: &Title| t.version() == RecordingVersion::Live;
     let artists = artists_agree(book, &query.facts.artists, record);
     let tagged = query.facts.mbid.is_some() && query.facts.mbid.as_deref() == Some(record.reference.external_id());

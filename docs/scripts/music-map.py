@@ -398,7 +398,9 @@ def nearest(x):
     v = (v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-9)).astype(np.float32)
     ones = x.tocsc().copy()
     ones.data[:] = 1
-    yt, ones_t = y.T.tocsr(), ones.T.tocsr()
+    for z in (y, ones):
+        z.sort_indices()
+    y_people, ones_people = y.tocsr(), ones.tocsr()
 
     def fifteenth(z):
         """What a very near one has."""
@@ -409,9 +411,10 @@ def nearest(x):
         these = np.arange(at, min(at + 200, artists))
         if at % 10_000 == 0:
             say(f"{at} of {artists} artists")
-        songs, both = (yt @ y[:, these]).tocsc(), (ones_t @ ones[:, these]).tocsc()
-        songs.sort_indices()
-        both.sort_indices()
+        # From these artists to their people to what those play: only their listeners are read. The two have the same
+        # places in the same order, since they are filled alike.
+        songs, both = y[:, these].T.tocsr() @ y_people, ones[:, these].T.tocsr() @ ones_people
+        assert np.array_equal(songs.indices, both.indices)
         alike = np.maximum(v[these] @ v.T, 0)
         by_pattern = np.partition(alike, -15, axis=1)[:, -15] if artists >= 15 else np.zeros(len(these))
         for i, a in enumerate(these.tolist()):

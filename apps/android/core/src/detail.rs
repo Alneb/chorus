@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chorus_client_core::details::{self, CopyDetail, Fact, SongPage, song_page};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid};
+use chorus_domain::stream_match::Kin;
 use chorus_wire::catalog::OtherVersion;
 
 use crate::app::{Chorus, recording};
@@ -62,6 +63,25 @@ pub struct Details {
     pub song: Option<Song>,
     /// Its other versions here.
     pub versions: Vec<Song>,
+    /// What it was made from and what was made from it: remixes, edits, samples.
+    pub related: Vec<Made>,
+}
+
+/// Songs a song was made from, or that were made from it, by what they are to it: "Samples", "Remixes".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Made {
+    pub title: String,
+    pub songs: Vec<Song>,
+}
+
+/// A song at the stream providers.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Elsewhere {
+    /// The same recording.
+    pub same: Vec<Listed>,
+    /// The song by its artist, sung or mixed another time.
+    pub versions: Vec<Listed>,
+    pub covers: Vec<Listed>,
 }
 
 #[uniffi::export]
@@ -88,12 +108,16 @@ impl Chorus {
         .await
     }
 
-    /// Other versions of a song at the stream providers: live, remixed, covered.
-    pub async fn versions(self: Arc<Self>, song: String) -> Result<Vec<Listed>, Trouble> {
+    /// A song at the stream providers: itself, its other versions and its covers.
+    pub async fn versions(self: Arc<Self>, song: String) -> Result<Elsewhere, Trouble> {
         let (live, id) = self.recorded(&song)?;
         self.on_core(async move {
             let list = live.session.client.api().recording_versions(id).await.map_err(Trouble::of)?;
-            Ok(list.versions.iter().filter_map(offered).collect())
+            let of = |kin: Kin| {
+                let some = list.versions.iter().filter(|v| v.kin == kin);
+                some.filter_map(|v| offered(&v.hit)).collect()
+            };
+            Ok(Elsewhere { same: of(Kin::Same), versions: of(Kin::Version), covers: of(Kin::Cover) })
         })
         .await
     }
@@ -131,6 +155,12 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
         version_of: format!("{} version of", capital(version)),
         song: p.versions.iter().find(|v| v.is_song).and_then(here),
         versions: p.versions.iter().filter(|v| !v.is_song).filter_map(here).collect(),
+        related: p
+            .related
+            .iter()
+            .map(|(title, songs)| Made { title: (*title).into(), songs: songs.iter().filter_map(here).collect() })
+            .filter(|m| !m.songs.is_empty())
+            .collect(),
         title: p.title,
         artist: p.credit,
         facts: told(p.facts),
@@ -229,6 +259,7 @@ mod tests {
             appearances: vec![on(1, "Days · track 1"), on(2, "Best of · track 9")],
             version: None,
             versions: Vec::new(),
+            related: Vec::new(),
         };
         assert_eq!(copy_names(&page), ["FLAC · Days · track 1", "FLAC · Best of · track 9", "FLAC"]);
         page.copies.truncate(1);

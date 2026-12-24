@@ -140,7 +140,7 @@ impl TrackSource for ServerSource {
                 (url, t.streamed.is_some())
             };
             let served = StreamUrl {
-                gate: api.gate().cloned(),
+                gate: api.gate(),
                 ..api.resolve(&on_network(url, api.line().network())).map_err(|e| e.to_string())?.to_string().into()
             };
             let found = match (&look_ups, t.streamed) {

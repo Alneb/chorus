@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
@@ -24,9 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.chorus.android.Model
 import uniffi.chorus.Did
 import uniffi.chorus.Details
+import uniffi.chorus.Elsewhere
 import uniffi.chorus.Listed
+import uniffi.chorus.Made
 import uniffi.chorus.Place
 import uniffi.chorus.SongCopy
 import uniffi.chorus.Told
@@ -49,7 +53,8 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val playing = playingSong()
-  val versions = asked<List<Listed>>(song, emptyList(), "versions $song") { model.core.versions(song) }
+  val versions = asked(song, Elsewhere(emptyList(), emptyList(), emptyList()), "versions $song") { model.core.versions(song) }
+  var covers by remember(song) { mutableStateOf(false) }
   LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("name") {
       Column(Modifier.padding(horizontal = GUTTER)) {
@@ -62,9 +67,10 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
       }
     }
     item("facts") { Facts(d.facts) }
-    if (d.versions.isNotEmpty()) {
-      item("others") { Section("Other versions here") }
-      items(d.versions, { "other ${it.id}" }) { v -> SongLine(v, v.id == playing, { model.play(Place.Song(v.id), null, false) }, under = listOf(v.artist, v.album).filter { it != "" }.joinToString(" · ")) }
+    val others = listOf(Made("Other versions here", d.versions)).filter { it.songs.isNotEmpty() }
+    for (made in others + d.related) {
+      item("made ${made.title}") { Section(made.title) }
+      items(made.songs, { "${made.title} ${it.id}" }) { v -> SongLine(v, v.id == playing, { model.play(Place.Song(v.id), null, false) }, under = listOf(v.artist, v.album).filter { it != "" }.joinToString(" · ")) }
     }
     if (d.credits.isNotEmpty()) item("credits") {
       Section("Credits")
@@ -82,11 +88,17 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
       item("copies") { Section(if (d.copies.size == 1) "The copy here" else "Copies") }
       items(d.copies, { it.id }) { Copy(it, d.copies.size > 1, choose) }
     }
-    if (versions.isNotEmpty()) {
-      item("versions") { Section("Other versions on the streaming services") }
-      itemsIndexed(versions, { i, _ -> "version $i" }) { _, v -> ListedLine(v, playing) { model.playListed(listOf(v), 0, false) } }
-    }
+    elsewhere("Also on the streaming services", versions.same, playing, model)
+    elsewhere("Other versions to stream", versions.versions, playing, model)
+    if (covers) elsewhere("Covers", versions.covers, playing, model)
+    else if (versions.covers.isNotEmpty()) item("covers") { Quiet("Covers: ${versions.covers.size}", Modifier.padding(GUTTER, 12.dp)) { covers = true } }
   }
+}
+
+private fun LazyListScope.elsewhere(says: String, songs: List<Listed>, playing: String?, model: Model) {
+  if (songs.isEmpty()) return
+  item(says) { Section(says) }
+  itemsIndexed(songs, { i, _ -> "$says $i" }) { _, v -> ListedLine(v, playing) { model.playListed(listOf(v), 0, false) } }
 }
 
 @Composable

@@ -19,12 +19,13 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, UserId};
 use chorus_domain::scope::{LibraryScope, StreamScope};
 use chorus_services::listing::{ListKind, ListSort, ListWish};
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, PlaySource, RowSource, TrackOrder, TrackRow,
+    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, LossyAlbum, PlaySource, RowSource,
+    SpareFile, SpareFolder, TrackOrder, TrackRow,
 };
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
-    AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, Page, SearchResult,
-    SkipDto, TrackDto, WaveformDto,
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, LossyAlbumDto,
+    Page, SearchResult, SkipDto, SpareFileDto, SpareFolderDto, SparesDto, TrackDto, WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -388,6 +389,64 @@ pub async fn holed_albums(
         holes: a.holes.into_iter().map(hole).collect(),
     };
     Ok(Json(rows.into_iter().map(dto).collect()))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LossyParams {
+    /// Default 100, at most 500.
+    pub limit: Option<u32>,
+}
+
+/// The albums that are here in lossy files alone, those the caller plays most first: what is worth
+/// having again in better quality.
+#[utoipa::path(get, path = "/api/library/lossy", tag = "library", operation_id = "lossy_albums", params(LossyParams),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<LossyAlbumDto>)))]
+pub async fn lossy_albums(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<LossyParams>,
+) -> Result<Json<Vec<LossyAlbumDto>>, ApiError> {
+    let (user, limit) = (auth.principal.user().id, p.limit.unwrap_or(100).clamp(1, 500));
+    let rows = state.svc().library().lossy_albums(user, limit).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    let dto = |a: &LossyAlbum| LossyAlbumDto {
+        album: album_dto(&state, &urls, &a.album),
+        songs: a.songs,
+        kbps: a.kbps,
+        plays: a.plays,
+    };
+    Ok(Json(rows.iter().map(dto).collect()))
+}
+
+fn spare_dto(f: SpareFolder) -> SpareFolderDto {
+    let unsigned = |v: i64| u64::try_from(v).unwrap_or(0);
+    let file = |s: SpareFile| SpareFileDto {
+        name: s.name,
+        codec: s.codec,
+        kbps: s.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
+        bytes: unsigned(s.size),
+        kept: s.kept,
+        kept_codec: s.kept_codec,
+    };
+    SpareFolderDto { folder: f.folder, bytes: f.bytes, whole: f.whole, files: f.files.into_iter().map(file).collect() }
+}
+
+/// The lossy files whose song is here in a lossless file too, by folder: what could be deleted to
+/// make room. chorus deletes none of them.
+#[utoipa::path(get, path = "/api/library/spare", tag = "library", operation_id = "spare_files", params(LossyParams),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = SparesDto)))]
+pub async fn spare_files(
+    _: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<LossyParams>,
+) -> Result<Json<SparesDto>, ApiError> {
+    let limit = p.limit.unwrap_or(100).clamp(1, 500);
+    let all = state.svc().library().spare_files(limit).await.map_err(|e| store_err(&e))?;
+    let folders = all.folders.into_iter().map(spare_dto).collect();
+    Ok(Json(SparesDto { files: all.files, bytes: all.bytes, folders }))
 }
 
 /// One album and its tracks.

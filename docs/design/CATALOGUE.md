@@ -97,7 +97,8 @@ in it.
 | By title and artist, an artist from 1,000 credited tracks | `track_fts` first; the way above when it knows none | 1 s with nothing in memory |
 | By title and artist, unknown or huge artist | `track_fts` without `ORDER BY rank` | 1 ms, 17 ms at worst |
 
-- At most 200 candidates are read, the most popular first.
+- At most 200 candidates are read, the most popular first. Of several that fit, the track on our album is taken: a
+  compilation is sometimes the better known.
 - An artist is huge from 20,000 credited tracks ("Various Artists").
 - `track_fts` knows only the first artist of a track. **Why it is asked first from 1,000 tracks:** each track read is a
   place of its own on the disk. Mozart's took 26 s on a busy server.

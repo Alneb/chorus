@@ -78,6 +78,23 @@ impl From<LogInError> for Trouble {
     }
 }
 
+/// Another way past the login page in front of the server (`None`: there is no such page any more), once it is seen
+/// to work; stored with the login.
+pub async fn pass_gate(path: &Path, gate: Option<String>) -> Result<Option<Gate>, Trouble> {
+    let gate = Gate::typed(gate.as_deref()).map_err(Trouble::of)?;
+    let Some(mut account) = stored(path).map_err(Trouble::of)? else { return Err(Trouble::of("nobody is signed in")) };
+    Server::gated(&account.server, gate.clone())?.offers().await?;
+    account.stored.gate.clone_from(&gate);
+    credentials::save(path, &account.server, account.stored).map_err(Trouble::of)?;
+    Ok(gate)
+}
+
+/// `typed` as the address a browser opens, with the slash after it.
+pub fn web_address(typed: &str) -> String {
+    let address = address(typed);
+    Server::canonical(&address).unwrap_or(address)
+}
+
 pub async fn ways(server: &str, gate: Option<String>) -> Result<Ways, Trouble> {
     let offers = Server::gated(&address(server), Gate::typed(gate.as_deref()).map_err(Trouble::of)?)?.offers().await?;
     Ok(Ways { password: offers.password, pairing: offers.pairing, idp: offers.idp })
@@ -129,6 +146,21 @@ pub async fn log_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_address_is_one_a_browser_opens() {
+        assert_eq!(web_address(" Music.example.org"), "https://music.example.org/");
+        assert_eq!(web_address("192.168.1.5:4533"), "http://192.168.1.5:4533/");
+        assert_eq!(web_address("https://example.org/chorus"), "https://example.org/chorus/");
+    }
+
+    #[tokio::test]
+    async fn a_gate_is_changed_only_for_a_login_that_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("none.json");
+        assert!(pass_gate(&path, None).await.is_err());
+        assert!(pass_gate(&path, Some("no colon".to_owned())).await.is_err());
+    }
 
     #[test]
     fn a_failed_sign_in_says_what_to_do() {

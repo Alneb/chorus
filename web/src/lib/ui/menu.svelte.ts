@@ -3,6 +3,8 @@ import type { IconName } from "./icons";
 
 export interface Item {
   label: string;
+  /** A few soft words under it. */
+  note?: string;
   icon?: IconName;
   checked?: boolean;
   /** A line above it: a new group starts. */

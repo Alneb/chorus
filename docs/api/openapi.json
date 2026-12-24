@@ -4021,6 +4021,260 @@
         ]
       }
     },
+    "/api/discogs/search": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Albums, editions, artists and labels at Discogs that these words find.",
+        "operationId": "discogs_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The words to search for (1–300 characters).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album, an edition, an artist or a label at Discogs, asked for now.",
+        "operationId": "discogs_page",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master` (an album), `release` (an edition), `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discogs/{kind}/{id}/list": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album's editions, or the records of an artist or a label, the oldest first.",
+        "operationId": "discogs_list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`master`, `artist` or `label`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Discogs' own number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscogsList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Discogs token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Discogs could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/album": {
       "get": {
         "tags": [
@@ -5346,6 +5600,87 @@
           {
             "device_key": [
               "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/file-tags": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most\n300 files.",
+        "operationId": "file_tags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileTagsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FileTagsDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here, or too many at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -6948,6 +7283,52 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HoledAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/lossy": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums that are here in lossy files alone, those the caller plays most first: what is worth\nhaving again in better quality.",
+        "operationId": "lossy_albums",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LossyAlbumDto"
                   }
                 }
               }
@@ -8632,6 +9013,49 @@
         ]
       }
     },
+    "/api/library/spare": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The lossy files whose song is here in a lossless file too, by folder: what could be deleted to\nmake room. chorus deletes none of them.",
+        "operationId": "spare_files",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/stats": {
       "get": {
         "tags": [
@@ -9684,6 +10108,15 @@
             }
           },
           {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
             "name": "families",
             "in": "query",
             "description": "Artists only: bands that share a member, and their members, count as one (default: each on their own).",
@@ -9788,6 +10221,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -10388,6 +10830,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -16338,7 +16789,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See what writing what the library says, or values typed for all of them (`set`), into these files\nwould change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "summary": "See what writing what the library says, values typed for all of them (`set`), or values typed for each\n(`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.",
         "operationId": "preview_tag_write",
         "requestBody": {
           "content": {
@@ -16578,6 +17029,85 @@
         "responses": {
           "202": {
             "description": "the write that takes it back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWriteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed since, taken back already, or a read-only library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tag-writes/{id}/undo-files": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a tag write back in some of its files, in the background: in all of these, or none when one was changed since.\nThe others keep what was written, and can be taken back later.",
+        "operationId": "undo_tag_write_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagWriteUndoFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "the write that takes them back",
             "content": {
               "application/json": {
                 "schema": {
@@ -20839,6 +21369,196 @@
           }
         }
       },
+      "DiscogsFact": {
+        "type": "object",
+        "description": "\"Label\": Quay, QUAY 01.",
+        "required": [
+          "what",
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            }
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRow"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The next page's number, if there is more.",
+            "minimum": 0
+          }
+        }
+      },
+      "DiscogsPage": {
+        "type": "object",
+        "description": "An album (`master`), an edition of one (`release`), an artist or a label, as Discogs has it.",
+        "required": [
+          "at",
+          "title",
+          "by",
+          "url",
+          "facts",
+          "tracks",
+          "credits"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Its address here: `master/7`, `release/42`, `artist/1`, `label/3`."
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsRef"
+            },
+            "description": "Whose it is; empty for an artist or a label."
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Who did what, by role."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "What is known, each kind once, in the order to show it."
+          },
+          "list": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the list under it holds (`GET /api/discogs/{kind}/{id}/list`), if it has one: \"Editions\", \"Records\"."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes or a profile, as plain text."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsTrack"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page at discogs.com: what is shown must link to it."
+          }
+        }
+      },
+      "DiscogsRef": {
+        "type": "object",
+        "description": "A value, with the page it leads to when it has one.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`artist/1`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A catalogue number, or the songs a credit is for."
+          }
+        }
+      },
+      "DiscogsRow": {
+        "type": "object",
+        "required": [
+          "at",
+          "title",
+          "note"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "\"1994 · UK · CD, Album · Quay QUAY 01\"."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscogsTrack": {
+        "type": "object",
+        "required": [
+          "position",
+          "title",
+          "credits",
+          "heading"
+        ],
+        "properties": {
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscogsFact"
+            },
+            "description": "Its own artists and credits."
+          },
+          "heading": {
+            "type": "boolean"
+          },
+          "length": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As printed: \"4:05\"."
+          },
+          "position": {
+            "type": "string",
+            "description": "As printed: \"A1\", \"2-7\". Empty for a heading."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "DiscoverArtist": {
         "type": "object",
         "description": "An artist a recommendation names, in the library or not.",
@@ -22746,6 +23466,67 @@
           }
         }
       },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "What one file's own tags say now.",
+        "required": [
+          "file",
+          "path",
+          "tags"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's number on this server."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its tags can't be read or written."
+          },
+          "path": {
+            "type": "string",
+            "description": "In its library directory."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "The fields asked for that it holds."
+          }
+        }
+      },
+      "FileTagsIn": {
+        "type": "object",
+        "description": "`POST /api/file-tags`: whose files to read.",
+        "required": [
+          "of",
+          "fields"
+        ],
+        "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "More of them."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagField"
+            }
+          },
+          "of": {
+            "$ref": "#/components/schemas/LibraryRef",
+            "description": "A song (all its files), an edition or an album."
+          }
+        }
+      },
       "FindEntry": {
         "type": "object",
         "description": "Find the stream an unmatched entry names.",
@@ -23574,6 +24355,13 @@
           "links"
         ],
         "properties": {
+          "discogs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page at Discogs (`GET /api/discogs/{kind}/{id}`): `master/7`, `artist/1`. `search`: nobody says which it\nis, so its name can be searched for there. Missing: this server doesn't show Discogs."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -23755,6 +24543,14 @@
             "description": "The songs that are on the device."
           }
         }
+      },
+      "Kin": {
+        "type": "string",
+        "enum": [
+          "same",
+          "version",
+          "cover"
+        ]
       },
       "Known": {
         "type": "string",
@@ -24864,6 +25660,42 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "LossyAlbumDto": {
+        "type": "object",
+        "description": "`GET /api/library/lossy`: an album that is here in lossy files alone.",
+        "required": [
+          "album",
+          "songs",
+          "plays"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto",
+            "description": "By its edition with most files."
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The lowest bitrate among them, where the files say one.",
+            "minimum": 0
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often the caller played its songs.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of its songs have a file.",
+            "minimum": 0
           }
         }
       },
@@ -29335,6 +30167,13 @@
             "type": "boolean",
             "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedSong"
+            },
+            "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -29461,6 +30300,27 @@
           "relation": {
             "type": "string",
             "description": "`group`, `credited_artist`, `member` or `member_of`."
+          }
+        }
+      },
+      "RelatedSong": {
+        "type": "object",
+        "description": "A song here that another was made from, or that was made from it: a remix, an edit, a sample.",
+        "required": [
+          "tie",
+          "outgoing",
+          "song"
+        ],
+        "properties": {
+          "outgoing": {
+            "type": "boolean",
+            "description": "The recording asked for is the one made from this song; `false`: the other way round."
+          },
+          "song": {
+            "$ref": "#/components/schemas/OtherVersion"
+          },
+          "tie": {
+            "$ref": "#/components/schemas/SongTie"
           }
         }
       },
@@ -32397,6 +33257,13 @@
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedSong"
+                  },
+                  "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+                },
                 "roles": {
                   "type": "array",
                   "items": {
@@ -32630,6 +33497,19 @@
             "$ref": "#/components/schemas/RecordingUid"
           }
         }
+      },
+      "SongTie": {
+        "type": "string",
+        "enum": [
+          "edit_of",
+          "remix_of",
+          "instrumental_of",
+          "a_cappella_of",
+          "karaoke_of",
+          "samples",
+          "dj_mix_of",
+          "mashup_of"
+        ]
       },
       "Source": {
         "type": "string",
@@ -32873,6 +33753,107 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SpareFileDto": {
+        "type": "object",
+        "description": "A lossy file, and the lossless one of the same song.",
+        "required": [
+          "name",
+          "codec",
+          "bytes",
+          "kept",
+          "kept_codec"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "codec": {
+            "type": "string"
+          },
+          "kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "string",
+            "description": "The better file, relative to its library folder."
+          },
+          "kept_codec": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the folder."
+          }
+        }
+      },
+      "SpareFolderDto": {
+        "type": "object",
+        "description": "A folder with files that could go.",
+        "required": [
+          "folder",
+          "bytes",
+          "whole",
+          "files"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFileDto"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "Relative to its library folder; empty for that folder itself."
+          },
+          "whole": {
+            "type": "boolean",
+            "description": "Every sound file in it could go."
+          }
+        }
+      },
+      "SparesDto": {
+        "type": "object",
+        "description": "`GET /api/library/spare`: the lossy files whose song is here in a lossless file too.",
+        "required": [
+          "files",
+          "bytes",
+          "folders"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The room they take.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many there are, in the folders not told too.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpareFolderDto"
+            },
+            "description": "Those that could go whole first, then by the room their files take."
           }
         }
       },
@@ -34202,12 +35183,36 @@
           }
         }
       },
+      "TagWriteEach": {
+        "type": "object",
+        "description": "What is typed for one file.",
+        "required": [
+          "file",
+          "set"
+        ],
+        "properties": {
+          "file": {
+            "type": "integer",
+            "format": "int64",
+            "description": "[`FileTagsDto::file`]."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "Only the fields that change."
+          }
+        }
+      },
       "TagWriteFileDto": {
         "type": "object",
         "description": "One file of a write.",
         "required": [
+          "seq",
           "path",
           "state",
+          "taken_back",
           "changes"
         ],
         "properties": {
@@ -34228,8 +35233,18 @@
             "type": "string",
             "description": "In its library directory."
           },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number in the write.",
+            "minimum": 0
+          },
           "state": {
             "$ref": "#/components/schemas/ItemState"
+          },
+          "taken_back": {
+            "type": "boolean",
+            "description": "What was written into it was taken back since."
           }
         }
       },
@@ -34246,6 +35261,16 @@
               "$ref": "#/components/schemas/LibraryRef"
             },
             "description": "More of them, written in the same go."
+          },
+          "each": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagWriteEach"
+            },
+            "description": "Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out."
           },
           "fields": {
             "type": [
@@ -34298,6 +35323,24 @@
           },
           "write": {
             "$ref": "#/components/schemas/TagWriteDto"
+          }
+        }
+      },
+      "TagWriteUndoFiles": {
+        "type": "object",
+        "description": "`POST /api/tag-writes/{id}/undo-files`.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The files to take back, by their `seq`."
           }
         }
       },
@@ -35217,6 +36260,26 @@
           "reject"
         ]
       },
+      "VersionDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RemoteHitDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kin"
+            ],
+            "properties": {
+              "kin": {
+                "$ref": "#/components/schemas/Kin",
+                "description": "What it is to the song asked about."
+              }
+            }
+          }
+        ],
+        "description": "A row of a song's other versions."
+      },
       "VersionList": {
         "type": "object",
         "description": "`GET /api/library/recordings/{id}/versions`.",
@@ -35235,9 +36298,9 @@
           "versions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RemoteHitDto"
+              "$ref": "#/components/schemas/VersionDto"
             },
-            "description": "The likeliest first. Play one through `POST /api/discover/materialise`."
+            "description": "The same recording first, then other versions, then covers. Play one through `POST /api/discover/materialise`."
           }
         }
       },

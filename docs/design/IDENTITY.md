@@ -51,7 +51,8 @@ A recording's version is one of `original`, `live`, `edit`, `remix`, `demo`, `re
 | `edit_of`, `remix_of`, `instrumental_of`, `a_cappella_of`, `karaoke_of` | Made from the other recording |
 | `samples`, `dj_mix_of`, `mashup_of` | Uses the other recording |
 
-`version_of` is also found by name. Titles that many songs have, such as "Intro", are left out.
+`version_of` is also found by name, with or without the album's name in the title, and by a shared work of the same artist
+at MusicBrainz. Titles that many songs have, such as "Intro", are left out.
 
 ## 3. When two recordings are one
 
@@ -154,6 +155,6 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 ## Limitations
 
 - Relations between artists can't be stated by hand [G-018].
-- Remixes, edits and samples from MusicBrainz are stored but not shown [G-019].
+- A song's page lists the remixes, edits and samples of it that are here, and what it was made from. A medley's songs are not listed [G-019].
 - Fingerprints are not compared, and how reliably remasters are told apart has not been measured [G-072].
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

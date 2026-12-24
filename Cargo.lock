@@ -902,6 +902,7 @@ dependencies = [
  "chorus-domain",
  "chorus-metadata",
  "chorus-providers",
+ "chorus-wire",
  "reqwest",
  "serde",
  "serde_json",

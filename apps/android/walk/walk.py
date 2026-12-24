@@ -15,7 +15,9 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from gate import Gate
 from phone import APP, Missing, Phone
 
 Step = Callable[[Phone], None]
@@ -282,11 +284,18 @@ def words_in_another_script(p: Phone) -> None:
 def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
     open_player(p, "Morning")
+    # Paused, the song stands still: any other place is a jump. In its middle, for with the words at their top a pull
+    # down closes them.
+    p.tap("Pause")
+    paused(p)
+    p.tap("Position")
+    until = time.monotonic() + 12
+    while (at := paused(p)) < 20_000:
+        if time.monotonic() > until:
+            raise Missing(f"a tap on the middle of the song went to {at} ms")
+        time.sleep(0.5)
     p.tap("Lyrics")
     p.see("Line number")
-    # Paused, the song stands still: any other place is a jump.
-    p.tap("Pause")
-    at = paused(p)
     # The list moves, a short touch goes a finger's width, a quick one flings.
     for y0, y1, ms in ((1500, 1000, 500), (1000, 1200, 500), (1300, 1240, 150), (1500, 900, 120), (1150, 1000, 80)):
         p.swipe(540, y0, 540, y1, ms)
@@ -295,8 +304,10 @@ def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
             raise Missing(f"a swipe from {y0} to {y1} moved the song from {at} to {now} ms")
     p.see("Close the lyrics")
     # And a tap does go to its line.
-    line = next((n for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number") and abs(1000 * int(n.says.split()[2]) - at) > 3000), None)
-    if line is None:
+    # The words may have gone back to the line that is sung: the farthest from it, so that a jump is told from none.
+    far = [(abs(1000 * int(n.says.split()[2]) - at), n) for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number")]
+    away, line = max(far, key=lambda f: f[0], default=(0, None))
+    if line is None or away < 2000:
         raise Missing("no line to tap")
     p.shell(f"input tap {line.x} {line.y}")
     want = 1000 * int(line.says.split()[2])
@@ -380,6 +391,7 @@ def about_a_song(p: Phone) -> None:
     # Who wrote it leads to what else they wrote.
     p.tap("Ada Moor")
     p.see("Shuffle")
+    p.see("Songs")
     look(p, "composer")
 
 
@@ -447,6 +459,25 @@ def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
     p.tap("More about Slow Tide")
     p.see("Find it and play")
     look(p, "playlist-gap-menu")
+
+
+@step
+def a_best_guess_is_said_to_be_right(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("From elsewhere")
+    p.see("Best guess")
+    look(p, "playlist-guess")
+    p.tap("More about From elsewhere")
+    p.scroll_tap("Songs to check (2)")
+    p.see("Best guesses (1)")
+    look(p, "songs-to-check")
+    p.tap("Lantern is the best guess")
+    p.see("The playlist says Low Water by Glass Ferry")
+    look(p, "playlist-guess-menu")
+    p.tap("Yes, it’s Lantern")
+    p.gone("Best guesses")
+    p.see("Slow Tide")
 
 
 @step
@@ -578,12 +609,12 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     p.see("Tin Orchard")
     p.tap("Search", last=True)
     look_for(p, "zzxqzzxq")
-    p.see("Nothing in your library has those words.", 20)
+    p.see("Not in your library.", 20)
     look(p, "nothing-found")
     p.tap("Playlists")
-    p.see("No playlists in your library have those words.")
+    p.see("No playlists in your library.")
     p.tap("Search everything")
-    p.see("Nothing in your library has those words.")
+    p.see("Not in your library.")
     home(p)
     play_album(p, "First Light", "Drift")
     open_player(p, "Drift")
@@ -598,7 +629,7 @@ def search(p: Phone) -> None:
     look_for(p, "Lantern")
     p.see("Marrow", 20)
     p.tap("Albums")
-    p.see("No albums in your library have those words.")
+    p.see("No albums in your library.")
     p.tap("All")
     look(p, "search")
     # What a search led to makes it worth offering again.
@@ -791,8 +822,8 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.see("Nothing to suggest right now", 20)
         look(p, "suggestions-offline")
         look_for(p, "zzxqzzxq")
-        p.see("Nothing in your library has those words.", 20)
-        p.see("The streaming services are asked once your server can be reached.")
+        p.see("Not in your library.", 20)
+        p.see("Offline: only your library was searched.")
         look(p, "search-offline")
         # The keyboard has the tabs' place.
         p.back()
@@ -827,7 +858,7 @@ def an_artist_turned_away_comes_back(p: Phone) -> None:
 
 @step
 def a_songs_radio_begins_with_it(p: Phone) -> None:
-    """Also while shuffle is on; two songs, as chance could begin with one. The last step, for it leaves shuffle on."""
+    """Also while shuffle is on; two songs, as chance could begin with one. Near the end, for it leaves shuffle on."""
     album(p, "First Light")
     p.tap("Shuffle")
     playing(p)
@@ -856,18 +887,68 @@ def a_songs_radio_begins_with_it(p: Phone) -> None:
     p.gone("Radio · Drift")
 
 
+@step
+def a_login_page_in_front_of_the_server(p: Phone) -> None:
+    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
+    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
+    with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
+        p.tap("Settings")
+        p.scroll_tap("Sign out")
+        p.tap("Sign out", last=True)
+        p.type("Server address", f"http://10.0.2.2:{gate.port}")
+        p.tap("Continue")
+        p.see("A web page answers at this address", 20)
+        look(p, "gate-found")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
+        with_password(p)
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        look(p, "gate-in-the-way")
+        p.tap("A login page is in the way")
+        look(p, "gate-settings")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
+        p.gone("A login page is in the way", 30)
+        look(p, "gate-passed")
+        # The same at an Authelia, whose login the app does itself.
+        gate.authelia = True
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        p.tap("A login page is in the way")
+        p.tap("Open the login page")
+        p.see("Stay signed in", 40)
+        look(p, "authelia")
+        p.type("User name", "owner")
+        p.type("Password", "gate-password")
+        p.tap("Sign in", last=True)
+        p.type("One-time code", "123456")
+        look(p, "authelia-code")
+        p.tap("Send the code")
+        p.gone("A login page is in the way", 30)
+
+
 def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
+    with_password(p)
+    # Later on, what was played stands above it.
+    p.see("Newly added", 40)
+    look(p, "home")
+
+
+def with_password(p: Phone) -> None:
     p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
     p.type("User name", "owner")
     look(p, "sign-in")
     p.type("Password", "demo-password", last=True)
     p.tap("Sign in", last=True)
     p.see("Shuffle everything", 40)
-    p.see("Newly added", 40)
-    look(p, "home")
 
 
 def part(which: int, of: int) -> list[str]:

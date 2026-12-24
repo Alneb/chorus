@@ -77,6 +77,8 @@ pub struct Track {
     pub duration_ms: Option<u64>,
     /// The service it streams from; `None` when a file on the server plays.
     pub streamed: Option<ProviderId>,
+    /// The edition whose cover is its own, for a track the mirror doesn't have ([`Library::note`]).
+    pub edition: Option<ReleaseUid>,
 }
 
 /// See the module docs.
@@ -132,7 +134,12 @@ impl Library {
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
         c.marks = marks(mirror).await?;
-        (c.playlists, c.folders) = lists::playlists(mirror, &c.by_recording).await?;
+        let came;
+        (c.playlists, c.folders, came) = lists::playlists(mirror, &c.by_recording).await?;
+        // A best guess may be a song the library has no album of.
+        for t in &came {
+            c.note(t);
+        }
         Ok(c)
     }
 
@@ -164,6 +171,7 @@ impl Library {
                         disc,
                         duration_ms: t.duration_ms,
                         streamed: t.streamed,
+                        edition: None,
                     },
                 );
                 c.by_recording.entry(t.recording).or_insert(t.id);
@@ -223,6 +231,7 @@ impl Library {
             disc: None,
             duration_ms: t.duration_ms,
             streamed: t.streamed,
+            edition: Some(t.album_id),
         };
         self.outside.insert(t.id, track);
     }

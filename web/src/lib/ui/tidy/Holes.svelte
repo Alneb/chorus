@@ -7,10 +7,8 @@
   import { count } from "../../format";
   import { missingSaid } from "../../holes";
   import { notices } from "../../notices.svelte";
-  import Cover from "../Cover.svelte";
-  import { albumTo, artistTo } from "../links";
   import Load from "../Load.svelte";
-  import To from "../To.svelte";
+  import AlbumLine from "./AlbumLine.svelte";
   type Holed = Schemas["HoledAlbumDto"];
   const load = async (): Promise<Holed[]> => must(await api.GET("/api/library/holes"));
   let asked: readonly string[] = $state.raw([]);
@@ -33,15 +31,9 @@
     {:else}
       <ul>
         {#each albums as a (a.album.id)}
-          <li>
-            <Cover url={a.album.cover_url} name={a.album.name} size={46} />
-            <span class="what">
-              <b class="cut"><To to={albumTo(a.album.id)}>{a.album.name}</To></b>
-              <small class="cut"><To to={artistTo(a.album.artist_id)} artist={a.album.artist}>{a.album.artist}</To> · {a.have} of {count(a.have + a.holes.length, "song")}</small>
-              <small>Missing: {missingSaid(a.holes)}</small>
-            </span>
-            <button type="button" class="quiet small" disabled={asked.includes(a.album.id)} aria-label="Download what {a.album.name} lacks" onclick={() => { notices.attempt(fill(a)); }}>{asked.includes(a.album.id) ? "Asked for" : "Download"}</button>
-          </li>
+          <AlbumLine album={a.album} beside={` · ${a.have} of ${count(a.have + a.holes.length, "song")}`} said="Missing: {missingSaid(a.holes)}">
+            {#snippet act()}<button type="button" class="quiet small" disabled={asked.includes(a.album.id)} aria-label="Download what {a.album.name} lacks" onclick={() => { notices.attempt(fill(a)); }}>{asked.includes(a.album.id) ? "Asked for" : "Download"}</button>{/snippet}
+          </AlbumLine>
         {/each}
       </ul>
     {/if}
@@ -49,18 +41,6 @@
 </Load>
 
 <style>
-  li {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding-block: 8px;
-  }
-  .what {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-  small,
   p {
     color: var(--ink-soft);
   }

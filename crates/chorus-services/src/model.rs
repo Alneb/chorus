@@ -7,8 +7,8 @@
 
 // ids and browse
 pub use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Hole, HoledAlbum, Keyset, PlaySource,
-    Resolved, RowSource, TrackOrder, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Hole, HoledAlbum, Keyset, LossyAlbum,
+    PlaySource, Resolved, RowSource, SpareFile, SpareFolder, TrackOrder, TrackRow, Years,
 };
 // lists in any order, and what an id names
 pub use chorus_store::{ListScope, Named, PlayCounts};
@@ -21,7 +21,7 @@ pub use chorus_store::{
 // catalogue
 pub use chorus_store::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
-    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
+    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow, VersionHere,
 };
 // settings and the journal's actor
 pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};

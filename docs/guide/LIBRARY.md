@@ -68,6 +68,12 @@ you have only the single's file, the album plays it too. **On these albums** on 
 If chorus put two different recordings together, such as a live version and the studio one, open **Correct it…** and
 choose **That is another recording**.
 
+## Look further on Discogs
+
+If your server has a Discogs token, an artist's or album's page has a link to Discogs under **About**. It opens inside
+chorus: an album's editions, their labels, pressings and credits, an artist's other records. Every name leads to its own
+page. Nothing of it is kept, so it needs a connection.
+
 ## Playlists
 **To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.
@@ -111,9 +117,10 @@ A deleted playlist is kept for 30 days. At the end of the **Playlists** page, op
 Navidrome's `.nsp` files with every scan. For Spotify playlists, save them with [Exportify](https://exportify.net) as
 `.csv`. They become playlists of the server's first administrator.
 
-- Songs that chorus isn't sure about are marked with a question mark. The buttons above the songs in the web app, and
-  **Songs not found** on Android, list the others by why they are missing, such as "no service has". **Choose the song…**
-  in the web app settles one.
+- Songs that chorus isn't sure about play as its best guess and are marked with a question mark. Press it to say that the
+  guess is right, or to choose another song.
+- The buttons above the songs in the web app, and **Songs to check** in a playlist's menu on Android, list the guesses
+  and the songs that are missing by why, such as "no service has". **Choose the song…** in the web app settles one.
 - If you deleted an imported playlist, the next scan doesn't bring it back. **Deleted imports** on the **Playlists** page
   can let it come back.
 

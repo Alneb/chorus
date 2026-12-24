@@ -9,8 +9,8 @@ use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
-    AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
-    VersionAgreement, Wanted, could_be, rank_versions, rank_with,
+    AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
+    StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::Store;
@@ -71,6 +71,17 @@ fn offer(h: &RemoteHit) -> Offer<'_> {
     }
 }
 
+/// An upload called "Artist - Song" as the song it is, by its artist; a cover stays with who uploaded it.
+fn cleaned(kin: Kin, hit: RemoteHit, wanted: &Wanted<'_>) -> VersionHit {
+    let read = chorus_domain::upload::as_wanted(&hit.title, wanted.title, wanted.artist);
+    let (title, artists) = match read {
+        Some(read) if kin == Kin::Cover => (read.title, hit.artists.clone()),
+        Some(read) => (read.title, vec![read.artist]),
+        None => (hit.title.clone(), hit.artists.clone()),
+    };
+    VersionHit { kin, title, artists, hit }
+}
+
 /// Which row to take for a song whose length nobody told: its title and artist as asked for, a song and
 /// not an upload, and every such row as long as the others. They are one recording then; a concert or a
 /// long version among them would show by its length, and leaves the choice to a person.
@@ -91,6 +102,26 @@ fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize
     first.filter(|_| apart <= CLEAR_LENGTH_MS)
 }
 
+/// A hint that says something.
+fn said(t: Option<&str>) -> Option<&str> {
+    t.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The title and the artist, when they say something. A program that knew neither may write "undefined" for both.
+fn named(hints: &EntryHints) -> Option<(&str, &str)> {
+    let (title, artist) = (said(hints.title.as_deref())?, said(hints.artist.as_deref())?);
+    (title != artist || !["undefined", "null"].contains(&title)).then_some((title, artist))
+}
+
+/// [`judge`] for the song `hints` name.
+pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+    let Some((title, artist)) = named(hints) else {
+        return Identified::NotFound(NotFound::NoName);
+    };
+    let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
+    judge(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, names, rows)
+}
+
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
 /// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
 pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
@@ -105,6 +136,8 @@ pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) ->
         Some(_) => sure,
         None => sure.filter(|_| wanted.album.is_some()).or_else(|| agreed(&ranked, &offers)),
     };
+    let sure =
+        sure.or_else(|| ranked.iter().find(|(i, s)| same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i));
     match sure {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
@@ -115,12 +148,22 @@ pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) ->
     }
 }
 
+/// One of a song's versions at a provider, called as the song is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VersionHit {
+    pub kin: Kin,
+    pub title: String,
+    pub artists: Vec<String>,
+    /// As the provider lists it.
+    pub hit: RemoteHit,
+}
+
 /// What the providers have of a song, for its page.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Versions {
     /// The same title by the same artist (an upload counts when its title names them): studio, live,
-    /// remix, whoever uploaded it. The wanted version first, then by length; covers last.
-    pub hits: Vec<RemoteHit>,
+    /// remix, whoever uploaded it. The same recording first, then by length; covers last.
+    pub hits: Vec<VersionHit>,
     /// Providers that gave no answer: the list may lack theirs.
     pub silent: Vec<chorus_domain::stream::ProviderId>,
 }
@@ -137,7 +180,10 @@ impl Discover {
         let silent = answer.providers.iter().filter(|p| !matches!(p.status, SearchStatus::Ok { .. }));
         let silent = silent.map(|p| p.provider).collect();
         let offers: Vec<Offer<'_>> = answer.hits.iter().map(offer).collect();
-        let hits = rank_versions(wanted, &offers).iter().map(|(i, _)| answer.hits[*i].clone()).collect();
+        let hits = rank_versions(wanted, &offers)
+            .iter()
+            .map(|(i, kin)| cleaned(*kin, answer.hits[*i].clone(), wanted))
+            .collect();
         Ok(Versions { hits, silent })
     }
 
@@ -152,8 +198,7 @@ impl Discover {
 
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
-        let text = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-        let (Some(title), Some(artist)) = (text(&hints.title), text(&hints.artist)) else {
+        let Some((title, artist)) = named(hints) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -161,15 +206,7 @@ impl Discover {
         if answered == 0 {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
-        let album = text(&hints.album);
-        let wanted = Wanted {
-            title: &title,
-            artist: &artist,
-            album: album.as_deref(),
-            duration_ms: hints.duration_ms,
-            origin: SongOrigin::Release,
-        };
-        Ok(match judge(&wanted, names, &answer.hits) {
+        Ok(match judge_hints(hints, names, &answer.hits) {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }
@@ -235,7 +272,9 @@ mod tests {
         let found = d.versions(&wanted).await.unwrap();
         let titles: Vec<&str> = found.hits.iter().map(|h| h.title.as_str()).collect();
         assert_eq!(titles.len(), 2, "{titles:?}");
-        assert!(titles[0].ends_with("East Hastings") && titles[1].ends_with("(Live)"), "{titles:?}");
+        assert_eq!(titles, ["East Hastings", "East Hastings (Live)"], "without the artist an upload writes before it");
+        assert_eq!(found.hits[0].artists, ["Godspeed You! Black Emperor"]);
+        assert_eq!(found.hits.iter().map(|h| h.kin).collect::<Vec<_>>(), [Kin::Same, Kin::Version]);
     }
 
     #[test]
@@ -265,6 +304,43 @@ mod tests {
             ..row("Radiohead - Karma Police", "some fan", 264_000, RecordingVersion::Original)
         };
         assert!(matches!(judged(&[upload]), Identified::Unsure { .. }), "an upload says too little");
+    }
+
+    /// Songs of a soundtrack whose composer the text and the service write in two scripts (2026-12-23).
+    #[test]
+    fn a_song_is_the_same_when_only_the_script_of_its_artist_differs() {
+        let album = "Jujutsu Kaisen (Original Television Soundtrack)";
+        let wanted = |duration_ms| Wanted {
+            title: "Working Overtime",
+            artist: "照井順政",
+            album: Some(album),
+            duration_ms,
+            origin: SongOrigin::Release,
+        };
+        let on = |artist: &str, album: &str| RemoteHit {
+            album: Some(album.into()),
+            ..row("Working Overtime", artist, 130_000, RecordingVersion::Original)
+        };
+        let is = |ms, hit: RemoteHit| matches!(judge(&wanted(ms), &Aliases::default(), &[hit]), Identified::Sure(_));
+        assert!(is(Some(129_000), on("Yoshimasa Terui", album)));
+        assert!(is(None, on("Yoshimasa Terui", album)));
+        assert!(!is(Some(200_000), on("Yoshimasa Terui", album)), "another length");
+        assert!(!is(None, on("Yoshimasa Terui", "Another Album")), "another album");
+        assert!(!is(None, on("別の人", album)), "another name in the same script");
+    }
+
+    #[test]
+    fn undefined_by_undefined_names_no_song() {
+        let song = |title: &str, artist: &str| EntryHints {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            ..EntryHints::default()
+        };
+        let rows = [row("Undefined", "Somebody", 200_000, RecordingVersion::Original)];
+        let found = |hints| judge_hints(&hints, &Aliases::default(), &rows);
+        assert_eq!(found(song("undefined", "undefined")), Identified::NotFound(NotFound::NoName));
+        assert_ne!(found(song("Undefined", "Somebody")), Identified::NotFound(NotFound::NoName));
+        assert_eq!(named(&song("Weezer", "Weezer")), Some(("Weezer", "Weezer")));
     }
 
     /// A search answers with something for any words: another song is no guess for one no service has.

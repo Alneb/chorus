@@ -53,6 +53,7 @@ step.
 | `core/` | the bridge: one UniFFI object, `Chorus`, with records made for the screens |
 | `bindgen/` | writes the Kotlin interface from the built library, so the two can't disagree |
 | `app/` | the Kotlin app: `Model.kt` (the core's news as flows), `PlaybackService.kt`, and the screens in `ui/` |
+| `authelia/` | a library that knows nothing of chorus: Authelia's login for any app ([README](../../apps/android/authelia/README.md)) |
 | `walk/` | a script that uses the app on an emulator |
 
 Kotlin hands ids back to the core and knows no rules. Reads answer at once from memory, and what may wait is `suspend`.
@@ -105,7 +106,7 @@ so a queue that changed meanwhile isn't scrambled.
 | Lists | orders that a second tap turns round, a heart filter, albums as covers or lines, letters along the edge of long lists |
 | Discs | an album of several discs says so, and one disc can be played |
 | Playing on | when the queue ends, the server adds 25 similar songs; the switch is in the queue and in Settings |
-| Played before | the server remembers your last 20 queues, and you can go back to one |
+| Earlier queues | the server remembers your last 20 queues; the queue's menu has the way back to one |
 | Home page | you choose its shelves and their order; the choice stays on the phone |
 | Sound | speed from 0.5× to 2× at the same pitch, crossfade, loudness and equaliser |
 | Look | the themes of [STYLE](STYLE.md); the player and album pages take colour from the cover; Mono in dark is black |
@@ -165,6 +166,8 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
+| Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
+| Lossy files whose song is here in a lossless file too | web only: tidying the library stays on the web |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
@@ -181,6 +184,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play one chosen copy of a song | `choose_copy` |  |  |
 | Cover art | `cover` |  |  |
 | Artist and album information | `about` |  |  |
+| Discogs' pages of an album, an edition, an artist or a label | `discogs`, `discogs_list` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
 | Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
@@ -197,7 +201,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
 | Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
-| Recently and most played albums and songs | `home`, `read_heard` |  |  |
+| Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
@@ -208,7 +212,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
-| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist` |  |  |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `love_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
 | Playlist folders | `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder` |  |  |
