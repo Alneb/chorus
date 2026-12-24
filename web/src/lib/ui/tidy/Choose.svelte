@@ -35,7 +35,7 @@
     <input class="field" aria-label="Look for the {KINDS[kind]}" bind:value={typed} autocomplete="off" />
     <button type="submit" class="quiet small">Search</button>
   </form>
-  {#key q}
+  {#if q.trim() !== ""}{#key q}
     <Load load={() => find(q)}>
       {#snippet children(all)}
         {#each all.filter((f, i) => f.id !== not && all.findIndex((x) => x.id === f.id) === i).slice(0, 8) as f (f.id)}
@@ -43,7 +43,7 @@
         {:else}<p><small>Your library has nothing like it.</small></p>{/each}
       {/snippet}
     </Load>
-  {/key}
+  {/key}{/if}
 </div>
 
 <style>

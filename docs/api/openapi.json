@@ -6460,7 +6460,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Rename an artist, or correct its kind, sort name or disambiguation.",
+        "summary": "Rename an artist, correct its kind, sort name or disambiguation, or say how it belongs with another.",
         "operationId": "edit_artist",
         "parameters": [
           {
@@ -18348,6 +18348,17 @@
             ],
             "description": "The new primary name (the old one stays as an alias)."
           },
+          "relation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RelationEdit",
+                "description": "How it belongs with another artist."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sort_name": {
             "type": [
               "string",
@@ -29234,6 +29245,32 @@
           },
           "source": {
             "$ref": "#/components/schemas/FactSource"
+          }
+        }
+      },
+      "RelationEdit": {
+        "type": "object",
+        "description": "One relation between two artists, stated by hand.",
+        "required": [
+          "kind",
+          "outgoing",
+          "artist",
+          "holds"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistUid"
+          },
+          "holds": {
+            "type": "boolean",
+            "description": "`false` takes back what a person stated. What a source says can't be taken out."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ArtistRelationKind"
+          },
+          "outgoing": {
+            "type": "boolean",
+            "description": "`true`: \"this artist `kind` `artist`\"; `false`: \"`artist` `kind` this artist\"."
           }
         }
       },

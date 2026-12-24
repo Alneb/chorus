@@ -20,7 +20,7 @@ make one event each, so each can be undone alone. The answer is the page as `GET
 
 | Route | Fields |
 |---|---|
-| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation` |
+| `PATCH /api/library/artists/{id}` | `name`, `sort_name`, `kind`, `disambiguation`, `relation` |
 | `PATCH /api/library/release-groups/{id}` | `primary_type`, `artists`, `default_edition` |
 | `PATCH /api/library/releases/{id}` | `title`, `date`, `status`, `country` (two capital letters), `barcode` |
 | `PATCH /api/library/recordings/{id}` | `title`, `version`, `hidden` |
@@ -30,6 +30,9 @@ make one event each, so each can be undone alone. The answer is the page as `GET
   Its songs keep their own artists.
 - **`default_edition`** is the edition that the album shows first. It must be one of the album's; `null` lets chorus
   choose again ([Identity](IDENTITY.md)).
+- **`relation`** says how two artists belong together: `{"kind": "member_of", "outgoing": true, "artist": "<uuid>",
+  "holds": true}` means "this artist is a member of that one". `"holds": false` takes back what a person stated; what
+  MusicBrainz says stays, as the next reading would bring it back.
 - **`hidden`** takes a song out of lists. A person's marks on it stay.
 - **`provenance`, `service`** say where a copy came from. Setting either fixes the copy's whole origin.
 

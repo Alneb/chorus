@@ -20,6 +20,7 @@
   import Songs from "../lib/ui/tidy/EditionSongs.svelte";
   import Namesake from "../lib/ui/tidy/Namesake.svelte";
   import Left, { wasSplit } from "../lib/ui/tidy/Left.svelte";
+  import Ties from "../lib/ui/tidy/Ties.svelte";
   import WriteTags from "../lib/ui/tidy/WriteTags.svelte";
   const { of }: { of: Ref } = $props();
 
@@ -87,7 +88,8 @@
       <div class="settings">
         {#if of.kind === "recording"}<Left song={of.id} />{/if}
         <fieldset><legend>Details</legend><Fields fields={e.fields} {save} /></fieldset>
-        {#if of.kind === "artist"}<fieldset><legend>Picture</legend><ArtistPicture id={of.id} name={e.title} done={reread} /></fieldset>{/if}
+        {#if of.kind === "artist"}<fieldset><legend>Picture</legend><ArtistPicture id={of.id} name={e.title} done={reread} /></fieldset>
+          <fieldset><legend>Belongs with</legend><Ties id={of.id} name={e.title} ties={e.relations} say={(relation) => save({ relation })} /></fieldset>{/if}
 
         {#if of.kind === "release_group"}
           <fieldset><legend>Editions</legend>

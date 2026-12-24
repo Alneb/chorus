@@ -153,7 +153,7 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 
 ## Limitations
 
-- Relations between artists can't be stated by hand [G-018].
+- There is no radio for an artist and everybody who played with them [G-018].
 - A song's page lists the remixes, edits and samples of it that are here, and what it was made from. A medley's songs are not listed [G-019].
 - Fingerprints are not compared, and how reliably remasters are told apart has not been measured [G-072].
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

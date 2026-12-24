@@ -280,6 +280,9 @@ fn in_its_place(e: StoreError) -> StoreError {
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;
+#[path = "relate.rs"]
+mod relate;
+pub use relate::Relation;
 #[path = "separate.rs"]
 mod separate;
 pub use separate::{Separate, SeparateCopies};

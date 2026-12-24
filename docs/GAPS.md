@@ -125,7 +125,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
-| G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
+| G-018 | partial | M4 | E | There is no radio for an artist family (relations come from MusicBrainz and by hand). | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, and a song's page shows its remixes, edits and samples; medleys are not shown there. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |

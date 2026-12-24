@@ -7,6 +7,7 @@
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
   import { player } from "../lib/player";
+  import { tieName } from "../lib/ties";
   import type { Route } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
@@ -53,14 +54,8 @@
     else player.play({ kind: "artist", id }, ids);
   }
 
-  const RELATIONS: Record<Schemas["ArtistRelationKind"], [string, string]> = {
-    member_of: ["Member of", "Members"], subgroup_of: ["Part of", "Smaller groups"], renamed_to: ["Later called", "Formerly"],
-    founder_of: ["Founded", "Founded by"], supporting_musician_of: ["Plays with", "Supporting musicians"], tribute_to: ["Tribute to", "Tributes"],
-    collaboration: ["Collaboration of", "Collaborations"], is_person: ["Is", "Also known as"], spin_off: ["Spun off from", "Spin-offs"],
-  };
-
   function related(p: Schemas["ArtistProfile"]): [string, { name: string; to: Route }[]][] {
-    const named = p.relations.map((r) => [RELATIONS[r.kind][r.outgoing ? 0 : 1], r] as const);
+    const named = p.relations.map((r) => [tieName(r), r] as const);
     return [...new Set(named.map(([name]) => name))].map((name) => [name, named.filter(([n]) => n === name).map(([, r]) => ({ name: r.name, to: { page: "artist", id: r.artist } }))]);
   }
 </script>

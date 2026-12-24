@@ -1674,7 +1674,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename an artist, or correct its kind, sort name or disambiguation. */
+        /** Rename an artist, correct its kind, sort name or disambiguation, or say how it belongs with another. */
         patch: operations["edit_artist"];
         trace?: never;
     };
@@ -4545,6 +4545,7 @@ export interface components {
             kind?: components["schemas"]["ArtistKind"] | null;
             /** @description The new primary name (the old one stays as an alias). */
             name?: string | null;
+            relation?: components["schemas"]["RelationEdit"] | null;
             sort_name?: string | null;
         };
         /** @enum {string} */
@@ -7901,6 +7902,15 @@ export interface components {
             outgoing: boolean;
             source: components["schemas"]["FactSource"];
         };
+        /** @description One relation between two artists, stated by hand. */
+        RelationEdit: {
+            artist: components["schemas"]["ArtistUid"];
+            /** @description `false` takes back what a person stated. What a source says can't be taken out. */
+            holds: boolean;
+            kind: components["schemas"]["ArtistRelationKind"];
+            /** @description `true`: "this artist `kind` `artist`"; `false`: "`artist` `kind` this artist". */
+            outgoing: boolean;
+        };
         ReleaseEdit: {
             barcode?: string | null;
             /** @description ISO 3166-1 alpha-2, upper case. */
@@ -10087,6 +10097,7 @@ export type SchemaRelatedBy = components['schemas']['RelatedBy'];
 export type SchemaRelatedDto = components['schemas']['RelatedDto'];
 export type SchemaRelatedSong = components['schemas']['RelatedSong'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
+export type SchemaRelationEdit = components['schemas']['RelationEdit'];
 export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
 export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
 export type SchemaReleaseGroupEdit = components['schemas']['ReleaseGroupEdit'];

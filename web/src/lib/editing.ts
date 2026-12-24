@@ -12,7 +12,7 @@ export interface Field {
   hint?: string;
 }
 
-export interface Editing { title: string; artist: string; fields: Field[]; editions: Schemas["EditionDto"][]; pinned: string | undefined; media: Schemas["MediumDto"][]; appearances: Schemas["AppearanceDto"][]; copies: Schemas["CopyDto"][]; hidden: boolean; albums: Schemas["ReleaseGroupDto"][] }
+export interface Editing { title: string; artist: string; fields: Field[]; editions: Schemas["EditionDto"][]; pinned: string | undefined; media: Schemas["MediumDto"][]; appearances: Schemas["AppearanceDto"][]; copies: Schemas["CopyDto"][]; hidden: boolean; albums: Schemas["ReleaseGroupDto"][]; relations: Schemas["RelationDto"][] }
 
 const VERSIONS = ["original", "live", "edit", "remix", "cover", "demo", "re_recording", "acoustic", "instrumental", "a_cappella", "karaoke", "dj_mix", "other"] as const;
 const TYPES = ["album", "single", "ep", "broadcast", "other"] as const;
@@ -20,7 +20,7 @@ const STATUSES = ["official", "promotion", "bootleg", "pseudo", "withdrawn", "ex
 const ARTISTS = ["person", "group", "orchestra", "choir", "character", "other"] as const;
 
 const credited = (c: readonly Schemas["CreditPartDto"][]): string => c.map((p) => p.credited_as + p.join).join("");
-const none = { editions: [], pinned: undefined, media: [], appearances: [], copies: [], hidden: false, albums: [] };
+const none = { editions: [], pinned: undefined, media: [], appearances: [], copies: [], hidden: false, albums: [], relations: [] };
 
 export async function editing(it: Ref): Promise<Editing> {
   switch (it.kind) {
@@ -41,7 +41,7 @@ export async function editing(it: Ref): Promise<Editing> {
     }
     case "artist": {
       const a = await profile(it.id);
-      return { ...none, title: a.name, artist: a.name, albums: a.groups.filter((g) => g.credit.some((c) => c.artist === it.id)), fields: [
+      return { ...none, title: a.name, artist: a.name, relations: a.relations, albums: a.groups.filter((g) => g.credit.some((c) => c.artist === it.id)), fields: [
         { key: "name", label: "Name", now: a.name }, { key: "sort_name", label: "Sorted as", now: a.sort_name ?? "", hint: "Beatles, The" },
         { key: "disambiguation", label: "Which one", now: a.disambiguation ?? "", hint: "US grunge band" }, { key: "kind", label: "Kind", now: a.kind ?? "", of: ARTISTS }] };
     }

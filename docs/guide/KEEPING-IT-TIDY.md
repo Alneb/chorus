@@ -41,6 +41,7 @@ Choose **Correct it…** in its menu. Which parts the page has depends on what y
 |---|---|
 | **Details** | Change titles, names, dates and other facts |
 | **Picture** | **Choose a picture** of your own, or **Take it back** |
+| **Belongs with** | Say which artists an artist belongs with: **Add an artist**, then choose what they are to each other (a member, a former name…) |
 | **Editions** | Press **Another album** beside one that doesn't belong |
 | **Songs** | Press **That is another recording** when a song isn't the one on the other albums |
 | **Hide it from everybody** | Take it out of the lists without deleting the file |
