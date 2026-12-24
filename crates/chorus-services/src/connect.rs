@@ -715,6 +715,22 @@ impl Hub {
         }
     }
 
+    /// Where `user`'s player is now, if a device has the music.
+    pub fn place(&self, user: Id<User>, now: UnixMs) -> Option<SavePosition> {
+        let rooms = self.rooms();
+        let room = rooms.get(&user)?;
+        room.session.player().map(|_| room.place(now))
+    }
+
+    /// The music goes on in an app that is no device here: pause the one that plays.
+    pub fn quiet(&self, user: Id<User>) {
+        let mut rooms = self.rooms();
+        let Some(room) = rooms.get_mut(&user) else { return };
+        if let Some(Seat { who, .. }) = room.session.player().or(room.session.moving_to()) {
+            room.order(who, who, Command::Remote(Remote::Pause));
+        }
+    }
+
     /// Connections currently open for `user` (for logs and tests).
     pub fn connections(&self, user: Id<User>) -> usize {
         self.rooms().get(&user).map_or(0, |r| r.conns.len())

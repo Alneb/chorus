@@ -178,7 +178,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this needs more testing; search always goes through the server. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
 | G-460 | missing | M14 | F | HLS streams of the Jellyfin API have one segment for the whole song. | [JELLYFIN](design/JELLYFIN.md) |
-| G-461 | partial | M14 | F | The queue cannot be moved between a Jellyfin or Subsonic app and a chorus device. | [JELLYFIN](design/JELLYFIN.md) |
+| G-461 | partial | M14 | F | Remote control of Finamp and moving the queue to and from it have not been tried with the app itself. | [JELLYFIN](design/JELLYFIN.md) |
 | G-476 | missing | M14 | F | The artist page does not list concerts from YouTube or from the user's own videos. | [ROADMAP](ROADMAP.md) |
 
 ## Closed entries

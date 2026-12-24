@@ -66,6 +66,8 @@ const OPEN: [&str; 64] = [
     "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
     "POST /api/apps/00000000-0000-4000-8000-000000000001/command",
+    "POST /api/apps/00000000-0000-4000-8000-000000000001/hand",
+    "POST /api/apps/00000000-0000-4000-8000-000000000001/take",
     "POST /api/batch",
     "POST /api/device/sign-out",
     "POST /api/discover/find",

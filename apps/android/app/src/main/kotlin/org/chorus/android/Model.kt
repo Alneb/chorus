@@ -102,7 +102,7 @@ data class Heard(val player: Player, val at: Long) {
 
 private val QUIET = Player(
   song = null, remembered = false, playing = false, waiting = false, positionMs = 0u, speed = 100u, volume = 100u,
-  shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), beside = emptyList(), on = null, movingTo = null,
+  shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), beside = emptyList(), ready = emptyList(), on = null, movingTo = null,
   connected = false, from = "", problems = emptyList(),
 )
 
@@ -343,6 +343,11 @@ class Model(private val context: Context) : Listener {
   }
 
   fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
+
+  /** The queue goes on in another app, or what that plays goes on here. */
+  fun handApp(device: String) = attempt { core.handApp(device) }
+
+  fun takeApp(device: String) = attempt { core.takeApp(device) }
 
   /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
   val forgotten = MutableStateFlow<Set<String>>(emptySet())

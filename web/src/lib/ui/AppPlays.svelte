@@ -4,6 +4,7 @@
   import { apps, type AppPlaying } from "../apps.svelte";
   import { clock } from "../format";
   import { notices } from "../notices.svelte";
+  import { player } from "../player";
   import Beat from "./Beat.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -16,6 +17,11 @@
   const at = $derived(drag ?? apps.position(app));
   $effect(() => apps.watch());
   const steer = (order: Parameters<typeof apps.steer>[1]): void => { notices.attempt(apps.steer(app, order)); };
+  async function goOn(): Promise<void> {
+    const q = await apps.take(app.device);
+    player.play(q.source, q.tracks, q.start, q.position_ms);
+    apps.open = false;
+  }
 </script>
 
 <section class="app" aria-label="{app.name} plays">
@@ -47,6 +53,12 @@
           <input type="range" min="0" max="100" value={app.volume ?? 100} style:--played="{app.volume ?? 100}%" aria-label="Volume of {app.name}" onchange={(e) => { steer({ kind: "volume", percent: e.currentTarget.valueAsNumber }); }} />
         </label>
       {/if}
+    </div>
+  {/if}
+  {#if app.offers === true || (app.steers && player.track !== undefined)}
+    <div class="moves">
+      {#if app.offers}<button type="button" class="quiet" onclick={() => { notices.attempt(goOn()); }}>Go on in chorus</button>{/if}
+      {#if app.steers && player.track !== undefined}<button type="button" class="quiet" onclick={() => { notices.attempt(apps.hand(app.device)); }}>Play my chorus queue there</button>{/if}
     </div>
   {/if}
 </section>
@@ -81,7 +93,8 @@
     color: var(--accent);
   }
   .where,
-  .keys {
+  .keys,
+  .moves {
     grid-column: 1 / -1;
   }
   .where {
@@ -103,6 +116,12 @@
   .keys {
     display: flex;
     align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .moves {
+    display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
   }

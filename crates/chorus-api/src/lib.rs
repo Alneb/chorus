@@ -202,6 +202,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(plays::listens))
         .routes(routes!(plays::playing_now))
         .routes(routes!(apps::steer))
+        .routes(routes!(apps::hand))
+        .routes(routes!(apps::take))
         .routes(routes!(heard::heard_albums))
         .routes(routes!(heard::heard_songs))
         .routes(routes!(heard::heard_artists))

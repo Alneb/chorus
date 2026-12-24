@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chorus_domain::time::Position;
 use chorus_wire::connect::{EndpointId, EndpointView, PlayerView, Remote};
-use chorus_wire::plays::AppPlaying;
+use chorus_wire::plays::{AppPlaying, AppReady};
 use tokio::sync::mpsc;
 
 use crate::clock::Clock;
@@ -31,6 +31,8 @@ pub struct ConnectView {
     /// The person's apps of other APIs that play now, and when they were told of on our own clock.
     pub apps: Vec<AppPlaying>,
     pub apps_heard: Duration,
+    /// Those that are open and play nothing: the queue can go on there.
+    pub apps_ready: Vec<AppReady>,
     pub player: PlayerView,
     /// When `player` came, on our own clock ([`Clock::monotonic`]).
     pub heard: Duration,

@@ -641,6 +641,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/apps/{device}/hand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The user's queue goes on in an app of another API that is connected (`ready`, or `steers`): what plays, from
+         *     where it is, and the songs after it, 100 in all. The device that plays now is paused.
+         */
+        post: operations["hand_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/apps/{device}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The queue of an app of another API that plays now and tells it (`offers`), to go on with in chorus. The app is
+         *     paused, if it can be controlled.
+         */
+        post: operations["take_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/device/approve": {
         parameters: {
             query?: never;
@@ -4714,6 +4754,8 @@ export interface components {
             loud?: boolean;
             /** @description "Finamp (Pixel 8a)". */
             name: string;
+            /** @description It told its queue: that can go on in chorus (`POST /api/apps/{device}/take`). */
+            offers?: boolean;
             /** @description Not paused. */
             playing: boolean;
             /**
@@ -4732,6 +4774,11 @@ export interface components {
              * @description 0–100, when it says.
              */
             volume?: number | null;
+        };
+        /** @description An app of another API that is open and plays nothing: the queue can go on there. */
+        AppReady: {
+            device: components["schemas"]["DeviceUid"];
+            name: string;
         };
         /** @description Where a recording appears. */
         AppearanceDto: {
@@ -7522,6 +7569,11 @@ export interface components {
         };
         /** @description One of them whole (`GET /api/queue/past/{id}`): played again, it goes on with the song it was at. */
         PastQueueSongs: {
+            /**
+             * Format: int64
+             * @description Where it was in that one, when it was another app that played.
+             */
+            position_ms?: number;
             source: components["schemas"]["ContextRef"];
             /**
              * Format: int32
@@ -9738,6 +9790,7 @@ export interface components {
             type: "streams";
         } | {
             apps: components["schemas"]["AppPlaying"][];
+            ready?: components["schemas"]["AppReady"][];
             /** @enum {string} */
             type: "apps";
         };
@@ -10242,6 +10295,7 @@ export type SchemaAliasSource = components['schemas']['AliasSource'];
 export type SchemaAlsoAt = components['schemas']['AlsoAt'];
 export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaAppPlaying = components['schemas']['AppPlaying'];
+export type SchemaAppReady = components['schemas']['AppReady'];
 export type SchemaAppearanceDto = components['schemas']['AppearanceDto'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];
 export type SchemaArtistEdit = components['schemas']['ArtistEdit'];
@@ -12535,6 +12589,100 @@ export interface operations {
                 };
             };
             /** @description it plays nothing now, or can't be controlled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hand_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the app's device */
+                device: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of the user's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the queue is empty, or the app can't be controlled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    take_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the app's device */
+                device: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastQueueSongs"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of the user's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it plays nothing now, or doesn't tell its queue */
             409: {
                 headers: {
                     [name: string]: unknown;

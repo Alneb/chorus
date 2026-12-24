@@ -127,7 +127,8 @@ private fun Gone(heard: Heard, length: Long, modifier: Modifier = Modifier) {
 fun MenuHost.devices(p: Player, song: Song, model: Model) = open(
   "Play on", song.title, song.cover,
   p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name, chosen = d.chosen) { model.core.playOn(d.id) } } +
-    // They play their own queue: nowhere to send the music to, so a tap opens what they play.
+    p.ready.map { a -> Choice(Glyph.DEVICE, a.name) { model.handApp(a.device) } } +
+    // They play something already: a tap opens what.
     p.beside.map { a -> Choice(if (a.playing) Glyph.PLAY else Glyph.PAUSE, "${a.name}: ${a.title}") { app(a, model) } },
 )
 
@@ -137,10 +138,12 @@ fun MenuHost.app(a: Beside, model: Model) = open(
   listOfNotNull(a.artist.ifEmpty { null }, a.name, if (a.playing) "playing" else "paused", a.positionMs?.let { clock(it.toLong()) }).joinToString(" · "),
   a.song?.cover,
   buildList {
+    if (a.offers) add(Choice(Glyph.QUEUE, "Go on in chorus") { model.takeApp(a.device) })
     if (!a.steers) return@buildList
     add(if (a.playing) Choice(Glyph.PAUSE, "Pause", fill = true) { model.steer(a, Button.Pause) } else Choice(Glyph.PLAY, "Play", fill = true) { model.steer(a, Button.Play) })
     add(Choice(Glyph.NEXT, "Next", fill = true) { model.steer(a, Button.Next) })
     add(Choice(Glyph.PREVIOUS, "Previous", fill = true) { model.steer(a, Button.Previous) })
+    add(Choice(Glyph.DEVICE, "Play my chorus queue there") { model.handApp(a.device) })
     a.positionMs?.let { add(Choice(Glyph.HISTORY, "From the start") { model.steer(a, Button.Seek(0u)) }) }
     a.volume?.toInt()?.let { now ->
       add(Choice(Glyph.VOLUME, "Louder ($now%)") { model.steer(a, Button.Volume((now + 10).coerceAtMost(100).toUByte())) })

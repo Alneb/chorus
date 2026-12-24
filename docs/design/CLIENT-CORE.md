@@ -524,6 +524,8 @@ document must be in it exactly once, so a new route needs a row.
 | `apply_move` | `POST /api/moves/{id}/apply` | online | — (browser only, or a person's own account action) |
 | `undo_move` | `POST /api/moves/{id}/undo` | online | — (browser only, or a person's own account action) |
 | `steer_app` | `POST /api/apps/{device}/command` | online | `steer_app` |
+| `hand_app` | `POST /api/apps/{device}/hand` | online | `hand_app` |
+| `take_app` | `POST /api/apps/{device}/take` | online | `take_app` |
 | `token` | `POST /api/auth/token` | online | `password_token` |
 | `track` | `GET /api/library/tracks/{id}` | online | `track` |
 | `track_ids` | `GET /api/library/track-ids` | online | `track_ids` |

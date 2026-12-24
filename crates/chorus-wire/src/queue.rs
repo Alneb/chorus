@@ -76,4 +76,7 @@ pub struct PastQueueSongs {
     pub tracks: Vec<TrackUid>,
     /// Which of them played, counted from 0.
     pub start: u32,
+    /// Where it was in that one, when it was another app that played.
+    #[serde(default)]
+    pub position_ms: u64,
 }

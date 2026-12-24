@@ -66,8 +66,8 @@ export interface Snapshot {
 /** Commands never throw; what goes wrong is shown as a notice. */
 export interface Player extends Snapshot {
   start: () => Promise<void>;
-  /** Play a list from `at` (or wherever the shuffle begins). */
-  play: (from: Source, tracks: readonly TrackId[], at?: number) => void;
+  /** Play a list from `at` (or wherever the shuffle begins), that song from `ms` on. */
+  play: (from: Source, tracks: readonly TrackId[], at?: number, ms?: number) => void;
   shuffle: (from: Source, tracks: readonly TrackId[]) => void;
   /** A radio's songs, in their own order. */
   radio: (tracks: readonly TrackId[]) => void;

@@ -2535,6 +2535,138 @@
         ]
       }
     },
+    "/api/apps/{device}/hand": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The user's queue goes on in an app of another API that is connected (`ready`, or `steers`): what plays, from\nwhere it is, and the songs after it, 100 in all. The device that plays now is paused.",
+        "operationId": "hand_app",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "description": "the app's device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of the user's devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the queue is empty, or the app can't be controlled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/apps/{device}/take": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The queue of an app of another API that plays now and tells it (`offers`), to go on with in chorus. The app is\npaused, if it can be controlled.",
+        "operationId": "take_app",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "description": "the app's device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastQueueSongs"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of the user's devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it plays nothing now, or doesn't tell its queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/auth/device/approve": {
       "post": {
         "tags": [
@@ -19189,6 +19321,10 @@
             "type": "string",
             "description": "\"Finamp (Pixel 8a)\"."
           },
+          "offers": {
+            "type": "boolean",
+            "description": "It told its queue: that can go on in chorus (`POST /api/apps/{device}/take`)."
+          },
           "playing": {
             "type": "boolean",
             "description": "Not paused."
@@ -19232,6 +19368,22 @@
             "format": "int32",
             "description": "0–100, when it says.",
             "minimum": 0
+          }
+        }
+      },
+      "AppReady": {
+        "type": "object",
+        "description": "An app of another API that is open and plays nothing: the queue can go on there.",
+        "required": [
+          "device",
+          "name"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceUid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -28146,6 +28298,12 @@
           "start"
         ],
         "properties": {
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where it was in that one, when it was another app that played.",
+            "minimum": 0
+          },
           "source": {
             "$ref": "#/components/schemas/ContextRef"
           },
@@ -35501,7 +35659,7 @@
           },
           {
             "type": "object",
-            "description": "The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of\nthem each time. Apps from before 0.0.15 skip it.",
+            "description": "The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of\nthem each time. Apps from before 0.0.15 skip it. `ready`: those that are open and could play.",
             "required": [
               "apps",
               "type"
@@ -35511,6 +35669,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/AppPlaying"
+                }
+              },
+              "ready": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AppReady"
                 }
               },
               "type": {

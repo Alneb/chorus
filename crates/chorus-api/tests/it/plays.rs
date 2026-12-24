@@ -339,3 +339,70 @@ async fn what_plays_now_is_the_song() {
     tx.commit().await.unwrap();
     assert_eq!(playing().await["song"]["track"]["id"], json!(track));
 }
+
+/// A Jellyfin app is handed the queue where it stands, and what it plays can go on in chorus.
+#[tokio::test]
+async fn a_queue_moves_between_an_app_and_chorus() {
+    use chorus_domain::time::Speed;
+    use chorus_services::scrobble::apps::{AppQueue, Order, Takes};
+    use chorus_services::scrobble::reports::{Report, ReportKind};
+    use chorus_wire::connect::Remote;
+
+    let (store, dir) = store().await;
+    let mut tracks = Vec::new();
+    for (n, title) in [(1, "Archangel"), (2, "Near Dark"), (3, "Ghost Hardware")] {
+        let (_, track) = add_file(&store, &file(&format!("Sync/{n}.opus"), title, n, Codec::Opus)).await;
+        tracks.push((track, store.uid_of(track).await.unwrap().unwrap()));
+    }
+    let uids: Vec<_> = tracks.iter().map(|t| t.1).collect();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let finamp = register_device(&store, user, "Finamp", DeviceKind::JellyfinApp).await.unwrap().device;
+    let state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let scrobbles = state.scrobbles.clone();
+    let app = router(Arc::new(state));
+    let call = async |uri: &str, body: Option<Value>| {
+        let (s, b) = common::call(&app, common::req("POST", uri, phone.api_key.expose(), body)).await;
+        (s, serde_json::from_str::<Value>(&b).unwrap_or_default())
+    };
+    let (hand, take) = (format!("/api/apps/{}/hand", finamp.uid), format!("/api/apps/{}/take", finamp.uid));
+    let edit = json!({ "expect": 0, "op": { "op": "replace", "tracks": &uids, "start": 1 } });
+    assert_eq!(call(&hand, None).await.0, StatusCode::CONFLICT, "nothing to hand over");
+    assert_eq!(call("/api/queue", Some(edit)).await.0, StatusCode::OK);
+    assert_eq!(call(&hand, None).await.0, StatusCode::CONFLICT, "it isn't connected");
+
+    let mut orders = scrobbles.app_listens(user, finamp.id);
+    assert!(scrobbles.apps_ready(user).is_empty(), "it didn't say that it takes orders");
+    scrobbles.app_takes(finamp.id, Takes { transport: true, volume: false });
+    assert_eq!(scrobbles.apps_ready(user), [finamp.id]);
+    assert_eq!(call(&hand, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(orders.try_recv().unwrap(), Order::Play(uids[1..].to_vec()), "what plays and what follows");
+    assert_eq!(call(&take, None).await.0, StatusCode::CONFLICT, "it hasn't begun");
+
+    let says = async |n: usize, at: u64, queue: Option<AppQueue>| {
+        let (track, uid) = tracks[n];
+        let (length, speed) = (None, Speed::default());
+        let r = Report { track, length, at: Some(at), paused: true, speed, volume: None, kind: ReportKind::Start };
+        scrobbles.report(user, finamp.id, r, true).await.unwrap();
+        scrobbles.app_queue(finamp.id, uid, queue);
+    };
+    says(1, 0, None).await;
+    assert!(scrobbles.apps_ready(user).is_empty(), "it plays");
+    assert_eq!(call(&take, None).await.0, StatusCode::CONFLICT, "it doesn't say what follows");
+    says(1, 0, Some(AppQueue { tracks: uids.clone(), at: 1 })).await;
+    says(2, 42_000, None).await;
+    let (status, taken) = call(&take, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(taken, json!({ "source": { "kind": "tracks" }, "tracks": &uids, "start": 2, "position_ms": 42_000 }));
+    assert_eq!(orders.try_recv().unwrap(), Order::Steer(Remote::Pause));
+
+    // Handed over in the middle of a song, it is told the place once it plays it.
+    scrobbles.hand_app(user, finamp.id, uids.clone(), 90_000).unwrap();
+    assert_eq!(orders.try_recv().unwrap(), Order::Play(uids.clone()));
+    says(2, 43_000, None).await;
+    assert!(orders.try_recv().is_err(), "still the song before");
+    says(0, 0, None).await;
+    assert_eq!(orders.try_recv().unwrap(), Order::Steer(Remote::Seek { position_ms: 90_000, entry: None }));
+}

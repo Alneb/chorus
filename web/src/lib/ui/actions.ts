@@ -111,10 +111,13 @@ export function pickDevice(e: MouseEvent): void {
     checked: d.chosen,
     act: () => { player.transfer(d.id); },
   }));
-  if (all.every((d) => d.here)) {
+  if (all.every((d) => d.here) && apps.ready.length === 0) {
     items.push({ label: "Open chorus on another phone or computer to play there", split: true, act: () => undefined });
   }
-  // They play their own queue: nowhere to send the music to, so they open what they play.
+  for (const a of apps.ready) {
+    items.push({ label: a.name, icon: "device", act: () => { notices.attempt(apps.hand(a.device)); } });
+  }
+  // They play something already: that opens, with what can be done with it.
   for (const [i, a] of apps.list.entries()) {
     items.push({ label: `${a.name}: ${a.title}${a.playing ? "" : " (paused)"}`, icon: "info", split: i === 0, act: () => { apps.open = true; } });
   }

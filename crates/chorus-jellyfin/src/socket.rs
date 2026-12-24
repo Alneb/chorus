@@ -1,6 +1,6 @@
 //! `/socket`: Jellyfin's event socket. chorus keeps it open and answers its keep-alives, so apps
 //! don't take the server for gone, and tells the app through it what somebody pressed for it in Chorus
-//! Connect: Jellyfin's `Playstate` and `GeneralCommand` messages, as Finamp's PlayOn reads them.
+//! Connect: Jellyfin's `Play`, `Playstate` and `GeneralCommand` messages, as Finamp's PlayOn reads them.
 
 use std::sync::Arc;
 
@@ -9,24 +9,26 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use chorus_domain::id::DeviceId;
 use chorus_services::connect::Remote;
-use chorus_services::scrobble::apps::Takes;
+use chorus_services::model::DeviceRow;
+use chorus_services::scrobble::apps::{Order, Takes};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::{Duration, Instant, sleep_until};
 
 use crate::JellyfinState;
-use crate::request::{Call, Refused, field};
+use crate::request::{Call, Refused, field, guid};
 
 /// The app must be heard from at least this often, or the socket is closed. It is told half.
 const SILENCE: Duration = Duration::from_secs(120);
 
-pub(crate) async fn open(app: &Arc<JellyfinState>, mut call: Call, device: DeviceId) -> Result<Response, Refused> {
+pub(crate) async fn open(app: &Arc<JellyfinState>, mut call: Call, device: &DeviceRow) -> Result<Response, Refused> {
+    let (user, device) = (device.user.id, device.id);
     let upgrade = WebSocketUpgrade::from_request_parts(&mut call.parts, &()).await;
     match upgrade {
         Ok(u) => {
             let app = app.clone();
             Ok(u.max_message_size(64 << 10).on_upgrade(move |socket| async move {
-                let mut orders = app.scrobbles.app_listens(device);
+                let mut orders = app.scrobbles.app_listens(user, device);
                 keep(socket, &mut orders).await;
                 app.scrobbles.app_left(device, orders);
             }))
@@ -35,7 +37,7 @@ pub(crate) async fn open(app: &Arc<JellyfinState>, mut call: Call, device: Devic
     }
 }
 
-async fn keep(mut socket: WebSocket, orders: &mut mpsc::Receiver<Remote>) {
+async fn keep(mut socket: WebSocket, orders: &mut mpsc::Receiver<Order>) {
     let say = |kind: &str, data: &Value| Message::text(json!({ "MessageType": kind, "Data": data }).to_string());
     if socket.send(say("ForceKeepAlive", &json!(SILENCE.as_secs() / 2))).await.is_err() {
         return;
@@ -69,7 +71,14 @@ async fn keep(mut socket: WebSocket, orders: &mut mpsc::Receiver<Remote>) {
 }
 
 /// `order` in Jellyfin's words.
-fn told(order: Remote) -> Option<(&'static str, Value)> {
+fn told(order: Order) -> Option<(&'static str, Value)> {
+    let order = match order {
+        Order::Steer(order) => order,
+        Order::Play(tracks) => {
+            let ids: Vec<String> = tracks.into_iter().map(|t| guid(t.uuid())).collect();
+            return Some(("Play", json!({ "PlayCommand": "PlayNow", "ItemIds": ids, "StartIndex": 0 })));
+        }
+    };
     let state = |command: &str| ("Playstate", json!({ "Command": command }));
     Some(match order {
         Remote::Play => state("Unpause"),

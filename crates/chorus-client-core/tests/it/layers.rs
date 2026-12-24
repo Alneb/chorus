@@ -530,6 +530,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.listens(None, Some(5)).await);
     seen.note(&api.playing_now().await);
     seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
+    seen.note(&api.hand_app(fake.cast()).await);
+    seen.note(&api.take_app(fake.cast()).await);
     Box::pin(call_what_was_heard(&api, &mut seen, rec)).await;
     seen.note(&api.delete_listen(fake.cast()).await);
     seen.note(&api.unlinked(Some(5), None).await);
@@ -793,6 +795,8 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     ("oidc_device_exchange", "token"),
     // The fixture's songs are only rows: nothing is written, so nothing is taken back.
     ("undo_tag_write", "apply_tag_write"),
+    // No app of another API plays here (409): `plays::a_queue_moves_between_an_app_and_chorus` takes one's.
+    ("take_app", "past_queue"),
     ("undo_tag_write_files", "apply_tag_write"),
 ];
 

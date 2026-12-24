@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use chorus_client_core::library::Hit;
+use chorus_client_core::now;
 use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::listen::EndReason;
 use chorus_domain::outbox::{DeliveryState, Sink};
@@ -15,6 +16,7 @@ use crate::app::{Chorus, recording};
 use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
+use crate::steer::{self, Ask};
 use crate::views::{
     Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Recap, Since, Sounding, Statistics,
     Trouble, Week, Where,
@@ -125,6 +127,32 @@ impl Chorus {
         self.on_core(
             async move { live.session.client.api().steer_app(device, button.into()).await.map_err(Trouble::of) },
         )
+        .await
+    }
+
+    /// The queue goes on in an app of another API, and what plays here is paused.
+    pub async fn hand_app(self: Arc<Self>, device: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let device = device.parse().map_err(Trouble::of)?;
+        self.on_core(async move { live.session.client.api().hand_app(device).await.map_err(Trouble::of) }).await
+    }
+
+    /// What an app of another API plays goes on in chorus, and the app is paused.
+    pub async fn take_app(self: Arc<Self>, device: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let device = device.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let taken = live.session.client.api().take_app(device).await.map_err(Trouble::of)?;
+            let queue = live.snapshots.borrow().queue.clone();
+            let away = now::elsewhere(&live.snapshots.borrow(), &live.connect.borrow());
+            let at = usize::try_from(taken.start).ok();
+            live.ask(Ask::Edit(steer::start(&queue, taken.source, taken.tracks, at, None)));
+            // Another device hears of the song later than of a place in it: there it begins at its start.
+            if !away {
+                live.ask(Ask::Seek(taken.position_ms));
+            }
+            Ok(())
+        })
         .await
     }
 

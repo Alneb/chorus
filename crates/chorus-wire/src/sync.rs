@@ -343,8 +343,12 @@ pub enum SyncPush {
     /// each time (what `GET /api/streams` answers).
     Streams { items: Vec<crate::streams::StreamActivityDto> },
     /// The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of
-    /// them each time. Apps from before 0.0.15 skip it.
-    Apps { apps: Vec<crate::plays::AppPlaying> },
+    /// them each time. Apps from before 0.0.15 skip it. `ready`: those that are open and could play.
+    Apps {
+        apps: Vec<crate::plays::AppPlaying>,
+        #[serde(default)]
+        ready: Vec<crate::plays::AppReady>,
+    },
 }
 
 #[cfg(test)]

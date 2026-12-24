@@ -172,7 +172,7 @@ in `crates/chorus-client-core/tests/connect-examples.json`. Change a rule there 
 ## Apps of other APIs
 
 An app that uses the Subsonic or Jellyfin API plays a queue of its own. It is not a device of the session: it never
-becomes the player, and playback can't be moved to it. chorus keeps what it reports in memory.
+becomes the player. chorus keeps what it reports in memory.
 
 - **Shown:** `{"type": "apps"}` lists the user's apps with the song, playing or paused, and the position. A Subsonic app
   tells only the song. An entry goes when the app stops, 90 s after its song should have ended, or after 10 minutes when
@@ -180,6 +180,13 @@ becomes the player, and playback can't be moved to it. chorus keeps what it repo
 - **Controlled:** `POST /api/apps/{device}/command` takes the same orders as above, except `play_entry`. The app must have
   announced that it takes orders and must hold its socket open ([JELLYFIN](JELLYFIN.md)). `steers` and `loud` say whether
   it takes orders and volume.
+- **Queue to the app:** `POST /api/apps/{device}/hand` gives a connected app that takes orders the song that plays and
+  those after it, 100 at most, and pauses the chorus device. Once the app says that it plays the first song, it is told
+  the place in it. `ready` in `apps` lists the connected apps that play nothing.
+- **Queue from the app:** `POST /api/apps/{device}/take` answers the app's queue and its place, and pauses the app. The
+  client plays that queue. `offers` says that the app told its queue. When another chorus device is the player, it begins
+  the song at its start.
+- A Subsonic app has its own calls for this: `getPlayQueue` and `savePlayQueue` read and write the chorus queue.
 
 `GET /api/listens/now` gives the same songs for clients without the socket.
 
@@ -195,5 +202,5 @@ becomes the player, and playback can't be moved to it. chorus keeps what it repo
 
 ## Limitations
 
-- The queue can't be moved between an app of another API and a chorus device [G-461].
+- Moving the queue to and from a Jellyfin app follows Finamp's code and has not been tried with the app itself [G-461].
 - The live session is in the memory of one server process. Two processes can't share a user's session.

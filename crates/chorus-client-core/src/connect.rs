@@ -365,6 +365,7 @@ impl Link {
             v.player = PlayerView { active: None, playing: false, ..v.player };
             v.devices.clear();
             v.apps.clear();
+            v.apps_ready.clear();
         });
         self.player(Command::OtherPlayer(false)).await
     }
@@ -413,9 +414,9 @@ impl Link {
                 | SyncPush::Downloads { .. }
                 | SyncPush::Streams { .. },
             ) => {}
-            Push::Sync(SyncPush::Apps { apps }) => {
+            Push::Sync(SyncPush::Apps { apps, ready }) => {
                 let heard = self.parts.clock.monotonic();
-                self.view.send_modify(|v| (v.apps, v.apps_heard) = (apps, heard));
+                self.view.send_modify(|v| (v.apps, v.apps_heard, v.apps_ready) = (apps, heard, ready));
             }
             Push::Connect(ConnectOut::Welcome { endpoint }) => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
             Push::Connect(ConnectOut::Devices { endpoints }) => self.view.send_modify(|v| v.devices = endpoints),

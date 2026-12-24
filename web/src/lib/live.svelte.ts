@@ -209,7 +209,7 @@ class Live {
         downloading.heard(push);
         break;
       case "apps":
-        apps.heard(push.apps);
+        apps.heard(push.apps, push.ready);
         break;
       case "streams":
         streaming.heard(push.items);

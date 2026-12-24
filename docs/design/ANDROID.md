@@ -208,7 +208,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
-| Another app's player (what it plays now; pause, next, volume from here) | `steer_app` |  |  |
+| Another app's player (what it plays now; pause, next, volume from here; the queue there and back) | `steer_app`, `hand_app`, `take_app` |  |  |
 | The queues left before, to go back to | `past_queues`, `go_back_to` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |

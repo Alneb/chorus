@@ -11,6 +11,7 @@ use chorus_wire::playlists::EntryFound;
 use chorus_wire::plays::{
     HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenRecap, ListenStats, NowOut, PlayedOut, SongPlays,
 };
+use chorus_wire::queue::PastQueueSongs;
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use chorus_wire::song::SongIs;
 use reqwest::Method;
@@ -52,6 +53,16 @@ impl Api {
     /// Press a button of an app of another API that plays now ([`crate::connect::ConnectView::apps`]).
     pub async fn steer_app(&self, device: DeviceUid, order: Remote) -> Result<(), Failure> {
         self.send_empty(Method::POST, &format!("api/apps/{device}/command"), Some(&order)).await
+    }
+
+    /// The queue goes on in an app of another API; what plays here or on another device is paused.
+    pub async fn hand_app(&self, device: DeviceUid) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, &format!("api/apps/{device}/hand"), None).await
+    }
+
+    /// What an app of another API plays, to go on with here. The app is paused, if it can be.
+    pub async fn take_app(&self, device: DeviceUid) -> Result<PastQueueSongs, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/apps/{device}/take"), None).await
     }
 
     /// The albums one played [G-116]: the `most` played first, else the last ones; `days` back

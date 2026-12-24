@@ -166,6 +166,17 @@ pub struct AppPlaying {
     /// It takes a volume too.
     #[serde(default)]
     pub loud: bool,
+    /// It told its queue: that can go on in chorus (`POST /api/apps/{device}/take`).
+    #[serde(default)]
+    pub offers: bool,
+}
+
+/// An app of another API that is open and plays nothing: the queue can go on there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AppReady {
+    pub device: DeviceUid,
+    pub name: String,
 }
 
 /// `playing` is absent when nothing is.

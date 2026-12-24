@@ -86,7 +86,7 @@ pub async fn past_songs(
     let queue = state.svc().queue().past_queue(auth.principal.user().id, id).await.map_err(|e| internal(&e))?;
     let queue = queue.ok_or(ApiError::NotFound("queue"))?;
     let start = u32::try_from(queue.at).unwrap_or(0);
-    Ok(Json(PastQueueSongs { source: queue.source, tracks: queue.tracks, start }))
+    Ok(Json(PastQueueSongs { source: queue.source, tracks: queue.tracks, start, position_ms: 0 }))
 }
 
 /// Resolve the streams about to play in the background, so they start at once [G-166]: the

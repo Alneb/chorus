@@ -49,6 +49,7 @@ it.
 | Similar songs and mixes | yes | yes |
 | Plays count in chorus, and go to your scrobbling accounts | yes, switch on scrobbling in the app | yes |
 | Shown under **Play on** while playing | yes | yes, with buttons if the app allows it |
+| Go on with your queue in the other app, and back | if the app can save and load the queue | yes, if the app allows it |
 
 What is different from chorus's own apps:
 
@@ -58,6 +59,14 @@ What is different from chorus's own apps:
   change it for an app, choose **Sound quality…** in its menu under **Settings → Apps & passwords**.
 - **The library.** These apps can't delete songs, correct the library or manage the server.
 - **Double scrobbles.** Switch off direct Last.fm and ListenBrainz scrobbling in the app if chorus sends your plays there.
+
+## Move your queue
+Open **Play on** in the player.
+
+- **To the app:** choose it. It plays the current song from the same place and the next 99 songs; chorus pauses.
+- **Back to chorus:** choose the app while it plays, then **Go on in chorus**. The app pauses.
+
+In Finamp, switch on **PlayOn** and keep the app open.
 
 ## Behind a login gate
 If a login page protects your server's address, these apps can't pass it. An administrator lets `/rest/` and `/jellyfin/`
@@ -73,5 +82,5 @@ Apps that only report what you play elsewhere are described in
 ## Limitations
 - OpenSubsonic: no search in the streaming services [G-179], no public shares [G-031], no jukebox
   [G-122], no radio stations [G-123] and no podcasts [G-124].
-- Jellyfin: jumping in a converted song may wait until the whole song is ready [G-460]. The queue can't be moved between
-  these apps and chorus [G-461].
+- Jellyfin: jumping in a converted song may wait until the whole song is ready [G-460]. Moving the queue has not
+  been tried with Finamp itself yet [G-461].

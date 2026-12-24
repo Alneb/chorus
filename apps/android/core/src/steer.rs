@@ -18,7 +18,7 @@ use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
 use crate::shelf::Shelf;
-use crate::views::{Again, Beside, Device, Part, Place, Player, Queued};
+use crate::views::{Again, Beside, Device, Part, Place, Player, Queued, Ready};
 
 /// The player as it is now.
 pub fn view(live: &Live) -> Player {
@@ -53,6 +53,11 @@ pub fn view(live: &Live) -> Player {
         },
         devices: controls.devices.into_iter().map(Device::from).collect(),
         beside: connect.apps.iter().map(|a| beside(a, &connect, live, &shelf)).collect(),
+        ready: connect
+            .apps_ready
+            .iter()
+            .map(|a| Ready { device: a.device.to_string(), name: a.name.clone() })
+            .collect(),
         on: on.map(|d| d.name.clone()),
         moving_to: controls.moving_to,
         connected: connect.connected,
@@ -73,6 +78,7 @@ fn beside(app: &AppPlaying, connect: &ConnectView, live: &Live, shelf: &Shelf) -
         position_ms: connect.position_of(app, live.session.clock.as_ref()),
         steers: app.steers,
         volume: app.loud.then(|| app.volume.unwrap_or(100)),
+        offers: app.offers,
     }
 }
 

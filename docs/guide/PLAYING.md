@@ -147,4 +147,3 @@ Press `?` to see them all.
 
 ## Limitations
 - There are no internet radio stations [G-123] and no podcasts [G-124].
-- The queue can't be moved to or from players that connect through the Jellyfin or Subsonic API [G-461].

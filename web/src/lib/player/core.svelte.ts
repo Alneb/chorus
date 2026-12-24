@@ -120,9 +120,11 @@ export class CorePlayer extends Queued implements Player {
     this.shuffler = settings.data?.shuffle_algorithm ?? "spread";
   }
 
-  play(from: Source, tracks: readonly TrackId[], at?: number): void {
+  play(from: Source, tracks: readonly TrackId[], at?: number, ms = 0): void {
     if (tracks.length === 0) return;
     this.#ask({ kind: "edit", op: { op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() } });
+    // Another device hears of the song later than of a place in it: there it begins at its start.
+    if (ms > 0 && !this.elsewhere) this.#ask({ kind: "seek", ms });
   }
 
   /** A radio's songs from the first. It has its own order, from near to far, and never ends: shuffle and repeat go off. */

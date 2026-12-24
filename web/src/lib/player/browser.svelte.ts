@@ -171,10 +171,10 @@ export class BrowserPlayer extends Queued implements Player {
 
   // --- What the user asks for ------------------------------------------------------------------
 
-  play(from: Source, tracks: readonly TrackId[], at?: number): void {
+  play(from: Source, tracks: readonly TrackId[], at?: number, ms = 0): void {
     if (tracks.length === 0) return;
     this.#do(async () => {
-      await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() });
+      await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() }, ms);
     });
   }
 
@@ -416,11 +416,11 @@ export class BrowserPlayer extends Queued implements Player {
   // --- The sound -------------------------------------------------------------------------------
 
   /** An edit that picks a song, which plays where the music is: on the device that plays (the server tells it), else here. */
-  async #pick(op: Op): Promise<void> {
+  async #pick(op: Op, ms = 0): Promise<void> {
     const there = this.elsewhere;
     await this.#edit(op, there);
     if (there) await this.#show();
-    else await this.#playHere(0);
+    else await this.#playHere(ms);
   }
 
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */

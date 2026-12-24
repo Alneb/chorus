@@ -64,6 +64,10 @@ ended) and decides by its own rule whether it was a [listen](SCROBBLES.md). A cl
 
 **Remote control.** An app that plays is shown in [Connect](CONNECT.md). One that announces media control and opens the
 socket can be steered from there: play, pause, next, previous, seek, and the volume if it lists that command.
+It is also given a queue, by Jellyfin's `Play` message with `PlayNow`.
+
+**The app's queue** is read from `NowPlayingQueue` in the playback reports. Jellyfin's own apps send all of it and mark
+the song by `PlaylistItemId`; Finamp sends only what comes after the song, and only when it reports its queue.
 
 ## Not supported
 
@@ -74,5 +78,4 @@ socket can be steered from there: play, pause, next, previous, seek, and the vol
 ## Limitations
 
 - A jump in a converted song waits for the whole file, because HLS is not cut into short pieces [G-460].
-- The queue cannot move between a Jellyfin app and a chorus device, and remote control has not been tested with Finamp
-  [G-461].
+- Remote control and moving the queue have not been tested with Finamp itself [G-461].

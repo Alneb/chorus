@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **276**
-- called by client-core: **234 of 276 (85 %)**
-- reached from the TUI (through client-core): **111 of 276 (40 %)** certain, at most 131 counting ambiguous names
-- called by the web: **266 of 276 (96 %)**
-- client-core public functions the TUI reaches: **391 of 896 (44 %)** certain, at most 666
-- client code: client-core 30,173 lines, chorus-tui 12,205 lines; TUI files that never touch the terminal: 13 (2,611 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **282**
+- called by client-core: **238 of 282 (84 %)**
+- reached from the TUI (through client-core): **113 of 282 (40 %)** certain, at most 133 counting ambiguous names
+- called by the web: **272 of 282 (96 %)**
+- client-core public functions the TUI reaches: **391 of 900 (43 %)** certain, at most 666
+- client code: client-core 30,197 lines, chorus-tui 12,246 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -62,6 +62,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/admin/users/{user}/restore` | `admin_restore_user` | — | — | yes |
 | `GET /api/alerts` | `alerts` | `Api::alerts` | yes | yes |
 | `POST /api/apps/{device}/command` | `steer_app` | `Api::steer_app` | — | yes |
+| `POST /api/apps/{device}/hand` | `hand_app` | `Api::hand_app` | — | yes |
+| `POST /api/apps/{device}/take` | `take_app` | `Api::take_app` | — | yes |
 | `POST /api/auth/device/approve` | `device_approve` | — | — | yes |
 | `POST /api/auth/device/deny` | `device_deny` | — | — | yes |
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
@@ -146,6 +148,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/library/recordings/{id}` | `edit_recording` | `Api::edit_recording` | — | yes |
 | `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::shuffled`, `Api::recording`, `Api::recording_copies`, `fetch::path` | yes | yes |
 | `POST /api/library/recordings/{id}/copies/split` | `split_copies` | `Api::split_copies` | — | yes |
+| `GET /api/library/recordings/{id}/genres` | `recording_genres` | `Api::shuffled`, `Api::recording`, `Api::recording_genres`, `fetch::path` | yes | yes |
 | `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::shuffled`, `Api::recording`, `Api::recording_lyrics`, `fetch::path` | yes | yes |
 | `PUT /api/library/recordings/{id}/lyrics` | `say_recording_lyrics` | `Api::say_recording_lyrics` | yes | yes |
 | `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
@@ -156,7 +159,10 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/release-groups` | `list_release_groups` | `Api::shuffled`, `Api::release_groups`, `Api::release_groups_after` | maybe | yes |
 | `GET /api/library/release-groups/{id}` | `get_release_group` | `Api::shuffled`, `Api::release_group`, `fetch::path` | yes | yes |
 | `PATCH /api/library/release-groups/{id}` | `edit_release_group` | `Api::edit_release_group` | — | yes |
+| `GET /api/library/release-groups/{id}/genres` | `release_group_genres` | `Api::shuffled`, `Api::release_group`, `Api::release_group_genres`, `fetch::path` | yes | yes |
 | `GET /api/library/release-groups/{id}/info` | `release_group_info` | `Api::shuffled`, `Api::release_group`, `Api::release_group_info`, `fetch::path` | yes | yes |
+| `DELETE /api/library/release-groups/{id}/picture` | `unchoose_album_cover` | — | — | yes |
+| `PUT /api/library/release-groups/{id}/picture` | `choose_album_cover` | — | — | yes |
 | `POST /api/library/release-groups/{id}/split` | `split_release_group` | `Api::split_release_group` | — | yes |
 | `GET /api/library/releases/{id}` | `get_release` | `Api::shuffled`, `Api::release`, `fetch::path` | yes | yes |
 | `PATCH /api/library/releases/{id}` | `edit_release` | `Api::edit_release` | — | yes |

@@ -452,8 +452,7 @@ impl From<now::Device> for Device {
     }
 }
 
-/// An app of another API (Finamp, a Subsonic app) that plays now. It plays its own queue: nowhere to move the
-/// music to.
+/// An app of another API (Finamp, a Subsonic app) that plays now. It plays a queue of its own.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Beside {
     pub device: String,
@@ -470,6 +469,15 @@ pub struct Beside {
     pub steers: bool,
     /// 0–100, when it takes a volume too.
     pub volume: Option<u8>,
+    /// It told its queue: that can go on in chorus.
+    pub offers: bool,
+}
+
+/// An app of another API that is open and plays nothing: the queue can go on there.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Ready {
+    pub device: String,
+    pub name: String,
 }
 
 /// A button of a [`Beside`].
@@ -513,6 +521,7 @@ pub struct Player {
     pub again: Again,
     pub devices: Vec<Device>,
     pub beside: Vec<Beside>,
+    pub ready: Vec<Ready>,
     /// The device that plays, when it is another one.
     pub on: Option<String>,
     /// The device playback is on its way to.

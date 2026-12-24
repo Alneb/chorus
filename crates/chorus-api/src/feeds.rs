@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::future::pending;
 use std::time::Duration;
 
+use chorus_domain::id::DeviceId;
 use chorus_domain::scope::Scope;
 use chorus_services::scrobble::apps::App;
 use chorus_services::stream_status::Viewer;
@@ -40,6 +41,8 @@ pub(crate) struct Feeds {
     playing: Vec<StreamActivityDto>,
     /// The apps told of, by when each was heard from: a position alone is no news between two of its reports.
     told: Vec<App>,
+    /// The connected ones told of that play nothing.
+    ready: Vec<DeviceId>,
     out: VecDeque<SyncPush>,
 }
 
@@ -57,6 +60,7 @@ impl Feeds {
             now: None,
             playing: Vec::new(),
             told: Vec::new(),
+            ready: Vec::new(),
             out: VecDeque::new(),
         }
     }
@@ -107,9 +111,10 @@ impl Feeds {
             self.out.push_back(SyncPush::Streams { items: playing.clone() });
         }
         let apps = state.scrobbles.apps(who.user().id);
-        if apps != self.told {
-            self.out.push_back(SyncPush::Apps { apps: apps::shown(state, who, &apps).await? });
-            self.told = apps;
+        let ready = state.scrobbles.apps_ready(who.user().id);
+        if apps != self.told || ready != self.ready {
+            self.out.push_back(apps::shown(state, who, &apps, &ready).await?);
+            (self.told, self.ready) = (apps, ready);
         }
         (self.now, self.playing) = (now, playing);
         (self.stale, self.listed) = (false, false);
