@@ -414,6 +414,150 @@
         ]
       }
     },
+    "/api/admin/extractor/cookies": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Upload a cookies.txt (Netscape format) of a YouTube account, in place of any there was: the body is the\nfile. Only its youtube.com and google.com lines are kept, and nothing gives them back. It is used only for\nwhat people play and download, when YouTube refuses this server without it.",
+        "operationId": "admin_extractor_set_cookies",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no cookies.txt with a line for youtube.com or google.com",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server runs no extractor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "over 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove the uploaded YouTube cookies.",
+        "operationId": "admin_extractor_remove_cookies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server runs no extractor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/extractor/hold": {
       "post": {
         "tags": [
@@ -23674,6 +23818,17 @@
               "null"
             ],
             "description": "The environment being watched after a swap."
+          },
+          "youtube_cookies": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/YoutubeCookies",
+                "description": "The YouTube cookies an administrator uploaded, never their content."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -37149,6 +37304,23 @@
           "year": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "YoutubeCookies": {
+        "type": "object",
+        "description": "Uploaded YouTube cookies.",
+        "required": [
+          "uploaded_at",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "`false`: YouTube no longer accepts them, and they aren't used."
+          },
+          "uploaded_at": {
+            "$ref": "#/components/schemas/UnixMs"
           }
         }
       }

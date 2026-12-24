@@ -4,8 +4,9 @@
 use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch};
 use reqwest::Method;
+use reqwest::header::CONTENT_TYPE;
 
-use super::{Api, Failure};
+use super::{Api, Failure, decode};
 
 impl Api {
     /// The server's settings and their latest changes (admins).
@@ -98,6 +99,18 @@ impl Api {
     /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
     pub async fn check_extractor(&self) -> Result<(), Failure> {
         self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
+    }
+
+    /// Upload a YouTube account's cookies.txt (admins), in place of any there was.
+    pub async fn upload_youtube_cookies(&self, file: String) -> Result<ExtractorAdmin, Failure> {
+        let path = "api/admin/extractor/cookies";
+        let req = self.asking(Method::PUT, self.at(path)?).header(CONTENT_TYPE, "text/plain").body(file);
+        decode(path, &self.checked(req).await?)
+    }
+
+    /// Remove the uploaded YouTube cookies (admins).
+    pub async fn remove_youtube_cookies(&self) -> Result<ExtractorAdmin, Failure> {
+        self.send::<(), _>(Method::DELETE, "api/admin/extractor/cookies", None).await
     }
 
     /// Take back one server-setting change (admins), by its history entry's `id`.

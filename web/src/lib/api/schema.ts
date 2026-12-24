@@ -127,6 +127,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/extractor/cookies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a cookies.txt (Netscape format) of a YouTube account, in place of any there was: the body is the
+         *     file. Only its youtube.com and google.com lines are kept, and nothing gives them back. It is used only for
+         *     what people play and download, when YouTube refuses this server without it.
+         */
+        put: operations["admin_extractor_set_cookies"];
+        post?: never;
+        /** Remove the uploaded YouTube cookies. */
+        delete: operations["admin_extractor_remove_cookies"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/extractor/hold": {
         parameters: {
             query?: never;
@@ -6070,6 +6092,7 @@ export interface components {
             updates: boolean;
             /** @description The environment being watched after a swap. */
             watching?: string | null;
+            youtube_cookies?: components["schemas"]["YoutubeCookies"] | null;
         };
         /** @description The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2). */
         ExtractorHealth: {
@@ -10285,6 +10308,12 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /** @description Uploaded YouTube cookies. */
+        YoutubeCookies: {
+            /** @description `false`: YouTube no longer accepts them, and they aren't used. */
+            accepted: boolean;
+            uploaded_at: components["schemas"]["UnixMs"];
+        };
     };
     responses: never;
     parameters: never;
@@ -10832,6 +10861,7 @@ export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaYearDto = components['schemas']['YearDto'];
+export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_background: {
@@ -11112,6 +11142,116 @@ export interface operations {
                 };
             };
             /** @description automatic updates are off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_set_cookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            /** @description no cookies.txt with a line for youtube.com or google.com */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server runs no extractor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description over 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_remove_cookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server runs no extractor */
             409: {
                 headers: {
                     [name: string]: unknown;

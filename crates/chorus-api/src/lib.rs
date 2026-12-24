@@ -366,6 +366,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))
+        .routes(routes!(discover::admin_extractor_set_cookies, discover::admin_extractor_remove_cookies))
 }
 
 /// Playlists, their entries, members, folders and imports.

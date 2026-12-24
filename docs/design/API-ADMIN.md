@@ -127,6 +127,7 @@ The files themselves are never touched. Scans are in [Curation](API-CURATION.md#
 | `GET /api/admin/sources` | Each outside service chorus talked to since it started, and how it answers |
 | `GET /api/admin/log?level` | The latest warnings and errors, at most 500, since the server started |
 | `GET /api/admin/extractor`, `POST …/check`, `…/hold` | The stream extractor, its updates, and a switch that holds them |
+| `PUT`, `DELETE /api/admin/extractor/cookies` | The [YouTube cookies](DISCOVERY.md#4-providers-and-the-extractor-sidecar) for when YouTube refuses the server; they are never given back |
 | `PUT /api/admin/lastfm` | The server's [Last.fm API account](SCROBBLES.md#the-lastfm-api-account) |
 | `POST /api/admin/playlists/imports` | Imports the playlist files under a library folder as one person's playlists |
 | `POST /api/admin/playlist-files/sync` | Writes and reads the playlist files now |

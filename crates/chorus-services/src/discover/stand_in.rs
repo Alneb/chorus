@@ -49,6 +49,12 @@ impl StandIns {
         self.found.lock().unwrap_or_else(PoisonError::into_inner).insert(of, (by, Instant::now()));
     }
 
+    /// YouTube may answer again: every stream is asked for itself.
+    pub(super) fn forget_all(&self) {
+        self.found.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.nobody.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
     /// `of`, by the refused stream and the length of the song that was looked for.
     fn nobody_has(&self, of: &(StreamRef, u64)) -> bool {
         let mut all = self.nobody.lock().unwrap_or_else(PoisonError::into_inner);

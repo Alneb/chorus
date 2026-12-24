@@ -15,8 +15,10 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use chorus_auth::ServerKey;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
+use chorus_domain::secret::Secret;
 use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::time::UnixMs;
+use chorus_services::discover::cookies::{CookieError, MOST_BYTES};
 use chorus_services::discover::cover::{Picture, fetch_found, found_path, open_found};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::once::once;
@@ -30,7 +32,7 @@ use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
     AlsoAt, DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, Materialise, Materialised,
     ProviderSearchStatus, ProviderStateKind, ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
-    SetExtractorHold, UpdateHoldDto, UpdateStepDto,
+    SetExtractorHold, UpdateHoldDto, UpdateStepDto, YoutubeCookies,
 };
 use chorus_wire::library::LOOKS_UP_HEADER;
 use serde::Deserialize;
@@ -298,6 +300,7 @@ pub async fn admin_extractor(State(state): State<Arc<ApiState>>, _: Authed<Admin
 
 async fn admin_dto(d: &Discover) -> ExtractorAdmin {
     let extractor = d.extractor().map(|x| extractor_dto(x.status()));
+    let youtube_cookies = d.youtube_cookies().map(|c| YoutubeCookies { uploaded_at: c.at, accepted: c.accepted });
     let Some(u) = d.updater() else {
         return ExtractorAdmin {
             extractor,
@@ -308,6 +311,7 @@ async fn admin_dto(d: &Discover) -> ExtractorAdmin {
             hold: None,
             failed: Vec::new(),
             history: Vec::new(),
+            youtube_cookies,
         };
     };
     let st: UpdateStatus = u.status().await;
@@ -325,6 +329,56 @@ async fn admin_dto(d: &Discover) -> ExtractorAdmin {
             .into_iter()
             .map(|s| UpdateStepDto { at: s.at, stage: s.stage, env: s.env.map(name), ok: s.ok, detail: s.detail })
             .collect(),
+        youtube_cookies,
+    }
+}
+
+/// Upload a cookies.txt (Netscape format) of a YouTube account, in place of any there was: the body is the
+/// file. Only its youtube.com and google.com lines are kept, and nothing gives them back. It is used only for
+/// what people play and download, when YouTube refuses this server without it.
+#[utoipa::path(put, operation_id = "admin_extractor_set_cookies", path = "/api/admin/extractor/cookies", tag = "admin",
+    request_body(content = String, content_type = "text/plain"),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ExtractorAdmin),
+        (status = 400, body = ErrorBody, description = "no cookies.txt with a line for youtube.com or google.com"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "this server runs no extractor"),
+        (status = 413, body = ErrorBody, description = "over 1 MiB")))]
+pub async fn admin_extractor_set_cookies(
+    State(state): State<Arc<ApiState>>,
+    _: Authed<AdminScope>,
+    req: Request,
+) -> Result<Json<ExtractorAdmin>, ApiError> {
+    let bytes = axum::body::to_bytes(req.into_body(), MOST_BYTES)
+        .await
+        .map_err(|_| ApiError::TooLarge(u64::try_from(MOST_BYTES).unwrap_or(u64::MAX)))?;
+    // The text of the error would have none of it, but the value would.
+    let text = String::from_utf8(bytes.into()).map_err(|_| cookie_err(CookieError::NotCookies))?;
+    state.discover.upload_youtube_cookies(Secret::new(text)).await.map_err(cookie_err)?;
+    Ok(Json(admin_dto(&state.discover).await))
+}
+
+/// Remove the uploaded YouTube cookies.
+#[utoipa::path(delete, operation_id = "admin_extractor_remove_cookies", path = "/api/admin/extractor/cookies", tag = "admin",
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ExtractorAdmin), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "this server runs no extractor")))]
+pub async fn admin_extractor_remove_cookies(
+    State(state): State<Arc<ApiState>>,
+    _: Authed<AdminScope>,
+) -> Result<Json<ExtractorAdmin>, ApiError> {
+    state.discover.remove_youtube_cookies().await.map_err(cookie_err)?;
+    Ok(Json(admin_dto(&state.discover).await))
+}
+
+fn cookie_err(e: CookieError) -> ApiError {
+    match e {
+        CookieError::NotCookies => ApiError::Invalid(e.to_string()),
+        CookieError::NoExtractor => ApiError::Conflict(e.to_string()),
+        CookieError::Disk(e) => {
+            tracing::error!("the YouTube cookies could not be changed on disk: {e}");
+            ApiError::Internal
+        }
     }
 }
 
