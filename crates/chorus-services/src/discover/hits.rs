@@ -9,7 +9,7 @@ use std::time::Duration;
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_domain::upload::{as_wanted, as_written, of_topic, unposted};
+use chorus_domain::upload::{as_wanted, as_written, of_topic, one_spaced, tidied, unposted};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{GuestSong, Materialised, NewStream, Store, TagArtist, TrackPlace};
@@ -207,14 +207,14 @@ pub(crate) fn names(
     if let [channel] = &artists[..]
         && let Some(artist) = of_topic(channel)
     {
-        return (title, vec![artist.to_owned()]);
+        return (tidied(&title), vec![artist.to_owned()]);
     }
     match wanted
         .and_then(|w| as_wanted(&title, w.title, w.artist))
         .or_else(|| as_written(&title, &artists, wanted.map(|w| (w.title, w.artist))))
     {
-        Some(named) => (named.title, vec![named.artist]),
-        None => (title, artists),
+        Some(named) => (tidied(&named.title), vec![one_spaced(&named.artist)]),
+        None => (tidied(&title), artists),
     }
 }
 
@@ -340,5 +340,11 @@ mod tests {
         assert_eq!(of(TrackKind::Video, "Radiohead - Karma Police"), (own("Karma Police"), vec![own("Radiohead")]));
         assert_eq!(of(TrackKind::Video, "Karma Police"), (own("Karma Police"), vec![own("SomeChannel")]));
         assert_eq!(of(TrackKind::Song, "Suite - Part 1"), (own("Suite - Part 1"), vec![own("SomeChannel")]));
+        assert_eq!(of(TrackKind::Upload, "02 Karma  Police"), (own("Karma Police"), vec![own("SomeChannel")]));
+        assert_eq!(
+            of(TrackKind::Song, "02 Karma Police"),
+            (own("02 Karma Police"), vec![own("SomeChannel")]),
+            "the label's"
+        );
     }
 }

@@ -8,7 +8,7 @@ use chorus_domain::title::Title;
 
 use super::{
     BoxFuture, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, StreamProvider, Transport,
+    SearchQuery, StreamError, StreamProvider, Transport, of_stream,
 };
 
 #[derive(Debug, Clone)]
@@ -84,32 +84,6 @@ fn says(h: &RemoteHit, words: &str) -> bool {
     words.split_whitespace().all(|w| row.contains(w))
 }
 
-/// A row that is no song.
-fn page_row(target: RemoteRef, title: &str) -> RemoteHit {
-    RemoteHit {
-        target,
-        title: title.to_owned(),
-        version: Title::parse(title).version(),
-        artists: Vec::new(),
-        album: None,
-        duration_ms: None,
-        year: None,
-        thumbnail: None,
-        explicit: false,
-        album_type: None,
-        plays: None,
-    }
-}
-
-fn album_row(a: &RemoteAlbum) -> RemoteHit {
-    RemoteHit {
-        artists: a.artists.clone(),
-        year: a.year,
-        album_type: a.album_type.clone(),
-        ..page_row(RemoteRef::Album(a.target.clone()), &a.title)
-    }
-}
-
 impl StreamProvider for Canned {
     fn id(&self) -> ProviderId {
         self.id
@@ -123,8 +97,8 @@ impl StreamProvider for Canned {
             let needle = q.text().to_lowercase();
             let named = self.album.iter().filter(|a| kinds.albums && needle.contains(&a.title.to_lowercase()));
             let people = self.artist.iter().filter(|a| kinds.artists && needle.contains(&a.name.to_lowercase()));
-            let people = people.map(|a| page_row(RemoteRef::Artist(a.target.clone()), &a.name));
-            let pages: Vec<RemoteHit> = named.map(album_row).chain(people).collect();
+            let people = people.map(RemoteArtist::as_hit);
+            let pages: Vec<RemoteHit> = named.map(RemoteAlbum::as_hit).chain(people).collect();
             Ok(pages
                 .iter()
                 .chain(&self.rows)
@@ -134,6 +108,10 @@ impl StreamProvider for Canned {
                 .cloned()
                 .collect())
         })
+    }
+
+    fn song<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
+        Box::pin(async move { of_stream(self.rows.clone(), r) })
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {

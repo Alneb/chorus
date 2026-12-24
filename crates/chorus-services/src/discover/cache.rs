@@ -37,7 +37,8 @@ impl Key {
     pub fn new(provider: ProviderId, q: &SearchQuery, kinds: Kinds) -> Self {
         Self {
             provider,
-            text: q.text().to_lowercase(),
+            // Two links may differ in nothing but their case.
+            text: if q.text().contains("://") { q.text().to_owned() } else { q.text().to_lowercase() },
             kinds: (kinds.tracks, kinds.albums, kinds.artists),
             limit: q.limit(),
             tongue: q.tongue(),

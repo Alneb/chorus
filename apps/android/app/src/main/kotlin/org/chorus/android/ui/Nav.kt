@@ -129,6 +129,12 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List
     if (to != tab) tab = to else if (stack.size > 1) stacks = stacks + (to to listOf(to)) else tops++
   }
 
+  /** The first page of a tab, whatever was open over it. */
+  fun first(of: Screen) {
+    stacks = stacks + (of to listOf(of))
+    tab = of
+  }
+
   companion object {
     val TABS = listOf(Screen.Home, Screen.Search, Screen.Library, Screen.History)
     fun saver(tabs: List<Screen> = TABS) = Saver<Nav, List<String>>(

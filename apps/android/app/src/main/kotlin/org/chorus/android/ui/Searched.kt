@@ -21,10 +21,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val KEPT = 8
 
-/** `words` put first in `list`; the same words written another way are there once. The web keeps them the same way. */
+private val LINK = Regex("https?://\\S+")
+
+/** A web address in place of words: the server says what it leads to. */
+fun isLink(words: String): Boolean = words.trim().let { it.startsWith("https://") || it.startsWith("http://") }
+
+/** What to search for of a text another app shares: the link in it, or all of it on one line. */
+fun shared(text: String): String = LINK.find(text)?.value ?: text.trim().replace(Regex("\\s+"), " ")
+
+/** `words` put first in `list`; the same words written another way are there once, and a link says nothing to a reader.
+ *  The web keeps them the same way. */
 fun remembered(list: List<String>, words: String): List<String> {
   val now = words.trim()
-  return if (now == "") list else (listOf(now) + list.filter { !it.equals(now, ignoreCase = true) }).take(KEPT)
+  return if (now == "" || isLink(now)) list else (listOf(now) + list.filter { !it.equals(now, ignoreCase = true) }).take(KEPT)
 }
 
 /** What was searched for lately on this phone: only searches of which something was opened or played. Signing out forgets them. */

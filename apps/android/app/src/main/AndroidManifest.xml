@@ -38,6 +38,12 @@
         <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
+      <!-- A link shared from YouTube, a browser or a chat. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
     </activity>
 
     <!-- Open to others for the library's lists: it answers only this app and what came with the phone. -->

@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.chorus.android.ui.App
+import org.chorus.android.ui.shared
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,8 +36,13 @@ class MainActivity : ComponentActivity() {
     asked(intent)
   }
 
-  /** "Play … on chorus", said to the phone. */
+  /** "Play … on chorus", said to the phone; or a link shared from another app. */
   private fun asked(intent: Intent) {
+    if (intent.action == Intent.ACTION_SEND) {
+      val text = shared(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
+      if (text != "") ChorusApp.model.shared.value = text
+      return
+    }
     if (intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
     val model = ChorusApp.model
     model.attempt {

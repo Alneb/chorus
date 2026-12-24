@@ -75,6 +75,11 @@ class Parse(unittest.TestCase):
 
 
 class Items(unittest.TestCase):
+    def test_a_row_of_what_plays_next(self):
+        row = {"videoId": "4IJI6soiQhI", "title": "Lucky", "length": "4:20", "thumbnail": [{"url": "s"}, {"url": "l"}]}
+        it = items.song(row)
+        self.assertEqual((it["title"], it["duration_s"], it["thumbnail"]), ("Lucky", 260, "l"))
+
     def test_song_row_keeps_every_artist_album_and_duration(self):
         row = {
             "resultType": "song", "videoId": "4IJI6soiQhI", "title": "Karma Police",

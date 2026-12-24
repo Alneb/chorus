@@ -1,12 +1,12 @@
 //! What every sidecar-backed adapter shares: asking for a search page, an album's or an artist's,
 //! resolving through yt-dlp, and reading the extractor's health.
 
-use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, StreamRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, StreamRef, VideoId};
 use chorus_domain::time::UnixMs;
 
 use super::{
     BoxFuture, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, Transport, hits_from_items,
+    SearchQuery, StreamError, Transport, hits_from_items, of_stream,
 };
 use crate::extract::Extractor;
 use crate::extract::protocol::{self as p, ResolveItem, SearchScope, SidecarProvider};
@@ -22,6 +22,26 @@ pub(crate) async fn search_page(
     let req = p::Search { provider, query: q.text().to_owned(), scope, limit: q.limit() };
     let a = x.ask(&req).await.map_err(|e| StreamError::from_extract(id, e))?;
     Ok(hits_from_items(id, &a.value.items))
+}
+
+/// What YouTube Music plays from `video` on, itself first, as rows of `id`.
+pub(crate) async fn watch_page(
+    x: &Extractor,
+    id: ProviderId,
+    video: &VideoId,
+    limit: u8,
+) -> Result<Vec<RemoteHit>, StreamError> {
+    let req = p::Watch { video_id: video.clone(), limit: limit.clamp(1, p::MAX_LIMIT) };
+    let a = x.ask(&req).await.map_err(|e| StreamError::from_extract(id, e))?;
+    Ok(hits_from_items(id, &a.value.tracks))
+}
+
+/// A video by its id: YouTube Music tells its names and length in one light request, where resolving takes three.
+pub(crate) async fn video(x: &Extractor, id: ProviderId, r: &StreamRef) -> Result<RemoteHit, StreamError> {
+    let (StreamRef::YtMusic(v) | StreamRef::YouTube(v)) = r else {
+        return Err(StreamError::BadRequest(format!("{id} has no {} stream", r.provider())));
+    };
+    of_stream(watch_page(x, id, v, 1).await?, r)
 }
 
 /// Resolve a YouTube or YouTube Music video through yt-dlp (shared by both adapters).

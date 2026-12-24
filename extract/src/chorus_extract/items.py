@@ -30,10 +30,11 @@ Row = dict[str, Any]
 
 def thumbnail(x: Row) -> str | None:
     """The largest thumbnail; ytmusicapi and yt-dlp both list them small to large."""
-    ts = x.get("thumbnails") or []
+    t = x.get("thumbnail")
+    # What plays next (`get_watch_playlist`) has the list under this name.
+    ts = x.get("thumbnails") or (t if isinstance(t, list) else [])
     if ts and isinstance(ts[-1], dict):
         return ts[-1].get("url") or None
-    t = x.get("thumbnail")
     return t if isinstance(t, str) and t else None
 
 

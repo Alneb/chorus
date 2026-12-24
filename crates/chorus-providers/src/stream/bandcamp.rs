@@ -470,6 +470,28 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
     })
 }
 
+/// A track page as a search row.
+fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
+    let ti = t.trackinfo.first().filter(|_| t.item_type == "track");
+    let title = ti.and_then(|ti| ti.title.clone()).filter(|s| !s.trim().is_empty());
+    let (Some(ti), Some(title)) = (ti, title) else {
+        return Err(PageError::Shape(format!("a {} page where a track was expected", t.item_type)));
+    };
+    Ok(RemoteHit {
+        version: Title::parse(&title).version(),
+        target: RemoteRef::Track { stream: stream.clone(), kind: TrackKind::Upload },
+        title,
+        artists: ti.artist.clone().or_else(|| t.artist.clone()).into_iter().collect(),
+        album: None,
+        duration_ms: secs_ms(ti.duration),
+        year: year(t),
+        thumbnail: art(t),
+        explicit: false,
+        album_type: None,
+        plays: None,
+    })
+}
+
 /// A track page's stream.
 fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
     if t.item_type != "track" {
@@ -523,6 +545,16 @@ impl StreamProvider for Bandcamp {
                     wanted && *n <= limit
                 })
                 .collect())
+        })
+    }
+
+    fn song<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
+        Box::pin(async move {
+            let StreamRef::Bandcamp(url) = r else {
+                return Err(StreamError::BadRequest(format!("{ID} has no {} stream", r.provider())));
+            };
+            let page = self.page(url.as_str()).await.and_then(|t| song_of(r, &t));
+            page.map_err(PageError::into_stream)
         })
     }
 

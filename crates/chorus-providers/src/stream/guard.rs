@@ -454,6 +454,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
         Box::pin(self.guard(self.shared.inner.search(q, kinds)))
     }
 
+    fn song<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.song(r)))
+    }
+
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
         Box::pin(async move {
             let urls = &self.shared.urls;
