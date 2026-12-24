@@ -99,7 +99,8 @@ class Items(unittest.TestCase):
         row = {
             "id": 42, "title": "Night Forest", "duration": 30000, "full_duration": 102400,
             "policy": "ALLOW", "user": {"username": "uploader"},
-            "publisher_metadata": {"artist": "Kai Moreno", "album_title": "Star Quest", "explicit": False},
+            "publisher_metadata": {"artist": "Kai Moreno", "album_title": "Star Quest", "explicit": False,
+                                   "isrc": "QZES71982312"},
             "media": {"transcodings": [hls]}, "release_date": "2019-03-08T00:00:00Z",
             "artwork_url": "https://i1.sndcdn.com/artworks-x-large.jpg", "playback_count": 1200,
         }
@@ -108,6 +109,8 @@ class Items(unittest.TestCase):
         self.assertEqual([a["name"] for a in it["artists"]], ["Kai Moreno"])
         self.assertEqual(it["album"], {"name": "Star Quest", "id": None})
         self.assertTrue(it["thumbnail"].endswith("-t500x500.jpg"))
+        self.assertEqual(it["isrc"], "QZES71982312")
+        self.assertIsNone(items.soundcloud_track({**row, "publisher_metadata": {"isrc": ""}})["isrc"])
         # The uploader stands in when the label says nothing.
         self.assertEqual(items.soundcloud_track({**row, "publisher_metadata": None})["artists"][0]["name"], "uploader")
         drm = {"format": {"protocol": "ctr-encrypted-hls"}}

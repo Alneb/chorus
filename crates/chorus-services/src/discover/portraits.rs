@@ -12,7 +12,6 @@ use chorus_store::{FacelessArtist, LookupAnswer, NewPicture, PictureOf, Store, f
 use tracing::debug;
 
 use super::Discover;
-use super::cover::source;
 use crate::art::ArtCache;
 use crate::error::Result;
 use crate::metadata::albums::album_key;
@@ -33,7 +32,7 @@ pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<
     if discover.provider(FROM).is_err() {
         return Ok(found);
     }
-    for a in store.faceless_artists(source(FROM), AT_ONCE).await? {
+    for a in store.faceless_artists(FROM.into(), AT_ONCE).await? {
         let picture = match portrait(art, discover, &a).await {
             Ok(picture) => picture,
             Err(NotNow { all, why }) => {
@@ -47,9 +46,9 @@ pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<
         };
         let answer = if picture.is_some() { LookupAnswer::Linked } else { LookupAnswer::NotFound };
         crate::services::write(store, async |tx| {
-            tx.put_lookup(source(FROM), &face_key(a.artist), answer).await?;
+            tx.put_lookup(FROM.into(), &face_key(a.artist), answer).await?;
             match &picture {
-                Some(p) => tx.put_picture(PictureOf::Artist(a.artist), source(FROM), p).await,
+                Some(p) => tx.put_picture(PictureOf::Artist(a.artist), FROM.into(), p).await,
                 None => Ok(()),
             }
         })
@@ -198,7 +197,7 @@ mod tests {
             add_file(&store, &f).await;
         }
         let waiting = async || -> Vec<String> {
-            store.faceless_artists(source(FROM), 9).await.unwrap().into_iter().map(|a| a.name).collect()
+            store.faceless_artists(FROM.into(), 9).await.unwrap().into_iter().map(|a| a.name).collect()
         };
         assert_eq!(waiting().await, ["Stumbling Block", "Moth Choir"], "the one that fails is first");
         let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();

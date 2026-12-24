@@ -202,6 +202,7 @@ fn hit(row: &SearchRow) -> Option<RemoteHit> {
         year: None,
         thumbnail: row.art_id.map(picture).or_else(|| row.img.clone()),
         explicit: false,
+        isrc: None,
         version,
         album_type,
         plays: None,
@@ -340,20 +341,8 @@ fn album_of(target: &AlbumRef, root: &str, t: &Tralbum) -> RemoteAlbum {
             let link = ti.title_link.as_deref()?;
             let url = BandcampItemUrl::parse_track(&format!("{root}{link}")).ok()?;
             let title = ti.title.clone().filter(|s| !s.trim().is_empty())?;
-            Some(RemoteHit {
-                version: Title::parse(&title).version(),
-                target: RemoteRef::Track { stream: StreamRef::Bandcamp(url), kind: TrackKind::Upload },
-                title,
-                artists: ti.artist.clone().or_else(|| artist.clone()).into_iter().collect(),
-                album: Some(album_title.clone()),
-                duration_ms: secs_ms(ti.duration),
-                year: year(t),
-                thumbnail: art(t),
-                explicit: false,
-                album_type: None,
-                plays: None,
-                pages: Vec::new(),
-            })
+            let song = track_row(StreamRef::Bandcamp(url), title, ti, t);
+            Some(RemoteHit { album: Some(album_title.clone()), ..song })
         })
         .collect();
     RemoteAlbum {
@@ -456,6 +445,7 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
             year: None,
             thumbnail: l.art_id.map(picture),
             explicit: false,
+            isrc: None,
             album_type,
             plays: None,
             pages: Vec::new(),
@@ -473,16 +463,11 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
     })
 }
 
-/// A track page as a search row.
-fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
-    let ti = t.trackinfo.first().filter(|_| t.item_type == "track");
-    let title = ti.and_then(|ti| ti.title.clone()).filter(|s| !s.trim().is_empty());
-    let (Some(ti), Some(title)) = (ti, title) else {
-        return Err(PageError::Shape(format!("a {} page where a track was expected", t.item_type)));
-    };
-    Ok(RemoteHit {
+/// A track of the page `t`, with no album.
+fn track_row(stream: StreamRef, title: String, ti: &TrackInfo, t: &Tralbum) -> RemoteHit {
+    RemoteHit {
         version: Title::parse(&title).version(),
-        target: RemoteRef::Track { stream: stream.clone(), kind: TrackKind::Upload },
+        target: RemoteRef::Track { stream, kind: TrackKind::Upload },
         title,
         artists: ti.artist.clone().or_else(|| t.artist.clone()).into_iter().collect(),
         album: None,
@@ -490,10 +475,21 @@ fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
         year: year(t),
         thumbnail: art(t),
         explicit: false,
+        isrc: None,
         album_type: None,
         plays: None,
         pages: Vec::new(),
-    })
+    }
+}
+
+/// A track page as a search row.
+fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
+    let ti = t.trackinfo.first().filter(|_| t.item_type == "track");
+    let title = ti.and_then(|ti| ti.title.clone()).filter(|s| !s.trim().is_empty());
+    let (Some(ti), Some(title)) = (ti, title) else {
+        return Err(PageError::Shape(format!("a {} page where a track was expected", t.item_type)));
+    };
+    Ok(track_row(stream.clone(), title, ti, t))
 }
 
 /// A track page's stream.

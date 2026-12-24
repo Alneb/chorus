@@ -544,6 +544,7 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
             year: None,
             thumbnail: None,
             explicit: false,
+            isrc: None,
             version: RecordingVersion::Original,
             album_type: None,
             plays: None,

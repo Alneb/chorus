@@ -182,15 +182,6 @@ pub async fn fetch_found(
     }
 }
 
-pub(super) const fn source(p: ProviderId) -> Source {
-    match p {
-        ProviderId::YtMusic => Source::YouTubeMusic,
-        ProviderId::YouTube => Source::YouTube,
-        ProviderId::SoundCloud => Source::SoundCloud,
-        ProviderId::Bandcamp => Source::BandcampStream,
-    }
-}
-
 /// How long to wait for a cover: the song takes longer to resolve than its picture.
 const COVER_WAIT: Duration = Duration::from_millis(1500);
 
@@ -229,7 +220,7 @@ async fn put(
     let page = Some(cover.address().to_owned());
     let picture = NewPicture { hash: kept.hash, mime: kept.mime, size: kept.size, page, credit: None, licence: None };
     crate::services::write(store, async |tx| {
-        tx.put_picture(PictureOf::Release(release), source(cover.from), &picture).await
+        tx.put_picture(PictureOf::Release(release), cover.from.into(), &picture).await
     })
     .await
     .map_err(|e| e.to_string())
@@ -333,7 +324,7 @@ pub async fn best(store: &Store, art: &ArtCache, release: Id<Release>) -> Option
         return None;
     }
     let of = store.release_pictures(release).await.ok()?.into_iter().next()?;
-    let from = ProviderId::ALL.iter().copied().find(|p| source(*p) == of.source)?;
+    let from = ProviderId::ALL.iter().copied().find(|p| Source::from(*p) == of.source)?;
     let bytes = CoverUrl::parse(of.page.as_deref()?, from)?.best().fetch().await;
     let bytes = bytes.map_err(|e| debug!(error = %e.message, "the largest cover can't be had")).ok()?;
     art::mime_of(&bytes).map(|_| bytes)
