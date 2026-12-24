@@ -146,6 +146,9 @@ pub struct EditionTrackDto {
     /// The provider it streams from; absent when a file here plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streamed: Option<ProviderId>,
+    /// The provider that has it too, when a file here plays [G-396].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also_streams: Option<ProviderId>,
 }
 
 /// One medium (disc) of an edition.

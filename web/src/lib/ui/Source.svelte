@@ -10,6 +10,8 @@
     /** The service it streams from; `null`/`undefined` is a file here, `"some"` is whichever service has
      * it, found when it first plays. */
     streamed: Schemas["ProviderId"] | "some" | null | undefined;
+    /** The service that has it too, when a file here plays. */
+    also?: Schemas["ProviderId"] | null | undefined;
     /** Also the service's name in words, where a row has room (the player, the song page). */
     named?: boolean;
     /** The song itself: says too when it is kept on this device, and plays without the server. */
@@ -17,15 +19,17 @@
     /** Of a play that is over: what sounded then, whatever the song plays from today. */
     then?: boolean;
   }
-  const { streamed, named = false, track, then = false }: Props = $props();
+  const { streamed, also, named = false, track, then = false }: Props = $props();
   const kept = $derived(track !== undefined && offline.has(track));
-  const from = $derived(streamed === null || streamed === undefined ? "A file in your library" : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
+  /** It says so only of a file: a stream is one service. */
+  const other = $derived(streamed === null || streamed === undefined ? also ?? undefined : undefined);
+  const from = $derived(streamed === null || streamed === undefined ? `A file in your library${other === undefined ? "" : `. ${provider(other)} has it too`}` : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
   const was = $derived(streamed === null || streamed === undefined || streamed === "some" ? "Played your file" : `Streamed from ${provider(streamed)}`);
   const what = $derived(then ? was : kept ? `Downloaded on this device. ${from}` : from);
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>
-  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />{#if kept}<Icon name="kept" size={13} />{/if}
+  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />{#if other !== undefined}<Icon name="stream" size={11} />{/if}{#if kept}<Icon name="kept" size={13} />{/if}
   {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : streamed === "some" ? "Streams" : provider(streamed)}</span>{/if}
 </span>
 

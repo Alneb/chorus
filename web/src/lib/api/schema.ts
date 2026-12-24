@@ -5478,6 +5478,7 @@ export interface components {
         };
         /** @description A track as an edition prints it. */
         EditionTrackDto: {
+            also_streams?: components["schemas"]["ProviderId"] | null;
             credit: components["schemas"]["CreditPartDto"][];
             /** Format: int64 */
             duration_ms?: number | null;
@@ -9510,6 +9511,7 @@ export interface components {
         TrackDto: {
             album: string;
             album_id: components["schemas"]["ReleaseUid"];
+            also_streams?: components["schemas"]["ProviderId"] | null;
             artist: string;
             artist_id?: components["schemas"]["ArtistUid"] | null;
             /** Format: int32 */

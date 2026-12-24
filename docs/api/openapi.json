@@ -21313,6 +21313,17 @@
           "credit"
         ],
         "properties": {
+          "also_streams": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider that has it too, when a file here plays [G-396]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "credit": {
             "type": "array",
             "items": {
@@ -34417,6 +34428,17 @@
           },
           "album_id": {
             "$ref": "#/components/schemas/ReleaseUid"
+          },
+          "also_streams": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider that has it too, when a file here plays [G-396]."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "artist": {
             "type": "string"

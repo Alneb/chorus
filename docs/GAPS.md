@@ -118,7 +118,6 @@ The web app, which is also the interface of the desktop app.
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
-| G-396 | partial | M6 | D | Rows do not show that a song has both a file and a stream; only the song's page does. | [WEB](design/WEB.md) |
 
 ### E: Library quality
 
@@ -405,6 +404,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-393 | done | M6 | D | Songs can be sorted by plays and by rating. | [WEB](design/WEB.md) |
 | G-394 | done | M6 | D | The large library lists can be sorted by year, length, plays and rating. | [WEB](design/WEB.md) |
 | G-395 | done | M6 | D | An album page keeps the chosen order when it includes songs that are not in the library. | [WEB](design/WEB.md) |
+| G-396 | done | M6 | D | Rows show that a song has both a file and a stream, and which service has it. | [WEB](design/WEB.md) |
 | G-397 | done | M6 | D | The web app's phone layout supports swipe gestures. | [WEB](design/WEB.md) |
 | G-398 | done | M6 | D | The phone layout has the device picker and shows where music is playing. | [WEB](design/WEB.md) |
 | G-399 | done | M6 | D | The history can be sorted as a whole. | [WEB](design/WEB.md) |
@@ -457,10 +457,10 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 37 | 15 | 10 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
-| D: web app | 47 | 4 | 2 | 53 |
+| D: web app | 48 | 3 | 2 | 53 |
 | E: library quality | 35 | 15 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 250 | 61 | 55 | 366 |
+| **all** | 251 | 60 | 55 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -469,7 +469,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M3 | 47 | 10 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |
 | M5 | 9 | 6 | 6 | 21 |
-| M6 | 43 | 2 | 3 | 48 |
+| M6 | 44 | 1 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 38 | 15 | 9 | 62 |
 | M9 | 0 | 3 | 3 | 6 |

@@ -85,12 +85,12 @@
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
     {:else if standing.guest}<span class="title cut" {title}><Title text={title} /></span>
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
-    <span class="near"><Source streamed={mark} track={t?.id} /></span>
+    <span class="near"><Source streamed={mark} also={t?.also_streams} track={t?.id} /></span>
     </span>
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
-  <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
+  <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} also={t?.also_streams} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>
   {:else}

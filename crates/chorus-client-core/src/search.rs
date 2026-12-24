@@ -172,6 +172,7 @@ mod tests {
                 disc: None,
                 duration_ms: None,
                 streamed: None,
+                also_streams: None,
                 edition: None,
             },
         );
@@ -203,6 +204,7 @@ mod tests {
             codec_known: true,
             bitrate_kbps: None,
             streamed: None,
+            also_streams: None,
             loudness: None,
             cover_url: None,
             stream_url: None,

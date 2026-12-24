@@ -142,7 +142,6 @@ An album is listed once, whatever its editions; its page leads to the others.
 
 ## Limitations
 
-- A row doesn't say that a song has both a file and a stream. The song's page does [G-396].
 - No single table lists how the apps' bridge answers each API operation [G-337].
 - There is no report that runs the same scenarios on every client [G-343]. [CAPABILITIES](CAPABILITIES.md) checks that
   each feature exists, not that it behaves the same.

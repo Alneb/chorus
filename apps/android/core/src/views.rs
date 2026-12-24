@@ -25,6 +25,8 @@ pub struct Song {
     pub here: bool,
     /// The service it streams from ("YouTube Music"); `None` when the server has a file of it.
     pub streams: Option<String>,
+    /// The service that has it too, when the server has a file of it.
+    pub also_streams: Option<String>,
     /// Whether the server may be asked for its file.
     pub own: Own,
     /// It is kept on this phone by itself, not with an album or a playlist.

@@ -120,6 +120,7 @@ fn guest_track(state: &ApiState, urls: &Urls, at: GuestTrack) -> TrackDto {
         codec_known: false,
         bitrate_kbps: None,
         streamed: Some(song.provider),
+        also_streams: None,
         loudness: None,
         cover_url: cover,
         stream_url: urls.signed(state, SignedKind::Stream, track),

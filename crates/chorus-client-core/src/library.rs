@@ -77,6 +77,8 @@ pub struct Track {
     pub duration_ms: Option<u64>,
     /// The service it streams from; `None` when a file on the server plays.
     pub streamed: Option<ProviderId>,
+    /// The service that has it too, when a file on the server plays.
+    pub also_streams: Option<ProviderId>,
     /// The edition whose cover is its own, for a track the mirror doesn't have ([`Library::note`]).
     pub edition: Option<ReleaseUid>,
 }
@@ -171,6 +173,7 @@ impl Library {
                         disc,
                         duration_ms: t.duration_ms,
                         streamed: t.streamed,
+                        also_streams: t.also_streams,
                         edition: None,
                     },
                 );
@@ -231,6 +234,7 @@ impl Library {
             disc: None,
             duration_ms: t.duration_ms,
             streamed: t.streamed,
+            also_streams: t.also_streams,
             edition: Some(t.album_id),
         };
         self.outside.insert(t.id, track);
