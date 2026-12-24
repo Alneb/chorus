@@ -20,7 +20,9 @@ use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
 use chorus_metadata::normal::{NameKey, fold};
-use chorus_metadata::rules::release::{Decision, Judged, SureMatch, TrackFit, decide, judge_release, same_title};
+use chorus_metadata::rules::release::{
+    Decision, Judged, PROOF_TRACKS, SureMatch, TrackFit, decide, judge_release, same_title,
+};
 use chorus_metadata::rules::{Evidence, RULE_SET};
 use chorus_providers::stream::budget::{self, Who};
 use chorus_store::{
@@ -35,6 +37,12 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 const MAX_LOOKUPS: usize = 5;
 /// Search hits read per question (cheap: one request).
 const MAX_HITS: usize = 15;
+/// Hits of the question by our tracks' ids that are looked at, in one request too: a well-known song is on dozens of
+/// collections, and ours needn't be among the first.
+const MAX_HOLDING: usize = 200;
+/// Records of another title fetched because they hold our tracks. The rest of [`MAX_LOOKUPS`] is for the question by
+/// text: until 2026-12-24 collections with one famous song used them all up, and its own album was never read.
+const MAX_UNTITLED: usize = 2;
 
 /// A linked record is read again once it was kept this long: catalogues are corrected slowly.
 const OLD_MS: i64 = 90 * 24 * 3_600_000;
@@ -139,17 +147,7 @@ impl Metadata {
         let mut seen: Vec<RecordRef> = Vec::new();
         let mut l = Looked { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch };
         for ask in Ask::ALL {
-            let hits = match (ask, &ours.query.facts.mbid) {
-                (Ask::TagId, Some(id)) => {
-                    let reference = RecordRef::new(source.name(), RecordKind::Release, id.clone());
-                    reference.map(|r| vec![r]).unwrap_or_default()
-                }
-                _ => match ask.query(&ours.query) {
-                    Some(q) if ask == Ask::Text => by_text(source, &ours.query, &q, read).await?,
-                    Some(q) => worth_reading(&ours.query, source.find(&q, MAX_HITS).await?),
-                    None => continue,
-                },
-            };
+            let Some(hits) = to_read(source, ask, &ours.query, read).await? else { continue };
             for hit in hits {
                 if l.records.len() >= MAX_LOOKUPS || seen.contains(&hit) {
                     continue;
@@ -420,6 +418,25 @@ impl Metadata {
     }
 }
 
+/// The records one question names that are read whole; `None` when we don't know what it asks by.
+async fn to_read(
+    source: &dyn AnySource,
+    ask: Ask,
+    ours: &Query,
+    read: Read<'_>,
+) -> Result<Option<Vec<RecordRef>>, MetadataError> {
+    if let (Ask::TagId, Some(id)) = (ask, &ours.facts.mbid) {
+        let reference = RecordRef::new(source.name(), RecordKind::Release, id.clone());
+        return Ok(Some(reference.into_iter().collect()));
+    }
+    let Some(q) = ask.query(ours) else { return Ok(None) };
+    Ok(Some(match ask {
+        Ask::Text => by_text(source, ours, &q, read).await?,
+        Ask::TrackIds => holding_ours(ours, source.find(&q, MAX_HOLDING).await?),
+        Ask::TagId | Ask::Barcode => worth_reading(ours, source.find(&q, MAX_HITS).await?),
+    }))
+}
+
 /// The hits of the question by text that are read whole.
 async fn by_text(
     source: &dyn AnySource,
@@ -434,6 +451,17 @@ async fn by_text(
         Read::Titled(None) => source.find(asked, MAX_HITS).await?.into_iter().filter(titled).collect(),
     };
     Ok(worth_reading(ours, hits))
+}
+
+/// The hits of the question by our tracks' ids that are read whole: those with our title, and a few others when our
+/// tracks are enough to ask a person about one (`rules::release`).
+fn holding_ours(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
+    let (titled, others): (Vec<Record>, Vec<Record>) =
+        hits.into_iter().partition(|h| same_title(&ours.facts, &h.facts));
+    let few = if ours.tracks.len() < PROOF_TRACKS { 0 } else { MAX_UNTITLED };
+    let mut read = worth_reading(ours, titled);
+    read.extend(worth_reading(ours, others).into_iter().take(few));
+    read
 }
 
 /// The hits worth a full fetch, the likeliest first: our title, then about as many tracks as ours.

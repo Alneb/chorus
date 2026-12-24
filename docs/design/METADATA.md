@@ -190,7 +190,8 @@ it, so decisions of different rules can be told apart.
 ### 6.4 Matching with outside sources
 
 **Editions.** chorus asks MusicBrainz the most exact question it can: the id in the tags, then the barcode, then the
-tracks' ISRCs, then title and artist. At most five full records are read per edition.
+tracks' ISRCs, then title and artist. At most five full records are read per edition, and at most two of them only because
+they hold our tracks under another title: a famous song is on dozens of collections.
 
 | Outcome | When | Effect |
 |---|---|---|

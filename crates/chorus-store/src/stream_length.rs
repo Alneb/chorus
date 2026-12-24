@@ -82,7 +82,7 @@ impl WriteTx {
                UNION SELECT 'release:' || r.uuid FROM track t JOIN release r ON r.id = t.release_id WHERE t.recording_id = ?1)
              DELETE FROM lookup_cache WHERE (source, query_key) IN (
                SELECT l.source, l.query_key FROM q CROSS JOIN (SELECT 'musicbrainz' AS name UNION SELECT 'catalogue') s
-               JOIN lookup_cache l ON l.source = s.name AND l.query_key > q.key || ':' AND l.query_key < q.key || ';'
+               JOIN lookup_cache l ON l.source = s.name AND l.query_key >= q.key || ':' AND l.query_key < q.key || ';'
                WHERE l.outcome <> 'linked')",
         )
         .bind(song)

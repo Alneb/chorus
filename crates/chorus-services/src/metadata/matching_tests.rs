@@ -34,6 +34,8 @@ struct Scripted {
     together: AtomicU32,
     /// The album is by somebody else there.
     of_another: bool,
+    /// The question by our tracks' ids finds this many collections, never the album.
+    collections: u32,
 }
 
 fn reference(kind: RecordKind, id: &str) -> RecordRef {
@@ -76,6 +78,13 @@ impl Scripted {
         }
     }
 
+    /// Another album, which holds none of ours but by its name.
+    fn collection(&self, id: &str) -> Record {
+        let mut r = Record { reference: reference(RecordKind::Release, id), tracks: vec![], ..self.album() };
+        r.facts.title = Some("Now That's What I Call Dubstep".into());
+        r
+    }
+
     fn answer(&self) -> Result<(), SourceError> {
         if *self.down.lock().unwrap() {
             let message = "down".to_owned();
@@ -96,14 +105,19 @@ impl MetadataSource for Scripted {
     async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
         self.answer()?;
         self.fetched.fetch_add(1, Ordering::Relaxed);
-        Ok((r.kind == RecordKind::Release).then(|| self.album()))
+        let album = || if r.external_id() == R { self.album() } else { self.collection(r.external_id()) };
+        Ok((r.kind == RecordKind::Release).then(album))
     }
     fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
         Ok(self.album())
     }
-    async fn candidates(&self, _: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
+    async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
         self.answer()?;
         self.searched.fetch_add(1, Ordering::Relaxed);
+        if self.collections > 0 && !q.tracks.is_empty() {
+            let id = |n| format!("55555555-5555-4555-8555-{n:012}");
+            return Ok((0..self.collections).map(|n| self.collection(&id(n))).collect());
+        }
         Ok(vec![Record { tracks: vec![], ..self.album() }])
     }
     async fn candidates_of_any(&self, _: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
@@ -249,4 +263,27 @@ async fn a_source_that_is_down_is_asked_again_next_time() {
     *source.down.lock().unwrap() = false;
     assert_eq!(metadata.match_pass(Source::MusicBrainz, 10).await.unwrap().linked, 1);
     assert_eq!(source.searched.load(Ordering::Relaxed), 1, "one search was enough");
+}
+
+/// A famous song is on dozens of collections. They don't use up the records read before the album's own name is asked for.
+#[tokio::test]
+async fn collections_with_our_song_dont_hide_its_album() {
+    for (songs, read) in [(1_u32, 1), (3, 3)] {
+        let (store, _dir) = store().await;
+        for ((title, ms), n) in same().into_iter().zip(1..=songs) {
+            let mut f = file(&format!("Sync/U/{n}.opus"), title, n, Codec::Opus);
+            f.duration = Some(DurationMs(ms));
+            f.isrcs = vec![format!("GBAYK070012{n}").parse().unwrap()];
+            add_file(&store, &f).await;
+        }
+        let source = Arc::new(Scripted { tracks: same(), collections: 20, ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, 1, 0), "{songs}: {r:?}");
+        assert_eq!(
+            source.fetched.load(Ordering::Relaxed),
+            read,
+            "{songs}: of another title only as many as may be asked about"
+        );
+    }
 }
