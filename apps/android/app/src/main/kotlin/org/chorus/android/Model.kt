@@ -202,18 +202,29 @@ class Model(private val context: Context) : Listener {
   /** The phone has a network at all. */
   @Volatile private var online = true
 
+  /** The one it uses: on another one its address is another too. */
+  @Volatile private var current: Network? = null
+
   init {
     resume()
     val networks = context.getSystemService(ConnectivityManager::class.java)
     // Without one the callback stays silent.
-    online = networks.activeNetwork != null
+    current = networks.activeNetwork
+    online = current != null
     networks.registerDefaultNetworkCallback(
       object : ConnectivityManager.NetworkCallback() {
-        // Another network: don't wait for the next try.
-        override fun onAvailable(network: Network) = online(true)
+        // Another network: don't wait for the next try. The one there was at the start is told too, and is no news.
+        override fun onAvailable(network: Network) {
+          if (network == current) return
+          current = network
+          online(true)
+        }
 
         // Known now, not when a request has waited long enough.
-        override fun onLost(network: Network) = online(false)
+        override fun onLost(network: Network) {
+          current = null
+          online(false)
+        }
 
         override fun onCapabilitiesChanged(network: Network, can: NetworkCapabilities) {
           metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
