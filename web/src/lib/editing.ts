@@ -20,7 +20,7 @@ const STATUSES = ["official", "promotion", "bootleg", "pseudo", "withdrawn", "ex
 const ARTISTS = ["person", "group", "orchestra", "choir", "character", "other"] as const;
 
 const credited = (c: readonly Schemas["CreditPartDto"][]): string => c.map((p) => p.credited_as + p.join).join("");
-const genresField = (now: readonly string[]): Field => ({ key: "genres", label: "Genres", now: now.join("; "), hint: "Ska; punk rock. Empty: what the sources say" });
+const genresField = (now: readonly string[]): Field => ({ key: "genres", label: "Genres, with ; between", now: now.join("; "), hint: "Empty: from the sources" });
 /** What a form's text says of genres and artists, as the server takes it. */
 const taken = (body: Record<string, unknown>): Record<string, unknown> => ({
   ...body,

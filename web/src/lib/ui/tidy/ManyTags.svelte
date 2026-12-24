@@ -51,7 +51,8 @@
   <p>Pick songs in any list, or an album, open the menu and choose “Edit the tags in the files”. They come here, and you give them all the same album, year, genre and so on.</p>
 {:else}
   {@const [first, ...others] = refs}
-  <p>{count(tagging.songs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>
+  <div class="which"><p>{count(tagging.songs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>
+    <button type="button" class="quiet small" onclick={() => { tagging.pick([]); cells.clear(); each = []; }}>Choose other songs</button></div>
   <div class="segments" role="group" aria-label="What to write">
     <button type="button" aria-pressed={!apart} onclick={() => { apart = false; }}>The same into all</button>
     <button type="button" aria-pressed={apart} onclick={() => { apart = true; }}>Each file its own</button>
@@ -78,10 +79,15 @@
       {/snippet}
     </WriteTags>
   {/key}
-  <button type="button" class="quiet small" onclick={() => { tagging.pick([]); cells.clear(); each = []; }}>Choose other songs</button>
 {/if}
 
 <style>
+  .which {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+  }
   .fields {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
