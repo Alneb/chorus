@@ -16211,7 +16211,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Search artists, albums and tracks at once.",
+        "summary": "Search artists, albums, tracks and the lyrics of the library at once.",
         "operationId": "search",
         "parameters": [
           {
@@ -27009,6 +27009,22 @@
           }
         }
       },
+      "LyricsHitDto": {
+        "type": "object",
+        "required": [
+          "track",
+          "line"
+        ],
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The line that has most of the words."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "LyricsKind": {
         "type": "string",
         "enum": [
@@ -33120,6 +33136,17 @@
             "items": {
               "$ref": "#/components/schemas/ArtistDto"
             }
+          },
+          "guessed": {
+            "type": "boolean",
+            "description": "Nothing is written as the words were typed: what is here comes close to them."
+          },
+          "lyrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsHitDto"
+            },
+            "description": "Songs of the library with the words in their lyrics, when there are two words or more; none that `tracks` has."
           },
           "tracks": {
             "type": "array",

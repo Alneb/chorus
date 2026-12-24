@@ -79,6 +79,7 @@ mod loved_text;
 mod lyrics;
 mod lyrics_own;
 mod lyrics_say;
+mod lyrics_search;
 mod merge;
 mod merge_marks;
 mod misplaced;
@@ -201,6 +202,7 @@ pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
+pub use lyrics_search::LyricsHit;
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, GenresFor, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent,
     MergeKind, PlaylistEditRow, Relation, Separate, SeparateCopies, SettingEvent, SourceCounts, SourceLink,

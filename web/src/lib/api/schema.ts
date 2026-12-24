@@ -3970,7 +3970,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search artists, albums and tracks at once. */
+        /** Search artists, albums, tracks and the lyrics of the library at once. */
         get: operations["search"];
         put?: never;
         post?: never;
@@ -7096,6 +7096,11 @@ export interface components {
             lyrics: components["schemas"]["LyricsList"];
             outcome: components["schemas"]["LyricsFetchOutcome"];
         };
+        LyricsHitDto: {
+            /** @description The line that has most of the words. */
+            line: string;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @enum {string} */
         LyricsKind: "original" | "translation" | "romanised";
         /** @description One timed line. */
@@ -8898,6 +8903,10 @@ export interface components {
         SearchResult: {
             albums: components["schemas"]["AlbumDto"][];
             artists: components["schemas"]["ArtistDto"][];
+            /** @description Nothing is written as the words were typed: what is here comes close to them. */
+            guessed?: boolean;
+            /** @description Songs of the library with the words in their lyrics, when there are two words or more; none that `tracks` has. */
+            lyrics?: components["schemas"]["LyricsHitDto"][];
             tracks: components["schemas"]["TrackDto"][];
         };
         /** @enum {string} */
@@ -10682,6 +10691,7 @@ export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
 export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
 export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult'];
+export type SchemaLyricsHitDto = components['schemas']['LyricsHitDto'];
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];

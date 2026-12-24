@@ -25,7 +25,7 @@ use chorus_services::model::{
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, LossyAlbumDto,
-    Page, SearchResult, SkipDto, SpareFileDto, SpareFolderDto, SparesDto, TrackDto, WaveformDto,
+    LyricsHitDto, Page, SearchResult, SkipDto, SpareFileDto, SpareFolderDto, SparesDto, TrackDto, WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -468,6 +468,11 @@ pub async fn album(
     Ok(Json(AlbumPage {
         album: album_dto(&state, &urls, &a),
         tracks: tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
+        lyrics: lyrics
+            .iter()
+            .map(|hit| LyricsHitDto { track: track_dto(&state, &urls, &hit.track), line: hit.line.clone() })
+            .collect(),
+        guessed,
     }))
 }
 
@@ -597,7 +602,7 @@ pub struct SearchQuery {
     pub limit: Option<u32>,
 }
 
-/// Search artists, albums and tracks at once.
+/// Search artists, albums, tracks and the lyrics of the library at once.
 #[utoipa::path(get, path = "/api/search", tag = "library", params(SearchQuery),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = SearchResult)))]
@@ -612,6 +617,9 @@ pub async fn search(
     let artists = s.artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     let albums = s.albums_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
     let tracks = s.tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let mut lyrics = s.lyrics(&q.q).await.map_err(|e| store_err(&e))?;
+    lyrics.retain(|hit| tracks.iter().all(|t| t.recording != hit.track.recording));
+    let guessed = !(artists.is_empty() && albums.is_empty() && tracks.is_empty()) && s.guesses(&q.q).await;
     Ok(Json(SearchResult {
         artists: artists.iter().map(|a| artist_dto(&state, &urls, a)).collect(),
         albums: albums.iter().map(|a| album_dto(&state, &urls, a)).collect(),

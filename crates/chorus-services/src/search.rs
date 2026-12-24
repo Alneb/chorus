@@ -20,9 +20,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_search::{Index, SearchIndex, Weights};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, Store, TrackRow};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, LyricsHit, Store, TrackRow};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
+
+/// Songs shown for a line of their lyrics.
+const LYRICS: usize = 10;
 
 /// How often the generation is polled when nothing in this process wrote.
 const POLL: Duration = Duration::from_secs(5);
@@ -209,6 +212,16 @@ impl Search {
             }
             None => self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Front, 0, limit).await,
         }
+    }
+
+    /// Whether nothing is written as `query` is typed, so that what is found are guesses.
+    pub async fn guesses(&self, query: &str) -> bool {
+        !self.snapshot().await.index.finds(query)
+    }
+
+    /// Songs with the query's words in their lyrics.
+    pub async fn lyrics(&self, query: &str) -> chorus_store::Result<Vec<LyricsHit>> {
+        self.store.tracks_by_lyrics(query, LYRICS).await
     }
 
     /// Tracks matching a query (title, artist or album), best first; with no words, by id.

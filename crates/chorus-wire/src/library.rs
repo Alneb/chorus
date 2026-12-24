@@ -284,10 +284,24 @@ pub struct AlbumPage {
     pub tracks: Vec<TrackDto>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SearchResult {
     pub artists: Vec<ArtistDto>,
     pub albums: Vec<AlbumDto>,
     pub tracks: Vec<TrackDto>,
+    /// Songs of the library with the words in their lyrics, when there are two words or more; none that `tracks` has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lyrics: Vec<LyricsHitDto>,
+    /// Nothing is written as the words were typed: what is here comes close to them.
+    #[serde(default)]
+    pub guessed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsHitDto {
+    pub track: TrackDto,
+    /// The line that has most of the words.
+    pub line: String,
 }

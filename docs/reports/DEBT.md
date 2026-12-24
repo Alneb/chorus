@@ -94,13 +94,13 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-domain/src/num.rs:23 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-providers/src/import/mod.rs:241 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-providers/src/import/mod.rs:262 clippy::cast_possible_truncation`
-- `crates/chorus-search/src/index.rs:89 clippy::cast_precision_loss`
-- `crates/chorus-search/src/index.rs:95 clippy::cast_precision_loss`
-- `crates/chorus-search/src/index.rs:123 clippy::cast_precision_loss`
-- `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
+- `crates/chorus-search/src/index.rs:101 clippy::cast_precision_loss`
+- `crates/chorus-search/src/index.rs:107 clippy::cast_precision_loss`
+- `crates/chorus-search/src/index.rs:135 clippy::cast_precision_loss`
+- `crates/chorus-search/src/index.rs:258 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:445 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:447 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
