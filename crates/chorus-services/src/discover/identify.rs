@@ -11,7 +11,8 @@ use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
-    StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, read_as, same_but_for_script,
+    StreamScore, VersionAgreement, Wanted, could_be, played_by_many, player_is_known, rank_versions, rank_with,
+    read_as, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::{Store, StoreError};
@@ -161,6 +162,12 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
     };
     let sure =
         sure.or_else(|| ranked.iter().find(|(i, s)| same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i));
+    // Of a piece only its composer's name is known: any orchestra's would do, and be wrong.
+    let rows: Vec<_> = ranked.iter().map(|(i, s)| (&offers[*i], s)).collect();
+    let many = sure.is_some() && played_by_many(wanted, &rows, names);
+    let sure = sure.filter(|sure| {
+        !many || ranked.iter().any(|(i, s)| i == sure && player_is_known(wanted, &offers[*i], s, names))
+    });
     match sure {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
@@ -440,7 +447,7 @@ mod tests {
         let mut asked = Vec::new();
         // All that a playlist can say; without the album; and only the names, as in a list of listens.
         for (says, album, length, at_least) in
-            [("all", true, true, 41), ("no album", false, true, 41), ("names", false, false, 34)]
+            [("all", true, true, 40), ("no album", false, true, 40), ("names", false, false, 34)]
         {
             let mut sure = 0;
             for c in &set {
@@ -484,9 +491,6 @@ mod tests {
             assert!(sure >= at_least, "{says}: only {sure} sure of {could}; asked: {asked:#?}");
         }
         println!("asked: {asked:#?}");
-        // A composer is credited on everybody's recordings: who plays can't be told from "Beethoven" [G-171].
-        let known = ["all", "no album"]
-            .map(|says| format!("{says}: Für Elise by Ludwig van Beethoven (a composer, not a player): Für Elise"));
-        assert_eq!(wrong, known, "a wrong song is taken, or one less: then take it off the list");
+        assert_eq!(wrong, [""; 0], "a wrong song is taken");
     }
 }

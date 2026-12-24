@@ -35,6 +35,7 @@ use crate::title::{RecordingVersion, Title, mentions_live};
 use titles::{contained, sim, title_score, work_key};
 
 mod aliases;
+mod composer;
 mod guess;
 mod pick;
 mod text;
@@ -43,6 +44,7 @@ mod titles;
 pub use text::text_key;
 
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
+pub use composer::{played_by_many, player_is_known};
 pub use guess::{could_be, same_but_for_script};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
 pub use titles::{credit_parts, only_ends_alike, same_title};

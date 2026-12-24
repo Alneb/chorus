@@ -405,6 +405,8 @@ asked for. When the song isn't found under its own name, the services are asked 
 of another length or version is another recording and is left out: one ISRC is now and then on two songs.
 
 A score of 0.92 without a conflict is a sure match and is taken. Anything less is offered to a person, the likeliest first.
+A piece named only by its composer is offered too: when the rows credit the composer beside quite different players, only
+the album or the player's name says which recording is meant.
 
 | Purpose | Largest difference in length |
 |---|---|
@@ -641,8 +643,7 @@ Rules:
 
 - The update test covers no Bandcamp and compares no speeds [G-161].
 - YouTube Music's moods, charts and new releases aren't used [G-162].
-- The matcher doesn't use an album's whole track list, and of a piece known only by its composer it may take another
-  performance of the same length [G-170].
+- The matcher doesn't use an album's whole track list [G-170].
 - Missing songs aren't requested by themselves [G-175].
 - Subsonic's `search3` gives no songs from the services [G-179].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
