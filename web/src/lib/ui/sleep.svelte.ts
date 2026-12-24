@@ -32,7 +32,7 @@ export function sleepItem(e: MouseEvent): Item {
   const now = set === undefined ? "" : `: ${left(set, performance.now())}`;
   return {
     label: `Sleep timer${now}`,
-    icon: "history",
+    icon: "moon",
     split: true,
     act: () => {
       menu.open(e, [

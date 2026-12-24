@@ -18,6 +18,7 @@ export const ICONS = {
   server: "M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01",
   genres: "M4 4h8l8 8-8 8-8-8zM8 8h.01",
   history: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2",
+  moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7.5 7.5 0 0 0 10.5 10.5z",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21",
   composers: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
   discover: "M12 4l2.2 5.3L20 10l-4.3 3.8L17 19.5 12 16.5 7 19.5l1.3-5.7L4 10l5.8-.7z",

@@ -184,14 +184,14 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
       }
     }
     val left = rest
-    if (left == null) Press(Glyph.HISTORY, "Sleep timer", { menus.sleepTimer(core) })
+    if (left == null) Press(Glyph.MOON, "Sleep timer", { menus.sleepTimer(core) })
     else {
       Row(
         Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the sleep timer", role = Role.Button) { menus.sleepTimer(core) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
       ) {
-        Drawn(Glyph.HISTORY, null, size = 18.dp, tint = colours.accent)
+        Drawn(Glyph.MOON, null, size = 18.dp, tint = colours.accent)
         Text(left, Modifier.semantics { contentDescription = "Sleep timer: $left" }, style = Type.small, color = colours.accent, maxLines = 1)
       }
     }
@@ -202,7 +202,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
 
 private fun MenuHost.sleepTimer(core: Chorus) = open(
   "Sleep timer", "Pauses what this phone plays", null,
-  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
+  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.MOON, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
 )
 
 /** Your file, a service or this phone, and how it sounds; or in its place `waits`, why it doesn't sound yet. The copy on
