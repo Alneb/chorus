@@ -22,6 +22,7 @@ pub mod identify;
 pub mod length;
 pub mod once;
 pub mod portraits;
+pub mod readings;
 pub mod search;
 pub mod stand_in;
 pub mod stream_cache;
@@ -76,6 +77,8 @@ struct Inner {
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
     /// The HTTP client for audio, made on first use.
     audio: OnceLock<fetch::Client>,
+    /// Who tells what else a song is called; unset: nobody.
+    names: OnceLock<Arc<dyn readings::SongNames>>,
     /// Where played songs are kept; unset: nowhere.
     kept: OnceLock<StreamCache>,
     /// Resolve each search's top song in the background, so a
@@ -200,6 +203,7 @@ impl Discover {
                 albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 audio: OnceLock::new(),
+                names: OnceLock::new(),
                 kept: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
                 saves: Arc::default(),

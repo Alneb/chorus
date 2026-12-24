@@ -56,7 +56,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-161 | partial | M8 | B | The extractor's update check does not compare speed with the previous version, nor test SoundCloud and Bandcamp fully. | [DISCOVERY](design/DISCOVERY.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-164 | partial | M8 | B | SoundCloud playlists cannot be opened as albums, and there are no pages for SoundCloud users. | [DISCOVERY](design/DISCOVERY.md) |
-| G-170 | partial | M8 | B | Matching a song to a stream does not use the catalogue's readings and ISRCs, or an album's whole track list. | [DISCOVERY](design/DISCOVERY.md) |
+| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. An album's whole track list is not used to tell its songs apart. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | partial | M8 | B | There is no public test corpus that checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |

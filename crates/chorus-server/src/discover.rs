@@ -612,7 +612,7 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         async move {
             // Once a start: a new version may judge the old guesses otherwise.
             if !judged.load(Ordering::Relaxed) {
-                let gone = scrobbles.judge_guesses_again().await?;
+                let gone = scrobbles.judge_guesses_again(&discover).await?;
                 judged.store(true, Ordering::Relaxed);
                 if gone > 0 {
                     info!(gone, "best guesses that couldn't be the song went");

@@ -539,6 +539,7 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
             plays: None,
         }]),
     };
+    let nobody = crate::discover::Discover::new(Vec::new(), None);
     let wrong = listen(&w, 1_700_000_000_000, "Band", "Prison Elegy", None).await;
     let right = listen(&w, 1_700_000_600_000, "Band", "Known", None).await;
     let unread = listen(&w, 1_700_001_200_000, "Band", "Unread", None).await;
@@ -558,11 +559,11 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     tx.keep_entry_guess(entries[1], &rows("Known (Live)", "Band")).await.unwrap();
     tx.commit().await.unwrap();
 
-    assert_eq!(w.s.judge_guesses_again().await.unwrap(), 2);
+    assert_eq!(w.s.judge_guesses_again(&nobody).await.unwrap(), 2);
     let (a, b, c) = (wrong.key(), right.key(), unread.key());
     let texts = store.text_guesses(w.user, &[&a, &b, &c]).await.unwrap();
     assert!(!texts.contains_key(a.as_str()) && texts.contains_key(b.as_str()) && texts.contains_key(c.as_str()));
     assert_eq!(store.entry_guesses(&entries).await.unwrap().into_keys().collect::<Vec<_>>(), [entries[1]]);
     assert_eq!(store.entry_lookups(&entries).await.unwrap().get(&entries[0]), Some(&StreamLookup::NoResult));
-    assert_eq!(w.s.judge_guesses_again().await.unwrap(), 0, "nothing left to go");
+    assert_eq!(w.s.judge_guesses_again(&nobody).await.unwrap(), 0, "nothing left to go");
 }

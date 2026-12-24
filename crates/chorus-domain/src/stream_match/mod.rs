@@ -374,7 +374,7 @@ fn artist_basis(w: &Wanted<'_>, o: &Offer<'_>, artist: f64) -> ArtistBasis {
 
 /// The wanted song in a reading's words. Only its names are taken: our length stays, and a reading of
 /// another version or length is another recording, whatever its ISRC says (shared ISRCs are common).
-fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
+pub fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
     let same = wanted_version(w.title, w.album) == wanted_version(&r.title, r.album.as_deref());
     let near = length_delta(w.duration_ms, r.duration_ms)
         .is_none_or(|(len, d)| d <= MatchProfile::Own.length_tolerance_ms(len));

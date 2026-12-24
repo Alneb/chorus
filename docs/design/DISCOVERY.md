@@ -395,6 +395,10 @@ songs, listens, albums and replacement streams.
 - **A song's own page** wins a tie against a video.
 - How often a row was played doesn't count. **Why:** the famous recording would win over the concert that was asked for.
 
+**Other names of a song.** With an ISRC, the title and artist that the catalogue file has for it count as well as the ones
+asked for. When the song isn't found under its own name, the services are asked once more in those words. A reading
+of another length or version is another recording and is left out: one ISRC is now and then on two songs.
+
 A score of 0.92 without a conflict is a sure match and is taken. Anything less is offered to a person, the likeliest first.
 
 | Purpose | Largest difference in length |
@@ -609,8 +613,8 @@ Discovery finds and plays streams; [METADATA](METADATA.md) §8 decides what a re
 | what a service's row said, and how the matcher decided | `stream_evidence::StreamObservation`, through an `EvidenceSink` |
 | permission to keep a file of a match | `stream_match::OwnPermit` |
 
-The server fills the names from the library. The readings, the observations and `OwnPermit` are used by the evaluation program
-only.
+The server fills the names from the library, and the readings from the catalogue file (`discover/readings.rs`). The
+observations and `OwnPermit` are used by the evaluation program only.
 
 Rules:
 
@@ -623,7 +627,7 @@ Rules:
 - The update test covers no Bandcamp and compares no speeds [G-161].
 - YouTube Music's moods, charts and new releases aren't used [G-162].
 - SoundCloud's playlists and user pages can't be opened [G-164].
-- The matcher doesn't use the catalogue's readings or an album's whole track list [G-170].
+- The matcher doesn't use an album's whole track list [G-170].
 - No public test set checks the quality of the stream search [G-171].
 - Missing songs aren't requested by themselves [G-175].
 - There is no report of albums that exist only in lossy or converted files [G-176].

@@ -6,6 +6,7 @@ use chorus_domain::stream_match::Aliases;
 
 use super::Scrobbles;
 use super::streams::readings;
+use crate::discover::Discover;
 use crate::discover::hits::kept_hits;
 use crate::discover::identify::{Identified, NotFound, add_library_names, judge_hints};
 use crate::error::Result;
@@ -18,7 +19,7 @@ const fn none_fits(found: &Identified) -> bool {
 impl Scrobbles {
     /// Drop the guesses for playlist songs and listens none of whose rows could be the song. How many went. A guess
     /// whose rows can't be read is left alone.
-    pub async fn judge_guesses_again(&self) -> Result<u32> {
+    pub async fn judge_guesses_again(&self, discover: &Discover) -> Result<u32> {
         let mut gone = 0;
         for (entry, hints, others) in self.store.open_entry_guesses().await? {
             let rows = kept_hits(&others);
@@ -29,7 +30,7 @@ impl Scrobbles {
             if let Some(artist) = &hints.artist {
                 add_library_names(&self.store, artist, &mut names).await?;
             }
-            if none_fits(&judge_hints(&hints, &names, &rows)) {
+            if none_fits(&discover.judge_kept(&hints, &names, &rows).await) {
                 self.store.note_entry_lookup(entry, super::now(), StreamLookup::NoResult).await?;
                 gone += 1;
             }

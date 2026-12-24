@@ -39,6 +39,7 @@ pub mod numbers;
 pub mod pictures;
 #[cfg(test)]
 mod pictures_tests;
+mod readings;
 pub mod relations;
 pub mod songs;
 #[cfg(test)]

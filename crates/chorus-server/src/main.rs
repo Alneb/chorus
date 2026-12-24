@@ -370,6 +370,7 @@ async fn serve(
     // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
+    discover.know_names(Arc::new(metadata.clone()));
     let public_url = oidc.public_url.clone();
     let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;

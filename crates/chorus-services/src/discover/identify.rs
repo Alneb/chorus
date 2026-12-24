@@ -8,13 +8,15 @@ use std::time::Duration;
 use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
-    StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
+    StreamScore, VersionAgreement, Wanted, could_be, rank_versions, rank_with, read_as, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::Store;
 
+use super::readings::other_words;
 use super::{Discover, SearchStatus};
 use crate::error::Result;
 
@@ -102,6 +104,17 @@ fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize
     first.filter(|_| apart <= CLEAR_LENGTH_MS)
 }
 
+/// The rows of two searches, each once.
+fn once_each(hits: Vec<RemoteHit>) -> Vec<RemoteHit> {
+    let mut all: Vec<RemoteHit> = Vec::with_capacity(hits.len());
+    for h in hits {
+        if !all.iter().any(|a| a.target == h.target) {
+            all.push(h);
+        }
+    }
+    all
+}
+
 /// A hint that says something.
 fn said(t: Option<&str>) -> Option<&str> {
     t.map(str::trim).filter(|t| !t.is_empty())
@@ -115,21 +128,31 @@ fn named(hints: &EntryHints) -> Option<(&str, &str)> {
 
 /// [`judge`] for the song `hints` name.
 pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+    judge_read(hints, &[], names, rows)
+}
+
+/// [`judge_hints`] for a song that is also called as `readings` say.
+fn judge_read(hints: &EntryHints, readings: &[Reading], names: &Aliases, rows: &[RemoteHit]) -> Identified {
     let Some((title, artist)) = named(hints) else {
         return Identified::NotFound(NotFound::NoName);
     };
     let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
-    judge(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, names, rows)
+    judge_as(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, readings, names, rows)
 }
 
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
 /// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
 pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
+    judge_as(wanted, &[], names, hits)
+}
+
+fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
     let offers: Vec<Offer<'_>> = playable.iter().map(|h| offer(h)).collect();
-    let mut ranked = rank_with(wanted, &[], &offers, names);
-    ranked.retain(|(i, s)| could_be(wanted, &offers[*i], s));
+    let mut ranked = rank_with(wanted, readings, &offers, names);
+    let read: Vec<Wanted<'_>> = readings.iter().filter_map(|r| read_as(wanted, r)).collect();
+    ranked.retain(|(i, s)| std::iter::once(wanted).chain(&read).any(|w| could_be(w, &offers[*i], s)));
     let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take).map(|(i, _)| *i);
     // Without a length to compare, a same-titled other recording can't be told apart, unless there is none.
     let sure = match wanted.duration_ms {
@@ -196,17 +219,32 @@ impl Discover {
         self.identify_as(hints, &names).await
     }
 
+    /// The verdict over rows kept from an earlier search: no provider is asked.
+    pub(crate) async fn judge_kept(&self, hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+        judge_read(hints, &self.readings(hints, names).await, names, rows)
+    }
+
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
         let Some((title, artist)) = named(hints) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
-        let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
+        let readings = self.readings(hints, names).await;
+        let mut answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
+        let mut found = judge_read(hints, &readings, names, &answer.hits);
+        if !matches!(found, Identified::Sure(_))
+            && let Some(words) = other_words(hints, &readings)
+        {
+            let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
+            answer.hits.extend(more.hits);
+            answer.hits = once_each(answer.hits);
+            found = judge_read(hints, &readings, names, &answer.hits);
+        }
         let answered = answer.providers.iter().filter(|p| matches!(p.status, SearchStatus::Ok { .. })).count();
-        if answered == 0 {
+        if answered == 0 && !matches!(found, Identified::Sure(_)) {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
-        Ok(match judge_hints(hints, names, &answer.hits) {
+        Ok(match found {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }
