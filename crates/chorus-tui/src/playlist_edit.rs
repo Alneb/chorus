@@ -277,6 +277,7 @@ mod tests {
             entries: 0,
             editable,
             smart: false,
+            made: false,
             mine: editable,
             created_at: None,
             last_added_at: None,

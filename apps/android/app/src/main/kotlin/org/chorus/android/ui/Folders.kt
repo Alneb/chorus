@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +27,7 @@ import uniffi.chorus.Folder
 import uniffi.chorus.Place
 import uniffi.chorus.Playlist
 
-/** Playlists, those in folders behind them. */
+/** Every playlist, those made for the person behind one line; or in their folders. */
 @Composable
 fun Playlists(lists: Lists) {
   val model = LocalModel.current
@@ -34,32 +35,38 @@ fun Playlists(lists: Lists) {
   val menus = LocalMenus.current
   // Folders open one in another; back goes up, as the first line does.
   var inside by rememberSaveable { mutableStateOf<String?>(null) }
-  val here = lists.folders.find { it.id == inside }
-  BackHandler(here != null && !LocalPicking.current.on) { inside = here?.within }
+  val foldered by model.inFolders.collectAsState()
+  val here = lists.folders.find { foldered && it.id == inside }
+  var made by rememberSaveable { mutableStateOf(false) }
+  BackHandler((here != null || made) && !LocalPicking.current.on) { if (here != null) inside = here.within else made = false }
   var words by rememberSaveable { mutableStateOf("") }
   val named = remember(lists, words) { if (words.isBlank()) null else lists.playlists.filter { hasWords(words, it.name) } }
   val at = rememberLazyListState()
   ToTop {
     inside = null
+    made = false
     at.animateScrollToItem(0)
   }
-  val folders = lists.folders.filter { it.within == here?.id }
-  val rows = remember(lists, here) { lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
+  val folders = if (foldered) lists.folders.filter { it.within == here?.id } else emptyList()
+  val forMe = remember(lists, foldered) { if (foldered) emptyList() else lists.playlists.filter { it.made } }
+  val rows = remember(lists, here, foldered, made) { if (!foldered) lists.playlists.filter { it.made == made } else lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
   val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
   // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
-  val before = folders.size + if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1).count { it }
+  val before = folders.size + if (here != null || made) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1, forMe.isNotEmpty()).count { it }
   Letters(jumps, { at.firstVisibleItemIndex - before }, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
-    if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
+    if (here == null && !made && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
-    if (named != null && here == null) {
+    if (named != null && here == null && !made) {
       if (named.isEmpty()) item("no words") { Soft("No playlist is called that.") }
       items(named, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
       return@LazyColumn
     }
-    if (here == null) {
+    if (made) item("up") { Line("Made for you", "Back to your playlists", { made = false }, lead = { Cover(null, "‹", 52.dp) }) }
+    else if (here == null) {
       item("acts") {
         Row(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(if (lists.playlists.size == 1) "1 playlist" else "${lists.playlists.size} playlists", Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
+          if (lists.folders.isNotEmpty()) Quiet("Folders", Modifier.padding(end = 8.dp), on = foldered) { model.inFolders(!foldered) }
           Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus, null)) }
         }
       }
@@ -68,6 +75,7 @@ fun Playlists(lists: Lists) {
         val picking = LocalPicking.current
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, onHold = { menus.place(Place.Loved, model, nav, picking) }, lead = { Cover(null, "♥", 52.dp) }) { MoreOf(Place.Loved, "Loved songs") }
       }
+      if (forMe.isNotEmpty()) item("made") { Line("Made for you", if (forMe.size == 1) "1 playlist" else "${forMe.size} playlists", { made = true }, lead = { Cover(null, "✦", 52.dp) }) }
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
     items(folders, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }
@@ -77,7 +85,7 @@ fun Playlists(lists: Lists) {
       }
     }
     items(rows, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
-    if (here == null) item("deleted") {
+    if (here == null && !made) item("deleted") {
       Quiet("Deleted playlists", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
     }
   } }

@@ -3,7 +3,8 @@
   import { count, day } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { byMaker, deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, pathTo, renameFolder, restore, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
+  import { byMaker, deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, renameFolder, restore, tidy, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
+  import { pathTo, tidying, type Tidying } from "../lib/playlistFolders";
   import { href, router } from "../lib/router.svelte";
   import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
@@ -27,11 +28,13 @@
   const seeking = $derived(words.trim() !== "");
 
   let folders: readonly Folder[] = $state.raw([]);
+  let odd: Tidying<Folder["id"], Playlist["id"]> = $state.raw({ moves: [], gone: [] });
   const load = $derived.by(() => {
     void changes.playlists;
     return async () => {
       const all = await playlists();
       folders = all.folders;
+      odd = tidying(all.folders, all.playlists);
       return all;
     };
   });
@@ -44,6 +47,11 @@
   async function askName(f: Folder): Promise<void> {
     const name = await ask.name({ title: "Rename folder", action: "Rename", name: f.name });
     if (name !== undefined && name !== f.name) await renameFolder(f.id, name);
+  }
+
+  async function askTidy(): Promise<void> {
+    const text = `The folders imports made for every year and week go, and ${count(odd.moves.length, "playlist")} in them move to one folder for each place they came from. No playlist is lost.`;
+    if (await ask.sure({ title: "Tidy the folders?", text, action: "Tidy" })) await tidy(folders, odd);
   }
 
   async function askErase(f: Folder): Promise<void> {
@@ -103,6 +111,7 @@
   <SortBy view="playlists" />
   {#if at === undefined && folders.length > 0}
     <button type="button" class="quiet small" aria-pressed={prefs.inFolders} onclick={() => { prefs.inFolders = !prefs.inFolders; }}><Icon name="folder" size={17} />Folders</button>
+    {#if prefs.inFolders && odd.gone.length > 0}<button type="button" class="quiet small" onclick={() => { notices.attempt(askTidy()); }}>Tidy folders</button>{/if}
   {/if}
 </div>
 <Load {load} last={playlists.last}>

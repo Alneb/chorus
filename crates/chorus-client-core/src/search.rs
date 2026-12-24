@@ -110,6 +110,7 @@ mod tests {
             entries: 0,
             editable: true,
             smart: false,
+            made: false,
             mine: true,
             created_at: None,
             last_added_at: None,

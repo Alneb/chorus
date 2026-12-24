@@ -10,7 +10,9 @@
 //!   an http(s) URL, e.g. `https://listenbrainz.org/playlist/<uuid>`) becomes an `external`
 //!   playlist with that `source_uri`; any other a `static` one.
 //! * **Folders** follow the file's folders in the library, without a leading `Sync/` and without
-//!   folders named for a format (`Spotify/M3U/x.m3u8` → folder `Spotify`).
+//!   folders named for a format (`Spotify/M3U/x.m3u8` → folder `Spotify`) or for the import itself; all
+//!   that came from ListenBrainz goes in one folder, without its years and weeks (owner). The web tidies
+//!   folders made before by the same rule (`sensible` in `playlistFolders.ts`).
 //! * **Idempotent.** The source file is recorded in `playlist_file` (path, blake3, revision):
 //!   the same bytes again change nothing. Changed bytes refresh the playlist through the same
 //!   edit as an outside edit of a mirror (sync.rs): entries are paired by identity, so a
@@ -229,8 +231,11 @@ pub fn folders_of(rel_dir: &Path) -> Vec<String> {
     }
     names.retain(|n| {
         let l = n.to_lowercase();
-        Format::of_path(Path::new(&format!("x.{l}"))).is_none() && l != "playlists"
+        Format::of_path(Path::new(&format!("x.{l}"))).is_none() && l != "playlists" && l != "imports"
     });
+    if names.first().is_some_and(|n| n.to_lowercase().starts_with("listenbrainz")) {
+        return vec!["ListenBrainz".to_owned()];
+    }
     names
 }
 
@@ -449,10 +454,9 @@ mod tests {
     #[test]
     fn folders_drop_sync_and_format_names() {
         assert_eq!(folders_of(Path::new("Sync/Spotify/M3U")), ["Spotify"]);
-        assert_eq!(
-            folders_of(Path::new("ListenBrainz_recommendations/2026/W26")),
-            ["ListenBrainz_recommendations", "2026", "W26"]
-        );
+        assert_eq!(folders_of(Path::new("ListenBrainz_recommendations/2026/W26")), ["ListenBrainz"]);
+        assert_eq!(folders_of(Path::new("Imports/Spotify")), ["Spotify"]);
+        assert_eq!(folders_of(Path::new("Trips/2024")), ["Trips", "2024"], "somebody's own years stay");
         assert_eq!(folders_of(Path::new("")), Vec::<String>::new());
     }
 
@@ -489,7 +493,7 @@ mod tests {
             (PlaylistKind::External, "Weekly Jams for owner, week of 2026-06-22 Mon")
         );
         let folders: Vec<_> = store.playlist_folders(owner).await.unwrap().into_iter().map(|f| f.name).collect();
-        assert_eq!(folders.len(), 3, "{folders:?}");
+        assert_eq!(folders, ["ListenBrainz"]);
         let entries = store.playlist_entries(owner, p.id).await.unwrap();
         assert_eq!(entries[0].matched.recording(), Some(archangel), "matched by MBID");
         assert_eq!(entries[1].hints.title.as_deref(), Some("Not Here"), "an unmatched entry is kept");

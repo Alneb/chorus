@@ -4,6 +4,7 @@ import { changes } from "./changes.svelte";
 import { must, mustBeDone, Refused, type Playlist, type Track } from "./data";
 import { count, day } from "./format";
 import { notices } from "./notices.svelte";
+import type { Tidying } from "./playlistFolders";
 import { standing } from "./standing.svelte";
 import type { Rules } from "./smart";
 
@@ -159,13 +160,6 @@ const byName = (a: { name: string }, b: { name: string }): number => a.name.loca
 /** The folders directly in `parent` (none: the outermost), by name; W9 comes before W10. */
 export const foldersIn = (folders: readonly Folder[], parent: Folder["id"] | null): Folder[] => folders.filter((f) => (f.parent ?? null) === parent).toSorted(byName);
 
-/** The folder and those it is in, the outermost first. */
-export function pathTo(folders: readonly Folder[], id: Folder["id"]): Folder[] {
-  const f = folders.find((x) => x.id === id);
-  if (f === undefined) return [];
-  return f.parent === null || f.parent === undefined ? [f] : [...pathTo(folders, f.parent), f];
-}
-
 /** The playlists in a folder and in every folder inside it. */
 export function listsWithin(folders: readonly Folder[], lists: readonly Playlist[], id: Folder["id"]): Playlist[] {
   return [...lists.filter((p) => p.folder === id), ...foldersIn(folders, id).flatMap((f) => listsWithin(folders, lists, f.id))];
@@ -234,4 +228,32 @@ export const deletedImports = async (): Promise<Schemas["DeletedImportDto"][]> =
 export async function restore(source: string): Promise<void> {
   must(await api.POST("/api/playlists/deleted-imports/restore", { body: { source } }));
   changes.saw("playlists");
+}
+
+/** The folder at this path, made where it is missing; `all` learns of it. */
+async function folderAt(all: Folder[], path: readonly string[]): Promise<Folder["id"] | null> {
+  let at: Folder["id"] | null = null;
+  for (const name of path) {
+    const parent: Folder["id"] | null = at;
+    let here: Folder | undefined = all.find((f) => (f.parent ?? null) === parent && f.name === name);
+    if (here === undefined) {
+      here = must(await api.POST("/api/playlist-folders", { body: { name, parent } }));
+      all.push(here);
+    }
+    at = here.id;
+  }
+  return at;
+}
+
+export async function tidy(folders: readonly Folder[], plan: Tidying<Folder["id"], Uid>): Promise<void> {
+  const all = [...folders];
+  try {
+    for (const { list, to } of plan.moves) {
+      must(await api.PATCH("/api/playlists/{id}", { params: { path: { id: list } }, body: { folder: await folderAt(all, to) } }));
+    }
+    // Only the folders go: a playlist put in one meanwhile moves up.
+    for (const id of plan.gone) mustBeDone(await api.DELETE("/api/playlist-folders/{id}", { params: { path: { id } } }));
+  } finally {
+    changes.saw("playlists");
+  }
 }

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid, TrackUid};
 use chorus_domain::link::StreamLookup;
+use chorus_domain::playlist::PlaylistKind;
 use chorus_wire::playlists::{EntryDto, FolderDto};
 use chorus_wire::song::SongIs;
 
@@ -30,6 +31,8 @@ pub struct Playlist {
     pub editable: bool,
     /// Rules fill it.
     pub smart: bool,
+    /// A service or the server made it for the person.
+    pub made: bool,
     /// It is theirs: they may rename and delete it.
     pub mine: bool,
     /// When it was made, and when a song was last added; an older server doesn't say.
@@ -114,7 +117,8 @@ pub(super) async fn playlists(
             gaps,
             entries: p.entries,
             editable,
-            smart: p.kind == chorus_domain::playlist::PlaylistKind::Smart,
+            smart: p.kind == PlaylistKind::Smart,
+            made: matches!(p.kind, PlaylistKind::External | PlaylistKind::Generated),
             mine: p.access == chorus_domain::playlist::Access::Owner,
             created_at: p.created_at,
             last_added_at: p.last_added_at,
