@@ -412,8 +412,12 @@ async fn serve(
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
+    let asks_listenbrainz = sources.similar_artists;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources, &sink_config);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
+    if asks_listenbrainz {
+        sweeps.push(chorus_server::metadata::best_known(store.clone(), state.tops_asked.clone())?);
+    }
     sweeps.extend(sign_in_again.map(|(after, issuer)| idp::signing_in_again(api.clone(), after, issuer)));
     let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).

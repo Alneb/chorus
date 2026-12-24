@@ -365,7 +365,7 @@ The rule files stay in `chorus-domain` (`key.rs`, `title.rs`, `split.rs`, `relea
 | `--musicbrainz-sweep-secs` | 600 | Between passes |
 | `--catalogue` | none | The [catalogue file](CATALOGUE.md). One that can't be opened is logged and left off |
 | `--wikidata` | on | Texts and portraits |
-| `--similar-artists` | on | ListenBrainz: neighbouring artists, new releases, genres |
+| `--similar-artists` | on | ListenBrainz: neighbouring artists, new releases, genres, an artist's best-known songs |
 | `--cover-art-archive` | off | Covers for albums without one |
 | `--info-languages` | `en` | Languages for texts, in order |
 | `--fanart-key-file`, `--discogs-token-file`, `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding a key. One that can't be read stops the start |

@@ -41,7 +41,7 @@ The route is `/rest/{method}`, with or without `.view`. Scopes are those of the 
 | `getGenres`, `getSongsByGenre` | See [Genres](GENRES.md) |
 | `getRandomSongs` | By the person's shuffle setting, never a song hidden from shuffle. `size` 10 by default, 500 at most |
 | `getSimilarSongs`, `getSimilarSongs2` | A mix around an artist, an album or a song ([Shuffle](SHUFFLE.md)) |
-| `getTopSongs` | The artist's songs the person played most, then those of the library that most people play, if the server has a [map of music](RADIO.md#the-map-of-music) |
+| `getTopSongs` | The artist's songs the person played most, then those of the library that most people play: by the [map of music](RADIO.md#the-map-of-music), or by ListenBrainz where the map doesn't know the artist. ListenBrainz is asked in the background, the first time an app wants the artist and again after 90 days, so the first answer may lack them |
 | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | Text, MusicBrainz id, picture addresses and near artists ([Artist information](ARTIST-INFO.md)) |
 | `getLyrics`, `getLyricsBySongId` | Plain text, or synced lines and words ([Lyrics](LYRICS.md)) |
 | `getStarred`, `getStarred2`, `getNowPlaying` | The caller's own only: nobody sees what others play |

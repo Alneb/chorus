@@ -56,6 +56,7 @@ use chorus_services::model::{
 use chorus_services::playback;
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
+use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -76,6 +77,8 @@ pub struct SubsonicState {
     pub discover: Discover,
     /// Which songs most people play of an artist (docs/design/RADIO.md).
     pub map: Option<Map>,
+    /// Told when an app asked for the best-known songs of an artist (chorus-services `around`): some may be wanted.
+    pub tops_asked: Arc<Notify>,
     /// Cover art copies and thumbnails (chorus-services `art`).
     pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
@@ -111,6 +114,7 @@ impl SubsonicState {
             transcoder,
             discover,
             map,
+            tops_asked: Arc::default(),
             art,
             scrobbles,
             personal,

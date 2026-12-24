@@ -81,7 +81,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 | Marks | `liked`, `star`, `rating`, `exclusion`, `bookmark`, `copy_preference`, `copy_rule` | no |
 | Playlists | `playlist`, `playlist_entry`, `playlist_folder`, `playlist_member`, `playlist_file`, `playlist_deleted` | no |
 | Queue | `play_queue`, `past_queue` | no |
-| Streams and downloads | `download`, `album_save`, `suggestion`, `extractor_env` | no |
+| Streams and downloads | `download`, `album_save`, `suggestion`, `artist_top`, `extractor_env` | no |
 | Sync | `change` | no |
 
 Back up the database together with `server.key`. Four views join what is read often: `album_front`, `release_year`,
