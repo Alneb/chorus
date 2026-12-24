@@ -78,12 +78,16 @@ pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
     }
 }
 
-async fn send(live: Live, op: Op) -> Result<(), Trouble> {
+/// Show the mark, and send it. Without the server it waits; one the server refuses goes again, with the reason.
+pub async fn send(live: Live, op: Op) -> Result<(), Trouble> {
     let client = live.session.client.clone();
-    client.writes().queue(op).await.map_err(Trouble::of)?;
+    let queued = client.writes().queue(op).await;
     live.read_marks().await;
+    let seq = queued.map_err(Trouble::of)?;
     if let Err(e) = client.send_writes().await {
         tracing::warn!(error = %e, "the mark waits");
     }
-    Ok(())
+    let Some(why) = client.writes().why_refused(seq).await.map_err(Trouble::of)? else { return Ok(()) };
+    live.read_marks().await;
+    Err(Trouble::of(why))
 }

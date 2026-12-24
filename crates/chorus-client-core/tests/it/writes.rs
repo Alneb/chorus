@@ -188,6 +188,9 @@ async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
     client.writes().queue(Op::Like { recording: rec, feeling: Some(Feeling::Love) }).await.unwrap();
     let r = client.sync().await.unwrap();
     assert_eq!((r.flush.sent, r.flush.refused, r.flush.left), (1, 1, 0));
+    let told = client.writes().untold().await.unwrap().unwrap();
+    assert!(told.contains("a change of a playlist") && told.contains("403"), "{told}");
+    assert_eq!(client.writes().untold().await.unwrap(), None, "told once");
     assert!(r.pass.is_some(), "the changes of others still come");
     let real = api.playlist(smart).await.unwrap();
     assert_eq!(j(&client.reads().playlist(smart).await.unwrap()), j(&real));
@@ -198,5 +201,6 @@ async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
     api.delete_playlist(gone).await.unwrap();
     let why = client.write_or_why(Op::RenamePlaylist { playlist: gone, name: "x".to_owned() }).await.unwrap_err();
     assert!(why.contains("404"), "{why}");
+    assert_eq!(client.writes().untold().await.unwrap(), None, "that one was told with the press");
     assert!(client.reads().playlist(gone).await.is_err());
 }

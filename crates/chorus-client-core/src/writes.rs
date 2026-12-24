@@ -129,6 +129,21 @@ pub fn playlist_name(name: &str) -> Result<String, &'static str> {
 }
 
 impl Op {
+    /// What it is, for a sentence.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Like { .. } => "a mark on a song",
+            Self::Star { .. } => "a star",
+            Self::Rate { .. } => "a rating",
+            Self::Exclude { .. } => "what you kept out of shuffles",
+            Self::AddEntries { .. }
+            | Self::RemoveEntries { .. }
+            | Self::CreatePlaylist { .. }
+            | Self::RenamePlaylist { .. }
+            | Self::MoveEntries { .. } => "a change of a playlist",
+        }
+    }
+
     /// Make a playlist, choosing its id here.
     pub fn create_playlist(name: String) -> (PlaylistUid, Self) {
         let playlist = Uid::from_uuid(uuid::Uuid::now_v7());
@@ -371,12 +386,33 @@ impl Writes {
         Ok((n(waiting), n(refused)))
     }
 
-    /// Why the server refused op `seq`, if it did.
+    /// Why the server refused op `seq`, if it did. Whoever asks tells the person: [`Self::untold`] leaves it out.
     pub async fn why_refused(&self, seq: i64) -> Result<Option<String>, MirrorError> {
-        Ok(sqlx::query_scalar("SELECT reason FROM write_outbox_refused WHERE seq = ?")
+        Ok(sqlx::query_scalar("UPDATE write_outbox_refused SET told = 1 WHERE seq = ? RETURNING reason")
             .bind(seq)
-            .fetch_optional(self.mirror.pool())
+            .fetch_optional(&*self.mirror.writing().await)
             .await?)
+    }
+
+    /// What to tell of the changes refused since the last time, such as those made without the server. Once.
+    pub async fn untold(&self) -> Result<Option<String>, MirrorError> {
+        let some: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM write_outbox_refused WHERE told = 0)")
+            .fetch_one(self.mirror.pool())
+            .await?;
+        if !some {
+            return Ok(None);
+        }
+        let refused: Vec<(String, String)> =
+            sqlx::query_as("UPDATE write_outbox_refused SET told = 1 WHERE told = 0 RETURNING op, reason")
+                .fetch_all(&*self.mirror.writing().await)
+                .await?;
+        Ok(refused.last().map(|(op, why)| {
+            let what = op_of(op).map_or("a change", |op| op.name());
+            match refused.len() - 1 {
+                0 => format!("The server didn’t take {what}, so it is undone: {why}"),
+                more => format!("The server didn’t take {what} and {more} more, so they are undone: {why}"),
+            }
+        }))
     }
 
     /// Send the queue in order. Each op leaves the queue once the server took it; a refused one

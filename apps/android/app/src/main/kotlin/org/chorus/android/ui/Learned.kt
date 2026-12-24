@@ -63,8 +63,10 @@ fun LearnedView() {
     Choice(Glyph.HISTORY, "See these plays", group = Group.GO) { nav.plays("\"${l.name.replace("\"", "")}\"") }
   }, l.id?.let { id ->
     Choice(Glyph.CLOSE, "Forget what was learned", group = Group.LAST) {
-      change { model.core.forgetArtist(id) }
-      model.said.value = "Starting again with ${l.name}. The plays stay in your history."
+      change {
+        model.core.forgetArtist(id)
+        model.said.value = "Starting again with ${l.name}. The plays stay in your history."
+      }
     }
   }))
 

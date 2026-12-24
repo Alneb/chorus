@@ -22,6 +22,7 @@ use tokio::task::AbortHandle;
 
 use crate::browse::Sorting;
 use crate::live::Live;
+use crate::marks;
 use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
@@ -284,7 +285,9 @@ impl Chorus {
     /// What to tell the person, when it can't begin there.
     pub fn play(&self, place: Place, at: Option<At>, shuffle: bool) -> Option<String> {
         let live = self.live()?;
-        let list = live.shelf().playing(&place)?;
+        let Some(list) = live.shelf().playing(&place).filter(|l| !l.tracks.is_empty()) else {
+            return Some("There is nothing to play in it.".to_owned());
+        };
         let at = at.and_then(|at| position(&list.tracks, &at));
         let wanted = shuffle.then_some(live.shelf().shuffler);
         let queue = live.snapshots.borrow().queue.clone();
@@ -296,21 +299,22 @@ impl Chorus {
         begun.says
     }
 
-    /// The songs of `place` before the rest of the queue (`next`: right after what plays).
-    pub fn enqueue(&self, place: Place, next: bool) {
-        let Some(live) = self.live() else { return };
-        let Some(list) = live.shelf().playing(&place) else { return };
-        let tracks = list.tracks;
+    /// The songs of `place` before the rest of the queue (`next`: right after what plays). `false`: it has none.
+    pub fn enqueue(&self, place: Place, next: bool) -> bool {
+        let tracks = self.live().and_then(|l| l.shelf().playing(&place)).map(|l| l.tracks).unwrap_or_default();
+        if tracks.is_empty() {
+            return false;
+        }
         self.edit(if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } });
+        true
     }
 
     /// Give a song a heart, or take it back: shown at once, sent when the server can be reached.
     pub async fn love(self: Arc<Self>, song: String, on: bool) -> Result<(), Trouble> {
-        let Some(live) = self.live() else { return Ok(()) };
+        let live = self.signed_in()?;
         let track: TrackUid = song.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let Some(recording) = recording(&live, track) else { return Ok(()) };
-            let client = live.session.client.clone();
+            let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
             // Shown with the press; what is written after it says the same.
             live.mark(|s| {
                 let loved = Arc::make_mut(&mut s.loved);
@@ -320,13 +324,7 @@ impl Chorus {
                     loved.remove(&recording)
                 };
             });
-            let queued = client.writes().queue(Op::Like { recording, feeling: on.then_some(Feeling::Love) }).await;
-            live.read_hearts().await;
-            queued.map_err(Trouble::of)?;
-            if let Err(e) = client.send_writes().await {
-                tracing::warn!(error = %e, "the heart waits");
-            }
-            Ok(())
+            marks::send(live, Op::Like { recording, feeling: on.then_some(Feeling::Love) }).await
         })
         .await
     }
@@ -350,7 +348,8 @@ impl Chorus {
 
     /// Keep all of `place` on this phone, or no longer.
     pub async fn keep(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
-        let (Some(live), Some(pin)) = (self.live(), shelf::pin(&place)) else { return Ok(()) };
+        let live = self.signed_in()?;
+        let pin = shelf::pin(&place).ok_or_else(|| Trouble::of("That can't be kept on this phone."))?;
         self.on_core(async move { keep(&live, &[pin], on).await }).await
     }
 

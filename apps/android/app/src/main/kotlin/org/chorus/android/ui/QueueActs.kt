@@ -59,8 +59,8 @@ fun Model.radio(place: Place) = slowly("Looking for songs near it…") { said.va
 
 /** Into the queue, and a word that it is. */
 fun Model.enqueue(place: Place, next: Boolean, name: String) {
-  core.enqueue(place, next)
-  backTaking(if (next) "Plays next: $name" else "In the queue: $name")
+  if (!core.enqueue(place, next)) said.value = "There is nothing to play in it."
+  else backTaking(if (next) "Plays next: $name" else "In the queue: $name")
 }
 
 /** Out of the queue, and a word with the way back. */

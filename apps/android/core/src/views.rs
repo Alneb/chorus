@@ -605,6 +605,10 @@ pub enum News {
     Queue,
     /// The list of what the server downloads.
     Fetches,
+    /// Something failed, or was undone, that nobody waits for an answer to: to be said once.
+    Said {
+        says: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]

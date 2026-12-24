@@ -62,7 +62,7 @@ pub fn view(live: &Live) -> Player {
         moving_to: controls.moving_to,
         connected: connect.connected,
         from: queue_view::context_label(queue.source(), &shelf.library),
-        problems: [connect.error, snapshot.error, live.problem.borrow().clone()].into_iter().flatten().collect(),
+        problems: [connect.error, snapshot.error].into_iter().flatten().collect(),
     }
 }
 

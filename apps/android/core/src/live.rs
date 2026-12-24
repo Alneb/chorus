@@ -52,8 +52,6 @@ pub struct Live {
     pub session: Session,
     pub snapshots: watch::Receiver<Snapshot>,
     pub connect: watch::Receiver<ConnectView>,
-    /// The player's last refusal, as text.
-    pub problem: watch::Receiver<Option<String>>,
     shelf: Arc<RwLock<Shelf>>,
     /// Moves when a shown song got its name or its heart, so the player is drawn again.
     redraw: Arc<watch::Sender<u64>>,
@@ -80,13 +78,11 @@ impl Live {
         let options = Options { audio, connect: true, data_dir: files.clone() };
         let (session, streams) = session::start(account, &options).await?;
         let Streams { snapshots, connect, sync, mut problems, .. } = streams;
-        let (problem_tx, problem) = watch::channel(None);
         let (asks, mut asked) = mpsc::unbounded_channel();
         let live = Self {
             session,
             snapshots,
             connect,
-            problem,
             shelf: Arc::default(),
             redraw: Arc::new(watch::channel(0).0),
             listener,
@@ -102,10 +98,11 @@ impl Live {
         live.read_library().await;
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
+        let told = live.listener.clone();
         live.follow(async move {
-            while let Some(p) = problems.recv().await {
-                tracing::warn!(problem = %p, "the player refused a command");
-                problem_tx.send_replace(Some(p));
+            while let Some(says) = problems.recv().await {
+                tracing::warn!(problem = %says, "the player refused a command");
+                told.news(News::Said { says });
             }
         });
         let (here, mut pushes) = (live.clone(), live.session.pushes());
@@ -294,13 +291,12 @@ impl Live {
         }
     }
 
-    /// Hearts, read again after one was given.
-    pub async fn read_hearts(&self) {
-        match library::likes(self.session.client.reads()).await {
-            Ok(likes) => {
-                self.mark(|s| s.love(&likes));
-            }
-            Err(e) => tracing::warn!(error = %e, "the loved songs couldn't be read"),
+    /// Say which changes made without the server it didn't take afterwards.
+    async fn tell_refused(&self) {
+        match self.session.client.writes().untold().await {
+            Ok(Some(says)) => self.listener.news(News::Said { says }),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(error = %e, "the refused changes couldn't be read"),
         }
     }
 
@@ -365,7 +361,7 @@ pub fn unix_now() -> UnixMs {
 
 /// The player's view, whenever it changes.
 async fn player(live: Live) {
-    let (mut stage, mut problem, mut redraw) = (live.stage(), live.problem.clone(), live.redraw.subscribe());
+    let (mut stage, mut redraw) = (live.stage(), live.redraw.subscribe());
     let mut queue = None;
     let mut told = None;
     let mut asked = None;
@@ -391,7 +387,6 @@ async fn player(live: Live) {
         }
         tokio::select! {
             goes_on = stage.changed() => if !goes_on { return },
-            r = problem.changed() => if r.is_err() { return },
             r = redraw.changed() => if r.is_err() { return },
             r = reach.changed() => {
                 if r.is_err() {
@@ -415,6 +410,9 @@ async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
         if told.as_ref() != Some(&status) {
             live.listener.status(status.clone());
             told = Some(status);
+        }
+        if view.status != SyncStatus::Running {
+            live.tell_refused().await;
         }
         if view.generation != generation {
             generation = view.generation;

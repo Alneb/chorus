@@ -436,6 +436,7 @@ class Model(private val context: Context) : Listener {
       }
       News.Queue -> queueTurn.update { it + 1 }
       News.Fetches -> fetchTurn.update { it + 1 }
+      is News.Said -> said.value = news.says
     }
   }
 
