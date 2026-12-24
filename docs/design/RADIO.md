@@ -139,6 +139,8 @@ How well radios do is measured, by known and new songs, place and *How far it go
 
 ## Limitations
 
+- **It needs something to start from.** None starts from the listener's whole taste; the plan is a button for one that
+  plays mostly new music, spread over the sides of what they like [G-484].
 - How a song sounds plays no part: see [what was tried](TASTE-MODEL.md#what-sound-tells).
 - A radio learns from plays by the app's clock. One up to a day behind the server's still counts; further back it doesn't.
 - Artists that few people of the public data play have few neighbours.
