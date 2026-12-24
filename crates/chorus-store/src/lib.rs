@@ -133,6 +133,7 @@ mod unkept;
 mod versions;
 mod write;
 
+use std::panic::Location;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
@@ -388,9 +389,14 @@ impl Store {
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
     /// transaction never fails half-way on a lock upgrade.
-    pub async fn write(&self) -> Result<WriteTx> {
-        let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
-        Ok(WriteTx::new(tx, now(), self.signals.clone()))
+    #[track_caller]
+    pub fn write(&self) -> impl Future<Output = Result<WriteTx>> + Send + '_ {
+        // Not an `async fn`: those don't know their caller.
+        let by = Location::caller();
+        async move {
+            let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+            Ok(WriteTx::new(tx, now(), self.signals.clone(), write::Held::new(by)))
+        }
     }
 
     /// Touch the hot read paths once (library totals, an album page, a track), so the first client

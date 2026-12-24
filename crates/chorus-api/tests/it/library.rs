@@ -186,10 +186,10 @@ async fn search_guesses_and_knows_the_lyrics(app: &axum::Router, store: &Store, 
     let mut tx = store.write().await.unwrap();
     tx.replace_fetched_lyrics(song, LyricsSource::Lrclib, &[version]).await.unwrap();
     tx.commit().await.unwrap();
-    let sung = find("ground%20is%20far").await;
-    assert_eq!(sung["tracks"], serde_json::json!([]));
-    assert_eq!(sung["lyrics"][0]["line"], "The ground is far below");
-    assert_eq!(sung["lyrics"][0]["track"]["title"], "Odessa");
+    let heard = find("ground%20is%20far").await;
+    assert_eq!(heard["tracks"], serde_json::json!([]));
+    assert_eq!(heard["lyrics"][0]["line"], "The ground is far below");
+    assert_eq!(heard["lyrics"][0]["track"]["title"], "Odessa");
 }
 
 /// The files themselves in one ZIP; somebody else's playlist is not there.

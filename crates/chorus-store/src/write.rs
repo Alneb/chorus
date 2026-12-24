@@ -8,6 +8,8 @@
 //! together, or neither does. Dropping a `WriteTx` without committing rolls everything back.
 
 use std::collections::{HashMap, HashSet};
+use std::panic::Location;
+use std::time::{Duration, Instant};
 
 use chorus_domain::change::{Change, Visibility};
 use chorus_domain::time::UnixMs;
@@ -35,6 +37,32 @@ pub struct WriteTx {
     signals: Signals,
     /// The download list changed in this transaction.
     downloads: bool,
+    _held: Held,
+}
+
+/// Held longer than this, the writer keeps somebody's change waiting for long enough to notice.
+const LONG: Duration = Duration::from_millis(700);
+
+/// Says in the log who held the writer for long: everything that is saved waits for it.
+#[derive(Debug)]
+pub(crate) struct Held {
+    by: &'static Location<'static>,
+    since: Instant,
+}
+
+impl Held {
+    pub(crate) fn new(by: &'static Location<'static>) -> Self {
+        Self { by, since: Instant::now() }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let held = self.since.elapsed();
+        if held > LONG {
+            tracing::info!(by = %self.by, ms = held.as_millis(), "the writer was held for long: what people save waited");
+        }
+    }
 }
 
 /// Told on commit: what waits for news of the store.
@@ -48,9 +76,9 @@ pub(crate) struct Signals {
 }
 
 impl WriteTx {
-    pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, signals: Signals) -> Self {
+    pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, signals: Signals, held: Held) -> Self {
         let (changes, seen, touched) = (Vec::new(), HashMap::new(), HashSet::new());
-        Self { tx, now, changes, seen, touched, signals, downloads: false }
+        Self { tx, now, changes, seen, touched, signals, downloads: false, _held: held }
     }
 
     /// The connection, for repository methods.
