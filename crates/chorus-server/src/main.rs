@@ -429,8 +429,8 @@ async fn serve(
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources, &sink_config, map);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
-    sweeps.extend(chorus_server::metadata::best_known(sources, store, &state.tops_asked)?);
-    sweeps.push(sources.crediting(store, &musicbrainz.agent(), settings.subscribe())?);
+    let asked = (&state.tops_asked, settings.subscribe());
+    sweeps.extend(sources.beside(store, &musicbrainz.agent(), asked)?);
     sweeps.extend(sign_in_again.map(|(after, issuer)| idp::signing_in_again(api.clone(), after, issuer)));
     let beside = Beside::start(&api, sealer(&key_file)?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
