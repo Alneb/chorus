@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_domain::same_artist::{ArtistFacts, judge_artists, loose_name, tells_an_album};
+use chorus_domain::same_artist::{ArtistFacts, judge_artists, loose_name, tells_an_album, words_of};
 use chorus_domain::title::Title;
 use chorus_metadata::rules::Verdict;
 use serde::Deserialize;
@@ -227,7 +227,9 @@ pub(crate) async fn artists_judged(conn: &mut SqliteConnection) -> Result<Read<K
             .map(|n| loose_name(n))
             .filter(|n| !n.is_empty())
             .map(|n| format!("name\u{1f}{n}"));
+        let words = facts.names.iter().map(|n| words_of(n)).filter(|w| !w.is_empty());
         let keys: HashSet<String> = names
+            .chain(words.map(|w| format!("words\u{1f}{w}")))
             .chain(facts.mbids.iter().map(|m| format!("mb\u{1f}{m}")))
             .chain(facts.pages.iter().map(|p| format!("page\u{1f}{p}")))
             .collect();
@@ -286,6 +288,20 @@ mod tests {
         add_file(&store, &by("LOS FAROLES", "C/1.opus", "Niebla", "Niebla", 180_000)).await;
         assert_eq!(artists(&store).await, 1);
         assert_eq!(identify(&store).await.artists_merged, 0);
+    }
+
+    /// The surname first, or another "and": joined by a song of both, and nobody is asked without one.
+    #[tokio::test]
+    async fn the_same_words_in_another_order_are_joined_by_a_song_of_both() {
+        for (a, b) in [("Hana Kato", "Kato, Hana"), ("Marea & Niebla", "Marea y Niebla")] {
+            for (ms, merged) in [(201_000, 1), (260_000, 0)] {
+                let (store, _dir) = store().await;
+                add_file(&store, &by(a, "A/1.opus", "Puerto", "Faro", 200_000)).await;
+                add_file(&store, &by(b, "B/1.opus", "Arena", "Faro", ms)).await;
+                let r = identify(&store).await;
+                assert_eq!((r.artists_merged, r.reviews_opened), (merged, 0), "{a} / {b}: {r:?}");
+            }
+        }
     }
 
     #[tokio::test]

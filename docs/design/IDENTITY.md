@@ -77,7 +77,7 @@ The rules are tried in this order. The first that applies decides.
 | Situation | Decision |
 |---|---|
 | Both have a MusicBrainz id, and the ids differ | Two |
-| The same MusicBrainz id, or the same ISRC with lengths at most 15 s apart | One |
+| The same MusicBrainz id (in both tags, or in one tag and found for the other), or the same ISRC with lengths at most 15 s apart | One |
 | Different artists, titles or versions | Two |
 | On one edition, one title with that album's name behind it ("Song - Hall Sessions Volume 1"), within 2 s | One |
 | Two numbered places on one edition | Two |
@@ -90,8 +90,10 @@ The rules are tried in this order. The first that applies decides.
 | A length is unknown | One on albums of one name; two on others; a question when no album is known |
 
 - A concert recording is never merged by name with one that isn't from a concert. Lengths within 2 s make it a question.
+  Of two songs without a length on one concert album, it doesn't matter which name says "(Live)".
 - A guest named in only one of the two titles or credits doesn't keep them apart when the lengths are within 2 s. Two
-  different guests do.
+  different guests do. A guest goes by every name that is known for them, and "Song (with B)" is "Song" when its credit
+  names B: "(With You)" stays a title.
 - **Uploads that name no album:** uploads of one artist and title are one song when their lengths are within 5 s. One
   without a length joins the song that is there.
 - **What an upload is called:** the text looked for, else the channel, tells the artist from the song in "X - Y". A track's
@@ -105,6 +107,7 @@ The rules are tried in this order. The first that applies decides.
 | The same MusicBrainz release-group id | One album |
 | Two different ids | Two albums |
 | The same album artists and title, and shared recordings or an edition word ("Deluxe", "Remastered") | One album |
+| Only the guests in the credit differ, or what a shop prints behind the title ("- EP", "(Original Soundtrack)") | One album when they share more than half of the larger one's songs, or, with equal titles, all songs of the smaller one; else two, without a question |
 | A version word ("Live", "Remixes") in only one of the titles | Two albums |
 | Two equal plain titles with nothing else in common | A question |
 | Two streamed albums with the same title and the very same picture, by different artists (a soundtrack) | One album, unless the picture is on albums of more than three names, or they have different songs at one place |
@@ -122,6 +125,8 @@ source or a file uses is kept as an alias.
 |---|---|
 | The names differ only in accents or word breaks, and they share a MusicBrainz id, a song of one length, or an album | One |
 | The names differ only in accents, with nothing shared | A question |
+| The same words in another order ("Kato, Hana") or joined otherwise ("&", "y"), and they share one of these | One; two when they share nothing |
+| MusicBrainz lists the other's name for one of them, in the same script, and they share a song or an album | One |
 | Two different MusicBrainz ids | Two |
 | A person wrote a disambiguation for one of them | Two |
 | One MusicBrainz id, and MusicBrainz lists both names for it (another script, a former name) | One |
@@ -155,7 +160,8 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 ## 7. Merging and undoing
 
 - A merge is one journal event with its evidence, its features and the full list of changed rows.
-- A question goes to the review inbox. Accepting merges the pair; rejecting keeps it apart.
+- A question goes to the review inbox. Accepting merges the pair; rejecting keeps it apart. Of several that are alike only
+  as many are asked as could settle them all: three songs are two questions, and the third comes after a "no".
 - A pair that was rejected, or whose merge was undone, is not merged or asked about again.
 - The id that was merged away keeps working: reads answer 308 to the one that stayed.
 - Plays, likes, ratings and playlist entries move with a merge and come back with its undo.

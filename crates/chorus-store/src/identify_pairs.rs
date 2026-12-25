@@ -85,16 +85,44 @@ impl Components {
     }
 }
 
-/// Those of `group` that go into `survivor`: none that stands apart from one that goes in too (joined
-/// only through others).
-pub(crate) fn joining(group: &[usize], survivor: usize, apart: impl Fn(usize, usize) -> bool) -> Vec<usize> {
-    let mut joined = vec![survivor];
-    for &m in group.iter().filter(|m| **m != survivor) {
-        if !joined.iter().any(|&j| apart(m, j)) {
-            joined.push(m);
+/// What becomes of a connected group: each survivor (`first` of those left) with those that go into it. A
+/// member goes in by a pair judged one with somebody who is in already, never by way of one that stays out,
+/// and never beside one it stands apart from. Those left over join among themselves.
+pub(crate) fn joining(
+    group: Vec<usize>,
+    one: &HashSet<(usize, usize)>,
+    first: impl Fn(&[usize]) -> Option<usize>,
+    apart: impl Fn(usize, usize) -> bool,
+) -> Vec<(usize, Vec<usize>)> {
+    let (mut left, mut out) = (group, Vec::new());
+    while left.len() > 1 {
+        let Some(survivor) = first(&left) else { break };
+        let mut joined = vec![survivor];
+        left.retain(|m| *m != survivor);
+        let goes_in = |joined: &[usize], m: usize| {
+            joined.iter().any(|&j| one.contains(&(m.min(j), m.max(j)))) && !joined.iter().any(|&j| apart(m, j))
+        };
+        while let Some(at) = left.iter().position(|&m| goes_in(&joined, m)) {
+            joined.push(left.remove(at));
+        }
+        if joined.len() > 1 {
+            out.push((survivor, joined.split_off(1)));
         }
     }
-    joined.split_off(1)
+    out
+}
+
+/// The questions to ask now, of `n` candidates: the surest first, and none between two that others join
+/// already. Three alike are two questions: "yes" to both settles the third, and after a "no" it is asked.
+pub(crate) fn to_ask(mut reviews: Vec<(&Judged, f64)>, n: usize) -> Vec<(&Judged, f64)> {
+    reviews.sort_by(|(x, sure), (y, other)| other.total_cmp(sure).then((x.a, x.b).cmp(&(y.a, y.b))));
+    let mut asked = Components::new(n);
+    reviews.retain(|(j, _)| {
+        let new = asked.root(j.a) != asked.root(j.b);
+        asked.join(j.a, j.b);
+        new
+    });
+    reviews
 }
 
 /// The judged pairs nobody refused.
@@ -157,4 +185,32 @@ pub(crate) fn judge_buckets<F>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Of a chain 0-3-1-2 where 0 and 1 stand apart, 2 is only like 1: it goes with 1, not with 0.
+    #[test]
+    fn nobody_joins_by_way_of_one_that_stays_out() {
+        let one = HashSet::from([(0, 3), (1, 3), (1, 2)]);
+        let apart = |a: usize, b: usize| (a.min(b), a.max(b)) == (0, 1);
+        let joins = joining(vec![0, 1, 2, 3], &one, |left| left.first().copied(), apart);
+        assert_eq!(joins, [(0, vec![3]), (1, vec![2])]);
+        let all = joining(vec![0, 1, 2, 3], &one, |left| left.first().copied(), |_, _| false);
+        assert_eq!(all, [(0, vec![3, 1, 2])], "nothing in the way");
+    }
+
+    #[test]
+    fn three_alike_are_two_questions() {
+        let pair = |a, b| Judged { a, b, verdict: Verdict::Review { confidence: 0.5 }, evidence: Vec::new() };
+        let (ab, ac, bc, de) = (pair(0, 1), pair(0, 2), pair(1, 2), pair(3, 4));
+        let asked = |reviews: Vec<(&Judged, f64)>| -> Vec<(usize, usize)> {
+            to_ask(reviews, 5).into_iter().map(|(j, _)| (j.a, j.b)).collect()
+        };
+        assert_eq!(asked(vec![(&de, 0.5), (&bc, 0.5), (&ac, 0.5), (&ab, 0.5)]), [(0, 1), (0, 2), (3, 4)]);
+        assert_eq!(asked(vec![(&ab, 0.5), (&ac, 0.5), (&bc, 0.6)]), [(1, 2), (0, 1)], "the surest first");
+        assert_eq!(asked(vec![(&bc, 0.5), (&ac, 0.5)]), [(0, 2), (1, 2)], "after a no to the first");
+    }
 }
