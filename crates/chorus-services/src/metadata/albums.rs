@@ -145,6 +145,27 @@ impl Metadata {
         Ok(found)
     }
 
+    /// The catalogue's album with this song of the artist, for its cover: the one named `album` before any other.
+    pub(crate) async fn catalogue_album_with(
+        &self,
+        artist: &str,
+        title: &str,
+        album: Option<&str>,
+    ) -> Result<Option<RecordRef>, MetadataError> {
+        let Ok(source) = self.source(Source::Catalogue) else { return Ok(None) };
+        let facts = Facts { title: Some(title.to_owned()), artists: vec![artist.to_owned()], ..Facts::default() };
+        let asked = Query { kind: RecordKind::Track, facts, tracks: Vec::new(), partial: false };
+        let (song, by, wanted) = (album_key(title), NameKey::artist(artist), album.map(album_key));
+        let hits = source.find(&asked, NAMED_HITS).await?;
+        let theirs = hits.iter().filter(|h| {
+            h.facts.title.as_deref().is_some_and(|t| album_key(t) == song)
+                && h.facts.artists.iter().any(|a| NameKey::artist(a) == by)
+        });
+        let albums: Vec<_> = theirs.filter_map(Record::group).collect();
+        let named = albums.iter().find(|a| wanted.as_ref().is_some_and(|w| album_key(&a.name) == *w));
+        Ok(named.or_else(|| albums.first()).map(|a| a.reference.clone()))
+    }
+
     /// The artist who made this album of ours, as the catalogue knows them: found through the
     /// album's songs, never by the name alone.
     pub async fn catalogue_artist(&self, ours: &Query) -> Result<Option<RecordRef>, MetadataError> {

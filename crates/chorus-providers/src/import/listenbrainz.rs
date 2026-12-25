@@ -12,13 +12,13 @@
 //!
 //! [`parse_path`] tells them apart by content (zip magic, `[`, `{`), not by file name.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, Read};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
 use serde_json::Value;
 
-use super::json_stream::{self, each_in_array, each_line, peek_first};
+use super::json_stream::{self, each_in_array, each_line, each_zipped, peek_first};
 use super::{
     ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, base, require_text, seconds, text,
     uint, unix_seconds_ms,
@@ -55,23 +55,18 @@ pub fn parse_zip<R: Read + std::io::Seek>(
     r: R,
     emit: &mut dyn FnMut(ExternalListen),
 ) -> Result<ImportReport, ImportError> {
-    let mut zip = zip::ZipArchive::new(r).map_err(|e| ImportError::Archive(e.to_string()))?;
     let mut report = ImportReport::default();
     let mut found = false;
-    for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(|e| ImportError::Archive(e.to_string()))?;
-        // A name that is not valid text is not one of the export's files.
-        let Ok(name) = entry.name().map(std::borrow::Cow::into_owned) else { continue };
-        if !(entry.is_file() && name.starts_with("listens/") && has_extension(&name, "jsonl")) {
-            continue;
-        }
+    let listens =
+        |name: &Path| name.starts_with("listens") && name.extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl"));
+    each_zipped(r, listens, &mut |name, file| {
         found = true;
-        each_line(BufReader::new(entry), &mut |line| {
+        each_line(file, &mut |line| {
             let res =
                 line.map_or_else(|| Err((SkipReason::Unreadable, format!("{name}: line too long or not UTF-8"))), row);
             report.take(res, emit);
-        })?;
-    }
+        })
+    })?;
     if !found {
         return Err(ImportError::Format {
             expected: "ListenBrainz export",
@@ -79,11 +74,6 @@ pub fn parse_zip<R: Read + std::io::Seek>(
         });
     }
     Ok(report)
-}
-
-/// `name` ends in `.<ext>`, in any case.
-fn has_extension(name: &str, ext: &str) -> bool {
-    std::path::Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// One exported listen.

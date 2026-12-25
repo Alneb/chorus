@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A guest's Search before they type: what they played last and their playlists, or how it works to
+  // A guest's Home, and their Search before they type: what they played last and their playlists, or how it works to
   // somebody who has neither yet. Nothing here is of the library (docs/design/GUESTS.md).
   import { playLoose } from "../loose";
   import { changes } from "../changes.svelte";
@@ -27,12 +27,12 @@
     {/if}
     {#if songs.length === 0 && lists.length === 0}
       <ul class="how">
-        <li><b>Find</b> any song, album or artist by typing its name above. It plays from YouTube Music and other streaming services.</li>
+        <li><b>Find</b> any song, album or artist by typing its name in Search. It plays from YouTube Music and other streaming services.</li>
         <li><b>Love</b> a song with its heart, and it is under Loved songs. The heart of an album saves it under Albums.</li>
         <li><b>Collect</b> songs in playlists: “Add to a playlist” is in the menu of every song and album.</li>
       </ul>
     {:else}
-      <p>Type above to find more on the streaming services.</p>
+      <p>Search finds more on the streaming services.</p>
     {/if}
   {/snippet}
 </Load>

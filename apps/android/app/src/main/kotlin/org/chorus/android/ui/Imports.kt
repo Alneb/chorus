@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.io.IOException
@@ -34,6 +35,7 @@ import org.chorus.android.said
 import uniffi.chorus.Import
 import uniffi.chorus.Trouble
 import uniffi.chorus.importFormats
+import uniffi.chorus.importSteps
 
 /** What was listened to elsewhere, from the files the other service gives. */
 @Composable
@@ -76,6 +78,7 @@ fun ImportsScreen() {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text("What you listened to elsewhere counts here too. The same files again add nothing twice.", color = LocalColours.current.soft)
           Pick("From", formats, format) { format = it }
+          Steps(format)
           Fill(if (sending) "Sending…" else "Choose the files", enabled = !sending) { choose.launch(arrayOf("*/*")) }
         }
       }
@@ -88,6 +91,18 @@ fun ImportsScreen() {
         }
       }
     }
+  }
+}
+
+/** How the files come out of the other service, and the page where that begins. */
+@Composable
+private fun Steps(format: Int) {
+  val model = LocalModel.current
+  val pages = LocalUriHandler.current
+  val of = remember(format) { importSteps(format.toUInt()) } ?: return
+  of.steps.forEachIndexed { i, step -> Text(if (of.steps.size == 1) step else "${i + 1}. $step", color = LocalColours.current.soft) }
+  of.page?.let { page ->
+    Fill("Open the page") { runCatching { pages.openUri(page) }.onFailure { model.said.value = "No browser opened for $page" } }
   }
 }
 

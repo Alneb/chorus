@@ -1,6 +1,8 @@
 <script lang="ts">
   // The apps and phones that use this account.
+  import { ANDROID_APP } from "../../androidApp";
   import { api, type Schemas } from "../../api/client";
+  import { inApp } from "../../app";
   import { copyText } from "../../copied";
   import { must, mustBeDone } from "../../data";
   import { ago } from "../../format";
@@ -81,6 +83,9 @@
 
 <fieldset>
   <legend>Your apps and devices</legend>
+  <a class="go" href="/pair"><Icon name="device" />Pair a phone or computer</a>
+  {#if !inApp}<p><small>No app yet? <a href={ANDROID_APP}>Download chorus for Android</a>, open the file and allow it to be installed. Then enter this address in it: {window.location.origin}. For a computer, take it from <a href="https://github.com/Alneb/chorus/releases/latest" target="_blank" rel="noopener">the newest release</a>.</small></p>{/if}
+  <p><small>The chorus app shows a code when you set it up: type it there to let the app in.</small></p>
   <p><small>Everything signed in as you, apart from browsers. A lost phone? Remove it here.</small></p>
   <Load {load}>
     <ul>

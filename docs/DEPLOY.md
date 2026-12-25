@@ -504,6 +504,7 @@ No service is sent your listens unless somebody connects an account for that.
 | The Invidious sites you list | The ids of the YouTube videos people play or download through them | When listed, and only while YouTube refuses the server |
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | By default |
+| Deezer, Apple | Artist and title of suggested songs and albums without a cover | By default |
 | fanart.tv | MusicBrainz ids of artists | With a key |
 | Discogs | The artist and title somebody looks up; with `--identify-untagged`, the artist and album in the folders' names of files without tags | With a token |
 | AcoustID | Fingerprints of songs somebody asks about; with `--identify-untagged`, of files without tags | With a key |

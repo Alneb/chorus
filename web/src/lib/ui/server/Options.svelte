@@ -68,7 +68,7 @@
     <fieldset>
       <legend>Covers</legend>
       {@render turn("cover_lookup", o)}
-      <small>At the Cover Art Archive, a free collection: for albums without one, new releases and suggestions. It is sent the album’s MusicBrainz id. Suggestions get theirs when the day’s list is made.</small>
+      <small>At the Cover Art Archive, a free collection: for albums without one, new releases and suggestions. It is sent the album’s MusicBrainz id. For suggestions it doesn’t have, also at Deezer and Apple, which are sent the artist and the title. Suggestions get theirs when the day’s list is made.</small>
     </fieldset>
     <fieldset>
       <legend>Musicians</legend>

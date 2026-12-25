@@ -11,6 +11,7 @@
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import DriveDisc from "../lib/ui/DriveDisc.svelte";
+  import Greeting from "../lib/ui/Greeting.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import MostPlayed from "../lib/ui/MostPlayed.svelte";
@@ -18,23 +19,10 @@
   import { openMenu, playRadioAround } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
-  import { pageName } from "../lib/ui/pageName.svelte";
   import type { Me } from "../lib/session";
 
   const { me }: { me: Me } = $props();
 
-  function greets(): string {
-    const now = new Date();
-    const hour = now.getHours();
-    const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-    return `${now.toLocaleDateString("en", { weekday: "long" })} ${part}`;
-  }
-  // A page left open overnight says good morning too.
-  let greeting = $state(greets());
-  $effect(() => {
-    const timer = setInterval(() => { greeting = greets(); }, 60_000);
-    return () => { clearInterval(timer); };
-  });
   const small = new MediaQuery("max-width: 720px");
 
   async function shuffle(): Promise<void> {
@@ -50,8 +38,7 @@
   }
 </script>
 
-<header>
-  <h1 {@attach pageName.is("Home")}>{greeting}</h1>
+<Greeting>
   {#if small.current}
     <button type="button" class="round" aria-label="Play something new" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" size={22} /></button>
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
@@ -61,7 +48,7 @@
     <button type="button" class="go" title="A radio of music you don’t know, near what you like" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" />Something new</button>
     <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
-</header>
+</Greeting>
 
 <DriveDisc />
 
@@ -139,15 +126,6 @@
 </Load>
 
 <style>
-  header {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 28px 28px 10px;
-  }
-  h1 {
-    flex: 1;
-  }
   h2 {
     display: flex;
     align-items: baseline;
@@ -235,12 +213,6 @@
     line-clamp: 2;
   }
   @media (max-width: 720px) {
-    header {
-      padding: 18px 10px 12px 18px;
-    }
-    h1 {
-      font-size: 30px;
-    }
     .pair {
       padding-inline: 18px;
     }

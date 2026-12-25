@@ -157,10 +157,9 @@ private fun KeptLine(k: KeptHere, open: () -> Unit) {
 @Composable
 private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
   val model = LocalModel.current
-  val loved = d.kept.any { it.place == Place.Loved }
   Column(Modifier.padding(horizontal = GUTTER)) {
     Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
-    Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it, "Loved songs") }
+    Toggle("Keep every loved song", "New hearts too", d.loved) { model.keep(Place.Loved, it, "Loved songs") }
     Toggle("Keep what plays", "Lately played and next songs: ${d.loose} now", d.smart) { choose(KeepChoice.Smart(it)) }
     if (d.smart) Choose("Room for them", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
     Choose("Quality of new downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }

@@ -16,5 +16,6 @@ mod lastfm_sink;
 mod listenbrainz_playlists;
 mod listenbrainz_sink;
 mod lrclib_client;
+mod shop_covers;
 mod soundcloud_cover;
 mod stream_fetch;

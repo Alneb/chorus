@@ -86,14 +86,14 @@ In **Settings → Scrobbling & history**, each account shows when it last worked
 If the service is down, plays wait and are sent later.
 
 ## Import a history
-Open **Settings → Scrobbling & history → Bring in your history**, choose the service and the files, and press
-**Import**. On Android: **Settings → Bring in your listens → Choose the files**.
+Open **Settings → Scrobbling & history**, go to **Bring in your history** and choose the service: the page says step by
+step how to get the files from it. Choose them and press **Import**. On Android: **Settings → Bring in your listens → Choose the files**.
 
 | Service | What to give chorus |
 |---|---|
 | ListenBrainz | The `.zip` of your export |
 | Last.fm | The answers of Last.fm's `user.getRecentTracks` as JSON, which export tools save |
-| Spotify | The `Streaming_History_Audio_….json` files of the extended streaming history, from Spotify's privacy page |
+| Spotify | The `.zip` of the **extended streaming history**, from Spotify's privacy page. It can take 30 days to come |
 | YouTube Music | The `.zip` from takeout.google.com with **YouTube and YouTube Music**, only the history, in JSON and not HTML |
 | Maloja | The `.json` export |
 

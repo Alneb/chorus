@@ -315,11 +315,13 @@ impl Playlists<'_> {
             return Ok(FoundEntry::NotFound(NotFound::NoResult));
         };
         let kept = self.store.playlist_access(user, playlist).await?.is_some_and(Access::edits_entries);
-        if kept && self.store.playlist_follow(playlist).await?.is_some() {
-            // Which song it is isn't an edit of somebody else's list.
-            write(self.store, async |tx| tx.set_entry_match(entry, EntryMatch::Resolved(recording)).await).await?;
-        } else if kept {
-            self.match_playlist_entry(user, playlist, entry, recording).await?;
+        if kept {
+            write(self.store, async |tx| match tx.match_playlist_entry(user, playlist, entry, recording).await {
+                // Nobody edits a list that chorus or its maker elsewhere fills. Which song it is isn't an edit.
+                Err(StoreError::Forbidden(_)) => tx.set_entry_match(entry, EntryMatch::Resolved(recording)).await,
+                done => done,
+            })
+            .await?;
         }
         Ok(FoundEntry::Plays { recording, kept })
     }

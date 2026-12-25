@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use chorus_client_core::imports::{files_at, format_label, import_detail, import_line};
+use chorus_client_core::imports::{export_steps, files_at, format_label, import_detail, import_line};
 use chorus_domain::listen::ImportFormat;
 use chorus_wire::imports::{ImportState, ImportStatus};
 
@@ -29,6 +29,21 @@ pub struct Import {
 #[uniffi::export]
 pub fn import_formats() -> Vec<String> {
     ImportFormat::ALL.iter().map(|f| format_label(*f).to_owned()).collect()
+}
+
+/// How the files come out of the other service.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportSteps {
+    /// Where it begins.
+    pub page: Option<String>,
+    pub steps: Vec<String>,
+}
+
+/// For the kind at this place of [`import_formats`].
+#[uniffi::export]
+pub fn import_steps(format: u32) -> Option<ExportSteps> {
+    let (page, steps) = export_steps(*ImportFormat::ALL.get(format as usize)?);
+    Some(ExportSteps { page: page.map(Into::into), steps: steps.iter().map(|s| (*s).to_owned()).collect() })
 }
 
 #[uniffi::export]

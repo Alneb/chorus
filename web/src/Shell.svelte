@@ -31,6 +31,7 @@
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import Alerts from "./lib/ui/Alerts.svelte";
+  import AndroidApp from "./lib/ui/AndroidApp.svelte";
   import Offline from "./lib/ui/Offline.svelte";
   import Press from "./lib/ui/Press.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
@@ -52,6 +53,7 @@
   import GuestLibrary from "./pages/GuestLibrary.svelte";
   import Grid from "./pages/Grid.svelte";
   import History from "./pages/History.svelte";
+  import GuestHome from "./pages/GuestHome.svelte";
   import Home from "./pages/Home.svelte";
   import Now from "./pages/Now.svelte";
   import Playlist from "./pages/Playlist.svelte";
@@ -80,7 +82,7 @@
   // Before any page is made: a guest's pages ask for nothing of the library (guest.ts).
   $effect.pre(() => { standing.guest = me.standing === "guest"; standing.user = me.user; });
   const route = $derived(me.standing === "guest" ? forGuest(router.route) : router.route);
-  $effect(() => { if (route !== router.route && router.route.page !== "home") router.instead(route); });
+  $effect(() => { if (route !== router.route) router.instead(route); });
   /** Nothing is loaded and there is nothing to say: no room is taken for it. */
   const silent = $derived(player.track === undefined && whereabouts(player).said === undefined);
   const wide = $derived(!phone && prefs.layout === "wide");
@@ -95,8 +97,6 @@
   const tabs: [string, string, IconName][] = $derived(
     offline.away
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
-      : me.standing === "guest"
-        ? [["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer", "label"]);
@@ -168,9 +168,10 @@
   {:else if !phone && !whole}<aside class="left ground"><SideBar {me} /></aside>{/if}
   <main class="view" class:playing={phone && playing} class:ground={whole} class:tinted={whole} {@attach whole && deep} data-view bind:this={view}>
     <Offline />
+    <AndroidApp />
     <Alerts manage={me.manage === true} />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
-    {:else if route.page === "home"}<Home {me} />
+    {:else if route.page === "home"}{#if me.standing === "guest"}<GuestHome {me} />{:else}<Home {me} />{/if}
     {:else if route.page === "search"}<Search />
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}{#if me.standing === "guest"}<GuestLibrary what={route.page} />{:else}<Grid kind={route.page} />{/if}{/key}
     {:else if route.page === "songs"}<Songs />

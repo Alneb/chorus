@@ -120,7 +120,7 @@ One pass of `sync` does this:
 
 | Limit | Value |
 |---|---|
-| Behind by more than this, the client takes a snapshot instead | 2,000 changes, at most once an hour |
+| Behind by more than this, the client takes a snapshot instead | 10,000 changes, at most once an hour |
 | Single requests at a time | 8 |
 | A failed request is asked again | 7 times, from 500 ms doubling to 30 s |
 | Wait the server may ask for (`Retry-After`) | 60 s at most |

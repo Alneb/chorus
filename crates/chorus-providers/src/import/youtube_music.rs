@@ -15,14 +15,14 @@
 //!   [`super::spotify::MIN_PLAYED_MS`] was skipped, and is no listen. A longer gap that a song may outlast
 //!   is passed on as `played`, for the core to judge.
 
-use std::io::{BufRead, BufReader, Read, Seek};
+use std::io::{BufRead, Read, Seek};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
 use chorus_domain::time::{DurationMs, UnixMs};
 use serde_json::Value;
 
-use super::json_stream::{self, each_in_array, peek_first};
+use super::json_stream::{self, each_in_array, each_zipped, peek_first};
 use super::spotify::MIN_PLAYED_MS;
 use super::{ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, base, require_text, text};
 
@@ -56,25 +56,14 @@ pub fn parse_reader<R: BufRead>(mut r: R, emit: &mut dyn FnMut(ExternalListen)) 
 /// The history in a download. Its folders and file names are in the account's language, so it is known by
 /// what it holds: the JSON files with songs in them.
 fn parse_zip<R: Read + Seek>(r: R, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
-    let archive = |e: zip::result::ZipError| ImportError::Archive(e.to_string());
-    let mut zip = zip::ZipArchive::new(r).map_err(archive)?;
     let mut found = None;
-    for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(archive)?;
-        let Ok(name) = entry.name().map(std::borrow::Cow::into_owned) else { continue };
-        let json = Path::new(&name).extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
-        if !entry.is_file() || !json {
-            continue;
+    let json = |name: &Path| name.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    each_zipped(r, json, &mut |_, mut file| {
+        if peek_first(&mut file)? == Some(b'[') {
+            found = Some(history(file, emit)?).filter(|r| r.listens > 0).or(found.take());
         }
-        let mut r = BufReader::new(entry);
-        if peek_first(&mut r)? != Some(b'[') {
-            continue;
-        }
-        let report = history(r, emit)?;
-        if report.listens > 0 {
-            found = Some(report);
-        }
-    }
+        Ok(())
+    })?;
     found.ok_or(ImportError::Format {
         expected: EXPECTED,
         why: "no history with songs in the archive (Takeout has to be asked for the history as JSON)".into(),

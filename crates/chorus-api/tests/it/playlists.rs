@@ -631,6 +631,36 @@ async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it(
     assert_eq!(detail["entries"][0]["song"]["kind"], json!("sure"), "a person's answer wins");
 }
 
+/// A list that chorus makes: nobody edits it, and a song of it that is found plays from then on.
+#[tokio::test]
+async fn a_song_found_for_a_list_that_chorus_fills_is_kept() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let weekly =
+        tx.create_generated_playlist(owner, chorus_domain::playlist::Generator::ReleaseRadar, "Weekly").await.unwrap();
+    let hints = EntryHints {
+        title: Some("Raver".into()),
+        artist: Some("Burial".into()),
+        duration_ms: Some(310_000),
+        ..EntryHints::default()
+    };
+    tx.refresh_generated_playlist(weekly, &[NewEntry { matched: EntryMatch::Unresolved, hints }]).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let canned = chorus_services::discover::Canned::ytmusic(&[("tIOBLlehkpA", "Raver", "Burial", 310)]);
+    state.discover = chorus_services::discover::Discover::new(vec![Arc::new(canned)], None);
+
+    let now = chorus_domain::time::UnixMs(1_800_000_000_000);
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
+    let playlists = chorus_services::Services::new(&store).playlists();
+    let pass = async || playlists.look_up_entries(with, common::never_again(), 10, std::time::Duration::ZERO).await;
+    let done = pass().await.unwrap();
+    assert_eq!((done.tried, done.found), (1, 1), "{done:?}");
+    assert!(store.playlist_entries(owner, weekly).await.unwrap()[0].matched.recording().is_some());
+    assert_eq!(pass().await.unwrap().tried, 0, "it isn't asked for again");
+}
+
 #[tokio::test]
 async fn rules_fill_a_smart_playlist_and_nobody_edits_it_by_hand() {
     let w = World::new().await;

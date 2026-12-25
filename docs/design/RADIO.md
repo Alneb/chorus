@@ -85,7 +85,7 @@ suggests, gently:
 ## New music
 
 When few unknown songs are left, the server looks for the best known song of up to six artists near the radio that it has
-no song of. Only a sure match is taken. It is done in the background: the controls and the stop button don't
+no song of, all at once. Only a sure match is taken. It is done in the background: the controls and the stop button don't
 wait for it. The song streams, like any song [found](DISCOVERY.md) at a service.
 
 **A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit

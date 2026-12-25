@@ -8070,7 +8070,7 @@ export interface components {
             name: string;
             /** @description Its folder, absolute, on the server. Made if it isn't there; the one it is in must be. */
             path: string;
-            person?: null | components["schemas"]["UserUid"];
+            person?: components["schemas"]["UserUid"] | null;
         };
         /** @description `POST /api/admin/library-dirs`: add a directory (it must exist on the server). */
         NewLibraryDir: {
@@ -9632,7 +9632,10 @@ export interface components {
              * @description MiB of covers kept in the sizes they are shown in.
              */
             art_cache_mib?: number;
-            /** @description Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent). */
+            /**
+             * @description Fetch covers nothing here has: from the Cover Art Archive (the albums' MusicBrainz ids are sent), and for suggestions
+             *     from Deezer and Apple too (artist and title are sent).
+             */
             cover_lookup?: boolean;
             /**
              * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
@@ -11061,6 +11064,7 @@ export interface components {
             id: number;
             state: components["schemas"]["UploadState"];
         };
+        /** @enum {string} */
         UploadState: "sending" | "added" | "here";
         /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
         UseClaimIn: {

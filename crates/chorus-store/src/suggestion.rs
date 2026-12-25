@@ -85,6 +85,21 @@ impl WriteTx {
         }
         Ok(())
     }
+
+    /// What one of the latest suggestions shows, found after its day's list was made.
+    pub async fn show_suggestion(&mut self, user: UserId, kind: SuggestionKind, item: &str, shown: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE suggestion SET shown = ?4 WHERE user_id = ?1 AND kind = ?2 AND item = ?3
+                AND day = (SELECT max(day) FROM suggestion WHERE user_id = ?1 AND kind = ?2)",
+        )
+        .bind(user.raw())
+        .bind(kind.as_str())
+        .bind(item)
+        .bind(shown)
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
 }
 
 impl Store {

@@ -6,7 +6,7 @@
   import { must } from "../data";
   import { href } from "../router.svelte";
   import { readStored, writeStored } from "../stored";
-  import Icon from "./Icon.svelte";
+  import Strip from "./Strip.svelte";
   const { manage }: { manage: boolean } = $props();
 
   const KEY = "chorus.alerts.seen";
@@ -29,32 +29,5 @@
 
 {#each open as a (nameOf(a))}
   {@const { says, to } = told(a)}
-  <div role="status">
-    <p>{says}{#if to === "scrobbling"} <a href={href({ page: "settings", tab: "history" })}>Open its settings</a>{:else if to === "server" && manage} <a href={href({ page: "server", tab: "sources" })}>See the server’s sources</a>{/if}</p>
-    <button type="button" class="round" aria-label="Put this away" onclick={() => { putAway(a); }}><Icon name="close" size={16} /></button>
-  </div>
+  <Strip putAway={() => { putAway(a); }}>{says}{#if to === "scrobbling"} <a href={href({ page: "settings", tab: "history" })}>Open its settings</a>{:else if to === "server" && manage} <a href={href({ page: "server", tab: "sources" })}>See the server’s sources</a>{/if}</Strip>
 {/each}
-
-<style>
-  div {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 10px 6px 28px;
-    background: var(--hover);
-    font-size: var(--size-small);
-  }
-  p {
-    flex: 1;
-    margin: 0;
-  }
-  a {
-    font-weight: 600;
-    text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    div {
-      padding-left: 18px;
-    }
-  }
-</style>

@@ -83,9 +83,7 @@ fn parse(source: ImportFormat, path: &Path, tx: &mpsc::Sender<ExternalListen>) -
         ImportFormat::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
         ImportFormat::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
         ImportFormat::YouTubeMusic => import::youtube_music::parse_path(path, &mut emit)?,
-        ImportFormat::Spotify => {
-            import::spotify::parse_reader(BufReader::new(open()?), import::spotify::Options::default(), &mut emit)?
-        }
+        ImportFormat::Spotify => import::spotify::parse_path(path, import::spotify::Options::default(), &mut emit)?,
     };
     Ok(report)
 }

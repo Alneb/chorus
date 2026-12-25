@@ -99,18 +99,23 @@ impl CoverUrl {
     }
 
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {
-        const WHAT: &str = "the cover";
-        let got = pictures_client()?.get(self.url.clone()).send().await;
-        let answer = got.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
-        let status = answer.status();
-        if !status.is_success() {
-            let message = format!("{WHAT}: its server answered {status}");
-            // Gone for good (404, 410): worth remembering; anything else may pass.
-            let gone = matches!(status.as_u16(), 404 | 410);
-            return Err(if gone { ProviderError::permanent(message) } else { ProviderError::transient(message) });
-        }
-        http::read_bytes(answer, Answer::Image, WHAT).await
+        fetch_picture(&self.url).await
     }
+}
+
+/// The picture at an address its caller checked.
+pub(crate) async fn fetch_picture(url: &Url) -> Result<Vec<u8>, ProviderError> {
+    const WHAT: &str = "the cover";
+    let got = pictures_client()?.get(url.clone()).send().await;
+    let answer = got.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
+    let status = answer.status();
+    if !status.is_success() {
+        let message = format!("{WHAT}: its server answered {status}");
+        // Gone for good (404, 410): worth remembering; anything else may pass.
+        let gone = matches!(status.as_u16(), 404 | 410);
+        return Err(if gone { ProviderError::permanent(message) } else { ProviderError::transient(message) });
+    }
+    http::read_bytes(answer, Answer::Image, WHAT).await
 }
 
 /// One client for every picture: its connection pool is kept, and the names it resolved outlive the

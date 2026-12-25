@@ -300,7 +300,7 @@ async fn far_behind_again_right_after_a_full_copy_is_replayed() {
     let many_changes = async |day: &str| {
         let kind = chorus_domain::device::DeviceKind::Scrobbler;
         let mut tx = server.store.write().await.unwrap();
-        for i in 0..2_100 {
+        for i in 0..10_100 {
             tx.create_device(server.user, &format!("{day} {i}"), kind, kind.default_scopes(), false).await.unwrap();
         }
         tx.commit().await.unwrap();
@@ -313,7 +313,7 @@ async fn far_behind_again_right_after_a_full_copy_is_replayed() {
     assert!(engine.pass().await.unwrap().snapshot, "copying is cheaper than replaying a day");
     many_changes("second").await;
     let r = engine.pass().await.unwrap();
-    assert!(!r.snapshot && r.changes >= 2_100, "{r:?}");
+    assert!(!r.snapshot && r.changes >= 10_100, "{r:?}");
     assert_eq!(r.cursor, *server.store.subscribe().borrow());
 }
 

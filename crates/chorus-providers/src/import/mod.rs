@@ -7,7 +7,7 @@
 //!   `.jsonl`, or the older single JSON array;
 //! * [`lastfm`] reads `user.getRecentTracks` JSON pages (one page, or an array of pages);
 //! * [`maloja`] reads `maloja_export_*.json`;
-//! * [`spotify`] reads the Extended Streaming History, `Streaming_History_Audio_*.json`;
+//! * [`spotify`] reads the Extended Streaming History, the zip or its `Streaming_History_Audio_*.json`;
 //! * [`youtube_music`] reads Google Takeout's history, the zip or the JSON out of it.
 //!
 //! **Streaming:** every parser reads through a `Read`er and hands rows to a callback one at a

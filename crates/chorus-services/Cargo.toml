@@ -28,6 +28,7 @@ walkdir.workspace = true
 rustix.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tracing.workspace = true
 thiserror.workspace = true
 serde.workspace = true

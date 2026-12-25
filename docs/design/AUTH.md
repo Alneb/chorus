@@ -172,7 +172,8 @@ client sends.
 
 Pairing signs in an app without typing a password into it, in every mode. It follows RFC 8628.
 
-1. The app calls `POST /api/auth/device/start` and shows an 8-letter code and the address `<public-url>/pair`.
+1. The app calls `POST /api/auth/device/start` and shows an 8-letter code and the address `<public-url>/pair`. The web app opens
+   the same page from Settings → Apps & passwords.
 2. A signed-in person opens the page, enters the code and sees the app's name, kind, address and age.
 3. They approve or refuse. Approving is always a deliberate action in a browser, never a link or a device key.
 4. The app, which polls `POST /api/auth/device/token`, receives its API key once.

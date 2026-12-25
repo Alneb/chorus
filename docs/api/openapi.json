@@ -30510,11 +30510,11 @@
           "person": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UserUid",
                 "description": "Give it to this person; a guest is one no more."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -35882,7 +35882,7 @@
           },
           "cover_lookup": {
             "type": "boolean",
-            "description": "Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent)."
+            "description": "Fetch covers nothing here has: from the Cover Art Archive (the albums' MusicBrainz ids are sent), and for suggestions\nfrom Deezer and Apple too (artist and title are sent)."
           },
           "download_dir": {
             "type": [
@@ -40247,27 +40247,11 @@
         }
       },
       "UploadState": {
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "sending"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "It is in the library, once the scan that follows has read it.",
-            "enum": [
-              "added"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "The library has this very file already.",
-            "enum": [
-              "here"
-            ]
-          }
+        "type": "string",
+        "enum": [
+          "sending",
+          "added",
+          "here"
         ]
       },
       "UseClaimIn": {
