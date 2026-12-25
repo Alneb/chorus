@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET explicit = 1 WHERE id = ? AND explicit = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "5ba78494142ade2cb93693b210d907de213106fa4285bc6d325bd3cf6ec19a57"
+}

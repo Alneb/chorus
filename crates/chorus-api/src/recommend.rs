@@ -19,7 +19,7 @@ use chorus_wire::discover::{
 };
 use chorus_wire::plays::HeardSong;
 use chorus_wire::taste_map::{FreshPlace, MapArea, MapPlace, TasteMapDto, YearPlays};
-use chorus_wire::whole::{BecauseSongDto, FullTrackDto};
+use chorus_wire::whole::{BecauseSongDto, FullTrackDto, PlayWithDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
 

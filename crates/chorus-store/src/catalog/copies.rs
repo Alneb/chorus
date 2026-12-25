@@ -28,6 +28,7 @@ pub struct CopyChoice {
 }
 
 /// One copy of a recording (the format selector's row).
+#[expect(clippy::struct_excessive_bools, reason = "each is a property of the copy by itself")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyRow {
     pub id: Id<entity::Copy>,
