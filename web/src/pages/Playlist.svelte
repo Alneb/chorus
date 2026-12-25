@@ -60,7 +60,7 @@
   const why = (e: Entry): Cause | undefined => (playing(e) !== undefined && !guessed(e.song) ? undefined : causeOf(e.song));
 
   /** The songs in the order chosen; they play in the order shown. A best guess is a song like the
-   *  others, with its “Guess”. What isn't found yet stands in its place in the list's own order, else last. */
+   *  others, with its “?”. What isn't found yet stands in its place in the list's own order, else last. */
   function here(entries: readonly Entry[]): Row[] {
     const all = entries.map((entry): Row => {
       const track = playing(entry);
@@ -123,7 +123,7 @@
 
   const named = (r: Row): Pick<Track, "title" | "artist" | "album"> => r.track ?? { title: r.entry.hints.title ?? "", artist: r.entry.hints.artist ?? "", album: r.entry.hints.album ?? "" };
 
-  /** The “Guess” of a row that is the best guess; the answer is kept when the list is one's own. */
+  /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */
   function doubt(rows: readonly Row[], i: number, mine: boolean): ((e: MouseEvent) => void) | undefined {
     const s = rows[i]?.entry.song;
     const entry = rows[i]?.entry;

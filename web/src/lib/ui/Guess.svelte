@@ -9,15 +9,21 @@
   const { title, open, skipped = false }: Props = $props();
 </script>
 
-<button type="button" tabindex={skipped ? -1 : undefined} title="Chorus is not sure that this is the right song. Press to say which one it is." aria-label="{title} is only a guess: say which song it is" onclick={(e) => { e.stopPropagation(); open(e); }}>Guess</button>
+<button type="button" tabindex={skipped ? -1 : undefined} title="Chorus is not sure that this is the right song. Press to say which one it is." aria-label="{title} is only a guess: say which song it is" onclick={(e) => { e.stopPropagation(); open(e); }}>?</button>
 
 <style>
   button {
-    margin-inline-start: 6px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin-inline-start: 5px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--hover);
+    font-weight: 700;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1;
+    vertical-align: middle;
   }
 </style>

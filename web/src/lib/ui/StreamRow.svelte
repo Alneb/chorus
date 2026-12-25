@@ -41,7 +41,7 @@
     start?: (t: Track) => void;
     /** Why it is proposed, in the place of the album; `all`: the same in full. */
     why?: { says: string; all: string } | undefined;
-    /** It is the best guess: a “Guess” says so, and shows what else it could be. */
+    /** It is the best guess: a “?” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
   const { title, artists, album = "", mark, note, why, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
