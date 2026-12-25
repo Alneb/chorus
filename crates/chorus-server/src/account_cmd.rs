@@ -90,15 +90,7 @@ pub enum DeviceCmd {
 /// `chorusd user …`.
 pub async fn users(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
     match cmd {
-        UserCmd::Add { name, admin, share } => {
-            let name = chorus_domain::user::UserName::parse(&name)?;
-            let mut tx = store.write().await?;
-            let made = if share { tx.create_user(&name, admin).await } else { tx.new_account(&name, admin).await };
-            let id = made.with_context(|| format!("creating user `{name}`"))?;
-            tx.commit().await?;
-            let uid = store.user_by_id(id).await?.with_context(|| format!("user `{name}` vanished"))?.uid;
-            println!("user {name} created ({uid})");
-        }
+        UserCmd::Add { name, admin, share } => add_user(store, &name, admin, share).await?,
         UserCmd::Passwd { name, password_stdin } => {
             let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
             let password = read_new_password(password_stdin)?;
@@ -156,6 +148,17 @@ pub async fn users(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
         }
         UserCmd::List => list_users(store).await?,
     }
+    Ok(())
+}
+
+async fn add_user(store: &Store, name: &str, admin: bool, share: bool) -> anyhow::Result<()> {
+    let name = chorus_domain::user::UserName::parse(name)?;
+    let mut tx = store.write().await?;
+    let made = if share { tx.create_user(&name, admin).await } else { tx.new_account(&name, admin).await };
+    let id = made.with_context(|| format!("creating user `{name}`"))?;
+    tx.commit().await?;
+    let uid = store.user_by_id(id).await?.with_context(|| format!("user `{name}` vanished"))?.uid;
+    println!("user {name} created ({uid})");
     Ok(())
 }
 

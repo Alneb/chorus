@@ -7,12 +7,12 @@ and is then used by the TUI and the rest of clients")._
 
 ## Summary
 - API operations: **316**
-- called by client-core: **270 of 316 (85 %)**
-- reached from the TUI (through client-core): **118 of 316 (37 %)** certain, at most 139 counting ambiguous names
+- called by client-core: **271 of 316 (86 %)**
+- reached from the TUI (through client-core): **119 of 316 (38 %)** certain, at most 140 counting ambiguous names
 - called by the web: **306 of 316 (97 %)**
-- client-core public functions the TUI reaches: **405 of 985 (41 %)** certain, at most 703
-- client code: client-core 33,691 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (217: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- client-core public functions the TUI reaches: **406 of 986 (41 %)** certain, at most 704
+- client code: client-core 33,844 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (219: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -73,7 +73,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/apps/{device}/command` | `steer_app` | `Api::steer_app` | — | yes |
 | `POST /api/apps/{device}/hand` | `hand_app` | `Api::hand_app` | — | yes |
 | `POST /api/apps/{device}/take` | `take_app` | `Api::take_app` | — | yes |
-| `POST /api/auth/device/approve` | `device_approve` | — | — | yes |
+| `POST /api/auth/device/approve` | `device_approve` | `sign_in_here::approve` | yes | yes |
 | `POST /api/auth/device/deny` | `device_deny` | — | — | yes |
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
 | `POST /api/auth/device/start` | `device_start` | `Server::pair_start` | yes | yes |

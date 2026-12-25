@@ -75,12 +75,6 @@
   ],
   "query": "SELECT c.id AS \"id!: i64\", c.provenance AS \"p!: String\", c.service FROM copy c WHERE c.kind = 'local'"
  },
- "131fa64ab262": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT json_extract(j.value, '$[0]') AS \"track!: i64\", c.id AS \"id!: i64\", c.codec AS \"codec!: String\", c.bitrate_kbps, c.provenance AS \"provenance!: String\", c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\", (c.track_id = t.id OR c.id IS json_extract(j.value, '$[1]')) IS TRUE AS \"own!: bool\" FROM json_each(?1) j JOIN track t ON t.id = json_extract(j.value, '$[0]') JOIN copy c ON c.recording_id = t.recording_id WHERE c.playable = 1 AND (?2 = 0 OR c.kind IN ('cached', 'remote')) ORDER BY 1, c.id"
- },
  "135de6e9a8d4": {
   "plan": [
    "scan artist_credit_part by an index"
@@ -175,12 +169,6 @@
    "scan recording"
   ],
   "query": "UPDATE recording SET owned = 1 - owned WHERE owned <> EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.kind = 'local' AND c.status = 'present') RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\""
- },
- "25d53df17247": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT ar.uuid AS \"uuid!: String\" FROM artist ar WHERE ar.id IN (SELECT artist_id FROM artist_alias WHERE key = ?) ORDER BY (SELECT COUNT(*) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id WHERE p.artist_id = ar.id AND r.owned = 1) DESC, ar.id LIMIT 1"
  },
  "279d4fa4a0fb": {
   "plan": [

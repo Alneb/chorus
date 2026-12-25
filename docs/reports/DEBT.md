@@ -80,8 +80,8 @@ drift (the gate's rustfmt stage already fails on any).
 
 <details><summary>every location</summary>
 
-- `crates/chorus-auth/src/device_flow.rs:239 clippy::expect_used`
-- `crates/chorus-auth/src/device_flow.rs:256 clippy::expect_used, clippy::missing_panics_doc`
+- `crates/chorus-auth/src/device_flow.rs:262 clippy::expect_used`
+- `crates/chorus-auth/src/device_flow.rs:279 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-client-core/src/accent.rs:68 clippy::many_single_char_names`
 - `crates/chorus-client-core/src/accent.rs:89 clippy::many_single_char_names`
 - `crates/chorus-client-core/src/accent.rs:110 clippy::cast_possible_truncation, clippy::cast_sign_loss`
@@ -347,7 +347,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
 - `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:523-528 (6 lines)`
-- `crates/chorus-services/src/playlists.rs:421-426 = crates/chorus-services/src/playlists.rs:457-462 (6 lines)`
+- `crates/chorus-services/src/playlists.rs:424-429 = crates/chorus-services/src/playlists.rs:460-465 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
