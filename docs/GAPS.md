@@ -462,12 +462,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 51 | 9 | 3 | 63 |
+| B: discovery and streaming | 51 | 10 | 2 | 63 |
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
 | F: later | 24 | 11 | 18 | 53 |
-| **all** | 304 | 40 | 29 | 373 |
+| **all** | 304 | 41 | 28 | 373 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -478,7 +478,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 19 | 1 | 2 | 22 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 48 | 10 | 3 | 61 |
+| M8 | 48 | 11 | 2 | 61 |
 | M9 | 6 | 1 | 1 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
