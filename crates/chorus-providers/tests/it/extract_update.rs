@@ -349,5 +349,5 @@ async fn a_set_is_not_blamed_for_youtubes_refusals() {
     assert_eq!((counted.answers >= 12, counted.failures), (true, 0), "{counted:?}");
     r.updater.watch_tick().await;
     assert_eq!(r.layout.current(), Some(to));
-    assert!(r.updater.status().await.failed.is_empty());
+    assert_eq!(r.updater.status().await.failed, Vec::<EnvName>::new());
 }
