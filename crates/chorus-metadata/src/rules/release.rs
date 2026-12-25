@@ -517,7 +517,9 @@ mod tests {
     #[test]
     fn all_titles_in_their_places_are_proof_without_lengths() {
         let unmeasured = |mut all: Vec<Facts>| {
-            all.iter_mut().for_each(|t| t.length = None);
+            for t in &mut all {
+                t.length = None;
+            }
             all
         };
         let q = query("Untrue", "Burial", untrue());
@@ -555,10 +557,14 @@ mod tests {
         assert!(!sure(of("Hunters' Jazz", list("歌", 5))), "one song is of another length");
         assert!(!sure(of("Gatherers' Jazz", list("歌", 0))), "another album's title");
         let mut instrumental = list("Song", 0);
-        instrumental.iter_mut().for_each(|t| t.title = t.title.take().map(|n| format!("{n} (Instrumental)")));
+        for t in &mut instrumental {
+            t.title = t.title.take().map(|n| format!("{n} (Instrumental)"));
+        }
         assert!(!sure(of("Hunters' Jazz", instrumental)), "the same lengths without the voice");
         let mut unplaced = list("歌", 0);
-        unplaced.iter_mut().for_each(|t| t.track_position = None);
+        for t in &mut unplaced {
+            t.track_position = None;
+        }
         assert!(!sure(of("Hunters' Jazz", unplaced)));
         let few = query("Hunters' Jazz", "Quintet", list("Song", 0)[..5].to_vec());
         assert!(!matches!(run(&few, &[of("Hunters' Jazz", list("歌", 0)[..5].to_vec())]), Decision::Sure(_)));
