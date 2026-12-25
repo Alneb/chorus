@@ -129,6 +129,10 @@ async fn a_guest_is_told_why_nothing_is_saved_on_the_server() {
     let (status, why) = w.ask(&w.guest, "POST", "/api/downloads", Some(ask)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(id(&why["error"]).contains("your account can't save music on the server"), "{why}");
+    for (kind, wanted) in [("subsonic_app", StatusCode::FORBIDDEN), ("scrobbler", StatusCode::CREATED)] {
+        let (status, why) = w.ask(&w.guest, "POST", "/api/devices", Some(json!({"name": kind, "kind": kind}))).await;
+        assert_eq!(status, wanted, "{kind}: {why}");
+    }
 }
 
 /// What is asked for by its name, not by an id, is answered as for a song that is nowhere.

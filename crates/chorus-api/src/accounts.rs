@@ -22,6 +22,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};
 use chorus_auth::{AuthError, app_password};
+use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{DeviceId, DeviceUid, UserId, UserUid};
 use chorus_domain::scope::{AdminScope, Scope};
 use chorus_domain::secret::Secret;
@@ -250,13 +251,18 @@ pub async fn devices(State(state): State<Arc<ApiState>>, Person(me): Person) -> 
 #[utoipa::path(post, operation_id = "account_create_device", path = "/api/devices", tag = "accounts", request_body = NewDevice,
     security(("session" = [])),
     responses((status = 201, body = NewDeviceKey), (status = 400, body = ErrorBody, description = "a blank or too long name"),
-        (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
+        (status = 403, body = ErrorBody, description = "a device key, a cross-site request, or a guest's app that plays files"),
         (status = 409, body = ErrorBody, description = "you already have a device by that name")))]
 pub async fn create_device(
     State(state): State<Arc<ApiState>>,
     Person(me): Person,
     Json(body): Json<NewDevice>,
 ) -> Result<(StatusCode, Json<NewDeviceKey>), ApiError> {
+    if me.standing.is_guest() && matches!(body.kind, DeviceKind::SubsonicApp | DeviceKind::JellyfinApp) {
+        return Err(ApiError::NotAllowed(
+            "this kind of app plays files on the server, and a guest has none: use chorus's own app or the browser",
+        ));
+    }
     let new = match state.svc().accounts().register_device(me.id, &body.name, body.kind).await {
         Ok(n) => n,
         Err(e @ AuthError::DeviceName(_)) => return Err(ApiError::Invalid(e.to_string())),

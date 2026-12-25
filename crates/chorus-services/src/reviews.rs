@@ -157,7 +157,7 @@ impl Recommend<'_> {
     /// The magazines somebody who sees this shelf chose.
     pub async fn reviewers_chosen(&self) -> Result<Reviewers> {
         let mut all = Reviewers::default();
-        for u in self.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+        for u in self.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
             all = all.and(self.store.user_settings(u.user.id).await?.reviewers);
         }
         Ok(all)
