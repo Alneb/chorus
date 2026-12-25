@@ -263,8 +263,11 @@ fn is_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 100 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-/// The `{…}` within the brackets of `if (window.Downloads) { Downloads.statResult( {…} ) };`.
+/// The `{…}` within the brackets of `if (window.Downloads) { Downloads.statResult( {…} ) };`, or alone.
 fn object(told: &str) -> Option<&str> {
+    if told.trim_start().starts_with('{') {
+        return Some(told.trim());
+    }
     let inner = &told[told.find("statResult")?..];
     let (from, to) = (inner.find('{')?, inner.rfind(')')?);
     let inner = inner.get(from..to)?;
@@ -416,6 +419,14 @@ mod tests {
             assert!(Session::parse(odd).is_none(), "{odd}");
         }
         assert!(!format!("{:?}", Session::parse(value)).contains("abc123"));
+    }
+
+    #[test]
+    fn a_ready_files_address_is_read_in_its_script_or_alone() {
+        for told in [r#"if ( window.Downloads ) { Downloads.statResult ( {"a":"b)"} ) };"#, " {\"a\":\"b)\"}\n"] {
+            assert_eq!(object(told), Some(r#"{"a":"b)"}"#), "{told}");
+        }
+        assert_eq!(object("<html>"), None);
     }
 
     #[test]
