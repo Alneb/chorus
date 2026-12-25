@@ -200,15 +200,20 @@ async fn read_answers(running: Live, mut out: BufReader<tokio::process::ChildStd
             },
         }
     }
-    running.dead.store(true, Ordering::SeqCst);
+    // Whoever ended it said so before: retired for another, or killed with a reason logged.
+    let ended_here = running.dead.swap(true, Ordering::SeqCst);
     lock(&running.pending).clear();
-    let status = running.child.lock().await.wait().await;
+    say_exit(running.child.lock().await.wait().await, ended_here);
+}
+
+fn say_exit(status: std::io::Result<std::process::ExitStatus>, ended_here: bool) {
     match status {
         Ok(s) if s.success() => info!(stage = "exit", "the extractor exited"),
         // SIGTERM: the server is stopping and takes its extractor along.
         Ok(s) if std::os::unix::process::ExitStatusExt::signal(&s) == Some(15) => {
             info!(stage = "exit", "the extractor was stopped");
         }
+        Ok(_) if ended_here => info!(stage = "exit", "the extractor was ended by the server"),
         Ok(s) => warn!(stage = "exit", status = %s, "the extractor exited with a failure"),
         Err(e) => warn!(stage = "exit", error = %e, "the extractor's exit status is unknown"),
     }

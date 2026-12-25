@@ -539,8 +539,8 @@ mod tests {
     /// A game's soundtrack: MusicBrainz has the Japanese titles, and the company as the artist.
     #[test]
     fn all_lengths_in_their_places_are_proof_with_other_titles_and_another_artist() {
-        let list = |name: &str, more: u32| -> Vec<Facts> {
-            let all = [322, 255, 287, 279, 326, 234];
+        let list = |name: &str, more: u64| -> Vec<Facts> {
+            let all = [322_u64, 255, 287, 279, 326, 234];
             (1u32..)
                 .zip(all)
                 .map(|(n, s)| track(n, &format!("{name} {n}"), if n == 6 { s + more } else { s }))
@@ -576,9 +576,9 @@ mod tests {
         assert_eq!(m.recordings.iter().map(|r| r.ours).collect::<Vec<_>>(), [0, 1, 2]);
 
         // Two of three name the same recording: the odd one is an edition with another mix.
-        let c = record("c", "g", "Untrue", "Burial", untrue());
+        let third = record("c", "g", "Untrue", "Burial", untrue());
         let [a, b] = both;
-        let all = [b, a, c];
+        let all = [b, a, third];
         let Decision::Sure(m) = run(&q, &all) else { panic!() };
         assert_eq!(
             (m.recordings.len(), m.recordings[3].external_id.as_str()),

@@ -219,12 +219,14 @@ fn is_env(p: &Path) -> bool {
     p.join("bin").join("python").exists() && p.join("pyvenv.cfg").is_file()
 }
 
-/// The environment to run, by the order in the module docs.
+/// The environment to run, by the order in the module docs. The updater's own by its folder and not by the `current`
+/// link: the updater knows it by that, and would replace it at its first look.
 pub fn find_env(args: &DiscoverArgs, data: &Path) -> Option<PathBuf> {
     if let Some(p) = &args.extract_env {
         return Some(p.clone());
     }
-    [data.join("current"), PathBuf::from(IMAGE_ENV)].into_iter().find(|p| is_env(p))
+    let current = std::fs::canonicalize(data.join("current")).ok();
+    current.into_iter().chain([PathBuf::from(IMAGE_ENV)]).find(|p| is_env(p))
 }
 
 /// The sidecar's code, by the order in the module docs.
@@ -465,7 +467,7 @@ fn updater(
     let installer = Arc::new(Uv { uv, python, requirements, cache: data.join("uv-cache") });
     let state = Arc::new(DbState::new(store.clone()));
     let cfg = Config::new(Layout::new(data), state, Pypi::new(http.clone(), &args.extract_index), installer, http);
-    Some(Updater::new(cfg, x.clone()))
+    Some(Updater::new(cfg, x.clone()).with_baseline(Path::new(IMAGE_ENV)))
 }
 
 /// `chorusd extract …`.
@@ -749,4 +751,31 @@ pub fn looking_for_saved(
         })
     })
     .woken_by(wake)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    #[derive(Parser)]
+    struct Line {
+        #[command(flatten)]
+        args: DiscoverArgs,
+    }
+
+    /// By its link, the updater took the running environment for another one and restarted it after every start.
+    #[test]
+    fn the_updaters_environment_goes_by_its_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = std::fs::canonicalize(dir.path()).unwrap();
+        let env = data.join("envs").join("2026.1.1-1.0.0-0.1.0");
+        std::fs::create_dir_all(env.join("bin")).unwrap();
+        std::fs::write(env.join("bin").join("python"), "").unwrap();
+        std::fs::write(env.join("pyvenv.cfg"), "").unwrap();
+        std::os::unix::fs::symlink("envs/2026.1.1-1.0.0-0.1.0", data.join("current")).unwrap();
+        let args = Line::parse_from(["chorusd"]).args;
+        assert_eq!(find_env(&args, &data), args.extract_env.clone().or(Some(env)));
+    }
 }

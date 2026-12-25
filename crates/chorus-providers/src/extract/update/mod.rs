@@ -25,7 +25,7 @@ pub mod layout;
 pub mod pypi;
 pub mod state;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -229,8 +229,8 @@ pub async fn set_hold(
 pub struct Updater {
     cfg: Config,
     extractor: Extractor,
-    /// The environment the server started with when it isn't one of the updater's (the image's
-    /// baseline): where a rollback with no `previous` goes.
+    /// The environment the server started with when it isn't one of the updater's, else the image's
+    /// ([`Self::with_baseline`]): where a rollback with no `previous` goes.
     fallback: Option<Launch>,
     busy: tokio::sync::Mutex<()>,
     alerts: Mutex<Vec<UpdateAlert>>,
@@ -258,10 +258,23 @@ impl Updater {
         &self.cfg.layout
     }
 
-    /// The launch for one of the updater's sets: the running launch's settings, its folders.
+    /// The image's own environment, for a rollback of the only set there is when the server started with that set.
+    #[must_use]
+    pub fn with_baseline(mut self, env: &Path) -> Self {
+        if self.fallback.is_none() && env.is_dir() {
+            self.fallback = Some(self.launch_in(env.to_owned()));
+        }
+        self
+    }
+
+    /// The launch for one of the updater's sets.
     fn launch_for(&self, name: &EnvName) -> Launch {
+        self.launch_in(self.cfg.layout.env(name))
+    }
+
+    /// The running launch's settings, with another environment's folders.
+    fn launch_in(&self, dir: PathBuf) -> Launch {
         let base = self.extractor.launch();
-        let dir = self.cfg.layout.env(name);
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
         let mut l = Launch::for_env(&dir, &base.source, &base.cache_dir, base.sandbox.clone());
         l.js = base.js;
@@ -540,7 +553,7 @@ impl Updater {
                 Some(prev)
             }
             Ok(None) => {
-                // No previous set of ours: back to the environment the server started with.
+                // No previous set of ours: back to the baseline.
                 let _ = std::fs::remove_file(self.cfg.layout.current_link());
                 if let Some(l) = &self.fallback {
                     self.extractor.relaunch(l.clone()).await;
