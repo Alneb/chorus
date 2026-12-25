@@ -230,12 +230,16 @@ fn recording_query(f: &Facts) -> Option<String> {
         return Some(format!("isrc:{isrc}"));
     }
     let title = Title::parse(f.title.as_deref()?);
-    Some(format!("{} AND ({})", titled("recording", &title), by_any(&f.artists)?))
+    Some(format!("{} AND ({})", titled("recording", &title), by_any(f)?))
 }
 
-/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do.
-fn by_any(artists: &[String]) -> Option<String> {
-    let terms = artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do. By name and by the ids known,
+/// as MusicBrainz may write the name in another script.
+fn by_any(f: &Facts) -> Option<String> {
+    let names = f.artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+    // Unquoted, so only what is an id.
+    let ids = f.artist_mbids.iter().filter(|id| chorus_domain::id::Mbid::<()>::parse(id).is_ok());
+    let terms = names.chain(ids.take(3).map(|id| format!("arid:{id}")));
     let terms = terms.collect::<Vec<_>>().join(" OR ");
     (!terms.is_empty()).then_some(terms)
 }
@@ -245,7 +249,7 @@ fn by_any(artists: &[String]) -> Option<String> {
 fn text_query(f: &Facts) -> Option<String> {
     let title = album_title(f.title.as_deref()?);
     let title = titled("release", &title);
-    Some(match by_any(&f.artists) {
+    Some(match by_any(f) {
         Some(artists) => format!("{title} AND ({artists})"),
         None => title,
     })

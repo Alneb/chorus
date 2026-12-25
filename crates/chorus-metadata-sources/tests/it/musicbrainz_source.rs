@@ -232,6 +232,22 @@ async fn a_song_is_searched_by_either_name_of_its_title() {
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
 }
 
+/// An artist known by id is found under a name in another script too; what is no id never gets into the question.
+#[tokio::test]
+async fn an_artist_is_asked_for_by_the_id_known() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
+    let facts = Facts {
+        title: Some("Marea".into()),
+        artists: vec!["Hana Kato".into()],
+        artist_mbids: vec![ID.into(), "x OR artist:y".into()],
+        ..Facts::default()
+    };
+    let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
+    source(&m).candidates(&q, 5).await.unwrap();
+    let asked = format!(r#"recording:"Marea" AND (artist:"Hana Kato" OR artistname:"Hana Kato" OR arid:{ID})"#);
+    assert_eq!(m.seen()[0].param("query").unwrap(), asked);
+}
+
 /// G-483: a disc id is on several releases; the disc's own barcode decides, else the official one with a cover.
 #[tokio::test]
 async fn an_audio_cd_is_found_by_its_disc_id() {

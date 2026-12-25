@@ -282,7 +282,12 @@ pub(super) fn by_isrc(isrc: &str) -> Facts {
 }
 
 pub(super) fn by_text(ours: &Facts) -> Facts {
-    Facts { title: ours.title.clone(), artists: ours.artists.clone(), ..Facts::default() }
+    Facts {
+        title: ours.title.clone(),
+        artists: ours.artists.clone(),
+        artist_mbids: ours.artist_mbids.clone(),
+        ..Facts::default()
+    }
 }
 
 /// Whether the answers so far leave nothing to ask of this kind.

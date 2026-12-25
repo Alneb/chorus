@@ -128,7 +128,9 @@ impl Ask {
                 })
             }
             Self::Text => {
-                only(Facts { title: f.title.clone(), artists: f.artists.clone(), ..Facts::default() }, Vec::new())
+                let (title, artists) = (f.title.clone(), f.artists.clone());
+                let artist_mbids = f.artist_mbids.clone();
+                only(Facts { title, artists, artist_mbids, ..Facts::default() }, Vec::new())
             }
         }
     }
@@ -468,7 +470,7 @@ fn holding_ours(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
 /// Those by one of our artists go before the rest; the source's own order breaks ties.
 fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
     let core = |f: &Facts| {
-        let title = chorus_metadata::normal::Title::parse(f.title.as_deref().unwrap_or_default());
+        let title = chorus_metadata::rules::album_title::album_title(f.title.as_deref().unwrap_or_default());
         fold(title.core_key().as_str())
     };
     let wanted = core(&ours.facts);

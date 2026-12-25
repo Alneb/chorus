@@ -214,6 +214,7 @@ impl Store {
             title: Some(r.title),
             credit: Some(credit.printed),
             artists: credit.artists.iter().map(|(_, name)| name.clone()).collect(),
+            artist_mbids: self.artist_mbids(credit.artists.iter().map(|(id, _)| *id)).await?,
             mbid: r.mbid,
             barcode: r.barcode,
             date,
@@ -311,7 +312,23 @@ impl Store {
             sqlx::query_scalar!("SELECT text FROM release_alias WHERE release_id = ? AND is_primary = 1", release)
                 .fetch_optional(self.reader())
                 .await?;
+        facts.artist_mbids =
+            self.artist_mbids(self.credited_on(recording).await?.into_iter().map(|(id, _)| id)).await?;
         Ok(Some(facts))
+    }
+
+    /// The MusicBrainz ids known of these artists, by their files' tags or by a match.
+    async fn artist_mbids(&self, artists: impl Iterator<Item = i64>) -> Result<Vec<String>> {
+        let ids = crate::browse::id_list(&artists.collect::<Vec<_>>())?;
+        Ok(sqlx::query_scalar(
+            "SELECT mbid FROM artist WHERE id IN (SELECT value FROM json_each(?1)) AND mbid IS NOT NULL
+             UNION
+             SELECT external_id FROM source_link WHERE artist_id IN (SELECT value FROM json_each(?1))
+                AND source = 'musicbrainz' AND kind = 'artist' AND state = 'linked'",
+        )
+        .bind(ids)
+        .fetch_all(self.reader())
+        .await?)
     }
 
     async fn release_track_facts(&self, release: i64) -> Result<(Vec<Facts>, Vec<i64>)> {
