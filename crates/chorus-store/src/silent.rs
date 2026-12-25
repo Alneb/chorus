@@ -45,7 +45,7 @@ impl Store {
         let tried: Vec<i64> = tried.iter().map(|r| r.raw()).collect();
         let rows: Vec<i64> = sqlx::query_scalar(
             "WITH person (id, library) AS (
-                 SELECT u.id, iif(u.guest = 1, 0, coalesce(u.library_id, (SELECT min(id) FROM library))) FROM user u
+                 SELECT u.id, iif(u.guest = 1, 0, coalesce(u.library_id, 0)) FROM user u
              ), kept (person, recording, at) AS (
                  SELECT p.owner_id, e.recording_id, e.added_at FROM playlist_entry e JOIN playlist p ON p.id = e.playlist_id
                  UNION ALL
@@ -85,9 +85,9 @@ impl WriteTx {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::UserName;
     use chorus_domain::playlist::EntryMatch;
     use chorus_domain::time::DurationMs;
+    use chorus_domain::user::UserName;
 
     use crate::library::TagArtist;
     use crate::remote::TrackPlace;

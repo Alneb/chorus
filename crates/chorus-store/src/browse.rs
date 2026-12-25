@@ -684,7 +684,7 @@ pub(crate) async fn served_copies(
     // A play is written over a connection that sees every library.
     let library = match (crate::own_library::here(), u) {
         (Some(asker), _) => Some(asker.library.raw()),
-        (None, Some(u)) => crate::guest::nobodys_library(conn, u).await?,
+        (None, Some(u)) => crate::guest::library_kept_to(conn, u).await?,
         (None, None) => None,
     };
     // Each track's playable copies, and its pinned copy (it may be another track's copy of the
