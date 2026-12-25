@@ -269,12 +269,12 @@ async fn performing(store: &Store, works: &[&str]) -> Id<Recording> {
 
 #[tokio::test]
 async fn a_songs_story_is_the_article_of_its_work() {
-    let story = vec![
+    let article = vec![
         (FieldId::ReleaseGroup(ReleaseGroupField::Description), "A song about a game."),
         (FieldId::ReleaseGroup(ReleaseGroupField::Link), "wikipedia https://en.wikipedia.org/wiki/Archangel"),
     ];
     let wikidata = || {
-        let says = HashMap::from([(UNTRUE, story.clone())]);
+        let says = HashMap::from([(UNTRUE, article.clone())]);
         Arc::new(Scripted { source: Some(Source::Wikidata), says, ..Scripted::default() })
     };
     // What is said, and how often it was asked for when the page is opened twice.
