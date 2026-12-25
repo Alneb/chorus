@@ -205,12 +205,16 @@ fn as_wanted(status: StatusCode, headers: &HeaderMap, wanted: Wanted) -> Result<
     if right { Ok(()) } else { Err(Trouble::Down(http::clip(&format!("it sent {kind:?} instead")))) }
 }
 
-/// YouTube's reason in the `body` of an error, when it is about this one video: removed, private, not for this country
-/// or age. Any other ("Sign in to confirm you're not a bot") is the site's own trouble.
-fn no_such_video(body: &str) -> Option<String> {
-    let why = serde_json::from_str::<Video>(body).ok()?.error?;
+/// The reason in the `body` of an error: the site's own, or what YouTube told it.
+fn reason_in(body: &str) -> Option<String> {
+    serde_json::from_str::<Video>(body).ok()?.error
+}
+
+/// Whether YouTube's reason is about this one video: removed, private, not for this country or age. Any other ("Sign in
+/// to confirm you're not a bot") is the site's own trouble.
+fn about_the_video(why: &str) -> bool {
     let said = why.to_lowercase();
-    ["this video", "video unavailable", "confirm your age"].iter().any(|w| said.contains(w)).then(|| http::clip(&why))
+    ["this video", "video unavailable", "confirm your age"].iter().any(|w| said.contains(w))
 }
 
 fn kind_of(headers: &HeaderMap) -> String {
@@ -546,10 +550,13 @@ impl Mirrors {
         }
         let body = http::read_body(answer, Answer::Page, &mirror.name).await.map_err(|e| Trouble::Down(e.message))?;
         if let Err(trouble) = judged {
-            let Some(why) = no_such_video(&body) else { return Err(trouble) };
+            let Some(why) = reason_in(&body) else { return Err(trouble) };
+            if !about_the_video(&why) {
+                return Err(Trouble::Down(http::clip(&format!("{}: {why}", trouble.why()))));
+            }
             // The site itself is well.
             health::ok(&mirror.name);
-            return Err(Trouble::Song(why));
+            return Err(Trouble::Song(http::clip(&why)));
         }
         let video: Video =
             serde_json::from_str(&body).map_err(|e| Trouble::Down(http::clip(&format!("unreadable answer: {e}"))))?;
