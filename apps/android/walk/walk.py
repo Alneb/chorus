@@ -1038,6 +1038,50 @@ def a_download_asked_for_without_a_network(p: Phone) -> None:
     look(p, "download-came")
 
 
+def upload_the_music_folder(p: Phone) -> None:
+    """In Android's own page of files, which opens where it was last."""
+    p.tap("Upload a folder")
+    until = time.monotonic() + 30
+    while True:
+        said = {n.says for n in p.nodes()}
+        use = next((s for s in said if s.lower() == "use this folder"), None)
+        if use and "Paper Birds" in said:
+            break
+        if time.monotonic() > until:
+            look(p, "upload-folder-FAILED")
+            raise Missing("the phone's Music folder doesn't open")
+        if use and "Music" in said:
+            p.tap("Music")
+        time.sleep(1)
+    look(p, "upload-folder")
+    p.tap(use)
+    p.tap("Allow" if p.find("Allow") else "ALLOW")
+
+
+@step
+def ones_own_music_goes_into_the_library(p: Phone) -> None:
+    """A folder of this phone; and once more without a network, where it waits and goes on by itself."""
+    p.shell("mkdir -p /sdcard/Music && cp -r '/data/local/tmp/Paper Birds' /sdcard/Music/")
+    library(p)
+    p.tap("Downloads")
+    p.tap("The server")
+    p.see("Upload a folder", 30)
+    look(p, "upload")
+    upload_the_music_folder(p)
+    p.see("2 songs added", 90)
+    look(p, "upload-done")
+    p.shell("cp -r /data/local/tmp/Kites /sdcard/Music/")
+    with no_network(p):
+        upload_the_music_folder(p)
+        p.see("Waiting for the server", 150)
+        look(p, "upload-waits")
+    p.see("1 song added", 200)
+    look(p, "upload-came")
+    album(p, "Paper Birds")
+    p.see("Crease")
+    look(p, "upload-album")
+
+
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
     """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot

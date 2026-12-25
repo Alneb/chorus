@@ -239,6 +239,7 @@ class Model(private val context: Context) : Listener {
   private fun online(on: Boolean) {
     online = on
     core.online(on)
+    if (on) uploads.goOn()
   }
 
   /** What the phone said of its network before there was a core to hear it. */

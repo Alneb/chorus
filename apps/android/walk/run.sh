@@ -14,14 +14,15 @@ work=$(mktemp -d)
 cleanup() {
   "$engine" logs "$name" > "$here/shots/server.log" 2>&1 || true
   "$engine" rm -f "$name" > /dev/null 2>&1 || true
-  "$engine" run --rm -v "$work:/work" --security-opt label=disable --user 0 --entrypoint rm "$image" -rf /work/data /work/music > /dev/null 2>&1 || true
+  "$engine" run --rm -v "$work:/work" --security-opt label=disable --user 0 --entrypoint rm "$image" -rf /work/data /work/music /work/own > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
-mkdir -p "$work/music" "$work/data" "$here/shots"
-chmod 777 "$work" "$work/music" "$work/data"
+mkdir -p "$work/music" "$work/data" "$work/own" "$here/shots"
+chmod 777 "$work" "$work/music" "$work/data" "$work/own"
 run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
 "${run[@]}" --rm -v "$here/library.sh:/library.sh:ro" --entrypoint sh "$image" /library.sh /music
+"${run[@]}" --rm -v "$here/own.sh:/own.sh:ro" -v "$work/own:/own" --entrypoint sh "$image" /own.sh /own
 "${run[@]}" --rm --entrypoint chorusd "$image" user add owner --admin > /dev/null
 echo demo-password | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd owner --password-stdin > /dev/null
 # Some plays of long ago, of songs that aren't here: the history has something to look through, the other pages don't change.
@@ -51,4 +52,5 @@ adb shell settings put secure show_ime_with_hard_keyboard 0
 adb uninstall org.chorus.android.debug > /dev/null 2>&1 || true
 adb install "$apk"
 adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATIONS || true
+for album in "Paper Birds" Kites; do adb push "$work/own/$album" /data/local/tmp/; done
 python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"
