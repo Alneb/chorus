@@ -134,6 +134,37 @@ fn a_name_written_title_first_is_asked_about_too() {
 }
 
 #[test]
+fn what_a_download_adds_to_a_name_is_left_out() {
+    for name in [
+        "Archangel (1)",
+        "Archangel (320 kbps)",
+        "Archangel [320kbps] (2)",
+        "Archangel_(128k)",
+        "Archangel-dQw4w9WgXcQ",
+        "Archangel [dQw4w9WgXcQ] (1)",
+        "Archangel [FLAC]",
+    ] {
+        assert_eq!(
+            first(&format!("Burial/Untrue/{name}.mp3")),
+            expect("Burial", "Untrue", "Archangel", None),
+            "{name}"
+        );
+    }
+    for name in ["Archangel (Part 1)", "Archangel (1999)", "Archangel (Live)", "Archangel-Instrumental"] {
+        assert_eq!(first(&format!("Burial/Untrue/{name}.mp3")).2, name);
+    }
+}
+
+#[test]
+fn a_dash_without_spaces_may_stand_between_two_names() {
+    let by = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap_or_default(), r.title)).collect::<Vec<_>>();
+    let pair = |a: &str, t: &str| (a.to_owned(), t.to_owned());
+    assert!(by("Downloads/Kate_Bush-Cloudbusting.mp3").contains(&pair("Kate Bush", "Cloudbusting")));
+    assert_eq!(by("Downloads/Anti-Hero.mp3"), [pair("", "Anti-Hero")]);
+    assert_eq!(by("Kate Bush/Hounds of Love/Sing-Along Song.mp3"), [pair("Kate Bush", "Sing-Along Song")]);
+}
+
+#[test]
 fn a_title_that_says_nothing_asks_nothing() {
     for path in ["Ana/Mar/Track 03.mp3", "Ana/Mar/03.mp3", "Ana/Mar/Pista 1.mp3", "Ana/Mar/Unknown.mp3"] {
         assert!(read(path).iter().all(|r| r.facts(LONG).is_none()), "{path}");

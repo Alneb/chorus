@@ -140,7 +140,7 @@ const NOBODY: &[&str] = &[
 
 /// The readings of `path` (below the library directory), the likeliest first. What a tag says goes before the path.
 pub fn readings(path: &Path, tagged: &Tagged) -> Vec<Reading> {
-    let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(|s| spaced(without_video_id(s))) else {
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(|s| spaced(plain_name(s))) else {
         return Vec::new();
     };
     let place = Place { by: tagged.artist.clone(), ..Place::of(path) };
@@ -195,7 +195,10 @@ fn read(name: &str, number: Option<&Numbered<'_>>, place: &Place, out: &mut Vec<
     let by = |artist: &str, title: String| Reading { title, artist: Some(artist.to_owned()), ..base.clone() };
     match parts.as_slice() {
         [] => {}
-        [title] => out.push(by_folder((*title).to_owned())),
+        [title] => {
+            out.push(by_folder((*title).to_owned()));
+            out.extend(unspaced_dash(title, place).map(|(who, title)| by(who, title.to_owned())));
+        }
         [artist, rest @ ..] => {
             let whose = |a: &str| place.artist.as_deref().is_some_and(|p| NameKey::artist(p) == NameKey::artist(a));
             if let [album, title @ ..] = rest
@@ -259,14 +262,60 @@ fn titles(parts: &[&str], artist: &str) -> impl Iterator<Item = Titled> {
     out.into_iter()
 }
 
+/// Both sides of the only dash of "Kate Bush-Cloudbusting". "Jay-Z" and "Hi-Fi" are words, and so may "Anti-Hero" be:
+/// one side has to have several. A folder that surely names the artist leaves nothing to guess.
+fn unspaced_dash<'a>(name: &'a str, place: &Place) -> Option<(&'a str, &'a str)> {
+    if place.artist.is_some() && !place.unsure {
+        return None;
+    }
+    let (one, other) = name.split_once('-').filter(|(_, other)| !other.contains('-'))?;
+    let long = |s: &str| s.chars().filter(|c| c.is_alphabetic()).count() > 2;
+    (long(one) && long(other) && name.contains(' ')).then_some((one.trim(), other.trim()))
+}
+
+/// A file's name without what a download put behind the song's: a video's id, "(320 kbps)", and the "(1)" of a
+/// second copy.
+fn plain_name(stem: &str) -> &str {
+    let mut name = without_video_id(stem);
+    while let Some(rest) = without_mark(name) {
+        name = rest;
+    }
+    without_video_id(name)
+}
+
+fn without_mark(name: &str) -> Option<&str> {
+    let (rest, said) = name.trim_end().strip_suffix([')', ']'])?.rsplit_once(['(', '['])?;
+    let copy = said.len() == 1 && said.bytes().all(|b| (b'1'..=b'9').contains(&b));
+    let said = said.to_ascii_lowercase();
+    let rate = |w: &str| {
+        let unit = w.trim_start_matches(|c: char| c.is_ascii_digit());
+        matches!(unit, "kbps" | "kbit" | "kb" | "k" | "") || matches!(w, "mp3" | "flac" | "m4a" | "opus")
+    };
+    let bits = ["kb", "mp3", "flac", "m4a", "opus", "320k", "256k", "192k", "128k"].iter().any(|b| said.contains(b));
+    let rest = rest.trim_end();
+    ((copy || bits && said.split_whitespace().all(rate)) && !rest.is_empty()).then_some(rest)
+}
+
 /// "Song" of "Song [dQw4w9WgXcQ]", as yt-dlp names what it fetches. "[Anniversary]" and "[Radio-Edits]" are words.
 fn without_video_id(stem: &str) -> &str {
-    let Some((name, id)) = stem.strip_suffix(']').and_then(|s| s.rsplit_once('[')) else { return stem };
+    let Some((name, id)) = stem.strip_suffix(']').and_then(|s| s.rsplit_once('[')) else {
+        return without_bare_id(stem);
+    };
     let shaped = id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
     let inside = |w: &[u8]| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase();
     let mixed = id.bytes().any(|b| b.is_ascii_digit()) || id.as_bytes().windows(2).any(inside);
     let name = name.trim_end();
     if shaped && mixed && !name.is_empty() && Title::parse(stem).core() == stem { name } else { stem }
+}
+
+/// "Song" of "Song-dQw4w9WgXcQ", as youtube-dl named it: figures, small letters and capitals, or it may be a word.
+fn without_bare_id(stem: &str) -> &str {
+    let Some((name, id)) = stem.len().checked_sub(11).and_then(|at| stem.split_at_checked(at)) else { return stem };
+    let shaped = id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    let has = |kind: fn(&u8) -> bool| id.as_bytes().iter().any(kind);
+    let mixed = has(u8::is_ascii_digit) && has(u8::is_ascii_lowercase) && has(u8::is_ascii_uppercase);
+    let name = name.strip_suffix('-').map(str::trim_end).filter(|n| !n.is_empty());
+    name.filter(|_| shaped && mixed).unwrap_or(stem)
 }
 
 /// "Some_song" as "Some song".
