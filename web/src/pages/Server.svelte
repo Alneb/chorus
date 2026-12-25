@@ -22,6 +22,7 @@
   const TABS: [Tab, string, IconName][] = [["library", "Library", "folder"], ["people", "People & apps", "person"], ["sources", "Sources", "globe"], ["settings", "Settings", "settings"], ["activity", "Activity", "history"]];
 </script>
 
+<div class="copyable">
 <PageHead title="Server" />
 <Overview aside={tab !== "library"} />
 <Sections label="Server" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "server", tab: t }), name, icon, open: t === tab }))}>
@@ -43,3 +44,12 @@
     <Log />
   {/if}
 </Sections>
+</div>
+
+<style>
+  /* What went wrong is there to be copied: into a search, or to whoever helps. */
+  .copyable {
+    display: contents;
+    user-select: text;
+  }
+</style>

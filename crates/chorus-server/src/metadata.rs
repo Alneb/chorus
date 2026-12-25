@@ -186,10 +186,11 @@ impl SourceArgs {
         store: &Store,
         musicbrainz: Option<Arc<MusicBrainz>>,
         agent: &str,
-        (art, settings): (ArtCache, watch::Receiver<ServerSettings>),
+        (art, settings): (&ArtCache, &watch::Sender<ServerSettings>),
         ears: &Ears,
     ) -> anyhow::Result<Metadata> {
-        self.identifying(sources(store, musicbrainz, self, agent, Some((art, settings))).await?, agent, ears)
+        let pictures = (art.clone(), settings.subscribe());
+        self.identifying(sources(store, musicbrainz, self, agent, Some(pictures)).await?, agent, ears)
     }
 
     /// Identification by sound, when AcoustID's key is given.
