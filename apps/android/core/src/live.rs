@@ -79,6 +79,7 @@ impl Live {
         audio: Audio,
         listener: Arc<dyn Listener>,
     ) -> anyhow::Result<Self> {
+        let began = Instant::now();
         let options = Options { audio, connect: true, data_dir: files.clone() };
         let (session, streams) = session::start(account, &options).await?;
         let Streams { snapshots, connect, sync, mut problems, .. } = streams;
@@ -100,7 +101,10 @@ impl Live {
         };
         sound_choice::restore(&live.session.sound, &live.files);
         // Before anything is drawn: the library is there with the first frame, with or without the server.
+        let opened = began.elapsed();
         live.read_library().await;
+        let read = began.elapsed().saturating_sub(opened);
+        tracing::info!(?opened, ?read, albums = live.shelf().library.albums.len(), "the library is here");
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
         let told = live.listener.clone();

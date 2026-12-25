@@ -21,6 +21,7 @@ use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPa
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::FolderDto;
+use serde::de::DeserializeOwned;
 
 use crate::cover::Of;
 use crate::format::{credit, sort_key};
@@ -136,12 +137,13 @@ fn disc(page: &EditionPage, m: &MediumDto) -> Option<String> {
 impl Library {
     /// Read every album, edition and artist from the mirror (offline-capable).
     pub async fn load(mirror: &Mirror) -> Result<Self, MirrorError> {
-        let groups: Vec<ReleaseGroupPage> = mirror.list_all(DocKind::Group).await?;
-        let editions: Vec<EditionPage> = mirror.list_all(DocKind::Edition).await?;
-        let artists: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
-        let mut c = Self::build(&groups, &editions, &artists);
-        c.likes = likes(mirror).await?;
-        c.marks = marks(mirror).await?;
+        // Side by side, each on a thread of its own: an app shows nothing before this is done.
+        let groups = whole::<ReleaseGroupPage>(mirror, DocKind::Group);
+        let editions = whole::<EditionPage>(mirror, DocKind::Edition);
+        let artists = whole::<ArtistProfile>(mirror, DocKind::Artist);
+        let (groups, editions, artists, likes, marks) =
+            tokio::try_join!(groups, editions, artists, likes(mirror), marks(mirror))?;
+        let mut c = Self { likes, marks, ..Self::build(&groups, &editions, &artists) };
         let came;
         (c.playlists, c.folders, came) = lists::playlists(mirror, &c.by_recording).await?;
         // A best guess may be a song the library has no album of.
@@ -480,6 +482,16 @@ fn or_empty<T: Default>(r: Result<T, ReadError>) -> Result<T, MirrorError> {
         Err(ReadError::NotFound | ReadError::Api(_)) => Ok(T::default()),
         Err(ReadError::Mirror(e)) => Err(e),
     }
+}
+
+/// Everything of one kind, read and parsed on another thread.
+fn whole<T: DeserializeOwned + Send + 'static>(
+    mirror: &Mirror,
+    kind: DocKind,
+) -> impl Future<Output = Result<Vec<T>, MirrorError>> + use<T> {
+    let mirror = mirror.clone();
+    let read = tokio::spawn(async move { mirror.list_all(kind).await });
+    async move { read.await.map_err(|_| MirrorError::Db(sqlx::Error::WorkerCrashed))? }
 }
 
 /// The user's stars, ratings and shuffle exclusions as mirrored (empty before the first sync).
