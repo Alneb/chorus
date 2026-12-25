@@ -10,7 +10,7 @@ use chorus_services::discover::cover::{Picture, found_path, record_path};
 use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{
-    AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
+    AlbumAt, AlbumCard, ArtistAt, BestKnown, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
 };
 use chorus_wire::discover::{DiscoverArtist, RemoteHitDto};
 use chorus_wire::info::InfoDto;
@@ -220,16 +220,43 @@ pub async fn artist_songs(
         Some(name) => whole.best_known_named(name, now()).await,
         None => whole.best_known(&page(&p.at)?, now()).await,
     };
-    let known = known.map_err(service_err)?;
+    Ok(Json(songs_dto(&state, &auth, known.map_err(service_err)?)))
+}
+
+fn songs_dto(state: &ApiState, auth: &Authed<LibraryScope>, known: BestKnown) -> ArtistSongsDto {
     let urls = Urls::for_principal(&auth.principal);
     let songs = known.songs.into_iter().map(|(song, picture)| {
         let cover = match &song.play {
             PlayWith::Ours(_) => None,
-            PlayWith::Hit(_) | PlayWith::Find(_) => cover(&state, &urls, None, picture.as_ref()),
+            PlayWith::Hit(_) | PlayWith::Find(_) => cover(state, &urls, None, picture.as_ref()),
         };
-        song_dto(&state, &urls, song, cover)
+        song_dto(state, &urls, song, cover)
     });
-    Ok(Json(ArtistSongsDto { songs: songs.collect(), list_from: list_from(known.list) }))
+    ArtistSongsDto { songs: songs.collect(), list_from: list_from(known.list) }
+}
+
+/// Whose concerts.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConcertsOf {
+    /// The artist's name.
+    pub name: String,
+}
+
+/// The whole concerts of an artist on YouTube, each as one long song. Asked when somebody wants them, not with the page:
+/// every search counts against what YouTube lets this server ask.
+#[utoipa::path(get, path = "/api/discover/concerts", tag = "discover", operation_id = "discover_concerts",
+    params(ConcertsOf),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = ArtistSongsDto), (status = 400, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "YouTube can't answer now")))]
+pub async fn concerts(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<ConcertsOf>,
+) -> Result<Json<ArtistSongsDto>, ApiError> {
+    let found = whole(&state).concerts(&q.name, now()).await.map_err(service_err)?;
+    Ok(Json(songs_dto(&state, &auth, found)))
 }
 
 /// What there is to read about an artist, wherever their page is: a text with its source, and links.

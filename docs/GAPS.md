@@ -165,7 +165,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
 | G-461 | partial | M14 | F | Remote control of Finamp and moving the queue to and from it have not been tried with the app itself. | [JELLYFIN](design/JELLYFIN.md) |
-| G-476 | missing | M14 | F | The artist page does not list concerts from YouTube or from the user's own videos. | [ROADMAP](ROADMAP.md) |
+| G-476 | partial | M14 | F | The artist page finds whole concerts on YouTube when asked, in the browser and the desktop app, as sound. Missing: the user's own videos, and the Android app. | [DISCOVERY](design/DISCOVERY.md) |
 
 ## Closed entries
 
@@ -466,8 +466,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 24 | 11 | 18 | 53 |
-| **all** | 304 | 41 | 28 | 373 |
+| F: later | 24 | 12 | 17 | 53 |
+| **all** | 304 | 42 | 27 | 373 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -483,7 +483,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 5 | 2 | 5 | 12 |
-| M14 | 7 | 1 | 5 | 13 |
+| M14 | 7 | 2 | 4 | 13 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->

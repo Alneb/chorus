@@ -380,6 +380,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(whole::album))
         .routes(routes!(whole::artist))
         .routes(routes!(whole::artist_songs))
+        .routes(routes!(whole::concerts))
         .routes(routes!(whole::artist_info))
         .routes(routes!(whole::album_info))
         .routes(routes!(whole::find))

@@ -9,6 +9,7 @@
   import { player } from "../lib/player";
   import { parse, router, type Route } from "../lib/router.svelte";
   import About from "../lib/ui/About.svelte";
+  import Concerts from "../lib/ui/Concerts.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import FoundCards from "../lib/ui/FoundCards.svelte";
@@ -64,6 +65,7 @@
     {#key a.at}
       <Popular at={a.at} />
       <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
+      <Concerts name={a.name} />
       <FoundCards title="Near artists you have" cards={(a.near ?? []).map((n) => artistCard(n))} row round />
       <!-- Once their page is answered, not remembered: by its albums the server tells them from a namesake. -->
       <Load extra load={() => fullArtist(at).then((w) => foundArtistInfo(w.at)).catch(() => foundArtistInfo.last(a.at))} last={() => foundArtistInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<Relations groups={[["Members", people(info.members)], ["Member of", people(info.member_of)]]} /><About {info} name={a.name} />{/if}{/snippet}</Load>

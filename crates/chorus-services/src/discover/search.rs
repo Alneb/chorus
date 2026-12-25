@@ -16,9 +16,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use chorus_domain::concert::is_concert_of;
 use chorus_domain::provider::ProviderRef;
 use chorus_domain::stream::{ProviderId, RemoteRef, is_link};
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_providers::stream::budget::{self, Who};
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
 use futures_util::StreamExt as _;
@@ -216,6 +217,20 @@ impl Discover {
                 Ok(SearchAnswer { query: text.trim().to_owned(), hits, ..found })
             }
         }
+    }
+
+    /// The whole concerts of `artist` that YouTube has, as it ranks them; none when its search is off [G-476].
+    pub async fn concerts_of(&self, artist: &str) -> Result<Vec<RemoteHit>> {
+        /// Rows read: most are single songs.
+        const ROWS: u8 = 40;
+        let words = format!("{artist} full concert live");
+        let at = |p| p == ProviderId::YouTube;
+        let mut hits = self.search_at(at, &words, Kinds::TRACKS, ROWS, MAX_DEADLINE).await?.hits;
+        hits.retain(|h| {
+            let channel = h.artists.first().map_or("", String::as_str);
+            h.duration_ms.is_some_and(|ms| is_concert_of(artist, &h.title, channel, DurationMs(ms)))
+        });
+        Ok(hits)
     }
 
     /// [`Self::search`] at some of the providers.

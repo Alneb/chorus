@@ -274,6 +274,9 @@ export const relatedArtists = kept("library", async (id: Schemas["ArtistUid"]) =
 /** The songs an artist is known for, the best known first. */
 export const artistSongs = kept("library", async (at: string) => must(await api.GET("/api/discover/artist/songs", { params: { query: { at } } })), { lasting: "artistSongs" });
 
+/** The whole concerts of an artist on YouTube. */
+export const concerts = kept("library", async (name: string) => must(await api.GET("/api/discover/concerts", { params: { query: { name } } })), { lasting: "concerts" });
+
 /** What there is to read about an artist or album that isn’t here. The server may know it only once the page itself was asked for. */
 export const foundArtistInfo = kept("library", async (at: string) => must(await api.GET("/api/discover/artist/info", { params: { query: { at } } })), { lasting: "foundArtistInfo" });
 export const foundAlbumInfo = kept("library", async (at: string) => must(await api.GET("/api/discover/album/info", { params: { query: { at } } })), { lasting: "foundAlbumInfo" });

@@ -14,7 +14,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 
 ## Later
 - Songs caught from other apps [G-185].
-- Concerts: your own videos and YouTube's, on the artist's page [G-141] [G-476].
+- Concerts: your own videos, on the artist's page [G-141].
 
 ## Always
 - Faster and more dependable sync, offline use and moving playback between devices.

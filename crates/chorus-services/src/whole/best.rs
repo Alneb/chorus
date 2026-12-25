@@ -68,6 +68,19 @@ impl Whole<'_> {
         self.playable(heard(hits, from), ListFrom::Provider(from), None, now).await
     }
 
+    /// The whole concerts of the artist called `name` that YouTube has.
+    pub async fn concerts(&self, name: &str, now: UnixMs) -> Result<BestKnown> {
+        let hits = self.discover.concerts_of(name).await?;
+        if hits.is_empty()
+            && let Some(why) = self.discover.silence()
+        {
+            return Err(ServiceError::Conflict(why));
+        }
+        let from = ProviderId::YouTube;
+        // Two evenings may have one title, and none of them is a song of the library.
+        self.listed(heard(hits, from), ListFrom::Provider(from), None, now).await
+    }
+
     async fn playable(
         &self,
         songs: Vec<Song>,
@@ -75,7 +88,16 @@ impl Whole<'_> {
         artist: Option<Id<Artist>>,
         now: UnixMs,
     ) -> Result<BestKnown> {
-        let mut songs = once(songs);
+        self.listed(once(songs), from, artist, now).await
+    }
+
+    async fn listed(
+        &self,
+        mut songs: Vec<Song>,
+        from: ListFrom,
+        artist: Option<Id<Artist>>,
+        now: UnixMs,
+    ) -> Result<BestKnown> {
         songs.truncate(SONGS);
         let pictures: Vec<Option<Picture>> = songs.iter().map(|s| s.picture.clone()).collect();
         let listed = Listed {

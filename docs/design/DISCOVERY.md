@@ -97,6 +97,11 @@ still starts.
 YouTube holds what isn't on YouTube Music, such as concerts and uploads. SoundCloud tracks that play only in its own apps
 are left out. Sound is passed on as it comes and is not converted, unless the listener's settings ask for it.
 
+**Whole concerts.** The page of an artist has a button that looks for their concerts on YouTube. It keeps what is
+between 25 minutes and 5 hours long, is by the artist or has their name in its title, and says that it is a concert;
+tributes, covers, reactions, playlists and albums are left out (`crates/chorus-domain/src/concert.rs`). A concert plays as
+one long song, as sound. **Why a button:** every search counts against what YouTube lets the server ask.
+
 **SoundCloud's albums and artists.** An album is a playlist that its owner marks as an album, EP or single. Other
 playlists aren't shown. A record is left out when none of its first songs can play, which is the case for most records of
 labels. An account counts as an artist when it has songs and is verified or has 100 followers. Anybody can take a band's

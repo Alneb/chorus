@@ -14,6 +14,7 @@
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
+  import Concerts from "../lib/ui/Concerts.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -115,6 +116,7 @@
       <Load extra load={() => appearsOn(id)} last={() => appearsOn.last(id)}>
         {#snippet children(songs)}{#if songs.length > 0}<div class="most"><MostPlayed title="Also on" songs={songs.map((track) => ({ track }))} under="album" source={of} all /></div>{/if}{/snippet}
       </Load>
+      <Concerts name={a.name} />
     {/key}
     <Relations groups={related(a)} />
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
