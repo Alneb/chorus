@@ -63,7 +63,7 @@ pub struct Day {
 /// What the server knows of it now. `before`: what it said last, so that little is asked for after each song.
 pub async fn read(api: &Api, before: &Heard, now: UnixMs) -> Result<Heard, Failure> {
     if before.whole.is_none_or(|at| !(0..WHOLE_EVERY).contains(&(now.0 - at.0))) {
-        return whole(api, now).await;
+        return Box::pin(whole(api, now)).await;
     }
     let (recent, month, songs, newest) = tokio::try_join!(
         api.heard_albums(false, None, 6),
@@ -72,7 +72,7 @@ pub async fn read(api: &Api, before: &Heard, now: UnixMs) -> Result<Heard, Failu
         api.listens(None, Some(NEWEST)),
     )?;
     let Some(lately) = joined(&before.lately, newest.into_iter().map(|l| (l.at, l.artist)).collect()) else {
-        return whole(api, now).await;
+        return Box::pin(whole(api, now)).await;
     };
     Ok(Heard { recent, month, songs, missed: before.missed.clone(), lately, whole: before.whole })
 }
