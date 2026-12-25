@@ -641,6 +641,13 @@ async fn a_saved_albums_songs_are_known_by_the_whole_list() {
     let s = Arc::new(state);
     let app = router(s.clone());
     let at = json!({ "at": format!("musicbrainz:{MBID}") });
+    // One of them alone, as somebody presses it on the album's page.
+    let uri = format!("/api/discover/album?at=musicbrainz:{MBID}");
+    let page = json_of(&common::call(&app, req("GET", &uri, &key, None)).await.1);
+    let find = json!({ "id": page["tracks"][3]["play"]["id"] });
+    let found = json_of(&common::call(&app, req("POST", "/api/discover/find", &key, Some(&find))).await.1);
+    assert_eq!((&found["outcome"], &found["offers"][0]["title"]), (&json!("found"), &json!("夜")), "{found}");
+
     let (status, text) = common::call(&app, req("POST", "/api/discover/save", &key, Some(&at))).await;
     assert_eq!((status, &json_of(&text)["left"]), (StatusCode::OK, &json!(5)), "{text}");
     let whole = Services::new(&s.store).whole(&s.discover, s.ports.metadata.as_ref(), &s.art, &s.key);

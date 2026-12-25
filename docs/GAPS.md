@@ -54,7 +54,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 |---|---|---|---|---|---|
 | G-007 | partial | M8 | B | Remote copies stream, but a part of a stream and a copy on a disc cannot be played: `/stream/copies/{id}` answers 404 for them. A part of a local file plays. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
-| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
+| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list, a song played from an album's page also by its place there, and a playlist's song by its title and length there; a song of the history is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, and neither missing songs nor wanted albums are requested by themselves. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | partial | M8 | B | Subsonic and Jellyfin apps find and open albums and artists of the streaming providers, but can love or rate only their songs. Not tried with Finamp itself. | [SUBSONIC](design/SUBSONIC.md) |
@@ -116,7 +116,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-057 | partial | M4 | E | A release's videos are not known: nothing fills the table for them. | [STORE](design/STORE.md) |
 | G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics without times that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
-| G-134 | partial | M5 | E | Files without tags are identified in the background from all sources, as a proposal to accept. Files with an artist but no title, covers and genres are left out, and it is not tried on a real library yet. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-134 | partial | M5 | E | Files without tags are identified in the background from all sources, as a proposal to accept. Covers and genres are not written into the file: chorus shows the sources' own once the song is known. It is not tried on a real library yet. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |

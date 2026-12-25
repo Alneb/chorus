@@ -379,8 +379,7 @@ async fn serve(
     let lrclib_client = lrclib.client()?;
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
-    let discover = chorus_server::discover::build(&discover, db, store)?;
-    sources.shops(&discover)?;
+    let discover = sources.with_shops(chorus_server::discover::build(&discover, db, store)?)?;
     let measuring = loudness.measuring(store, &ffmpeg, &discover);
     let map = sources.map().await;
     let media = (transcoder.clone(), art.clone(), discover.clone(), map.clone());

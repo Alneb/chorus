@@ -231,13 +231,16 @@ impl SourceArgs {
         Ok(jobs)
     }
 
-    /// Two music shops are asked for the covers of suggestions that have none, with the covers of the archive.
-    pub fn shops(&self, discover: &chorus_services::discover::Discover) -> anyhow::Result<()> {
+    /// `discover`, with two music shops to ask for the covers of suggestions that have none: on and off with the archive.
+    pub fn with_shops(
+        &self,
+        discover: chorus_services::discover::Discover,
+    ) -> anyhow::Result<chorus_services::discover::Discover> {
         use chorus_providers::shops::{APPLE, DEEZER, MIN_INTERVAL, Shops};
         if self.cover_art_archive {
             discover.ask_shops(Shops::new(DEEZER, APPLE, MIN_INTERVAL)?);
         }
-        Ok(())
+        Ok(discover)
     }
 
     /// Discogs' pages, for a person who reads them.

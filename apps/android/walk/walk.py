@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from found import found
 from gate import Gate
 from phone import APP, Missing, Phone
 from server import Admin
@@ -1075,6 +1076,48 @@ def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
     playing(p)
 
 
+def keep_what_plays(p: Phone, on_it: bool) -> None:
+    """The switch in Downloads; what was kept by itself goes when it is turned off."""
+    library(p)
+    p.tap("Downloads")
+    p.button("This phone")
+    p.scroll_tap("Keep what plays")
+    if on_it:
+        p.reach("Room for them")
+    else:
+        p.gone("Room for them")
+    look(p, f"keep-what-plays-{'on' if on_it else 'off'}")
+    home(p)
+
+
+@step
+def a_song_that_is_not_here_waits_for_the_server(p: Phone) -> None:
+    """Nothing is fetched ahead, and the server goes: the next song is waited for, and sounds by itself."""
+    keep_what_plays(p, on_it=False)
+    try:
+        play_album(p, "Rust", "Morning")
+        first = p.song()
+        with no_server():
+            # The one after this may be in the player already: further on than that.
+            for _ in range(3):
+                p.shell("input keyevent 87")
+                time.sleep(1)
+            time.sleep(12)
+            look(p, "waits-for-the-server")
+            asked = p.song()
+            if asked == first:
+                raise Missing("“Next” does nothing without the server")
+            if p.playing_at() is not None:
+                raise Missing(f"“{asked}” sounds without the server: this step shows nothing")
+        # The server starts, and is asked for every 30 s at the latest.
+        on(p, asked, 75)
+        playing(p)
+        look(p, "waited-for")
+    finally:
+        home(p)
+        keep_what_plays(p, on_it=True)
+
+
 @step
 def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     """Android takes the memory back: opened again, the same song stands where it was."""
@@ -1169,6 +1212,28 @@ def not_told_of(p: Phone, *names: str) -> None:
         raise Missing(f"another library's music is on the screen: {seen}")
 
 
+def a_guest_hears_what_they_found(p: Phone) -> None:
+    """In the guest's Library: a playlist of theirs plays, from files of a library they aren't told of [G-442]."""
+    server = os.environ["WALK_SERVER"].split()
+    # A server started again made its database's other files anew, which only it may write.
+    subprocess.run([server[0], "exec", "--user", "0", server[1], "chmod", "-R", "a+rwX", "/data"], check=True, capture_output=True, timeout=60)
+    songs = found(os.environ["WALK_DB"], "gina")
+    Admin(urlsplit(sys.argv[1]).port or 80, "gina").playlist("Found", songs)
+    p.tap("Playlists")
+    p.tap("Found", 40)
+    p.see("Far Drift")
+    not_told_of(p, "Long Road", "The Quiet Mile")
+    look(p, "guest-playlist")
+    p.tap("Far Signal")
+    on(p, "Far Signal", 40)
+    p.shell("input keyevent KEYCODE_MEDIA_NEXT")
+    on(p, "Far Drift", 40)
+    if "Quiet Mile" in p.song() or "Long Road" in p.song():
+        raise Missing(f"the phone tells whose album it is: {p.song()}")
+    look(p, "guest-playing")
+    p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
+
+
 @step
 def everybody_has_their_own_library(p: Phone) -> None:
     """A guest has none, a member one of their own, and nobody is told of another's. From here on the server has two."""
@@ -1189,6 +1254,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("Library", last=True)
     p.see("Save an album with its heart")
     look(p, "guest-library")
+    a_guest_hears_what_they_found(p)
     p.tap("Settings", last=True)
     p.see("Sound")
     not_told_of(p, "Downloads")
@@ -1296,6 +1362,12 @@ def sign_in(p: Phone, url: str, name: str = "owner", then: str = "Newly added") 
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
+    until = time.monotonic() + 60
+    while not p.find("Name and password") and time.monotonic() < until:
+        # An emulator that has just started may have no network yet.
+        if p.find("Nothing answers"):
+            p.tap("Continue")
+        time.sleep(1)
     with_password(p, name, then)
     look(p, "home" if name == "owner" else f"home-{name}")
 

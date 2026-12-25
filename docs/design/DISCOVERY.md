@@ -306,6 +306,10 @@ matched by its title, its artist and all known songs; anything less links nothin
    service doesn't answer, chorus tries again every 2 hours, 24 times at most.
 3. What isn't sure stays on the album's page for a person to choose.
 
+A single song played from an album's page is looked for by itself. If that isn't sure, the album at the services decides:
+the song there with the same title and length, or the one at the same place when no other song on it is as long. A song
+of a playlist whose file names the album is looked for there too, by title and length.
+
 A saved album without files is under Loved albums, not among the library's albums.
 
 ### Playlist songs not in the library
@@ -1000,7 +1004,7 @@ Rules:
   song.
 - An artist whose page at YouTube Music isn't known here yet can become a second one when a song is found by a name in
   another script. Pages are learned as songs are found.
-- A song looked for by itself isn't compared with the track list of the album it names [G-170].
+- A song of the history isn't compared with the track list of the album it names [G-170].
 - Missing songs and wanted albums aren't downloaded by themselves [G-175].
 - Albums and artists of the services can be found and opened in Subsonic and Jellyfin apps, but not loved there [G-179].
 - YouTube Music's related artists are known only of artists whose page was read for something else.

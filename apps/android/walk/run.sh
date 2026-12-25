@@ -55,4 +55,6 @@ adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATION
 for album in "Paper Birds" Kites; do adb push "$work/own/$album" /data/local/tmp/; done
 # What stops and starts the server, for the step in which it is updated.
 export WALK_SERVER="$engine $name"
+# Where a step writes what a streaming service would have led to (found.py).
+export WALK_DB="$work/data/chorus.db"
 python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"

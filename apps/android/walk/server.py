@@ -1,4 +1,4 @@
-"""The walk's server, spoken to beside the phone: what an administrator does on the web."""
+"""The walk's server, spoken to beside the phone: what an administrator does on the web, or somebody on another device."""
 
 from __future__ import annotations
 
@@ -7,10 +7,14 @@ import urllib.request
 
 
 class Admin:
-    def __init__(self, port: int) -> None:
+    """The administrator, or whoever is named."""
+
+    def __init__(self, port: int, name: str = "owner") -> None:
         self.base = f"http://127.0.0.1:{port}/api/"
         self.key = ""
-        who = {"username": "owner", "password": "demo-password", "device_name": "the walk", "kind": "chorus_app", "admin": True}
+        admin = name == "owner"
+        password = "demo-password" if admin else f"{name}-password"
+        who = {"username": name, "password": password, "device_name": "the walk", "kind": "chorus_app", "admin": admin}
         self.key = self.ask("POST", "auth/token", who)["api_key"]
 
     def ask(self, method: str, path: str, body: dict | None = None) -> dict:
@@ -28,3 +32,7 @@ class Admin:
 
     def library(self, name: str, path: str, person: str) -> None:
         self.ask("POST", "admin/libraries", {"name": name, "path": path, "person": person})
+
+    def playlist(self, name: str, songs: list[str]) -> None:
+        made = self.ask("POST", "playlists", {"name": name})["id"]
+        self.ask("POST", f"playlists/{made}/entries", {"recordings": songs})
