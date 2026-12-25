@@ -17,7 +17,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 4 | 4 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 41 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Copied blocks in production code (jscpd clones) | 40 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 1 | 1 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
@@ -271,7 +271,7 @@ None.
 - `crates/chorus-services/src/rawtags.rs 793 lines, 3 big groups, z = 3.2`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 
-### Copied blocks in production code (jscpd clones) (41)
+### Copied blocks in production code (jscpd clones) (40)
 
 | File | Count |
 |---|---:|
@@ -304,7 +304,6 @@ None.
 | `crates/chorus-providers/src/import/listenbrainz.rs` | 1 |
 | `crates/chorus-services/src/library_files/moves.rs` | 1 |
 | `crates/chorus-services/src/playlists.rs` | 1 |
-| `crates/chorus-store/src/artist_taste.rs` | 1 |
 | `crates/chorus-store/src/mark.rs` | 1 |
 | `docs/scripts/debt.py` | 1 |
 
@@ -348,7 +347,6 @@ None.
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
 - `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:523-528 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:394-399 = crates/chorus-services/src/playlists.rs:430-435 (6 lines)`
-- `crates/chorus-store/src/artist_taste.rs:90-95 = crates/chorus-store/src/taste_map.rs:55-60 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 

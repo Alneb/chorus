@@ -42,6 +42,7 @@ const PLACES: readonly Command[] = [
   place("Wanted", "wanted", { page: "wanted" }),
   place("History", "history", { page: "history" }),
   place("Statistics", "history", { page: "stats" }),
+  place("Your map", "history", { page: "map" }),
   place("What the radio learned", "history", { page: "learned" }),
   place("Your year", "history", { page: "recap" }),
   place("Loved and rated", "heart", { page: "marks" }),

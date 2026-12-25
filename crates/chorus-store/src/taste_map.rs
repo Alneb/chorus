@@ -51,12 +51,12 @@ impl Store {
                  SELECT messy_key, artist, artist_mbids ->> 0 AS listed,
                         CAST(strftime('%Y', listened_at / 1000, 'unixepoch') AS INTEGER) AS year, count(*) AS n
                  FROM listen WHERE user_id = ?1 GROUP BY messy_key, listed, year)
-             SELECT coalesce(a.mbid, h.listed), max(h.artist), h.year, sum(h.n)
+             SELECT coalesce(
+                 (SELECT a.mbid FROM listen_link k JOIN recording c ON c.id = k.recording_id
+                    JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
+                    JOIN artist a ON a.id = p.artist_id
+                   WHERE k.user_id = ?1 AND k.messy_key = h.messy_key), h.listed), max(h.artist), h.year, sum(h.n)
              FROM heard h
-             LEFT JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = h.messy_key
-             LEFT JOIN recording c ON c.id = k.recording_id
-             LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
-             LEFT JOIN artist a ON a.id = p.artist_id
              GROUP BY 1, 3 ORDER BY 1, 3",
         )
         .bind(user.raw())

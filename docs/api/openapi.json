@@ -5207,6 +5207,36 @@
         ]
       }
     },
+    "/api/discover/map": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The caller's music as a map: the artists they play as places, those the same people listen to near each other, with\nthe day's suggestions among them.",
+        "operationId": "taste_map",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteMapDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/materialise": {
       "post": {
         "tags": [
@@ -25574,6 +25604,41 @@
           }
         }
       },
+      "FreshPlace": {
+        "type": "object",
+        "description": "An artist to try.",
+        "required": [
+          "artist",
+          "x",
+          "y",
+          "radius",
+          "because"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "because": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The artists of the map they are suggested for, the strongest reason first."
+          },
+          "radius": {
+            "type": "number",
+            "format": "double"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "FullAlbumDto": {
         "type": "object",
         "description": "`GET /api/discover/album`.",
@@ -28067,6 +28132,72 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "MapArea": {
+        "type": "object",
+        "description": "Artists who belong together.",
+        "required": [
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its most played artists, two at most: its name without a genre."
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The genre that tells it from the others; `null` when none does."
+          }
+        }
+      },
+      "MapPlace": {
+        "type": "object",
+        "description": "Where an artist stands. The numbers are in the map's own unit; y grows downwards.",
+        "required": [
+          "artist",
+          "x",
+          "y",
+          "radius",
+          "area",
+          "years"
+        ],
+        "properties": {
+          "area": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its area, by its place in `areas`.",
+            "minimum": 0
+          },
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "radius": {
+            "type": "number",
+            "format": "double",
+            "description": "Its size for all years together."
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearPlays"
+            },
+            "description": "The plays of each year that has any, the oldest first."
           }
         }
       },
@@ -38058,6 +38189,44 @@
           }
         }
       },
+      "TasteMapDto": {
+        "type": "object",
+        "description": "The artists the caller plays, as places: those the same people listen to stand near each other.",
+        "required": [
+          "places",
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapArea"
+            }
+          },
+          "fresh": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreshPlace"
+            },
+            "description": "The day's artists to try, each beside the artist it is most suggested for."
+          },
+          "made_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the places were found; it is done once a day. `null`: not yet, and everything else is empty."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapPlace"
+            },
+            "description": "The most played first."
+          }
+        }
+      },
       "Text": {
         "type": "string",
         "description": "How a name is compared; case, accents and punctuation don't count.",
@@ -39043,6 +39212,24 @@
         ],
         "properties": {
           "albums": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "YearPlays": {
+        "type": "object",
+        "required": [
+          "year",
+          "plays"
+        ],
+        "properties": {
+          "plays": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
