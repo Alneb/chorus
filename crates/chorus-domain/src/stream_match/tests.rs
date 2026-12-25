@@ -551,3 +551,20 @@ fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
     // The matcher's own choice is the live take too.
     assert_eq!(rank(&w, &offers)[0].0, 2);
 }
+
+#[test]
+fn a_song_quoted_beside_its_artist_is_that_song() {
+    let artists = ["Moth Choir".to_owned()];
+    for t in ["Moth Choir「目覚め」Official Music Video", "Moth Choir 「目覚め」【MV】", "「目覚め」Moth Choir"]
+    {
+        assert!(same_title("目覚め", t, &artists), "{t}");
+    }
+    for t in [
+        "Moth Choir「目覚め」Live at Tide Hall",
+        "Moth Choir「目覚め」covered by Paper Lung",
+        "Moth Choir「夜明け」Official Music Video",
+        "Paper Lung「目覚め」",
+    ] {
+        assert!(!same_title("目覚め", t, &artists), "{t}");
+    }
+}
