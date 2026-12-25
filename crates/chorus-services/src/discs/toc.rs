@@ -45,10 +45,15 @@ impl Toc {
 
     /// Its songs and how long they are.
     pub(super) fn songs(&self) -> Vec<(u32, DurationMs)> {
+        let ms = |sectors: u32| DurationMs(u64::from(sectors) * 1000 / SECTORS_A_SECOND);
+        self.sectors().map(|(n, sectors)| (n, ms(sectors))).collect()
+    }
+
+    /// Its songs and how many sectors each has.
+    pub(super) fn sectors(&self) -> impl Iterator<Item = (u32, u32)> {
         let ends = self.starts.iter().skip(1).chain([&self.end]);
         let all = (self.first..).zip(self.starts.iter().zip(ends));
-        let ms = |sectors: u32| DurationMs(u64::from(sectors) * 1000 / SECTORS_A_SECOND);
-        all.filter(|(n, _)| !self.files.contains(n)).map(|(n, (from, to))| (n, ms(to - from))).collect()
+        all.filter(|(n, _)| !self.files.contains(n)).map(|(n, (from, to))| (n, to - from))
     }
 
     /// MusicBrainz's disc id: <https://musicbrainz.org/doc/Disc_ID_Calculation>.

@@ -430,6 +430,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discs::discs))
         .routes(routes!(discs::copy_disc_again))
         .routes(routes!(discs::look))
+        .routes(routes!(discs::copy))
+        .routes(routes!(discs::copy_song))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
         .routes(routes!(status::background))

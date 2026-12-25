@@ -5,9 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use chorus_client_core::api::{Api, Failure};
+use chorus_client_core::api::{Admission, Api, Failure};
 use chorus_client_core::gate::Gate;
 use chorus_client_core::line::{Reach, Why};
+use chorus_client_core::player::{ServerSource, TrackSource};
+use chorus_domain::id::TrackUid;
 use reqwest::Method;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -16,6 +18,8 @@ const FINE: u8 = 0;
 const SILENT: u8 = 1;
 const PROXY: u8 = 2;
 const GATE: u8 = 3;
+/// Traefik, while the container behind it restarts.
+const NO_ROUTE: u8 = 4;
 
 #[derive(Default)]
 struct Front {
@@ -59,6 +63,7 @@ async fn server() -> (Api, Arc<Front>) {
                     let passed = String::from_utf8_lossy(&buffer[..n]).contains("cookie: gate=ok");
                     let (status, kind, body) = match front.mode.load(Ordering::SeqCst) {
                         PROXY => ("502 Bad Gateway", "text/html", "<html>502"),
+                        NO_ROUTE => ("404 Not Found", "text/plain; charset=utf-8", "404 page not found\n"),
                         GATE if !passed => ("200 OK", "text/html", "<html>Sign in"),
                         _ => ("200 OK", "application/json", "{}"),
                     };
@@ -106,6 +111,34 @@ async fn a_server_that_is_gone_is_away_and_comes_back_by_itself() {
     front.be(GATE);
     assert!(matches!(read(&api).await, Err(Failure::Away(Why::LoginPage))), "a login page is not an answer");
     becomes(&api, Reach::Away(Why::LoginPage)).await;
+}
+
+/// chorus was restarted behind its proxy as a song was asked for: that song isn't at fault, so it is waited for.
+#[tokio::test]
+async fn a_song_refused_by_the_proxy_alone_waits_for_the_server() {
+    for proxy in [PROXY, NO_ROUTE] {
+        let (api, front) = server().await;
+        let _watch = api.watch().unwrap();
+        becomes(&api, Reach::Here).await;
+        let source = ServerSource::new(api.clone());
+        front.be(proxy);
+        let why = source.source(TrackUid::from_u128(7)).await.unwrap_err();
+        assert!(why.contains("chorus can't be reached"), "{why}");
+        assert!(source.kept_while_away().await.is_some(), "the server is away, not the song");
+    }
+}
+
+/// Taken for chorus's own word, it would have thrown away the likes and plays that wait, and the downloads.
+#[tokio::test]
+async fn a_proxy_that_knows_no_server_does_not_say_that_a_thing_is_gone() {
+    let (api, front) = server().await;
+    front.be(NO_ROUTE);
+    let refused = api.track(TrackUid::from_u128(7)).await.unwrap_err();
+    assert_eq!(refused.admission(), Admission::Retry, "{refused}");
+    assert!(matches!(api.fetch_signed("cover/1").await, Err(Failure::Away(Why::NoAnswer))));
+    assert!(matches!(api.open_signed("stream/1", 0).await, Err(Failure::Away(Why::NoAnswer))));
+    front.be(GATE);
+    assert!(matches!(api.open_signed("stream/1", 0).await, Err(Failure::Away(Why::LoginPage))));
 }
 
 #[tokio::test]

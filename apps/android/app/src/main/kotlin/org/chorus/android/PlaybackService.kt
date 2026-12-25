@@ -95,8 +95,8 @@ class PlaybackService : MediaBrowserService() {
     sessionToken = session.sessionToken
     token.value = session.sessionToken
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chorus:playback")
-    @Suppress("DEPRECATION") // Its successor isn't there before 29.
-    val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+    @Suppress("DEPRECATION") // Its successor does nothing while the screen is off, and Android 14 puts that in its place by itself.
+    val mode = WifiManager.WIFI_MODE_FULL_HIGH_PERF
     wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "chorus:playback")
     ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     running = this
@@ -296,7 +296,12 @@ class PlaybackService : MediaBrowserService() {
     shown = now
   }
 
-  private val leave = Runnable { letGo() }
+  private val leave = object : Runnable {
+    override fun run() {
+      // A long call: without the service nobody would hear that it is over.
+      if (focus.waits) main.postDelayed(this, LEAVE_AFTER_MS) else letGo()
+    }
+  }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
     // Swiped away while paused: nothing left to hold the process for.

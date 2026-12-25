@@ -130,6 +130,13 @@ impl Api {
         decode(path, &bytes)
     }
 
+    /// Raw sound as the body; the answer may take as long as the server needs to file an album.
+    pub(crate) async fn send_sound<T: DeserializeOwned>(&self, path: &str, sound: Vec<u8>) -> Result<T, Failure> {
+        let req = self.asking(Method::POST, self.at(path)?).timeout(std::time::Duration::from_secs(10 * 60));
+        let req = req.header(reqwest::header::CONTENT_TYPE, "application/octet-stream").body(sound);
+        decode(path, &self.checked(req).await?)
+    }
+
     /// The answer as it came.
     pub(crate) async fn bytes(&self, method: Method, path: &str) -> Result<Vec<u8>, Failure> {
         self.call::<()>(method, self.at(path)?, None).await

@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.22"
+    "version": "0.0.24"
   },
   "paths": {
     "/api/admin/background": {
@@ -5458,6 +5458,216 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discs/copies": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Copy the disc in a computer's own drive into the library: its app then sends the songs one by one. Begun once\nmore, the same disc begins anew.",
+        "operationId": "copy_disc",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscCopyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscCopyBegun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not an audio CD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it is in the library already, or can't be copied now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discs/copies/{id}/songs/{number}": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A piece of a song of a disc that is being copied: sectors as they are on the disc, from five before the song to\nfive after it, in order and at most 800 at once.",
+        "operationId": "copy_disc_song",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "the song's number on the disc",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Its first sector, counted from five sectors before the song.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "errors",
+            "in": "query",
+            "description": "How many of its sectors couldn't be read, and are silent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscSongHeard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not the next piece",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such copy is going on: begin again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the album can't be put into the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -23140,6 +23350,36 @@
           }
         }
       },
+      "DiscCopyBegun": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its songs are sent to this copy."
+          }
+        }
+      },
+      "DiscCopyIn": {
+        "type": "object",
+        "description": "`POST /api/discs/copies`: copy the disc in a computer's own drive into the library.",
+        "required": [
+          "disc",
+          "drive"
+        ],
+        "properties": {
+          "disc": {
+            "$ref": "#/components/schemas/DiscContents"
+          },
+          "drive": {
+            "type": "string",
+            "description": "The drive's model: how far off it reads is remembered by it."
+          }
+        }
+      },
       "DiscCopyState": {
         "type": "string",
         "enum": [
@@ -23220,9 +23460,14 @@
         "description": "Which album a disc is.",
         "required": [
           "disc_id",
+          "copied",
           "songs"
         ],
         "properties": {
+          "copied": {
+            "type": "boolean",
+            "description": "It was copied into the library already."
+          },
           "disc_id": {
             "type": "string",
             "description": "MusicBrainz's disc id."
@@ -23259,6 +23504,53 @@
             "$ref": "#/components/schemas/TrackDto"
           }
         }
+      },
+      "DiscSongHeard": {
+        "type": "object",
+        "description": "What the server says to a piece of a song.",
+        "required": [
+          "state",
+          "verified",
+          "finished"
+        ],
+        "properties": {
+          "finished": {
+            "type": "boolean",
+            "description": "That was the last song: the album is in the library."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DiscSongState"
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "Other people's copies have the very same sound (AccurateRip)."
+          }
+        }
+      },
+      "DiscSongState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "The song goes on.",
+            "enum": [
+              "more"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "Nobody else's copy is like it: read it once more, from its beginning.",
+            "enum": [
+              "again"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "It is copied.",
+            "enum": [
+              "done"
+            ]
+          }
+        ]
       },
       "DiscogsFact": {
         "type": "object",

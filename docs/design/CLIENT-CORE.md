@@ -94,6 +94,9 @@ The mirror is a SQLite copy of the server's library and of your own data, at
 `<data dir>/chorus/<host-port>/<user>/mirror.db`. It answers while the server can't. [MIRROR](MIRROR.md) describes its
 tables, reads and writes.
 
+A damaged file is replaced by a new one when the app starts. Unsent changes and plays, pins and the list of downloaded
+songs are carried over from it as far as they can be read; the library comes again from the server.
+
 Queries are checked at run time, not by `sqlx::query!`: the prepared query data in the repository belongs to the
 server's schema.
 
@@ -306,6 +309,8 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
 | `look_at_disc` | `POST /api/discs/look` | online | `look_at_disc` |
+| `copy_disc` | `POST /api/discs/copies` | online | `copy_disc` (`disc_copy` reads and sends) |
+| `copy_disc_song` | `POST /api/discs/copies/{id}/songs/{number}` | online | `copy_disc_song` |
 | `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
 | `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |

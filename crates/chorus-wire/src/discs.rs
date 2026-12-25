@@ -105,6 +105,50 @@ pub struct DiscContentsTrack {
     pub audio: bool,
 }
 
+/// Bytes of one sector's sound: 588 times two samples of two bytes.
+pub const SECTOR: usize = 2352;
+/// Sectors sent besides a song that is copied, before it and after it: a drive reads a little off.
+pub const MARGIN: u32 = 5;
+
+/// `POST /api/discs/copies`: copy the disc in a computer's own drive into the library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscCopyIn {
+    pub disc: DiscContents,
+    /// The drive's model: how far off it reads is remembered by it.
+    pub drive: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscCopyBegun {
+    /// Its songs are sent to this copy.
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum DiscSongState {
+    /// The song goes on.
+    More,
+    /// Nobody else's copy is like it: read it once more, from its beginning.
+    Again,
+    /// It is copied.
+    Done,
+}
+
+/// What the server says to a piece of a song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscSongHeard {
+    pub state: DiscSongState,
+    /// Other people's copies have the very same sound (AccurateRip).
+    pub verified: bool,
+    /// That was the last song: the album is in the library.
+    pub finished: bool,
+}
+
 /// Which album a disc is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -113,6 +157,8 @@ pub struct DiscLooked {
     pub disc_id: String,
     /// MusicBrainz doesn't know the disc: the page to tell it there.
     pub tell_url: Option<String>,
+    /// It was copied into the library already.
+    pub copied: bool,
     pub songs: Vec<DiscSongDto>,
 }
 

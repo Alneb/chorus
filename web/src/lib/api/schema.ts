@@ -1448,6 +1448,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discs/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy the disc in a computer's own drive into the library: its app then sends the songs one by one. Begun once
+         *     more, the same disc begins anew.
+         */
+        post: operations["copy_disc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discs/copies/{id}/songs/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A piece of a song of a disc that is being copied: sectors as they are on the disc, from five before the song to
+         *     five after it, in order and at most 800 at once.
+         */
+        post: operations["copy_disc_song"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discs/look": {
         parameters: {
             query?: never;
@@ -5872,6 +5912,19 @@ export interface components {
              */
             verified: number;
         };
+        DiscCopyBegun: {
+            /**
+             * Format: int64
+             * @description Its songs are sent to this copy.
+             */
+            id: number;
+        };
+        /** @description `POST /api/discs/copies`: copy the disc in a computer's own drive into the library. */
+        DiscCopyIn: {
+            disc: components["schemas"]["DiscContents"];
+            /** @description The drive's model: how far off it reads is remembered by it. */
+            drive: string;
+        };
         /** @enum {string} */
         DiscCopyState: "waiting" | "copying" | "done" | "failed";
         DiscDrive: {
@@ -5899,6 +5952,8 @@ export interface components {
         };
         /** @description Which album a disc is. */
         DiscLooked: {
+            /** @description It was copied into the library already. */
+            copied: boolean;
             /** @description MusicBrainz's disc id. */
             disc_id: string;
             songs: components["schemas"]["DiscSongDto"][];
@@ -5913,6 +5968,15 @@ export interface components {
             number: number;
             track: components["schemas"]["TrackDto"];
         };
+        /** @description What the server says to a piece of a song. */
+        DiscSongHeard: {
+            /** @description That was the last song: the album is in the library. */
+            finished: boolean;
+            state: components["schemas"]["DiscSongState"];
+            /** @description Other people's copies have the very same sound (AccurateRip). */
+            verified: boolean;
+        };
+        DiscSongState: "more" | "again" | "done";
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
             values: components["schemas"]["DiscogsRef"][];
@@ -11006,10 +11070,14 @@ export type SchemaDisabledDto = components['schemas']['DisabledDto'];
 export type SchemaDiscContents = components['schemas']['DiscContents'];
 export type SchemaDiscContentsTrack = components['schemas']['DiscContentsTrack'];
 export type SchemaDiscCopy = components['schemas']['DiscCopy'];
+export type SchemaDiscCopyBegun = components['schemas']['DiscCopyBegun'];
+export type SchemaDiscCopyIn = components['schemas']['DiscCopyIn'];
 export type SchemaDiscCopyState = components['schemas']['DiscCopyState'];
 export type SchemaDiscDrive = components['schemas']['DiscDrive'];
 export type SchemaDiscLooked = components['schemas']['DiscLooked'];
 export type SchemaDiscSongDto = components['schemas']['DiscSongDto'];
+export type SchemaDiscSongHeard = components['schemas']['DiscSongHeard'];
+export type SchemaDiscSongState = components['schemas']['DiscSongState'];
 export type SchemaDiscogsFact = components['schemas']['DiscogsFact'];
 export type SchemaDiscogsList = components['schemas']['DiscogsList'];
 export type SchemaDiscogsPage = components['schemas']['DiscogsPage'];
@@ -15282,6 +15350,138 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_disc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscCopyIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscCopyBegun"];
+                };
+            };
+            /** @description not an audio CD */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it is in the library already, or can't be copied now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_disc_song: {
+        parameters: {
+            query: {
+                /** @description Its first sector, counted from five sectors before the song. */
+                from: number;
+                /** @description How many of its sectors couldn't be read, and are silent. */
+                errors?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+                /** @description the song's number on the disc */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscSongHeard"];
+                };
+            };
+            /** @description not the next piece */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such copy is going on: begin again */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the album can't be put into the library */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
