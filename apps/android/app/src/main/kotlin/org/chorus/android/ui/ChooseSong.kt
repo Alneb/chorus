@@ -56,7 +56,7 @@ fun ChooseSong(question: Question.Song, close: () -> Unit) {
       if (away || words.trim().length < 2) return@LaunchedEffect
       asking = true
       delay(500)
-      far = model.core.searchStreams(words.trim(), WAIT_MS, UInt.MAX_VALUE).songs
+      far = model.core.searchStreams(words.trim(), WAIT_MS, null).songs
     } catch (e: Trouble) {
       trouble = e.said()
     }

@@ -185,18 +185,18 @@ impl Chorus {
     }
 
     /// Search the stream providers. What the library has under the same name is left out.
-    /// `wait_ms`: how long at most, until more than `answered` of them have said something; the same words later get
-    /// the others' answers too.
+    /// `wait_ms`: how long at most, until more than `answered` of them have said something (`None`: all of them); the
+    /// same words later get the others' answers too.
     pub async fn search_streams(
         self: Arc<Self>,
         words: String,
         wait_ms: u32,
-        answered: u32,
+        answered: Option<u32>,
     ) -> Result<Streams, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();
-            let found = api.discover_search(&words, discover::LIMIT, wait_ms, Some(answered)).await;
+            let found = api.discover_search(&words, discover::LIMIT, wait_ms, answered).await;
             let found = found.map_err(|e| Trouble::asking(&e))?;
             let late = found.providers.iter().filter(|p| p.outcome == SearchOutcome::Late).count();
             let silent = found.providers.iter().filter_map(discover::trouble).collect::<Vec<_>>().join(" ");

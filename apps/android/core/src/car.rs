@@ -75,7 +75,7 @@ impl Chorus {
         let (start, asked) = (live.starts.begin(), words.clone());
         let ours = self.on_core(async move { named(&live, &asked, away).await }).await?;
         let far = if ours.is_none() && !away {
-            Some(self.clone().search_streams(words.clone(), STREAMS_WAIT_MS).await?)
+            Some(self.clone().search_streams(words.clone(), STREAMS_WAIT_MS, None).await?)
         } else {
             None
         };
