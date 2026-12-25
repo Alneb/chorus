@@ -26,4 +26,5 @@ pub mod listenbrainz;
 pub mod lrclib;
 pub mod reviews;
 pub mod scrobble;
+pub mod shops;
 pub mod stream;

@@ -472,7 +472,7 @@ textarea.field {
   line-height: 1.45;
 }
 
-.sections fieldset > button {
+.sections fieldset > :is(button, a.go) {
   margin: 8px 8px 8px 0;
 }
 

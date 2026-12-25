@@ -9,7 +9,7 @@ export type Place = readonly [Route, string, IconName];
 export function mainPlaces(): Place[] {
   if (offline.away) return [[{ page: "home" }, "On this device", "keep"]];
   return [
-    ...(standing.guest ? [] : [[{ page: "home" }, "Home", "home"] satisfies Place]),
+    [{ page: "home" }, "Home", "home"],
     [{ page: "search" }, "Search", "search"],
     [{ page: "history" }, "History", "history"],
     ...(offline.available ? [[{ page: "device" }, "On this device", "keep"] satisfies Place] : []),
@@ -40,4 +40,4 @@ const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {
 };
 /** A place stays lit on the pages inside it. */
 export const current = (r: Route): boolean =>
-  router.route.page === r.page || (standing.guest && r.page === "search" && router.route.page === "home") || (PARTS[r.page]?.includes(router.route.page) ?? false);
+  router.route.page === r.page || (PARTS[r.page]?.includes(router.route.page) ?? false);

@@ -16,6 +16,7 @@ use chorus_domain::source::Source;
 use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef};
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
 pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
+use chorus_providers::shops::ShopCover;
 use chorus_providers::stream::cover::{CoverUrl, PLACEHOLDERS, SOUNDCLOUD};
 use chorus_store::{NewPicture, PictureOf, Store, StreamToPicture};
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,8 @@ const PURPOSE: &str = "found-cover";
 pub enum Picture {
     /// At `address` on the provider's own server (checked when signed and when opened).
     Provider { from: ProviderId, address: String },
+    /// A music shop's picture of an album, at `address` on the shop's picture server (checked like a provider's).
+    Shop { address: String },
     /// The front cover of this MusicBrainz release group (the Cover Art Archive's).
     CoverArt { mbid: Mbid<ReleaseGroup> },
     /// A catalogue album's or artist's picture, from the catalogue file's image tables: fetched from
@@ -79,10 +82,10 @@ impl Picture {
         }
     }
 
-    /// The record whose picture this is; `None` for a provider's own.
+    /// The record whose picture this is; `None` for a provider's own and a shop's.
     pub fn record(&self) -> Option<RecordRef> {
         let (source, kind, id) = match self {
-            Self::Provider { .. } => return None,
+            Self::Provider { .. } | Self::Shop { .. } => return None,
             Self::Record { record } => return Some(record.clone()),
             Self::CoverArt { mbid } => (MbSource::MusicBrainz, RecordKind::ReleaseGroup, mbid.to_string()),
             Self::Catalogue { kind: CatalogueKind::Album, id } => (MbSource::Catalogue, RecordKind::Album, id.clone()),
@@ -102,6 +105,7 @@ impl Picture {
                 let cover = CoverUrl::parse(address, *from)?;
                 Some(Self::Provider { from: *from, address: cover.address().to_owned() })
             }
+            Self::Shop { address } => ShopCover::parse(address).map(|c| Self::Shop { address: c.address().to_owned() }),
             // `of_record` again: an id that isn't one (a path, a URL) names no record.
             other => Self::of_record(&other.record()?).filter(|p| p.record().is_some_and(|r| plain_id(&r))),
         }
@@ -155,14 +159,14 @@ pub async fn fetch_found(
 ) -> Result<Option<PathBuf>, String> {
     let picture = picture.checked().ok_or("not a picture this server found")?;
     let edge = art::thumb_edge(size);
-    let Picture::Provider { from, address } = &picture else {
-        let (Some(m), Some(record)) = (metadata, picture.record()) else { return Ok(None) };
+    if let Some(record) = picture.record() {
+        let Some(m) = metadata else { return Ok(None) };
         let original = m.outside_picture(&record).await.map_err(|e| e.to_string())?;
         return Ok(match original {
             Some(o) => Some(art.sized(o, edge).await),
             None => None,
         });
-    };
+    }
     let key = format!("found:{}:{edge:?}", serde_json::to_string(&picture).unwrap_or_default());
     if let Some(kept) = art.remembered(&key).await {
         return Ok(Some(kept));
@@ -170,9 +174,18 @@ pub async fn fetch_found(
     if art.missed(&key) {
         return Ok(None);
     }
-    let cover = CoverUrl::parse(address, *from).ok_or("not a provider's picture")?;
-    let cover = edge.map_or(cover.clone(), |px| cover.at(px));
-    match cover.fetch().await {
+    let fetched = match &picture {
+        Picture::Provider { from, address } => {
+            let cover = CoverUrl::parse(address, *from).ok_or("not a provider's picture")?;
+            edge.map_or(cover.clone(), |px| cover.at(px)).fetch().await
+        }
+        Picture::Shop { address } => {
+            let cover = ShopCover::parse(address).ok_or("not a shop's picture")?;
+            edge.map_or(cover.clone(), |px| cover.at(px)).fetch().await
+        }
+        Picture::CoverArt { .. } | Picture::Catalogue { .. } | Picture::Record { .. } => return Ok(None),
+    };
+    match fetched {
         Ok(bytes) => art.remember(&key, &bytes).await.map(Some).ok_or_else(|| "not a picture".to_owned()),
         // Gone at the provider: remembered, so it isn't asked again at every page load.
         Err(e) if e.class == RetryClass::Permanent => {

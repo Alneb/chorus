@@ -8,6 +8,8 @@ use chorus_domain::stream::{AlbumRef, RemoteRef, TrackKind};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
+use chorus_providers::http::ProviderError;
+use chorus_providers::shops::{Row, Wanted};
 use chorus_providers::stream::{Kinds, RemoteHit};
 use tracing::debug;
 
@@ -27,7 +29,7 @@ impl Whole<'_> {
     /// the picture sources. `new`: it came out these days or is still to come, so "none" is believed briefly.
     pub(crate) async fn sight(&self, picture: Option<&Picture>, new: bool) -> Sight {
         let (record, m) = match (picture, picture.and_then(Picture::record), self.metadata) {
-            (Some(Picture::Provider { .. }), _, _) => return Sight::There,
+            (Some(Picture::Provider { .. } | Picture::Shop { .. }), _, _) => return Sight::There,
             (_, Some(record), Some(m)) => (record, m),
             _ => return Sight::Nowhere,
         };
@@ -75,7 +77,13 @@ impl Whole<'_> {
             (_, Some(of_row)) => Some(of_row),
             (Sight::Nowhere, None) => match self.catalogue_picture(song).await {
                 Some(found) => Some(found),
-                None => self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await,
+                None => match &song.album {
+                    Some(album) => self.album_picture(&song.artist, album).await,
+                    None => match self.shop_picture(&song.artist, &song.title, Wanted::Song).await {
+                        Some(found) => Some(found),
+                        None => self.provider_picture(&song.artist, &song.title).await,
+                    },
+                },
             },
         };
         (row, cover)
@@ -97,6 +105,33 @@ impl Whole<'_> {
             || PlayWith::Find(self.to_find(&song.title, &song.artist, song.album.as_deref(), song.duration_ms)),
             PlayWith::Hit,
         )
+    }
+
+    /// The picture of an album a source lists without one: a shop's, else a streaming service's.
+    pub(crate) async fn album_picture(&self, artist: &str, title: &str) -> Option<Picture> {
+        match self.shop_picture(artist, title, Wanted::Album).await {
+            Some(found) => Some(found),
+            None => self.provider_picture(artist, title).await,
+        }
+    }
+
+    /// The cover a music shop has of a song or an album of exactly this artist and title.
+    async fn shop_picture(&self, artist: &str, title: &str, wanted: Wanted) -> Option<Picture> {
+        let shops = self.discover.shops()?;
+        if !self.store.server_settings().await.ok()?.cover_lookup {
+            return None;
+        }
+        let (by, called) = (NameKey::artist(artist), album_key(title));
+        let ours = |rows: Vec<Row>| {
+            let row = rows.into_iter().find(|r| album_key(&r.title) == called && NameKey::artist(&r.artist) == by)?;
+            Some(Picture::Shop { address: row.cover.address().to_owned() })
+        };
+        let said = |e: &ProviderError| debug!(error = %e.message, "a shop doesn't say a cover now");
+        let deezer = shops.deezer(artist, title, wanted).await.inspect_err(said).ok().and_then(ours);
+        if deezer.is_some() {
+            return deezer;
+        }
+        shops.apple(artist, title, wanted).await.inspect_err(said).ok().and_then(ours)
     }
 
     /// The picture a provider has for an album a source lists without one: one album search, the

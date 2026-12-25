@@ -85,17 +85,12 @@
     min-width: 264px;
     max-width: 320px;
     /* As long as the room it has; with little, it opens upwards. */
-    max-height: min(calc(100vh - 16px), max(320px, var(--bits-dropdown-menu-content-available-height, 80vh)));
+    max-height: min(560px, 80vh, max(320px, var(--bits-dropdown-menu-content-available-height, 80vh)));
     overflow: auto;
     padding: 6px;
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
-    --ground: color-mix(in oklab, var(--ink) 7%, var(--panel));
-    /* A shade at the end with more behind it; the ground scrolls over it at the very end. */
-    background:
-      linear-gradient(var(--ground), var(--ground)) bottom / 100% 26px no-repeat local,
-      linear-gradient(transparent, color-mix(in oklab, var(--ink) 16%, var(--ground))) bottom / 100% 22px no-repeat scroll,
-      var(--ground);
+    background: color-mix(in oklab, var(--ink) 7%, var(--panel));
     box-shadow: 0 12px 34px rgb(0 0 0 / 0.35);
   }
   .quick {

@@ -19,7 +19,7 @@
   const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown, only, discs = false }: Props = $props();
   const heads = $derived(discs ? discHeads(tracks, only) : undefined);
 
-  /** `open`: a person is choosing. Closed, only the row's “Guess” tells there is something to choose. */
+  /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
   interface Choice { offers: readonly Offer[]; said: string; open: boolean }
   let choices: Record<string, Choice> = $state.raw({});
   const key = (t: Listed, i: number): string => `${String(i)} ${t.title}`;

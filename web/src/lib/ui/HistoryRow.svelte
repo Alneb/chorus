@@ -13,6 +13,7 @@
   import { standing } from "../standing.svelte";
   import { menuAt } from "./actions";
   import Cover from "./Cover.svelte";
+  import Guess from "./Guess.svelte";
   import Icon from "./Icon.svelte";
   import { albumTo, artistTo, songTo } from "./links";
   import { menu } from "./menu.svelte";
@@ -104,7 +105,7 @@
     {:else}
       <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
     {/if}
-    <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, l, async (x) => { await linkText(l.key, x.recording); }); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
+    <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest}<Guess title={l.title} open={(e) => { chooseGuess(e, guess, l, async (x) => { await linkText(l.key, x.recording); }); }} />{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
   </span>
   <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
   <span class="from">{#if l.played_from}<Source streamed={l.played_from.streamed} then />{:else if t !== undefined}<Source streamed={t.streamed} also={t.also_streams} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
@@ -174,15 +175,6 @@
   }
   .soft {
     color: var(--ink-soft);
-  }
-  .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
-    color: var(--ink);
   }
   /* A phone: the album joins the artist's line; time, cover, names, source, menu. */
   @media (max-width: 720px) {

@@ -81,6 +81,8 @@
 
 <fieldset>
   <legend>Your apps and devices</legend>
+  <a class="go" href="/pair"><Icon name="device" />Pair a phone or computer</a>
+  <p><small>The chorus app shows a code when you set it up: type it there to let the app in.</small></p>
   <p><small>Everything signed in as you, apart from browsers. A lost phone? Remove it here.</small></p>
   <Load {load}>
     <ul>
