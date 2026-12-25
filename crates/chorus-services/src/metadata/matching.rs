@@ -35,8 +35,9 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 
 /// Full records fetched for one release, whatever the questions return.
 const MAX_LOOKUPS: usize = 5;
-/// Search hits read per question (cheap: one request).
-const MAX_HITS: usize = 15;
+/// Search hits looked at per question, in one request: a well-known album has dozens of editions, and those with as many
+/// songs as ours needn't be among the first.
+const MAX_HITS: usize = 100;
 /// Hits of the question by our tracks' ids that are looked at, in one request too: a well-known song is on dozens of
 /// collections, and ours needn't be among the first.
 const MAX_HOLDING: usize = 200;
