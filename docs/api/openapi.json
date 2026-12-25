@@ -7051,6 +7051,145 @@
         ]
       }
     },
+    "/api/guest/albums": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The albums a guest saved, the last one first.",
+        "operationId": "guest_albums",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GuestAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Save an album into a guest's own library. Its songs are found when they play.",
+        "operationId": "add_guest_album",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestAlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Take an album out of a guest's own library.",
+        "operationId": "remove_guest_album",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/history": {
       "get": {
         "tags": [
@@ -26807,6 +26946,43 @@
               "type": "string"
             },
             "description": "The strongest first."
+          }
+        }
+      },
+      "GuestAlbumDto": {
+        "type": "object",
+        "description": "An album a guest saved, as the provider names it.",
+        "required": [
+          "at",
+          "title",
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "description": "For `/api/discover/album`."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

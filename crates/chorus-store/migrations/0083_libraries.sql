@@ -70,3 +70,18 @@ CREATE INDEX download_by_song ON download(recording_id);
 CREATE INDEX download_by_user ON download(user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX download_file ON download(dir_id, file_path) WHERE file_path IS NOT NULL;
 CREATE INDEX download_ended ON download(finished_at) WHERE finished_at IS NOT NULL;
+
+-- The albums a guest saved, as the provider they found them at names them (docs/design/GUESTS.md) [G-041].
+CREATE TABLE guest_album (
+    user_id   INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    -- Where its page is: `ytmusic:<id>`, `catalogue:<id>`…
+    at        TEXT    NOT NULL,
+    title     TEXT    NOT NULL,
+    -- Their names (JSON).
+    artists   TEXT    NOT NULL,
+    year      INTEGER,
+    -- What its picture is asked for with (JSON of `Picture`).
+    picture   TEXT,
+    saved_at  INTEGER NOT NULL,
+    PRIMARY KEY (user_id, at)
+) STRICT, WITHOUT ROWID;

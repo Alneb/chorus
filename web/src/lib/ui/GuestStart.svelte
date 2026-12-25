@@ -28,7 +28,7 @@
     {#if songs.length === 0 && lists.length === 0}
       <ul class="how">
         <li><b>Find</b> any song, album or artist by typing its name above. It plays from YouTube Music and other streaming services.</li>
-        <li><b>Love</b> a song with its heart, and it is under Loved songs.</li>
+        <li><b>Love</b> a song with its heart, and it is under Loved songs. The heart of an album saves it under Albums.</li>
         <li><b>Collect</b> songs in playlists: “Add to a playlist” is in the menu of every song and album.</li>
       </ul>
     {:else}

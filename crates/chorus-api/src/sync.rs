@@ -191,17 +191,20 @@ async fn waiting(state: &ApiState, p: &Principal, since: i64) -> chorus_services
 }
 
 /// Drop the changes this credential's scopes may not read (a library-only key learns nothing
-/// about the queue). The cursor still advances past them. What is of another library alone is named as away: this
+/// about the queue). The cursor still advances past them.
+fn readable(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeEntry> {
+    let guest = guests::guest(p).is_some();
+    entries.into_iter().filter(|e| p.holds(e.change.read_scope()) && (!guest || guests::told(&e.change))).collect()
+}
+
+/// What of `entries` this account may be told, as it is told. What is of another library alone is named as away: this
 /// account may have held it before.
 async fn visible(
     state: &ApiState,
     p: &Principal,
     entries: Vec<ChangeEntry>,
 ) -> chorus_services::error::Result<Vec<ChangeDto>> {
-    let entries: Vec<ChangeEntry> = entries
-        .into_iter()
-        .filter(|e| p.holds(e.change.read_scope()) && (guests::guest(p).is_none() || guests::told(&e.change)))
-        .collect();
+    let entries = readable(p, entries);
     let mut asked: HashMap<Reached, Vec<i64>> = HashMap::new();
     if state.svc().keeps_apart() {
         for (kind, id) in entries.iter().filter_map(|e| about(&e.change)) {
@@ -638,7 +641,7 @@ mod tests {
         });
         let release = Uuid::from_u128(4);
         let entry = |seq, change| ChangeEntry { seq, at: UnixMs(0), change, uid: Some(release) };
-        let out = visible(
+        let out = readable(
             &library_only,
             vec![
                 entry(1, Change::Release { id: Id::from_raw(4), op: Op::Upsert }),
@@ -647,7 +650,8 @@ mod tests {
             ],
         );
         assert_eq!(out.iter().map(|c| c.seq).collect::<Vec<_>>(), [1]);
-        let json = serde_json::to_string(&out[0]).unwrap();
+        let change = sync_change(out[0].change, out[0].uid).unwrap();
+        let json = serde_json::to_string(&ChangeDto { seq: out[0].seq, at: out[0].at.0, change, away: false }).unwrap();
         assert_eq!(
             json,
             r#"{"seq":1,"at":0,"entity":"release","id":"00000000-0000-0000-0000-000000000004","op":"upsert"}"#

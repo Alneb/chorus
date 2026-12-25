@@ -165,7 +165,6 @@ fn ending_of(name: &str) -> Option<String> {
 
 #[derive(Debug)]
 struct Upload {
-    user: UserId,
     what: What,
     /// What it was called, without folders and ending; and the ending.
     stem: String,
@@ -265,7 +264,6 @@ impl Uploads {
         let place = Place::open(&self.0.store, &format!("{WORKSHOP}{id}"), room).await?;
         self.clear_left(place.folder.path(), id);
         let upload = Upload {
-            user,
             what,
             stem: Path::new(name).file_stem().and_then(OsStr::to_str).unwrap_or_default().to_owned(),
             ending,

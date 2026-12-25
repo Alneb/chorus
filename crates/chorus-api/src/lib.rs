@@ -29,6 +29,7 @@ pub mod extract;
 mod feeds;
 pub mod found;
 mod genres;
+mod guest_albums;
 mod guests;
 mod heard;
 pub mod imports;
@@ -380,6 +381,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(whole::album_info))
         .routes(routes!(whole::find))
         .routes(routes!(whole::save_album))
+        .routes(routes!(guest_albums::list, guest_albums::add, guest_albums::remove))
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))

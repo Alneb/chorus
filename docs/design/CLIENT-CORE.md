@@ -285,6 +285,9 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) |
 | `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) |
 | `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) |
+| `guest_albums` | `GET /api/guest/albums` | online | `guest_albums` |
+| `add_guest_album` | `POST /api/guest/albums` | online | `add_guest_album` (the server must read the album's list) |
+| `remove_guest_album` | `DELETE /api/guest/albums` | online | `remove_guest_album` |
 | `discover_dismiss_artist` | `POST /api/discover/dismiss` | online | `dismiss_artist` ("not interested") |
 | `follow_playlist` | `POST /api/playlists/follow` | online | — (the web's; the phone doesn't have it yet) |
 | `put_on_listenbrainz` | `PUT /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |

@@ -3,7 +3,7 @@
 // these are its pages, and any other address shows Search.
 import type { Route } from "./router.svelte";
 
-const PAGES: ReadonlySet<Route["page"]> = new Set(["search", "found", "loved", "playlists", "playlist", "folder", "history", "learned", "now", "settings", "lost"]);
+const PAGES: ReadonlySet<Route["page"]> = new Set(["search", "found", "albums", "artists", "loved", "playlists", "playlist", "folder", "history", "learned", "now", "settings", "lost"]);
 
 /** The page a guest sees at this address. */
 export function forGuest(route: Route): Route {

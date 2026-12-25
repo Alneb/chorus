@@ -18,7 +18,6 @@
   import { playlistKeys, sorts } from "./sorting.svelte";
   import { prefs } from "../prefs.svelte";
   import { says } from "../search";
-  import { standing } from "../standing.svelte";
 
   const { me }: { me: Me } = $props();
 
@@ -71,7 +70,7 @@
   <a class="brand" href="/"><Mark size={31} />chorus</a>
   {@render places(mainPlaces())}
   {#if !offline.away}
-    <h2>{standing.guest ? "Yours" : "Your library"}</h2>
+    <h2>Your library</h2>
     {@render places(libraryPlaces())}
   {/if}
   <div class="over">
