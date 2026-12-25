@@ -555,7 +555,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 17] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 18] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
