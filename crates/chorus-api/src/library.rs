@@ -305,6 +305,20 @@ pub async fn artist(
     }))
 }
 
+/// The songs an artist is named on that stand on other people's albums, each once. At most 200.
+#[utoipa::path(get, path = "/api/library/artists/{id}/appears-on", tag = "library", operation_id = "artist_appears_on",
+    params(("id" = ArtistUid, Path)), security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<TrackDto>), (status = 404, body = ErrorBody)))]
+pub async fn artist_appears_on(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+) -> Result<Json<Vec<TrackDto>>, ApiError> {
+    let songs = state.svc().library().appears_on(id).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(songs.iter().map(|t| track_dto(&state, &urls, t)).collect()))
+}
+
 /// List albums: one edition of each (its album's default), the others on its page. With `after`,
 /// every edition, for full copies. With `saved`, the loved albums that have no file here; with
 /// `all`, those and what is here.

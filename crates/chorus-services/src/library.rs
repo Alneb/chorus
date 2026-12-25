@@ -59,6 +59,8 @@ impl Library<'_> {
         fn artists_after(after: i64, limit: u32) -> Keyset<ArtistRow>;
         fn artist(id: Id<Artist>) -> Option<ArtistRow>;
         fn albums_by_artist(id: Id<Artist>, editions: Editions) -> Vec<AlbumRow>;
+        /// The songs they are named on that stand on other people's albums.
+        fn appears_on(id: Id<Artist>) -> Vec<TrackRow>;
         fn albums(order: AlbumOrder, editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
         /// The streams whose audio is kept for good (loved, in a playlist, on a loved album).
         fn streams_to_keep() -> Vec<StreamRef>;

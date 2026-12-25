@@ -249,6 +249,12 @@ export const series = kept("library", async (id: string) => must(await api.GET("
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
+/** The songs they are named on that stand on other people's albums. */
+export const appearsOn = kept("library", async (id: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/library/artists/{id}/appears-on", { params: { path: { id } } })),
+  { lasting: "appearsOn" },
+);
+
 /** Bands and members first, then who the same people play; most aren't here. */
 export const relatedArtists = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/discover/artists/{id}/related", { params: { path: { id }, query: { limit: 20 } } })),

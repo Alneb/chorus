@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { album, artistInfo, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
+  import { album, appearsOn, artistInfo, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
   import { artistCard, nearness } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
@@ -102,6 +102,9 @@
         {:else if "silent" in now}<p class="asking soft">Their other albums can’t be looked up now. {now.silent}</p>
         {:else if now.albums.length > 0}<Discography name={a.name} albums={[]} elsewhere={now.albums} title={owned.length > 0 ? "Not in your library" : "Discography"} from={now.from} />{/if}
       {/if}
+      <Load extra load={() => appearsOn(id)} last={() => appearsOn.last(id)}>
+        {#snippet children(songs)}{#if songs.length > 0}<div class="most"><MostPlayed title="Also on" songs={songs.map((track) => ({ track }))} under="album" source={of} all /></div>{/if}{/snippet}
+      </Load>
     {/key}
     <Relations groups={related(a)} />
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>

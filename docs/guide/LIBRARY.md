@@ -23,6 +23,7 @@ The heart on Android shows only what you love.
 are missing from it stand in their places and play as streams.
 
 **An artist** shows the discography, with what you have and what you don't. **Only yours** hides the rest.
+**Also on** lists your songs they are named on that stand on other people's albums, such as a guest singer's.
 **Related artists** come from ListenBrainz and from the songs artists share.
 
 **A song's own page** opens with **About this song** in its menu. It lists the credits, the albums the song is on, other

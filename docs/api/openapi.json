@@ -7432,6 +7432,58 @@
         ]
       }
     },
+    "/api/library/artists/{id}/appears-on": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The songs an artist is named on that stand on other people's albums, each once. At most 200.",
+        "operationId": "artist_appears_on",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/artists/{id}/info": {
       "get": {
         "tags": [

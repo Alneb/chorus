@@ -1,33 +1,36 @@
 <script lang="ts">
-  // Songs with how often one played them. A start from any of them plays them all.
+  // Songs, with how often one played them where that is told. A start from any of them plays them all.
   import type { Schemas } from "../api/client";
   import { learn } from "../data";
   import { count } from "../format";
-  import { player } from "../player";
+  import { player, type Source } from "../player";
   import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
-  /** `under`: what stands under a title. On an artist's page it is the album. */
-  const { title, songs, under = "artist" }: { title: string; songs: readonly Schemas["HeardSong"][]; under?: "artist" | "album" } = $props();
+  /** `under`: what stands under a title. On an artist's page it is the album. `all`: the rest can be shown too. */
+  interface Props { title: string; songs: readonly { track: Schemas["TrackDto"]; plays?: number }[]; under?: "artist" | "album"; source?: Source; all?: boolean }
+  const { title, songs, under = "artist", source = { kind: "mix" }, all = false }: Props = $props();
   const FIRST = 5;
+  let more = $state(false);
 
   function play(from = 0): void {
     const tracks = songs.map((s) => s.track);
     learn(tracks);
-    player.play({ kind: "mix" }, tracks.map((x) => x.id), from);
+    player.play(source, tracks.map((x) => x.id), from);
   }
 </script>
 
 <section>
   <h2>{title} <button type="button" class="these" onclick={() => { play(); }}>Play these</button></h2>
   <ol>
-    {#each songs.slice(0, FIRST) as { track: t, plays }, i (t.id)}
+    {#each songs.slice(0, more ? songs.length : FIRST) as { track: t, plays }, i (t.id)}
       <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { play(i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
         <span class="pic"><Cover url={t.cover_url} name={t.album} size={42} /></span>
         <span><b class="cut title">{t.title}</b><small class="cut">{t[under]}</small></span>
-        <small class="figures">{count(plays, "play")}</small>
+        {#if plays !== undefined}<small class="figures">{count(plays, "play")}</small>{/if}
       </button></li>
     {/each}
   </ol>
+  {#if all && songs.length > FIRST}<button type="button" class="these" aria-expanded={more} onclick={() => { more = !more; }}>{more ? "Show less" : "See more"}</button>{/if}
 </section>
 
 <style>

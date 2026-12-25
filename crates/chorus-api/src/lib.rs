@@ -279,6 +279,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::new()
         .routes(routes!(library::artists))
         .routes(routes!(library::artist, edits::edit_artist))
+        .routes(routes!(library::artist_appears_on))
         .routes(routes!(info::choose_artist_picture, info::unchoose_artist_picture))
         .routes(routes!(info::choose_album_cover, info::unchoose_album_cover))
         .routes(routes!(library::albums))

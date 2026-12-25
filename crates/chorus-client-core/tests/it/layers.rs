@@ -411,6 +411,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.artists_after(0, 10).await);
     seen.note(&api.artist(artist).await);
     seen.note(&api.artist_info(artist).await);
+    seen.note(&api.artist_appears_on(artist).await);
     seen.note(&api.artist_played(artist).await);
     let group = api.snapshot_release_groups(0, 10).await.unwrap().items[0].group.id;
     seen.note(&api.release_group_info(group).await);

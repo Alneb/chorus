@@ -19,6 +19,7 @@ mod album_from;
 mod album_list;
 mod album_order;
 mod album_save;
+mod appears_on;
 mod artist_find;
 mod artist_graph;
 mod artist_page;
