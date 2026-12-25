@@ -257,6 +257,7 @@ class Model(private val context: Context) : Listener {
       }
       if (_entry.value is Entry.In) {
         network()
+        uploads.goOn()
         read()
         readGuest()
       }
@@ -287,6 +288,7 @@ class Model(private val context: Context) : Listener {
     // Whoever signs in next isn't let in at a login page as this person.
     if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
     core.signOut()
+    uploads.forget()
     readings.clear()
     _lists.value = Lists()
     _part.value = Portion(Where.ALL, Lists())

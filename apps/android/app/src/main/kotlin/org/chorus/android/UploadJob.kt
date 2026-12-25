@@ -20,6 +20,8 @@ class UploadJob : JobService() {
 
   override fun onStartJob(params: JobParameters): Boolean {
     showWork(params, NOTIFICATION, "Uploading music", null, 0, 0)
+    // Android may have ended the process and begun it again for this.
+    ChorusApp.model.uploads.goOn()
     following = MainScope().also { scope ->
       scope.launch {
         ChorusApp.model.uploads.all.onEach { all ->
@@ -33,7 +35,7 @@ class UploadJob : JobService() {
     return true
   }
 
-  /** Android wants its time back, or the network went. A process that ended meanwhile has nothing left to send. */
+  /** Android wants its time back, or the network went. */
   override fun onStopJob(params: JobParameters): Boolean {
     leave()
     return ChorusApp.model.uploads.all.value.any { it.going }

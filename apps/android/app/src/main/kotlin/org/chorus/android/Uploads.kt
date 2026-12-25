@@ -2,9 +2,11 @@ package org.chorus.android
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -14,6 +16,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.chorus.Chorus
@@ -76,28 +81,71 @@ private fun albumOf(folder: List<Handed>): List<Pair<Handed, List<Handed>>> {
 
 /** This phone's own music, sent one after another while the process lives; [UploadJob] keeps it alive. */
 class Uploads(private val context: Context, private val scope: CoroutineScope, private val core: Chorus, private val say: (String) -> Unit) {
-  private val _all = MutableStateFlow(emptyList<Sending>())
+  private val waiting = Waiting(File(context.filesDir, "uploads-waiting"))
+  private val _all = MutableStateFlow(
+    waiting.read().mapIndexed { i, files ->
+      val handed = files.map { Handed(it.uri.toUri(), it.name, it.size) }
+      Sending(i + 1, handed.first(), handed.drop(1))
+    },
+  )
   /** Every song handed over since the list was cleared. */
   val all: StateFlow<List<Sending>> = _all
-  private var last = 0
+  private var last = _all.value.size
   /** Where archives are unpacked, each in a folder of its own until its songs are sent. */
   private val unpacked = File(context.cacheDir, "uploads")
   /** Those just being unpacked. */
   private val opening = mutableSetOf<File>()
   private var work: Job? = null
+  /** Another one after each sign-out: what was still being read for the person before is dropped. */
+  @Volatile private var turn = 0
+
+  init {
+    scope.launch(Dispatchers.IO) {
+      _all.map { all -> all.filter { it.going }.map { s -> (listOf(s.song) + s.beside).map { Noted(it.uri.toString(), it.name, it.size) } } }
+        .distinctUntilChanged()
+        .drop(1)
+        .collect { waiting.write(it) }
+    }
+  }
+
+  /** Go on with what waited when the process ended. */
+  fun goOn() {
+    if (_all.value.any { it.way == Way.WAITS }) start()
+  }
+
+  /** Forget everything: what waits is of the person who signs out, and never goes into the next one's library. */
+  fun forget() {
+    synchronized(this) {
+      turn++
+      _all.value = emptyList()
+    }
+    tidy()
+  }
+
+  /** So that a file chosen here can still be read by the next process. Not every app lends one for so long. */
+  private fun keep(uri: Uri) = try {
+    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  } catch (e: SecurityException) {
+    note("a file is lent only for now: $e")
+  }
 
   /** Send these files, chosen here or shared by another app. */
   fun add(uris: List<Uri>) {
+    val now = turn
     scope.launch(Dispatchers.IO) {
+      uris.forEach(::keep)
       val (archives, files) = uris.mapNotNull { context.contentResolver.handed(it) }.partition { endingOf(it.name) == "zip" }
-      if (files.isNotEmpty() || archives.isEmpty()) put(songsAmong(files.map { it.name }).map { (song, beside) -> files[song] to beside.map { files[it] } })
-      for (archive in archives) open(archive)
+      val songs = songsAmong(files.map { it.name }).map { (song, beside) -> files[song] to beside.map { files[it] } }
+      if (files.isNotEmpty() || archives.isEmpty()) put(now, songs)
+      for (archive in archives) open(now, archive)
     }
   }
 
   /** Send the music of a folder chosen here, with all the folders in it: each is an album. */
   fun addFolder(tree: Uri) {
+    val now = turn
     scope.launch(Dispatchers.IO) {
+      keep(tree)
       say("Reading the folder…")
       val folders = try {
         context.contentResolver.folders(tree)
@@ -107,14 +155,15 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
         return@launch say("This phone can’t read that folder.")
       }
       val (archives, files) = folders.flatten().partition { endingOf(it.name) == "zip" }
-      if (files.isNotEmpty() || archives.isEmpty()) put(folders.flatMap { albumOf(it) })
-      for (archive in archives) open(archive)
+      if (files.isNotEmpty() || archives.isEmpty()) put(now, folders.flatMap { albumOf(it) })
+      for (archive in archives) open(now, archive)
     }
   }
 
-  private fun put(songs: List<Pair<Handed, List<Handed>>>) {
+  private fun put(now: Int, songs: List<Pair<Handed, List<Handed>>>) {
     if (songs.isEmpty()) return say("Nothing in there is a song.")
     synchronized(this) {
+      if (now != turn) return
       _all.update { old ->
         val left = if (old.any { it.going }) old else emptyList()
         left + songs.map { (song, beside) -> Sending(++last, song, beside) }
@@ -125,14 +174,14 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   }
 
   /** Unpack an archive and send what is in it. */
-  private fun open(archive: Handed) {
+  private fun open(now: Int, archive: Handed) {
     val folder = File(unpacked, System.nanoTime().toString())
     synchronized(opening) { opening += folder }
     say("Opening ${archive.name}…")
     try {
       val from = context.contentResolver.openInputStream(archive.uri) ?: return say("This phone can’t read ${archive.name}.")
       val albums = unzipped(from, folder).filter { it.file.length() > 0 }.groupBy { it.folder }.values
-      put(albums.flatMap { files -> albumOf(files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }) })
+      put(now, albums.flatMap { files -> albumOf(files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }) })
     } catch (_: NoRoom) {
       say("There is no room on this phone to unpack ${archive.name}.")
     } catch (e: IOException) {
@@ -151,6 +200,17 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   private fun tidy() = synchronized(opening) {
     val needed = _all.value.filter { it.going || it.way == Way.FAILED }.mapNotNull { it.song.uri.path?.let { path -> File(path) }?.parentFile }
     for (folder in unpacked.listFiles().orEmpty()) if (folder !in needed && folder !in opening) folder.deleteRecursively()
+    if (needed.isEmpty() && opening.isEmpty()) giveBack()
+  }
+
+  /** Files are lent no longer than they are needed. */
+  private fun giveBack() {
+    val files = context.contentResolver
+    for (lent in files.persistedUriPermissions) try {
+      files.releasePersistableUriPermission(lent.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (e: SecurityException) {
+      note("a file was taken back already: $e")
+    }
   }
 
   fun again() {

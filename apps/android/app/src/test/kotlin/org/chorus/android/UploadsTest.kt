@@ -43,4 +43,14 @@ class UploadsTest {
   @Test fun anArchiveTooLargeForThePhoneStops() {
     assertThrows(NoRoom::class.java) { unzipped(zip("1.flac"), folder.newFolder()) { 3 } }
   }
+
+  @Test fun whatWaitsIsReadBackAsItWas() {
+    val songs = listOf(listOf(Noted("content://a/1%20b", "Bäck & \n forth.flac", 7), Noted("file:///x y", "a.lrc", 1)), listOf(Noted("content://a/2", "2.mp3", 9)))
+    val file = folder.root.resolve("uploads")
+    Waiting(file).write(songs)
+    assertEquals(songs, Waiting(file).read())
+    assertEquals(songs.take(1), readBack(written(songs).dropLast(2)))
+    Waiting(file).write(emptyList())
+    assertEquals(emptyList<List<Noted>>(), Waiting(file).read())
+  }
 }
