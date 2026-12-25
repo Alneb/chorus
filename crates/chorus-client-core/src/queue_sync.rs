@@ -81,7 +81,7 @@ pub fn drawn(queue: &Queue, op: &QueueOp) -> Vec<TrackUid> {
     }
 }
 
-/// How entry ids moved in a re-derivation, and the intents that no longer fit.
+/// How entry ids moved in a re-derivation, and the intents that no longer fit (none that may be in the queue already).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Remap {
     pub ids: HashMap<EntryId, EntryId>,
@@ -164,12 +164,35 @@ impl QueueSync {
     }
 
     fn intend(&mut self, op: QueueOp, play: bool) -> Result<(), QueueError> {
+        let op = self.opened(op);
         let created = apply(&mut self.local, &op, &self.known)?;
         self.next_seq += 1;
         self.revision += 1;
         let known = self.known.clone();
         self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play, unsure: false, known });
         Ok(())
+    }
+
+    /// A shuffled list that names no first song gets the one drawn here. It is heard at once, and the server, which
+    /// knows more of what was played, would draw another: the song changed under the listener a moment later.
+    fn opened(&self, op: QueueOp) -> QueueOp {
+        let QueueOp::PlayContext { tracks, start: None, .. } = &op else { return op };
+        if self.local.shuffle().is_none() {
+            return op;
+        }
+        let mut drawn = self.local.clone();
+        // With all of them hated they play in order, which naming one would undo.
+        let first = match drawn.apply_with(op.clone(), &*self.known) {
+            Ok(applied) if applied.notice.is_none() => drawn.current_track(),
+            _ => None,
+        };
+        let at = first.and_then(|first| tracks.iter().position(|t| *t == first));
+        match op {
+            QueueOp::PlayContext { source, tracks, seed, .. } => {
+                QueueOp::PlayContext { source, tracks, start: at, seed }
+            }
+            other => other,
+        }
     }
 
     /// What waits now has waited long: another device doesn't start by itself any more.
@@ -268,6 +291,8 @@ impl QueueSync {
                     pair(&intent.created, &created, &mut ids);
                     kept.push_back(Intent { op, created, ..intent });
                 }
+                // The server had it already, only its answer was lost: a song moved on from is not current now.
+                Err(_) if intent.unsure => {}
                 Err(e) => dropped.push((op, e)),
             }
         }
@@ -536,6 +561,53 @@ mod tests {
             let now = server.entries().into_iter().find(|s| s.id == remap.id(e.id)).unwrap();
             assert_eq!(now.track, e.track);
         }
+    }
+
+    /// On shuffling a playlist a song appeared and was replaced at once: the server drew its own first song.
+    #[test]
+    fn a_shuffle_begins_on_the_server_with_the_song_begun_here() {
+        use chorus_domain::queue::ContextRef;
+        use chorus_domain::shuffle::Algorithm;
+        let tracks = t(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        let play = QueueOp::PlayContext { source: ContextRef::Tracks, tracks, start: None, seed: 5 };
+        let mut qs = QueueSync::default();
+        qs.edit(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 1 }).unwrap();
+        qs.settle_locally();
+        qs.edit(play.clone()).unwrap();
+        let begun = qs.local().current_track();
+        let (seq, edit) = qs.next_to_send().unwrap();
+        let QueueOp::PlayContext { source, tracks, start, .. } = edit.op else { panic!("another edit") };
+        assert_eq!(start.map(|s| tracks[s]), begun);
+        // The server draws another order whatever it is told but that song.
+        for seed in 6..20 {
+            let mut server = qs.kept().0.clone();
+            let theirs = QueueOp::PlayContext { source: source.clone(), tracks: tracks.clone(), start, seed };
+            server.apply(theirs).unwrap();
+            let mut told = qs.clone();
+            told.confirmed(seq, server);
+            assert_eq!(told.local().current_track(), begun);
+        }
+
+        // In order, the first song is the list's own.
+        let mut qs = QueueSync::default();
+        qs.edit(play.clone()).unwrap();
+        assert_eq!(qs.next_to_send().unwrap().1.op, play);
+    }
+
+    /// "1 queue edit(s) no longer fit" after a skip whose answer was lost, though the server had it.
+    #[test]
+    fn a_skip_whose_answer_was_lost_is_no_news() {
+        let base = server(&[QueueOp::Append { tracks: t(&[1, 2, 3]) }]);
+        let mut s = QueueSync::new(base.clone());
+        let skip = QueueOp::Advance { from: base.current() };
+        s.edit(skip.clone()).unwrap();
+        let mut srv = base;
+        srv.apply(skip).unwrap();
+        let mut sure = s.clone();
+        assert_eq!(sure.adopt(srv.clone()).dropped.len(), 1, "somebody else skipped");
+        s.mark_unsure();
+        assert_eq!(s.adopt(srv.clone()).dropped, vec![]);
+        assert_eq!((s.pending(), s.local()), (0, &srv));
     }
 
     /// A shuffle made here keeps what is hidden out and one artist's songs apart, and stays the same when it is

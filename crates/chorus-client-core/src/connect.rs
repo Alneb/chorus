@@ -32,7 +32,7 @@ use std::time::Duration;
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::{Position, UnixMs};
 use chorus_wire::connect::{
-    ClientMsg, Command as Order, ConnectOut, EndpointId, Epoch, Handoff, InstanceId, PlayerView, Remote,
+    ClientMsg, Command as Order, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView, Remote,
 };
 use chorus_wire::queue::QueueDto;
 use chorus_wire::sync::{Push, SyncPush};
@@ -89,24 +89,7 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
     let (tx, asks) = mpsc::channel(16);
     let (view, view_rx) = watch::channel(ConnectView::default());
     let (fetched_tx, fetched) = mpsc::unbounded_channel();
-    let link = Link {
-        parts,
-        view,
-        seat: Seat::default(),
-        sounding: false,
-        played: false,
-        last: None,
-        awaited: false,
-        instance: InstanceId(uuid::Uuid::new_v4().to_string()),
-        fetched: fetched_tx,
-        probe: None,
-        early: Vec::new(),
-        heard_wall: UnixMs(0),
-        told: (PlayerView::default(), Duration::ZERO),
-        hope: None,
-        picked: None,
-        failures: 0,
-    };
+    let link = Link::new(parts, view, fetched_tx);
     let task = tokio::spawn(run(link, asks, fetched));
     (ConnectHandle { tx }, view_rx, task)
 }
@@ -120,12 +103,19 @@ enum Then {
     /// Only know it.
     Look,
     /// Play or load its current entry from `at`, if it is still our turn `epoch`.
-    Start {
-        epoch: Epoch,
-        at: Position,
-        play: bool,
-    },
-    Play,
+    Start { epoch: Epoch, at: Position, play: bool },
+    /// Play its current entry, if we are still on the connection numbered `on`: another device may play by the time
+    /// there is a next one.
+    Play { on: u32 },
+}
+
+/// What the server said on this connection before it recognised us. It takes every new connection for a new device
+/// at first, and shows that one "another device plays" though that device is us.
+#[derive(Debug, Default)]
+struct Meeting {
+    me: Option<EndpointId>,
+    /// The player, and when that came.
+    player: Option<(PlayerView, Duration)>,
 }
 
 type Fetched = (Then, Result<QueueDto, Failure>);
@@ -145,8 +135,12 @@ struct Link {
     fetched: UnboundedSender<Fetched>,
     /// The ping sent when a UI woke up must be answered by then.
     probe: Option<Instant>,
-    /// What was asked while the connection was being made.
+    /// What was asked while the connection was being made, and until the server knew who asks.
     early: Vec<Ask>,
+    /// `None` once the server recognised us.
+    meeting: Option<Meeting>,
+    /// Counts the connections.
+    connection: u32,
     /// The wall clock when the server was last heard: it runs on while a phone sleeps.
     heard_wall: UnixMs,
     /// What the server said last of the player, and when; the view may show a [`Hope`] in its place.
@@ -235,11 +229,6 @@ async fn connected(
     for msg in link.opened() {
         send(&mut tx, frame(&msg)).await?;
     }
-    for ask in std::mem::take(&mut link.early) {
-        if let Some(msg) = link.asked(ask).await? {
-            send(&mut tx, msg).await?;
-        }
-    }
     let mut tick = tokio::time::interval(STATE_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet = Instant::now() + SILENT_AFTER;
@@ -272,10 +261,36 @@ async fn connected(
         if let Some(msg) = out {
             send(&mut tx, msg).await?;
         }
+        for msg in link.asked_early().await? {
+            send(&mut tx, msg).await?;
+        }
     }
 }
 
 impl Link {
+    fn new(parts: ConnectParts, view: watch::Sender<ConnectView>, fetched: UnboundedSender<Fetched>) -> Self {
+        Self {
+            parts,
+            view,
+            seat: Seat::default(),
+            sounding: false,
+            played: false,
+            last: None,
+            awaited: false,
+            instance: InstanceId(uuid::Uuid::new_v4().to_string()),
+            fetched,
+            probe: None,
+            early: Vec::new(),
+            meeting: None,
+            connection: 0,
+            heard_wall: UnixMs(0),
+            told: (PlayerView::default(), Duration::ZERO),
+            hope: None,
+            picked: None,
+            failures: 0,
+        }
+    }
+
     // ---- the connection ----
 
     /// The connection is open: who we are, and what we play or want to.
@@ -286,6 +301,8 @@ impl Link {
         self.parts.api.line().answered();
         self.last = None;
         self.hope = None;
+        self.meeting = Some(Meeting::default());
+        self.connection = self.connection.wrapping_add(1);
         self.view.send_modify(|v| {
             v.connected = true;
             v.error = None;
@@ -380,7 +397,10 @@ impl Link {
         &mut self,
         got: Option<Result<Message, tokio_tungstenite::tungstenite::Error>>,
     ) -> Result<Option<Message>, Ended> {
-        self.heard();
+        // A connection that broke is no word from the server.
+        if matches!(got, Some(Ok(_))) {
+            self.heard();
+        }
         match got {
             Some(Ok(Message::Text(t))) => match serde_json::from_str::<Push>(&t) {
                 Ok(push) => Ok(self.push(push).await?),
@@ -418,15 +438,25 @@ impl Link {
                 let heard = self.parts.clock.monotonic();
                 self.view.send_modify(|v| (v.apps, v.apps_heard, v.apps_ready) = (apps, heard, ready));
             }
-            Push::Connect(ConnectOut::Welcome { endpoint }) => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
-            Push::Connect(ConnectOut::Devices { endpoints }) => self.view.send_modify(|v| v.devices = endpoints),
+            Push::Connect(ConnectOut::Welcome { endpoint }) => match &mut self.meeting {
+                Some(meeting) => meeting.me = Some(endpoint),
+                None => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
+            },
+            Push::Connect(ConnectOut::Devices { endpoints }) => return self.devices_are(endpoints).await,
             Push::Sync(SyncPush::Error { message }) => {
                 warn!(%message, "connect: the server refused a message");
                 self.problem(message);
             }
             Push::Connect(ConnectOut::Failed { failure }) => self.problem(failure.to_string()),
             Push::Connect(ConnectOut::Queue { queue }) => self.queue_is(*queue).await?,
-            Push::Connect(ConnectOut::Player(p)) => return self.session_is(p).await,
+            Push::Connect(ConnectOut::Player(p)) => {
+                let heard = self.parts.clock.monotonic();
+                if let Some(meeting) = &mut self.meeting {
+                    meeting.player = Some((p, heard));
+                } else {
+                    return self.session_is(p, heard).await;
+                }
+            }
             Push::Connect(ConnectOut::Command { from, command }) => {
                 debug!(?from, ?command, "connect: command");
                 return self.order(command).await;
@@ -476,8 +506,23 @@ impl Link {
         }
     }
 
-    async fn session_is(&mut self, player: PlayerView) -> Result<Option<Message>, Gone> {
-        let heard = self.parts.clock.monotonic();
+    /// The devices there are. With us among them the server has recognised us, and what it said of the player counts.
+    async fn devices_are(&mut self, devices: Vec<EndpointView>) -> Result<Option<Message>, Gone> {
+        let met = self.meeting.take_if(|m| m.me.is_some_and(|me| devices.iter().any(|d| d.id == me)));
+        self.view.send_modify(|v| {
+            v.devices = devices;
+            if let Some(met) = &met {
+                v.endpoint = met.me;
+            }
+        });
+        match met.and_then(|m| m.player) {
+            Some((player, heard)) => self.session_is(player, heard).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The player as the server sees it, told at `heard` on our clock.
+    async fn session_is(&mut self, player: PlayerView, heard: Duration) -> Result<Option<Message>, Gone> {
         let before = self.view.borrow().other_active();
         self.told = (player, heard);
         if self.hope.is_none_or(|(h, _)| h.answered(&player, heard)) {
@@ -517,7 +562,7 @@ impl Link {
                 if self.parts.snapshots.borrow().queue.current() == Some(entry) {
                     self.play_current().await?;
                 } else {
-                    self.fetch(Then::Play);
+                    self.fetch(Then::Play { on: self.connection });
                 }
                 return Ok(None);
             }
@@ -557,10 +602,25 @@ impl Link {
 
     // ---- to the server ----
 
+    /// What was asked before the server knew us, once it does.
+    async fn asked_early(&mut self) -> Result<Vec<Message>, Ended> {
+        let mut out = Vec::new();
+        if self.meeting.is_none() {
+            for ask in std::mem::take(&mut self.early) {
+                out.extend(self.asked(ask).await?);
+            }
+        }
+        Ok(out)
+    }
+
     async fn asked(&mut self, ask: Ask) -> Result<Option<Message>, Ended> {
         if ask == Ask::Awake && self.silence() > DROPPED_AFTER {
             self.out_of_touch(Standing::Checking).await?;
             return Err(Ended::Dead);
+        }
+        if ask != Ask::Awake && self.meeting.is_some() {
+            self.early.push(ask);
+            return Ok(None);
         }
         Ok(self.ask(ask))
     }
@@ -614,3 +674,6 @@ impl Link {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

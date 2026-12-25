@@ -774,6 +774,12 @@ impl Actor {
         match self.transport {
             Transport::Playing => {}
             Transport::Loading => self.want(true).await,
+            Transport::Paused if self.current.as_ref().is_some_and(|c| !c.loaded) => {
+                // It broke off, or never came ([`Self::rest`]): asked for again where it waits.
+                (self.paused_at, self.error) = (None, None);
+                self.want(true).await;
+                self.load_again(self.position(), Duration::ZERO);
+            }
             Transport::Paused => {
                 let paused = self.paused_at.take().map(|since| self.clock.monotonic().saturating_sub(since));
                 if paused.is_some_and(|p| p >= STALE) && self.preload.take().is_some_and(|p| p.handed) {

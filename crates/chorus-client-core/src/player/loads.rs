@@ -40,7 +40,7 @@ impl Actor {
 
     /// `entry` can't be played ([`Self::error`] is for `why`). Without the server the music goes on with
     /// the next song that is on this device, and when none is it waits for the server, saying so; a server that
-    /// is there has other songs. It stops when all of that led nowhere.
+    /// is there has other songs. It pauses, or stops, when all of that led nowhere.
     pub(super) async fn cannot_play(&mut self, entry: EntryId, play: bool, why: String) {
         let kept = self.source.kept_while_away().await;
         let next = kept.as_ref().filter(|_| play).and_then(|kept| self.next_of(entry, kept));
@@ -58,11 +58,20 @@ impl Actor {
             self.error = Some(format!("{}. The music goes on when it is back.", why.trim_end_matches('.')));
             return;
         }
+        if kept.is_some() {
+            // It keeps its place for whoever presses play next, and nobody who paused is told of anything.
+            if play {
+                self.want(false).await;
+                self.failures = self.failures.wrapping_add(1);
+            }
+            self.rest(self.position());
+            self.error = play.then_some(why);
+            return;
+        }
         self.silent += 1;
         // One song is passed over; several in a row mean that something else is wrong, and running through the
         // queue would only lose the place in it.
         if play
-            && kept.is_none()
             && self.silent < SILENT_AT_MOST
             && self.after(entry, false).is_some_and(|next| next != entry)
             && let Some(next) = self.advance_from(entry, false)
@@ -75,8 +84,19 @@ impl Actor {
         self.halt(EndReason::Error).await;
         self.transport = Transport::Stopped;
         self.failures = self.failures.wrapping_add(1);
-        // Nobody pressed play: a song that waits paused is no news.
-        self.error = (play || kept.is_none()).then_some(why);
+        self.error = Some(why);
+    }
+
+    /// The current song waits paused at `at`, with nothing loaded: play asks for it again ([`Actor::play`]).
+    pub(super) fn rest(&mut self, at: Position) {
+        let Some(cur) = self.current.as_mut() else { return };
+        (cur.loaded, cur.want_play, cur.start_at, cur.dry) = (false, false, at, false);
+        (cur.waits, cur.broke_at) = (0, None);
+        if self.preload.take().is_some_and(|p| p.handed) {
+            self.backend.cancel_preload();
+        }
+        self.silent = 0;
+        self.transport = Transport::Paused;
     }
 
     /// The first entry after `entry` whose track is one of `these`.
@@ -227,6 +247,12 @@ impl Actor {
         if self.mend(load, at, &error).await {
             return;
         }
+        // Paused in the middle: nobody waits for it, and whoever comes back finds it where it was.
+        if self.current.as_ref().is_some_and(|c| !c.want_play && c.play.is_some()) {
+            warn!(error, at = at.0, "player: the song broke off while it was paused");
+            self.rest(at);
+            return;
+        }
         self.end_play_at(at, EndReason::Error).await;
         if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
             self.cannot_play(entry, play, error).await;
@@ -241,6 +267,8 @@ impl Actor {
             self.go_on().await;
             return;
         };
+        // Paused as the last one ended: this one waits, and its play begins with the next press of play.
+        let play = self.current.as_ref().is_none_or(|c| c.want_play);
         // The queue advances itself; should it pick another entry than the preloaded one
         // (a new pass reshuffled), what already plays is made current instead.
         if let Some(ended) = self.current.as_ref().map(|c| c.entry) {
@@ -252,7 +280,7 @@ impl Actor {
             entry: p.entry,
             track: p.track,
             loaded: true,
-            want_play: true,
+            want_play: play,
             start_at: Position(0),
             play: None,
             skips: p.skips,
@@ -262,16 +290,21 @@ impl Actor {
             dry: false,
         });
         self.preload_rests = None;
-        self.transport = Transport::Playing;
-        self.begin_play(Position(0)).await;
+        if play {
+            self.transport = Transport::Playing;
+            self.begin_play(Position(0)).await;
+        } else {
+            self.backend.pause();
+            self.transport = Transport::Paused;
+        }
         self.refresh_preload();
     }
 
-    /// The current song has ended: the next one.
+    /// The current song has ended: the next one, which waits when pause was pressed at the very end.
     pub(super) async fn go_on(&mut self) {
-        let entry = self.current.as_ref().map(|c| c.entry);
+        let (entry, play) = self.current.as_ref().map_or((None, true), |c| (Some(c.entry), c.want_play));
         let next = entry.and_then(|e| self.advance_from(e, true));
-        self.start_or(next, true, EndReason::Completed, Transport::Stopped).await;
+        self.start_or(next, play, EndReason::Completed, Transport::Stopped).await;
     }
 
     /// A song that plays broke off at `at` (its connection died, perhaps in a long pause): it is asked for once
