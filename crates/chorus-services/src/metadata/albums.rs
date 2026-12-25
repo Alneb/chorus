@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chorus_domain::release::ReleaseStatus;
+use chorus_domain::release::{PartialDate, ReleaseStatus};
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, FieldId, RecordKind, RecordRef, ReleaseField, Source};
 use chorus_metadata::normal::{NameKey, Title, fold};
@@ -24,6 +24,23 @@ const NAMED_HITS: usize = 50;
 /// An album title for comparing: without its edition words, case and accents.
 pub(crate) fn album_key(title: &str) -> String {
     fold(Title::parse(title).core_key().as_str())
+}
+
+/// The albums that `named` are editions of, but for those `refused`: the plain ones if there are any, and at most
+/// [`ALBUMS_READ`]. A band may have more that are called like itself, so one with an edition of our `year` goes first.
+fn to_compare(named: &[Record], refused: &[RecordRef], year: Option<i32>) -> Vec<RecordRef> {
+    let mut albums: BTreeMap<&str, (bool, bool, &RecordRef)> = BTreeMap::new();
+    for hit in named {
+        let Some(group) = hit.group().filter(|g| !refused.contains(&g.reference)) else { continue };
+        let ours = year.is_some() && hit.facts.date.map(PartialDate::year) == year;
+        let album = albums.entry(group.reference.external_id()).or_insert((false, false, &group.reference));
+        album.0 |= is_plain_album(hit);
+        album.1 |= ours;
+    }
+    let some_plain = albums.values().any(|(plain, ..)| *plain);
+    let mut albums: Vec<_> = albums.into_values().filter(|(plain, ..)| *plain || !some_plain).collect();
+    albums.sort_by_key(|(_, ours, _)| !ours);
+    albums.into_iter().take(ALBUMS_READ).map(|(.., album)| album.clone()).collect()
 }
 
 impl Metadata {
@@ -62,15 +79,10 @@ impl Metadata {
         let facts = &ours.query.facts;
         let Some(title) = &facts.title else { return Ok(None) };
         let refused = self.refused(ours, Source::MusicBrainz).await?;
-        // Each album of that name: whether it is a plain one, and its year.
-        let mut named: BTreeMap<String, (bool, RecordRef)> = BTreeMap::new();
-        for hit in self.releases_named(title, &facts.artists).await? {
-            let Some(group) = hit.group().filter(|g| !refused.contains(&g.reference)) else { continue };
-            named.insert(group.reference.external_id().to_owned(), (is_plain_album(&hit), group.reference.clone()));
-        }
-        let some_plain = named.values().any(|(plain, _)| *plain);
+        let year = facts.date.map(PartialDate::year);
         let mut sure: Vec<Record> = Vec::new();
-        for (_, album) in named.into_values().filter(|(plain, _)| *plain || !some_plain).take(ALBUMS_READ) {
+        let named = self.releases_named(title, &facts.artists).await?;
+        for album in to_compare(&named, &refused, year) {
             let Some(record) = self.album_of_record(&album).await? else { continue };
             let agreeing = align(&ours.query.tracks, &record.tracks).agreeing();
             let of = ours.query.tracks.len();
@@ -79,7 +91,7 @@ impl Metadata {
             }
         }
         if sure.len() > 1
-            && let Some(year) = facts.date.map(chorus_domain::release::PartialDate::year)
+            && let Some(year) = year
         {
             sure.retain(|r| r.facts.date.is_some_and(|d| d.year() == year));
         }
@@ -215,5 +227,45 @@ impl Metadata {
             }
         }
         Ok(best.map(|b| b.1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_metadata::lookup::RelatedRecord;
+    use chorus_metadata::model::Share;
+
+    use super::*;
+
+    fn edition(album: &str, year: i32) -> Record {
+        let reference = |kind, id: &str| RecordRef::new(Source::MusicBrainz, kind, id).unwrap();
+        Record {
+            reference: reference(RecordKind::Release, &format!("{album}-{year}")),
+            facts: Facts { date: PartialDate::year_only(year), ..Facts::default() },
+            tracks: Vec::new(),
+            stated: Vec::new(),
+            related: vec![RelatedRecord {
+                relation: Related::Group,
+                reference: reference(RecordKind::ReleaseGroup, album),
+                name: "Larch".to_owned(),
+                credited_as: None,
+                share: Share::FULL,
+            }],
+            payload: String::new(),
+        }
+    }
+
+    #[test]
+    fn of_many_albums_of_one_name_that_of_our_year_is_compared_first() {
+        let years = [("a", 1994), ("b", 2001), ("c", 2005), ("d", 2008), ("e", 2016), ("f", 2019), ("f", 2021)];
+        let named: Vec<Record> = years.iter().map(|(album, year)| edition(album, *year)).collect();
+        let ids = |refused: &[RecordRef], year| {
+            let albums = to_compare(&named, refused, year);
+            albums.iter().map(RecordRef::external_id).collect::<String>()
+        };
+        assert_eq!(ids(&[], Some(2019)), "fabcd", "each album once");
+        assert_eq!(ids(&[], None), "abcde");
+        let refused = [RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, "f").unwrap()];
+        assert_eq!(ids(&refused, Some(2019)), "abcde");
     }
 }
