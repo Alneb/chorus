@@ -1,5 +1,6 @@
 package org.chorus.android
 
+import android.annotation.SuppressLint
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -12,8 +13,12 @@ data class Unpacked(val folder: String, val name: String, val file: File)
 /** The disk keeps this much for everything else. */
 private const val SPARE = 500L * 1024 * 1024
 
+/** What is free as it is. What Android could free besides are caches, and what is unpacked lies in one. */
+@SuppressLint("UsableSpace")
+private fun free(folder: File) = folder.usableSpace - SPARE
+
 /** The files of a ZIP archive that may be sent, put into the folder [into]. Throws when it can't be read or doesn't fit. */
-fun unzipped(from: InputStream, into: File, room: () -> Long = { into.usableSpace - SPARE }): List<Unpacked> {
+fun unzipped(from: InputStream, into: File, room: () -> Long = { free(into) }): List<Unpacked> {
   if (!into.isDirectory && !into.mkdirs()) throw IOException("no folder for an archive")
   val all = mutableListOf<Unpacked>()
   ZipInputStream(from.buffered()).use { zip ->
