@@ -448,8 +448,7 @@ impl SyncEngine {
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
-            let changes = page.changes.len();
-            let plan = plan(&self.held(page.changes).await?);
+            let plan = plan(&self.held(&page.changes).await?);
             report.alerts |= plan.alerts;
             let batch = self.refetch(&plan).await?;
             report.refetched +=
@@ -468,7 +467,7 @@ impl SyncEngine {
                 continue;
             }
             self.apply(&batch, Place::after(&page)).await?;
-            debug!(from = at.cursor, to = page.cursor, changes, "sync: page applied");
+            debug!(from = at.cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
             at = Place::after(&page);
             if !page.more {
                 break;
@@ -523,7 +522,7 @@ impl SyncEngine {
     }
 
     /// `changes` without those of things that are none of this account's and aren't held here either.
-    async fn held(&self, changes: Vec<ChangeDto>) -> Result<Vec<ChangeDto>, MirrorError> {
+    async fn held(&self, changes: &[ChangeDto]) -> Result<Vec<ChangeDto>, MirrorError> {
         let mut some = Vec::with_capacity(changes.len());
         for c in changes {
             let key = match c.change {
@@ -534,7 +533,7 @@ impl SyncEngine {
             };
             match key {
                 Some(key) if c.away && !self.mirror.has(key).await? => {}
-                _ => some.push(c),
+                _ => some.push(c.clone()),
             }
         }
         Ok(some)
