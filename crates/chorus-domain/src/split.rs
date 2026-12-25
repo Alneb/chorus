@@ -198,7 +198,7 @@ fn cut(s: &str, seps: &[&str]) -> Vec<NamePart> {
 
 /// Every name a text may hold, cut wherever one could end: for comparing who is named, never for crediting
 /// ("Earth, Wind & Fire" is three here).
-pub(crate) fn every_name(text: &str) -> Vec<String> {
+pub fn every_name(text: &str) -> Vec<String> {
     cut(text.trim(), STRONG).iter().flat_map(|p| cut(&p.name, WEAK)).map(|p| p.name).collect()
 }
 

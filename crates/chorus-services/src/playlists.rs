@@ -22,6 +22,7 @@ use chorus_store::{
 use crate::archive::{Archive, Numbers};
 use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound};
+use crate::discover::on_album::OnAlbum;
 use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
 use crate::playlist_files::import::{ImportReport, import_dir};
@@ -298,7 +299,9 @@ impl Playlists<'_> {
             title: row.hints.title.as_deref().unwrap_or_default(),
             artist: row.hints.artist.as_deref().unwrap_or_default(),
         };
-        let hit = match with.discover.identify(self.store, &row.hints).await? {
+        // One album at most: the sweep asks for many songs.
+        let on = OnAlbum { disc: None, number: None, albums: 1 };
+        let hit = match with.discover.identify_on_album(self.store, &row.hints, on).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
                 if let Some(guess) = best_guess(self.store, with, &hits, wanted).await? {

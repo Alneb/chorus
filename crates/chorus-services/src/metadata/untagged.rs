@@ -156,7 +156,8 @@ impl Metadata {
         Ok(found.map(|song| Found { song, answers }))
     }
 
-    /// What the file's path and tags say. `None` for one that can't be written, or that names an artist after all.
+    /// What the file's path and tags say. `None` for one that can't be written, or that names artist and title
+    /// after all.
     async fn nameless<'a>(&self, file: &'a UntaggedFile) -> Result<Option<Song<'a>>, MetadataError> {
         let Some(length) = file.duration else { return Ok(None) };
         let rows = match held(&self.store, &[FileScope::Recording(file.recording)], &FIELDS).await {
@@ -168,12 +169,18 @@ impl Metadata {
         let row = rows.into_iter().find(|r| r.file == file.file && r.note.is_none());
         let Some(mut row) = row else { return Ok(None) };
         row.tags.retain(|t| !rule::is_blank(t.field, &t.values));
-        let holds: Vec<TagField> = row.tags.iter().map(|t| t.field).collect();
-        if holds.contains(&TagField::Artist) || holds.contains(&TagField::Artists) {
-            return Ok(None);
+        let mut holds: Vec<TagField> = row.tags.iter().map(|t| t.field).collect();
+        let held = |field: TagField| row.tags.iter().find(|t| t.field == field).map(|t| &t.values);
+        let first = |field: TagField| held(field).and_then(|v| v.first()).cloned();
+        let artist = held(TagField::Artist).or_else(|| held(TagField::Artists)).map(|names| names.join(", "));
+        if artist.is_some() {
+            if holds.contains(&TagField::Title) {
+                return Ok(None);
+            }
+            // Whoever wrote the one name meant it: the other field isn't filled beside it.
+            holds.extend([TagField::Artist, TagField::Artists]);
         }
-        let held = |field: TagField| row.tags.iter().find(|t| t.field == field).and_then(|t| t.values.first()).cloned();
-        let tagged = rule::Tagged { title: held(TagField::Title), album: held(TagField::Album) };
+        let tagged = rule::Tagged { title: first(TagField::Title), artist, album: first(TagField::Album) };
         let readings = rule::readings(file.at.path().as_path(), &tagged);
         Ok(Some(Song { file, length: Length::millis(length.0), readings, holds }))
     }

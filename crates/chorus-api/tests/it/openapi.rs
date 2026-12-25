@@ -53,10 +53,10 @@ fn the_two_forms_of_a_schema_are_one_and_another_schema_is_not() {
     ]});
     assert_eq!(form(&short), form(&long));
     assert_ne!(form(&serde_json::json!({"type": "string", "enum": ["a"]})), form(&long));
+    // Not called `null`: inside `json!` that is the value, not the variable.
     let (id, none) = (serde_json::json!({"$ref": "#/components/schemas/Id"}), serde_json::json!({"type": "null"}));
-    let either = |a: &Value, b: &Value| form(&serde_json::json!({"oneOf": [a, b]}));
-    assert_eq!(either(&id, &none), either(&none, &id));
-    assert_ne!(either(&id, &none), form(&id));
+    assert_eq!(form(&serde_json::json!({"oneOf": [id, none]})), form(&serde_json::json!({"oneOf": [none, id]})));
+    assert_ne!(form(&serde_json::json!({"oneOf": [id, none]})), form(&id));
 }
 
 #[test]

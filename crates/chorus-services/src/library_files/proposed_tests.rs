@@ -37,6 +37,11 @@ struct Bench {
 impl Bench {
     /// "05 - cloudbusting.flac" with no title and no artist, scanned; `None` without ffmpeg.
     async fn new() -> Option<Self> {
+        Self::by(&[]).await
+    }
+
+    /// The same with this artist in its tags.
+    async fn by(artist: &[String]) -> Option<Self> {
         let (store, tmp) = store_with_lib().await;
         let root = tmp.path().join("lib");
         let folder = root.join("Kate Bush/Hounds Of Love");
@@ -46,7 +51,7 @@ impl Bench {
         std::fs::rename(made, &file).unwrap();
         let mut tags = NativeTags::read(&file, type_of(&file).unwrap()).unwrap();
         tags.set(TagField::Title, &[]).unwrap();
-        tags.set(TagField::Artist, &[]).unwrap();
+        tags.set(TagField::Artist, artist).unwrap();
         tags.save(&file).unwrap();
         Scanner::new(store.clone(), LibRoot::new(&root).unwrap()).scan().await.unwrap();
         let user = owner(&store).await;
@@ -125,6 +130,22 @@ async fn a_file_without_tags_becomes_a_question_and_a_yes_writes_them() {
         assert_eq!(b.held(field), [wanted], "{field}");
     }
     assert_eq!(b.store.library_ops(OpKind::TagWrite, 10).await.unwrap().len(), 1, "it is in the log, to take back");
+}
+
+#[tokio::test]
+async fn a_file_with_an_artist_is_asked_about_for_its_title_alone() {
+    let Some(b) = Bench::by(&["Kate Bush".to_owned()]).await else { return };
+    let r = b.sources(Length::seconds(1)).identify_untagged(10).await.unwrap();
+    assert_eq!((r.asked, r.proposed), (1, 1));
+    let writes = b.open().await.remove(0).writes.unwrap().tags;
+    let of = |field| writes.iter().find(|t| t.field == field).map(|t| t.values.join("; "));
+    assert_eq!(of(TagField::Title).as_deref(), Some("Cloudbusting"));
+    assert_eq!((of(TagField::Artist), of(TagField::Artists)), (None, None), "that it has");
+
+    // Another's song of that name isn't it.
+    let Some(b) = Bench::by(&["Ana".to_owned()]).await else { return };
+    let r = b.sources(Length::seconds(1)).identify_untagged(10).await.unwrap();
+    assert_eq!((r.asked, r.proposed), (1, 0));
 }
 
 #[tokio::test]

@@ -1,21 +1,17 @@
 //! The songs of an album found by its whole track list at a provider (DISCOVERY.md §Saving an album): one question
 //! instead of one for each song, and the album's own recordings instead of a single's or a concert's.
 
-use chorus_domain::key::NameKey;
-use chorus_domain::stream::RemoteRef;
 use chorus_domain::title::Title;
 use chorus_metadata::model::Facts;
 use chorus_metadata::normal::Length;
 use chorus_metadata::rules::release::{TrackFit, align};
-use chorus_providers::stream::{Kinds, RemoteHit};
+use chorus_providers::stream::RemoteHit;
 
-use super::{FullAlbum, Listed, SEARCH_WAIT, Whole};
-use crate::metadata::albums::album_key;
+use super::{FullAlbum, Listed, Whole};
+use crate::discover::on_album::SAME_LENGTH_MS;
 
 /// Editions of one name whose lists are read.
-const EDITIONS: usize = 3;
-/// Two lists of one album give a song's length a little differently.
-const SAME_LENGTH_MS: u64 = 3000;
+pub(super) const EDITIONS: usize = 3;
 /// With fewer songs, the lengths alone could agree by chance.
 const TOLD_BY_LENGTHS: usize = 5;
 
@@ -64,18 +60,10 @@ impl Whole<'_> {
     /// has the album, or none answers: then each song is looked for by itself.
     pub(super) async fn by_list(&self, album: &FullAlbum) -> Vec<(usize, RemoteHit)> {
         let Some((artist, _)) = album.artists.first() else { return Vec::new() };
-        let kinds = Kinds { tracks: false, albums: true, artists: false };
-        let words = format!("{artist} {}", album.title);
-        let Ok(answer) = self.discover.search(&words, kinds, 5, SEARCH_WAIT).await else { return Vec::new() };
-        let (title, by, listed) = (album_key(&album.title), NameKey::artist(artist), facts(album));
-        let named = answer
-            .hits
-            .iter()
-            .filter(|h| album_key(&h.title) == title && h.artists.iter().any(|a| NameKey::artist(a) == by));
+        let listed = facts(album);
         let mut best = Vec::new();
-        for hit in named.take(EDITIONS) {
-            let RemoteRef::Album(at) = &hit.target else { continue };
-            let Ok(found) = self.discover.album(at).await else { continue };
+        for at in self.discover.albums_named(artist, &album.title, EDITIONS).await {
+            let Ok(found) = self.discover.album(&at).await else { continue };
             let found = Listed::provider(found);
             let same = pairs(&listed, &found.facts());
             if same.len() > best.len() {

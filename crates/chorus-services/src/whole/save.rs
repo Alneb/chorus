@@ -113,7 +113,8 @@ impl Whole<'_> {
         for id in std::mem::take(&mut parts.wanted) {
             let (found, listing) = match listed.remove(&id) {
                 Some(hit) => (Identified::Sure(Box::new(hit)), self.open_wanted(&id)?.at),
-                None => self.find(&id).await?,
+                None if looked < 2 => self.find(&id).await?,
+                None => self.find_alone(&id).await?,
             };
             match found {
                 Identified::Sure(hit) => {
@@ -140,8 +141,8 @@ impl Whole<'_> {
         Ok(Search { placed: release.is_some(), unanswered })
     }
 
-    /// The songs to look for that a provider's album of this name has, by their id. For a single song its own search is
-    /// as good.
+    /// The songs to look for that a provider's album of this name has, by their id. For a single song
+    /// [`Whole::find`] looks there itself.
     async fn listed_there(&self, album: &FullAlbum, wanted: usize) -> HashMap<String, RemoteHit> {
         if wanted < 2 {
             return HashMap::new();

@@ -314,7 +314,8 @@ the next scan finds them gone; loves, playlists and listens belong to the song a
 
 ## Files without tags
 
-A file whose tags name no artist is looked up in the background, 25 files per pass. Placeholders such as "Track 03" and
+A file whose tags name no artist, or no title, is looked up in the background, 25 files per pass. An artist that the tags
+do name is believed, and only a song of that artist is proposed. Placeholders such as "Track 03" and
 "Unknown Artist" count as no tag. What is found becomes a question in Tidy up ("Is your file this song?") that shows the
 tags a yes writes. **Nothing is written before that yes.** Then the change goes the way of every other: planned, logged
 and undone as described above. In a read-only library no file is looked up.
@@ -373,8 +374,8 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - A file with an APE tag that was scanned before chorus read the pictures in such tags shows its cover only once the file
   is read again, for example after a tag is written.
-- A file that has an artist but no title isn't looked up, and covers and genres aren't proposed for files without tags
-  [G-134].
+- A proposal for a file without tags holds no cover and no genre [G-134]. Once it is accepted, chorus shows those the
+  sources have of the song and its album; they aren't written into the file.
 - Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].
