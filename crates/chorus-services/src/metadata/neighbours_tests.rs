@@ -7,8 +7,10 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Mbid;
+use chorus_domain::retry::RetryClass;
 use chorus_domain::stream::{ArtistRef, ProviderId, RemoteRef};
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, SourceError, Stated};
+use chorus_domain::time::UnixMs;
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, Query, Record, Related, SourceError, Stated};
 use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, Share, Source};
 use chorus_metadata::neighbours::{Liked, Neighbour, SharedSongs};
 use chorus_metadata::weblink::WebLink;
@@ -99,6 +101,49 @@ impl MetadataSource for File {
     }
 }
 
+/// ListenBrainz, answering with a page that isn't JSON, as for hours on 2026-12-24.
+struct Down;
+
+impl MetadataSource for Down {
+    fn source(&self) -> Source {
+        Source::ListenBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Artist], by_isrc: false, by_barcode: false, text_search: false }
+    }
+    fn by_id(&self, _: &RecordRef) -> impl Future<Output = Answer<Option<Record>>> + Send {
+        ready(None)
+    }
+    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        unreachable!("nothing of it is kept")
+    }
+    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Answer<Vec<Record>>> + Send {
+        ready(Vec::new())
+    }
+    fn genres(
+        &self,
+        _: RecordKind,
+        _: &[String],
+    ) -> impl Future<Output = Answer<Vec<(String, Vec<GenreShare>)>>> + Send {
+        let e = SourceError { origin: Source::ListenBrainz, class: RetryClass::Transient, message: "a page".into() };
+        std::future::ready(Err(e))
+    }
+}
+
+#[tokio::test]
+async fn while_one_source_of_genres_is_down_the_next_is_asked() {
+    let (store, _dir) = burials_library(&[]).await;
+    let brainz = Arc::new(Brainz { page: true, pages_asked: AtomicU32::new(0) });
+    let metadata = Metadata::new(store.clone(), vec![Arc::new(Down), brainz, Arc::new(File)]);
+    let waiting = async |source| {
+        let now = crate::scrobble::now();
+        store.mbids_to_ask_genres(source, RecordKind::Artist, now, UnixMs(0), 10).await.unwrap().len()
+    };
+    assert_eq!(waiting(Source::Catalogue).await, 1);
+    assert!(metadata.genres_pass(10).await.is_err(), "the Server page still says that it failed");
+    assert_eq!((waiting(Source::Catalogue).await, waiting(Source::ListenBrainz).await), (0, 1));
+}
+
 async fn run(page: bool) -> (Vec<chorus_store::ArtistEdge>, u32, u32) {
     let (store, _dir) = store().await;
     let mut f = file("Sync/a.opus", "Archangel", 1, Codec::Opus);
@@ -143,7 +188,7 @@ impl MetadataSource for Unreadable {
         self.0.fetch_add(1, Ordering::Relaxed);
         let bad = SourceError {
             origin: Source::ListenBrainz,
-            class: chorus_domain::retry::RetryClass::Permanent,
+            class: RetryClass::Permanent,
             message: "invalid type: null".into(),
         };
         std::future::ready(if r.external_id() == BURIAL { Err(bad) } else { Ok(None) })

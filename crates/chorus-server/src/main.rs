@@ -488,7 +488,9 @@ fn metadata_sweeps(
         sweeps.push(chorus_server::metadata::linking(metadata.clone(), every));
     }
     // Always: a Last.fm key can be entered, or go, while the server runs.
-    let words = Arc::new(chorus_server::lastfm_words::LastFmWords::new(accounts.clone()));
+    let words = Arc::new(
+        chorus_server::lastfm_words::LastFmWords::new(accounts.clone()).remembering(scrobbles.store().clone()),
+    );
     let metadata = metadata.with_words(words);
     sweeps.push(chorus_server::metadata::genres(metadata.clone(), every));
     if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) {
@@ -496,6 +498,12 @@ fn metadata_sweeps(
     }
     sweeps
 }
+
+/// How long the server waits for what it is answering when it stops, then for closing the database, and for what
+/// still reads or writes a file. With the 4 s of [`Beside::stop`], less than the 10 s after which a container is killed.
+const ANSWERS_WAIT: Duration = Duration::from_secs(2);
+const CLOSE_WAIT: Duration = Duration::from_millis(1500);
+const FILES_WAIT: Duration = Duration::from_millis(500);
 
 /// Answer HTTP on `listen` until a shutdown signal.
 async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -> anyhow::Result<()> {
@@ -509,9 +517,13 @@ async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -
         %listen,
         "serving OpenSubsonic on /rest, Jellyfin on /jellyfin, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
     );
-    // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
-    let svc = app.layer(trace).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;
+    let stop = tokio_util::sync::CancellationToken::new();
+    let told = stop.clone();
+    tokio::spawn(async move {
+        shutdown().await;
+        told.cancel();
+    });
+    chorus_server::serving::until_stopped(app.layer(trace), listener, stop, ANSWERS_WAIT).await?;
     Ok(())
 }
 
@@ -631,17 +643,18 @@ impl Beside {
     }
 
     async fn stop(self) {
-        // First what may take longest: the watcher, so it starts no other scan, then the running one.
-        if let Some(w) = self.watcher {
-            w.stop().await;
-        }
         self.covers.abort();
         if let Some(d) = self.discs {
             d.abort();
         }
-        self.scans.stop().await;
-        self.forwarding.stop().await;
-        self.jobs.stop().await;
+        // All at once: one after another they took longer than a container is given. A scan the watcher still starts
+        // ends at once.
+        let watcher = async {
+            if let Some(w) = self.watcher {
+                w.stop().await;
+            }
+        };
+        tokio::join!(watcher, self.scans.stop(), self.forwarding.stop(), self.jobs.stop());
     }
 }
 
@@ -661,8 +674,15 @@ fn parse_auth_mode(s: &str) -> Result<AuthMode, String> {
     })
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let ended = runtime.block_on(run());
+    // Dropped instead, it would wait for as long as the last file takes that is being read.
+    runtime.shutdown_timeout(FILES_WAIT);
+    ended
+}
+
+async fn run() -> anyhow::Result<()> {
     {
         use tracing_subscriber::layer::SubscriberExt;
         use tracing_subscriber::util::SubscriberInitExt;
@@ -718,7 +738,9 @@ async fn main() -> anyhow::Result<()> {
             serve(&store, &cli.db, cli.server_key.as_deref(), sinks, &cli.musicbrainz, &cli.metadata, *args).await?;
         }
     }
-    store.close().await;
+    if tokio::time::timeout(CLOSE_WAIT, store.close()).await.is_err() {
+        tracing::warn!("the database was still being read at the end: left to be closed with the program");
+    }
     Ok(())
 }
 

@@ -111,6 +111,11 @@ async fn sync_each(
 ) -> Result<SyncReport, SyncError> {
     let (mut report, mut cache, mut failed) = (SyncReport::default(), FindCache::default(), None);
     for p in playlists {
+        // Each is whole; the next start goes through all of them.
+        if crate::background::server_stops() {
+            tracing::info!("the server stops: the other playlists' files wait for the next start");
+            break;
+        }
         match sync_playlist(store, places, *p, &mut cache, w).await {
             Ok(r) => report.add(r),
             Err(e @ (SyncError::Io { .. } | SyncError::Path(_))) => {

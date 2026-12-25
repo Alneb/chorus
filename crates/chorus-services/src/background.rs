@@ -24,12 +24,22 @@ type Pass = Pin<Box<dyn Future<Output = Result<bool, Failure>> + Send>>;
 type Period = Box<dyn Fn() -> Option<Duration> + Send + Sync>;
 
 /// How long the server waits for the running passes when it stops.
-const STOP_WAIT: Duration = Duration::from_secs(10);
+/// The container is killed 10 s after it was told to stop, and more than the jobs has to end by then.
+const STOP_WAIT: Duration = Duration::from_secs(4);
 /// How long after a panic [`kept_alive`] starts its task again.
 const AFTER_PANIC: Duration = Duration::from_secs(30);
 
 /// The job that brings the playlists ListenBrainz makes for people: turning them on runs it.
 pub const WEEKLIES: &str = "weekly playlists";
+
+tokio::task_local! {
+    static STOPPED: watch::Receiver<bool>;
+}
+
+/// Whether the server stops, asked inside a pass: one that is [`Job::whole`] ends between two things it writes.
+pub fn server_stops() -> bool {
+    STOPPED.try_with(|s| *s.borrow()).unwrap_or(false)
+}
 
 /// Something to do again and again.
 pub struct Job {
@@ -88,7 +98,7 @@ impl Job {
         self
     }
 
-    /// Never cut a pass off (it writes files): stopping waits for it.
+    /// Never cut a pass off (it writes files): stopping waits for it, so a long one asks [`server_stops`].
     #[must_use]
     pub fn whole(mut self) -> Self {
         self.whole = true;
@@ -177,14 +187,14 @@ impl Background {
         self.0.tasks.lock().unwrap_or_else(PoisonError::into_inner).push((name, task));
     }
 
-    /// Stop every job, all at once, waiting up to 10 s.
+    /// Stop every job, all at once, waiting up to [`STOP_WAIT`].
     pub async fn stop(&self) {
         self.0.stop.send_replace(true);
         let tasks = std::mem::take(&mut *self.0.tasks.lock().unwrap_or_else(PoisonError::into_inner));
         let until = tokio::time::Instant::now() + STOP_WAIT;
         for (name, task) in tasks {
             if tokio::time::timeout_at(until, task).await.is_err() {
-                warn!(name, "the job did not stop within 10 s; leaving it");
+                warn!(name, "the job did not stop in time: left behind");
             }
         }
     }
@@ -249,7 +259,7 @@ impl Background {
 
     async fn keep(self, job: Job, cancel: Arc<Notify>, mut stopped: watch::Receiver<bool>) {
         let name = job.name;
-        let mut wait = self.first_wait(&job).await;
+        let (mut wait, mut last) = (self.first_wait(&job).await, None);
         info!(name, first_in_s = wait.map(|w| w.as_secs()), "background job started");
         loop {
             if wait != Some(Duration::ZERO) {
@@ -263,7 +273,7 @@ impl Background {
                 }
             }
             self.note(name, |s| (s.running, s.next_at) = (Some(now()), None));
-            let failure = match until_done(&job, &cancel, &mut stopped).await {
+            let failure = match until_done(&job, last.as_deref(), &cancel, &mut stopped).await {
                 Ran::ServerStops => break,
                 Ran::More | Ran::Done => None,
                 Ran::Failed(why) => Some(why),
@@ -272,6 +282,7 @@ impl Background {
                     Some("stopped by an administrator".to_owned())
                 }
             };
+            last.clone_from(&failure);
             self.ended(&job, failure).await;
             // Never a busy loop, whatever period was set.
             wait = (job.every)().map(|e| e.max(Duration::from_secs(1)));
@@ -327,10 +338,10 @@ async fn stopping(stopped: &mut watch::Receiver<bool>) {
 }
 
 /// Passes of a job until it has nothing left; one a second once it has made [`AT_ONCE`].
-async fn until_done(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
+async fn until_done(job: &Job, last: Option<&str>, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
     let mut passes: u32 = 0;
     loop {
-        match pass(job, cancel, stopped).await {
+        match pass(job, last, cancel, stopped).await {
             Ran::More if *stopped.borrow() => return Ran::ServerStops,
             Ran::More => passes = passes.saturating_add(1),
             ended => return ended,
@@ -348,7 +359,7 @@ async fn until_done(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bo
 }
 
 /// One pass, in a task of its own so a panic ends only the pass.
-async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
+async fn pass(job: &Job, last: Option<&str>, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
     let name = job.name;
     // Making the future may panic too.
     let Ok(made) = std::panic::catch_unwind(AssertUnwindSafe(|| (job.pass)())) else {
@@ -358,14 +369,20 @@ async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -
     let mut running = JoinSet::new();
     // Nobody waits for it: what it asks of YouTube gives way first (a pass may say it was asked for).
     // Its reads have connections of their own.
-    running.spawn(chorus_store::behind(budget::asked_by(Who::Itself, made)));
+    running.spawn(STOPPED.scope(stopped.clone(), chorus_store::behind(budget::asked_by(Who::Itself, made))));
     tokio::select! {
         done = running.join_next() => match done {
             Some(Ok(Ok(true))) => Ran::More,
             Some(Ok(Ok(false))) | None => Ran::Done,
             Some(Ok(Err(e))) => {
-                warn!(name, error = %e, "background job failed; trying again next time");
-                Ran::Failed(e.to_string())
+                let why = e.to_string();
+                // A service that is down for hours is told once; the Server page shows what goes on failing.
+                if last == Some(why.as_str()) {
+                    info!(name, error = why, "background job failed again, as the last time");
+                } else {
+                    warn!(name, error = why, "background job failed; trying again next time");
+                }
+                Ran::Failed(why)
             }
             Some(Err(e)) => {
                 error!(name, error = %e, "a background job panicked; trying again next time");
@@ -483,6 +500,30 @@ mod tests {
             b.stop().await;
             assert_eq!(times.load(Ordering::SeqCst), ran);
         }
+    }
+
+    /// The mirror of 337 playlist files went on until the container was killed (2026-12-25).
+    #[tokio::test]
+    async fn a_pass_that_is_not_cut_off_hears_that_the_server_stops() {
+        let (store, _dir) = store().await;
+        let b = Background::new(store);
+        let written = Arc::new(AtomicU32::new(0));
+        let count = written.clone();
+        let job = Job::new("test", HOUR, move || {
+            let count = count.clone();
+            async move {
+                while !server_stops() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                count.store(1, Ordering::SeqCst);
+                Ok(false)
+            }
+        });
+        b.start(job.whole());
+        until(&b, |j| j.began_at.is_some()).await;
+        b.stop().await;
+        assert_eq!(written.load(Ordering::SeqCst), 1, "it ended by itself");
+        assert!(!server_stops(), "outside a job nobody asks");
     }
 
     #[tokio::test]

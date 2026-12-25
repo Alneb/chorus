@@ -114,7 +114,15 @@ impl Web {
     }
 
     pub fn parse<T: for<'de> serde::Deserialize<'de>>(&self, body: &str) -> Result<T, SourceError> {
-        serde_json::from_str(body).map_err(|e| self.failed(http::unreadable(self.service, &e)))
+        serde_json::from_str(body).map_err(|e| {
+            let mut why = http::unreadable(self.service, &e);
+            if why.class == RetryClass::Transient {
+                // Not JSON at all: how it begins says whose page came instead (a maintenance notice, a block).
+                let begins: String = body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+                why.message = http::clip(&format!("{}; it begins “{begins}”", why.message));
+            }
+            self.failed(why)
+        })
     }
 }
 
@@ -140,6 +148,16 @@ mod tests {
         })
         .await;
         from.elapsed()
+    }
+
+    #[test]
+    fn a_page_instead_of_json_is_told() {
+        let web = Web::new(Source::ListenBrainz, "ListenBrainz", "chorus", INTERVAL).unwrap();
+        let e = web.parse::<Vec<u8>>("<html>\n  <title>Back soon</title></html>").unwrap_err();
+        assert_eq!(e.class, RetryClass::Transient);
+        assert!(e.message.ends_with("it begins “<html> <title>Back soon</title></html>”"), "{}", e.message);
+        let other = web.parse::<Vec<u8>>("{}").unwrap_err();
+        assert_eq!(other.class, RetryClass::Permanent, "{}", other.message);
     }
 
     #[tokio::test(start_paused = true)]

@@ -26,16 +26,26 @@ const KINDS: [(RecordKind, FieldId); 3] = [
 ];
 
 impl Metadata {
-    /// Ask for the genres of up to `limit` artists, albums and songs each; whether more are waiting. A source that
-    /// refuses ends the pass.
+    /// Ask for the genres of up to `limit` artists, albums and songs each; whether more are waiting. While
+    /// ListenBrainz refuses, the catalogue is still asked; people's words wait, as it comes first.
     pub async fn genres_pass(&self, limit: u32) -> Result<bool, MetadataError> {
         let now = crate::scrobble::now();
         self.forget_words(now, limit).await?;
-        let mut more = false;
+        let (mut more, mut down) = (false, None);
         for (kind, field) in KINDS {
-            more |= self.listenbrainz_genres(kind, field, limit).await?;
+            match self.listenbrainz_genres(kind, field, limit).await {
+                Ok(waiting) => more |= waiting,
+                // It was down for hours at a time, and the others, who had answers, weren't asked meanwhile.
+                Err(e) => {
+                    down = Some(e);
+                    break;
+                }
+            }
         }
         more |= self.catalogue_genres(limit).await?;
+        if let Some(e) = down {
+            return Err(e);
+        }
         if !more {
             self.ask_for_words(now, limit).await?;
         }

@@ -22,17 +22,26 @@ struct Printed {
 
 /// What every artist has alone, by the keys of its names; of two of one name, the one with more.
 async fn alone(conn: &mut SqliteConnection) -> Result<HashMap<NameKey, Alone>> {
-    let rows: Vec<(String, i64, bool)> = sqlx::query_as(
-        "WITH single AS (SELECT credit_id, min(artist_id) AS artist_id FROM artist_credit_part GROUP BY credit_id HAVING COUNT(*) = 1),
-              solo AS (SELECT s.artist_id, COUNT(*) AS songs FROM single s JOIN recording r ON r.credit_id = s.credit_id
-                        GROUP BY s.artist_id)
-         SELECT n.key, ifnull(solo.songs, 0), a.mbid IS NOT NULL OR EXISTS (SELECT 1 FROM source_link l
+    // Counted apart from the names: joined to them, the counts were gone through once for every name, 15 s each time.
+    let songs: HashMap<i64, i64> = sqlx::query_as(
+        "SELECT s.artist_id, COUNT(*)
+           FROM (SELECT credit_id, min(artist_id) AS artist_id FROM artist_credit_part GROUP BY credit_id HAVING COUNT(*) = 1) s
+           JOIN recording r ON r.credit_id = s.credit_id
+          GROUP BY s.artist_id",
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    let named: Vec<(String, i64, bool)> = sqlx::query_as(
+        "SELECT n.key, a.id, a.mbid IS NOT NULL OR EXISTS (SELECT 1 FROM source_link l
                   WHERE l.artist_id = a.id AND l.source = 'musicbrainz' AND l.state = 'linked' AND l.method <> 'text')
-           FROM artist a JOIN artist_alias n ON n.artist_id = a.id LEFT JOIN solo ON solo.artist_id = a.id",
+           FROM artist a JOIN artist_alias n ON n.artist_id = a.id",
     )
     .fetch_all(conn)
     .await?;
-    let mut out: HashMap<NameKey, Alone> = HashMap::with_capacity(rows.len());
+    let rows = named.into_iter().map(|(key, id, known)| (key, songs.get(&id).copied().unwrap_or(0), known));
+    let mut out: HashMap<NameKey, Alone> = HashMap::new();
     for (key, songs, in_musicbrainz) in rows {
         let found = Alone { songs: usize::try_from(songs).unwrap_or_default(), in_musicbrainz };
         let known = out.entry(NameKey::from_stored(key)).or_default();

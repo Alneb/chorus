@@ -21,6 +21,8 @@ chorus-providers = { path = "../chorus-providers", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
 # The catalogue file (the workspace's one SQLite).
 sqlx = { workspace = true, optional = true }
+# The level sqlx notes a slow statement at.
+log = { version = "0.4", optional = true }
 # Discogs' monthly file is packed.
 flate2 = { version = "1.1", optional = true }
 # Several reads of the map at the same time.
@@ -28,7 +30,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std"], 
 
 [features]
 # Its pictures are fetched from Spotify's image server, hence the web.
-catalogue = ["dep:sqlx", "web"]
+catalogue = ["dep:sqlx", "dep:log", "web"]
 musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 # The small web sources: covers (Cover Art Archive), portraits (fanart.tv), articles and portraits
 # (Wikidata, Wikipedia, Wikimedia Commons).
@@ -41,7 +43,7 @@ fanart = ["web"]
 listenbrainz = ["web"]
 wikidata = ["web"]
 # The map of music, a file (docs/design/RADIO.md).
-map = ["dep:sqlx", "dep:futures-util"]
+map = ["dep:sqlx", "dep:log", "dep:futures-util"]
 
 [dev-dependencies]
 tempfile = "3"

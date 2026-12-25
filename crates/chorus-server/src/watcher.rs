@@ -48,7 +48,7 @@ const MOST: Duration = Duration::from_secs(15 * 60);
 const SYNC: Duration = Duration::from_secs(60);
 /// How long stopping waits for the task: setting up a recursive watch of a big library can't be
 /// interrupted, and a server must stop anyway.
-const STOP_WAIT: Duration = Duration::from_secs(10);
+const STOP_WAIT: Duration = Duration::from_secs(4);
 
 /// The library watcher, stopped with the server.
 #[derive(Debug)]
