@@ -894,7 +894,7 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     // Nor an extractor (409).
     ("admin_extractor_set_cookies", "admin_extractor"),
     ("admin_extractor_remove_cookies", "admin_extractor"),
-    // Bandcamp isn't there (400); `bandcamp` in chorus-server's tests connects to a pretend one.
+    // Bandcamp isn't there (400); chorus-api's `bandcamp` connects to a pretend one.
     ("connect_bandcamp", "bandcamp"),
     // The only disc is still being sent (404).
     ("admin_copy_disc_again", "admin_discs"),
