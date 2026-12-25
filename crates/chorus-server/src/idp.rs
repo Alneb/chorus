@@ -125,6 +125,7 @@ pub(crate) fn deployment(
     trusted_proxies: Vec<std::net::IpAddr>,
     proxy_groups: ProxyGroups,
 ) -> anyhow::Result<(Deployment, Option<IdpDevice>)> {
+    tracing::info!(%mode, logins = ?mode.login_methods(), "auth mode");
     Ok(match mode {
         AuthMode::Local => (Deployment::local(), None),
         AuthMode::Oidc => {

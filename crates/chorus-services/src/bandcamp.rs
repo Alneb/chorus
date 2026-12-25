@@ -12,10 +12,13 @@ use chorus_domain::id::UserId;
 use chorus_domain::library_file::LibraryFile;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
-use chorus_providers::bandcamp_buys::{BandcampBuys, Bought, Offer, Session};
+pub use chorus_providers::bandcamp_buys::BandcampBuys;
+use chorus_providers::bandcamp_buys::{Bought, Offer, Session};
 use chorus_providers::http::ProviderError;
-use chorus_store::{BandcampAccount, BandcampListed, BandcampSale, Store, StoreError};
+pub use chorus_store::{BandcampAccount, BandcampSale, SaleState};
+use chorus_store::{BandcampListed, Store, StoreError};
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::Notify;
 use tracing::{info, warn};
 
 use crate::scrobble::now;
@@ -39,42 +42,64 @@ pub enum BandcampError {
     NoCookie,
     #[error("connect your Bandcamp account first")]
     NotConnected,
-    #[error(transparent)]
-    Bandcamp(#[from] ProviderError),
+    /// Bandcamp doesn't know the sign-in.
+    #[error("{0}")]
+    SignedOut(String),
+    #[error("{0}")]
+    Away(String),
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("the sign-in can't be kept: {0}")]
     Seal(String),
 }
 
+impl From<ProviderError> for BandcampError {
+    fn from(e: ProviderError) -> Self {
+        if e.class == RetryClass::Auth { Self::SignedOut(e.message) } else { Self::Away(e.message) }
+    }
+}
+
 /// Why a purchase didn't arrive, and whether it is worth another try.
 struct Failed {
     why: String,
     passing: bool,
+    /// Bandcamp wants no more questions before then.
+    until: Option<UnixMs>,
+}
+
+impl Failed {
+    fn now(why: impl Into<String>) -> Self {
+        Self { why: why.into(), passing: true, until: None }
+    }
+
+    fn for_good(why: impl Into<String>) -> Self {
+        Self { why: why.into(), passing: false, until: None }
+    }
 }
 
 impl From<ProviderError> for Failed {
     fn from(e: ProviderError) -> Self {
-        Self { passing: e.class != RetryClass::Permanent, why: e.message }
+        let until = if let RetryClass::RateLimited { until } = e.class { Some(until) } else { None };
+        Self { passing: e.class != RetryClass::Permanent, why: e.message, until }
     }
 }
 
 impl From<StoreError> for Failed {
     fn from(e: StoreError) -> Self {
-        Self { why: e.to_string(), passing: true }
+        Self::now(e.to_string())
     }
 }
 
 impl From<UploadError> for Failed {
     fn from(e: UploadError) -> Self {
         // No room, or a library that can't be written to now.
-        Self { why: e.to_string(), passing: true }
+        Self::now(e.to_string())
     }
 }
 
 impl From<std::io::Error> for Failed {
     fn from(e: std::io::Error) -> Self {
-        Self { why: format!("the download can't be kept: {e}"), passing: true }
+        Self::now(format!("the download can't be kept: {e}"))
     }
 }
 
@@ -91,7 +116,7 @@ struct Inner {
     /// Where archives lie while they are unpacked.
     spool: PathBuf,
     /// Wakes the pass.
-    wake: tokio::sync::Notify,
+    wake: Arc<Notify>,
 }
 
 fn sealed_as(user: UserId) -> String {
@@ -100,7 +125,7 @@ fn sealed_as(user: UserId) -> String {
 
 impl Purchases {
     pub fn new(store: Store, uploads: Uploads, shop: BandcampBuys, sealer: Sealer, spool: PathBuf) -> Self {
-        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake: tokio::sync::Notify::new() }))
+        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake: Arc::default() }))
     }
 
     /// Connect somebody's account with the cookie they pasted; its name there.
@@ -148,9 +173,9 @@ impl Purchases {
         Ok(wanted)
     }
 
-    /// Until somebody wants something.
-    pub async fn wanted(&self) {
-        self.0.wake.notified().await;
+    /// Notified when somebody wants something.
+    pub fn wake(&self) -> Arc<Notify> {
+        self.0.wake.clone()
     }
 
     /// Read the lists that are due and fetch what waits.
@@ -184,14 +209,23 @@ impl Purchases {
         for sale in self.0.store.bandcamp_waiting(account.user, now()).await.map_err(ours)? {
             let ended = match bought.iter().find(|b| b.key == sale.listed.sale) {
                 Some(bought) => self.bring(account.user, &session, bought).await,
-                None => Err(Failed { why: "Bandcamp doesn't list it any more".to_owned(), passing: false }),
+                None => Err(Failed::for_good("Bandcamp doesn't list it any more")),
             };
-            let (why, passing) = ended.map_or_else(|e| (Some(e.why), e.passing), |()| (None, false));
-            let again =
-                (passing && sale.attempts + 1 < TRIES).then(|| UnixMs(now().0 + HOUR_MS << sale.attempts.min(5)));
+            let failed = ended.err();
+            let until = failed.as_ref().and_then(|f| f.until);
+            // An hour, then two, four …
+            let wait = HOUR_MS << sale.attempts.min(5);
+            let again = failed
+                .as_ref()
+                .filter(|f| f.passing && (f.until.is_some() || sale.attempts + 1 < TRIES))
+                .map(|_| UnixMs(now().0 + wait).max(until.unwrap_or(UnixMs(0))));
+            let why = failed.map(|f| f.why);
             let mut tx = self.0.store.write().await.map_err(ours)?;
             tx.bandcamp_fetched(account.user, &sale.listed.sale, why.as_deref(), again).await.map_err(ours)?;
             tx.commit().await.map_err(ours)?;
+            if until.is_some() {
+                break;
+            }
         }
         Ok(())
     }
@@ -200,7 +234,7 @@ impl Purchases {
     async fn bring(&self, user: UserId, session: &Session, bought: &Bought) -> Result<(), Failed> {
         let offers = self.0.shop.offers(session, bought).await?;
         if offers.is_empty() {
-            return Err(Failed { why: "Bandcamp offers no file of it (yet)".to_owned(), passing: true });
+            return Err(Failed::now("Bandcamp offers no file of it (yet)"));
         }
         tokio::fs::create_dir_all(&self.0.spool).await?;
         for offer in offers {
@@ -208,7 +242,7 @@ impl Purchases {
             let work = tempfile::Builder::new().prefix("bandcamp-").tempdir_in(&self.0.spool)?;
             let songs = self.fetched(session, &offer, work.path()).await?;
             let seen = Services::new(&self.0.store).as_seen_by(user, self.hand_on(user, songs)).await;
-            let added = seen.map_err(|e| Failed { why: e.to_string(), passing: true })??;
+            let added = seen.map_err(|e| Failed::now(e.to_string()))??;
             info!(stage = "bandcamp", album = %offer.title, artist = %offer.artist, added, "a purchase is in the library");
         }
         Ok(())
@@ -221,7 +255,7 @@ impl Purchases {
         let name = format!("{} - {}", offer.artist, offer.title);
         let work = work.to_owned();
         let unpacked = tokio::task::spawn_blocking(move || unpack(&file, &work, &name)).await;
-        unpacked.map_err(|e| Failed { why: e.to_string(), passing: true })?
+        unpacked.map_err(|e| Failed::now(e.to_string()))?
     }
 
     /// Hand the files on as uploads of `user`; how many songs are new.
@@ -286,11 +320,10 @@ fn unpack(file: &Path, work: &Path, name: &str) -> Result<Vec<Unpacked>, Failed>
         let size = file.metadata()?.len();
         return Ok(vec![Unpacked { name: format!("{name}.{ending}"), at: file.to_owned(), size, song: true }]);
     }
-    let broken =
-        |e: zip::result::ZipError| Failed { why: format!("Bandcamp's archive can't be read: {e}"), passing: true };
+    let broken = |e: zip::result::ZipError| Failed::now(format!("Bandcamp's archive can't be read: {e}"));
     let mut archive = zip::ZipArchive::new(File::open(file)?).map_err(broken)?;
     if archive.len() > FILES {
-        return Err(Failed { why: "the archive holds too many files".to_owned(), passing: false });
+        return Err(Failed::for_good("the archive holds too many files"));
     }
     let (mut songs, mut beside, mut room) = (Vec::new(), Vec::new(), UNPACKED);
     for i in 0..archive.len() {
@@ -308,7 +341,7 @@ fn unpack(file: &Path, work: &Path, name: &str) -> Result<Vec<Unpacked>, Failed>
         let size = copy(&mut entry.by_ref().take(room), &mut File::create_new(&at)?)?;
         room -= size;
         if room == 0 {
-            return Err(Failed { why: "the archive is too large".to_owned(), passing: false });
+            return Err(Failed::for_good("the archive is too large"));
         }
         if size > 0 {
             let to = if song { &mut songs } else { &mut beside };
@@ -316,7 +349,7 @@ fn unpack(file: &Path, work: &Path, name: &str) -> Result<Vec<Unpacked>, Failed>
         }
     }
     if songs.is_empty() {
-        return Err(Failed { why: "there is no music in it".to_owned(), passing: false });
+        return Err(Failed::for_good("there is no music in it"));
     }
     songs.splice(1..1, beside);
     Ok(songs)

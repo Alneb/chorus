@@ -41,6 +41,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # libwebp: `image` writes only lossless WebP, several times larger for a cover.
 webp = { version = "0.3", default-features = false }
 serde_json.workspace = true
+# Purchases are unpacked in a folder that goes by itself (`bandcamp`).
+tempfile = "3"
 uuid.workspace = true
 # Dates in playlist files (JSPF `added_at`).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -59,7 +61,6 @@ test-util = []
 
 [dev-dependencies]
 chorus-store = { workspace = true, features = ["test-util"] }
-tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
