@@ -57,6 +57,9 @@ const ASKED_TO_WAIT: Duration = Duration::from_secs(10 * 60);
 /// One request, and everything one site is asked for a song.
 const ANSWER: Duration = Duration::from_secs(8);
 const SITE: Duration = Duration::from_secs(12);
+/// The same at the only site there is, whose audio may take 14 s to begin: nobody else has the song sooner.
+const ALONE_ANSWER: Duration = Duration::from_secs(16);
+const ALONE_SITE: Duration = Duration::from_secs(22);
 /// No further site is asked for a song after this long.
 const SONG: Duration = Duration::from_secs(15);
 /// The only site there is gets a second chance after this, where its first answer came within [`QUICK`]: one failure
@@ -330,7 +333,7 @@ impl Mirrors {
                 break;
             }
             let mut asked = self.ask_within(mirror, stream, video).await;
-            if matches!(asked, Err(Trouble::Down(_))) && self.sites.len() == 1 && began.elapsed() < QUICK {
+            if matches!(asked, Err(Trouble::Down(_))) && self.alone() && began.elapsed() < QUICK {
                 tokio::time::sleep(ONCE_MORE_AFTER).await;
                 asked = self.ask_within(mirror, stream, video).await;
             }
@@ -354,8 +357,13 @@ impl Mirrors {
         })
     }
 
+    fn alone(&self) -> bool {
+        self.sites.len() == 1
+    }
+
     async fn ask_within(&self, mirror: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {
-        tokio::time::timeout(SITE, self.ask(mirror, stream, id)).await.unwrap_or_else(|_| Err(Trouble::too_slow()))
+        let most = if self.alone() { ALONE_SITE } else { SITE };
+        tokio::time::timeout(most, self.ask(mirror, stream, id)).await.unwrap_or_else(|_| Err(Trouble::too_slow()))
     }
 
     /// The audio of the song there: its best format that opens.
@@ -416,7 +424,8 @@ impl Mirrors {
             .header(ACCEPT_ENCODING, "identity")
             .header(RANGE, "bytes=0-0")
             .send();
-        let answer = tokio::time::timeout(ANSWER, asked).await.map_err(|_| Trouble::too_slow())?;
+        let most = if self.alone() { ALONE_ANSWER } else { ANSWER };
+        let answer = tokio::time::timeout(most, asked).await.map_err(|_| Trouble::too_slow())?;
         let answer: Response = answer.map_err(Trouble::unreached)?;
         as_wanted(answer.status(), answer.headers(), Wanted::Audio)?;
         let Some(size) = fetch::total_of(&answer) else {
