@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 7 | 6 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 6 | 6 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 54 | 54 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
@@ -160,12 +160,11 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (7)
+### Functions over 80 lines (production code) (6)
 
 - `crates/chorus-api/src/lib.rs:183 documented (93 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:322 serve (120 lines)`
-- `crates/chorus-store/src/search.rs:174 search_library (82 lines)`
 - `crates/chorus-subsonic/src/lib.rs:554 dispatch (94 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`

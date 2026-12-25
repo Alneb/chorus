@@ -75,6 +75,11 @@ fn per_artist(credits: &HashMap<i64, Credit>) -> HashMap<i64, u32> {
     out
 }
 
+/// The artists credited on the recordings of these tracks (track, release, recording, when added).
+fn named_on(tracks: &[(i64, i64, i64, i64)], credits: &HashMap<i64, Credit>) -> HashSet<i64> {
+    tracks.iter().filter_map(|(_, _, rec, _)| credits.get(rec)).flat_map(|c| c.artists.iter().copied()).collect()
+}
+
 fn push_all(out: &mut Vec<(Field, String)>, field: Field, texts: Option<&Vec<String>>) {
     out.extend(texts.into_iter().flatten().map(|t| (field, t.clone())));
 }
@@ -194,11 +199,7 @@ impl Store {
 
         // Artists: those credited on a release (the set the artist list shows) or on a song that is here to play: a
         // guest without an album was found by no name until 2026-12-25.
-        let on_songs: HashSet<i64> = track_rows
-            .iter()
-            .filter_map(|(_, _, rec, _)| recording_credits.get(rec))
-            .flat_map(|c| c.artists.iter().copied())
-            .collect();
+        let on_songs = named_on(&track_rows, &recording_credits);
         let artists = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM artist WHERE hidden = 0 ORDER BY id"#)
             .fetch_all(db)
             .await?
