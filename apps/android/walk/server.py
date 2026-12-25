@@ -1,0 +1,30 @@
+"""The walk's server, spoken to beside the phone: what an administrator does on the web."""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+
+
+class Admin:
+    def __init__(self, port: int) -> None:
+        self.base = f"http://127.0.0.1:{port}/api/"
+        self.key = ""
+        who = {"username": "owner", "password": "demo-password", "device_name": "the walk", "kind": "chorus_app", "admin": True}
+        self.key = self.ask("POST", "auth/token", who)["api_key"]
+
+    def ask(self, method: str, path: str, body: dict | None = None) -> dict:
+        ask = urllib.request.Request(self.base + path, method=method, data=None if body is None else json.dumps(body).encode())
+        ask.add_header("Content-Type", "application/json")
+        if self.key:
+            ask.add_header("Authorization", f"Bearer {self.key}")
+        with urllib.request.urlopen(ask, timeout=30) as answer:
+            said = answer.read()
+        return json.loads(said) if said else {}
+
+    def person(self, name: str, guest: bool = False) -> str:
+        """Somebody new, whose password is their name and `-password`; answers their id."""
+        return self.ask("POST", "admin/users", {"name": name, "password": f"{name}-password", "guest": guest})["id"]
+
+    def library(self, name: str, path: str, person: str) -> None:
+        self.ask("POST", "admin/libraries", {"name": name, "path": path, "person": person})

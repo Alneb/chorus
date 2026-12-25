@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from gate import Gate
 from phone import APP, Missing, Phone
+from server import Admin
 
 Step = Callable[[Phone], None]
 STEPS: list[tuple[str, Step]] = []
@@ -1082,6 +1083,65 @@ def ones_own_music_goes_into_the_library(p: Phone) -> None:
     look(p, "upload-album")
 
 
+def sign_out(p: Phone) -> None:
+    p.tap("Settings", last=True)
+    p.scroll_tap("Sign out")
+    p.tap("Sign out", last=True)
+    p.see("Server address")
+
+
+def not_told_of(p: Phone, *names: str) -> None:
+    said = [n.says for n in p.settled()]
+    if seen := [s for s in said if any(name in s for name in names)]:
+        raise Missing(f"another library's music is on the screen: {seen}")
+
+
+@step
+def everybody_has_their_own_library(p: Phone) -> None:
+    """A guest has none, a member one of their own, and nobody is told of another's. From here on the server has two."""
+    url = sys.argv[1]
+    admin = Admin(urlsplit(url).port or 80)
+    admin.person("gina", guest=True)
+    # The folder of own.sh: "Paper Birds" and "Kites", which the owner may have uploaded too.
+    admin.library("Ben's", "/own", admin.person("ben"))
+    sign_out(p)
+    sign_in(p, url, "gina", "Type the name of a song, an album or an artist.")
+    look(p, "guest")
+    look_for(p, "Harbour")
+    time.sleep(4)  # the server's own answer, and the streaming services' refusal
+    not_told_of(p, "Harbour Lights", "Second Wind")
+    look(p, "guest-search")
+    if "mInputShown=true" in p.shell("dumpsys input_method"):
+        p.back()  # the keyboard, which is over the tabs
+    p.tap("Library", last=True)
+    p.see("Save an album with its heart")
+    look(p, "guest-library")
+    p.tap("Settings", last=True)
+    p.see("Sound")
+    not_told_of(p, "Downloads")
+    look(p, "guest-settings")
+    sign_out(p)
+    sign_in(p, url, "ben", "Shuffle everything")
+    album(p, "Kites")
+    look(p, "own-album")
+    p.tap("String")
+    playing(p)
+    library(p)
+    p.tap("Albums")
+    p.see("Paper Birds")
+    not_told_of(p, "Bone Dry", "First Light", "Rust")
+    look(p, "own-library")
+    p.tap("Search", last=True)
+    look_for(p, "Lantern")
+    p.see("Not in your library.", 20)
+    not_told_of(p, "Marrow", "Tin Orchard")
+    look(p, "own-search")
+    home(p)
+    sign_out(p)
+    sign_in(p, url)
+    album(p, "Bone Dry")
+
+
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
     """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
@@ -1157,23 +1217,22 @@ def taps_all_over(p: Phone) -> None:
                 raise Missing(f"series {seed}: " + " | ".join(said[at:].splitlines()[:6]))
 
 
-def sign_in(p: Phone, url: str) -> None:
+def sign_in(p: Phone, url: str, name: str = "owner", then: str = "Newly added") -> None:
+    """`then`: what the first page says."""
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
-    with_password(p)
-    # Later on, what was played stands above it.
-    p.see("Newly added", 40)
-    look(p, "home")
+    with_password(p, name, then)
+    look(p, "home" if name == "owner" else f"home-{name}")
 
 
-def with_password(p: Phone) -> None:
+def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything") -> None:
     p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
-    p.type("User name", "owner")
+    p.type("User name", name)
     look(p, "sign-in")
-    p.type("Password", "demo-password", last=True)
+    p.type("Password", "demo-password" if name == "owner" else f"{name}-password", last=True)
     p.tap("Sign in", last=True)
-    p.see("Shuffle everything", 40)
+    p.see(then, 40)
 
 
 def part(which: int, of: int) -> list[str]:
