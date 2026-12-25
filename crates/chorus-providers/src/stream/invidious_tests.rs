@@ -5,7 +5,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::header::{CONTENT_RANGE, LOCATION, RETRY_AFTER};
 use axum::response::{IntoResponse, Response as Answered};
 use axum::routing::get;
+use reqwest::header::{CONTENT_TYPE, HeaderMap};
 
+use super::answer::ListedFormat;
 use super::*;
 
 impl Mirrors {
