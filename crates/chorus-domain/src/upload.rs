@@ -153,7 +153,7 @@ fn in_brackets(part: &str) -> bool {
 /// A text without a dash that puts the song in quotes, "YOASOBI「アイドル」Official Music Video" or the artist behind
 /// them, where one of `known` is exactly who stands beside them. What else is said stays with the song: it may be
 /// a cover or a concert.
-pub(crate) fn quoted(text: &str, known: &[&str]) -> Option<Named> {
+pub fn quoted(text: &str, known: &[&str]) -> Option<Named> {
     const QUOTES: [(char, char); 4] = [('「', '」'), ('『', '』'), ('“', '”'), ('"', '"')];
     let from = text.find(QUOTES.map(|(open, _)| open))?;
     let open = text[from..].chars().next()?;

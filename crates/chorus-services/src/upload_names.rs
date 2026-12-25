@@ -4,14 +4,17 @@
 //! their brackets ("Remaster)" by "Push (2019") become whole, and what only tells of the upload
 //! ("(Official Video)", "Topic - ") leaves the titles that arrived before 2026-12-22, and a text that holds one of
 //! its artist's known songs is read as that song. Until 2026-12-23 a track's number ("04 - Fairy Flying") and
-//! YouTube's own channels ("Somebody - Topic") were artists.
+//! YouTube's own channels ("Somebody - Topic") were artists, and until 2026-12-25 a song quoted beside its artist
+//! ("Rei「星」") was called by the whole text.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::upload::{cut_apart, is_titled, of_topic, one_spaced, tidied, unbalanced, unposted, without_noise};
+use chorus_domain::upload::{
+    cut_apart, is_titled, of_topic, one_spaced, quoted, tidied, unbalanced, unposted, without_noise,
+};
 use chorus_store::{FoundStream, NewStream, Store, TrackPlace, read_as_known};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
@@ -54,6 +57,14 @@ fn renamed(s: &FoundStream) -> Option<(String, Vec<String>)> {
     }
     // The same artist spelled otherwise is no repair, and would go back and forth between two texts.
     None
+}
+
+/// An upload's title as the song's: without what tells of the upload, out of its quotes beside the artist, and as
+/// one of the artist's `known` songs where it holds one.
+fn as_song(title: &str, artist: &str, known: &[String]) -> String {
+    let clean = unposted(title);
+    let clean = quoted(&clean, &[of_topic(artist).unwrap_or(artist)]).map_or(clean, |song| song.title);
+    read_as_known(&clean, known).unwrap_or(clean)
 }
 
 /// Put right what is the wrong way round, and take out of owned albums the uploads that stand there
@@ -103,8 +114,7 @@ pub async fn repair(store: &Store) -> Result<u32> {
                 e.insert(known)
             }
         };
-        let clean = unposted(&noisy.title);
-        let clean = read_as_known(&clean, known).unwrap_or(clean);
+        let clean = as_song(&noisy.title, &artist, known);
         let own = of_topic(&artist).map(str::to_owned);
         if clean == noisy.title.trim() && own.is_none() {
             continue;
@@ -193,6 +203,19 @@ mod tests {
         let want = ["Slow Tide by Moth Choir", "Slow Tide by Moth Choir", "Machine Moon by Paper Lung"];
         assert_eq!(now, [&want[..], &["4. Sinfonie by Glass Harbour"]].concat());
         assert_eq!(repair(&store).await.unwrap(), 0, "a second run changes nothing");
+    }
+
+    #[test]
+    fn a_song_in_quotes_loses_the_artist_beside_it() {
+        for (title, artist, want) in [
+            ("Moth Choir「目覚め」Official Video", "Moth Choir", "目覚め"),
+            ("Moth Choir「目覚め」", "Moth Choir - Topic", "目覚め"),
+            ("Moth Choir「目覚め」Live at Tide Hall", "Moth Choir", "目覚め (Live at Tide Hall)"),
+            ("Moth Choir「目覚め」", "Uploader", "Moth Choir「目覚め」"),
+            ("目覚め", "Moth Choir", "目覚め"),
+        ] {
+            assert_eq!(as_song(title, artist, &[]), want, "{title} by {artist}");
+        }
     }
 
     #[test]
