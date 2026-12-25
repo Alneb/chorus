@@ -130,7 +130,7 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, sheet: Sheet) {
   val colours = LocalColours.current
   Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
-    val toCome = lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song }
+    val toCome = remember(lines) { lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song } }
     Column(Modifier.weight(1f)) {
       Text("Queue", style = Type.heading)
       if (toCome.isNotEmpty()) Text("${songs(toCome.size)} · ${lasting(toCome.sumOf { it.durationMs.toLong() })}", style = Type.small, color = colours.soft, maxLines = 1)
