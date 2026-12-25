@@ -28,6 +28,7 @@ fn bandcamp(s: &Seen) -> Reply {
             &format!(
                 r#"{{"fan_data":{{"fan_id":77,"is_own_page":true}},
                     "collection_data":{{"redownload_urls":{{"p1":"{base}/download?id=1&sig=a"}},"last_token":"9:a"}},
+                    "item_cache":{{"collection":{{"77-1":{{"sale_item_type":"p","sale_item_id":1,"band_name":"A Band","item_title":"Ødes"}}}}}},
                     "hidden_data":{{"redownload_urls":{{"p9":"{base}/download?id=9"}}}}}}"#
             ),
         ),
@@ -40,7 +41,7 @@ fn bandcamp(s: &Seen) -> Reply {
                 other => panic!("asked for {other}"),
             };
             ok(&format!(
-                r#"{{"items":[],"redownload_urls":{{"{sale}":"{base}/download?id={sale}"}},"last_token":"{token}","more_available":{more}}}"#
+                r#"{{"items":[{{"sale_item_type":"p","sale_item_id":"2","band_name":"B","item_title":"Two"}}],"redownload_urls":{{"{sale}":"{base}/download?id={sale}"}},"last_token":"{token}","more_available":{more}}}"#
             ))
         }
         "/download" if s.param("id").as_deref() == Some("1") => page(
@@ -73,6 +74,8 @@ async fn what_was_bought_is_listed_and_fetched() {
         ["c3", "p1", "p2"],
         "the hidden one stays out"
     );
+    let named: Vec<_> = bought.iter().map(|b| (b.artist.as_str(), b.title.as_str())).collect();
+    assert_eq!(named, [("", ""), ("A Band", "Ødes"), ("B", "Two")]);
     assert_eq!(b.offers(&session, &bought[0]).await.unwrap(), [], "not out yet");
     let offers = b.offers(&session, &bought[1]).await.unwrap();
     let [album] = &offers[..] else { panic!("{offers:?}") };
@@ -101,7 +104,12 @@ async fn an_address_elsewhere_is_never_asked() {
     let session = Session::parse(IDENTITY).unwrap();
     let limited = b.who(&session).await.unwrap_err();
     assert!(matches!(limited.class, RetryClass::RateLimited { .. }), "{limited:?}");
-    let elsewhere = Bought { key: "p1".into(), page: "https://bandcamp.example/download?id=1".into() };
+    let elsewhere = Bought {
+        key: "p1".into(),
+        page: "https://bandcamp.example/download?id=1".into(),
+        artist: String::new(),
+        title: String::new(),
+    };
     let asked = m.seen().len();
     assert_eq!(b.offers(&session, &elsewhere).await.unwrap_err().class, RetryClass::Permanent);
     assert_eq!(m.seen().len(), asked);

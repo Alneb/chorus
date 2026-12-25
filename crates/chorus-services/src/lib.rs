@@ -11,6 +11,7 @@ pub mod around;
 pub mod art;
 mod artists_to_try;
 pub mod background;
+pub mod bandcamp;
 pub mod catalog;
 pub mod connect;
 pub mod copies;

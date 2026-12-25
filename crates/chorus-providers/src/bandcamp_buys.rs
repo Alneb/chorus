@@ -73,11 +73,16 @@ pub struct Fan {
     pub name: String,
 }
 
-/// Something bought: Bandcamp's key of the sale and the page it is downloaded from.
+/// Something bought.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bought {
+    /// Bandcamp's key of the sale.
     pub key: String,
+    /// The page it is downloaded from. Whoever has this address can download it.
     pub page: String,
+    /// Empty when the list doesn't say.
+    pub artist: String,
+    pub title: String,
 }
 
 /// An album or song that can be downloaded.
@@ -129,6 +134,8 @@ impl BandcampBuys {
             return Err(signed_out());
         }
         let mut found = first.collection.sales;
+        let mut named: BTreeMap<String, Item> =
+            first.items.collection.into_values().filter_map(|i| Some((i.key()?, i))).collect();
         let mut token = first.collection.last_token;
         for _ in 0..PAGES {
             let Some(after) = token.filter(|t| !t.is_empty()) else { break };
@@ -138,10 +145,15 @@ impl BandcampBuys {
             let older: Older = serde_json::from_str(&text).map_err(|e| unreadable(NAME, &e))?;
             let before = found.len();
             found.extend(older.sales);
+            named.extend(older.items.into_iter().filter_map(|i| Some((i.key()?, i))));
             let onward = older.more && found.len() > before && older.last_token.as_ref() != Some(&after);
             token = older.last_token.filter(|_| onward);
         }
-        Ok(found.into_iter().map(|(key, page)| Bought { key, page }).collect())
+        let told = |(key, page): (String, String)| {
+            let item = named.remove(&key).unwrap_or_default();
+            Bought { key, page, artist: item.artist.unwrap_or_default(), title: item.title.unwrap_or_default() }
+        };
+        Ok(found.into_iter().map(told).collect())
     }
 
     /// What a purchase can be downloaded as. Empty: nothing yet (it isn't out), or it is no music.
@@ -305,6 +317,36 @@ struct FanPage {
     fan: FanData,
     #[serde(rename = "collection_data")]
     collection: Collection,
+    #[serde(rename = "item_cache", default)]
+    items: ItemCache,
+}
+
+#[derive(Default, Deserialize)]
+struct ItemCache {
+    #[serde(default)]
+    collection: BTreeMap<String, Item>,
+}
+
+/// What the list says of a purchase.
+#[derive(Default, Deserialize)]
+struct Item {
+    #[serde(rename = "sale_item_type")]
+    kind: Option<String>,
+    /// A number, or its digits.
+    #[serde(rename = "sale_item_id")]
+    id: Option<serde_json::Value>,
+    #[serde(rename = "band_name")]
+    artist: Option<String>,
+    #[serde(rename = "item_title")]
+    title: Option<String>,
+}
+
+impl Item {
+    /// The key its sale has among the addresses.
+    fn key(&self) -> Option<String> {
+        let id = self.id.as_ref()?;
+        Some(format!("{}{}", self.kind.as_ref()?, id.as_str().map_or_else(|| id.to_string(), str::to_owned)))
+    }
 }
 
 #[derive(Deserialize)]
@@ -325,6 +367,8 @@ struct Collection {
 
 #[derive(Deserialize)]
 struct Older {
+    #[serde(default)]
+    items: Vec<Item>,
     #[serde(rename = "redownload_urls", default)]
     sales: BTreeMap<String, String>,
     last_token: Option<String>,
