@@ -419,9 +419,9 @@ class Model(private val context: Context) : Listener {
   }
 
   private fun sorted(list: Browsed) = sorting.value.getValue(list)
-  private fun listed(at: Where) = Lists(
+  private fun listed(at: Where, songs: Boolean = true) = Lists(
     core.albums(sorted(Browsed.ALBUMS), at), core.artists(sorted(Browsed.ARTISTS), at), core.playlists(sorted(Browsed.PLAYLISTS), at),
-    core.songs(sorted(Browsed.SONGS), at), core.folders(), read = true,
+    if (songs) core.songs(sorted(Browsed.SONGS), at) else emptyList(), core.folders(), read = true,
   )
 
   private fun readPart() = synchronized(listing) {
@@ -430,6 +430,8 @@ class Model(private val context: Context) : Listener {
   }
 
   private fun read() = synchronized(listing) {
+    // At the start the songs come after the rest: they are by far the most, and most screens don't list them.
+    if (!_lists.value.read) _lists.value = listed(Where.ALL, songs = false)
     _lists.value = listed(Where.ALL)
     readPart()
     turn.update { it + 1 }
