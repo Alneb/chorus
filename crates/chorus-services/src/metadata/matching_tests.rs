@@ -309,7 +309,8 @@ async fn a_streamed_album_is_found_by_the_catalogues_barcode() {
         let metadata = Metadata::new(store.clone(), vec![source.clone(), catalogue]);
         let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
         assert_eq!((r.asked, r.linked, r.editions), (1, linked, linked), "{album_there}: {r:?}");
-        assert_eq!(source.together.load(Ordering::Relaxed), 1, "{album_there}: one request");
+        // The name and the barcode share a request; the name alone has none to share it with.
+        assert_eq!(source.together.load(Ordering::Relaxed), linked, "{album_there}");
         let edition = store.source_links(EntityKind::Release, 1).await.unwrap();
         assert_eq!(edition.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(R), "{album_there}");
     }
