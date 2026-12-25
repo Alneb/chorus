@@ -187,7 +187,8 @@ the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 - **A secret.** No answer, error or log line has any of the content.
 
 `PUT` and `DELETE /api/admin/extractor/cookies` upload and remove them; `GET /api/admin/extractor` says when they were
-uploaded and whether YouTube still accepts them.
+uploaded, whether YouTube still accepts them, how often a song was asked for with them, and why the last ones failed. The
+sidecar counts, in a file beside the cookies; a new upload is counted anew.
 
 The native apps can ask YouTube themselves, from their own address ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)).
 

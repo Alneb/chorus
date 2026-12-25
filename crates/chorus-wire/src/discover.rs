@@ -263,6 +263,26 @@ pub struct YoutubeCookies {
     pub uploaded_at: UnixMs,
     /// `false`: YouTube no longer accepts them, and they aren't used.
     pub accepted: bool,
+    /// How many times a song was asked for with them.
+    #[serde(default)]
+    pub used: u32,
+    /// Of those, how many failed.
+    #[serde(default)]
+    pub failed: u32,
+    #[serde(default)]
+    pub last_used_at: Option<UnixMs>,
+    /// The last failures, the newest first.
+    #[serde(default)]
+    pub failures: Vec<YoutubeCookiesFailure>,
+}
+
+/// Why a song didn't come with the uploaded YouTube cookies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct YoutubeCookiesFailure {
+    pub at: UnixMs,
+    /// In YouTube's words.
+    pub why: String,
 }
 
 /// `POST /api/admin/extractor/hold`.

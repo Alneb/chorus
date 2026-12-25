@@ -16,7 +16,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
-| Files doing several unrelated jobs (cohesion split candidates) | 4 | 4 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
+| Files doing several unrelated jobs (cohesion split candidates) | 5 | 4 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 40 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 1 | 1 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
@@ -265,11 +265,12 @@ None.
 
 None.
 
-### Files doing several unrelated jobs (cohesion split candidates) (4)
+### Files doing several unrelated jobs (cohesion split candidates) (5)
 
 - `crates/chorus-client-core/src/audio/engine.rs 970 lines, 3 big groups, z = 13.6`
 - `crates/chorus-domain/src/naming.rs 797 lines, 2 big groups, z = 3.1`
 - `crates/chorus-services/src/rawtags.rs 793 lines, 3 big groups, z = 3.2`
+- `crates/chorus-providers/src/stream/invidious.rs 632 lines, 2 big groups, z = 3.3`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 
 ### Copied blocks in production code (jscpd clones) (40)
@@ -347,7 +348,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
 - `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:523-528 (6 lines)`
-- `crates/chorus-services/src/playlists.rs:424-429 = crates/chorus-services/src/playlists.rs:460-465 (6 lines)`
+- `crates/chorus-services/src/playlists.rs:425-430 = crates/chorus-services/src/playlists.rs:461-466 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 

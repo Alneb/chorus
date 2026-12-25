@@ -187,7 +187,12 @@ impl Chorus {
     /// Search the stream providers. What the library has under the same name is left out.
     /// `wait_ms`: how long at most, until more than `answered` of them have said something; the same words later get
     /// the others' answers too.
-    pub async fn search_streams(self: Arc<Self>, words: String, wait_ms: u32, answered: u32) -> Result<Streams, Trouble> {
+    pub async fn search_streams(
+        self: Arc<Self>,
+        words: String,
+        wait_ms: u32,
+        answered: u32,
+    ) -> Result<Streams, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();

@@ -573,6 +573,13 @@ pub struct Queued {
     pub song: Song,
 }
 
+/// A song that played in this queue before the one now on.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlayedBefore {
+    pub entry: u64,
+    pub song: Song,
+}
+
 /// How the copy of the library is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Copying {
@@ -720,8 +727,13 @@ pub enum Way {
     Here,
     Pair,
     Idp,
-    Password { user: String, password: String },
-    Key { key: String },
+    Password {
+        user: String,
+        password: String,
+    },
+    Key {
+        key: String,
+    },
 }
 
 /// A code to approve somewhere else.

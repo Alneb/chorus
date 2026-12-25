@@ -32,7 +32,7 @@ use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
     AlsoAt, DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, Materialise, Materialised,
     ProviderSearchStatus, ProviderStateKind, ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
-    SetExtractorHold, UpdateHoldDto, UpdateStepDto, YoutubeCookies,
+    SetExtractorHold, UpdateHoldDto, UpdateStepDto, YoutubeCookies, YoutubeCookiesFailure,
 };
 use chorus_wire::library::LOOKS_UP_HEADER;
 use serde::Deserialize;
@@ -281,7 +281,14 @@ pub async fn admin_extractor(State(state): State<Arc<ApiState>>, _: Authed<Admin
 
 async fn admin_dto(d: &Discover) -> ExtractorAdmin {
     let extractor = d.extractor().map(|x| extractor_dto(x.status()));
-    let youtube_cookies = d.youtube_cookies().map(|c| YoutubeCookies { uploaded_at: c.at, accepted: c.accepted });
+    let youtube_cookies = d.youtube_cookies().map(|c| YoutubeCookies {
+        uploaded_at: c.at,
+        accepted: c.accepted,
+        used: c.uses.used,
+        failed: c.uses.failed,
+        last_used_at: c.uses.last_used_at,
+        failures: c.uses.failures.into_iter().map(|f| YoutubeCookiesFailure { at: f.at, why: f.why }).collect(),
+    });
     let Some(u) = d.updater() else {
         return ExtractorAdmin {
             extractor,

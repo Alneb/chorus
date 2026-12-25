@@ -78,6 +78,8 @@
   // --- Rows --------------------------------------------------------------------------------------
   /** With repeat on, the list begins again after its end; its first songs are shown. */
   const AGAIN = 50;
+  /** Songs shown of what played before. */
+  const BEFORE = 100;
   const round = $derived(player.again.slice(0, AGAIN));
   /** The rows drawn: those in sight, and the one held, whose handle has the pointer. */
   const drawn = $derived.by(() => {
@@ -104,8 +106,15 @@
     const at = menu.place(e);
     menu.show(at, [
       ...(entries.length === 0 ? [] : [{ label: "Save as a playlist", icon: "playlists" as const, act: () => { notices.attempt(save()); } }]),
+      ...(player.played.length === 0 ? [] : [{ label: "Played in this queue…", icon: "queue" as const, act: () => { notices.attempt(before(at)); } }]),
       { label: "Earlier queues…", icon: "history", act: () => { notices.attempt(past(at)); } },
     ], "Queue");
+  }
+  /** What played before this song, the last one first and one played again at once only once. */
+  async function before(at: ReturnType<typeof menu.place>): Promise<void> {
+    const some = player.played.filter((e, i, all) => e.track !== all[i + 1]?.track).slice(-BEFORE).toReversed();
+    const songs = await names.whole(some);
+    menu.show(at, some.map((e, i) => ({ label: songs[i]?.title ?? "", note: songs[i]?.artist ?? "", act: () => { player.jump(e.id); } })), "Played in this queue");
   }
   async function past(at: ReturnType<typeof menu.place>): Promise<void> {
     const all = await earlier();

@@ -41097,8 +41097,54 @@
             "type": "boolean",
             "description": "`false`: YouTube no longer accepts them, and they aren't used."
           },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of those, how many failed.",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YoutubeCookiesFailure"
+            },
+            "description": "The last failures, the newest first."
+          },
+          "last_used_at": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              }
+            ]
+          },
           "uploaded_at": {
             "$ref": "#/components/schemas/UnixMs"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times a song was asked for with them.",
+            "minimum": 0
+          }
+        }
+      },
+      "YoutubeCookiesFailure": {
+        "type": "object",
+        "description": "Why a song didn't come with the uploaded YouTube cookies.",
+        "required": [
+          "at",
+          "why"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "why": {
+            "type": "string",
+            "description": "In YouTube's words."
           }
         }
       }

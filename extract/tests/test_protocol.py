@@ -430,7 +430,7 @@ class WithCookies(unittest.TestCase):
         upload = self.upload()
         self.stranger, self.account = [BOT], [{"url": "a"}, {"url": "b"}]
         self.play()
-        self.assertEqual(self.names(), sorted([f"{upload}.session", "uploaded.txt"]), "no other file is left")
+        self.assertEqual(self.names(), sorted([f"{upload}.session", f"{upload}.uses", "uploaded.txt"]), "no other file is left")
         session = self.folder / f"{upload}.session"
         self.assertEqual((session.read_text(), session.stat().st_mode & 0o777), ("renewed", 0o600))
         self.assertEqual((self.folder / "uploaded.txt").read_text(), "uploaded")
@@ -443,13 +443,30 @@ class WithCookies(unittest.TestCase):
         upload = self.upload()
         self.stranger, self.account = [BOT, {"url": "u"}], ["signed out"]
         self.assertEqual(self.play(), ({"url": "u"}, ["stranger", "account", "stranger"]))
-        self.assertEqual(self.names(), sorted([f"{upload}.refused", "uploaded.txt"]))
+        self.assertEqual(self.names(), sorted([f"{upload}.refused", f"{upload}.uses", "uploaded.txt"]))
+        self.assertEqual(self.uses(upload)["failures"][0]["why"], "YouTube no longer accepts these cookies")
         self.assertFalse(handlers.LOG.said("no longer valid"), "no part of the stranger's answer")
         self.stranger = [{"url": "u"}]
         self.assertEqual(self.play(), ({"url": "u"}, ["stranger"]))
         self.upload()
         self.account = [{"url": "a"}]
         self.assertEqual(self.play(), ({"url": "a"}, ["account"]), "another upload is tried at once")
+
+    def uses(self, upload):
+        return json.loads((self.folder / f"{upload}.uses").read_text())
+
+    def test_every_use_is_counted_and_a_failure_says_why(self):
+        upload = self.upload()
+        private = Exception("ERROR: [youtube] 4IJI6soiQhI: Private video. Use --cookies for the authentication")
+        self.stranger, self.account = [BOT], [{"url": "a"}, *[private] * (account.FAILURES + 1)]
+        self.play()
+        self.assertEqual({k: self.uses(upload)[k] for k in ("used", "failed", "failures")}, {"used": 1, "failed": 0, "failures": []})
+        for _ in range(account.FAILURES + 1):
+            self.play()
+        uses = self.uses(upload)
+        self.assertEqual((uses["used"], uses["failed"]), (account.FAILURES + 2, account.FAILURES + 1))
+        self.assertEqual([f["why"] for f in uses["failures"]], ["Private video."] * account.FAILURES, "the last ones")
+        self.assertEqual((self.folder / f"{upload}.uses").stat().st_mode & 0o777, 0o600)
 
     def test_an_upload_and_a_removal_need_no_restart(self):
         self.stranger = [BOT, BOT]

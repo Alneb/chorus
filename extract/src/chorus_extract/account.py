@@ -6,7 +6,8 @@ The files are in ``youtube-cookies`` below the cache directory, the only place t
 * ``uploaded.txt``: written and removed by chorusd only (``extract/cookies.rs``). An upload is known by the
   file's modification time (``id`` below), looked at for every request, so it needs no restart;
 * ``<id>.session``: the same cookies as YouTube has renewed them since, written here only;
-* ``<id>.refused``: empty; YouTube no longer accepts that upload. chorusd shows it.
+* ``<id>.refused``: empty; YouTube no longer accepts that upload. chorusd shows it;
+* ``<id>.uses``: how often a song was asked for with them, and why it failed. chorusd shows it.
 
 There is one session and one lock for all workers. YouTube renews the cookies as they are used, so two
 sessions with a copy each would put each other's out of date, and an account asked one song at a time looks
@@ -18,7 +19,9 @@ Their content is a secret: nothing here prints or raises what is in a file, only
 from __future__ import annotations
 
 import contextlib
+import json
 import os
+import re
 import sys
 import threading
 import time
@@ -36,10 +39,19 @@ STRAIGHT_FOR = 30 * 60
 MOST_WAIT = 5
 # yt-dlp's warning, when an answer signed the session out.
 NO_LONGER_VALID = "cookies are no longer valid"
+# Failures kept, the last ones, and characters of a reason.
+FAILURES = 5
+REASON = 200
 
 
 def _say(what: str, e: BaseException) -> None:
     print(f"YouTube cookies: {what}: {type(e).__name__}", file=sys.stderr)
+
+
+def _reason(e: BaseException) -> str:
+    """What yt-dlp said of a song, without its own marks and its advice."""
+    text = re.sub(r"^(?:ERROR: )?(?:\[[^\]]*\] )?(?:[\w-]{11}: )?", "", str(e)).split(" Use --cookies", 1)[0].strip()
+    return (text or type(e).__name__)[:REASON]
 
 
 class Account:
@@ -96,19 +108,49 @@ class Account:
             self._ydl, self._id = self._session(folder, upload), upload
         if self._ydl is None:
             self._refuse(folder, upload)
+            self._count(folder, upload, "the cookies file can't be read")
             return None
-        info = None
+        info = why = None
         try:
             info = self._ydl.extract_info(url, download=False) or {}
-        except Exception:
+        except Exception as e:
+            why = _reason(e)
             if not self._log.said(NO_LONGER_VALID):
                 raise
         finally:
             if self._log.said(NO_LONGER_VALID):
                 self._refuse(folder, upload)
+                why = "YouTube no longer accepts these cookies"
             else:
                 self._keep(folder, upload)
+            self._count(folder, upload, why)
         return info
+
+    def _count(self, folder: Path, upload: str, why: str | None) -> None:
+        """Write one use down; ``why`` it failed, if it did."""
+        file = folder / f"{upload}.uses"
+        part = folder / f"{upload}.{os.getpid()}.uses.part"
+        now = int(time.time() * 1000)
+        try:
+            # Removed or replaced meanwhile: this use was of cookies nobody has any more.
+            if str((folder / UPLOADED).stat().st_mtime_ns) != upload:
+                return
+            try:
+                uses = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                uses = {"used": 0, "failed": 0, "failures": []}
+            uses["used"] += 1
+            uses["last_used_at"] = now
+            if why is not None:
+                uses["failed"] += 1
+                uses["failures"] = [{"at": now, "why": why}, *uses["failures"]][:FAILURES]
+            with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                json.dump(uses, f)
+            os.replace(part, file)
+        except Exception as e:  # noqa: BLE001 - the song plays all the same
+            _say("a use can't be written down", e)
+            with contextlib.suppress(OSError):
+                part.unlink()
 
     def _session(self, folder: Path, upload: str) -> Any:
         """A ``YoutubeDL`` with the cookies as they were last renewed, else as they were uploaded.

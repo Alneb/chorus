@@ -3,7 +3,7 @@
   import { api, type Schemas } from "../../api/client";
   import { cookieFile } from "../../cookies";
   import { must, mustBeDone } from "../../data";
-  import { ago } from "../../format";
+  import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
   import { ask } from "../ask.svelte";
   import Load from "../Load.svelte";
@@ -59,6 +59,14 @@
     return c.accepted ? `uploaded ${ago(c.uploaded_at)}` : "YouTube no longer accepts them";
   }
 
+  function uses(c: Schemas["YoutubeCookies"]): string {
+    const used = c.used ?? 0;
+    if (used === 0) return "Not needed yet.";
+    const failed = c.failed ?? 0;
+    const last = c.last_used_at === null || c.last_used_at === undefined ? "" : `, last ${ago(c.last_used_at)}`;
+    return `Asked with them ${count(used, "time")}${last}: ${failed === 0 ? "all worked" : `${count(failed, "time")} it failed`}.`;
+  }
+
   function health(e: Schemas["ExtractorStatusDto"]): string {
     switch (e.health.state) {
       case "ok": return "Works";
@@ -81,11 +89,16 @@
         {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(hold(false)); }}>Allow updates</button>{/if}
       {/if}
       {#if it.extractor !== null && it.extractor !== undefined}
-        <p class="wide">YouTube cookies: {cookies(it.youtube_cookies)}<small class="under">Used only when YouTube refuses chorus. Use a spare account: YouTube can restrict it.</small></p>
+        <p class="wide">YouTube cookies: {cookies(it.youtube_cookies)}{#if it.youtube_cookies !== null && it.youtube_cookies !== undefined}<small class="under">{uses(it.youtube_cookies)}</small>{/if}<small class="under">Used only when YouTube refuses chorus. Use a spare account: YouTube can restrict it.</small></p>
         <button type="button" class="quiet small" onclick={() => { picker?.click(); }}>Upload…</button>
         <button type="button" class="quiet small" aria-expanded={pasting} onclick={() => { pasting = !pasting; pasted = ""; }}>Paste…</button>
         <input type="file" accept=".txt,text/plain" hidden aria-label="YouTube cookies file" bind:this={picker} onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; notices.attempt(upload(file)); }} />
         {#if it.youtube_cookies !== null && it.youtube_cookies !== undefined}<button type="button" class="quiet small" onclick={() => { notices.attempt(remove()); }}>Remove</button>{/if}
+        {#if (it.youtube_cookies?.failures ?? []).length > 0}
+          <details><summary>Why the last ones failed</summary>
+            <ul>{#each it.youtube_cookies?.failures ?? [] as f, i (i)}<li><span class="what"><span>{f.why}</span><small>{ago(f.at)}</small></span></li>{/each}</ul>
+          </details>
+        {/if}
         {#if pasting}
           <form class="wide" onsubmit={(e) => { notices.submit(e, () => paste()); }}>
             <ol>

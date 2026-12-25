@@ -20,7 +20,7 @@ use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
 use crate::shelf::{Playing, Shelf};
-use crate::views::{Again, Beside, Device, Part, Place, Player, Queued, Ready};
+use crate::views::{Again, Beside, Device, Part, Place, PlayedBefore, Player, Queued, Ready};
 
 /// The app hears of the position again when it is this far from where time brought it: a sung line isn't early.
 const STRAYS_MS: u64 = 150;
@@ -131,6 +131,19 @@ pub fn queue(live: &Live) -> Vec<Queued> {
             Some(Queued { entry: number(entry.id), part, song: shelf.song(entry.track)? })
         })
         .collect()
+}
+
+/// The most songs told of what played before.
+const BEFORE: usize = 100;
+
+/// What played before the current song, the last one first and one played again at once only once.
+pub fn played(live: &Live) -> Vec<PlayedBefore> {
+    let queue = live.snapshots.borrow().queue.clone();
+    let shelf = live.shelf();
+    let mut all: Vec<_> = queue.history().collect();
+    all.dedup_by(|later, kept| later.track == kept.track);
+    let some = all.into_iter().rev().take(BEFORE);
+    some.filter_map(|e| Some(PlayedBefore { entry: number(e.id), song: shelf.song(e.track)? })).collect()
 }
 
 /// An entry's id as Kotlin holds it, and back.

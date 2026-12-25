@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
+use serde::Deserialize;
 
 /// The largest file taken. A browser's whole export is some hundred kilobytes.
 pub const MOST_BYTES: usize = 1024 * 1024;
@@ -35,11 +36,30 @@ pub enum CookieError {
 }
 
 /// The uploaded cookies, without their content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Uploaded {
     pub at: UnixMs,
     /// `false` once YouTube signed them out.
     pub accepted: bool,
+    pub uses: Uses,
+}
+
+/// How often songs were asked for with one upload, as the extractor writes it down.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Uses {
+    pub used: u32,
+    /// Of those, how many YouTube didn't give.
+    pub failed: u32,
+    pub last_used_at: Option<UnixMs>,
+    /// The last few, the newest first.
+    pub failures: Vec<Failure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Failure {
+    pub at: UnixMs,
+    pub why: String,
 }
 
 /// Where the cookies are.
@@ -84,8 +104,9 @@ impl CookieFolder {
     pub fn state(&self) -> Option<Uploaded> {
         let stamp = self.stamp()?;
         let ms = stamp.duration_since(UNIX_EPOCH).ok()?.as_millis();
-        let refused = self.0.join(format!("{}.refused", stamp_name(stamp)));
-        Some(Uploaded { at: UnixMs(i64::try_from(ms).ok()?), accepted: !refused.exists() })
+        let of = |what: &str| self.0.join(format!("{}.{what}", stamp_name(stamp)));
+        let uses = std::fs::read(of("uses")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Some(Uploaded { at: UnixMs(i64::try_from(ms).ok()?), accepted: !of("refused").exists(), uses })
     }
 
     /// Whether YouTube can be asked with them.
@@ -243,12 +264,18 @@ mod tests {
         std::fs::write(at.0.join(format!("{first}.session")), "renewed").unwrap();
         std::fs::write(at.0.join(format!("{first}.refused")), "").unwrap();
         assert!(!at.usable());
-        assert!(at.state().is_some_and(|u| !u.accepted), "they are there, and it shows");
+        let told = r#"{"used": 3, "failed": 1, "last_used_at": 9, "failures": [{"at": 7, "why": "private"}]}"#;
+        std::fs::write(at.0.join(format!("{first}.uses")), told).unwrap();
+        let state = at.state().unwrap();
+        assert!(!state.accepted, "they are there, and it shows");
+        let failures = vec![Failure { at: UnixMs(7), why: "private".into() }];
+        assert_eq!(state.uses, Uses { used: 3, failed: 1, last_used_at: Some(UnixMs(9)), failures });
 
         // A clock with coarse ticks could give both uploads one time.
         std::thread::sleep(std::time::Duration::from_millis(20));
         at.put(&secret(EXPORT)).unwrap();
         assert!(at.usable(), "a new upload is tried");
+        assert_eq!(at.state().unwrap().uses, Uses::default(), "and counted anew");
         assert_eq!(names(&at), [UPLOADED]);
     }
 

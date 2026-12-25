@@ -27,8 +27,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Now, Page, Place, Playlist, Prompt, Queued, Song, Status, Taker,
-    Trouble, Way, Ways, Weight, Where, Words,
+    Account, Album, Artist, At, Found, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued, Song,
+    Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -444,6 +444,11 @@ impl Chorus {
 
     pub fn queue(&self) -> Vec<Queued> {
         self.live().map(|l| steer::queue(&l)).unwrap_or_default()
+    }
+
+    /// What played in this queue before, the last one first ([`Self::jump`] plays one again).
+    pub fn queue_played(&self) -> Vec<PlayedBefore> {
+        self.live().map(|l| steer::played(&l)).unwrap_or_default()
     }
 
     /// What to tell the person, when that one can't play now.

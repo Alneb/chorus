@@ -42,6 +42,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
 import uniffi.chorus.PastQueue
 import uniffi.chorus.Place
+import uniffi.chorus.PlayedBefore
 import uniffi.chorus.Player
 import uniffi.chorus.RadioSong
 import uniffi.chorus.Setting
@@ -139,14 +140,21 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, sheet: Sheet) {
     Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
     Press(Glyph.MORE, "More about the queue", {
       val now = core.queue()
+      val played = core.queuePlayed()
       menus.open("Queue", songs(now.size), null, listOfNotNull(
         Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
         Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
+        Choice(Glyph.QUEUE, "Played in this queue…") { menus.played(played, model) }.takeIf { played.isNotEmpty() },
         Choice(Glyph.HISTORY, "Earlier queues…") { model.slowly { menus.earlier(core.pastQueues(), model) } },
       ))
     })
   }
 }
+
+/** What played before this song, the last one first: a tap plays it again. */
+private fun MenuHost.played(all: List<PlayedBefore>, model: Model) = open("Played in this queue", songs(all.size), null, all.map { p ->
+  Choice(Glyph.PLAY, "${p.song.title} · ${p.song.artist}") { model.jump(p.entry) }
+})
 
 /** The queues left by starting something else: one goes on with the song it was at. */
 private fun MenuHost.earlier(all: List<PastQueue>, model: Model) = open("Earlier queues", if (all.isEmpty()) "None yet" else "", null, all.map { q ->

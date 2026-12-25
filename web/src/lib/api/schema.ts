@@ -11317,7 +11317,26 @@ export interface components {
         YoutubeCookies: {
             /** @description `false`: YouTube no longer accepts them, and they aren't used. */
             accepted: boolean;
+            /**
+             * Format: int32
+             * @description Of those, how many failed.
+             */
+            failed?: number;
+            /** @description The last failures, the newest first. */
+            failures?: components["schemas"]["YoutubeCookiesFailure"][];
+            last_used_at?: null | components["schemas"]["UnixMs"];
             uploaded_at: components["schemas"]["UnixMs"];
+            /**
+             * Format: int32
+             * @description How many times a song was asked for with them.
+             */
+            used?: number;
+        };
+        /** @description Why a song didn't come with the uploaded YouTube cookies. */
+        YoutubeCookiesFailure: {
+            at: components["schemas"]["UnixMs"];
+            /** @description In YouTube's words. */
+            why: string;
         };
     };
     responses: never;
@@ -11919,6 +11938,7 @@ export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaYearDto = components['schemas']['YearDto'];
 export type SchemaYearPlays = components['schemas']['YearPlays'];
 export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
+export type SchemaYoutubeCookiesFailure = components['schemas']['YoutubeCookiesFailure'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_background: {
