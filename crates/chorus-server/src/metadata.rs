@@ -220,7 +220,11 @@ impl SourceArgs {
         agent: &str,
         settings: watch::Receiver<ServerSettings>,
     ) -> anyhow::Result<Job> {
-        let monthly = discogs::monthly::Monthly::new(discogs::monthly::DEFAULT_URL, agent)?;
+        let monthly = discogs::monthly::Monthly::new(
+            discogs::monthly::DEFAULT_URL,
+            agent,
+            discogs::monthly::Patience::default(),
+        )?;
         Ok(crate::discogs::crediting(store.clone(), monthly, settings))
     }
 

@@ -464,8 +464,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 21 | 10 | 19 | 50 |
-| **all** | 300 | 40 | 30 | 370 |
+| F: later | 21 | 11 | 19 | 51 |
+| **all** | 300 | 41 | 30 | 371 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -481,7 +481,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 2 | 5 | 11 |
-| M14 | 5 | 1 | 5 | 11 |
+| M14 | 5 | 2 | 5 | 12 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->

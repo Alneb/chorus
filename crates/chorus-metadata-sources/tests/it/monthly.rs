@@ -2,14 +2,18 @@
 
 use std::io::Write as _;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::people::Album;
-use chorus_metadata_sources::discogs::monthly::Monthly;
+use chorus_metadata_sources::discogs::monthly::{Monthly, Patience};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
+
+/// No pauses, and a file may be small.
+const HASTY: Patience = Patience { wait: Duration::ZERO, least: 1 };
 
 const PAGE: &str = r#"<a href="?prefix=data/2026/discogs_20261101_artists.xml.gz">a</a>
 <a href="?download=x">discogs_20261101_releases.xml.gz</a> <a>discogs_20261201_releases.xml.gz</a> discogs_CHECKSUM"#;
@@ -64,7 +68,7 @@ async fn a_file_that_breaks_off_is_read_on_from_there() {
     let file = packed(FILE);
     let len = file.len();
     let (base, asked) = breaking(file, 200).await;
-    let monthly = Monthly::new(&base, "chorus-test").unwrap().hasty();
+    let monthly = Monthly::new(&base, "chorus-test", HASTY).unwrap();
     assert_eq!(monthly.newest(2026).await.unwrap().as_deref(), Some("20261201"));
     let found = monthly.read("20261201", album()).await.unwrap();
     assert_eq!((found.len(), found[0].edition, found[0].people[0].name.as_str()), (1, 5, "Ana"));
@@ -77,11 +81,12 @@ async fn a_file_cut_short_replaces_nothing() {
     let mut file = packed(FILE);
     file.truncate(file.len() - 20);
     let (base, _) = breaking(file, usize::MAX).await;
-    let failed = Monthly::new(&base, "chorus-test").unwrap().hasty().read("20261201", album()).await.unwrap_err();
+    let failed = Monthly::new(&base, "chorus-test", HASTY).unwrap().read("20261201", album()).await.unwrap_err();
     assert_eq!(failed.class, RetryClass::Permanent, "{failed}");
 
     // Whole, but with far fewer releases than the real one has.
     let (base, _) = breaking(packed(FILE), usize::MAX).await;
-    let failed = Monthly::new(&base, "chorus-test").unwrap().read("20261201", album()).await.unwrap_err();
+    let failed =
+        Monthly::new(&base, "chorus-test", Patience::default()).unwrap().read("20261201", album()).await.unwrap_err();
     assert!(failed.message.contains("only 1 releases"), "{failed}");
 }
