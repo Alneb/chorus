@@ -25,8 +25,11 @@ class FocusTest {
   @Test
   fun `after a call the music goes on`() {
     focus.heard(true)
+    assertFalse(focus.waits)
     assertEquals(listOf("pause"), after { focus.takenForNow(); focus.heard(true); focus.heard(false) })
+    assertTrue(focus.waits)
     assertEquals(listOf("resume"), after { focus.back(); focus.heard(true) })
+    assertFalse(focus.waits)
   }
 
   @Test
@@ -35,6 +38,7 @@ class FocusTest {
     focus.takenForNow()
     focus.heard(false)
     assertEquals(listOf("give back"), after { focus.stays(); focus.back() })
+    assertFalse(focus.waits)
   }
 
   @Test

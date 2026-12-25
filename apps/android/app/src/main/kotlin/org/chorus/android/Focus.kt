@@ -22,6 +22,9 @@ class Focus(
   private var pausing = false
   private var playing = false
 
+  /** The music goes on by itself once the sound is given back. */
+  val waits get() = interrupted
+
   /** What plays now, on this phone. `false`: the sound was refused, and the music was paused again. */
   fun heard(plays: Boolean): Boolean {
     if (!plays) {
