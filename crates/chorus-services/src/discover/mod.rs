@@ -23,6 +23,7 @@ pub mod guid;
 pub mod hits;
 pub mod identify;
 pub mod length;
+pub(crate) mod on_album;
 pub mod once;
 pub mod portraits;
 pub mod readings;

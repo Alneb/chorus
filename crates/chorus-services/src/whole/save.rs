@@ -114,7 +114,7 @@ impl Whole<'_> {
             let (found, listing) = match listed.remove(&id) {
                 Some(hit) => (Identified::Sure(Box::new(hit)), self.open_wanted(&id)?.at),
                 None if looked < 2 => self.find(&id).await?,
-                None => self.find_alone(&id).await.map(|(found, wanted)| (found, wanted.at))?,
+                None => self.find_alone(&id).await?,
             };
             match found {
                 Identified::Sure(hit) => {
