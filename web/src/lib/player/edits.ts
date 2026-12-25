@@ -2,6 +2,8 @@
 import { api, type Schemas } from "../api/client";
 import { must, Refused } from "../data";
 import { notices } from "../notices.svelte";
+import { isLate } from "./queue";
+import type { EntryId } from "./types";
 
 export type Queue = Schemas["QueueDto"];
 export type Op = Schemas["QueueOp"];
@@ -22,6 +24,17 @@ export function seed(): number {
 
 export async function readQueue(): Promise<Queue> {
   return must(await api.GET("/api/queue", { signal: AbortSignal.timeout(ANSWERS_WITHIN) }));
+}
+
+/** The queue that `plays` is from. Music can be handed on the moment it began, before the server has its queue: that is
+    read again for three seconds. */
+export async function queueOf(plays: EntryId | null | undefined, still: () => boolean): Promise<Queue> {
+  let queue = await readQueue();
+  for (let reads = 1; reads < 10 && still() && isLate(queue.entries, plays); reads++) {
+    await new Promise((done) => setTimeout(done, 300));
+    queue = await readQueue();
+  }
+  return queue;
 }
 
 /** The queue after `op`, made on `from` or on what is newer. `newer` is told of a queue somebody else edited first. */

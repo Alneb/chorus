@@ -8,7 +8,7 @@ import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
 import { canMix, Deck, levelled, source } from "./deck";
 import { Ahead } from "./ahead";
-import { editQueue, InOrder, readQueue, seed, WantsPress, type Op, type Queue } from "./edits";
+import { editQueue, InOrder, queueOf, readQueue, seed, WantsPress, type Op, type Queue } from "./edits";
 import { leadsInto, startsNow } from "./effects";
 import { Gap } from "./gap";
 import { begun } from "./latest";
@@ -843,7 +843,7 @@ export class BrowserPlayer extends Queued implements Player {
     // With the song at hand it starts at once; the queue's own news brings the rest.
     const known = this.queue !== undefined && this.queue.current !== null && this.queue.current === this.#there.view?.entry;
     if (!known) {
-      const queue = await readQueue();
+      const queue = await queueOf(this.#there.view?.entry, still);
       if (!still()) return;
       this.queue = queue;
     }

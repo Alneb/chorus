@@ -102,8 +102,8 @@ struct Gone;
 enum Then {
     /// Only know it.
     Look,
-    /// Play or load its current entry from `at`, if it is still our turn `epoch`.
-    Start { epoch: Epoch, at: Position, play: bool },
+    /// Play or load its current entry from `at`, if it is still our turn `epoch`. `reads`: how often it was read for this.
+    Start { epoch: Epoch, at: Position, play: bool, reads: u8 },
     /// Play its current entry, if we are still on the connection numbered `on`: another device may play by the time
     /// there is a next one.
     Play { on: u32 },
@@ -596,7 +596,7 @@ impl Link {
             self.fetch(Then::Look);
             return self.player(Command::TakeOver { at, play }).await;
         }
-        self.fetch(Then::Start { epoch, at, play });
+        self.fetch(Then::Start { epoch, at, play, reads: 1 });
         Ok(())
     }
 

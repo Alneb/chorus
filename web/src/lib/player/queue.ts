@@ -33,6 +33,10 @@ export function sections(queue: Schemas["QueueDto"] | undefined): Sections {
 
 type Op = Schemas["QueueOp"];
 
+/** The song that plays was put in the queue after everything in this one (entries are numbered upwards). */
+export const isLate = (entries: readonly { id: EntryId }[], plays: EntryId | null | undefined): boolean =>
+  plays !== null && plays !== undefined && entries.every((e) => e.id < plays);
+
 /** The edits that put entries of the list's rest at the end of what the user queued. */
 export function queueing(entries: readonly EntryId[], queued: readonly QueueEntry[]): Op[] {
   const [first, ...rest] = entries.filter((e) => !queued.some((q) => q.id === e));

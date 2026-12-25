@@ -46,6 +46,8 @@ enum Works {
     NotTheLibrary,
     /// No song can be read.
     NotTheSongs,
+    /// What it does to the queue doesn't get to the server.
+    NotItsEdits,
 }
 
 /// A device that can play nothing.
@@ -69,7 +71,7 @@ async fn client_with(server: &support::Server, key: String, name: &str, works: W
     let (backend, ctl, backend_events) = fake(Arc::new(clock.clone()));
     let source: Arc<dyn TrackSource> = match works {
         Works::NotTheSongs => Arc::new(NoSongs),
-        Works::All | Works::NotTheLibrary => Arc::new(ServerSource::new(api.clone())),
+        Works::All | Works::NotTheLibrary | Works::NotItsEdits => Arc::new(ServerSource::new(api.clone())),
     };
     let (player, snaps, _task) = player::spawn(PlayerParts {
         backend: Box::new(backend),
@@ -77,7 +79,7 @@ async fn client_with(server: &support::Server, key: String, name: &str, works: W
         source,
         sink: Arc::new(outbox.clone()),
         clock: Arc::new(clock.clone()),
-        queue_remote: Some(Arc::new(api.clone())),
+        queue_remote: (works != Works::NotItsEdits).then(|| Arc::new(api.clone()) as _),
         pending: None,
     });
     let wake = Arc::new(Notify::new());
@@ -326,6 +328,26 @@ async fn a_list_comes_back_at_the_song_it_left_with() {
     until(&a.view, "the reason", |v| v.error.is_some()).await;
     let back = until(&a.snaps, "a sounds", |s| s.transport == Transport::Playing && s.pending_edits == 0).await;
     assert_eq!(back.queue.current(), left);
+}
+
+/// Handed on the moment it began: the other device reads the queue before the server has it, and nothing started there.
+#[tokio::test]
+async fn music_handed_on_before_its_queue_is_known_plays_once_it_is() {
+    let server = support::start().await;
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    let a = client_with(&server, server.key.clone(), "phone", Works::NotItsEdits).await;
+    let b = client(&server, server.device_key("desk").await, "desk").await;
+    let ea = until(&a.view, "a connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    let eb = until(&b.view, "b connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    until(&a.view, "both devices", |v| v.devices.len() == 2).await;
+    let list = QueueOp::Replace { tracks: vec![t1, t2], start: 1 };
+    a.player.send(Command::Edit(list.clone())).await.unwrap();
+    until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
+    a.connect.transfer(eb, true).await;
+    until(&b.view, "b is the player", |v| v.player.active == Some(eb)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    server.api().edit_queue(QueueVersion(0), &list).await.unwrap();
+    until(&b.snaps, "b plays the song", |s| playing(s, t2)).await;
 }
 
 /// Taking playback back at once, before the other device's song loaded (2026-12-14, item 11).
