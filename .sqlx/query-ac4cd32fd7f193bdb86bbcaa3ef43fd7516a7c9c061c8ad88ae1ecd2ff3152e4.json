@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p\n               JOIN user u ON u.id = p.owner_id AND u.guest = 0 AND u.disabled_at IS NULL\n               WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id",
+  "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p\n               JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL\n               WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       true
     ]
   },
-  "hash": "f99a097caae6e1c70833397b261960d60f8b11016cb6bcee0b1a11499587b6d3"
+  "hash": "ac4cd32fd7f193bdb86bbcaa3ef43fd7516a7c9c061c8ad88ae1ecd2ff3152e4"
 }

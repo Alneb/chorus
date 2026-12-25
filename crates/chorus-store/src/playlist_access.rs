@@ -24,10 +24,6 @@ pub enum TransferBy {
     Admin,
 }
 
-/// A playlist names its owner's songs, which a guest doesn't see (design/GUESTS.md). What was shared with
-/// them before they became one is hidden, and back when they are a member again.
-const NOT_WITH_A_GUEST: &str = "a playlist can't be shared with a guest account";
-
 /// The access a user has, from the owner and the membership role.
 pub(crate) fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<Option<Access>> {
     if owner == user.raw() {
@@ -47,8 +43,7 @@ pub(crate) fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<
 async fn access_in(db: impl sqlx::SqliteExecutor<'_>, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
     let (u, p) = (user.raw(), playlist.raw());
     let row = sqlx::query!(
-        r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
-                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+        r#"SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
                FROM playlist p WHERE p.id = ?"#,
         u,
         p
@@ -162,9 +157,6 @@ impl WriteTx {
         if member == user {
             return Err(StoreError::Refused("the owner is not a member of their own playlist".into()));
         }
-        if role.is_some() && self.is_guest(member).await? {
-            return Err(StoreError::Refused(NOT_WITH_A_GUEST.into()));
-        }
         let (p, m, now) = (playlist.raw(), member.raw(), self.now().0);
         let before =
             sqlx::query_scalar!("SELECT role FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
@@ -229,9 +221,6 @@ impl WriteTx {
             None => return Err(StoreError::NotFound("user")),
             Some(false) => return Err(StoreError::Refused("that account is disabled".into())),
             Some(true) => {}
-        }
-        if self.is_guest(to).await? {
-            return Err(StoreError::Refused(NOT_WITH_A_GUEST.into()));
         }
         sqlx::query!("UPDATE playlist SET owner_id = ?, folder_id = NULL WHERE id = ?", t, p)
             .execute(self.conn())

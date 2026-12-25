@@ -258,19 +258,10 @@ impl Scrobbles {
         Ok(self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?.text)
     }
 
-    /// What a listen of `track` says: the library's names, or, for a guest, the names the song was found
-    /// under (design/GUESTS.md). A song the guest never reached is an unknown one.
-    async fn facts_for(&self, user: UserId, track: TrackId) -> Result<TrackListenFacts, ScrobbleError> {
+    /// What a listen of `track` says.
+    async fn facts_for(&self, track: TrackId) -> Result<TrackListenFacts, ScrobbleError> {
         let unknown = || ScrobbleError::UnknownTrack(track.raw());
-        let mut facts = self.store.track_listen_facts(track).await?.ok_or_else(unknown)?;
-        if self.store.user_by_id(user).await?.is_some_and(|u| u.standing.is_guest()) {
-            let mut reached = self.store.guest_tracks(user, &[facts.recording]).await?;
-            let song = reached.remove(&facts.recording).ok_or_else(unknown)?.song;
-            let mut text = ListenText::new(&song.artist, &song.title, song.album.as_deref()).map_err(|_| unknown())?;
-            text.duration = song.duration_ms.map(DurationMs);
-            facts.text = text;
-        }
-        Ok(facts)
+        self.store.track_listen_facts(track).await?.ok_or_else(unknown)
     }
 
     /// Our clients' raw events for one play of `track`, from `device`. Resent events are
@@ -284,7 +275,7 @@ impl Scrobbles {
         track: TrackId,
         events: &[PlayEvent],
     ) -> Result<PlayResult, ScrobbleError> {
-        let facts = self.facts_for(user, track).await?;
+        let facts = self.facts_for(track).await?;
         let header = PlayHeader { user, device, play, track, duration: facts.text.duration };
         let began = events.iter().map(|e| e.at).min().unwrap_or_else(now);
         let origin = if self.store.has_play(play).await? {
@@ -372,7 +363,7 @@ impl Scrobbles {
     /// The song an app only names, without saying where it is in it (Subsonic's `scrobble` with
     /// `submission=false`): playing from now on.
     pub async fn app_names(&self, user: UserId, device: DeviceId, track: TrackId) -> Result<(), ScrobbleError> {
-        let facts = self.facts_for(user, track).await?;
+        let facts = self.facts_for(track).await?;
         let r = reports::Report {
             track,
             length: facts.text.duration,

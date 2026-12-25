@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM recording\n               WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM play p WHERE p.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM copy_preference q WHERE q.recording_id = recording.id)\n                 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = recording.id)\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2ad56f3833534e064b1e1f979019a81dbe3477325b1d14eaef40558ebb856045"
+}

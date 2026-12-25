@@ -77,7 +77,6 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("jobs_status", "admin: the server's live state"),
     ("admin_overview", "admin: the running server's state (uptime, disks, problems)"),
     ("admin_storage", "admin: the server's disk right now"),
-    ("guest_albums", "a guest has no mirror: nothing is kept on their devices"),
     ("admin_discs", "admin: the server's own CD drives"),
     ("admin_sources", "admin: what the running server heard from outside services"),
     ("admin_log", "admin: the running server's recent log"),

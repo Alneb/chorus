@@ -8,7 +8,7 @@
 //! [`Version`], so they always agree with it. Every write records `Assets` for the recording:
 //! its lyrics are part of what a client caches about it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chorus_domain::asset::FileKind;
 use chorus_domain::change::Change;
@@ -249,6 +249,13 @@ impl WriteTx {
 }
 
 impl Store {
+    /// The versions of a recording that are in files of the library whoever is asking uses.
+    pub async fn own_file_lyrics(&self, recording: Id<Recording>) -> Result<HashSet<String>> {
+        let own =
+            sqlx::query_scalar("SELECT l.uuid FROM lyrics l JOIN file f ON f.id = l.file_id WHERE l.recording_id = ?");
+        Ok(own.bind(recording.raw()).fetch_all(self.reader()).await?.into_iter().collect())
+    }
+
     /// Every version of a recording whose source file is present, in no particular order (the
     /// order is `chorus_domain::lyrics::precedence`, applied by the caller after parsing).
     pub async fn lyrics_of(&self, recording: Id<Recording>) -> Result<Vec<StoredLyrics>> {

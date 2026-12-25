@@ -79,8 +79,7 @@ impl Store {
             r#"SELECT p.uuid FROM playlist p
                WHERE p.id IN (SELECT e.playlist_id FROM playlist_entry e WHERE e.recording_id = ?2)
                  AND p.retired = 0
-                 AND (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id
-                                                           WHERE m.user_id = ?1 AND g.guest = 0))
+                 AND (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1))
                ORDER BY p.id"#,
             u,
             r
@@ -100,8 +99,7 @@ impl Store {
                       (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "first_added: i64",
                       (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "last_added: i64"
                FROM playlist p JOIN user o ON o.id = p.owner_id
-               WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id
-                                                           WHERE m.user_id = ?1 AND g.guest = 0))
+               WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1))
                  AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)
                ORDER BY p.name COLLATE NOCASE, p.id"#,
             u,

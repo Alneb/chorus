@@ -66,8 +66,8 @@ pub async fn read(api: &Api, before: &Heard, now: UnixMs) -> Result<Heard, Failu
         return Box::pin(whole(api, now)).await;
     }
     let (recent, month, songs, newest) = tokio::try_join!(
-        albums(api, false, None, 6),
-        albums(api, true, Some(30), 24),
+        api.heard_albums(false, None, 6),
+        api.heard_albums(true, Some(30), 24),
         api.heard_songs(true, Some(30), 50),
         api.listens(None, Some(NEWEST)),
     )?;
@@ -75,14 +75,6 @@ pub async fn read(api: &Api, before: &Heard, now: UnixMs) -> Result<Heard, Failu
         return Box::pin(whole(api, now)).await;
     };
     Ok(Heard { recent, month, songs, missed: before.missed.clone(), lately, whole: before.whole })
-}
-
-/// The albums played. Those are the library's, which a guest is refused; the songs and the week are told to everybody.
-async fn albums(api: &Api, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardAlbum>, Failure> {
-    match api.heard_albums(most, days, limit).await {
-        Err(Failure::Status { status, .. }) if status == reqwest::StatusCode::FORBIDDEN => Ok(Vec::new()),
-        said => said,
-    }
 }
 
 /// The newest listens before those known from earlier; `None` when some between them are missing.
@@ -101,10 +93,10 @@ fn joined(known: &[(UnixMs, String)], newest: Vec<(UnixMs, String)>) -> Option<V
 
 async fn whole(api: &Api, now: UnixMs) -> Result<Heard, Failure> {
     let (recent, month, songs, ever, listens) = tokio::try_join!(
-        albums(api, false, None, 6),
-        albums(api, true, Some(30), 24),
+        api.heard_albums(false, None, 6),
+        api.heard_albums(true, Some(30), 24),
         api.heard_songs(true, Some(30), 50),
-        albums(api, true, None, 200),
+        api.heard_albums(true, None, 200),
         api.listens(None, Some(LISTENS)),
     )?;
     let lately = listens.into_iter().map(|l| (l.at, l.artist)).collect();

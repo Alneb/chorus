@@ -21,7 +21,7 @@ use chorus_services::model::{QueueRefusal, StoredQueue};
 
 use chorus_wire::queue::{Edit, PastQueueDto, PastQueueSongs, QueueConflict, QueueDto, QueueRejected};
 
-use crate::{ApiError, ApiState, ErrorBody, Open};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
     QueueDto {
@@ -46,7 +46,7 @@ fn internal(e: &chorus_services::ServiceError) -> ApiError {
 #[utoipa::path(get, path = "/api/queue", tag = "connect",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = QueueDto), (status = 403, body = ErrorBody)))]
-pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
+pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
     let stored = state.svc().queue().queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
     Ok(Json(stored_dto(&stored)))
 }
@@ -56,7 +56,7 @@ pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>)
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = Vec<PastQueueDto>), (status = 403, body = ErrorBody)))]
 pub async fn past(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<PastQueueDto>>, ApiError> {
     let past = state.svc().queue().past_queues(auth.principal.user().id).await.map_err(|e| internal(&e))?;
@@ -79,7 +79,7 @@ pub async fn past(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PastQueueSongs), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn past_songs(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<i64>,
 ) -> Result<Json<PastQueueSongs>, ApiError> {
@@ -139,7 +139,7 @@ const NEXT_RESOLVED: usize = 2;
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = QueueDto), (status = 409, body = QueueConflict), (status = 422, body = QueueRejected)))]
 pub async fn edit(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
     Json(edit): Json<Edit>,

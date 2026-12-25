@@ -1,5 +1,5 @@
 //! The radio in the queue (docs/design/RADIO.md): it begins once the queue plays its songs, the next three
-//! stay whatever is skipped, the later ones follow, and a guest's is made of the songs they reached.
+//! stay whatever is skipped, the later ones follow, and a guest's plays nothing as the library's.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -241,8 +241,6 @@ async fn a_radio_begins_among_artists_who_belong_together() {
     assert!(plan["tracks"].as_array().is_some_and(|t| !t.is_empty()), "{plan}");
     let nobody = json!({"artists": [uuid::Uuid::now_v7()]});
     assert_eq!(s.ask("POST", "/api/radio", Some(nobody)).await.0, StatusCode::NOT_FOUND);
-    let guest = Server::start(true).await;
-    assert_ne!(guest.ask("POST", "/api/radio", Some(json!({"artists": artists}))).await.0, StatusCode::OK);
 }
 
 /// Owner, 2026-12-24: a radio for finding music that isn't around any song.
@@ -386,19 +384,8 @@ async fn new_music_is_found_while_it_plays() {
 }
 
 #[tokio::test]
-async fn a_guests_radio_is_made_of_what_they_reached() {
+async fn a_guests_radio_is_made_of_new_music() {
     let s = Server::start(true).await;
-    // The library's song is not theirs to start from, nor its artists.
-    let library = s.track("Alder 1").await;
-    assert_eq!(s.ask("POST", "/api/radio", Some(json!({"item": library}))).await.0, StatusCode::NOT_FOUND);
-    let who = s.store.tracks_page(1, 0).await.unwrap()[0].artist_id.unwrap();
-    let who = s.store.uid_of(who).await.unwrap().unwrap();
-    for (method, uri) in
-        [("PUT", format!("/api/exclusions/artist/{who}")), ("DELETE", format!("/api/taste/artists/{who}"))]
-    {
-        assert_eq!(s.ask(method, &uri, None).await.0, StatusCode::NOT_FOUND, "{method} {uri}");
-    }
-
     let found = s.ok("GET", "/api/discover/search?q=alder", None).await;
     let song =
         s.ok("POST", "/api/discover/materialise", Some(json!({"hit": found["hits"][0]["hit"]}))).await["track"].clone();

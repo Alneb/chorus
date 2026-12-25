@@ -22,10 +22,9 @@ use uuid::Uuid;
 
 use crate::extract::{Json, Path};
 use crate::found::{live, uid_map};
-use crate::guests::guest;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, ErrorBody, Open};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Artists a radio may be begun among: more than the map has places.
 const AREA: usize = 500;
@@ -69,14 +68,6 @@ fn now() -> UnixMs {
 
 fn finder(state: &ApiState) -> Finder<'_> {
     Finder { discover: &state.discover, key: &state.key, art: &state.art, now: now() }
-}
-
-/// The artist, as long as the caller may speak of them: a guest of those they reached a song of.
-async fn spoken_of(state: &ApiState, auth: &Open<PlaylistsScope>, id: ArtistUid) -> Result<Id<Artist>, ApiError> {
-    let artist = live(state, id).await?;
-    let Some(user) = guest(&auth.principal) else { return Ok(artist) };
-    let met = state.svc().radio().guest_met(user, artist).await.map_err(service_err)?;
-    if met { Ok(artist) } else { Err(ApiError::NotFound("artist")) }
 }
 
 fn of(o: RadioOf) -> RadioOfDto {
@@ -162,7 +153,10 @@ fn told(state: &Arc<ApiState>, user: UserId, changed: Option<StoredQueue>) {
 #[utoipa::path(get, path = "/api/radio", tag = "connect", operation_id = "radio",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = RadioState), (status = 403, body = ErrorBody)))]
-pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<RadioState>, ApiError> {
+pub async fn get(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<RadioState>, ApiError> {
     state_of(&state, auth.principal.user().id).await
 }
 
@@ -172,7 +166,7 @@ pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>)
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = RadioPlan), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "without an `item`: too little was played or loved to know the taste")))]
 pub async fn start(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<RadioStart>,
 ) -> Result<Json<RadioPlan>, ApiError> {
@@ -205,7 +199,7 @@ pub async fn start(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = RadioState), (status = 403, body = ErrorBody)))]
 pub async fn control(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(controls): Json<Controls>,
 ) -> Result<Json<RadioState>, ApiError> {
@@ -228,7 +222,7 @@ pub async fn control(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = RadioState), (status = 403, body = ErrorBody)))]
 pub async fn stop(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<RadioState>, ApiError> {
     let user = auth.principal.user().id;
@@ -243,7 +237,10 @@ pub async fn stop(
 #[utoipa::path(get, path = "/api/taste", tag = "personal", operation_id = "taste",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = TasteDto), (status = 403, body = ErrorBody)))]
-pub async fn taste(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<TasteDto>, ApiError> {
+pub async fn taste(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<TasteDto>, ApiError> {
     let user = auth.principal.user().id;
     let learned =
         state.svc().radio().learned(state.ports.radio.map.as_ref(), user, now()).await.map_err(service_err)?;
@@ -268,8 +265,7 @@ pub async fn taste(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>
     let hidden = hidden.collect();
     let shown = learned.artists.into_iter().filter_map(|a| {
         let id = *artists.get(&a.artist)?;
-        // The library's picture is not a guest's to see.
-        let picture_url = if urls.guest().is_some() { None } else { urls.signed(&state, SignedKind::ArtistImage, id) };
+        let picture_url = urls.signed(&state, SignedKind::ArtistImage, id);
         Some(TasteArtist {
             id,
             name: a.name,
@@ -296,13 +292,13 @@ pub async fn taste(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn say_artist(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<ArtistUid>,
     Json(body): Json<SayIn>,
 ) -> Result<StatusCode, ApiError> {
     let user = auth.principal.user().id;
-    let artist = spoken_of(&state, &auth, id).await?;
+    let artist = live(&state, id).await?;
     state.svc().radio().say_artist(user, artist, body.say).await.map_err(service_err)?;
     follow(&state, user);
     Ok(StatusCode::NO_CONTENT)
@@ -314,12 +310,12 @@ pub async fn say_artist(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn forget_artist(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<ArtistUid>,
 ) -> Result<StatusCode, ApiError> {
     let user = auth.principal.user().id;
-    let artist = spoken_of(&state, &auth, id).await?;
+    let artist = live(&state, id).await?;
     state.svc().radio().forget_artist(user, artist).await.map_err(service_err)?;
     follow(&state, user);
     Ok(StatusCode::NO_CONTENT)
@@ -330,7 +326,7 @@ pub async fn forget_artist(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn say_genre(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<SayGenreIn>,
 ) -> Result<StatusCode, ApiError> {

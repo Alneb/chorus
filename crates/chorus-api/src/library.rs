@@ -32,10 +32,9 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
 use crate::found::Found;
-use crate::guests;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::{internal, service_err};
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
 /// starting after that id; pass the previous page's `next`). Not both.
@@ -519,13 +518,10 @@ pub async fn tracks(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = TrackDto), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn track(
-    auth: Open<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Track>,
+    Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
-    if let Some(t) = guests::guests_track(&state, &auth.principal, id, uid).await? {
-        return Ok(Json(t));
-    }
     let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
@@ -537,11 +533,10 @@ pub async fn track(
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = WaveformDto), (status = 404, body = ErrorBody)))]
 pub async fn track_waveform(
-    auth: Open<StreamScope>,
+    auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Track>,
+    Found { id, .. }: Found<Track>,
 ) -> Result<Json<WaveformDto>, ApiError> {
-    guests::guests_track(&state, &auth.principal, id, uid).await?;
     let user = auth.principal.user().id;
     let levels = state.svc().library().waveform(&state.transcoder, id, user).await.map_err(|e| store_err(&e))?;
     Ok(Json(WaveformDto { levels }))
@@ -554,11 +549,10 @@ pub async fn track_waveform(
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody)))]
 pub async fn track_skips(
-    auth: Open<StreamScope>,
+    auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Track>,
+    Found { id, .. }: Found<Track>,
 ) -> Result<Json<Vec<SkipDto>>, ApiError> {
-    guests::guests_track(&state, &auth.principal, id, uid).await?;
     let source =
         state.svc().library().source_of(id, Some(auth.principal.user().id)).await.map_err(|e| store_err(&e))?;
     let Some(PlaySource::Stream(s)) = source else { return Ok(Json(Vec::new())) };
@@ -583,17 +577,16 @@ pub struct LookUpQuery {
     params(("id" = TrackUid, Path), LookUpQuery), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = LookUpDto), (status = 404, body = ErrorBody)))]
 pub async fn track_look_up(
-    auth: Open<StreamScope>,
+    auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Track>,
+    Found { id, .. }: Found<Track>,
     Query(q): Query<LookUpQuery>,
 ) -> Result<Json<LookUpDto>, ApiError> {
-    guests::guests_track(&state, &auth.principal, id, uid).await?;
     let user = auth.principal.user();
     let device = if let Principal::Device(d) = &auth.principal { Some(d.id) } else { None };
-    let who = (user.id, user.standing);
     let as_it_is = q.as_it_is.unwrap_or(false);
-    let found = state.svc().library().look_up(&state.discover, id, who, device, as_it_is).await.map_err(service_err)?;
+    let found =
+        state.svc().library().look_up(&state.discover, id, user.id, device, as_it_is).await.map_err(service_err)?;
     let (video, clients) = found.map_or((None, Vec::new()), |l| (Some(l.video.as_str().to_owned()), l.clients));
     let clients = clients
         .into_iter()

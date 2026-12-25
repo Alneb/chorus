@@ -130,13 +130,13 @@ impl Store {
         row.map(RawOnLb::into_row).transpose()
     }
 
-    /// The playlists to keep up to date at ListenBrainz, whose turn it is: not of a closed or a guest account, nor
+    /// The playlists to keep up to date at ListenBrainz, whose turn it is: not of a closed account, nor
     /// through a scrobble account that is off or whose token is refused.
     pub async fn playlists_on_lb_due(&self, now: UnixMs) -> Result<Vec<PlaylistOnLb>> {
         let rows: Vec<RawOnLb> = sqlx::query_as(
             "SELECT o.* FROM playlist_on_lb o
              JOIN playlist p ON p.id = o.playlist_id
-             JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL AND u.guest = 0
+             JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL
              JOIN scrobble_account a ON a.id = o.account_id AND a.enabled = 1 AND a.state = 'active'
              WHERE o.gone = 0 AND o.due_at <= ? ORDER BY o.due_at, o.playlist_id",
         )
@@ -182,7 +182,7 @@ impl Store {
         let rows: Vec<RawFollow> = sqlx::query_as(
             "SELECT f.playlist_id, p.owner_id, p.source_uri, f.creator, f.gone, f.failures
              FROM playlist_follow f JOIN playlist p ON p.id = f.playlist_id
-             JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL AND u.guest = 0
+             JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL
              WHERE f.due_at <= ? ORDER BY f.due_at, f.playlist_id LIMIT ?",
         )
         .bind(now.0)

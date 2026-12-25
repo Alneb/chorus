@@ -143,7 +143,6 @@ impl WriteTx {
             .rows_affected();
         // What is kept in memory for them was read in their old library.
         self.record(chorus_domain::change::Change::Settings { user });
-        self.carry_guest_albums(user).await?;
         Ok(n > 0)
     }
 

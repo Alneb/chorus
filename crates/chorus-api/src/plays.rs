@@ -35,7 +35,7 @@ use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, ErrorBody, Open, Principal};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Most events one request may carry.
 pub const MAX_EVENTS: usize = 10_000;
@@ -70,7 +70,7 @@ const fn clock_off(theirs: UnixMs, ours: UnixMs) -> i64 {
     responses((status = 200, body = PlayEventsOut), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
               (status = 409, body = ErrorBody)))]
 pub async fn post_events(
-    auth: Open<ScrobbleScope>,
+    auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<PlayEventsIn>,
 ) -> Result<Json<PlayEventsOut>, ApiError> {
@@ -175,7 +175,7 @@ pub struct ListensQuery {
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = NowOut), (status = 403, body = ErrorBody)))]
 pub async fn playing_now(
-    auth: Open<ScrobbleScope>,
+    auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<NowOut>, ApiError> {
     let user = auth.principal.user().id;
@@ -207,11 +207,7 @@ async fn song_playing(state: &ApiState, caller: &Principal, np: &NowPlaying) -> 
     if let Some(id) = np.track
         && let Some(t) = state.svc().library().track(id).await.map_err(service_err)?
     {
-        // A member sees the very edition that plays; a guest, what they may reach of it.
-        if urls.guest().is_none() {
-            return Ok(SongIs::Sure { track: Box::new(track_dto(state, &urls, &t)) });
-        }
-        return Ok(Songs::of(state, &urls, [t.recording]).await?.is(Some(t.recording), None, None));
+        return Ok(SongIs::Sure { track: Box::new(track_dto(state, &urls, &t)) });
     }
     let (user, key) = (caller.user().id, np.text.key());
     let keys = [&key];
@@ -228,7 +224,7 @@ async fn song_playing(state: &ApiState, caller: &Principal, np: &NowPlaying) -> 
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = [ListenDto]), (status = 403, body = ErrorBody)))]
 pub async fn listens(
-    auth: Open<ScrobbleScope>,
+    auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<ListensQuery>,
 ) -> Result<Json<Vec<ListenDto>>, ApiError> {
@@ -275,7 +271,6 @@ pub async fn listens(
     let urls = Urls::for_principal(&auth.principal);
     let songs =
         Songs::of(&state, &urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
-    let reached = |r| urls.guest().is_none() || matches!(songs.is(Some(r), None, None), SongIs::Sure { .. });
     Ok(Json(
         rows.into_iter()
             .map(|l| ListenDto {
@@ -286,7 +281,7 @@ pub async fn listens(
                 title: l.text.title().to_owned(),
                 release: l.text.release().map(str::to_owned),
                 origin: l.origin.kind(),
-                recording: l.recording.filter(|r| reached(*r)).and_then(|r| uids.get(&r).copied()),
+                recording: l.recording.and_then(|r| uids.get(&r).copied()),
                 key: l.key.as_str().to_owned(),
                 deliveries: sent.remove(&l.id).unwrap_or_default(),
                 device: l.device,

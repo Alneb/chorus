@@ -22,10 +22,9 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{self, live};
-use crate::guests;
 use crate::library::store_err;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal, now_ms};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 use chorus_services::model::UserRow;
 
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -70,32 +69,21 @@ impl SignedKind {
 /// Signs URLs for one caller.
 pub(crate) struct Urls {
     signer: Option<Signer>,
-    guest: Option<UserId>,
     now: UnixMs,
 }
 
 impl Urls {
-    /// Reached by an operation the caller's account is open to ([`crate::Authed`], or [`crate::Open`] for
-    /// guests), so only the credential's `stream` is asked.
     pub(crate) fn for_principal(p: &Principal) -> Self {
-        let signer = p.holds(Scope::Stream).then(|| match p {
+        let signer = p.allows(Scope::Stream).then(|| match p {
             Principal::Device(d) => Signer::device(d),
             Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
         });
-        Self { signer, guest: guests::guest(p), now: UnixMs(now_ms()) }
+        Self { signer, now: UnixMs(now_ms()) }
     }
 
-    /// The caller, when they are a guest: shown only what they reached ([`guests::tracks_for`]).
-    pub(crate) const fn guest(&self) -> Option<UserId> {
-        self.guest
-    }
-
-    /// `None` as well for what a guest may not open ([`check_signed`] refuses it too), and for the cover of an
+    /// `None` as well for the cover of an
     /// edition that has none. A cover's `v` is another one when the picture is.
     pub(crate) fn signed<T>(&self, state: &ApiState, kind: SignedKind, id: Uid<T>) -> Option<String> {
-        if self.guest.is_some() && !matches!(kind, SignedKind::Stream) {
-            return None;
-        }
         let signer = self.signer.as_ref()?;
         let shows = if kind == SignedKind::Cover { state.art.shows(id.cast()) } else { Shows::Unknown };
         let mark = match shows {
@@ -163,13 +151,11 @@ pub(crate) async fn check_signed(
     q: &Signed,
 ) -> Result<SignedFor, ApiError> {
     let resource = &kind.resource(id);
-    // A guest hears streams, and is shown only the provider's pictures (design/GUESTS.md).
-    let closed_to = |u: &UserRow| u.standing.is_guest() && !matches!(kind, SignedKind::Stream);
     let (signer, device, user, guest) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d =
                 state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
-            if !d.carries(Scope::Stream) || d.user.disabled || closed_to(&d.user) {
+            if !d.carries(Scope::Stream) || d.user.disabled {
                 return Err(ApiError::Unauthenticated);
             }
             let (user, guest) = (d.user.id, d.user.standing.is_guest());
@@ -184,7 +170,7 @@ pub(crate) async fn check_signed(
                 .await
                 .map_err(|e| store_err(&e))?
                 .ok_or(ApiError::Unauthenticated)?;
-            if u.disabled || closed_to(&u) {
+            if u.disabled {
                 return Err(ApiError::Unauthenticated);
             }
             (Signer::user(&u), None, u.id, u.standing.is_guest())
@@ -221,10 +207,10 @@ pub async fn stream(
         Err(e) => return e.into_response(),
     };
     let (library, wish) = (state.svc().library(), q.wish(device));
+    let planned = library.plan_stream(state.media(), track, Some(user), wish).await;
     if !guest {
-        return respond(library.plan_stream(state.media(), track, Some(user), wish).await, "track", req).await;
+        return respond(planned, "track", req).await;
     }
-    let planned = library.plan_for_guest(state.media(), track, user, wish).await;
     // When the bytes came here, or that they were here already, is about the library, or somebody else's listening.
     for asks in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH] {
         req.headers_mut().remove(asks);
@@ -239,8 +225,6 @@ pub async fn stream(
             answer.headers_mut().remove(tells);
         }
     }
-    // Nor does a browser keep the song.
-    answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     answer
 }
 
@@ -251,7 +235,7 @@ pub async fn stream(
     security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = StreamsDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn streams(
-    auth: Open<StreamScope>,
+    auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<StreamsDto>, ApiError> {
     let me = auth.principal.user().id;

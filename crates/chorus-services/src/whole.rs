@@ -281,8 +281,6 @@ pub struct Whole<'a> {
     metadata: Option<&'a Metadata>,
     art: &'a ArtCache,
     key: &'a ServerKey,
-    /// For a guest (docs/design/GUESTS.md): the library is neither looked at nor named.
-    closed: bool,
 }
 
 impl<'a> Services<'a> {
@@ -293,17 +291,11 @@ impl<'a> Services<'a> {
         art: &'a ArtCache,
         key: &'a ServerKey,
     ) -> Whole<'a> {
-        Whole { store: self.store, discover, metadata, art, key, closed: false }
+        Whole { store: self.store, discover, metadata, art, key }
     }
 }
 
 impl Whole<'_> {
-    /// The same pages for a guest: as if the library were empty, and it has no pages of its own.
-    #[must_use]
-    pub const fn without_library(self) -> Self {
-        Self { closed: true, ..self }
-    }
-
     /// The versions of a song the providers have, without those that are its copies already.
     pub async fn versions(&self, recording: Id<Recording>) -> Result<Versions> {
         let facts = self.store.recording_facts(recording).await?.ok_or(ServiceError::NotFound("recording"))?;
@@ -338,7 +330,6 @@ impl Whole<'_> {
     /// An album with every track.
     pub async fn album(&self, at: &AlbumAt, now: UnixMs) -> Result<FullAlbum> {
         match at {
-            AlbumAt::Ours(_) if self.closed => Err(ServiceError::NotFound("album")),
             AlbumAt::Ours(uid) => {
                 let album = self.album_of_ours(*uid, now).await?;
                 if self.gather(&album).await? { self.album_of_ours(*uid, now).await } else { Ok(album) }
@@ -404,7 +395,7 @@ impl Whole<'_> {
     /// songs in the list (one artist may have two albums of one name).
     async fn joined_by_name(&self, at: AlbumAt, listed: Listed, now: UnixMs) -> Result<FullAlbum> {
         let mut ours = None;
-        if let Some(artist) = listed.artists.first().filter(|_| !self.closed) {
+        if let Some(artist) = listed.artists.first() {
             let title = album_key(&listed.title);
             let named = self.store.releases_of_name(&NameKey::artist(&artist.0)).await?;
             for r in named.into_iter().filter(|r| album_key(&r.title) == title) {
@@ -584,9 +575,6 @@ impl Whole<'_> {
 
     /// Listed songs that are here already, by their stream or ISRC, else as `named` says.
     async fn here(&self, listed: &Listed, named: Vec<(usize, RecordingId)>) -> Result<Here> {
-        if self.closed {
-            return Ok(Here::default());
-        }
         let mut found: Vec<(usize, RecordingId)> = Vec::new();
         for (i, (song, hit)) in listed.tracks.iter().enumerate() {
             let stream = hit.as_ref().and_then(|h| match &h.target {

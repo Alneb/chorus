@@ -169,18 +169,6 @@ pub struct SaveAlbum {
     pub at: String,
 }
 
-/// An album a guest saved, as the provider names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct GuestAlbumDto {
-    /// For `/api/discover/album`.
-    pub at: String,
-    pub title: String,
-    pub artists: Vec<String>,
-    pub year: Option<i32>,
-    pub cover_url: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AlbumSaved {

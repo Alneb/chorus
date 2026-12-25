@@ -8,9 +8,6 @@
 //!
 //! [`SPARE`] stays free on the device. Songs nobody asked to keep go for it first; when that isn't enough, nothing
 //! downloads until there is room.
-//!
-//! A guest keeps nothing (docs/design/GUESTS.md). The server is asked what kind of account this is before
-//! anything is downloaded, and again when the library changed or the server came back.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -137,8 +134,6 @@ struct Worker {
     whole: bool,
     /// The words of what earlier runs kept were asked for.
     looked: bool,
-    /// The account is a guest's, as the server said last; `None` until it has, and nothing downloads before.
-    guest: Option<bool>,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
     /// Songs that couldn't be fetched, and why.
@@ -167,7 +162,6 @@ impl Worker {
             words: None,
             whole: false,
             looked: false,
-            guest: None,
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
             waiting: HashMap::new(),
@@ -191,7 +185,6 @@ impl Worker {
         loop {
             if reread {
                 self.skipped.clear();
-                self.guest = None;
             }
             if let Err(e) = self.turn(reread, &news.feeds).await {
                 warn!(error = %e, "offline: this turn failed");
@@ -227,7 +220,6 @@ impl Worker {
                 r.ok()?;
                 if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
                     self.paused = None;
-                    self.guest = None;
                 }
             }
             () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
@@ -272,49 +264,6 @@ impl Worker {
         Ok(())
     }
 
-    /// Ask what kind of account this is, when that isn't known and the server is there.
-    async fn ask_guest(&mut self) {
-        if self.guest.is_some() || self.paused.is_some() || self.parts.api.line().away().is_some() {
-            return;
-        }
-        match self.parts.api.me().await {
-            Ok(me) => self.guest = Some(me.standing.is_guest()),
-            Err(e) => {
-                debug!(error = %e, "offline: can't ask whose account this is; nothing downloads for now");
-                self.paused = Some(Instant::now() + PAUSE);
-            }
-        }
-    }
-
-    /// A guest's device: nothing is asked for, and what was kept before goes, but for the song that plays from
-    /// its file (it goes after).
-    async fn keep_nothing(&mut self, playing: Option<TrackUid>) -> Result<(), DownloadError> {
-        self.jobs.shutdown().await;
-        self.running.clear();
-        self.covers.stop();
-        self.covers.prune(&self.parts.covers, &BTreeSet::new());
-        if let Some(task) = self.words.take() {
-            task.abort();
-        }
-        let pins = self.parts.mirror.pins().await?;
-        for pin in &pins {
-            self.parts.mirror.set_pin(*pin, false).await?;
-        }
-        (self.pins, self.wanted, self.ahead) = (Vec::new(), Vec::new(), Vec::new());
-        self.waiting.clear();
-        self.problem = None;
-        self.view.send_modify(|v| v.pins = Vec::new());
-        let songs: Vec<_> = self.here.keys().copied().filter(|t| Some(*t) != playing).collect();
-        for track in &songs {
-            self.forget(*track).await?;
-        }
-        self.clear(|_| true)?;
-        if !songs.is_empty() || !pins.is_empty() {
-            info!(songs = songs.len(), "offline: a guest's account keeps no music");
-        }
-        Ok(())
-    }
-
     /// Delete the kept file of `track`.
     async fn forget(&mut self, track: TrackUid) -> Result<(), DownloadError> {
         self.parts.mirror.delete_offline_file(track).await?;
@@ -324,16 +273,7 @@ impl Worker {
     }
 
     async fn turn(&mut self, reread: bool, feeds: &Feeds) -> Result<(), DownloadError> {
-        self.ask_guest().await;
         let playing = feeds.snapshots.borrow().queue.current_track().map(|t| self.parts.files.file_of(t));
-        if self.guest == Some(true) {
-            // Positions change constantly: once nothing is left, there is nothing to look for.
-            let kept = self.here.keys().any(|t| Some(*t) != playing);
-            if reread || kept || !self.wanted.is_empty() || !self.jobs.is_empty() {
-                self.keep_nothing(playing).await?;
-            }
-            return Ok(());
-        }
         if reread {
             self.read_pins().await?;
         }
@@ -348,7 +288,7 @@ impl Worker {
             self.evict(loose_budget(limit, self.loose(), free(self.parts.files.dir())), playing).await?;
         }
         // Away nothing arrives; the line says when that changes.
-        if self.guest.is_none() || self.paused.is_some() || self.parts.api.line().away().is_some() {
+        if self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
         }
         if self.has_room() {

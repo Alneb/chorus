@@ -10,6 +10,9 @@ use chorus_store::{Store, StoreError, WriteTx};
 
 use crate::error::ServiceError;
 
+/// What a guest's library is numbered: more than there are ever made.
+const GUESTS: u32 = 1 << 24;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Services<'a> {
     pub(crate) store: &'a Store,
@@ -20,14 +23,15 @@ impl<'a> Services<'a> {
         Self { store }
     }
 
-    /// There are several libraries here, so what is shown depends on who asks.
+    /// What is shown here depends on who asks: they have a library of their own, or are a guest.
     pub fn keeps_apart(self) -> bool {
-        self.store.has_libraries()
+        chorus_store::current_library().is_some()
     }
 
     /// The library what is read here is kept to, by its number; 0 for the first one, or where there is one only.
+    /// A guest's has one of its own.
     pub fn library_here(self) -> u32 {
-        chorus_store::current_library().and_then(|l| u32::try_from(l.raw() - 1).ok()).unwrap_or(0)
+        chorus_store::current_library().map_or(0, |l| u32::try_from(l.raw() - 1).unwrap_or(GUESTS))
     }
 
     /// Run `work` as `user` sees the server: with their own library's files, and nobody else's [G-041]. All that is

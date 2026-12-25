@@ -64,7 +64,7 @@ fn mapping(api: Arc<ApiState>) -> Job {
         let api = api.clone();
         async move {
             let recommend = api.svc().recommend();
-            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
                 recommend.make_taste_map(api.ports.radio.map.as_ref(), u.user.id).await?;
             }
             Ok(false)
@@ -81,7 +81,7 @@ fn picturing(api: Arc<ApiState>) -> Job {
         async move {
             let now = chorus_services::scrobble::now();
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
-            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
                 let (recommend, map) = (api.svc().recommend(), api.ports.radio.map.as_ref());
                 let theirs = recommend.artists_to_try(map, u.user.id, now, ARTISTS_SHOWN);
                 whole.picture_artists(&api.svc().as_seen_by(u.user.id, theirs).await??).await;
@@ -141,7 +141,7 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Lists)>
     let now = chorus_services::scrobble::now();
     let (recommend, day) = (api.svc().recommend(), now.0.div_euclid(DAY_MS));
     let mut kept = kept.lock().await;
-    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
         if recommend.is_prepared(u.user.id, SuggestionKind::Release, now).await? {
             continue;
         }
@@ -181,7 +181,7 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
     // A guest has no Discover page.
-    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
         api.svc().as_seen_by(u.user.id, Box::pin(suggest(api, sealer, failing, u.user.id))).await??;
     }
     Ok(())

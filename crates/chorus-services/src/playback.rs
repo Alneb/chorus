@@ -189,45 +189,6 @@ pub async fn plan(
     send(store, media, track, &source, user, wish).await
 }
 
-/// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The library's files).
-/// Their copy is a stream always; a file of the library is sent in its place, converted as it plays.
-pub async fn plan_for_guest(
-    store: &Store,
-    media: Media<'_>,
-    track: Id<Track>,
-    user: UserId,
-    wish: StreamWish<'_>,
-) -> Result<Planned, PlaybackError> {
-    let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), wish.network).await? else {
-        return Err(PlaybackError::NotFound);
-    };
-    let s = as_usual(s);
-    if let Some(planned) = from_the_library(store, media, track, &s, user, wish).await? {
-        return Ok(planned);
-    }
-    send(store, media, track, &PlaySource::Stream(s), Some(user), wish).await
-}
-
-/// `s` as its provider's streams usually are. A stream's own bitrate is known once it was played from its provider,
-/// and what is sent follows from it: a guest would see which songs never were.
-fn as_usual(s: PlayableStream) -> PlayableStream {
-    let codec = s.stream.provider().usual_codec();
-    PlayableStream { codec, bitrate_kbps: Some(StreamFormat::Opus.default_kbps()), ..s }
-}
-
-/// The library's file of the song, as the stream `s` would arrive. `None`: the stream itself has to play.
-async fn from_the_library(
-    store: &Store,
-    media: Media<'_>,
-    track: Id<Track>,
-    s: &PlayableStream,
-    user: UserId,
-    wish: StreamWish<'_>,
-) -> Result<Option<Planned>, PlaybackError> {
-    let Some(file) = store.guest_file(user, track).await? else { return Ok(None) };
-    instead(store, media, (track, file), s, user, wish).await
-}
-
 /// A file that stands in for a stream is sent like this where the stream would go as it is.
 const AS_A_STREAM: Profile = Profile { format: StreamFormat::Opus, kbps: StreamFormat::Opus.default_kbps() };
 
@@ -315,24 +276,22 @@ pub struct LookUp {
 }
 
 /// What `user`'s app may get by itself when `track` plays. `None` where the server does better: a
-/// file or a kept stream plays, the listener's quality wants a transcode, or no light client works. A guest isn't
-/// told of the first two: `who` they are decides. `as_it_is`: the quality is no reason, because the app takes the
+/// file or a kept stream plays, the listener's quality wants a transcode, or no light client works. `as_it_is`: the quality is no reason, because the app takes the
 /// stream as it comes. Whether this server may ask the provider now doesn't matter: the app asks from its own address.
 pub async fn look_up(
     store: &Store,
     discover: &Discover,
     track: Id<Track>,
-    (user, who): (UserId, Standing),
+    user: UserId,
     device: Option<DeviceId>,
     as_it_is: bool,
 ) -> Result<Option<LookUp>, StoreError> {
     let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), Network::Any).await? else {
         return Ok(None);
     };
-    if !who.is_guest() && discover.kept(&s.stream).is_some() {
+    if discover.kept(&s.stream).is_some() {
         return Ok(None);
     }
-    let s = if who.is_guest() { as_usual(s) } else { s };
     let Some(video) = s.stream.video() else { return Ok(None) };
     let preset = store.stream_quality(user, device).await?.on(Network::Any);
     let wish = StreamWish { device, ..StreamWish::default() };

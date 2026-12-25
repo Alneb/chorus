@@ -97,7 +97,6 @@ impl WriteTx {
         if changed {
             // Their devices ask again what they may hold.
             self.record(Change::Settings { user });
-            self.carry_guest_albums(user).await?;
         }
         Ok(Some(Followed { admin, curator, standing: Standing::of(guest), changed, became_guest: guest && !was_guest }))
     }

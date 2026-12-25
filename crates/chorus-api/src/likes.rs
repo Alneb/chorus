@@ -27,11 +27,10 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
-use crate::guests::{guest, within_reach};
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, ErrorBody, Open};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
     warn!(error = %e, "likes/deletes failed");
@@ -57,7 +56,7 @@ pub struct LikesQuery {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [LikeDto]), (status = 403, body = ErrorBody)))]
 pub async fn list(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
@@ -68,14 +67,8 @@ pub async fn list(
     })?;
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
-    // A guest's likes are those of the songs they reached, so their songs are read all the same.
-    let is_guest = guest(&auth.principal).is_some();
-    let wanted = if q.brief && !is_guest { &[][..] } else { &recordings[..] };
+    let wanted = if q.brief { &[][..] } else { &recordings[..] };
     let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), wanted.iter().copied()).await?;
-    if is_guest {
-        let likes = rows.into_iter().filter_map(|l| guests_like(&l, songs.is(l.recording, None, None)));
-        return Ok(Json(likes.map(|l| if q.brief { l.brief() } else { l }).collect()));
-    }
     Ok(Json(
         rows.into_iter()
             .map(|l| LikeDto {
@@ -92,33 +85,17 @@ pub async fn list(
     ))
 }
 
-/// A guest's like, in the names of its song; `None` for a song they never reached.
-fn guests_like(l: &StoredLike, song: SongIs) -> Option<LikeDto> {
-    let SongIs::Sure { track } = &song else { return None };
-    Some(LikeDto {
-        feeling: l.feeling,
-        recording: Some(track.recording),
-        artist: Some(track.artist.clone()),
-        title: Some(track.title.clone()),
-        release: Some(track.album.clone()),
-        recording_mbid: None,
-        updated_at: l.updated_at,
-        song,
-    })
-}
-
 fn like_out(recording: RecordingUid, r: LikeResult) -> LikeOut {
     LikeOut { recording, before: r.before, feeling: r.after, changed: r.changed }
 }
 
 async fn set(
     state: &ApiState,
-    auth: &Open<PlaylistsScope>,
+    auth: &Authed<PlaylistsScope>,
     Found { id, uid }: Found<Recording>,
     f: Option<Feeling>,
 ) -> Result<LikeOut, ApiError> {
     let recording: Id<Recording> = id;
-    within_reach(state, &auth.principal, &[recording]).await?;
     match state.scrobbles.set_like(auth.principal.user().id, LikeTarget::Recording(recording), f).await {
         Ok(r) => Ok(like_out(uid, r)),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),
@@ -132,7 +109,7 @@ async fn set(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn put(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     recording: Found<Recording>,
     Json(body): Json<LikeIn>,
@@ -146,7 +123,7 @@ pub async fn put(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     recording: Found<Recording>,
 ) -> Result<Json<LikeOut>, ApiError> {
@@ -159,7 +136,7 @@ pub async fn delete(
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = ListenDeleted), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_listen(
-    auth: Open<ScrobbleScope>,
+    auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {

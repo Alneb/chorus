@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.uuid FROM playlist p\n               WHERE p.id IN (SELECT e.playlist_id FROM playlist_entry e WHERE e.recording_id = ?2)\n                 AND p.retired = 0\n                 AND (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1))\n               ORDER BY p.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6e1ff50925a82919907c8cd4df137c9ccb1d2ef045751ca184af40f80355bbc6"
+}

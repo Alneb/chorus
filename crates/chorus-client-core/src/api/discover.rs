@@ -92,24 +92,6 @@ impl Api {
         self.send(Method::POST, "api/discover/save", Some(&body)).await
     }
 
-    /// The albums a guest saved, the last one first.
-    pub async fn guest_albums(&self) -> Result<Vec<chorus_wire::whole::GuestAlbumDto>, Failure> {
-        self.send::<(), _>(Method::GET, "api/guest/albums", None).await
-    }
-
-    /// Save an album into a guest's own library (`at` as in [`Self::full_album`]).
-    pub async fn add_guest_album(&self, at: &str) -> Result<chorus_wire::whole::GuestAlbumDto, Failure> {
-        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
-        self.send(Method::POST, "api/guest/albums", Some(&body)).await
-    }
-
-    /// Take one out of it.
-    pub async fn remove_guest_album(&self, at: &str) -> Result<(), Failure> {
-        let mut url = self.at("api/guest/albums")?;
-        url.query_pairs_mut().append_pair("at", at);
-        self.call::<()>(Method::DELETE, url, None).await.map(drop)
-    }
-
     /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
     /// playlisted like any track [G-165]. Online only.
     pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {

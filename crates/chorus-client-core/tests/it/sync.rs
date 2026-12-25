@@ -388,8 +388,7 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     assert_eq!(n(&mirror, DocKind::Recording).await, 4, "the deleted recording is gone too");
 }
 
-/// GUESTS.md: the library is refused to a guest, whose app said "sign in again" for it and held
-/// nothing. It holds what is theirs.
+/// GUESTS.md: a guest's app holds what is theirs, and is told of nothing the library has.
 #[tokio::test]
 async fn a_guests_app_mirrors_their_own_things_and_no_library() {
     let server = support::start().await;

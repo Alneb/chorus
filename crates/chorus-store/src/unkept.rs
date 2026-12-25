@@ -37,7 +37,6 @@ const UNKEPT: &str = "
       AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM copy_preference p WHERE p.recording_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM download d WHERE d.recording_id = r.id)
-      AND NOT EXISTS (SELECT 1 FROM guest_song g WHERE g.recording_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM lyrics_own o WHERE o.recording_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM lyrics_say s WHERE s.recording_id = r.id)
       AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id)
@@ -54,11 +53,10 @@ const UNKEPT: &str = "
                       WHERE p.credit_id = r.credit_id AND a.uuid IN (SELECT uuid FROM in_use))
       AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.uuid IN (SELECT uuid FROM in_use))";
 
-/// An app that was here since `?1` and never said what it keeps (one from before it could). A guest's songs are
-/// known without it.
+/// An app that was here since `?1` and never said what it keeps (one from before it could).
 const SILENT_APPS: &str = "
-    SELECT EXISTS (SELECT 1 FROM device d JOIN user u ON u.id = d.user_id
-                   WHERE d.kind = 'chorus_app' AND d.revoked_at IS NULL AND d.last_seen_at >= ?1 AND u.guest = 0
+    SELECT EXISTS (SELECT 1 FROM device d
+                   WHERE d.kind = 'chorus_app' AND d.revoked_at IS NULL AND d.last_seen_at >= ?1
                      AND NOT EXISTS (SELECT 1 FROM device_keep k WHERE k.device_id = d.id))";
 /// An app that wasn't here for this long is gone, whatever it kept.
 const APP_GONE_AFTER: Duration = Duration::from_secs(180 * 24 * 3600);

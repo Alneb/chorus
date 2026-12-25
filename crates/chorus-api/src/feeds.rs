@@ -102,8 +102,7 @@ impl Feeds {
             Ok::<_, ApiError>((adds, if adds { downloads::now(state).await? } else { None }))
         };
         let (adds, now) = state.svc().as_seen_by(who.user().id, theirs).await.map_err(service_err)??;
-        // A guest too: their own streams.
-        let playing = if who.holds(Scope::Stream) {
+        let playing = if who.allows(Scope::Stream) {
             media::stream_activities(state, Viewer::User(who.user().id)).await?
         } else {
             Vec::new()

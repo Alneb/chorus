@@ -167,8 +167,7 @@ impl Store {
         self.songs_to_pick(user, years, genre, None).await
     }
 
-    /// [`Self::mix_candidates`] of these main artists, the songs that only stream too: what a radio draws from. A
-    /// guest's are those they reached (design/GUESTS.md).
+    /// [`Self::mix_candidates`] of these main artists, the songs that only stream too: what a radio draws from.
     pub async fn radio_candidates(&self, user: Id<User>, artists: &[Id<Artist>]) -> Result<Vec<MixCandidate>> {
         let ids: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
         self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
@@ -238,8 +237,6 @@ impl Store {
                AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
                     WHERE o.position = 0 AND o.artist_id IN (SELECT value FROM json_each(?7))))
                AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
-               AND (?7 IS NULL OR NOT EXISTS (SELECT 1 FROM user u WHERE u.id = ?2 AND u.guest = 1)
-                    OR t.recording_id IN (SELECT g.recording_id FROM guest_song g WHERE g.user_id = ?2))
              ORDER BY t.id"
         ))
         .bind(years.from)

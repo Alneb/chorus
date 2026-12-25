@@ -37,13 +37,13 @@ use utoipa::IntoParams;
 
 use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
-use crate::guests::{guest, tracks_for, within_reach};
 use crate::library::track_dto;
 use crate::listenbrainz::on_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
+use crate::song::tracks_for;
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 fn me(principal: &Principal) -> UserId {
     principal.user().id
@@ -126,9 +126,6 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
     let open: Vec<_> = rows.iter().filter(|e| e.matched.recording().is_none()).map(|e| e.id).collect();
     let lookups = state.svc().playlists().entry_lookups(&open).await.map_err(service_err)?;
     let guesses = state.svc().playlists().entry_guesses(&open).await.map_err(service_err)?;
-    // What a guest put there while they were a member, of songs they never reached since, isn't shown.
-    let hidden =
-        |e: &EntryRow| urls.guest().is_some() && !e.matched.recording().is_some_and(|r| tracks.contains_key(&r));
     let songs = Songs::of(state, urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
     let mut names: HashMap<UserId, String> = HashMap::new();
     for u in rows.iter().filter_map(|e| e.added_by).collect::<HashSet<_>>() {
@@ -138,7 +135,6 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
     }
     Ok(rows
         .into_iter()
-        .filter(|e| !hidden(e))
         .map(|e| {
             let rec = e.matched.recording();
             EntryDto {
@@ -172,7 +168,7 @@ pub async fn holding(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn list(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<PlaylistList>, ApiError> {
     let user = me(&auth.principal);
@@ -196,13 +192,13 @@ pub async fn list(
     }))
 }
 
-/// A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with
+/// A new playlist of the caller's: empty, or a smart one its `rules` fill. Sent again with
 /// the same `id`, it is the same one.
 #[utoipa::path(post, operation_id = "create_playlist", path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
 pub async fn create(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<NewPlaylist>,
 ) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
@@ -211,20 +207,12 @@ pub async fn create(
     let playlists = state.svc().playlists();
     let id = match (body.rules, body.id) {
         (Some(_), Some(_)) => return Err(ApiError::BadRequest("a smart playlist's id is the server's")),
-        (Some(rules), None) => {
-            no_guest(&auth.principal)?;
-            state.svc().smart().create(user, folder, &body.name, rules).await
-        }
+        (Some(rules), None) => state.svc().smart().create(user, folder, &body.name, rules).await,
         (None, Some(uid)) => playlists.create_playlist_as(user, folder, &body.name, uid).await,
         (None, None) => playlists.create_playlist(user, folder, &body.name).await,
     }
     .map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(playlist_dto(&state, &auth.principal, id).await?)))
-}
-
-/// Rules draw from the whole library, which a guest doesn't see.
-fn no_guest(p: &Principal) -> Result<(), ApiError> {
-    guest(p).map_or(Ok(()), |_| Err(ApiError::NotAllowed("a guest has no smart playlists")))
 }
 
 /// How many songs a preview shows.
@@ -253,7 +241,7 @@ pub async fn preview(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDetail), (status = 404, body = ErrorBody)))]
 pub async fn get(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
 ) -> Result<Json<PlaylistDetail>, ApiError> {
@@ -279,7 +267,7 @@ pub async fn get(
     request_body = PlaylistPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn patch(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Json(body): Json<PlaylistPatch>,
@@ -290,7 +278,6 @@ pub async fn patch(
         None => None,
     };
     if let Some(rules) = body.rules {
-        no_guest(&auth.principal)?;
         state.svc().smart().set_rules(user, id, rules).await.map_err(service_err)?;
     }
     state.svc().playlists().update_playlist(user, id, body.name.as_deref(), folder).await.map_err(service_err)?;
@@ -303,7 +290,7 @@ pub async fn patch(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
 ) -> Result<StatusCode, ApiError> {
@@ -318,7 +305,7 @@ pub async fn delete(
     params(("id" = PlaylistUid, Path)), request_body = CopyPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn copy(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Json(body): Json<CopyPlaylist>,
@@ -335,7 +322,7 @@ pub async fn copy(
     request_body = AddEntries, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = EntriesAdded), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn add_entries(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Json(body): Json<AddEntries>,
@@ -343,13 +330,8 @@ pub async fn add_entries(
     let user = me(&auth.principal);
     let recordings: Vec<Id<Recording>> = rows(&state, &body.recordings).await?;
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
-    within_reach(&state, &auth.principal, &recordings).await?;
     let playlists = state.svc().playlists();
-    let new = match guest(&auth.principal) {
-        Some(g) => playlists.new_entries_of_guest(g, &recordings).await,
-        None => playlists.new_entries(&recordings).await,
-    }
-    .map_err(service_err)?;
+    let new = playlists.new_entries(&recordings).await.map_err(service_err)?;
     let ids =
         state.svc().playlists().add_playlist_entries_as(user, id, place, &new, &body.ids).await.map_err(service_err)?;
     let uids = uid_map(&state, &ids).await?;
@@ -364,7 +346,7 @@ pub async fn add_entries(
     request_body = MoveEntry, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn move_entry(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Json(body): Json<MoveEntry>,
@@ -403,7 +385,7 @@ pub async fn like_all(
     request_body = RemoveEntries, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn remove_entries(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Json(body): Json<RemoveEntries>,
@@ -538,33 +520,6 @@ async fn event_id(state: &ApiState, uid: EventUid) -> Result<i64, ApiError> {
     Ok(crate::found::named(state, uid, "playlist edit").await?.raw())
 }
 
-/// Name the songs of `edits` as the guest found them; one they never reached has no name.
-async fn say_as_found(
-    state: &ApiState,
-    guest: &Principal,
-    playlist: Id<Playlist>,
-    edits: &mut [PlaylistEditRow],
-) -> Result<(), ApiError> {
-    let entries = state.svc().playlists().playlist_entries(guest.user().id, playlist).await.map_err(service_err)?;
-    let there: HashMap<i64, Id<Recording>> =
-        entries.iter().filter_map(|e| Some((e.id.raw(), e.matched.recording()?))).collect();
-    let song = |edit: &EntryEdit| match edit {
-        EntryEdit::Added { entries } | EntryEdit::Removed { entries } => {
-            entries.first()?.get("recording_id")?.as_i64().map(Id::from_raw)
-        }
-        EntryEdit::Moved { entry, .. } | EntryEdit::Matched { entry, .. } => there.get(entry).copied(),
-        EntryEdit::Arranged { entries } => there.get(&entries.first()?.0).copied(),
-        EntryEdit::Renamed { .. } | EntryEdit::Member { .. } => None,
-    };
-    let songs: Vec<_> = edits.iter().map(|e| song(&e.edit)).collect();
-    let reached: Vec<_> = songs.iter().flatten().copied().collect();
-    let tracks = tracks_for(state, &Urls::for_principal(guest), &reached).await?;
-    for (edit, song) in edits.iter_mut().zip(songs) {
-        edit.song = song.and_then(|s| tracks.get(&s)).map(|t| t.title.clone());
-    }
-    Ok(())
-}
-
 /// The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its
 /// new names and members
 /// (anyone who can read the playlist).
@@ -572,7 +527,7 @@ async fn say_as_found(
     params(("id" = PlaylistUid, Path), HistoryQuery), security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistHistory), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn history(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Playlist>,
     Query(q): Query<HistoryQuery>,
@@ -583,11 +538,8 @@ pub async fn history(
     };
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
     let user = me(&auth.principal);
-    let mut rows =
+    let rows =
         state.svc().playlists().playlist_history(user, id, before, limit + 1, q.all).await.map_err(service_err)?;
-    if guest(&auth.principal).is_some() {
-        say_as_found(&state, &auth.principal, id, &mut rows).await?;
-    }
     let more = rows.len() > limit as usize;
     let items = rows.into_iter().take(limit as usize).map(edit_dto).collect::<Result<Vec<_>, _>>()?;
     let next = if more { items.last().map(|e| e.id) } else { None };
@@ -602,7 +554,7 @@ pub async fn history(
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "already undone, or changed since"),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn undo_edit(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     axum::extract::Path((playlist, edit)): axum::extract::Path<(PlaylistUid, EventUid)>,
 ) -> Result<Json<PlaylistDto>, ApiError> {
@@ -687,7 +639,7 @@ async fn require_owner(state: &ApiState, user: UserId, id: Id<Playlist>, why: &'
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = FolderDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn create_folder(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<NewFolder>,
 ) -> Result<(StatusCode, Json<FolderDto>), ApiError> {
@@ -721,7 +673,7 @@ async fn folder_dto(state: &ApiState, user: UserId, id: Id<PlaylistFolder>) -> R
     request_body = FolderPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = FolderDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn patch_folder(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<PlaylistFolder>,
     Json(body): Json<FolderPatch>,
@@ -750,7 +702,7 @@ pub struct DeleteFolderQuery {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_folder(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<PlaylistFolder>,
     Query(q): Query<DeleteFolderQuery>,
@@ -765,7 +717,7 @@ pub async fn delete_folder(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [DeletedPlaylistDto])))]
 pub async fn deleted_playlists(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<DeletedPlaylistDto>>, ApiError> {
     let now = UnixMs(crate::now_ms());
@@ -787,7 +739,7 @@ pub async fn deleted_playlists(
     responses((status = 200, body = PlaylistDto),
               (status = 404, description = "Not a deleted playlist of the caller's, or deleted too long ago", body = ErrorBody)))]
 pub async fn restore_playlist(
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<PlaylistUid>,
 ) -> Result<Json<PlaylistDto>, ApiError> {

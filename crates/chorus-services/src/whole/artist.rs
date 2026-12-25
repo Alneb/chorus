@@ -39,7 +39,6 @@ impl Whole<'_> {
 
     async fn artist_with(&self, at: &ArtistAt, patience: Patience) -> Result<FullArtist> {
         match at {
-            ArtistAt::Ours(_) if self.closed => Err(ServiceError::NotFound("artist")),
             ArtistAt::Ours(uid) => self.artist_of_ours(*uid, patience).await,
             ArtistAt::Provider(p) => {
                 let a = self.discover.artist(p).await.map_err(unanswered)?;
@@ -73,9 +72,7 @@ impl Whole<'_> {
     /// artist's page is chorus's, never a provider's).
     pub async fn artist_named(&self, name: &str) -> Result<FullArtist> {
         let key = NameKey::artist(name);
-        if !self.closed
-            && let Some(uid) = self.store.artist_of_name(&key).await?
-        {
+        if let Some(uid) = self.store.artist_of_name(&key).await? {
             return self.artist_of_ours(uid, Patience::Page).await;
         }
         let hits = self.hits_of_name(name, &key).await?;
@@ -296,9 +293,6 @@ impl Whole<'_> {
     /// The artists of ours beside one the library doesn't have, from the records kept already: nobody
     /// is asked. By their MusicBrainz id where the page has one, else by a name only one artist has.
     async fn near(&self, at: &ArtistAt, name: &str) -> Result<Vec<(Mbid<Artist>, KnownArtist)>> {
-        if self.closed {
-            return Ok(Vec::new());
-        }
         let stated = match at {
             ArtistAt::Record(r) if r.source == Source::MusicBrainz => Mbid::parse(r.external_id()).ok(),
             _ => None,

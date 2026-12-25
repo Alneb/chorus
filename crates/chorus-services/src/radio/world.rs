@@ -58,7 +58,7 @@ pub(super) struct Start {
 
 /// The music around a start, and what its places are in the library.
 pub(super) struct Here {
-    /// A guest's: made of the songs they reached.
+    /// A guest's: they have no files, so it grows out of what they played.
     pub(super) guest: bool,
     pub(super) world: World,
     /// By the song's place in the world.
@@ -68,7 +68,7 @@ pub(super) struct Here {
 }
 
 impl Here {
-    /// Too few artists for a radio. A guest's grows out of what they played, and so begins with fewer.
+    /// Too few artists for a radio. A guest's begins with fewer.
     pub(super) fn thin(&self) -> bool {
         let artists: HashSet<usize> = self.world.songs.iter().map(|s| s.artist).collect();
         artists.len() < if self.guest { ENOUGH_FOR_A_GUEST } else { ENOUGH }
@@ -128,7 +128,7 @@ impl Radio<'_> {
             return Ok(Some(here));
         }
         let next: Vec<MapArtist> = here.unmet.iter().filter(|a| !a.songs.is_empty()).take(STOCKED).cloned().collect();
-        if !self.found(user, here.guest, &next, with).await? {
+        if !self.found(&next, with).await? {
             return Ok(None);
         }
         self.here(map, user, start, with.now).await
@@ -161,7 +161,7 @@ impl Radio<'_> {
         let mut around = self.surroundings(map, starts).await?;
         self.with_family(&mut around, starts).await?;
         let mut ours = self.ours(&around, starts).await?;
-        self.with_kin(&mut around, &mut ours, user, guest).await?;
+        self.with_kin(&mut around, &mut ours, user).await?;
         let place = place_each(&around.start, &ours);
         let ids: Vec<Id<Artist>> = ours.values().map(|a| a.id).collect();
         let candidates = with_must(self.store.radio_candidates(user, &ids).await?, &start.must);
@@ -187,7 +187,7 @@ impl Radio<'_> {
         };
         let unmet = around.artists.iter().enumerate().filter(|(i, _)| !ours.get(i).is_some_and(known));
         let unmet = unmet.map(|(_, a)| a.clone()).collect();
-        let (songs, candidates) = self.named(user, guest, each).await?;
+        let (songs, candidates) = self.named(each).await?;
         let leans = leans(self.store, user, now).await?;
         let genres = self.store.artist_genres(&ids).await?;
         // Lately counts double: on twelve dates it told who was played next a little better than all plays.
@@ -202,9 +202,8 @@ impl Radio<'_> {
             let own = ours.get(&i);
             let g = own.and_then(|o| genres.get(&o.id)).cloned().unwrap_or_default();
             let liked = fond(&i) / most;
-            // How the library writes a name is not a guest's to know.
             around_of(
-                own.filter(|_| !guest || a.name.is_empty()).map_or(&a.name, |o| &o.name),
+                own.map_or(&a.name, |o| &o.name),
                 a,
                 g,
                 own.map_or(0.0, |o| leans.get(&o.id).map_or(0.0, |l| l.0)),
@@ -223,13 +222,12 @@ impl Radio<'_> {
     }
 
     /// Where nobody says who is near: the artists the user plays close to the start's, and those of the main one's
-    /// genres. They are the library's, so none of them is looked for. What shares a genre isn't a guest's to know.
+    /// genres. They are the library's, so none of them is looked for.
     async fn with_kin(
         &self,
         around: &mut Surroundings,
         ours: &mut HashMap<usize, RadioArtist>,
         user: UserId,
-        guest: bool,
     ) -> Result<()> {
         if ours.len() >= FEW {
             return Ok(());
@@ -240,7 +238,7 @@ impl Radio<'_> {
             let beside = self.store.artists_beside(user, *start, KIN).await?;
             pairs.extend(beside.into_iter().map(|(a, near)| (*start, a, near * BESIDE)));
         }
-        if let Some(main) = starts.first().filter(|_| !guest) {
+        if let Some(main) = starts.first() {
             let also: Vec<Id<Artist>> = pairs.iter().map(|p| p.1).collect();
             let alike = self.store.artists_alike(*main, &also, KIN).await?;
             pairs.extend(alike.into_iter().map(|(a, b, near)| (a, b, near * ALIKE)));
@@ -277,24 +275,13 @@ impl Radio<'_> {
     /// The songs with what they are called and the tracks they play as, by their artists.
     async fn named(
         &self,
-        user: UserId,
-        guest: bool,
         each: BTreeMap<usize, Vec<(MixCandidate, Song)>>,
     ) -> Result<(Vec<Song>, Vec<(MixCandidate, TrackUid)>)> {
         let (candidates, songs): (Vec<_>, Vec<_>) = each.into_values().flatten().unzip();
         let rows = self.store.track_rows(&candidates.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
-        let mut uids: HashMap<i64, TrackUid> = rows.iter().map(|r| (r.id.raw(), r.uid)).collect();
+        let uids: HashMap<i64, TrackUid> = rows.iter().map(|r| (r.id.raw(), r.uid)).collect();
         let called: HashMap<i64, (u64, f64)> =
             rows.iter().map(|r| (r.id.raw(), (Song::called(&r.title, &r.artist), Song::plain(&r.title)))).collect();
-        if guest {
-            // The track their stream is on, not the library's.
-            let theirs = candidates.iter().map(|c| Id::from_raw(c.recording)).collect::<Vec<_>>();
-            let theirs = self.store.guest_tracks(user, &theirs).await?;
-            uids = candidates
-                .iter()
-                .filter_map(|c| Some((c.track, theirs.get(&Id::from_raw(c.recording))?.track)))
-                .collect();
-        }
         // A row that went meanwhile takes its song along.
         let named = songs
             .into_iter()

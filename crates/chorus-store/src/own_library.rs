@@ -3,7 +3,9 @@
 //!
 //! That isn't left to each query: inside [`within`] a read goes over a connection of that library (`narrowed.rs`).
 //!
-//! With one library on the server nothing of this happens: [`Store::asker`] answers `None`, and reads go
+//! A guest is kept to a library that holds nothing ([`NOBODYS`]).
+//!
+//! For a member of the only library nothing of this happens: [`Store::asker`] answers `None`, and reads go
 //! over the connections there always were. Background jobs and writes work on the whole.
 
 use std::future::Future;
@@ -17,6 +19,10 @@ use crate::{LibraryDirRow, Result, Store, StoreError, WriteTx};
 mod manage;
 
 pub use manage::{LibraryChange, LibraryOverview};
+
+/// The library a guest is kept to. There is none of this number, so no folder and no file is in it, and nothing can be
+/// put there: whatever is written for a member with a library of their own holds for a guest (design/GUESTS.md).
+const NOBODYS: i64 = 0;
 
 /// Who is answered, and the library they use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,19 +79,18 @@ impl Store {
         self.several.load(Ordering::Relaxed)
     }
 
-    /// `user` with the library they are kept to; `None`: there is only one, or they are a guest, who is told of no
-    /// library at all.
+    /// `user` with the library they are kept to: a guest to [`NOBODYS`]. `None`: they use the only one there is.
+    /// Read each time: `chorusd user guest` changes it from another process.
     pub async fn asker(&self, user: UserId) -> Result<Option<Asker>> {
-        if !self.has_libraries() {
-            return Ok(None);
-        }
         let id: Option<i64> = sqlx::query_scalar(
-            "SELECT coalesce(u.library_id, (SELECT min(id) FROM library)) FROM user u WHERE u.id = ? AND u.guest = 0",
+            "SELECT iif(u.guest = 1, ?2, coalesce(u.library_id, (SELECT min(id) FROM library))) FROM user u WHERE u.id = ?1",
         )
         .bind(user.raw())
+        .bind(NOBODYS)
         .fetch_optional(self.reader())
         .await?;
-        Ok(id.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
+        let kept = id.filter(|l| *l == NOBODYS || self.has_libraries());
+        Ok(kept.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
     }
 
     /// For work done for `library` itself. `None`: there is only one.

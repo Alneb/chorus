@@ -56,12 +56,7 @@ impl Scrobbles {
         let store = &self.store;
         Ok(match target {
             LikeTarget::Recording(r) => {
-                // A guest's love goes out under the names they know (design/GUESTS.md).
-                let known = store.guest_tracks(user, &[r]).await?.remove(&r).map(|t| t.song);
-                let text = match known.and_then(|s| ListenText::new(&s.artist, &s.title, s.album.as_deref()).ok()) {
-                    Some(text) => text,
-                    None => store.recording_text(r).await?.ok_or(ScrobbleError::UnknownRecording(r.raw()))?,
-                };
+                let text = store.recording_text(r).await?.ok_or(ScrobbleError::UnknownRecording(r.raw()))?;
                 LikeKey { recording: Some(r), recording_mbid: text.recording_mbid, text: Some(text) }
             }
             LikeTarget::Text(text) => {

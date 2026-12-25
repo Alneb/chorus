@@ -83,7 +83,7 @@ impl FromRequestParts<Arc<ApiState>> for PersonOrDevice {
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
         match caller(parts, state).await? {
             Principal::Session(u) | Principal::Proxy(u) => Ok(Self::Person(u)),
-            p @ Principal::Device(_) if !p.holds(Scope::Stream) => Err(ApiError::Forbidden(Scope::Stream)),
+            p @ Principal::Device(_) if !p.allows(Scope::Stream) => Err(ApiError::Forbidden(Scope::Stream)),
             Principal::Device(d) => Ok(Self::Device(d)),
         }
     }
@@ -225,7 +225,7 @@ pub async fn logout_me(State(state): State<Arc<ApiState>>, Person(me): Person) -
 #[utoipa::path(post, operation_id = "device_sign_out", path = "/api/device/sign-out", tag = "accounts", security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody, description = "not a device key, or one without `stream`")))]
 pub async fn device_sign_out(
-    auth: crate::Open<chorus_domain::scope::StreamScope>,
+    auth: crate::Authed<chorus_domain::scope::StreamScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<StatusCode, ApiError> {
     let Principal::Device(d) = auth.principal else {

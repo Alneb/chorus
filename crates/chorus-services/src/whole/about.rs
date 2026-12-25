@@ -26,7 +26,6 @@ impl Whole<'_> {
     pub async fn about_artist(&self, at: &ArtistAt) -> Result<About> {
         let mut seen = None;
         let page = match at {
-            ArtistAt::Ours(_) if self.closed => return Err(ServiceError::NotFound("artist")),
             ArtistAt::Ours(uid) => {
                 let id = self.store.resolve_uid(*uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
                 return Services::new(self.store).info().artist(id).await;
@@ -68,7 +67,7 @@ impl Whole<'_> {
 
     /// The library's artist with this record, by their MusicBrainz id.
     pub(super) async fn ours_of(&self, artist: &RecordRef) -> Result<Option<ArtistUid>> {
-        if self.closed || artist.source != Source::MusicBrainz {
+        if artist.source != Source::MusicBrainz {
             return Ok(None);
         }
         let Ok(id) = Mbid::parse(artist.external_id()) else { return Ok(None) };
@@ -78,7 +77,6 @@ impl Whole<'_> {
     /// What there is to read about an album; empty when nobody has anything.
     pub async fn about_album(&self, at: &AlbumAt) -> Result<About> {
         let page = match at {
-            AlbumAt::Ours(_) if self.closed => return Err(ServiceError::NotFound("album")),
             AlbumAt::Ours(uid) => {
                 let id = self.store.resolve_uid(*uid).await?.id().ok_or(ServiceError::NotFound("album"))?;
                 return Services::new(self.store).info().edition(id).await;

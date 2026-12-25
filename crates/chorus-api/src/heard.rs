@@ -19,10 +19,9 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
-use crate::guests;
 use crate::library::{album_dto, artist_dto, store_err, track_dto};
 use crate::media::Urls;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, found, found::Found};
+use crate::{ApiError, ApiState, Authed, ErrorBody, found, found::Found};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -48,7 +47,7 @@ pub struct HeardParams {
     /// Only listens of the last so many days (default: all of them).
     pub days: Option<u32>,
     /// `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
-    /// those it has. For songs and albums; a guest is told nothing about it.
+    /// those it has. For songs and albums.
     pub owned: Option<bool>,
     /// Songs only: those that credit this artist. Not with `owned`, nor for skips.
     pub artist: Option<ArtistUid>,
@@ -110,15 +109,12 @@ fn heard_artist(state: &ApiState, urls: &Urls, h: &Heard<ArtistRow>) -> HeardArt
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = [HeardSong]), (status = 403, body = ErrorBody)))]
 pub async fn heard_songs(
-    auth: Open<ScrobbleScope>,
+    auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<HeardParams>,
 ) -> Result<Json<Vec<HeardSong>>, ApiError> {
     let user = auth.principal.user().id;
     let urls = Urls::for_principal(&auth.principal);
-    if urls.guest().is_some() && p.owned.is_some() {
-        return Err(ApiError::Invalid("what the library has is not for guests".to_owned()));
-    }
     let rows = match p.artist {
         Some(_) if p.owned.is_some() || matches!(p.by, HeardBy::Skipped) => {
             return Err(ApiError::Invalid("one artist's songs are counted by their plays alone".to_owned()));
@@ -130,15 +126,6 @@ pub async fn heard_songs(
         None => state.svc().per_user().heard_songs(user, p.query()).await,
     }
     .map_err(|e| store_err(&e))?;
-    if urls.guest().is_some() {
-        let songs: Vec<_> = rows.iter().map(|h| h.item.recording).collect();
-        let mut known = guests::tracks_for(&state, &urls, &songs).await?;
-        let told = rows.iter().filter_map(|h| {
-            let track = known.remove(&h.item.recording)?;
-            Some(HeardSong { track, plays: h.plays, last_at: h.last })
-        });
-        return Ok(Json(told.collect()));
-    }
     Ok(Json(rows.iter().map(|h| heard_song(&state, &urls, h)).collect()))
 }
 

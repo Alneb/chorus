@@ -11,7 +11,7 @@ use chorus_api::router;
 use chorus_auth::new_api_key;
 use chorus_auth::roles::RoleGroups;
 use chorus_domain::device::DeviceKind;
-use common::{call, fake_oidc, from_peer, state, store};
+use common::{call, fake_oidc, from_peer, json_of, state, store};
 use serde_json::Value;
 
 const PROXY: &str = "10.0.0.2:51000";
@@ -352,17 +352,19 @@ async fn the_proxys_groups_make_guests_too() {
     };
     let trust = ProxyTrust { trusted_proxies: vec!["10.0.0.2".parse().unwrap()], roles };
     let app = router(Arc::new(state(db.clone(), dir.path(), Deployment::ProxyHeader(trust), false)));
-    let library = async |user: &str, groups: &str| {
-        let r = Request::get("/api/library/release-groups").header("remote-user", user).header("remote-groups", groups);
-        call(&app, from_peer(r.body(Body::empty()).unwrap(), PROXY)).await.0
+    let standing = async |user: &str, groups: &str| {
+        let r = Request::get("/api/me").header("remote-user", user).header("remote-groups", groups);
+        let (status, me) = call(&app, from_peer(r.body(Body::empty()).unwrap(), PROXY)).await;
+        assert_eq!(status, StatusCode::OK);
+        json_of(&me)["standing"].as_str().unwrap().to_owned()
     };
-    assert_eq!(library("friend", "others").await, StatusCode::OK, "here before, in no group: as they were");
-    assert_eq!(library("friend", "others,chorus-guest").await, StatusCode::FORBIDDEN);
+    assert_eq!(standing("friend", "others").await, "member", "here before, in no group: as they were");
+    assert_eq!(standing("friend", "others,chorus-guest").await, "guest");
     assert!(row(&db, "friend").await.user.standing.is_guest(), "stored");
-    assert_eq!(library("friend", "others").await, StatusCode::FORBIDDEN, "stays so while no group says more");
-    assert_eq!(library("friend", "chorus-member").await, StatusCode::OK);
-    assert_eq!(library("keeper", "chorus-admin,chorus-guest").await, StatusCode::OK, "admin wins");
-    assert_eq!(library("keeper", "chorus-guest").await, StatusCode::FORBIDDEN);
+    assert_eq!(standing("friend", "others").await, "guest", "stays so while no group says more");
+    assert_eq!(standing("friend", "chorus-member").await, "member");
+    assert_eq!(standing("keeper", "chorus-admin,chorus-guest").await, "member", "admin wins");
+    assert_eq!(standing("keeper", "chorus-guest").await, "guest");
     let keeper = row(&db, "keeper").await;
     assert!(!keeper.user.is_admin && keeper.user.standing.is_guest());
 }

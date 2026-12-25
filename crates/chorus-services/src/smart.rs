@@ -22,7 +22,7 @@ fn asked(rules: &SmartRules) -> Asked {
 }
 
 impl Smart<'_> {
-    /// A new one, with its songs. A guest's is refused: it would show what they don't reach.
+    /// A new one, with its songs.
     pub async fn create(
         &self,
         owner: UserId,

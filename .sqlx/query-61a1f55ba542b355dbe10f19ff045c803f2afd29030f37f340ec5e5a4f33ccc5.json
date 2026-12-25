@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\",\n                      (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\",\n                      (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id\n                                                           WHERE m.user_id = ?1 AND g.guest = 0))\n                 AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
+  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\",\n                      (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\",\n                      (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1))\n                 AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
   "describe": {
     "columns": [
       {
@@ -170,5 +170,5 @@
       true
     ]
   },
-  "hash": "e174f34f87896141e31d514852d61bff7dfe6cd3c0fb9df24d15a2b5bc0a03b0"
+  "hash": "61a1f55ba542b355dbe10f19ff045c803f2afd29030f37f340ec5e5a4f33ccc5"
 }

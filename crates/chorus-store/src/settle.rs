@@ -49,7 +49,6 @@ impl WriteTx {
                  AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.recording_id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM copy_preference q WHERE q.recording_id = recording.id)
-                 AND NOT EXISTS (SELECT 1 FROM guest_song g WHERE g.recording_id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = recording.id)
                RETURNING id AS "id!: i64""#
         )

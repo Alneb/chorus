@@ -14,7 +14,7 @@ use chorus_domain::title::album_key;
 use chorus_domain::upload::{as_wanted, as_written, of_topic, one_spaced, tidied, unposted};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{GuestSong, Materialised, NewStream, Store, StreamSays, TagArtist, TrackPlace};
+use chorus_store::{Materialised, NewStream, Store, StreamSays, TagArtist, TrackPlace};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -168,21 +168,6 @@ pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
         year: claims.y,
         duration: claims.d.map(DurationMs),
         place: TrackPlace { disc: claims.c, number: claims.n },
-    })
-}
-
-/// What a hit says of its song, for a guest's own list of songs.
-pub fn guest_song(key: &ServerKey, id: &str, now: UnixMs) -> Result<GuestSong> {
-    let picture = claims(key, id, now)?.p;
-    let new = open_hit(key, id, now)?;
-    Ok(GuestSong {
-        title: new.title,
-        artist: new.artists.iter().flat_map(|a| [a.name.as_str(), a.join.as_str()]).collect(),
-        album: new.album,
-        year: new.year,
-        duration_ms: new.duration.map(|d| d.0),
-        provider: new.stream.provider(),
-        picture,
     })
 }
 

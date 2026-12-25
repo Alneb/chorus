@@ -30,8 +30,6 @@ pub mod extract;
 mod feeds;
 pub mod found;
 mod genres;
-mod guest_albums;
-mod guests;
 mod heard;
 pub mod imports;
 mod info;
@@ -386,7 +384,6 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(whole::album_info))
         .routes(routes!(whole::find))
         .routes(routes!(whole::save_album))
-        .routes(routes!(guest_albums::list, guest_albums::add, guest_albums::remove))
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))
@@ -528,14 +525,14 @@ pub fn router(state: Arc<ApiState>) -> Router {
     router.clone().route_layer(axum::Extension(batch::Reads(router))).layer(axum::middleware::from_fn(own_pages_write))
 }
 
-/// Answer a request as its caller sees the server: with the files of their own library [G-041]. An administrator's
+/// Answer a request as its caller sees the server: with the files of their own library [G-041], a guest with none. An administrator's
 /// pages about the server itself (`/api/admin/`) are about all of it.
 async fn in_own_library(
     axum::extract::State(state): axum::extract::State<Arc<ApiState>>,
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
-    if !state.svc().keeps_apart() || req.uri().path().starts_with("/api/admin/") {
+    if req.uri().path().starts_with("/api/admin/") {
         return next.run(req).await;
     }
     let (parts, body) = req.into_parts();
@@ -617,18 +614,12 @@ impl Principal {
     /// The credential carries `scope`, and the user holds the role it needs: `admin` only for
     /// admins, `curate` only for admins and users an admin granted it to (owner, session 006).
     /// So a paired device keeps `curate` in its scope list, but it works only while its user curates.
-    /// A guest is refused whatever the credential carries: what a guest may do is opened one
-    /// operation at a time, with [`Open`] (docs/design/GUESTS.md).
+    /// A guest never holds either: they are no administrator and no curator (docs/design/GUESTS.md).
     pub fn allows(&self, scope: Scope) -> bool {
-        !self.user().standing.is_guest() && self.holds(scope)
-    }
-
-    /// [`Self::allows`], for guests too.
-    fn holds(&self, scope: Scope) -> bool {
         let user = self.user();
         self.carries(scope)
             && match scope {
-                Scope::Admin => user.is_admin,
+                Scope::Admin => user.is_admin && !user.standing.is_guest(),
                 Scope::Curate => user.curates(),
                 Scope::Library | Scope::Stream | Scope::Playlists | Scope::Scrobble | Scope::Capture => true,
             }
@@ -646,7 +637,7 @@ impl Principal {
     }
 
     /// May they put songs in the library as files? Who curates may, and who has a library of their own: that adds
-    /// nothing to anybody else's.
+    /// nothing to anybody else's. A guest has no folder to put any in.
     fn adds(&self, state: &ApiState) -> bool {
         let own = state.svc().library_here() > 0;
         !self.user().standing.is_guest() && self.carries(Scope::Curate) && (own || self.user().curates())
@@ -669,14 +660,6 @@ impl FromRequestParts<Arc<ApiState>> for Adder {
 /// A request authenticated *and* authorised for scope `S`.
 #[derive(Debug)]
 pub struct Authed<S: RequiredScope> {
-    pub principal: Principal,
-    scope: PhantomData<fn() -> S>,
-}
-
-/// [`Authed`], open to guests as well: the operation shows nothing of the library. Each one is in the
-/// list `tests/it/guests.rs` keeps.
-#[derive(Debug)]
-pub struct Open<S: RequiredScope> {
     pub principal: Principal,
     /// The TCP peer, kept so long-lived connections (the WebSocket) can re-authenticate later.
     pub(crate) peer: Option<IpAddr>,
@@ -897,26 +880,14 @@ pub(crate) async fn caller(parts: &Parts, state: &ApiState) -> Result<Principal,
     principal(state, &parts.headers, Peer::of(parts).0).await
 }
 
-/// The caller, when the credential and its user hold `S`, guests included.
+/// The caller, when the credential and its user hold `S`.
 async fn holder<S: RequiredScope>(parts: &Parts, state: &ApiState) -> Result<(Principal, Option<IpAddr>), ApiError> {
     let Peer(peer) = Peer::of(parts);
     let p = principal(state, &parts.headers, peer).await?;
-    if p.holds(S::SCOPE) { Ok((p, peer)) } else { Err(ApiError::Forbidden(S::SCOPE)) }
+    if p.allows(S::SCOPE) { Ok((p, peer)) } else { Err(ApiError::Forbidden(S::SCOPE)) }
 }
 
 impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let (principal, _) = holder::<S>(parts, state).await?;
-        if principal.user().standing.is_guest() {
-            return Err(ApiError::NotAllowed("a guest account can't do this"));
-        }
-        Ok(Self { principal, scope: PhantomData })
-    }
-}
-
-impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
@@ -929,7 +900,7 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
 #[utoipa::path(get, path = "/api/me", tag = "auth",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Me), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-async fn me(auth: Open<chorus_domain::scope::LibraryScope>, State(state): State<Arc<ApiState>>) -> axum::Json<Me> {
+async fn me(auth: Authed<chorus_domain::scope::LibraryScope>, State(state): State<Arc<ApiState>>) -> axum::Json<Me> {
     let p = &auth.principal;
     axum::Json(Me {
         user: p.user().name.clone(),

@@ -191,24 +191,7 @@ impl WriteTx {
         .bind(&ids)
         .fetch_all(self.conn())
         .await?;
-        let missing =
-            if missing.is_empty() && self.is_guest(user).await? { self.unreached(user, &ids).await? } else { missing };
         missing.into_iter().map(|u| crate::browse::uid_of("track", u)).collect()
-    }
-
-    /// Of these tracks (a JSON uuid list), those whose song the guest never reached.
-    async fn unreached(&mut self, guest: Id<User>, ids: &str) -> Result<Vec<String>> {
-        let g = guest.raw();
-        Ok(sqlx::query_scalar(
-            "SELECT DISTINCT value FROM json_each(?1) WHERE value NOT IN (
-               SELECT t.uuid FROM guest_song g JOIN track t ON t.recording_id = g.recording_id WHERE g.user_id = ?2
-               UNION SELECT r.old_uuid FROM guest_song g JOIN track t ON t.recording_id = g.recording_id
-                     JOIN redirect r ON r.entity = 'track' AND r.new_id = t.id WHERE g.user_id = ?2)",
-        )
-        .bind(ids)
-        .bind(g)
-        .fetch_all(self.conn())
-        .await?)
     }
 }
 

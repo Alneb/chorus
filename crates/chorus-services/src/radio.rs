@@ -26,7 +26,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use self::world::{Here, Start, days_ago, first_song};
-use crate::discover::hits::{Wished, sign_found};
+use crate::discover::hits::Wished;
 use crate::discover::identify::Identified;
 use crate::error::{Result, ServiceError};
 use crate::library::{Library, fresh_seed};
@@ -235,11 +235,6 @@ impl Radio<'_> {
         let Some(item) = item else { return self.plan_taste(map, user, controls, with).await };
         let named = self.store.named(&[item]).await?;
         let from = *named.get(&item).ok_or(ServiceError::NotFound("item"))?;
-        let guest = self.store.is_guest(user).await?;
-        // Albums, artists and genres are the library's (design/GUESTS.md).
-        if guest && !matches!(from, Named::Track(_) | Named::Playlist(_)) {
-            return Err(ServiceError::NotFound("item"));
-        }
         let kind = match from {
             Named::Track(_) => RadioFrom::Song,
             Named::Album(_) => RadioFrom::Album,
@@ -251,9 +246,6 @@ impl Radio<'_> {
         let controls = controls.unwrap_or(self.kept(user).await?.controls()).checked();
         let seed = fresh_seed().0;
         let Some(begun) = self.begun(map, user, from, seed, with).await? else {
-            if guest {
-                return Ok(None);
-            }
             // Nothing known around it, and no service that has more: a mix of what is alike, that nothing steers.
             let mix = Recommend { store: self.store }.mix_around(user, from, MIX, None).await?;
             let tracks: Vec<TrackUid> = mix.tracks.iter().map(|t| t.uid).collect();
@@ -272,9 +264,6 @@ impl Radio<'_> {
         controls: Option<Controls>,
         with: Finder<'_>,
     ) -> Result<Option<Planned>> {
-        if self.store.is_guest(user).await? {
-            return Err(ServiceError::NotFound("item"));
-        }
         let seed = fresh_seed().0;
         let named = self.store.named(artists).await?;
         let mut among: Vec<(u64, Uuid, i64)> = named
@@ -337,7 +326,7 @@ impl Radio<'_> {
         seed: u64,
         with: Finder<'_>,
     ) -> Result<Option<(Start, Here, usize)>> {
-        // A guest's song is another track of the same recording.
+        // The song itself, whichever of its tracks this is.
         let song = match from {
             Named::Track(t) => self.store.track(t).await?.map(|row| row.recording.raw()),
             _ => None,
@@ -372,10 +361,6 @@ impl Radio<'_> {
         let Some(mut here) = self.here(map, user, &start, now).await? else {
             if !looked {
                 return Ok(GoesOn::Short);
-            }
-            // The library is not a guest's to play from.
-            if self.store.is_guest(user).await? {
-                return Ok(GoesOn::No);
             }
             // Nothing is known around it: what shares its genre is better than silence.
             let mixed = PlayQueue { store: self.store }.go_on(user).await?;
@@ -624,7 +609,7 @@ impl Radio<'_> {
         let next: Vec<MapArtist> = running.to_look_for(&here).take(STOCKED).cloned().collect();
         running.looked_for.extend(next.iter().map(|a| a.key.clone()));
         running.low = !next.is_empty();
-        let found = self.found(user, here.guest, &next, with).await?;
+        let found = self.found(&next, with).await?;
         // The radio may have moved on while the services answered: only what was looked for is written.
         self.change(user, |kept| {
             if let Some(r) = kept.running.as_mut().filter(|r| r.seed == running.seed) {
@@ -637,7 +622,7 @@ impl Radio<'_> {
     }
 
     /// Look for the best known song of each artist. Whether any was found.
-    async fn found(&self, user: UserId, guest: bool, artists: &[MapArtist], with: Finder<'_>) -> Result<bool> {
+    async fn found(&self, artists: &[MapArtist], with: Finder<'_>) -> Result<bool> {
         let mut found = false;
         let songs: Vec<_> = artists.iter().filter_map(|a| Some((a, a.songs.first()?))).collect();
         // All at once: somebody may be waiting for the first, and a service that is silent costs its whole time.
@@ -652,17 +637,7 @@ impl Radio<'_> {
             match answer {
                 Ok(Identified::Sure(hit)) => {
                     let wanted = Wished { title: &song.title, artist: &a.name };
-                    if !guest {
-                        found |= crate::guess::place(self.store, with, &hit, wanted).await?.is_some();
-                    } else if let Some(signed) = sign_found(with.key, &hit, wanted, with.now) {
-                        let library = Library { store: self.store };
-                        match library.place_for_guest(with.discover, with.key, &signed, with.now, user).await {
-                            Ok(_) => found = true,
-                            // Enough for this hour.
-                            Err(ServiceError::Conflict(_)) => return Ok(found),
-                            Err(e) => return Err(e),
-                        }
-                    }
+                    found |= crate::guess::place(self.store, with, &hit, wanted).await?.is_some();
                 }
                 Ok(_) => {}
                 Err(e) => warn!(error = %e, "a radio's new song could not be looked for"),
@@ -721,11 +696,6 @@ impl Radio<'_> {
         let mut genres: Vec<LearnedGenre> = genres.collect();
         genres.sort_by(|a, b| b.say.cmp(&a.say).then(b.lean.total_cmp(&a.lean)));
         Ok(Learned { artists, genres, hidden: self.store.hidden_things(user).await? })
-    }
-
-    /// Whether a guest reached a song of this artist.
-    pub async fn guest_met(&self, user: UserId, artist: Id<Artist>) -> Result<bool> {
-        Ok(self.store.guest_met(user, artist).await?)
     }
 
     /// More of an artist (1), less (-1), or as their plays say (0).

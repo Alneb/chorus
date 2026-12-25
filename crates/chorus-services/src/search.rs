@@ -196,7 +196,7 @@ impl Search {
     async fn ranked(&self, kind: Kind, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Option<Vec<i64>>> {
         let snap = self.snapshot().await;
         let (offset, limit) = (offset as usize, limit as usize);
-        if self.store.has_libraries() {
+        if chorus_store::current_library().is_some() {
             return self.ranked_here(&snap, kind, query, limit, offset).await;
         }
         let idx = snap.of(kind);
@@ -208,7 +208,7 @@ impl Search {
         Ok(idx.guess(query, offset, limit).map(|p| p.ids))
     }
 
-    /// [`Self::ranked`] on a server with several libraries [G-041]: one index has them all, and what whoever is asking
+    /// [`Self::ranked`] for somebody kept to a library [G-041]: one index has them all, and what whoever is asking
     /// isn't told of is passed over.
     async fn ranked_here(
         &self,
@@ -292,12 +292,16 @@ impl Search {
     /// Whether nothing is written as `query` is typed, so that what is found are guesses.
     pub async fn guesses(&self, query: &str) -> chorus_store::Result<bool> {
         let snap = self.snapshot().await;
-        Ok(!if self.store.has_libraries() { self.written_here(&snap, query).await? } else { snap.index.finds(query) })
+        Ok(!if chorus_store::current_library().is_some() {
+            self.written_here(&snap, query).await?
+        } else {
+            snap.index.finds(query)
+        })
     }
 
     /// Songs with the query's words in their lyrics.
     pub async fn lyrics(&self, query: &str) -> chorus_store::Result<Vec<LyricsHit>> {
-        if !self.store.has_libraries() {
+        if !chorus_store::current_library().is_some() {
             return self.store.tracks_by_lyrics(query, LYRICS).await;
         }
         let mut hits = self.store.tracks_by_lyrics(query, LYRICS_LOOKED_AT).await?;

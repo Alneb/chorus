@@ -106,19 +106,15 @@ impl Store {
         Ok(rows.into_iter().map(|(g, s)| (g, i8::try_from(s).unwrap_or(0))).collect())
     }
 
-    /// What the user hid from shuffle and radio, the last one first. To a guest a song has its provider's name.
+    /// What the user hid from shuffle and radio, the last one first.
     pub async fn hidden_things(&self, user: UserId) -> Result<Vec<HiddenThing>> {
         let rows: Vec<HiddenRow> = sqlx::query_as(
-            "SELECT x.recording_id, ifnull(s.title, (SELECT t.title FROM track t WHERE t.recording_id = x.recording_id ORDER BY t.id LIMIT 1)), x.artist_id,
+            "SELECT x.recording_id, (SELECT t.title FROM track t WHERE t.recording_id = x.recording_id ORDER BY t.id LIMIT 1), x.artist_id,
                     ifnull((SELECT l.text FROM artist_alias l WHERE l.is_primary = 1
                              AND l.artist_id = ifnull(x.artist_id, p.artist_id)), '')
                FROM exclusion x LEFT JOIN recording c ON c.id = x.recording_id
-               LEFT JOIN guest_song s ON s.user_id = x.user_id AND s.recording_id = x.recording_id
-                     AND EXISTS (SELECT 1 FROM user u WHERE u.id = x.user_id AND u.guest = 1)
                LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
               WHERE x.user_id = ?1 AND x.scope = ?2 AND x.release_group_id IS NULL
-                AND (x.recording_id IS NULL OR s.recording_id IS NOT NULL
-                     OR NOT EXISTS (SELECT 1 FROM user u WHERE u.id = x.user_id AND u.guest = 1))
               ORDER BY x.created_at DESC, x.rowid DESC",
         )
         .bind(user.raw())

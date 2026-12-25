@@ -235,7 +235,7 @@ impl Scrobbles {
             return Ok(());
         }
         let batches = self.reports.take(device, r, now);
-        let facts = self.facts_for(user, r.track).await?;
+        let facts = self.facts_for(r.track).await?;
         self.app_said(user, device, r, (facts.recording, facts.text.clone()));
         if !counts {
             let text = facts.text;

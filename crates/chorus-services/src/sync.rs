@@ -24,8 +24,6 @@ impl ChangeLog<'_> {
         fn library_changed_at() -> Option<UnixMs>;
         /// The changes after `since` that `user` may see.
         fn changes_since(user: Id<User>, since: i64, limit: u32) -> Vec<ChangeEntry>;
-        /// The changes after `since` that `user`, a guest, may see: their own.
-        fn guest_changes_since(user: Id<User>, since: i64, limit: u32) -> Vec<ChangeEntry>;
         /// What waits after `since` for `user`.
         fn waiting_since(user: Id<User>, since: i64) -> Waiting;
     }

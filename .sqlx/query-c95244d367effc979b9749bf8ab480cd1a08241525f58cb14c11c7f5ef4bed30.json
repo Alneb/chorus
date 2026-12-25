@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0\n                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role\n               FROM playlist p WHERE p.id = ?",
+  "query": "SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role\n               FROM playlist p WHERE p.id = ?",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "69421cf064fda40b53fa2be0d5e755cffef88534c9915d02adb7563f459e69e8"
+  "hash": "c95244d367effc979b9749bf8ab480cd1a08241525f58cb14c11c7f5ef4bed30"
 }

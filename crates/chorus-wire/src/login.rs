@@ -23,7 +23,7 @@ pub struct Me {
     /// `admin` (a browser always does; a device only when granted). Clients show Server then.
     #[serde(default)]
     pub manage: bool,
-    /// To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md).
+    /// A guest's library is empty, and they add nothing to it (docs/design/GUESTS.md).
     #[serde(default = "member")]
     pub standing: Standing,
     pub via: Via,

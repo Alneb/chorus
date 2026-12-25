@@ -39,11 +39,10 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::extract::Json;
-use crate::guests;
 use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// What to search for.
 #[derive(Debug, Deserialize, IntoParams)]
@@ -91,7 +90,7 @@ pub(crate) fn looks_up(headers: &HeaderMap) -> bool {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = DiscoverSearch), (status = 400, body = ErrorBody)))]
 pub async fn search(
-    _open: Open<LibraryScope>,
+    _open: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<DiscoverQuery>,
 ) -> Result<Json<DiscoverSearch>, ApiError> {
@@ -144,16 +143,13 @@ fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
     security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = Materialised), (status = 400, body = ErrorBody, description = "not a hit of this server, or expired")))]
 pub async fn materialise(
-    Open { principal, .. }: Open<StreamScope>,
+    Authed { principal, .. }: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
     Json(body): Json<Materialise>,
 ) -> Result<Json<Materialised>, ApiError> {
     let now = UnixMs(crate::now_ms());
     let looks_up = looks_up(&headers);
-    if guests::guest(&principal).is_some() {
-        return materialise_for_guest(&state, &principal, &body.hit, now, looks_up).await.map(Json);
-    }
     let m = state
         .svc()
         .library()
@@ -171,25 +167,6 @@ pub async fn materialise(
         owned_song: matches!(row.source, RowSource::File { .. }),
         track: track_dto(&state, &Urls::for_principal(&principal), &row),
     }))
-}
-
-/// A guest's song: the rows it got may be the library's own, so it is shown as their lists show it.
-async fn materialise_for_guest(
-    state: &ApiState,
-    principal: &Principal,
-    hit: &str,
-    now: UnixMs,
-    looks_up: bool,
-) -> Result<Materialised, ApiError> {
-    let placed = state
-        .svc()
-        .library()
-        .materialise_for_guest(&state.discover, &state.key, hit, now, looks_up, principal.user().id)
-        .await
-        .map_err(service_err)?;
-    let mut tracks = guests::tracks_for(state, &Urls::for_principal(principal), &[placed.recording]).await?;
-    let track = tracks.remove(&placed.recording).ok_or(ApiError::NotFound("track"))?;
-    Ok(Materialised { owned_song: false, track })
 }
 
 pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitDto {

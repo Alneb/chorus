@@ -19,8 +19,7 @@ pub use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, Credited, KnownRelea
 pub use chorus_store::KnownArtist;
 // accounts
 pub use chorus_store::{
-    DeviceRow, Disabled, Followed, GuestAlbum, GuestTrack, PasswordRow, Says, SessionMethod, SessionRow, UserRow,
-    UserSummary,
+    DeviceRow, Disabled, Followed, PasswordRow, Says, SessionMethod, SessionRow, UserRow, UserSummary,
 };
 // catalogue
 pub use chorus_store::{

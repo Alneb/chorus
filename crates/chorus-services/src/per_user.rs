@@ -12,9 +12,9 @@ use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistInStep, ArtistRow, Bookmark, GenreAtHour, GuestAlbum, GuestTrack, Heard, HeardFamily, HeardQuery,
-    HourOfWeek, KeptGuess, ListenDelivery, ListenOrder, ListenRange, ListenStats, ListenStep, Mark, MarkEvent,
-    Personal, Played, PlayedOf, Recap, RecapQuery, SongHistory, StatsQuery, StoredLike, StoredListen, TrackRow,
+    AlbumRow, ArtistInStep, ArtistRow, Bookmark, GenreAtHour, Heard, HeardFamily, HeardQuery, HourOfWeek, KeptGuess,
+    ListenDelivery, ListenOrder, ListenRange, ListenStats, ListenStep, Mark, MarkEvent, Personal, Played, PlayedOf,
+    Recap, RecapQuery, SongHistory, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -68,10 +68,6 @@ impl PerUser<'_> {
         fn bookmarks(user: UserId) -> Vec<Bookmark>;
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
         fn likes_after(user: UserId, skip: u32, limit: u32) -> Vec<StoredLike>;
-        /// Those of these songs a guest reached, as they play for them.
-        fn guest_tracks(guest: UserId, recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, GuestTrack>;
-        /// The albums a guest saved, the last one first.
-        fn guest_albums(guest: UserId) -> Vec<GuestAlbum>;
         /// The albums the user played, recently or most [G-116].
         fn heard_albums(user: UserId, q: HeardQuery) -> Vec<Heard<AlbumRow>>;
         fn heard_songs(user: UserId, q: HeardQuery) -> Vec<Heard<TrackRow>>;
@@ -130,8 +126,6 @@ impl PerUser<'_> {
         fn set_exclusion(user: UserId, scope: ExclusionScope, target: Target, on: bool) -> bool;
         /// Keep a place in a song, instead of the one they had there.
         fn put_bookmark(user: UserId, track: TrackId, position_ms: u32, comment: Option<&str>) -> ();
-        fn add_guest_album(guest: UserId, album: &GuestAlbum) -> ();
-        fn remove_guest_album(guest: UserId, at: &str) -> ();
         fn delete_bookmark(user: UserId, track: TrackId) -> bool;
     }
 }

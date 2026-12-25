@@ -77,18 +77,8 @@ impl WriteTx {
 }
 
 impl Store {
-    /// What something is called. A playlist the user may not see isn't there, nor to a guest a song they never
-    /// reached.
+    /// What something is called. A playlist the user may not see isn't there.
     pub async fn name_of(&self, user: UserId, what: Named) -> Result<String> {
-        if let Named::Track(t) = what
-            && self.is_guest(user).await?
-        {
-            let own = sqlx::query_scalar(
-                "SELECT g.title FROM track t JOIN guest_song g ON g.recording_id = t.recording_id AND g.user_id = ? WHERE t.id = ?",
-            );
-            let name = own.bind(user.raw()).bind(t.raw()).fetch_optional(self.reader()).await?;
-            return name.ok_or(StoreError::NotFound("item"));
-        }
         let (from, id) = match what {
             Named::Artist(a) => ("SELECT text FROM artist_alias WHERE is_primary = 1 AND artist_id = ?", a.raw()),
             Named::Track(t) => ("SELECT title FROM track WHERE id = ?", t.raw()),
@@ -367,28 +357,6 @@ pub(crate) mod tests {
         }
         let mains = store.main_artists(Named::Album(Id::from_raw(album)), 5).await.unwrap();
         assert_eq!(mains.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Burial"]);
-    }
-
-    #[tokio::test]
-    async fn a_guest_is_told_nothing_of_a_song_they_never_reached() {
-        let (store, _dir) = store().await;
-        let (_, a, _) = two_tracks(&store).await;
-        let artist = burial(&store).await;
-        let mut tx = store.write().await.unwrap();
-        let guest = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(
-            store.radio_candidates(guest, &[artist]).await.unwrap().len(),
-            2,
-            "a member's radio plays the library"
-        );
-        let mut tx = store.write().await.unwrap();
-        tx.set_guest(guest, true).await.unwrap();
-        tx.commit().await.unwrap();
-        let named = store.named(&[a.uuid()]).await.unwrap()[&a.uuid()];
-        assert!(store.name_of(guest, named).await.is_err());
-        assert!(!store.guest_met(guest, artist).await.unwrap());
-        assert_eq!(store.radio_candidates(guest, &[artist]).await.unwrap(), []);
     }
 
     /// The start of a play is the app's word, and its clock may be behind.

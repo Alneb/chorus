@@ -33,6 +33,8 @@ struct Two {
     /// Their device keys.
     anns: String,
     bens: String,
+    /// Cat's, who is a guest: a library that holds nothing.
+    cats: String,
     dir: tempfile::TempDir,
 }
 
@@ -53,6 +55,8 @@ impl Two {
         let ann = tx.create_user(&UserName::parse("ann").unwrap(), true).await.unwrap();
         let ben = tx.create_user(&UserName::parse("ben").unwrap(), false).await.unwrap();
         assert!(tx.use_library(ben, library).await.unwrap());
+        let cat = tx.create_user(&UserName::parse("cat").unwrap(), false).await.unwrap();
+        assert!(tx.set_guest(cat, true).await.unwrap());
         let folder = tx.add_dir_of(Some(library), "/libraries/ben", "Ben").await.unwrap();
         tx.commit().await.unwrap();
         let scan = store.begin_scan(folder).await.unwrap();
@@ -65,9 +69,10 @@ impl Two {
 
         let anns = scopes::key(&store, ann, "Ann's phone", Scope::ALL).await;
         let bens = scopes::key(&store, ben, "Ben's phone", Scope::ALL).await;
+        let cats = scopes::key(&store, cat, "Cat's phone", Scope::ALL).await;
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
         state.search = Search::once(store.clone()).await.unwrap();
-        Self { app: router(Arc::new(state)), store, ben, anns, bens, dir }
+        Self { app: router(Arc::new(state)), store, ben, anns, bens, cats, dir }
     }
 
     async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
@@ -94,13 +99,29 @@ fn silent(what: &str, text: &str) {
 async fn nothing_that_lists_names_what_another_library_has() {
     let t = Two::new().await;
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
-    let mut answered = 0;
-    for op in scopes::operations(&spec).iter().filter(|op| op.method == "GET" && op.path != "/api/events") {
-        let (status, body) = common::call_bytes(&t.app, req("GET", &op.path, &t.bens, None)).await;
-        silent(&op.path, &String::from_utf8_lossy(&body));
-        answered += u32::from(status.is_success());
+    for who in [&t.bens, &t.cats] {
+        let mut answered = 0;
+        for op in scopes::operations(&spec).iter().filter(|op| op.method == "GET" && op.path != "/api/events") {
+            let (status, body) = common::call_bytes(&t.app, req("GET", &op.path, who, None)).await;
+            silent(&op.path, &String::from_utf8_lossy(&body));
+            answered += u32::from(status.is_success());
+        }
+        assert!(answered > 40, "only {answered} operations answered: does the walk still ask rightly?");
     }
-    assert!(answered > 40, "only {answered} operations answered: does the walk still ask rightly?");
+}
+
+/// A guest's pages are there, and empty.
+#[tokio::test]
+async fn a_guests_library_is_empty() {
+    let t = Two::new().await;
+    for uri in ["/api/library/tracks", "/api/library/albums", "/api/library/artists"] {
+        let (status, text) = t.ask(&t.cats, "GET", uri, None).await;
+        assert_eq!((status, &json_of(&text)["items"]), (StatusCode::OK, &json!([])), "{uri}: {text}");
+    }
+    for q in ["zephyrine", "common", "marrow"] {
+        let (status, text) = t.ask(&t.cats, "GET", &format!("/api/search?q={q}"), None).await;
+        assert_eq!((status, &json_of(&text)["tracks"]), (StatusCode::OK, &json!([])), "{q}: {text}");
+    }
 }
 
 #[tokio::test]
@@ -179,9 +200,9 @@ async fn a_page_opened_by_its_address_names_no_file_of_another_library() {
         .filter(|op| op.method == "GET" && op.path.contains(scopes::NOWHERE) && !op.path.starts_with("/api/admin/"))
         .map(|op| op.path)
         .collect();
-    let (mut bens, mut anns, mut heard) = (0, 0, BTreeSet::new());
+    let (mut bens, mut cats, mut anns, mut heard) = (0, 0, 0, BTreeSet::new());
     // The addresses each is given to play songs at.
-    let (mut to_play, mut hers_to_play) = (BTreeSet::new(), BTreeSet::new());
+    let (mut to_play, mut cats_to_play, mut hers_to_play) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let playable = |text: &str, out: &mut BTreeSet<String>| {
         words_in(&serde_json::from_str(text).unwrap_or_default(), |s| s.starts_with("/stream/"), out);
     };
@@ -193,11 +214,13 @@ async fn a_page_opened_by_its_address_names_no_file_of_another_library() {
                 let text = String::from_utf8_lossy(&body).into_owned();
                 (status.is_success(), places.iter().any(|p| text.contains(p.as_str())), text)
             };
-            let (answered, leaks, text) = names(&t.bens).await;
-            assert!(!leaks, "{uri} says where Ann's file is: {text}");
-            assert!(!text.contains(bytes), "{uri} sends Ann's file: {text}");
-            playable(&text, &mut to_play);
-            bens += u32::from(answered);
+            for (who, answers, urls) in [(&t.bens, &mut bens, &mut to_play), (&t.cats, &mut cats, &mut cats_to_play)] {
+                let (answered, leaks, text) = names(who).await;
+                assert!(!leaks, "{uri} says where Ann's file is: {text}");
+                assert!(!text.contains(bytes), "{uri} sends Ann's file: {text}");
+                playable(&text, urls);
+                *answers += u32::from(answered);
+            }
             let (_, told, text) = names(&t.anns).await;
             playable(&text, &mut hers_to_play);
             anns += u32::from(told);
@@ -206,7 +229,7 @@ async fn a_page_opened_by_its_address_names_no_file_of_another_library() {
             }
         }
     }
-    assert!(bens > 20, "only {bens} pages opened: does the walk still ask rightly?");
+    assert!(bens > 20 && cats > 20, "only {bens} and {cats} pages opened: does the walk still ask rightly?");
     assert!(anns > 0, "Ann is told where hers are, or this shows nothing");
     assert!(heard.contains("/api/library/albums/…/archive"), "Ann is sent her files, or this shows nothing: {heard:?}");
     assert!(!to_play.is_empty(), "Ben has a song that Ann has too");

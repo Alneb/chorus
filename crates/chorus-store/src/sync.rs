@@ -133,25 +133,6 @@ impl Store {
         rows.into_iter().map(Row::entry).collect()
     }
 
-    /// [`Self::changes_since`] for a guest: their own changes, nothing shared, and no playlist of somebody
-    /// else's (one shared with them before they were a guest).
-    pub async fn guest_changes_since(&self, user: Id<User>, since: i64, limit: u32) -> Result<Vec<ChangeEntry>> {
-        let user = user.raw();
-        let rows = sqlx::query_as!(
-            Row,
-            r#"SELECT seq AS "seq!: i64", at, body, uid FROM change
-               WHERE user_id = ?2 AND seq > ?1
-                 AND NOT (entity = 'playlist' AND EXISTS (SELECT 1 FROM playlist p WHERE p.uuid = uid AND p.owner_id <> ?2))
-               ORDER BY seq LIMIT ?3"#,
-            since,
-            user,
-            limit,
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(Row::entry).collect()
-    }
-
     /// What waits after `since` for `user` (the WebSocket asks this before pushing, so one user's
     /// private activity never wakes another user's clients).
     pub async fn waiting_since(&self, user: Id<User>, since: i64) -> Result<Waiting> {

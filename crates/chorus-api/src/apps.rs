@@ -18,7 +18,7 @@ use chorus_wire::sync::SyncPush;
 use crate::extract::{Json, Path};
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, ErrorBody, Open, Principal, guests};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// The songs an app is handed at most: it asks for all of them in one address, which login gates and proxies
 /// cut off at some 8,000 letters.
@@ -37,7 +37,7 @@ pub(crate) async fn shown(
     }
     let devices = state.svc().accounts().devices_of(who.user().id).await.map_err(service_err)?;
     let songs: Vec<_> = apps.iter().map(|a| a.recording).collect();
-    let songs = guests::tracks_for(state, &Urls::for_principal(who), &songs).await?;
+    let songs = crate::song::tracks_for(state, &Urls::for_principal(who), &songs).await?;
     let now = chorus_services::scrobble::now();
     let app = |a: &App| {
         let device = devices.iter().find(|d| d.id == a.device && !d.revoked)?;
@@ -64,7 +64,7 @@ pub(crate) async fn shown(
 }
 
 /// The user, and their own device `uid`.
-async fn own(state: &ApiState, auth: &Open<PlaylistsScope>, uid: DeviceUid) -> Result<(UserId, DeviceId), ApiError> {
+async fn own(state: &ApiState, auth: &Authed<PlaylistsScope>, uid: DeviceUid) -> Result<(UserId, DeviceId), ApiError> {
     let user = auth.principal.user().id;
     let device = state.svc().accounts().device_by_uid(uid).await.map_err(service_err)?;
     let device = device.filter(|d| d.user.id == user).ok_or(ApiError::NotFound("device"))?;
@@ -81,7 +81,7 @@ async fn own(state: &ApiState, auth: &Open<PlaylistsScope>, uid: DeviceUid) -> R
         (status = 409, body = ErrorBody, description = "it plays nothing now, or can't be controlled")))]
 pub async fn steer(
     State(state): State<Arc<ApiState>>,
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     Path(device): Path<DeviceUid>,
     Json(order): Json<Remote>,
 ) -> Result<StatusCode, ApiError> {
@@ -100,7 +100,7 @@ pub async fn steer(
         (status = 409, body = ErrorBody, description = "the queue is empty, or the app can't be controlled")))]
 pub async fn hand(
     State(state): State<Arc<ApiState>>,
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     Path(device): Path<DeviceUid>,
 ) -> Result<StatusCode, ApiError> {
     let (user, device) = own(&state, &auth, device).await?;
@@ -129,7 +129,7 @@ pub async fn hand(
         (status = 409, body = ErrorBody, description = "it plays nothing now, or doesn't tell its queue")))]
 pub async fn take(
     State(state): State<Arc<ApiState>>,
-    auth: Open<PlaylistsScope>,
+    auth: Authed<PlaylistsScope>,
     Path(device): Path<DeviceUid>,
 ) -> Result<Json<PastQueueSongs>, ApiError> {
     let (user, device) = own(&state, &auth, device).await?;

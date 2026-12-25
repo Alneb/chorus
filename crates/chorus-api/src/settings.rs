@@ -22,7 +22,7 @@ use chorus_wire::settings::{
 use crate::found::Found;
 
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
     UserSettingsDto {
@@ -41,7 +41,7 @@ const fn dto(s: UserSettings) -> UserSettingsDto {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = UserSettingsDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn get(
-    auth: Open<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
     let s = state.svc().settings().user_settings(auth.principal.user().id).await.map_err(service_err)?;
@@ -54,7 +54,7 @@ pub async fn get(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = UserSettingsDto), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn patch(
-    auth: Open<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<UserSettingsPatch>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {

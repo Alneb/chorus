@@ -15,8 +15,9 @@ use chorus_wire::song::SongIs;
 
 use crate::discover::hit_dto;
 use crate::found::uid_map;
-use crate::guests;
+use crate::library::track_dto;
 use crate::media::Urls;
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState};
 
 /// What a page of rows needs to answer each: the tracks that play the recordings it names (linked
@@ -26,6 +27,16 @@ pub(crate) struct Songs<'a> {
     tracks: HashMap<Id<Recording>, TrackDto>,
     uids: HashMap<Id<Recording>, RecordingUid>,
     now: UnixMs,
+}
+
+/// The track each of `recordings` plays as. One that plays nothing is absent.
+pub(crate) async fn tracks_for(
+    state: &ApiState,
+    urls: &Urls,
+    recordings: &[Id<Recording>],
+) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
+    let rows = state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?;
+    Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
 }
 
 impl<'a> Songs<'a> {
@@ -38,10 +49,8 @@ impl<'a> Songs<'a> {
         let mut named: Vec<Id<Recording>> = recordings.into_iter().collect();
         named.sort_unstable();
         named.dedup();
-        let tracks = guests::tracks_for(state, urls, &named).await?;
-        // A song a guest never reached stays unknown, not "there but silent".
-        let silent: Vec<_> =
-            named.iter().copied().filter(|r| urls.guest().is_none() && !tracks.contains_key(r)).collect();
+        let tracks = tracks_for(state, urls, &named).await?;
+        let silent: Vec<_> = named.iter().copied().filter(|r| !tracks.contains_key(r)).collect();
         let uids = uid_map(state, &silent).await?;
         Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })
     }

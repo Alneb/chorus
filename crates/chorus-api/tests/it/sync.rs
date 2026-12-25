@@ -301,8 +301,8 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
     assert!(quiet.is_none(), "not even an administrator is sent another's streams: {quiet:?}");
 }
 
-/// A guest hears of their own lists, devices and streams, and of nothing that happens in the library or
-/// to anybody else.
+/// A guest hears of their own lists, devices and streams, and of what is shared with them; of the library that songs
+/// are away, and nothing of anybody else.
 #[tokio::test]
 async fn a_guest_is_told_of_their_own_changes_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -336,19 +336,15 @@ async fn a_guest_is_told_of_their_own_changes_alone() {
         page
     };
     let page = told("").await;
-    let changes: Vec<_> =
-        page["changes"].as_array().unwrap().iter().map(|c| (c["entity"].clone(), c["id"].clone())).collect();
+    let all = page["changes"].as_array().unwrap();
+    assert!(all.iter().filter(|c| c["entity"] == "recording").all(|c| c["away"] == true), "{page}");
+    let changes: Vec<_> = all.iter().map(|c| (c["entity"].clone(), c["id"].clone())).collect();
     let (phone, own_id) = (store.device(phone).await.unwrap().unwrap().uid, store.uid_of(own).await.unwrap().unwrap());
-    assert_eq!(
-        changes,
-        [
-            (json!("device"), json!(phone)),
-            (json!("playlist"), json!(own_id)),
-            // That they are a guest now.
-            (json!("settings"), json!(null)),
-        ],
-        "theirs, and nothing else: {page}"
-    );
+    let shared_id = store.uid_of(shared).await.unwrap().unwrap();
+    for theirs in [("device", json!(phone)), ("playlist", json!(own_id)), ("playlist", json!(shared_id))] {
+        assert!(changes.contains(&(json!(theirs.0), theirs.1.clone())), "{theirs:?} is not in {page}");
+    }
+    assert_eq!(changes.iter().filter(|(entity, _)| entity == "device").count(), 1, "nobody else's: {page}");
     assert_eq!(page["cursor"], page["latest"]);
     let (_, all) = sync(&app, &owners, "").await;
     assert!(all["changes"].as_array().unwrap().iter().any(|c| c["entity"] == "recording"), "{all}");
@@ -373,16 +369,6 @@ async fn a_guest_is_told_of_their_own_changes_alone() {
     let mut ws = socket(&key).await;
     ws.send(announce("the guest's")).await.unwrap();
     assert_eq!(players(&mut ws).await, ["the guest's"], "the owner's player isn't theirs");
-
-    // The owner's library, playlists and downloads move; the guest's socket stays still.
-    let mut tx = store.write().await.unwrap();
-    tx.set_loudness(Id::from_raw(1), None).await.unwrap();
-    tx.upsert_local_file(&crate::connect::track(2), scan).await.unwrap();
-    tx.rename_playlist(owner, shared, "Shared, renamed").await.unwrap();
-    tx.ask_downloads(owner, &[Id::from_raw(1)], None).await.unwrap();
-    tx.commit().await.unwrap();
-    let quiet = anything_but(&mut ws, &["devices", "player", "welcome", "hello"], Duration::from_secs(2)).await;
-    assert!(quiet.is_none(), "{quiet:?}");
 
     let mut tx = store.write().await.unwrap();
     tx.rename_playlist(friend, own, "Ours").await.unwrap();
@@ -412,25 +398,6 @@ where
             return names;
         }
     }
-}
-
-/// The next message of a kind not in `known`; `None` when none came in time.
-async fn anything_but<S>(ws: &mut S, known: &[&str], wait: Duration) -> Option<Value>
-where
-    S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
-{
-    let found = async {
-        while let Some(Ok(msg)) = ws.next().await {
-            if let Message::Text(t) = msg {
-                let v: Value = serde_json::from_str(&t).unwrap();
-                if !known.iter().any(|k| v["type"] == *k) {
-                    return Some(v);
-                }
-            }
-        }
-        None
-    };
-    tokio::time::timeout(wait, found).await.ok().flatten()
 }
 
 /// A page never sees the socket's pings, so the server says in words that it is there; an app sees them.

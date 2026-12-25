@@ -56,7 +56,7 @@ use uuid::Uuid;
 
 use crate::feeds::Feeds;
 use crate::service_call::internal;
-use crate::{ApiError, ApiState, Open, Principal, guests, principal};
+use crate::{ApiError, ApiState, Authed, Principal, principal};
 
 /// Default and maximum page size of `/api/sync`.
 const DEFAULT_LIMIT: u32 = 500;
@@ -103,7 +103,7 @@ pub struct SyncQuery {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = SyncPage)))]
 pub async fn changes(
-    auth: Open<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SyncQuery>,
 ) -> Result<Json<SyncPage>, ApiError> {
@@ -147,12 +147,11 @@ pub async fn changes(
     }))
 }
 
-/// Another number for each way of holding less than everything (a guest, a key that may not read the
-/// lists) and for each library: when that changes, no change in the log says so, and the client copies afresh.
+/// Another number for a key that may not read the lists, and for each library (a guest's too): when that changes, no
+/// change in the log says so, and the client copies afresh.
 fn sees(state: &ApiState, p: &Principal) -> u32 {
-    let less = [guests::guest(p).is_some(), !p.holds(Scope::Playlists)];
-    let less: u32 = less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum();
-    less | state.svc().library_here() << 2
+    // The lowest bit was a guest's, whose copy held nothing of the catalogue.
+    u32::from(!p.allows(Scope::Playlists)) << 1 | state.svc().library_here() << 2
 }
 
 /// A cursor's mark: when the change it names was committed.
@@ -167,34 +166,25 @@ async fn same_history(state: &ApiState, cursor: i64, mark: Option<i64>) -> choru
     Ok(mark_of(state, cursor).await?.is_none_or(|at| at == mark))
 }
 
-/// What changed after `since` for `p`: shared changes and their own, or for a guest their own alone.
+/// What changed after `since` for `p`: shared changes and their own.
 async fn told_since(
     state: &ApiState,
     p: &Principal,
     since: i64,
     limit: u32,
 ) -> chorus_services::error::Result<Vec<ChangeEntry>> {
-    let log = state.svc().sync();
-    match guests::guest(p) {
-        Some(guest) => log.guest_changes_since(guest, since, limit).await,
-        None => log.changes_since(p.user().id, since, limit).await,
-    }
+    state.svc().sync().changes_since(p.user().id, since, limit).await
 }
 
-/// What waits after `since` for `p`. A guest has few changes, so theirs are read.
+/// What waits after `since` for `p`.
 async fn waiting(state: &ApiState, p: &Principal, since: i64) -> chorus_services::error::Result<Waiting> {
-    if guests::guest(p).is_none() {
-        return state.svc().sync().waiting_since(p.user().id, since).await;
-    }
-    let own = told_since(state, p, since, MAX_LIMIT).await?;
-    Ok(if own.iter().any(|e| guests::told(&e.change)) { Waiting::Changes } else { Waiting::Nothing })
+    state.svc().sync().waiting_since(p.user().id, since).await
 }
 
 /// Drop the changes this credential's scopes may not read (a library-only key learns nothing
 /// about the queue). The cursor still advances past them.
 fn readable(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeEntry> {
-    let guest = guests::guest(p).is_some();
-    entries.into_iter().filter(|e| p.holds(e.change.read_scope()) && (!guest || guests::told(&e.change))).collect()
+    entries.into_iter().filter(|e| p.allows(e.change.read_scope())).collect()
 }
 
 /// What of `entries` this account may be told, as it is told. What is of another library alone is named as away: this
@@ -308,7 +298,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         (status = 401, body = crate::ErrorBody),
         (status = 403, body = crate::ErrorBody, description = "a browser session from another origin")))]
 pub async fn events(
-    auth: Open<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
@@ -499,7 +489,7 @@ async fn greet(socket: &mut WebSocket, who: &Principal) -> Result<(), Closed> {
 
 /// Pass on what the hub says. The queue is read with the `playlists` scope, here as over REST.
 async fn relay(socket: &mut WebSocket, who: &Principal, out: ConnectOut) -> Result<(), Closed> {
-    if matches!(out, ConnectOut::Queue { .. }) && !who.holds(Scope::Playlists) {
+    if matches!(out, ConnectOut::Queue { .. }) && !who.allows(Scope::Playlists) {
         return Ok(());
     }
     send(socket, &Push::Connect(out)).await
@@ -555,7 +545,7 @@ impl Curation {
 /// A Connect message from the client. Controlling playback needs the `playlists` scope (the
 /// queue's scope); merely watching (the socket itself) needs only `library`.
 fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
-    if !who.holds(Scope::Playlists) {
+    if !who.allows(Scope::Playlists) {
         return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
     }
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
@@ -580,7 +570,7 @@ async fn still_allowed(
 ) -> Result<Principal, Closed> {
     if let Ok(now) = principal(state, headers, peer).await
         && now.user().id == who.user().id
-        && now.holds(Scope::Library)
+        && now.allows(Scope::Library)
     {
         return Ok(now);
     }

@@ -59,9 +59,9 @@ async fn what_is_kept_plays_with_no_network() {
     session.shutdown().await;
 }
 
-/// GUESTS.md: a guest takes no files. What a member kept goes when they become one, and asking for more keeps nothing.
+/// GUESTS.md: a guest keeps songs on their device as anybody does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_guests_device_keeps_no_music() {
+async fn a_guests_device_keeps_songs() {
     let server = support::start().await;
     crate::audio::write_tracks(&server, 48_000, 96_000);
     let mut tx = server.store.write().await.unwrap();
@@ -79,25 +79,6 @@ async fn a_guests_device_keeps_no_music() {
     session.offline.pin(Pin::Track(song), true).await.unwrap();
     until(&session.offline.view(), "a member's song here", |v| v.here.contains(&song)).await;
 
-    let mut tx = server.store.write().await.unwrap();
-    assert!(tx.set_guest(friend, true).await.unwrap());
-    tx.commit().await.unwrap();
-    session.offline.retry();
-    let view = session.offline.view();
-    until(&view, "nothing here", |v| v.here.is_empty() && v.pins.is_empty() && v.bytes == 0).await;
-    let files = session.mirror_path.parent().unwrap().join("files");
-    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0);
-
-    let mirror = session.client.reads();
-    session.offline.pin(Pin::Track(song), true).await.unwrap();
-    for _ in 0..100 {
-        if mirror.pins().await.unwrap().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(mirror.pins().await.unwrap().is_empty(), "it isn't even remembered");
-    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0);
     session.shutdown().await;
 }
 

@@ -243,25 +243,6 @@ impl Playlists<'_> {
             .collect())
     }
 
-    /// [`Self::new_entries`] of a guest's, described in the names they know.
-    pub async fn new_entries_of_guest(&self, guest: UserId, recordings: &[RecordingId]) -> Result<Vec<NewEntry>> {
-        let known = self.store.guest_tracks(guest, recordings).await?;
-        Ok(recordings
-            .iter()
-            .filter_map(|r| {
-                let song = known.get(r)?.song.clone();
-                let hints = EntryHints {
-                    title: Some(song.title),
-                    artist: Some(song.artist),
-                    album: song.album,
-                    duration_ms: song.duration_ms,
-                    ..EntryHints::default()
-                };
-                Some(NewEntry { matched: EntryMatch::Resolved(*r), hints })
-            })
-            .collect())
-    }
-
     /// Find the stream an unmatched entry names [G-318]. A sure one gets its place in the library
     /// and, when the person may edit the playlist, is kept as the entry's match (in its history,
     /// so it can be taken back); otherwise it only plays for them. Without a sure one, the best

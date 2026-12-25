@@ -198,8 +198,6 @@ pub use following::{Followed, Follows, Says};
 pub use genre::{GenreRow, genre_key};
 pub use genre_words::{Unplaced, WordsAbout};
 pub use guess::KeptGuess;
-pub use guest::{GuestSong, GuestTrack};
-pub use guest_album::GuestAlbum;
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery, Played, PlayedOf};
 pub use holes::{Hole, HoledAlbum};
 pub use identify::IdentifyReport;

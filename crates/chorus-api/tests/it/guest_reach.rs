@@ -15,7 +15,6 @@ use chorus_domain::lyrics::{LyricsKind, Version};
 use chorus_domain::scope::Scope;
 use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover, StreamCache};
-use chorus_services::library::GUEST_SONGS_AN_HOUR;
 use chorus_store::testutil::{DIR, add_file, file};
 use chorus_store::{Actor, Decision, MergeKind, Store};
 use http_body_util::BodyExt;
@@ -91,140 +90,6 @@ impl World {
         let hit = self.hit(who, title).await;
         self.ok(who, "POST", "/api/discover/materialise", Some(hit)).await["track"].clone()
     }
-
-    /// The library's one album.
-    async fn owners_album(&self) -> String {
-        let track = self.store.track(self.hidden[0].1).await.unwrap().unwrap();
-        self.store.uid_of(track.album_id).await.unwrap().unwrap().to_string()
-    }
-
-    async fn merge(&self, kind: MergeKind, from: i64, into: i64) {
-        let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
-        let mut tx = self.store.write().await.unwrap();
-        tx.merge(kind, from, into, &why).await.unwrap();
-        tx.commit().await.unwrap();
-    }
-}
-
-const NOWHERE: &str = "01890000-0000-7000-8000-000000000001";
-
-/// An id of the library's and one that is nowhere get the same answer, word for word, from everything that
-/// takes a song's id; so does one that was merged away.
-#[tokio::test]
-async fn a_song_out_of_reach_reads_like_one_that_is_nowhere() {
-    let w = World::new().await;
-    let mine = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
-    let into = format!("/api/playlists/{}/entries", mine["id"].as_str().unwrap());
-    let [there, gone] = w.hidden;
-    let song = w.store.uid_of(there.0).await.unwrap().unwrap().to_string();
-    let track = w.store.uid_of(there.1).await.unwrap().unwrap().to_string();
-    let (gone_song, gone_track) =
-        (w.store.uid_of(gone.0).await.unwrap().unwrap(), w.store.uid_of(gone.1).await.unwrap().unwrap());
-    w.merge(MergeKind::Recording, gone.0.raw(), there.0.raw()).await;
-
-    let now = chorus_services::scrobble::now().0;
-    let play = json!({"play": "00000000-0000-4000-8000-000000000009", "track": "ID", "seq": 0, "at": now,
-        "event": {"kind": "started", "at": 0}});
-    let of_songs = [
-        ("GET", "/api/library/recordings/ID/lyrics", None),
-        ("POST", "/api/library/recordings/ID/lyrics/fetch", None),
-        ("PUT", "/api/likes/ID", Some(json!({"feeling": "love"}))),
-        ("DELETE", "/api/likes/ID", None),
-        ("POST", into.as_str(), Some(json!({"recordings": ["ID"]}))),
-    ];
-    let of_tracks = [
-        ("GET", "/api/library/tracks/ID", None),
-        ("GET", "/api/library/tracks/ID/look-up", None),
-        ("GET", "/api/library/tracks/ID/skips", None),
-        ("GET", "/api/library/tracks/ID/waveform", None),
-        ("POST", "/api/queue", Some(json!({"expect": 0, "op": {"op": "append", "tracks": ["ID"]}}))),
-        ("POST", "/api/plays", Some(json!({"events": [play]}))),
-    ];
-    let answer = async |(method, uri, body): &(&str, &str, Option<Value>), id: &str| {
-        let body = body.as_ref().map(|b| common::json_of(&b.to_string().replace("ID", id)));
-        let (status, text) = common::call(&w.app, req(method, &uri.replace("ID", id), &w.guest, body.as_ref())).await;
-        (status, text.replace(id, "ID"))
-    };
-    let (gone_song, gone_track) = (gone_song.to_string(), gone_track.to_string());
-    let asked = of_songs.iter().map(|op| (op, [&song, &gone_song]));
-    let mut told = Vec::new();
-    for (op, ids) in asked.chain(of_tracks.iter().map(|op| (op, [&track, &gone_track]))) {
-        let nowhere = answer(op, NOWHERE).await;
-        assert!(nowhere.0.is_client_error(), "{} {}: {nowhere:?}", op.0, op.1);
-        for id in ids {
-            let here = answer(op, id).await;
-            if here != nowhere {
-                told.push(format!("{} {}: {here:?}, and nowhere {nowhere:?}", op.0, op.1));
-            }
-        }
-    }
-    assert!(told.is_empty(), "{}", told.join("\n"));
-}
-
-/// A song they did reach goes on under the id they have when it is merged into one of the library's.
-#[tokio::test]
-async fn a_guests_own_song_is_followed_through_a_merge() {
-    let w = World::new().await;
-    let track = w.open(&w.guest, "Karma Police").await;
-    let song = track["recording"].as_str().unwrap();
-    let id =
-        w.store.resolve_uid(chorus_domain::id::Uid::<Recording>::parse(song).unwrap()).await.unwrap().id().unwrap();
-    w.merge(MergeKind::Recording, id.raw(), w.hidden[0].0.raw()).await;
-    let into = w.store.uid_of(w.hidden[0].0).await.unwrap().unwrap();
-
-    let old = req("PUT", &format!("/api/likes/{song}"), &w.guest, Some(&json!({"feeling": "love"})));
-    let answer = w.app.clone().oneshot(old).await.unwrap();
-    assert_eq!(answer.status(), StatusCode::PERMANENT_REDIRECT);
-    assert_eq!(answer.headers()[header::LOCATION].to_str().unwrap(), format!("/api/likes/{into}"));
-    w.ok(&w.guest, "PUT", &format!("/api/likes/{into}"), Some(json!({"feeling": "love"}))).await;
-    let likes = w.ok(&w.guest, "GET", "/api/likes", None).await;
-    assert_eq!((&likes[0]["title"], &likes[0]["artist"]), (&json!("Karma Police"), &json!("Radiohead")));
-}
-
-/// What was done to a guest's playlist is told in the names they know, whatever the library calls the songs.
-#[tokio::test]
-async fn a_playlists_history_names_songs_as_the_guest_found_them() {
-    let w = World::new().await;
-    let track = w.open(&w.guest, "Archangel").await;
-    let other = w.open(&w.guest, "Karma Police").await;
-    let corrected = format!("/api/library/recordings/{}", track["recording"].as_str().unwrap());
-    w.ok(&w.owner, "PATCH", &corrected, Some(json!({"title": "What the owner calls it"}))).await;
-
-    let mine = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
-    let mine = format!("/api/playlists/{}", mine["id"].as_str().unwrap());
-    let both = json!({"recordings": [track["recording"], other["recording"]]});
-    w.ok(&w.guest, "POST", &format!("{mine}/entries"), Some(both)).await;
-    let first = w.ok(&w.guest, "GET", &mine, None).await["entries"][0]["id"].clone();
-    w.ok(&w.guest, "POST", &format!("{mine}/entries/move"), Some(json!({"entry": first}))).await;
-    let said = async || {
-        let history = w.ok(&w.guest, "GET", &format!("{mine}/history"), None).await;
-        let items = history["items"].as_array().unwrap().clone();
-        items.iter().map(|e| (e["op"].clone(), e["song"].clone())).collect::<Vec<_>>()
-    };
-    let found = json!("Archangel");
-    assert_eq!(said().await, [(json!("moved"), found.clone()), (json!("added"), found.clone())]);
-    w.ok(&w.guest, "POST", &format!("{mine}/entries/remove"), Some(json!({"entries": [first]}))).await;
-    assert_eq!(said().await[0], (json!("removed"), found));
-}
-
-/// The hour's songs are counted one by one, also when all are asked for at the same moment.
-#[tokio::test]
-async fn a_guests_songs_are_counted_when_asked_for_all_at_once() {
-    let many = GUEST_SONGS_AN_HOUR + 10;
-    let named: Vec<_> = (0..many).map(|n| (format!("heapsong{n:03}"), format!("Heap song {n:03}"))).collect();
-    let songs: Vec<_> = named.iter().map(|(id, title)| (id.as_str(), title.as_str(), "Many Songs", 200)).collect();
-    let w = World::of(&songs).await;
-    let mut hits = Vec::new();
-    for (_, title) in &named {
-        hits.push(w.hit(&w.guest, title).await);
-    }
-    let asked = hits.into_iter().map(|hit| w.ask(&w.guest, "POST", "/api/discover/materialise", Some(hit)));
-    let answers = futures_util::future::join_all(asked).await;
-    let count = |s: StatusCode| answers.iter().filter(|(status, _)| *status == s).count();
-    assert_eq!(
-        (count(StatusCode::OK), count(StatusCode::CONFLICT)),
-        (usize::try_from(GUEST_SONGS_AN_HOUR).unwrap(), 10)
-    );
 }
 
 /// A song that is here since somebody played it plays for a guest without saying so, or since when.
@@ -296,14 +161,12 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
     let (held, not) = (w.open(&w.guest, "Archangel").await, w.open(&w.guest, "Karma Police").await);
     let fields = |t: &Value| t.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert_eq!(fields(&held), fields(&not));
-    for field in ["streamed", "codec", "codec_known", "bitrate_kbps", "loudness", "artist_id", "number"] {
+    for field in ["streamed", "codec", "codec_known", "loudness"] {
         assert_eq!(held[field], not[field], "{field}");
     }
-    assert_ne!(held["album_id"], json!(w.owners_album().await), "nor which album of the library it is on");
 
     let (status, headers, bytes) = play(&w, &held, None).await;
     assert!(status.is_success() && bytes.starts_with(OGG), "{status} {:?}", bytes.get(..4));
-    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
     for tells in [header::LAST_MODIFIED, header::ETAG, header::CONTENT_DISPOSITION] {
         assert!(!headers.contains_key(&tells), "{tells}");
     }

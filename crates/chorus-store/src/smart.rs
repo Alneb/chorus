@@ -59,12 +59,11 @@ impl Store {
         rules.as_deref().map(read).transpose()
     }
 
-    /// Every smart playlist to fill, one person's together. Not a guest's (rules draw from the whole
-    /// library, which a guest doesn't see).
+    /// Every smart playlist to fill, one person's together.
     pub async fn smart_playlists(&self) -> Result<Vec<SmartPlaylist>> {
         let rows = sqlx::query!(
             r#"SELECT p.id AS "id!: i64", p.owner_id AS "owner!: i64", p.rules AS "rules!: String" FROM playlist p
-               JOIN user u ON u.id = p.owner_id AND u.guest = 0 AND u.disabled_at IS NULL
+               JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL
                WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id"#
         )
         .fetch_all(self.reader())

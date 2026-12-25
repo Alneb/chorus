@@ -40,6 +40,23 @@ impl Lyrics<'_> {
         hidden: HiddenRows,
         user: Option<UserId>,
     ) -> Result<Vec<ShownLyrics>> {
+        let mut shown = self.versions(recording, hidden, user).await?;
+        if chorus_store::current_library().is_some() {
+            // The words in a file of somebody else's are shown, and whose they are isn't said, as with the song itself.
+            let own = self.store.own_file_lyrics(recording).await?;
+            for s in shown.iter_mut().filter(|s| s.stored.source.is_local() && !own.contains(&s.stored.uuid)) {
+                s.stored.source = LyricsSource::Lrclib;
+            }
+        }
+        Ok(shown)
+    }
+
+    async fn versions(
+        &self,
+        recording: Id<Recording>,
+        hidden: HiddenRows,
+        user: Option<UserId>,
+    ) -> Result<Vec<ShownLyrics>> {
         if self.store.recording_detail(recording, hidden).await?.is_none() {
             return Err(ServiceError::NotFound("recording"));
         }
@@ -60,7 +77,7 @@ impl Lyrics<'_> {
         offset_ms: i64,
         chosen: bool,
     ) -> Result<Vec<ShownLyrics>> {
-        let shown = self.of(recording, hidden, Some(user)).await?;
+        let shown = self.versions(recording, hidden, Some(user)).await?;
         let Some(it) = shown.iter().find(|s| s.stored.uuid == version) else {
             return Err(ServiceError::NotFound("lyrics"));
         };
@@ -94,21 +111,6 @@ impl Lyrics<'_> {
         tx.write_own_lyrics(user, recording, words.as_ref()).await?;
         tx.commit().await?;
         self.of(recording, hidden, Some(user)).await
-    }
-
-    /// A recording's words for a guest: everybody's but what a person here wrote. A song whose file has words is looked
-    /// up nowhere, so without those a guest would be told it has none. That they are a file's isn't said, as with
-    /// the song itself (design/GUESTS.md §The library's files).
-    pub async fn for_a_guest(&self, recording: Id<Recording>) -> Result<Vec<ShownLyrics>> {
-        let mut stored = self.store.lyrics_of(recording).await?;
-        stored.retain(|s| s.source != LyricsSource::User);
-        let mut shown = order(stored);
-        for s in &mut shown {
-            if s.stored.source.is_local() {
-                s.stored.source = LyricsSource::Lrclib;
-            }
-        }
-        Ok(shown)
     }
 }
 
