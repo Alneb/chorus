@@ -92,7 +92,7 @@ pub const SAME_ISRC_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v6";
+pub const SCORER: &str = "rules-v7";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
