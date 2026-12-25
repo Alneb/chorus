@@ -41113,10 +41113,10 @@
           "last_used_at": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/UnixMs"
               },
               {
-                "$ref": "#/components/schemas/UnixMs"
+                "type": "null"
               }
             ]
           },

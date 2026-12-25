@@ -11324,7 +11324,7 @@ export interface components {
             failed?: number;
             /** @description The last failures, the newest first. */
             failures?: components["schemas"]["YoutubeCookiesFailure"][];
-            last_used_at?: null | components["schemas"]["UnixMs"];
+            last_used_at?: components["schemas"]["UnixMs"] | null;
             uploaded_at: components["schemas"]["UnixMs"];
             /**
              * Format: int32

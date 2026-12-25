@@ -90,8 +90,8 @@ async fn a_guests_scrobbler_works_and_learns_nothing_of_the_library() {
     let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
     tx.set_guest(guest, true).await.unwrap();
     tx.commit().await.unwrap();
-    let key = async |kind| register_device(store, guest, "App", kind).await.unwrap().api_key.expose().to_owned();
-    let (pano, app) = (key(DeviceKind::Scrobbler).await, key(DeviceKind::ChorusApp).await);
+    let key = async |name, kind| register_device(store, guest, name, kind).await.unwrap().api_key.expose().to_owned();
+    let (pano, app) = (key("Pano", DeviceKind::Scrobbler).await, key("App", DeviceKind::ChorusApp).await);
 
     let (s, b) = send(&f.app, get("/1/validate-token", Some(&pano))).await;
     assert_eq!((s, &json_of(&b)["valid"]), (StatusCode::OK, &json!(true)), "{b}");

@@ -190,7 +190,7 @@ async fn a_page_opened_by_its_address_names_no_file_of_another_library() {
     // Only her files are there. Ben's own of what both have isn't, so nothing stands in for it.
     let bytes = "what is in Ann's file";
     for place in [format!("{BY}/{HERS}.flac"), "Both/Common.flac".to_owned()] {
-        let file = t.dir.path().join(place);
+        let file = t.dir.path().join("lib").join(place);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, bytes).unwrap();
     }

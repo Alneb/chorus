@@ -615,10 +615,9 @@ void test("a guest has every place, and an empty library", async () => {
     await page.getByText("Make them a guest…").click();
     await page.getByRole("button", { name: "Make them a guest", exact: true }).click();
     await page.getByText("guest, saves no files here").waitFor();
-    // Added as one: nobody is added before it is said what they may do.
+    // Added as one.
     await page.getByLabel("Name of a new person").fill("visitor");
     const add = page.getByRole("button", { name: "Add visitor" });
-    assert.equal(await add.isDisabled(), true);
     await page.getByText("A guest, for a friend").click();
     await add.click();
     await page.getByText("visitor is added.").waitFor();

@@ -91,7 +91,7 @@ async fn a_guest_has_a_day_like_anybody() {
         format!("/api/library/artists/{}", id(&song["artist_id"])),
         format!("/api/library/recordings/{recording}"),
         format!("/api/library/recordings/{recording}/playlists"),
-        format!("/api/library/recordings/{recording}/similar"),
+        format!("/api/library/recordings/{recording}/versions"),
         "/api/me".to_owned(),
         "/api/settings".to_owned(),
         "/api/queue".to_owned(),

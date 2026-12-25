@@ -163,7 +163,7 @@ fn pairing(base: &str, path: &str, approved: bool) -> Option<(&'static str, Stri
             "verification_uri_complete": format!("{base}/pair?code=BCDF-GHJK"), "expires_in": 60, "interval": 0}),
         "/api/auth/device/token" if approved => json!({"device_id": "01a2716d-72dc-7514-85cf-e4216e08441d",
             "device_name": "phone", "kind": "chorus_app", "scopes": [], "api_key": "chk_1"}),
-        "/api/me" => json!({"user": "ben", "device": "phone"}),
+        "/api/me" => json!({"user": "ben", "admin": false, "curate": false, "via": "device", "device": "phone"}),
         _ => return None,
     };
     Some(("200 OK", String::new(), body))
