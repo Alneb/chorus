@@ -1056,7 +1056,8 @@ def it_plays_on_with_the_screen_off(p: Phone) -> None:
 
 @step
 def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
-    """It is gone for a while. The song plays on; one that isn't here is waited for, and comes by itself."""
+    """It is gone for a while. What is on the phone plays on, also the next songs, and the app finds the server again by
+    itself. (The songs of the album are fetched ahead: waiting for one that isn't here is not seen in this.)"""
     play_album(p, "Bone Dry", "Morning")
     with no_server():
         time.sleep(5)
@@ -1068,9 +1069,10 @@ def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
         look(p, "server-gone")
         if p.paused_at() is not None:
             raise Missing(f"without the server it stands paused at “{p.song()}”")
-        asked = p.song()
-    on(p, asked, 60)
+    # It is asked for again every 30 s at the latest, and the server needs a moment to start.
+    p.gone("Your server doesn’t answer", 60)
     look(p, "server-back")
+    playing(p)
 
 
 @step
