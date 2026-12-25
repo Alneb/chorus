@@ -100,7 +100,12 @@ fn client(gate: Option<&Gate>) -> reqwest::Result<Client> {
     if let Some((_, client)) = made.iter().find(|(of, _)| of.as_ref() == gate) {
         return Ok(client.clone());
     }
-    let new = Client::builder().default_headers(Gate::headers(gate)).pool_idle_timeout(IDLE).build()?;
+    // A firewall in front of a server may refuse whoever gives no name.
+    let new = Client::builder()
+        .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
+        .default_headers(Gate::headers(gate))
+        .pool_idle_timeout(IDLE)
+        .build()?;
     made.push((gate.cloned(), new.clone()));
     Ok(new)
 }
@@ -420,6 +425,19 @@ mod tests {
             assert_eq!(read(StreamUrl { hears, ..in_parts(url, Some(whole.clone())) }).await.unwrap(), song());
             assert_eq!(*told_so_far.lock().unwrap(), told, "{answers}");
         }
+    }
+
+    /// Away from home every song that wasn't loaded ahead was refused: the firewall lets nobody in without a name.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_song_is_asked_for_by_name() {
+        let app = axum::Router::new().fallback(|req: Request| async move {
+            let named = req.headers().get(header::USER_AGENT).is_some_and(|n| n.as_bytes().starts_with(b"chorus/"));
+            if named { part_of(&song(), &req) } else { StatusCode::FORBIDDEN.into_response() }
+        });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        assert_eq!(read(in_parts(url, None)).await.unwrap(), song());
     }
 
     #[tokio::test(flavor = "multi_thread")]

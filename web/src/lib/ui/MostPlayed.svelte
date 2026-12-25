@@ -1,19 +1,26 @@
 <script lang="ts">
-  // Songs with how often one played them. A start from any of them plays them all.
+  // Songs with how often one played them.
   import type { Schemas } from "../api/client";
   import { learn } from "../data";
   import { count } from "../format";
+  import { playLoose } from "../loose";
   import { player } from "../player";
   import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
-  /** `under`: what stands under a title. On an artist's page it is the album. */
-  const { title, songs, under = "artist" }: { title: string; songs: readonly Schemas["HeardSong"][]; under?: "artist" | "album" } = $props();
+  /** `under`: what stands under a title. On an artist's page it is the album.
+   *  `alone`: a song that is picked goes on as a radio around it, else the rest of the list follows. */
+  const { title, songs, under = "artist", alone = false }: { title: string; songs: readonly Schemas["HeardSong"][]; under?: "artist" | "album"; alone?: boolean } = $props();
   const FIRST = 5;
 
   function play(from = 0): void {
     const tracks = songs.map((s) => s.track);
     learn(tracks);
-    player.play({ kind: "mix" }, tracks.map((x) => x.id), from);
+    player.play({ kind: "tracks" }, tracks.map((x) => x.id), from);
+  }
+  function pick(i: number): void {
+    if (!alone) { play(i); return; }
+    learn(songs.map((s) => s.track));
+    playLoose(songs.map((s) => s.track.id), i);
   }
 </script>
 
@@ -21,7 +28,7 @@
   <h2>{title} <button type="button" class="these" onclick={() => { play(); }}>Play these</button></h2>
   <ol>
     {#each songs.slice(0, FIRST) as { track: t, plays }, i (t.id)}
-      <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { play(i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
+      <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { pick(i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
         <span class="pic"><Cover url={t.cover_url} name={t.album} size={42} /></span>
         <span><b class="cut title">{t.title}</b><small class="cut">{t[under]}</small></span>
         <small class="figures">{count(plays, "play")}</small>
