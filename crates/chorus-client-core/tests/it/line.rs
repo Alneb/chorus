@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use chorus_client_core::api::{Api, Failure};
 use chorus_client_core::gate::Gate;
 use chorus_client_core::line::{Reach, Why};
+use chorus_client_core::player::{ServerSource, TrackSource};
+use chorus_domain::id::TrackUid;
 use reqwest::Method;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -106,6 +108,19 @@ async fn a_server_that_is_gone_is_away_and_comes_back_by_itself() {
     front.be(GATE);
     assert!(matches!(read(&api).await, Err(Failure::Away(Why::LoginPage))), "a login page is not an answer");
     becomes(&api, Reach::Away(Why::LoginPage)).await;
+}
+
+/// chorus was restarted behind its proxy as a song was asked for: that song isn't at fault, so it is waited for.
+#[tokio::test]
+async fn a_song_refused_by_the_proxy_alone_waits_for_the_server() {
+    let (api, front) = server().await;
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Here).await;
+    let source = ServerSource::new(api.clone());
+    front.be(PROXY);
+    let why = source.source(TrackUid::from_u128(7)).await.unwrap_err();
+    assert!(why.contains("chorus can't be reached"), "{why}");
+    assert!(source.kept_while_away().await.is_some(), "the server is away, not the song");
 }
 
 #[tokio::test]

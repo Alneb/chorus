@@ -69,6 +69,8 @@ async fn no_stream(api: &Api, e: Failure) -> String {
     let why = match &e {
         Failure::Away(why) => Some(*why),
         Failure::Unreachable(_) => api.line().verdict().await,
+        // Else the next songs, refused as fast, would be run through while the server restarts, and the music stop.
+        e if e.is_a_proxys() => api.line().verdict().await,
         _ => None,
     };
     why.map_or_else(|| e.to_string(), |why| format!("This song isn't on this device, and {why}."))

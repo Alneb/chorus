@@ -122,6 +122,11 @@ impl Failure {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::FORBIDDEN)
     }
 
+    /// A proxy answered that it finds no server, as while chorus is restarted.
+    pub(crate) fn is_a_proxys(&self) -> bool {
+        matches!(self, Self::Status { status, message, .. } if message.is_empty() && matches!(status.as_u16(), 502..=504))
+    }
+
     /// The server failed at what was asked (500): it is there, and may well do something else.
     pub(crate) fn is_its_fault(&self) -> bool {
         matches!(self, Self::Status { status: StatusCode::INTERNAL_SERVER_ERROR, .. })
