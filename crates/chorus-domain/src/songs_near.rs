@@ -36,9 +36,9 @@ pub struct Artists<A> {
 
 /// The best songs by artists they don't know, and by artists they do, up to `most` of each and the best first. None of
 /// those they `heard`, which take no other song's place either.
-pub fn near_songs<S: Copy + Ord + Hash, A: Copy + Eq + Hash>(
+pub fn near_songs<S: Copy + Ord, A: Copy + Eq + Hash>(
     all: &[NearSong<S, A>],
-    heard: &HashSet<S>,
+    heard: impl Fn(S) -> bool,
     of: &Artists<A>,
     most: usize,
 ) -> (Vec<S>, Vec<S>) {
@@ -50,7 +50,7 @@ pub fn near_songs<S: Copy + Ord + Hash, A: Copy + Eq + Hash>(
     );
     let mut new = Vec::new();
     let mut known = Vec::new();
-    for s in all.iter().filter(|s| !of.refused.contains(&s.artist) && !heard.contains(&s.song)) {
+    for s in all.iter().filter(|s| !of.refused.contains(&s.artist) && !heard(s.song)) {
         let song = s.near.max(0.0) / by_song;
         let (list, score) = match of.known.get(&s.artist) {
             Some(liked) => (&mut known, liked / by_known * s.share + SONGS_OF_KNOWN * song),
@@ -113,13 +113,13 @@ mod tests {
             known: HashMap::from([('k', 3.0)]),
             refused: HashSet::from(['r']),
         };
-        let none = HashSet::new();
-        assert_eq!(near_songs(&all, &none, &of, 10), (vec![2, 1, 4], vec![7, 6]));
-        assert_eq!(near_songs(&all, &none, &of, 1), (vec![2], vec![7]));
-        assert_eq!(near_songs(&all, &HashSet::from([2, 7]), &of, 10), (vec![1, 3, 4], vec![6]), "the third moves up");
+        let none = |_| false;
+        assert_eq!(near_songs(&all, none, &of, 10), (vec![2, 1, 4], vec![7, 6]));
+        assert_eq!(near_songs(&all, none, &of, 1), (vec![2], vec![7]));
+        assert_eq!(near_songs(&all, |s| s == 2 || s == 7, &of, 10), (vec![1, 3, 4], vec![6]), "the third moves up");
         let nobody = Artists { near: HashMap::new(), known: HashMap::new(), refused: HashSet::new() };
-        assert_eq!(near_songs(&all[..2], &none, &nobody, 9).0, [2], "without a map the songs alone speak");
-        assert_eq!(near_songs::<u32, char>(&[], &none, &nobody, 9), (vec![], vec![]));
+        assert_eq!(near_songs(&all[..2], none, &nobody, 9).0, [2], "without a map the songs alone speak");
+        assert_eq!(near_songs::<u32, char>(&[], none, &nobody, 9), (vec![], vec![]));
     }
 
     #[test]

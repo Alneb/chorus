@@ -221,7 +221,7 @@ impl Recommend<'_> {
             .iter()
             .map(|a| NearSong { song: a.song, artist: a.artist, share: a.share.into(), near: a.near.into() })
             .collect();
-        near_songs(&all, &played.heard, &of, most)
+        near_songs(&all, |s| played.heard.contains(&s), &of, most)
     }
 }
 
