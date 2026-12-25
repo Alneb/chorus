@@ -3,7 +3,8 @@
 //!
 //! * A playlist file is a [`FileLocation`]: relative to the playlist folder (chorus' own files;
 //!   the `playlist_dir` server setting, or `Playlists/` in the first folder of their owner's own
-//!   library when unset; a guest's, and those of a member without a folder, aren't written), to a named library directory (an imported source in the music), or absolute.
+//!   library when unset; a guest's, and those of a member without a folder, aren't written), to a named
+//!   library directory (an imported source in the music), or absolute.
 //!   Nothing is relative to "the first directory", which changes when directories do.
 //! * A song a playlist file names is always written relative to the file, with `../` where
 //!   needed (the owner, session 009), even from a playlist folder outside the music. Read back,
