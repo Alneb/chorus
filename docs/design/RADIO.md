@@ -124,7 +124,11 @@ The map says who is played by the same people. It is one SQLite file made outsid
 | `song` | Each artist's 12 best known songs. Subsonic's `getTopSongs` uses them too |
 
 Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern
-behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
+behind them. The bar is 2.5 times chance, or half of the way from chance to all there could be, whichever is lower:
+whom two in five people play can't be shared 2.5 times as often as chance gives. **Why:** with one bar for all, Radiohead,
+Queen and twelve other of the most played artists had nobody near them.
+
+An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
 the server or its users goes in, and nothing about them leaves it.
 
 Discover's [suggested artists](DISCOVERY.md#similar-taste) come from it too.

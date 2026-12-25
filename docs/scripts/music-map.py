@@ -59,6 +59,9 @@ PLAYED = 2
 PERSON_ARTISTS = 30
 # An artist needs this many listeners, a pair this many in common, and more than chance gives.
 LISTENERS, IN_COMMON, ABOVE_CHANCE = 8, 4, 2.5
+# Whom two in five people play is never shared 2.5 times as often as chance gives, not even by all of them. For those it
+# is this much of the way from chance to all there could be.
+OF_POSSIBLE = 0.5
 FACTORS = 96
 # Artists compared at once: the first ones share listeners with nearly everybody.
 TOGETHER = 40
@@ -649,7 +652,9 @@ def nearest(given: list):
             own = slice(both.indptr[i], both.indptr[i + 1])
             other, n, z = both.indices[own], both.data[own], songs.data[own]
             chance = listeners[other] * (listeners[a] / np.float32(people))
-            sure = (n >= IN_COMMON) & ((n - 1.3 * np.sqrt(n)) / (chance + 0.3) >= ABOVE_CHANCE) & (other != a)
+            possible = np.float32(people) / np.maximum(listeners[other], listeners[a])
+            above = np.minimum(ABOVE_CHANCE, 1 + OF_POSSIBLE * (possible - 1))
+            sure = (n >= IN_COMMON) & ((n - 1.3 * np.sqrt(n)) / (chance + 0.3) >= above) & (other != a)
             near = z[sure] / fifteenth(z) * BY_SONGS
             other = other[sure]
             near += alike[i, other] / max(by_pattern[i], 1e-6) * BY_PATTERN
@@ -680,6 +685,8 @@ def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> No
     del x
     near = {a: (others, shares) for a, others, shares in nearest(given)}
     say(sum(len(others) for others, _ in near.values()), "nearnesses")
+    alone = [names.get(k, "?") for i, k in enumerate(kept.tolist()) if listeners[i] >= 1000 and not len(near[i][0])]
+    say(len(alone), "artists with 1,000 listeners and nobody near:", *alone[:20])
 
     new = out.with_suffix(".tmp")
     new.unlink(missing_ok=True)
