@@ -164,7 +164,7 @@ None.
 
 - `crates/chorus-api/src/lib.rs:183 documented (93 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:324 serve (120 lines)`
+- `crates/chorus-server/src/main.rs:324 serve (119 lines)`
 - `crates/chorus-subsonic/src/lib.rs:554 dispatch (94 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
@@ -435,7 +435,7 @@ None.
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:292 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:239 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app/lists.rs:43 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:620 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:622 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:185 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:870 (CCN 16)`

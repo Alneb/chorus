@@ -98,4 +98,25 @@ impl Api {
     ) -> Result<chorus_wire::discs::DiscLooked, Failure> {
         self.send(Method::POST, "api/discs/look", Some(disc)).await
     }
+
+    /// Begin to copy that disc into the library; [`crate::disc_copy`] then sends its songs. Online only.
+    pub async fn copy_disc(
+        &self,
+        of: &chorus_wire::discs::DiscCopyIn,
+    ) -> Result<chorus_wire::discs::DiscCopyBegun, Failure> {
+        self.send(Method::POST, "api/discs/copies", Some(of)).await
+    }
+
+    /// A piece of one of its songs: whole sectors from `from` on, `errors` of them silent.
+    pub async fn copy_disc_song(
+        &self,
+        copy: i64,
+        number: u32,
+        from: u32,
+        errors: u32,
+        sound: Vec<u8>,
+    ) -> Result<chorus_wire::discs::DiscSongHeard, Failure> {
+        let path = format!("api/discs/copies/{copy}/songs/{number}?from={from}&errors={errors}");
+        self.send_sound(&path, sound).await
+    }
 }

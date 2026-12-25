@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::settings::ServerSettings;
+use chorus_providers::accuraterip::AccurateRip;
 use chorus_store::{DiscFile, DiscRow, DiscState, NewDisc, Store};
 use chorus_wire::discs::{DiscContents, DiscCopy, DiscCopyState, DiscDrive, Discs, DriveState};
 use tokio::task::{AbortHandle, JoinSet};
@@ -19,23 +20,28 @@ use crate::library_writes::{LibraryWrite, permit, replace};
 use crate::metadata::{Metadata, MetadataError};
 use crate::scans::Scans;
 
+mod accuraterip;
 mod album;
+mod checksum;
 mod cyanrip;
 mod drives;
 mod look;
 mod toc;
+mod upload;
 
 use album::Album;
 use cyanrip::{Cyanrip, Info, Report, song_file};
 use drives::{Disc, Drive, Places};
 pub use look::{LookError, Looked as LookedAt};
+use upload::Uploads;
+pub use upload::{Piece, Said as SaidOfSong, UploadError};
 
 /// How often the drives are looked at. Only files udev wrote are read for it.
 const LOOK: Duration = Duration::from_secs(5);
 /// How long after a disc couldn't be begun (no folder, no room) it is tried again.
 const TRY_AGAIN: Duration = Duration::from_secs(60);
 /// The most a disc takes while it is copied.
-const ROOM: u64 = 900 * 1024 * 1024;
+const ROOM: u64 = 1500 * 1024 * 1024;
 /// Discs listed.
 const LISTED: u32 = 100;
 
@@ -86,7 +92,18 @@ enum Found {
     Other,
 }
 
-/// Copies the discs put into the server's drives.
+/// What copying needs besides the library.
+#[derive(Debug, Clone)]
+pub struct Tools {
+    /// Reads the discs in the server's own drives.
+    pub cyanrip: PathBuf,
+    /// Makes FLAC files of the songs that are sent.
+    pub ffmpeg: PathBuf,
+    /// What other people's copies came to; `None`: nobody is asked.
+    pub others: Option<AccurateRip>,
+}
+
+/// Copies the discs put into the server's drives, and those sent from people's own computers.
 #[derive(Debug, Clone)]
 pub struct Copier(Arc<Inner>);
 
@@ -102,11 +119,16 @@ struct Inner {
     /// The disc of each drive that was seen to already.
     seen_to: Mutex<HashMap<String, u64>>,
     looked: Mutex<Looked>,
+    /// Discs in people's own computers, being sent.
+    uploads: Uploads,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+/// How the names of the folders discs are copied into begin.
+const WORKSHOP: &str = ".chorus-cd-";
 
 /// The folder a disc is copied into, hidden from scans. It goes with what is left in it.
 #[derive(Debug)]
@@ -114,11 +136,23 @@ struct Workshop(PathBuf);
 
 impl Workshop {
     fn open(folder: &Folder, drive: &str) -> std::io::Result<Self> {
-        let it = Self(folder.path().join(format!(".chorus-cd-{drive}")));
+        let it = Self(folder.path().join(format!("{WORKSHOP}{drive}")));
         // A server that was stopped left it.
         it.clear();
         std::fs::create_dir(&it.0)?;
         Ok(it)
+    }
+
+    /// Clear those a server that was stopped left behind.
+    fn clear_left(folder: &Path) -> std::io::Result<()> {
+        for there in std::fs::read_dir(folder)? {
+            let there = there?;
+            let is_ours = there.file_name().to_str().is_some_and(|name| name.starts_with(WORKSHOP));
+            if is_ours && there.file_type()?.is_dir() {
+                Self(there.path()).clear();
+            }
+        }
+        Ok(())
     }
 
     fn clear(&self) {
@@ -201,20 +235,21 @@ fn row(drive: &Drive, state: DriveState) -> DiscDrive {
 }
 
 impl Copier {
-    pub fn new(store: Store, metadata: Metadata, scans: Scans, tool: PathBuf) -> Self {
-        Self::at(store, metadata, scans, tool, Places::default())
+    pub fn new(store: Store, metadata: Metadata, scans: Scans, tools: Tools) -> Self {
+        Self::at(store, metadata, scans, tools, Places::default())
     }
 
-    fn at(store: Store, metadata: Metadata, scans: Scans, tool: PathBuf, places: Places) -> Self {
+    fn at(store: Store, metadata: Metadata, scans: Scans, tools: Tools, places: Places) -> Self {
         let (board, seen_to, looked) = Default::default();
-        Self(Arc::new(Inner { store, metadata, scans, tool: Cyanrip(tool), places, board, seen_to, looked }))
+        let (tool, uploads) = (Cyanrip(tools.cyanrip), Uploads::new(tools.ffmpeg, tools.others));
+        Self(Arc::new(Inner { store, metadata, scans, tool, places, board, seen_to, looked, uploads }))
     }
 
-    /// Look at the drives for ever. It ends at once on a server without `cyanrip`.
+    /// Look at the drives for ever, on a server with `cyanrip`, and after the discs that are sent.
     pub async fn run(self) {
-        if !self.0.tool.is_here().await {
-            info!(stage = "cd", tool = %self.0.tool.0.display(), "not here: audio CDs aren't copied");
-            return;
+        let reads = self.0.tool.is_here().await;
+        if !reads {
+            info!(stage = "cd", tool = %self.0.tool.0.display(), "not here: audio CDs in the server aren't copied");
         }
         if let Err(e) = self.pick_up().await {
             warn!(stage = "cd", "the discs of before can't be looked up: {e}");
@@ -231,7 +266,8 @@ impl Copier {
             }
             busy.retain(|_, copy| !copy.is_finished());
             let places = self.0.places.clone();
-            let drives = tokio::task::spawn_blocking(move || places.look()).await.unwrap_or_default();
+            let look = move || if reads { places.look() } else { Vec::new() };
+            let drives = tokio::task::spawn_blocking(look).await.unwrap_or_default();
             self.show(&drives, |name| busy.contains_key(name));
             for drive in drives.into_iter().filter(|d| !busy.contains_key(&d.name)).collect::<Vec<_>>() {
                 let Some(disc) = drive.disc else {
@@ -248,6 +284,7 @@ impl Copier {
                 let (name, this) = (drive.name.clone(), self.clone());
                 busy.insert(name, copies.spawn(async move { this.see_to(&drive, disc).await }));
             }
+            self.forget_left().await;
             if let Err(e) = self.take_in().await {
                 warn!(stage = "cd", "the copied songs can't be looked up: {e}");
             }
@@ -255,10 +292,18 @@ impl Copier {
         }
     }
 
-    async fn pick_up(&self) -> Result<(), chorus_store::StoreError> {
-        let mut tx = self.0.store.write().await?;
+    /// Before anything is copied: what the server before this one was amid is given up.
+    async fn pick_up(&self) -> Result<(), Stop> {
+        let store = &self.0.store;
+        let mut tx = store.write().await?;
         tx.discs_broken_off().await?;
         tx.commit().await?;
+        let settings = store.server_settings().await?;
+        if permit(store).await?.is_some()
+            && let Ok(folder) = folder(&store.library_dirs().await?, settings.download_dir.as_deref())
+        {
+            Workshop::clear_left(folder.path()).map_err(Stop::failed)?;
+        }
         Ok(())
     }
 
@@ -281,7 +326,9 @@ impl Copier {
         }
     }
 
-    fn change(&self, drive: &Drive, change: impl FnOnce(&mut DiscDrive)) {
+    /// Show it, for a disc in one of the server's own drives.
+    fn change<'a>(&self, drive: impl Into<Option<&'a Drive>>, change: impl FnOnce(&mut DiscDrive)) {
+        let Some(drive) = drive.into() else { return };
         change(lock(&self.0.board).entry(drive.name.clone()).or_insert_with(|| row(drive, DriveState::Looking)));
     }
 
@@ -310,17 +357,13 @@ impl Copier {
 
     async fn copy(&self, drive: &Drive, disc: Disc) -> Result<Found, Stop> {
         let store = &self.0.store;
-        let Some(allowed) = permit(store).await? else {
-            return Err(Stop::wait("chorus may not write to the music folder (a setting)"));
-        };
-        let settings = store.server_settings().await?;
-        let folder = folder(&store.library_dirs().await?, settings.download_dir.as_deref()).map_err(Stop::wait)?;
-        if !has_room(folder.path(), ROOM) {
-            return Err(Stop::wait("the music disk is full"));
-        }
-        let work = Workshop::open(&folder, &drive.name).map_err(Stop::wait)?;
+        let place = self.place(&drive.name).await?;
+        let work = &place.work;
         let info = self.0.tool.info(&drive.device, &work.0).await?;
         let before = store.disc(&info.disc_id).await?;
+        if before.as_ref().is_some_and(|d| d.state == DiscState::Copying) {
+            return Err(Stop::wait("the same disc is being copied from another drive"));
+        }
         if let Some(d) = before.as_ref().filter(|d| d.state == DiscState::Done) {
             self.change(drive, |r| (r.title, r.artist) = (Some(d.disc.title.clone()), Some(d.disc.artist.clone())));
             return Ok(Found::Copied);
@@ -334,21 +377,42 @@ impl Copier {
                 Ok(Some(_)) => {}
             }
         }
-        let offset = self.offset(drive, &work).await?;
+        let offset = self.offset(drive, work).await?;
         let album = match &named {
             Ok(Some(album)) => album.clone(),
             _ => self.unknown(&info, before.as_ref()).await?,
         };
-        let id = self.begin(drive, &info, &album).await?;
+        let id = self.begin(Some(drive), &info, &album).await?;
         info!(stage = "cd", drive = %drive.name, disc = %info.disc_id, album = %album.title, "copying an audio CD");
-        let job = Job { id, info, work, folder, allowed, settings, before };
-        let done = self.songs(drive, &job, offset, album, named.is_err()).await;
+        let job = Job { id, info, place, before, ask_again: named.is_err() };
+        let done = self.songs(drive, &job, offset, album).await;
+        self.end(id, &done).await?;
+        done.map(|()| Found::Copied)
+    }
+
+    /// Where a disc is copied to, if that can be now. `name`: of its folder until then.
+    async fn place(&self, name: &str) -> Result<Place, Stop> {
+        let store = &self.0.store;
+        let Some(allowed) = permit(store).await? else {
+            return Err(Stop::wait("chorus may not write to the music folder (a setting)"));
+        };
+        let settings = store.server_settings().await?;
+        let folder = folder(&store.library_dirs().await?, settings.download_dir.as_deref()).map_err(Stop::wait)?;
+        if !has_room(folder.path(), ROOM) {
+            return Err(Stop::wait("the music disk is full"));
+        }
+        let work = Workshop::open(&folder, name).map_err(Stop::wait)?;
+        Ok(Place { work, folder, allowed, settings })
+    }
+
+    /// Write down how the copying went, and have the new files looked for.
+    async fn end(&self, id: i64, done: &Result<(), Stop>) -> Result<(), Stop> {
         let trouble = done.as_ref().err().map(ToString::to_string);
-        let mut tx = store.write().await?;
+        let mut tx = self.0.store.write().await?;
         tx.disc_ended(id, trouble.as_deref()).await?;
         tx.commit().await?;
         *lock(&self.0.looked) = Looked::default();
-        done.map(|()| Found::Copied)
+        Ok(())
     }
 
     /// The album the disc is, if MusicBrainz knows it.
@@ -382,7 +446,7 @@ impl Copier {
         Ok(found)
     }
 
-    async fn begin(&self, drive: &Drive, info: &Info, album: &Album) -> Result<i64, Stop> {
+    async fn begin(&self, drive: Option<&Drive>, info: &Info, album: &Album) -> Result<i64, Stop> {
         self.change(drive, |r| {
             r.state = DriveState::Copying;
             (r.title, r.artist) = (Some(album.title.clone()), Some(album.artist.clone()));
@@ -402,18 +466,11 @@ impl Copier {
         Ok(id)
     }
 
-    /// Read the songs and file them. `ask_again`: MusicBrainz didn't answer before.
-    async fn songs(
-        &self,
-        drive: &Drive,
-        job: &Job,
-        offset: i32,
-        mut album: Album,
-        ask_again: bool,
-    ) -> Result<(), Stop> {
+    /// Read the songs and file them.
+    async fn songs(&self, drive: &Drive, job: &Job, offset: i32, album: Album) -> Result<(), Stop> {
         let mut errors: BTreeMap<u32, u32> = BTreeMap::new();
         let tracks = job.info.tracks;
-        let report = self.0.tool.copy(&drive.device, &job.work.0, offset, |at| {
+        let report = self.0.tool.copy(&drive.device, &job.place.work.0, offset, |at| {
             errors.insert(at.track, at.errors);
             self.change(drive, |r| {
                 r.track = Some(at.track);
@@ -421,8 +478,30 @@ impl Copier {
             });
         });
         let report: Report = report.await?;
+        let copied = |(track, verified): (&u32, &bool)| Copied {
+            track: *track,
+            verified: *verified,
+            errors: errors.get(track).copied().unwrap_or(0),
+        };
+        let songs: Vec<Copied> = report.songs.iter().map(copied).collect();
+        // The parts of a disc that are files leave no song.
+        let data = drive.disc.map_or(0, |d| d.data as usize);
+        self.file_all(Some(drive), job, album, &songs, (tracks as usize).saturating_sub(data)).await
+    }
+
+    /// Put the copied songs into the library, `wanted` of them if all went well.
+    async fn file_all(
+        &self,
+        drive: Option<&Drive>,
+        job: &Job,
+        mut album: Album,
+        songs: &[Copied],
+        wanted: usize,
+    ) -> Result<(), Stop> {
         self.change(drive, |r| r.state = DriveState::Filing);
-        if ask_again && let Ok(Some(known)) = self.album(&job.info).await {
+        if job.ask_again
+            && let Ok(Some(known)) = self.album(&job.info).await
+        {
             album = known;
             self.begin(drive, &job.info, &album).await?;
             self.change(drive, |r| r.state = DriveState::Filing);
@@ -430,21 +509,18 @@ impl Copier {
         let old = self.0.store.disc_files(job.id).await?;
         // The tags of the files it replaces are kept, unless only now it is known what the disc is.
         let was_known = job.before.as_ref().is_some_and(|d| d.disc.release_mbid == album.mbid);
-        for (track, verified) in &report.songs {
-            let new = Copied { track: *track, verified: *verified, errors: errors.get(track).copied().unwrap_or(0) };
-            let there = old.iter().find(|f| f.track == *track);
-            if let Some(file) = self.file(job, &album, &new, there, was_known).await? {
+        for new in songs {
+            let there = old.iter().find(|f| f.track == new.track);
+            if let Some(file) = self.file(job, &album, new, there, was_known).await? {
                 let mut tx = self.0.store.write().await?;
                 tx.disc_filed(job.id, &file).await?;
                 tx.commit().await?;
             }
         }
-        let checked = report.songs.values().filter(|v| **v).count();
-        info!(stage = "cd", album = %album.title, songs = report.songs.len(), checked, errors = report.errors, "copied");
-        let lost = (tracks as usize).saturating_sub(report.songs.len());
-        // The parts of a disc that are files leave no song.
-        let data = drive.disc.map_or(0, |d| d.data as usize);
-        match lost.saturating_sub(data) {
+        let (checked, errors) =
+            (songs.iter().filter(|s| s.verified).count(), songs.iter().map(|s| s.errors).sum::<u32>());
+        info!(stage = "cd", album = %album.title, songs = songs.len(), checked, errors, "copied");
+        match wanted.saturating_sub(songs.len()) {
             0 => Ok(()),
             1 => Err(Stop::failed("1 song can't be read")),
             n => Err(Stop::failed(format!("{n} songs can't be read"))),
@@ -461,7 +537,7 @@ impl Copier {
         old: Option<&DiscFile>,
         keep_tags: bool,
     ) -> Result<Option<DiscFile>, Stop> {
-        let made = song_file(&job.work.0, new.track);
+        let made = song_file(&job.place.work.0, new.track);
         let filed = |dir, path| DiscFile { track: new.track, dir, path, verified: new.verified, errors: new.errors };
         let dirs = self.0.store.library_dirs().await?;
         let at = |f: &DiscFile| {
@@ -483,17 +559,18 @@ impl Copier {
                 }
                 album::beside(&from, &to)
             });
-            replace(&job.allowed, &ready.await?, &target).await.map_err(Stop::failed)?;
+            replace(&job.place.allowed, &ready.await?, &target).await.map_err(Stop::failed)?;
             return Ok(Some(filed(f.dir, f.path.clone())));
         }
-        let (folder, placed) = (job.folder.clone(), album.place(&job.settings.download_pattern(), new.track));
+        let (folder, placed) =
+            (job.place.folder.clone(), album.place(&job.place.settings.download_pattern(), new.track));
         let path = blocking(move || {
             of.tag(&made, track, tracks)?;
             let into = folder.make(&placed.folder())?;
             let file = settle(&made, into.path(), &placed, "flac", |_| false)?;
             Ok(folder.named(&file)?)
         });
-        Ok(Some(filed(job.folder.dir(), path.await?)))
+        Ok(Some(filed(job.place.folder.dir(), path.await?)))
     }
 
     /// Have the copied songs scanned, and write down where they are from once the library knows them.
@@ -518,12 +595,20 @@ impl Copier {
 struct Job {
     id: i64,
     info: Info,
+    place: Place,
+    /// Its row from an earlier time.
+    before: Option<DiscRow>,
+    /// MusicBrainz didn't answer when it was asked which album it is.
+    ask_again: bool,
+}
+
+/// Where a disc is copied to.
+#[derive(Debug)]
+struct Place {
     work: Workshop,
     folder: Folder,
     allowed: LibraryWrite,
     settings: ServerSettings,
-    /// Its row from an earlier time.
-    before: Option<DiscRow>,
 }
 
 /// One song as it came off the disc.

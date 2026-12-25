@@ -176,6 +176,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
+| Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |

@@ -17,11 +17,11 @@ pub const SECTOR: usize = 2352;
 pub const SECTORS_A_SECOND: u32 = 75;
 
 /// Sectors asked for at once: the most every drive gives (64 KB).
-const PIECE: u32 = 27;
+pub(crate) const PIECE: u32 = 27;
 /// Pieces held ahead: 20 seconds.
 const AHEAD: usize = 56;
 /// This many sectors in a row that can't be read, two seconds, are no scratch: the disc is out, or ruined.
-const LOST: u32 = 2 * SECTORS_A_SECOND;
+pub(crate) const LOST: u32 = 2 * SECTORS_A_SECOND;
 /// How often a read that waits looks whether it is still wanted.
 const LOOK: Duration = Duration::from_millis(20);
 const HEADER: usize = 44;
@@ -30,6 +30,16 @@ const HEADER: usize = 44;
 pub trait Sectors: Send + Sync + Debug {
     /// `count` sectors from `from` on, all of them, as the disc has them: 16 bits, two channels, low byte first.
     fn read(&self, from: u32, count: u32) -> io::Result<Vec<u8>>;
+
+    /// The same with all the patience there is, for a copy.
+    fn read_well(&self, from: u32, count: u32) -> io::Result<Vec<u8>> {
+        self.read(from, count)
+    }
+
+    /// Whether nothing plays from it: a drive that reads two places at once does neither well.
+    fn is_idle(&self) -> bool {
+        true
+    }
 }
 
 /// Where a song lies on a disc.

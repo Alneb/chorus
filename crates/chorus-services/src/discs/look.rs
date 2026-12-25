@@ -3,7 +3,7 @@
 use chorus_domain::entity::Track;
 use chorus_domain::id::Id;
 use chorus_domain::path::LibPath;
-use chorus_store::{DiscSong, Store};
+use chorus_store::{DiscSong, DiscState, Store};
 use chorus_wire::discs::DiscContents;
 use lofty::tag::TagType;
 
@@ -17,6 +17,8 @@ pub struct Looked {
     pub disc_id: String,
     /// MusicBrainz doesn't know it: the page to tell it there.
     pub tell_url: Option<String>,
+    /// It was copied into the library already.
+    pub copied: bool,
     /// By the disc's own numbers.
     pub songs: Vec<(u32, Id<Track>)>,
 }
@@ -48,9 +50,10 @@ pub(super) async fn look(
     let toc = Toc::read(contents).ok_or(LookError::NoDisc)?;
     let disc_id = toc.id();
     let here = store.disc_songs(&disc_id).await?;
+    let copied = store.disc(&disc_id).await?.is_some_and(|d| d.state == DiscState::Done);
     let is_whole = here.songs.len() == toc.songs().len();
     if is_whole && here.named {
-        return Ok(Looked { disc_id, tell_url: None, songs: here.songs });
+        return Ok(Looked { disc_id, tell_url: None, copied, songs: here.songs });
     }
     let asked = match metadata {
         Some(m) => m.album_of_disc(&disc_id, None).await,
@@ -66,7 +69,7 @@ pub(super) async fn look(
     });
     let album = match found {
         Some((record, disc)) => Album::of(&record, disc, None),
-        None if is_whole => return Ok(Looked { disc_id, tell_url, songs: here.songs }),
+        None if is_whole => return Ok(Looked { disc_id, tell_url, copied, songs: here.songs }),
         None => Album::unknown(new_name(store).await?, None),
     };
     let songs = toc.songs();
@@ -82,5 +85,5 @@ pub(super) async fn look(
     let mut tx = store.write().await?;
     tx.place_disc(&disc_id, &songs).await?;
     tx.commit().await?;
-    Ok(Looked { songs: store.disc_songs(&disc_id).await?.songs, disc_id, tell_url })
+    Ok(Looked { songs: store.disc_songs(&disc_id).await?.songs, disc_id, tell_url, copied })
 }
