@@ -333,8 +333,8 @@ impl Playlists<'_> {
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
         let due = self.store.silent_songs(tried, budget).await?;
-        tried.extend(&due);
-        EntryLookups::pass(due, budget, pause, move |song| async move {
+        let songs = due.clone();
+        let done = EntryLookups::pass(due, budget, pause, move |song| async move {
             match voice(self.store, with, song).await {
                 Ok(FoundEntry::Plays { .. }) => Ok(Looked::Found),
                 Ok(FoundEntry::NotFound(NotFound::NoProvider)) => Ok(Looked::NoProvider),
@@ -345,7 +345,10 @@ impl Playlists<'_> {
                 }
             }
         })
-        .await
+        .await?;
+        // What the pass didn't come to is asked for by the next.
+        tried.extend(songs.into_iter().take(usize::try_from(done.tried).unwrap_or(usize::MAX)));
+        Ok(done)
     }
 
     /// One pass of the background stream lookup for playlist songs not in the library: up to
