@@ -13,7 +13,7 @@ use chorus_store::Store;
 
 use super::Discover;
 use super::identify::{Identified, NotFound};
-use crate::Result;
+use crate::error::Result;
 use crate::metadata::albums::album_key;
 
 /// Two lists of one album give a song's length a little differently.

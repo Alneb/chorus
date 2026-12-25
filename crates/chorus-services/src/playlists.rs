@@ -300,8 +300,8 @@ impl Playlists<'_> {
             artist: row.hints.artist.as_deref().unwrap_or_default(),
         };
         // One album at most: the sweep asks for many songs.
-        let place = OnAlbum { disc: None, number: None, albums: 1 };
-        let hit = match with.discover.identify_on_album(self.store, &row.hints, place).await? {
+        let on = OnAlbum { disc: None, number: None, albums: 1 };
+        let hit = match with.discover.identify_on_album(self.store, &row.hints, on).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
                 if let Some(guess) = best_guess(self.store, with, &hits, wanted).await? {
