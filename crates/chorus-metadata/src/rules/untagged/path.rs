@@ -136,6 +136,20 @@ const NOBODY: &[&str] = &[
     "lossless",
     "library",
     "media",
+    // Where chorus itself puts songs, and what people call such folders.
+    "youtube",
+    "youtube music",
+    "ytmusic",
+    "yt music",
+    "spotify",
+    "soundcloud",
+    "bandcamp",
+    "bandcamp streams",
+    "cds",
+    "cd rips",
+    "bought",
+    "uploads",
+    "my music",
 ];
 
 /// The readings of `path` (below the library directory), the likeliest first. What a tag says goes before the path.

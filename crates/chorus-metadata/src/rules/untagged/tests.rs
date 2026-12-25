@@ -87,6 +87,9 @@ fn a_path_is_read_as_people_write_them() {
         ("Kate Bush/Hounds of Love/05 - Kate Bush - Cloudbusting.flac", song(Some(5))),
         ("Music/Kate Bush - Cloudbusting.flac", expect("Kate Bush", "", "Cloudbusting", None)),
         ("Cloudbusting.flac", expect("", "", "Cloudbusting", None)),
+        ("YTMusic/Cloudbusting.opus", expect("", "", "Cloudbusting", None)),
+        ("CDs/Hounds of Love/05 Cloudbusting.flac", expect("", "Hounds of Love", "Cloudbusting", Some(5))),
+        ("Bandcamp Streams/Kate Bush/Hounds of Love/05 Cloudbusting.opus", song(Some(5))),
         ("Kate Bush - Cloudbusting [dQw4w9WgXcQ].opus", expect("Kate Bush", "", "Cloudbusting", None)),
         ("Kate Bush/Hounds of Love/B2 - Cloudbusting.flac", song(None)),
     ] {
