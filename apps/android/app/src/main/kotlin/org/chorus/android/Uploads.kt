@@ -14,7 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.chorus.Chorus
 import uniffi.chorus.Trouble
 import uniffi.chorus.Uploaded
@@ -100,6 +101,8 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   /** Those just being unpacked. */
   private val opening = mutableSetOf<File>()
   private var work: Job? = null
+  /** Told when the server may answer again: whoever waits to ask doesn't wait on. */
+  private val perhaps = Channel<Unit>(Channel.CONFLATED)
   /** Another one after each sign-out: what was still being read for the person before is dropped. */
   @Volatile private var turn = 0
 
@@ -112,8 +115,9 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     }
   }
 
-  /** Go on with what waited when the process ended. */
+  /** Go on with what waited when the process ended, or without a network. */
   fun goOn() {
+    perhaps.trySend(Unit)
     if (_all.value.any { it.way == Way.WAITS }) start()
   }
 
@@ -332,7 +336,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
         return ask()
       } catch (e: Trouble) {
         note("an upload waits: ${e.said()}")
-        delay(wait * 1000L)
+        withTimeoutOrNull(wait * 1000L) { perhaps.receive() }
       }
     }
     return ask()
