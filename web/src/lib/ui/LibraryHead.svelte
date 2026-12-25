@@ -28,8 +28,14 @@
     gap: 16px;
     padding: 26px 28px 14px;
   }
+  /* The buttons take a second line before the title is cut short. */
+  h1 {
+    flex: none;
+    max-width: 100%;
+  }
   .acts {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;

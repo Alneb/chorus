@@ -57,7 +57,7 @@
 
 <span class="cover" class:circle={round}>
   {#if src === undefined}
-    <span class="letter" aria-hidden="true" style:--size="{size}px">{initial(name)}</span>
+    <span class="letter" aria-hidden="true">{initial(name)}</span>
   {:else}
     <img {src} alt="" loading="lazy" decoding="async" onerror={() => void fail()} />
   {/if}
@@ -70,6 +70,7 @@
     width: 100%;
     aspect-ratio: 1;
     overflow: hidden;
+    container-type: inline-size;
     border-radius: var(--cover-radius, var(--radius-cover));
     background: color-mix(in oklab, var(--ink) 10%, var(--panel));
   }
@@ -87,11 +88,12 @@
     height: 100%;
     object-fit: cover;
   }
+  /* Its size follows the box, which is often smaller than the picture asked for. */
   .letter {
     display: grid;
     place-items: center;
     height: 100%;
     color: var(--ink-soft);
-    font: var(--weight-title) calc(var(--size) * 0.42) / 1 var(--font-title);
+    font: var(--weight-title) 42cqw / 1 var(--font-title);
   }
 </style>

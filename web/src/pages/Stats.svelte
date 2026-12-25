@@ -69,7 +69,7 @@
 </div>
   <Load waiting="Loading…" on={changes.history} load={of(days)}>
     {#snippet children(s)}
-      {#if s.listens === 0}<p class="empty">Nothing was played then.</p>{:else}
+      {#if s.listens === 0}<p class="soft none">Nothing was played then.</p>{:else}
       <dl>
         <div><dt>Listens</dt><dd>{s.listens.toLocaleString()}</dd></div>
         <div><dt>Time</dt><dd>{span(s.heard_ms)}</dd></div>
@@ -110,6 +110,9 @@
   dt,
   .soft {
     color: var(--ink-soft);
+  }
+  .none {
+    padding: 4px 28px 18px;
   }
   dd {
     font-size: 26px;
@@ -198,6 +201,7 @@
   }
   @media (max-width: 720px) {
     .times,
+    .none,
     dl,
     figure,
     .tops {

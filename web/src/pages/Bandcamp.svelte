@@ -110,3 +110,16 @@
     </div>
   {/snippet}
 </Load>
+
+<style>
+  ol {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding-inline-start: 22px;
+    list-style: decimal;
+  }
+  ol a {
+    text-decoration: underline;
+  }
+</style>

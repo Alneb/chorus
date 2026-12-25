@@ -83,6 +83,7 @@
     display: block;
   }
   .none {
+    grid-column: 1 / -1;
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {

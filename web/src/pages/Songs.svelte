@@ -21,6 +21,8 @@
   let tracks: Track[] = $state.raw([]);
   let done = $state(false);
   let loading = false;
+  /** Which reading of the list this is: a row of an older one is dropped. */
+  let turn = 0;
   /** Why the next rows couldn't be read. */
   let trouble: string | undefined = $state();
   /** Away from the server only this device's music plays. */
@@ -32,16 +34,16 @@
   async function load(): Promise<void> {
     if (loading || done || where === "device") return;
     loading = true;
-    const [of, from] = [order, where];
+    const [of, from, mine] = [order, where, turn];
     try {
       const { items } = must(await api.GET("/api/library/tracks", { params: { query: { order: of, all: from === "all", limit: SIZE, offset: tracks.length } } }));
-      if (of !== order || from !== where) return;
+      if (mine !== turn) return;
       tracks = [...tracks, ...items];
       done = items.length < SIZE || of === "random";
     } catch (e) {
-      if (of === order && from === where) trouble = messageOf(e);
+      if (mine === turn) trouble = messageOf(e);
     } finally {
-      if (of === order && from === where) loading = false;
+      if (mine === turn) loading = false;
     }
   }
   const more = (): void => {
@@ -57,6 +59,7 @@
     again();
   }
   function again(): void {
+    turn++;
     tracks = [];
     done = false;
     loading = false;
@@ -90,7 +93,7 @@
 
 <LibraryHead page="songs">
   <Where />
-  <button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} />Shuffle</button>
+  <button type="button" class="quiet" aria-label="Shuffle" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} /><span class="word">Shuffle</span></button>
   <Sort {order} change={sortBy} />
 </LibraryHead>
 <SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { play(i); }} />

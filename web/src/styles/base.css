@@ -405,7 +405,9 @@ textarea.field {
   flex-basis: 100%;
 }
 
-.settings li {
+/* The steps of an `ol` are written text, not rows. `:where` keeps this as weak as `.settings li`: a list's own
+   style has to win. */
+.settings :where(ul) > li {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
@@ -415,7 +417,7 @@ textarea.field {
   border-bottom: 1px solid var(--line);
 }
 
-.settings li .what {
+.settings :where(ul) > li .what {
   display: grid;
   flex: 1 1 220px;
   min-width: 0;
@@ -492,7 +494,7 @@ textarea.field {
   padding: 6px 0;
 }
 
-.sections :is(.choice + .choice, li + li, ul + .choice, .choice + form) {
+.sections :is(.choice + .choice, :where(ul) > li + li, ul + .choice, .choice + form) {
   border-top: 1px solid var(--line);
 }
 
@@ -512,7 +514,7 @@ textarea.field {
   flex-basis: 120px;
 }
 
-.sections li {
+.sections :where(ul) > li {
   min-height: 56px;
   padding: 7px 0;
   border-bottom: 0;

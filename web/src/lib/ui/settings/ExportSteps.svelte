@@ -41,6 +41,7 @@
     gap: 6px;
     margin: 0;
     padding-inline-start: 22px;
+    list-style: decimal;
   }
   a {
     text-decoration: underline;
