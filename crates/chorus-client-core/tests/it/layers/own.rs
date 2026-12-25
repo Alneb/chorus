@@ -35,6 +35,27 @@ pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
     let upload = begun.unwrap().id;
     seen.note(&api.send_upload(upload, 0, vec![0; 4]).await);
     seen.note(&api.give_up_upload(upload).await);
+    // No account is connected; the calls find their way.
+    seen.note(&api.connect_bandcamp("no cookie".into()).await);
+    seen.note(&api.bandcamp().await);
+    seen.note(&api.set_bandcamp(false).await);
+    seen.note(&api.fetch_purchases(None).await);
+    seen.note(&api.disconnect_bandcamp().await);
+}
+
+/// The calls of [`call_what_is_sent`] with an account at Bandcamp that has a purchase.
+pub(super) async fn call_purchases(server: &support::Server) {
+    let sale = chorus_store::BandcampListed { sale: "p1".into(), artist: "A Band".into(), title: "Tides".into() };
+    let mut tx = server.store.write().await.unwrap();
+    tx.connect_bandcamp(server.user, "some-one", &chorus_domain::secret::Sealed::from_bytes(vec![1])).await.unwrap();
+    tx.put_bandcamp_sales(server.user, &[sale], chorus_domain::time::UnixMs(i64::MAX)).await.unwrap();
+    tx.commit().await.unwrap();
+    let api = server.api();
+    assert_eq!(api.bandcamp().await.unwrap().purchases.len(), 1);
+    assert!(!api.set_bandcamp(false).await.unwrap().automatic);
+    let waits = chorus_wire::bandcamp::PurchaseState::Waiting;
+    assert_eq!(api.fetch_purchases(None).await.unwrap().purchases[0].state, waits);
+    api.disconnect_bandcamp().await.unwrap();
 }
 
 /// A library beside the first, renamed and taken away: the files of a folder stay.

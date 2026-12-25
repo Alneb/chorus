@@ -8,6 +8,7 @@
 
 mod mock;
 
+mod bandcamp_buys;
 mod bounded_answers;
 mod extract_sidecar;
 mod extract_update;

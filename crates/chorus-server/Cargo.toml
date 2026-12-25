@@ -50,6 +50,8 @@ chorus-store = { workspace = true, features = ["test-util"] }
 chorus-services = { workspace = true, features = ["test-util"] }
 # Writes the tags of the e2e test's synthetic WAV (the scanner reads them back with the same crate).
 lofty.workspace = true
+# An album as Bandcamp sends it.
+zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

@@ -11,6 +11,7 @@
 
 mod account;
 mod admin;
+mod bandcamp;
 mod bytes;
 mod copies;
 mod curation;

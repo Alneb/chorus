@@ -7,6 +7,7 @@
 pub mod account_cmd;
 pub mod admin_cmd;
 pub mod api_ports;
+pub mod bandcamp;
 pub mod config_file;
 mod discogs;
 pub mod discover;

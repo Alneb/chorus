@@ -380,8 +380,7 @@ async fn serve(
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
     let discover = sources.with_shops(chorus_server::discover::build(&discover, db, store)?)?;
-    let measuring = loudness.measuring(store, &ffmpeg, &discover);
-    let map = sources.map().await;
+    let (map, measuring) = (sources.map().await, loudness.measuring(store, &ffmpeg, &discover));
     let media = (transcoder.clone(), art.clone(), discover.clone(), map.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
     let state =
@@ -393,11 +392,12 @@ async fn serve(
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
-    tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
+    let (uploads, bandcamp) = chorus_server::bandcamp::taking_in(store, &scans, sealer(&key_file)?, db)?;
     let api = Arc::new(ApiState {
+        bandcamp,
         store: store.clone(),
         search,
-        uploads: chorus_services::uploads::Uploads::new(store.clone(), scans.clone()),
+        uploads,
         scans: scans.clone(),
         transcoder,
         art: art.clone(),

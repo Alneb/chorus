@@ -184,6 +184,15 @@ Only its maker changes its songs; to change them yourself, choose **Save a copy�
 In the other direction, chorus keeps every playlist as a file, so other programs can read it. An administrator switches
 that under **Server → Settings** with **Keep every playlist as a file too**.
 
+## Bring what you bought on Bandcamp
+In the web app on a computer, open **Downloads → Bandcamp** and follow the three steps there: they copy your sign-in from
+the browser. Then **Bring … into the library** fetches everything you own there, in full quality, and **Bring** beside an
+album only that one.
+
+- What you buy later comes by itself, within half a day. Take the tick away to choose each time.
+- An album that didn't come says why, and has **Try again**.
+- **Disconnect** makes chorus forget the sign-in. The music stays.
+
 ## Search
 Press **Search**, or `/` in the web app, and type. Results from your library come first, then those of the streaming
 services. **Only yours** leaves the services out.

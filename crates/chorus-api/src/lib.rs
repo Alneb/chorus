@@ -13,6 +13,7 @@
 pub mod accounts;
 mod alerts;
 mod apps;
+mod bandcamp;
 mod batch;
 pub mod catalog;
 pub mod client_addr;
@@ -144,6 +145,7 @@ pub struct ApiState {
     pub lists: chorus_services::listing::Lists,
     /// Music people send into their libraries.
     pub uploads: chorus_services::uploads::Uploads,
+    pub bandcamp: chorus_services::bandcamp::Purchases,
     /// What the server does by itself, and how each job last went.
     pub background: chorus_services::background::Background,
 }
@@ -442,6 +444,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discs::copy))
         .routes(routes!(discs::copy_song))
         .routes(routes!(uploads::begin))
+        .routes(routes!(bandcamp::get, bandcamp::connect, bandcamp::set, bandcamp::disconnect))
+        .routes(routes!(bandcamp::fetch))
         .routes(routes!(uploads::send, uploads::give_up))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))

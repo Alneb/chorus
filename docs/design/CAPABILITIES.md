@@ -85,6 +85,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | Play the audio CD in the computer's own drive | `look_at_disc` | n/a (no such call) | `look_at_disc` | n/a (frozen) | `Home` | G-485 |
 | Copy the audio CD in the computer's own drive into the library | `copy_disc`, `copy_disc_song` | n/a (no such call) | `copy_disc`, `copy_disc_song` | n/a (frozen) | `Home` | G-485 |
 | Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `give_up_upload` | n/a (no such call) | `begin_upload`, `send_upload`, `give_up_upload` | n/a (frozen) | `Downloads` | |
+| Bring what one bought on Bandcamp into one's library | `bandcamp`, `connect_bandcamp`, `set_bandcamp`, `disconnect_bandcamp`, `fetch_purchases` | n/a (no such call) | `bandcamp`, `connect_bandcamp`, `set_bandcamp`, `disconnect_bandcamp`, `fetch_purchases` | n/a (frozen) | `Bandcamp` | G-219 |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover_home`, `discover_dismiss_artist` | n/a (no such call) | `discover_home`, `dismiss_artist` | n/a (frozen) | `Search` | G-314, G-183, G-186, G-187 |
 | One's music as a map: artists as places, areas, plays by year, the day's suggestions among them | `taste_map` | n/a (no such call) | `taste_map` | n/a (frozen) | `TasteMap` | G-486 |
 | Who took part in an album and its songs, by Discogs' public file | `album_people` | n/a (no such call) | `album_people` | n/a (frozen) | `Album`, `Song` | G-487 |

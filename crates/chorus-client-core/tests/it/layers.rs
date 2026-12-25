@@ -894,6 +894,8 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     // Nor an extractor (409).
     ("admin_extractor_set_cookies", "admin_extractor"),
     ("admin_extractor_remove_cookies", "admin_extractor"),
+    // Bandcamp isn't there (400); chorus-api's `bandcamp` connects to a pretend one.
+    ("connect_bandcamp", "bandcamp"),
     // The only disc is still being sent (404).
     ("admin_copy_disc_again", "admin_discs"),
     // Needs an identity provider.
@@ -929,6 +931,7 @@ async fn every_2xx_answer_decodes_in_client_core() {
     Box::pin(call_with_more_in_the_library(&server)).await;
     Box::pin(call_with_playlists_at_listenbrainz(&server)).await;
     Box::pin(call_with_a_question_and_an_account(&server)).await;
+    Box::pin(own::call_purchases(&server)).await;
     Box::pin(sign_in_to_the_end(&server)).await;
     assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);
     assert!(seen.undecodable.is_empty(), "2xx answers client-core could not decode: {:#?}", seen.undecodable);

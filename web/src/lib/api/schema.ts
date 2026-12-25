@@ -936,6 +936,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bandcamp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's account at Bandcamp and what they bought there. */
+        get: operations["bandcamp"];
+        /**
+         * Connect the caller's account at Bandcamp, or connect it again. What they own there is listed soon after; it is only
+         *     fetched when they ask for it.
+         */
+        put: operations["connect_bandcamp"];
+        post?: never;
+        /** Forget the caller's account at Bandcamp. The music that came from there stays. */
+        delete: operations["disconnect_bandcamp"];
+        options?: never;
+        head?: never;
+        /** Whether what the caller buys at Bandcamp from now on comes into their library by itself. */
+        patch: operations["set_bandcamp"];
+        trace?: never;
+    };
+    "/api/bandcamp/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bring purchases into the caller's library, in the background. */
+        post: operations["fetch_purchases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batch": {
         parameters: {
             query?: never;
@@ -5375,6 +5415,26 @@ export interface components {
             next_at?: components["schemas"]["UnixMs"] | null;
             state: components["schemas"]["JobState"];
         };
+        /** @description The caller's account at Bandcamp. */
+        BandcampDto: {
+            automatic: boolean;
+            /** @description Why the list couldn't be read. */
+            failure?: string | null;
+            /**
+             * Format: int64
+             * @description When its list was last read (ms).
+             */
+            looked_at?: number | null;
+            /** @description Its name there. */
+            name: string;
+            /**
+             * Format: int64
+             * @description When it is read again. None: once the account is connected again.
+             */
+            next_look_at?: number | null;
+            /** @description The last found first. */
+            purchases: components["schemas"]["PurchaseDto"][];
+        };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
          *     (`scrobble_account.base_url`). Accounts are a protocol at an address,
@@ -5588,6 +5648,11 @@ export interface components {
             picture_url?: string | null;
             /** Format: int32 */
             songs: number;
+        };
+        /** @description `PUT /api/bandcamp`: connect the caller's account there. */
+        ConnectBandcamp: {
+            /** @description The value of the cookie `identity` of a browser that is signed in at Bandcamp. */
+            cookie: string;
         };
         /** @description Something that happened to the session that the user should hear about. */
         ConnectFailure: {
@@ -6743,6 +6808,11 @@ export interface components {
         FailureClass: "transient" | "permanent" | "auth" | "rate_limited";
         /** @enum {string} */
         Feeling: "love" | "hate";
+        /** @description `POST /api/bandcamp/fetch`. */
+        FetchPurchases: {
+            /** @description These purchases, those that came before included; without it, all that aren't here yet. */
+            purchases?: string[] | null;
+        };
         /** @description One field: the shown value's source and every claim about it. */
         FieldSources: {
             /** @description Current claims first, then the superseded ones, oldest first within each. */
@@ -8814,6 +8884,25 @@ export interface components {
             extractor?: components["schemas"]["ExtractorStatusDto"] | null;
             providers: components["schemas"]["ProviderStatusDto"][];
         };
+        PurchaseDto: {
+            artist: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description When it is tried again (ms), after a reason not to have arrived yet.
+             */
+            next_try_at?: number | null;
+            /** @description Why it didn't arrive, or not yet. */
+            reason?: string | null;
+            state: components["schemas"]["PurchaseState"];
+            /** @description Empty when Bandcamp's list doesn't say. */
+            title: string;
+        };
+        /**
+         * @description How far a purchase is.
+         * @enum {string}
+         */
+        PurchaseState: "there" | "waiting" | "done" | "failed";
         /**
          * @description Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
          *     Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
@@ -9771,6 +9860,11 @@ export interface components {
         /** @description Grant or withdraw admin. */
         SetAdmin: {
             admin: boolean;
+        };
+        /** @description `PATCH /api/bandcamp`. */
+        SetBandcamp: {
+            /** @description What is bought from now on comes by itself. */
+            automatic: boolean;
         };
         /** @description `PUT /api/admin/users/{user}/curate`. */
         SetCurator: {
@@ -11294,6 +11388,7 @@ export type SchemaAskedDto = components['schemas']['AskedDto'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBackgroundJob = components['schemas']['BackgroundJob'];
+export type SchemaBandcampDto = components['schemas']['BandcampDto'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
@@ -11313,6 +11408,7 @@ export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaComposerDto = components['schemas']['ComposerDto'];
+export type SchemaConnectBandcamp = components['schemas']['ConnectBandcamp'];
 export type SchemaConnectFailure = components['schemas']['ConnectFailure'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaContext = components['schemas']['Context'];
@@ -11428,6 +11524,7 @@ export type SchemaFactSource = components['schemas']['FactSource'];
 export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
+export type SchemaFetchPurchases = components['schemas']['FetchPurchases'];
 export type SchemaFieldSources = components['schemas']['FieldSources'];
 export type SchemaFileTagsDto = components['schemas']['FileTagsDto'];
 export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
@@ -11626,6 +11723,8 @@ export type SchemaProviderSearchStatus = components['schemas']['ProviderSearchSt
 export type SchemaProviderStateKind = components['schemas']['ProviderStateKind'];
 export type SchemaProviderStatusDto = components['schemas']['ProviderStatusDto'];
 export type SchemaProvidersStatus = components['schemas']['ProvidersStatus'];
+export type SchemaPurchaseDto = components['schemas']['PurchaseDto'];
+export type SchemaPurchaseState = components['schemas']['PurchaseState'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaPutOnListenBrainz = components['schemas']['PutOnListenBrainz'];
 export type SchemaQuality = components['schemas']['Quality'];
@@ -11714,6 +11813,7 @@ export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPat
 export type SchemaServerTab = components['schemas']['ServerTab'];
 export type SchemaService = components['schemas']['Service'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
+export type SchemaSetBandcamp = components['schemas']['SetBandcamp'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
 export type SchemaSetExtractorHold = components['schemas']['SetExtractorHold'];
@@ -14567,6 +14667,254 @@ export interface operations {
             };
             /** @description too many failed attempts; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bandcamp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandcampDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description none is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    connect_bandcamp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectBandcamp"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandcampDto"];
+                };
+            };
+            /** @description that is no such cookie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Bandcamp doesn't know that sign-in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Bandcamp didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnect_bandcamp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description none is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_bandcamp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBandcamp"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandcampDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description none is connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetch_purchases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FetchPurchases"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandcampDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no account is connected */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

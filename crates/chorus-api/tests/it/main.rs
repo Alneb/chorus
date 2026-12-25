@@ -14,6 +14,7 @@ mod accounts;
 mod admin;
 mod alerts;
 mod auth;
+mod bandcamp;
 mod batch;
 mod connect;
 mod copy_pins;

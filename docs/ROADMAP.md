@@ -14,7 +14,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 **Your own music**
 - Separate libraries: moving songs from one library to another, not only copying them [G-041].
 - CDs in the computer's own drive: the desktop app plays them and copies them to the server [G-485].
-- Bandcamp purchases as FLAC [G-219].
+- Bandcamp purchases as FLAC [G-219]: written, to be tried with a real account.
 
 ## Later
 - Songs caught from other apps [G-185].
