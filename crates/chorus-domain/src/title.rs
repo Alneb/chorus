@@ -305,18 +305,34 @@ fn bare(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
 
-/// `s` with "Pt. II", "Part Two" and "Part 2" written one way. Only a part's own number: "Part I
-/// Play" keeps its "I" apart, since only the last word or one a mark follows is a number.
+/// The word that a numbered part's is read as: "Pt." is "Part", "Vol." is "Volume".
+fn part_word(word: &str) -> Option<&'static str> {
+    match fold(word).as_str() {
+        "pt" | "part" | "parte" => Some("part"),
+        "vol" | "volume" | "volumen" => Some("volume"),
+        _ => None,
+    }
+}
+
+/// `s` with "Pt. II", "Part Two" and "Part 2" written one way, and "Vol.2" and "Volume 2". Only a part's own number:
+/// "Part I Play" keeps its "I" apart, since only a figure, the last word or one a mark follows is a number.
 fn part_numbers(s: &str) -> String {
-    let mut words: Vec<String> = s.split(' ').map(str::to_owned).collect();
+    let mut words: Vec<String> = Vec::new();
+    for word in s.split(' ') {
+        match word.split_once('.').filter(|(part, number)| part_word(bare(part)).is_some() && !bare(number).is_empty())
+        {
+            Some((part, number)) => words.extend([part.to_owned(), number.to_owned()]),
+            None => words.push(word.to_owned()),
+        }
+    }
     for i in 1..words.len() {
         let (part, number) = (bare(&words[i - 1]).to_owned(), bare(&words[i]).to_owned());
+        let Some(one) = part_word(&part) else { continue };
+        let figure = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
         let closed = i + 1 == words.len() || words[i].ends_with(|c: char| !c.is_alphanumeric());
-        if !closed || !matches!(fold(&part).as_str(), "pt" | "part" | "parte") {
-            continue;
-        }
-        if let Some(n) = part_number(&fold(&number)) {
-            words[i - 1] = words[i - 1].replacen(&part, "part", 1).replace('.', "");
+        let read = if closed { part_number(&fold(&number)) } else { None };
+        if let Some(n) = read.or(figure.then_some(number.as_str())) {
+            words[i - 1] = words[i - 1].replacen(&part, one, 1).replace('.', "");
             words[i] = words[i].replacen(&number, n, 1);
         }
     }
@@ -664,6 +680,21 @@ mod tests {
         assert_ne!(core("Thick as a Brick (Pt. II) - 1997 Remaster"), one);
         assert_ne!(core("Part I Play"), core("Part 1 Play"), "a word, not a number");
         assert_ne!(core("Apt. 1"), core("Part 1"));
+        assert_eq!(core("Pt.2"), core("Part Two"));
+    }
+
+    #[test]
+    fn a_volume_is_one_however_written() {
+        let one = core("Harbour Songs, Vol. 2");
+        for t in
+            ["Harbour Songs Volume 2", "Harbour Songs Vol.2", "Harbour Songs (Volume II)", "Harbour Songs: Volume Two"]
+        {
+            assert_eq!(core(t), one, "{t}");
+        }
+        assert_eq!(core("Harbour Songs Vol. 14"), core("Harbour Songs, Volume 14"));
+        assert_eq!(core("Harbour Songs Vol. 2 The Return"), core("Harbour Songs Volume 2: The Return"));
+        assert_ne!(core("Harbour Songs Vol. 3"), one);
+        assert_ne!(core("Volume"), core("Vol"), "without a number it is a word");
     }
 
     /// Pairs found in a real library.
