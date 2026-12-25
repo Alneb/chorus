@@ -47,7 +47,7 @@ const PAGES: usize = 1_000;
 const FORMATS: [&str; 3] = ["flac", "alac", "mp3-320"];
 
 /// The cookie that signs a browser in to Bandcamp.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Session(Secret<String>);
 
 impl Session {
