@@ -6,10 +6,10 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **316**
-- called by client-core: **271 of 316 (86 %)**
-- reached from the TUI (through client-core): **119 of 316 (38 %)** certain, at most 140 counting ambiguous names
-- called by the web: **306 of 316 (97 %)**
+- API operations: **317**
+- called by client-core: **272 of 317 (86 %)**
+- reached from the TUI (through client-core): **119 of 317 (38 %)** certain, at most 140 counting ambiguous names
+- called by the web: **307 of 317 (97 %)**
 - client-core public functions the TUI reaches: **406 of 989 (41 %)** certain, at most 704
 - client code: client-core 33,936 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (219: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
@@ -112,6 +112,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/discover/artist/info` | `discover_artist_info` | `Api::found_artist_info` | — | yes |
 | `GET /api/discover/artist/songs` | `discover_artist_songs` | `Api::artist_songs` | — | yes |
 | `GET /api/discover/artists/{id}/related` | `discover_related_artists` | `Api::related_artists` | — | yes |
+| `GET /api/discover/concerts` | `discover_concerts` | `Api::concerts` | — | yes |
 | `POST /api/discover/dismiss` | `discover_dismiss_artist` | `Api::dismiss_artist` | yes | yes |
 | `POST /api/discover/find` | `discover_find` | `Api::find_song` | yes | yes |
 | `GET /api/discover/home` | `discover_home` | `Api::discover_home` | yes | yes |
