@@ -25,7 +25,8 @@ The map of music says who is near whom ([Discovery](DISCOVERY.md)). For the user
    strongest ties, weighed against its own strongest, so that nobody floats alone.
 2. **They begin** where their ties already tell the areas apart, spread evenly.
 3. **They move** 300 times: ties pull, all others push, and at the end nobody stands on another.
-4. **Areas** are found by asking each artist again and again to which group most of its ties go.
+4. **Areas** are found by asking each artist again and again to which group most of its ties go. Pieces with more ties
+   between them than chance would give then become one.
 
 The same music gives the same map. A new map begins from the places of the one before, so nobody's world is turned around
 overnight: it is made in the background once a day, and only when enough changed.

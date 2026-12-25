@@ -229,7 +229,40 @@ fn areas(ties: &[BTreeMap<usize, f64>]) -> Vec<usize> {
             break;
         }
     }
-    of
+    joined(ties, of)
+}
+
+/// Asking alone leaves a group in pieces. The two pieces with the most ties between them, beyond what chance would
+/// give their sizes, become one, until no two have more than that (Newman's modularity).
+fn joined(ties: &[BTreeMap<usize, f64>], mut of: Vec<usize>) -> Vec<usize> {
+    let mut size: BTreeMap<usize, f64> = BTreeMap::new();
+    let mut between: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for (i, t) in ties.iter().enumerate() {
+        for (j, s) in t {
+            *size.entry(of[i]).or_default() += s;
+            if of[i] < of[*j] {
+                *between.entry((of[i], of[*j])).or_default() += s;
+            }
+        }
+    }
+    let all: f64 = size.values().sum();
+    loop {
+        let gain = |((a, b), s): (&(usize, usize), &f64)| (s - size[a] * size[b] / all, *a, *b);
+        let best = between.iter().map(gain).max_by(|x, y| x.0.total_cmp(&y.0).then((y.1, y.2).cmp(&(x.1, x.2))));
+        let Some((_, stays, goes)) = best.filter(|b| b.0 > 1e-9) else { return of };
+        of.iter_mut().filter(|g| **g == goes).for_each(|g| *g = stays);
+        let grown = size.remove(&goes).unwrap_or(0.0);
+        *size.entry(stays).or_default() += grown;
+        let mut next: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+        for ((a, b), s) in between {
+            let named = |g: usize| if g == goes { stays } else { g };
+            let (a, b) = (named(a), named(b));
+            if a != b {
+                *next.entry((a.min(b), a.max(b))).or_default() += s;
+            }
+        }
+        between = next;
+    }
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a place in a list of some hundred")]
