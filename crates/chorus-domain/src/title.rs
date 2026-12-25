@@ -310,6 +310,8 @@ fn part_word(word: &str) -> Option<&'static str> {
     match fold(word).as_str() {
         "pt" | "part" | "parte" => Some("part"),
         "vol" | "volume" | "volumen" => Some("volume"),
+        "teil" => Some("teil"),
+        "partie" => Some("partie"),
         _ => None,
     }
 }
@@ -487,7 +489,7 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
                     let inner = &s[i + open.len_utf8()..s.len() - close.len_utf8()];
                     let head = s[..i].trim_end();
                     // "Song (Subtitle - Remastered 2018)" is "Song - Subtitle - Remastered 2018": the subtitle stays.
-                    if let Some((subtitle, mark)) = inner.rsplit_once(" - ")
+                    if let Some((subtitle, mark)) = at_last_dash(inner)
                         && !head.is_empty()
                         && subtitle.chars().any(char::is_alphabetic)
                         && classify(mark) == Some(Decoration::Remaster)
@@ -513,21 +515,28 @@ fn strip_waves(s: &str) -> Option<(String, Decoration)> {
     (!head.is_empty()).then(|| classify(inner)).flatten().map(|d| (head.to_owned(), d))
 }
 
+/// `s` before and behind its last dash that stands apart, whichever dash it is.
+fn at_last_dash(s: &str) -> Option<(&str, &str)> {
+    let found = |dash: &&str| s.rfind(*dash).map(|at| (at, at + dash.len()));
+    let (from, to) = [" - ", " – ", " — "].iter().filter_map(found).max()?;
+    Some((&s[..from], &s[to..]))
+}
+
 /// Remove what follows a dash at the end.
 fn strip_suffix(s: &str) -> Option<(String, Decoration)> {
     // " - suffix": only the last one, and only when recognised, or a concert's with its place behind
     // it ("Song - Directo Revenidas 2024 - Vilaxoán").
-    if let Some(at) = s.rfind(" - ") {
-        let head = s[..at].trim_end();
+    if let Some((head, behind)) = at_last_dash(s) {
+        let head = head.trim_end();
         if !head.is_empty()
-            && let Some(d) = classify(&s[at + 3..])
+            && let Some(d) = classify(behind)
         {
             return Some((head.to_owned(), d));
         }
-        if let Some((name, place)) = head.rsplit_once(" - ")
+        if let Some((name, place)) = at_last_dash(head)
             && !name.trim().is_empty()
             && classify(place) == Some(Decoration::Version(RecordingVersion::Live))
-            && !names_a_part(&s[at + 3..])
+            && !names_a_part(behind)
         {
             return Some((name.trim_end().to_owned(), Decoration::Version(RecordingVersion::Live)));
         }
@@ -537,7 +546,7 @@ fn strip_suffix(s: &str) -> Option<(String, Decoration)> {
 
 /// The names behind "feat." in what [`strip_one`] took off.
 fn guests_named(off: &str) -> &str {
-    let said = off.trim_matches(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '-'));
+    let said = off.trim_matches(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '-' | '–' | '—'));
     said.split_once(' ').map_or("", |(_, names)| names.trim())
 }
 
@@ -737,6 +746,9 @@ mod tests {
         assert_eq!(spellings("Songs, Vol. II"), ["Songs, Vol. II", "Songs, volume II", "Songs, volume 2"]);
         assert_eq!(spellings("Songs Volume 2"), ["Songs Volume 2"]);
         assert_eq!(spellings("Songs"), ["Songs"]);
+        assert_eq!(core("Die Reise, Teil II"), core("Die Reise (Teil 2)"));
+        assert_eq!(core("Le Voyage, Partie II"), core("Le Voyage - Partie 2"));
+        assert_ne!(core("Die Reise, Teil II"), core("Die Reise, Teil III"));
     }
 
     /// Pairs found in a real library.
@@ -748,6 +760,9 @@ mod tests {
         );
         assert_eq!(core("Cloudbusting"), core("Cloudbusting - 2018 Remaster"));
         assert_eq!(core("Funeralopolis - 2004 Remaster"), core("Funeralopolis"));
+        assert_eq!(core("Funeralopolis – 2004 Remaster"), core("Funeralopolis"));
+        assert_eq!(Title::parse("Funeralopolis — Live").version(), RecordingVersion::Live);
+        assert_eq!(core("Tide Hall – Part One"), core("Tide Hall - Part 1"));
         assert_eq!(core("Glory Box (Remastered 2011)"), core("Glory Box"));
         assert_eq!(core("Get Lucky (feat. Pharrell Williams)"), core("Get Lucky"));
         assert_eq!(core("Get Lucky feat. Pharrell Williams"), core("Get Lucky"));
