@@ -328,13 +328,14 @@ mod tests {
     }
 
     /// A new table that names a person says what becomes of its rows when that person is erased; one that only
-    /// keeps the number would hold their data for ever, or keep them from being erased.
+    /// keeps the number would hold their data for ever, or keep them from being erased. Rows may go with another
+    /// table's, which is asked the same.
     #[tokio::test]
     async fn every_table_says_what_becomes_of_a_persons_rows() {
         let w = world().await;
         let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
             "SELECT m.name, c.name, f.on_delete FROM sqlite_master m JOIN pragma_table_info(m.name) c
-             LEFT JOIN pragma_foreign_key_list(m.name) f ON f.\"from\" = c.name AND f.\"table\" = 'user'
+             LEFT JOIN pragma_foreign_key_list(m.name) f ON f.\"from\" = c.name
              WHERE m.type = 'table' AND (f.\"table\" IS NOT NULL OR c.name IN ('user_id', 'owner_id'))",
         )
         .fetch_all(w.store.reader())

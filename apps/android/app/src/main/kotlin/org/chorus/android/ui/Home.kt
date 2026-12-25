@@ -75,7 +75,7 @@ fun greeting(now: LocalDateTime): String {
 
 /** The greeting as the day goes on, also when the app was left open overnight. */
 @Composable
-private fun greetingNow(): String {
+fun greetingNow(): String {
   val owner = LocalLifecycleOwner.current
   var says by remember { mutableStateOf(greeting(LocalDateTime.now())) }
   LaunchedEffect(owner) {
@@ -109,6 +109,7 @@ private fun plays(n: UInt): String = if (n == 1u) "1 play" else "$n plays"
 /** Music to put on, one tap away. There with the first frame: it is read from memory. */
 @Composable
 fun HomeScreen() {
+  if (LocalGuest.current) return GuestHome()
   val model = LocalModel.current
   val turn by model.turn.collectAsStateWithLifecycle()
   val lists by model.lists.collectAsStateWithLifecycle()

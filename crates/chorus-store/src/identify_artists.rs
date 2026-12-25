@@ -48,7 +48,7 @@ struct Row {
 
 async fn artists(conn: &mut SqliteConnection) -> Result<Vec<Candidate<Known>>> {
     let mut linked: HashMap<i64, Vec<String>> = HashMap::new();
-    for (id, mbid) in linked_mbids(&mut *conn, "artist").await? {
+    for (id, mbid) in linked_mbids(&mut *conn, "artist", None).await? {
         linked.entry(id).or_default().push(mbid);
     }
     let rows: Vec<Row> = sqlx::query_as(

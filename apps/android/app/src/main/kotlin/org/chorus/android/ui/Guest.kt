@@ -4,13 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +24,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import org.chorus.android.Model
 import uniffi.chorus.Card
 import uniffi.chorus.Far
@@ -33,13 +43,13 @@ import uniffi.chorus.Place
  *  nothing here leads there. */
 val LocalGuest = staticCompositionLocalOf { false }
 
-/** The tabs of a guest: Search first, for there is no library to come home to. */
+/** The tabs of a guest. The settings are a button of their Home, as everybody's. */
 val GUEST_TABS: List<Triple<Screen, Glyph, String>> = listOf(
+  Triple(Screen.Home, Glyph.HOME, "Home"),
   Triple(Screen.Search, Glyph.SEARCH, "Search"),
   Triple(Screen.Library, Glyph.LIST, "Library"),
   Triple(Screen.Open(Place.Loved), Glyph.HEART, "Loved"),
   Triple(Screen.History, Glyph.HISTORY, "History"),
-  Triple(Screen.Settings, Glyph.SETTINGS, "Settings"),
 )
 
 val GUEST_PAGES: List<Screen> = GUEST_TABS.map { it.first }
@@ -57,6 +67,63 @@ fun guestShelf(silent: (String?) -> Unit = {}): GuestShelf? {
 fun Model.keepAlbum(album: Far, on: Boolean) = attempt {
   core.keepGuestAlbum(album.at, on)
   said.value = if (on) "Saved." else "Not in your library any more."
+}
+
+private const val HOME_SONGS = 8
+private const val HOME_CARDS = 12
+
+/** A guest's start page: what they played, collected and saved themselves, and a radio from it. */
+@Composable
+fun GuestHome() {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val past by model.past.collectAsStateWithLifecycle()
+  val lists by model.lists.collectAsStateWithLifecycle()
+  val heard by model.player.collectAsStateWithLifecycle()
+  val forgotten by model.forgotten.collectAsStateWithLifecycle()
+  val owner = LocalLifecycleOwner.current
+  val playing = playingSong()
+  val saved = guestShelf()?.albums.orEmpty()
+  LaunchedEffect(heard.player.song?.id) {
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.readPast() }
+  }
+  val songs = remember(past, forgotten) {
+    past.listens.filter { it.id !in forgotten }.mapNotNull { it.song }.distinctBy { it.id }.take(HOME_SONGS)
+  }
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val (_, tile) = tiles(maxWidth)
+    val state = rememberPlace()
+    ToTop { state.animateScrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 20.dp)) {
+      item("head") {
+        Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(greetingNow(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
+          Press(Glyph.MIX, "Start a radio from the song you played last", {
+            val last = songs.firstOrNull()
+            if (last == null) model.said.value = "Play a song first: the radio starts from what you played last."
+            else model.radio(Place.Song(last.id))
+          })
+          Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
+        }
+        Newer()
+      }
+      if (songs.isNotEmpty()) {
+        item("lately") { Section("Played lately") }
+        items(songs, { "song ${it.id}" }) { SongLine(it, playing == it.id, { model.play(Place.Song(it.id)) }) }
+      } else past.problem?.let { why -> item("problem") { Soft(why) } }
+      if (lists.playlists.isNotEmpty()) {
+        item("lists") { Section("Your playlists") }
+        items(lists.playlists.take(HOME_CARDS), { "list ${it.id}" }) { p -> PlaylistLine(p) { nav.open(Place.Playlist(p.id)) } }
+      }
+      if (saved.isNotEmpty()) item("albums") {
+        Section("Your albums")
+        LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          items(saved.take(HOME_CARDS)) { card -> CardTile(card, tile, false) { nav.follow(card.to) } }
+        }
+      }
+      if (songs.isEmpty() && lists.playlists.isEmpty() && saved.isEmpty()) item("how") { GuestStart() }
+    }
+  }
 }
 
 /** The Library of a guest: the albums they saved, the artists of those and of the songs they love, their playlists. */
@@ -97,7 +164,7 @@ private fun GuestCards(cards: List<Card>, round: Boolean) {
   }
 }
 
-/** Under an empty search, in place of suggestions: those are made from the library. */
+/** Under an empty search, in place of suggestions, and on a Home with nothing yet: suggestions are made from the library. */
 @Composable
 fun GuestStart() = Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
   val soft = LocalColours.current.soft

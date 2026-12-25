@@ -129,13 +129,19 @@ impl OnAlbum {
     }
 }
 
-/// What was found to be which MusicBrainz record of its own kind (`recording`, `release_group` or `artist`), by more than its name.
-pub(crate) async fn linked_mbids(conn: &mut SqliteConnection, kind: &'static str) -> Result<Vec<(i64, String)>> {
+/// Which MusicBrainz record of its own kind each row was found to be, by more than its name. `only`: ids in JSON.
+pub(crate) async fn linked_mbids(
+    conn: &mut SqliteConnection,
+    kind: &'static str,
+    only: Option<&str>,
+) -> Result<Vec<(i64, String)>> {
+    let (of, not) = if only.is_some() { ("IN (SELECT value FROM json_each(?1))", "+") } else { ("IS NOT NULL", "") };
     let sql = format!(
-        "SELECT {kind}_id, external_id FROM source_link WHERE {kind}_id IS NOT NULL AND source = 'musicbrainz'
-           AND kind = '{kind}' AND state = 'linked' AND method <> 'text' ORDER BY id"
+        "SELECT {kind}_id, external_id FROM source_link WHERE {kind}_id {of} AND {not}source = 'musicbrainz'
+           AND {not}kind = '{kind}' AND state = 'linked' AND method <> 'text' ORDER BY id"
     );
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(conn).await?)
+    let read = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    Ok(if only.is_some() { read.bind(only) } else { read }.fetch_all(conn).await?)
 }
 
 /// Whom a recording's credit names, in its order.
@@ -181,7 +187,7 @@ pub(crate) async fn recording_candidates(
     only: Option<String>,
 ) -> Result<Vec<Candidate<RecordingFacts>>> {
     let mut linked: HashMap<i64, Vec<String>> = HashMap::new();
-    for (id, mbid) in linked_mbids(&mut *conn, "recording").await? {
+    for (id, mbid) in linked_mbids(&mut *conn, "recording", only.as_deref()).await? {
         linked.entry(id).or_default().push(mbid);
     }
     let mut named = credited(&mut *conn, only.as_deref()).await?;
@@ -301,7 +307,7 @@ async fn album_kinds(conn: &mut SqliteConnection) -> Result<HashMap<i64, AlbumKi
 /// Every album, judged against those it may be an edition of.
 pub(crate) async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
     // An album found to be one another row already stands for has no id of its own, only the link.
-    let linked: HashMap<i64, String> = linked_mbids(&mut *conn, "release_group").await?.into_iter().collect();
+    let linked: HashMap<i64, String> = linked_mbids(&mut *conn, "release_group", None).await?.into_iter().collect();
     let kinds = album_kinds(&mut *conn).await?;
     let rows = sqlx::query!(
             r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,

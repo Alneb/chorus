@@ -29,11 +29,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use chorus_domain::audio::{AudioClass, Codec};
-use chorus_domain::stream::ProviderId;
 use chorus_store::PlayedPart;
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -208,12 +207,13 @@ pub struct Transcoder {
     /// The cache's byte budget, its size kept in memory (`disk_cache::Budget`).
     budget: Arc<disk_cache::Budget>,
     making: Making,
-    /// Held while a file is made [`Self::like_a_stream`]: a player asks for several pieces of a song at once.
-    copying: Arc<tokio::sync::Mutex<()>>,
-    /// As much for [`Self::remux`] and [`Self::cut`], song by song: its provider may be slow.
+    /// Held while a file is made by [`Self::remux`] or [`Self::cut`], song by song: a player asks for several pieces
+    /// at once, and its provider may be slow.
     remuxing: Arc<disk_cache::Turns>,
     /// How long somebody waits for a transcode in the making to be whole.
     patience: Duration,
+    /// How long a transcode has been made before that wait is worth it ([`JUST_BEGUN`]).
+    just_begun: Duration,
 }
 
 impl Transcoder {
@@ -235,9 +235,9 @@ impl Transcoder {
             cache_dir,
             budget,
             making: Making::default(),
-            copying: Arc::default(),
             remuxing: Arc::default(),
             patience: WHOLE_SOON,
+            just_begun: JUST_BEGUN,
         })
     }
 
@@ -282,31 +282,6 @@ impl Transcoder {
             return Ok(done);
         }
         self.made(entry, source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"]).await
-    }
-
-    /// The song of `file` as `provider` would send it, whole: its container, codec and about its bitrate, in
-    /// stereo, with no tag, picture or chapter (design/GUESTS.md §The library's files). A song takes a few seconds;
-    /// they are made one after another.
-    pub async fn like_a_stream(
-        &self,
-        file: &Path,
-        key: SourceKey<'_>,
-        provider: ProviderId,
-    ) -> Result<PathBuf, TranscodeError> {
-        let container = provider.container();
-        let entry = self.entry(key, &["stream"], container);
-        let _alone = self.copying.lock().await;
-        if let Some(done) = hit(entry.clone()) {
-            return Ok(done);
-        }
-        // Bitexact: made again after the cache let it go, it is the same bytes, and a player goes on where it was.
-        let plain = ["-map_chapters", "-1", "-ac", "2", "-fflags", "+bitexact", "-flags:a", "+bitexact"];
-        let (codec, wrap): (&[&str], &[&str]) = match container {
-            "webm" => (&["-c:a", "libopus", "-b:a", "128k"], &["-f", "webm"]),
-            "m4a" => (&["-c:a", "aac", "-b:a", "160k", "-ar", "44100"], &["-movflags", "+faststart", "-f", "mp4"]),
-            _ => (&["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100"], &["-f", "mp3"]),
-        };
-        self.made(entry, Source::File(file), &[&plain[..], codec].concat(), wrap).await
     }
 
     /// Have ffmpeg make `entry` of `source` ([`Self::to_file`]).
@@ -375,15 +350,17 @@ impl Transcoder {
 
     /// The transcode of `key` if somebody has it already or is having it made. Whoever asks for one in the making is
     /// often a player that asks again because it couldn't seek in the first answer: a whole file is worth a
-    /// short wait ([`WHOLE_SOON`]); past that they read along.
+    /// short wait ([`WHOLE_SOON`]); past that they read along. One who asks within [`JUST_BEGUN`] has heard nothing to
+    /// seek in: a page that loads the song twice, who would wait in silence.
     pub async fn under_way(&self, key: SourceKey<'_>, profile: Profile) -> Option<TranscodeStream> {
         let entry = self.cache_path(key, profile);
         if let Some(done) = hit(entry.clone()) {
             return Some(TranscodeStream::Cached(done));
         }
         let (part, mut grown) = self.making.join(&entry)?;
+        let patience = if grown.borrow().since.elapsed() < self.just_begun { Duration::ZERO } else { self.patience };
         // Its sender goes when the entry is in its place, or when the transcode broke off.
-        if tokio::time::timeout(self.patience, async { while grown.changed().await.is_ok() {} }).await.is_ok() {
+        if tokio::time::timeout(patience, async { while grown.changed().await.is_ok() {} }).await.is_ok() {
             return hit(entry).map(TranscodeStream::Cached);
         }
         let (tx, rx) = mpsc::channel(16);
@@ -483,7 +460,7 @@ impl Keep {
     /// Listed among what is being made, with its (still empty) part.
     fn new(entry: PathBuf, budget: Arc<disk_cache::Budget>, making: &Making) -> Self {
         let part = disk_cache::Part::of(&entry);
-        let grown = watch::Sender::new(Grown::default());
+        let grown = watch::Sender::new(Grown { bytes: 0, whole: false, since: Instant::now() });
         let listed = Listed { making: making.clone(), entry: entry.clone(), part: part.0.clone() };
         if std::fs::File::create(&part.0).is_ok() {
             making.with(|all| all.insert(entry.clone(), (part.0.clone(), grown.subscribe())));
@@ -493,10 +470,11 @@ impl Keep {
 }
 
 /// How much of a transcode is in its part. Its sender gone before it is whole: it broke off.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 struct Grown {
     bytes: u64,
     whole: bool,
+    since: Instant,
 }
 
 type Parts = HashMap<PathBuf, (PathBuf, watch::Receiver<Grown>)>;
@@ -540,7 +518,7 @@ impl Drop for Listed {
 async fn follow(mut part: tokio::fs::File, mut at: u64, mut grown: watch::Receiver<Grown>, to: Sender) {
     let mut sent = part.seek(std::io::SeekFrom::Start(at)).await.map(drop);
     while sent.is_ok() {
-        let Grown { bytes, whole } = *grown.borrow_and_update();
+        let Grown { bytes, whole, .. } = *grown.borrow_and_update();
         while at < bytes {
             let mut piece = vec![0_u8; usize::try_from(bytes - at).unwrap_or(PIECE).min(PIECE)];
             sent = part.read_exact(&mut piece).await.map(drop);
@@ -568,6 +546,9 @@ fn broke_off() -> std::io::Error {
 
 /// [`Transcoder::under_way`]'s usual patience.
 const WHOLE_SOON: Duration = Duration::from_secs(10);
+
+/// A transcode younger than this was asked for by who asks again, a moment ago.
+const JUST_BEGUN: Duration = Duration::from_millis(1500);
 
 /// How much is read and sent at once.
 const PIECE: usize = 64 * 1024;
@@ -890,6 +871,11 @@ mod tests {
         let key = SourceKey { path: "song", size: 1, mtime_ms: 1 };
         let p = Profile::new(StreamFormat::Opus, 64);
         assert!(t.under_way(key, p).await.is_none(), "nobody makes it");
+        let begun = Keep::new(t.cache_path(key, p), Arc::clone(&t.budget), &t.making);
+        let got = tokio::time::timeout(JUST_BEGUN, t.under_way(key, p)).await.unwrap();
+        assert!(matches!(got, Some(TranscodeStream::Live(_))), "asked twice at once, nobody waits");
+        drop(begun);
+        let t = Transcoder { just_begun: Duration::ZERO, ..t };
         let making = Keep::new(t.cache_path(key, p), Arc::clone(&t.budget), &t.making);
         let got = tokio::time::timeout(SOON, t.at_once().under_way(key, p)).await.unwrap();
         assert!(matches!(got, Some(TranscodeStream::Live(_))), "who reads along waits for nothing");

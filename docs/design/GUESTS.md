@@ -67,13 +67,13 @@ provider's:
 
 - **Only a song they reached**, and only a file whose length differs by at most 2 seconds from the one they were shown.
   Songs over 15 minutes come from the provider.
-- **Never the file itself.** It is converted to the kind of stream the provider sends (WebM with Opus for YouTube, AAC for
-  SoundCloud, MP3 for Bandcamp), without tags, pictures or chapters. The result is kept in the cache of converted songs.
-- **The same headers** for a file and a stream: no date, no version, and `no-store`, so that a browser keeps no copy.
+- **Never the file itself.** It is converted to Opus, without tags, pictures or chapters, and plays while it is being
+  converted. The result is kept in the cache of converted songs.
+- **No date and no version** in the headers of a file or a stream, and `no-store`, so that a browser keeps no copy.
 - If the file cannot be read, the provider's stream plays.
 
 No page and no app shows where a song came from. Somebody who examines the traffic with tools can still find signs that a
-song was already on the server, such as the date in its id or the name of the encoder in its stream.
+song was already on the server, such as the date in its id or the format its sound arrives in.
 
 ## No downloads
 
@@ -97,13 +97,14 @@ many of them make a provider refuse the server.
 
 ## The pages
 
-The web, desktop and Android apps show a guest Search, their library, Playlists, Loved, History, the player and Settings. Before anything is
-typed, Search shows what they played last and their playlists. The web and desktop apps have a Home page too, made only of the guest's own
-things: what they played last, their playlists, the albums they saved, and a radio that goes on from their last song. Menus leave out everything the server would refuse, and an
-artist's name leads to the artist's page at the providers. A radio starts from a song or a playlist, and
+The web, desktop and Android apps show a guest Home, Search, their library, Playlists, Loved, History, the player and
+Settings. They open on Home, which is made only of the guest's own things: what they played last, their playlists, the
+albums they saved, and a radio that goes on from their last song. Before anything is typed, Search on the web shows what
+they played last and their playlists. Menus leave out everything the server would refuse, and an artist's name leads to
+the artist's page at the providers. A radio starts from a song or a playlist, and
 the history has the page of what it learned.
 
 ## Limitations
 
-- On the phone, a guest's Search, Library, Settings and playing a playlist of theirs are tested on an emulator. The desktop
+- On the phone, a guest's Home, Search, Library, Settings and playing a playlist of theirs are tested on an emulator. The desktop
   app with a guest's account isn't tested [G-442].

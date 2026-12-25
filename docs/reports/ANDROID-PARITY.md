@@ -39,7 +39,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Upload music from a computer or phone into one's library, with covers and lyrics — `begin_upload`, `send_upload`, `add`
 - Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
-- A guest's own library: albums they saved, songs they love, their artists — `guest_shelf`, `keep_guest_album`, `GuestLists`
+- A guest's own library: albums they saved, songs they love, their artists — `guest_shelf`, `keep_guest_album`, `GuestLists`, `GuestHome`
 - Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
 - How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
 - The songs of the library an artist is named on that stand on other people's albums — `also_on`

@@ -22,12 +22,12 @@ class NavTest {
     assertEquals(pages, pages.map { screen(it.text()) })
   }
 
-  @Test fun aGuestGoesBackToSearch() {
-    val nav = Nav(emptyMap(), Screen.Search, GUEST_PAGES)
+  @Test fun aGuestGoesBackHome() {
+    val nav = Nav(emptyMap(), Screen.Home, GUEST_PAGES)
     assertEquals(false, nav.deep)
     nav.tab(Screen.Open(Place.Loved))
     nav.back()
-    assertEquals(Screen.Search, nav.here)
+    assertEquals(Screen.Home, nav.here)
     assertEquals(GUEST_PAGES, GUEST_PAGES.map { screen(it.text()) })
   }
 

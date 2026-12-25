@@ -190,7 +190,7 @@ pub async fn plan(
 }
 
 /// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The library's files).
-/// Their copy is a stream always; a file of the library is sent in its place, made into what the provider sends.
+/// Their copy is a stream always; a file of the library is sent in its place, converted as it plays.
 pub async fn plan_for_guest(
     store: &Store,
     media: Media<'_>,
@@ -228,7 +228,11 @@ async fn from_the_library(
     instead(store, media, (track, file), s, user, wish).await
 }
 
-/// `file`, which the person has no part in, as the stream `s` of the song would arrive.
+/// A file that stands in for a stream is sent like this where the stream would go as it is.
+const AS_A_STREAM: Profile = Profile { format: StreamFormat::Opus, kbps: StreamFormat::Opus.default_kbps() };
+
+/// `file`, which the person has no part in, in the place of the stream `s` of the song. It sounds while it is made:
+/// what a provider sends is a whole file, which a person would wait for.
 async fn instead(
     store: &Store,
     media: Media<'_>,
@@ -240,27 +244,20 @@ async fn instead(
     // Said to be coming, as a stream is, until it can be sent.
     let _coming = media.discover.streams_board().watch(Some(user), track);
     let delivery = choose(s.codec, s.bitrate_kbps, &wish, preset(store, Some(user), &wish).await?);
-    let made = like_its_stream(media, &file, s.stream.provider(), delivery, wish.offset_secs).await;
+    let profile = if let Delivery::Transcode(p) = delivery { p } else { AS_A_STREAM };
+    let made = converted(media, &file, profile, wish.offset_secs).await;
     // A disk that is away, a file ffmpeg can't read: the song still streams.
     Ok(made.inspect_err(|e| warn!(error = %e, "a file can't stand in for its stream")).ok())
 }
 
-/// The song of `file` as `provider` would send it, or a transcode of it.
-async fn like_its_stream(
+async fn converted(
     media: Media<'_>,
     file: &PlayableFile,
-    provider: ProviderId,
-    delivery: Delivery,
+    profile: Profile,
     offset_secs: Option<u32>,
 ) -> Result<Planned, TranscodeError> {
     let song = SongFile::of(media.transcoder, file).await?;
-    match delivery {
-        Delivery::Original => {
-            let path = media.transcoder.like_a_stream(&song.path, song.key(), provider).await?;
-            Ok(Planned::File { path, content_type: Some(provider.content_type()) })
-        }
-        Delivery::Transcode(p) => made_of(media, &song.path, song.key(), p, offset_secs).await,
-    }
+    made_of(media, &song.path, song.key(), profile, offset_secs).await
 }
 
 /// Deliver what plays for `track`, its place on the board noted.

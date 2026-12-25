@@ -272,11 +272,11 @@ fn quiet() -> Vec<u8> {
     wav
 }
 
-/// A guest hears the owner's file of a song, and nothing about the answer says so: it is a stream like the next
-/// one, which the library doesn't have. One of another length isn't the song they were shown.
+/// A guest hears the owner's file of a song at once, and no page says so: it is a stream like the next one, which the
+/// library doesn't have. One of another length isn't the song they were shown.
 #[tokio::test]
-async fn the_owners_file_plays_for_a_guest_like_any_stream() {
-    const WEBM: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
+async fn the_owners_file_plays_for_a_guest_as_a_stream() {
+    const OGG: &[u8] = b"OggS";
     let play = async |w: &World, track: &Value, range: Option<&str>| {
         let mut r = Request::builder().uri(track["stream_url"].as_str().unwrap());
         if let Some(range) = range {
@@ -301,23 +301,19 @@ async fn the_owners_file_plays_for_a_guest_like_any_stream() {
     }
     assert_ne!(held["album_id"], json!(w.owners_album().await), "nor which album of the library it is on");
 
-    for range in [None, Some("bytes=0-"), Some("bytes=10-19"), Some("bytes=99999999-")] {
-        let (ours, theirs) = (play(&w, &held, range).await, play(&w, &not, range).await);
-        assert_eq!(ours.0, theirs.0, "{range:?}");
-        let names = |h: &axum::http::HeaderMap| h.keys().map(ToString::to_string).collect::<BTreeSet<_>>();
-        assert_eq!(names(&ours.1), names(&theirs.1), "{range:?}");
-        assert_eq!(ours.1.get(header::CONTENT_TYPE), theirs.1.get(header::CONTENT_TYPE), "{range:?}");
-    }
-    let (_, headers, bytes) = play(&w, &held, None).await;
-    assert!(bytes.starts_with(&WEBM), "{:?}", bytes.get(..4));
+    let (status, headers, bytes) = play(&w, &held, None).await;
+    assert!(status.is_success() && bytes.starts_with(OGG), "{status} {:?}", bytes.get(..4));
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    for tells in [header::LAST_MODIFIED, header::ETAG, header::CONTENT_DISPOSITION] {
+        assert!(!headers.contains_key(&tells), "{tells}");
+    }
     assert!(w.kept.kept(&"ytmusic:4IJI6soiQhI".parse().unwrap()).is_none(), "the provider wasn't asked");
     assert_eq!(play(&w, &held, None).await.2, bytes, "made once");
 
     let w = World::of(&[("4IJI6soiQhI", "Archangel", "Burial", 203)]).await;
     file_in(&w);
     let other = w.open(&w.guest, "Archangel").await;
-    assert!(!play(&w, &other, None).await.2.starts_with(&WEBM), "the provider's own bytes");
+    assert!(!play(&w, &other, None).await.2.starts_with(OGG), "the provider's own bytes");
 }
 
 /// A guest's app signs itself out like anybody's.
