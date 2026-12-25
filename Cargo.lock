@@ -842,6 +842,7 @@ dependencies = [
  "chorus-metadata",
  "chorus-providers",
  "chorus-wire",
+ "futures-util",
  "reqwest",
  "serde",
  "serde_json",

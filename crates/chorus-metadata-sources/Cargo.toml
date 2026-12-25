@@ -21,6 +21,8 @@ chorus-providers = { path = "../chorus-providers", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
 # The catalogue file (the workspace's one SQLite).
 sqlx = { workspace = true, optional = true }
+# Several reads of the map at the same time.
+futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
 
 [features]
 # Its pictures are fetched from Spotify's image server, hence the web.
@@ -37,7 +39,7 @@ fanart = ["web"]
 listenbrainz = ["web"]
 wikidata = ["web"]
 # The map of music, a file (docs/design/RADIO.md).
-map = ["dep:sqlx"]
+map = ["dep:sqlx", "dep:futures-util"]
 
 [dev-dependencies]
 tempfile = "3"

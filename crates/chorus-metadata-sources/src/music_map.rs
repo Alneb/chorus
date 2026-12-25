@@ -12,16 +12,24 @@ use chorus_metadata::map::{
     MapArtist, MapFuture, MapName, MapNear, MapSong, MusicMap, NamesFuture, NearFuture, Surroundings,
 };
 use chorus_metadata::model::Source;
+use futures_util::future::{try_join_all, try_join3};
+use serde::Serialize;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
 
 /// An artist's number, MusicBrainz id, key, name, genres and languages.
 type ArtistRow = (i64, Option<String>, String, String, String, String);
 
+/// Artists, songs by their artist, and pairs with how near they are.
+type Told = (Vec<ArtistRow>, Vec<(i64, String)>, Vec<(i64, i64, f64)>);
+
 const SCHEMA_VERSION: &str = "1";
 /// Artists nearest to the start that lead to others, and how many each leads to.
 const LEADING: i64 = 25;
 const LED_TO: i64 = 25;
+/// Parts a long list is read in, at the same time: what the map says of an artist lies anywhere in the file, and one
+/// after the other the first reads of a radio took seconds.
+const AT_ONCE: usize = 4;
 
 /// Which file it is: another one put in its place has another time or size.
 type Stamp = (SystemTime, u64);
@@ -50,10 +58,23 @@ fn words(json: &str) -> Vec<String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
+fn list<T: Serialize>(of: &[T]) -> String {
+    serde_json::to_string(of).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// What `ask` answers for each part of `all`, in its order.
+async fn in_parts<T: Sync, R, F>(all: &[T], ask: impl Fn(&[T]) -> F) -> Result<Vec<R>, sqlx::Error>
+where
+    F: Future<Output = Result<Vec<R>, sqlx::Error>>,
+{
+    let parts = all.chunks(all.len().div_ceil(AT_ONCE).max(1)).map(ask);
+    Ok(try_join_all(parts).await?.into_iter().flatten().collect())
+}
+
 async fn read(path: &Path) -> Result<SqlitePool, SourceError> {
     let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
     // Opened once and kept: opened again later, it would be whatever file lies there by then.
-    let pool = SqlitePoolOptions::new().min_connections(2).max_connections(2).idle_timeout(None).max_lifetime(None);
+    let pool = SqlitePoolOptions::new().min_connections(2).max_connections(6).idle_timeout(None).max_lifetime(None);
     let db = pool.connect_with(options).await.map_err(|e| failed(&e))?;
     let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
         .fetch_all(&db)
@@ -153,16 +174,45 @@ impl MapFile {
     }
 
     async fn near(&self, artists: &[String]) -> Result<Vec<MapNear>, sqlx::Error> {
-        let rows: Vec<(String, String, String, String, f64)> = sqlx::query_as(
-            "SELECT a.mbid, a.name, b.mbid, b.name, n.share FROM json_each(?) j JOIN artist a ON a.mbid = j.value
+        let db = &self.db().await;
+        let ask = |part: &[String]| {
+            sqlx::query_as(
+                "SELECT a.mbid, a.name, b.mbid, b.name, n.share FROM json_each(?) j JOIN artist a ON a.mbid = j.value
                JOIN near n ON n.artist = a.id JOIN artist b ON b.id = n.other
               WHERE b.mbid IS NOT NULL ORDER BY j.key, n.place",
-        )
-        .bind(serde_json::to_string(artists).unwrap_or_else(|_| "[]".to_owned()))
-        .fetch_all(&self.db().await)
-        .await?;
+            )
+            .bind(list(part))
+            .fetch_all(db)
+        };
+        let rows: Vec<(String, String, String, String, f64)> = in_parts(artists, ask).await?;
         let near = |(from, from_name, to, name, near)| MapNear { from, from_name, to, name, near };
         Ok(rows.into_iter().map(near).collect())
+    }
+
+    /// The artists `ids`, their songs, and how near they are to each other. `all` is the same as a list for the file.
+    async fn of_these(db: &SqlitePool, ids: &[i64], all: &str) -> Result<Told, sqlx::Error> {
+        let artists = sqlx::query_as(
+            "SELECT id, mbid, key, name, genres, languages FROM artist WHERE id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(all)
+        .fetch_all(db);
+        let songs = in_parts(ids, |part| {
+            sqlx::query_as(
+                "SELECT artist, title FROM song WHERE artist IN (SELECT value FROM json_each(?)) ORDER BY artist, place",
+            )
+            .bind(list(part))
+            .fetch_all(db)
+        });
+        let near = in_parts(ids, |part| {
+            sqlx::query_as(
+                "SELECT artist, other, share FROM near WHERE artist IN (SELECT value FROM json_each(?1))
+                   AND other IN (SELECT value FROM json_each(?2))",
+            )
+            .bind(list(part))
+            .bind(all)
+            .fetch_all(db)
+        });
+        try_join3(artists, songs, near).await
     }
 
     async fn look(&self, names: &[MapName], most: usize) -> Result<Surroundings, sqlx::Error> {
@@ -171,7 +221,6 @@ impl MapFile {
         if start.is_empty() {
             return Ok(Surroundings::default());
         }
-        let list = |ids: &[i64]| serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned());
         let limit = i64::try_from(most.saturating_sub(start.len())).unwrap_or(i64::MAX);
         // The start's own, and those near the nearest of them: a radio that wanders needs somewhere to go.
         let ring: Vec<(i64,)> = sqlx::query_as(
@@ -195,12 +244,7 @@ impl MapFile {
         let all = list(&ids);
         let place: HashMap<i64, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         let mut artists = vec![MapArtist::default(); ids.len()];
-        let rows: Vec<ArtistRow> = sqlx::query_as(
-            "SELECT id, mbid, key, name, genres, languages FROM artist WHERE id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(&all)
-        .fetch_all(db)
-        .await?;
+        let (rows, songs, near) = Self::of_these(db, &ids, &all).await?;
         for (id, mbid, key, name, genres, languages) in rows {
             if let Some(a) = place.get(&id).and_then(|i| artists.get_mut(*i)) {
                 *a = MapArtist {
@@ -213,24 +257,11 @@ impl MapFile {
                 };
             }
         }
-        let songs: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT artist, title FROM song WHERE artist IN (SELECT value FROM json_each(?)) ORDER BY artist, place",
-        )
-        .bind(&all)
-        .fetch_all(db)
-        .await?;
         for (artist, title) in songs {
             if let Some(a) = place.get(&artist).and_then(|i| artists.get_mut(*i)) {
                 a.songs.push(MapSong { title });
             }
         }
-        let near: Vec<(i64, i64, f64)> = sqlx::query_as(
-            "SELECT artist, other, share FROM near WHERE artist IN (SELECT value FROM json_each(?1))
-               AND other IN (SELECT value FROM json_each(?1))",
-        )
-        .bind(&all)
-        .fetch_all(db)
-        .await?;
         let near = near.into_iter().filter_map(|(a, b, n)| Some((*place.get(&a)?, *place.get(&b)?, n))).collect();
         Ok(Surroundings { artists, near, start: (0..start.len()).collect() })
     }
