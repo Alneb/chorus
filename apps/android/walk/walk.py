@@ -1075,6 +1075,48 @@ def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
     playing(p)
 
 
+def keep_what_plays(p: Phone, on_it: bool) -> None:
+    """The switch in Downloads; what was kept by itself goes when it is turned off."""
+    library(p)
+    p.tap("Downloads")
+    p.button("This phone")
+    p.scroll_tap("Keep what plays")
+    if on_it:
+        p.reach("Room for them")
+    else:
+        p.gone("Room for them")
+    look(p, f"keep-what-plays-{'on' if on_it else 'off'}")
+    home(p)
+
+
+@step
+def a_song_that_is_not_here_waits_for_the_server(p: Phone) -> None:
+    """Nothing is fetched ahead, and the server goes: the next song is waited for, and sounds by itself."""
+    keep_what_plays(p, on_it=False)
+    try:
+        play_album(p, "Rust", "Morning")
+        first = p.song()
+        with no_server():
+            # The one after this may be in the player already: further on than that.
+            for _ in range(3):
+                p.shell("input keyevent 87")
+                time.sleep(1)
+            time.sleep(12)
+            look(p, "waits-for-the-server")
+            asked = p.song()
+            if asked == first:
+                raise Missing("“Next” does nothing without the server")
+            if p.playing_at() is not None:
+                raise Missing(f"“{asked}” sounds without the server: this step shows nothing")
+        # The server starts, and is asked for every 30 s at the latest.
+        on(p, asked, 75)
+        playing(p)
+        look(p, "waited-for")
+    finally:
+        home(p)
+        keep_what_plays(p, on_it=True)
+
+
 @step
 def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     """Android takes the memory back: opened again, the same song stands where it was."""
