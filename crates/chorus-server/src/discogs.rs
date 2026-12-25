@@ -82,3 +82,21 @@ async fn credit(store: &Store, monthly: &Monthly) -> anyhow::Result<()> {
     info!(%day, albums = found.len(), "the albums' credits are read");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use chorus_metadata_sources::discogs::monthly::{DEFAULT_URL, Patience};
+
+    use super::*;
+
+    /// Reads the real file, some 11 GB, for a copy of a library.
+    #[tokio::test]
+    #[ignore = "reads 11 GB from discogs.com, for the library at CHORUS_TRY_DB"]
+    async fn the_real_file_names_a_librarys_people() {
+        let db = std::env::var("CHORUS_TRY_DB").expect("the path of a copy");
+        let store = Store::open(std::path::Path::new(&db)).await.unwrap();
+        let monthly = Monthly::new(DEFAULT_URL, "chorus-test", Patience::default()).unwrap();
+        credit(&store, &monthly).await.unwrap();
+        assert!(store.album_people_file().await.unwrap().is_some());
+    }
+}

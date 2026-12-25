@@ -35,7 +35,9 @@ async fn breaking(file: Vec<u8>, piece: usize) -> (String, Arc<Mutex<Vec<String>
             let range = head.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()).map(str::to_owned);
             seen.lock().unwrap().push(range.clone().unwrap_or_default());
             let from: usize = range.as_ref().map_or(0, |r| r.parse().unwrap());
-            let rest = if head.contains("prefix=") { PAGE.as_bytes() } else { &file[from..] };
+            // The list of files comes whole.
+            let (rest, piece) =
+                if head.contains("prefix=") { (PAGE.as_bytes(), PAGE.len()) } else { (&file[from..], piece) };
             let status = if range.is_some() { "206 Partial Content" } else { "200 OK" };
             let len = rest.len();
             let answer =
@@ -67,13 +69,13 @@ const FILE: &str = "<releases><release id=\"5\" status=\"Accepted\"><artists><ar
 async fn a_file_that_breaks_off_is_read_on_from_there() {
     let file = packed(FILE);
     let len = file.len();
-    let (base, asked) = breaking(file, 200).await;
+    let (base, asked) = breaking(file, 100).await;
     let monthly = Monthly::new(&base, "chorus-test", HASTY).unwrap();
     assert_eq!(monthly.newest(2026).await.unwrap().as_deref(), Some("20261201"));
     let found = monthly.read("20261201", album()).await.unwrap();
     assert_eq!((found.len(), found[0].edition, found[0].people[0].name.as_str()), (1, 5, "Ana"));
     let asked = asked.lock().unwrap().clone();
-    assert_eq!(asked[..4], ["", "", "200", "400"], "{len} bytes, 200 at a time");
+    assert_eq!(asked[..4], ["", "", "100", "200"], "{len} bytes, 100 at a time");
 }
 
 #[tokio::test]
