@@ -20,31 +20,54 @@ const STANDS: &str = "EXISTS (SELECT 1 FROM copy p WHERE p.recording_id = c.reco
     AND p.provider_ref = s.external_id
     AND p.provider = CASE s.source WHEN 'bandcamp_stream' THEN 'bandcamp' ELSE s.source END)";
 
-/// Every id a playlist entry or a listen tells, and the song it was matched to. Matches of listens that chorus itself
-/// calls doubtful (under 0.9) tell nothing, and listens it counted itself repeat what the library says.
-const TOLD: &str = "SELECT upper(replace(e.hints ->> '$.isrc', '-', '')), e.recording_id FROM playlist_entry e
-      WHERE e.recording_id IS NOT NULL AND e.hints ->> '$.isrc' IS NOT NULL
-     UNION ALL
-     SELECT lower(e.hints ->> '$.recording_mbid'), e.recording_id FROM playlist_entry e
-      WHERE e.recording_id IS NOT NULL AND e.hints ->> '$.recording_mbid' IS NOT NULL
-     UNION ALL
-     SELECT l.isrc, k.recording_id FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
-      WHERE k.confidence >= 0.9 AND l.origin <> 'played' AND l.isrc IS NOT NULL
-     UNION ALL
-     SELECT l.recording_mbid, k.recording_id FROM listen_link k
-       JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
-      WHERE k.confidence >= 0.9 AND l.origin <> 'played' AND l.recording_mbid IS NOT NULL";
-
-/// The ids told of one song. SQLite puts the condition into every part of the union, where an index serves it.
-fn told_of_one() -> String {
+/// The ids told of the song `song` (an expression), with the time each match told it. Matches of listens that chorus
+/// itself calls doubtful (under 0.9) tell nothing, and listens it counted itself repeat what the library says. The song
+/// stands in every part of the union: SQLite wouldn't put a condition on another query's row into them, and would read
+/// every listen.
+fn told_of(song: &str) -> String {
+    const ENTRY: &str = "max(e.added_at, w.created_at, ifnull(t.tried_at, 0)) AS at FROM playlist_entry e
+             JOIN playlist w ON w.id = e.playlist_id LEFT JOIN playlist_entry_lookup t ON t.entry_id = e.id";
+    const LISTEN: &str = "max(k.linked_at, l.created_at) AS at FROM listen_link k
+             JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+            WHERE k.confidence >= 0.9 AND l.origin <> 'played'";
     format!(
-        "SELECT DISTINCT id FROM (
-             SELECT c.value AS id, c.recording_id FROM claim c JOIN source_record s ON s.id = c.record_id
-              WHERE s.kind = 'stream_row' AND c.field = 'isrc' AND c.superseded_at IS NULL
-                AND c.recording_id IS NOT NULL AND {STANDS}
-             UNION ALL
-             {TOLD})
-          WHERE recording_id = ? ORDER BY id"
+        "SELECT c.value AS id, c.observed_at AS at FROM claim c JOIN source_record s ON s.id = c.record_id
+          WHERE c.recording_id = {song} AND s.kind = 'stream_row' AND c.field = 'isrc' AND c.superseded_at IS NULL
+            AND {STANDS}
+         UNION ALL
+         SELECT upper(replace(e.hints ->> '$.isrc', '-', '')) AS id, {ENTRY}
+          WHERE e.recording_id = {song} AND e.hints ->> '$.isrc' IS NOT NULL
+         UNION ALL
+         SELECT lower(e.hints ->> '$.recording_mbid') AS id, {ENTRY}
+          WHERE e.recording_id = {song} AND e.hints ->> '$.recording_mbid' IS NOT NULL
+         UNION ALL
+         SELECT l.isrc AS id, {LISTEN} AND k.recording_id = {song} AND l.isrc IS NOT NULL
+         UNION ALL
+         SELECT l.recording_mbid AS id, {LISTEN} AND k.recording_id = {song} AND l.recording_mbid IS NOT NULL"
+    )
+}
+
+/// The ids told of one song.
+fn told_of_one() -> String {
+    format!("SELECT DISTINCT id FROM ({}) ORDER BY id", told_of("?1"))
+}
+
+/// Whether the song `q`, which a source didn't have when it was asked (`c`, its row of `lookup_cache`), has an id since
+/// that nothing told then: it is asked about again without waiting for its next turn, at most once a day. `?2` is now.
+/// An id counts from the first time it is told: a song heard every day tells the same one every day. The local
+/// catalogue's ISRC of the song counts as well. A song whose files name an ISRC isn't asked by these.
+pub(crate) fn told_since() -> String {
+    const DAY_MS: i64 = 24 * 3_600_000;
+    format!(
+        "(c.outcome = 'not_found' AND c.looked_up_at <= ?2 - {DAY_MS}
+          AND NOT EXISTS (SELECT 1 FROM external_id x WHERE x.recording_id = q.id AND x.namespace = 'isrc')
+          AND EXISTS (SELECT 1 FROM (
+                {}
+                UNION ALL
+                SELECT c.value AS id, c.observed_at AS at FROM claim c
+                 WHERE c.recording_id = q.id AND c.field = 'isrc' AND c.source = 'catalogue' AND c.superseded_at IS NULL)
+              GROUP BY id HAVING min(at) > c.looked_up_at))",
+        told_of("q.id")
     )
 }
 
@@ -270,6 +293,72 @@ mod tests {
         assert_eq!(found, [1, 2, 2, 2], "{steps:#?}");
         let whole: Vec<&&str> = steps.iter().filter(|s| s.starts_with("SCAN") && !s.contains("subquery")).collect();
         assert!(whole.is_empty(), "{whole:?}");
+    }
+
+    /// Asked in vain, a song waits for weeks. An ISRC told since is a new question: it is asked at once, and only once.
+    #[tokio::test]
+    async fn an_id_told_since_makes_a_song_due() {
+        let (store, _dir) = store().await;
+        let song = found(&store, "soundcloud:1", "Archangel", None).await.recording.raw();
+        found(&store, "soundcloud:2", "Near Dark", None).await;
+        let (mb, now) = (Source::MusicBrainz, crate::now());
+        let miss = async |days: i64| {
+            let mut tx = store.write().await.unwrap();
+            for ask in store.songs_to_match(mb, UnixMs(i64::MAX), 9).await.unwrap() {
+                tx.put_lookup(mb, &ask.key, LookupAnswer::NotFound).await.unwrap();
+            }
+            sqlx::query("UPDATE lookup_cache SET looked_up_at = looked_up_at - ?")
+                .bind(days * 24 * 3_600_000)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        };
+        let due = async || -> Vec<i64> {
+            let (alone, all) = (store.songs_to_match(mb, now, 9).await, store.recordings_to_ask(mb, now, 9).await);
+            let alone: Vec<i64> = alone.unwrap().iter().map(|a| a.recording).collect();
+            assert_eq!(alone, all.unwrap().iter().map(|a| a.recording).collect::<Vec<_>>());
+            alone
+        };
+        miss(2).await;
+        assert_eq!(due().await, [0; 0]);
+        found(&store, "soundcloud:1", "Archangel", Some(ISRC)).await;
+        assert_eq!(due().await, [song], "not the other one");
+        miss(0).await;
+        assert_eq!(due().await, [0; 0], "asked with it, a moment ago");
+        // Two days pass, and the service says the same again.
+        let mut tx = store.write().await.unwrap();
+        for sql in [
+            "UPDATE lookup_cache SET looked_up_at = looked_up_at - 172800000",
+            "UPDATE claim SET observed_at = observed_at - 172800001",
+        ] {
+            sqlx::query(sql).execute(tx.conn()).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        found(&store, "soundcloud:1", "Archangel", Some(ISRC)).await;
+        assert_eq!(due().await, [0; 0], "it was asked with this one");
+    }
+
+    /// For each of thousands of songs asked in vain: none of the parts may read a whole table.
+    #[tokio::test]
+    async fn what_was_told_since_is_found_by_indexes() {
+        let (store, _dir) = store().await;
+        let sql = format!(
+            "EXPLAIN QUERY PLAN SELECT q.id FROM recording q JOIN lookup_cache c ON c.query_key = q.uuid AND c.source = ?1
+             WHERE {}",
+            told_since()
+        );
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind("musicbrainz")
+            .bind(0_i64)
+            .fetch_all(store.reader())
+            .await
+            .unwrap();
+        let steps: Vec<&str> = plan.iter().map(|(.., step)| step.as_str()).collect();
+        for table in ["l", "k", "e", "s", "p", "w", "t", "x"] {
+            assert!(!steps.iter().any(|s| s.starts_with(&format!("SCAN {table}"))), "{table}: {steps:#?}");
+        }
+        assert!(steps.iter().any(|s| s.contains("listen_link_by_recording (recording_id=?)")), "{steps:#?}");
     }
 
     /// A stream that plays another song takes its ISRC along, and the undo brings it back.

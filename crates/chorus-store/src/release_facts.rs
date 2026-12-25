@@ -225,36 +225,38 @@ impl Store {
         Ok(Some(ReleaseFacts { release, group: r.grp, query, recordings, artists: credit.artists }))
     }
 
-    /// Songs `source` was never asked about, or whose miss is due again.
+    /// Songs `source` was never asked about, whose miss is due again, or of which a match tells a new id since
+    /// (`learnt_ids::told_since`).
     pub async fn recordings_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
-        let (source, limit) = (source.as_str(), i64::from(limit));
-        let rows = sqlx::query!(
-            r#"SELECT q.id AS "id!: i64", q.key AS "key!: String"
-               FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
-                     WHERE r.hidden = 0) q
-               LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
-               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.id LIMIT ?3"#,
-            source,
-            now.0,
-            limit
-        )
-        .fetch_all(self.reader())
-        .await?;
-        Ok(rows.into_iter().map(|r| RecordingToAsk { recording: r.id, key: r.key }).collect())
+        self.songs_due(source, now, limit, "", "q.id").await
     }
 
-    /// Songs no MusicBrainz recording was found for, never asked about by themselves or whose miss is due again; those
-    /// with a file here first. Their albums' lists come before this ([`Self::releases_to_ask`]).
+    /// Songs no MusicBrainz recording was found for that are due like [`Self::recordings_to_ask`]; those with a file
+    /// here first. Their albums' lists come before this ([`Self::releases_to_ask`]).
     pub async fn songs_to_match(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
-        let rows: Vec<(i64, String)> = sqlx::query_as(
+        const UNMATCHED: &str = "AND r.mbid IS NULL
+            AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = r.id AND l.source = ?1
+                              AND l.kind = 'recording' AND l.state = 'linked')";
+        self.songs_due(source, now, limit, UNMATCHED, "q.owned DESC, q.id").await
+    }
+
+    async fn songs_due(
+        &self,
+        source: Source,
+        now: UnixMs,
+        limit: u32,
+        only: &str,
+        order: &str,
+    ) -> Result<Vec<RecordingToAsk>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT q.id, q.key
                FROM (SELECT id, owned, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
-                     WHERE r.hidden = 0 AND r.mbid IS NULL
-                       AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = r.id AND l.source = ?1
-                                       AND l.kind = 'recording' AND l.state = 'linked')) q
+                     WHERE r.hidden = 0 {only}) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
-               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.owned DESC, q.id LIMIT ?3",
-        )
+              WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR {}
+              ORDER BY {order} LIMIT ?3",
+            crate::learnt_ids::told_since()
+        )))
         .bind(source.as_str())
         .bind(now.0)
         .bind(i64::from(limit))

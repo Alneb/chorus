@@ -267,6 +267,8 @@ no claim accounts for. What a later row leaves out stays as it was told before.
 - MusicBrainz and the catalogue file are asked by at most two told ISRCs, last of all and only when nothing else found the
   song. MusicBrainz is asked about several songs in one request. The ISRC proves nothing: the record must fit by title,
   artist and length as one found by name must, so a wrong ISRC finds nothing. An unknown length doesn't fit.
+- A song asked about in vain waits one to eight weeks for its next question. An id told since makes it due at once, at
+  most once a day.
 
 A link that rests on such an id is trusted at most 0.9:
 
@@ -490,8 +492,6 @@ A name in another script can be shown in Latin letters beside the original.
 - Metadata gives discovery no expected list of a song's versions [G-307]. A row's version is read from its own title and
   compared with the version that is wanted, which needs no list. MusicBrainz's list would take at least one more request
   for each song, and says too seldom which of its recordings is which version.
-- A song already asked about in vain is asked by an ISRC told since only when its next question is due, after one to eight
-  weeks.
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of
   `lookup_cache` [G-306].
 - The answers of several sources are combined only for [files without tags](TAGS-AND-RENAMER.md#files-without-tags)
