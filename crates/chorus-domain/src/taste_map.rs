@@ -245,7 +245,28 @@ fn areas(ties: &[BTreeMap<usize, f64>]) -> Vec<usize> {
             break;
         }
     }
-    joined(ties, of)
+    settled(ties, joined(ties, of))
+}
+
+/// Whoever is left alone goes where most of their ties go: someone near to a bit of everything belongs to no group by
+/// more than chance, and is no area by themselves.
+fn settled(ties: &[BTreeMap<usize, f64>], of: Vec<usize>) -> Vec<usize> {
+    let mut many: BTreeMap<usize, usize> = BTreeMap::new();
+    for g in &of {
+        *many.entry(*g).or_default() += 1;
+    }
+    let with = |g: &usize| many.get(g).is_some_and(|n| *n > 1);
+    let mut out = of.clone();
+    for (i, g) in out.iter_mut().enumerate().filter(|(_, g)| !with(g)) {
+        let mut said: BTreeMap<usize, f64> = BTreeMap::new();
+        for (j, s) in ties[i].iter().filter(|(j, _)| with(&of[**j])) {
+            *said.entry(of[*j]).or_default() += s;
+        }
+        if let Some((best, _)) = said.into_iter().max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0))) {
+            *g = best;
+        }
+    }
+    out
 }
 
 /// Asking alone leaves a group in pieces. The two pieces with the most ties between them, beyond what chance would
@@ -364,6 +385,21 @@ mod tests {
         }
         assert_eq!(next[60].area, next[1].area);
         assert!(far(&next[60], &next[1]) < far(&next[60], &next[21]));
+    }
+
+    #[test]
+    fn whoever_is_near_to_everything_joins_the_most_and_strangers_stay_alone() {
+        let to = |all: &[(usize, f64)]| all.iter().copied().collect::<BTreeMap<_, _>>();
+        // Two pairs, one who knows both, and one nobody knows.
+        let ties = [
+            to(&[(1, 0.9), (4, 0.2)]),
+            to(&[(0, 0.9)]),
+            to(&[(3, 0.9), (4, 0.3)]),
+            to(&[(2, 0.9)]),
+            to(&[(0, 0.2), (2, 0.3)]),
+            to(&[]),
+        ];
+        assert_eq!(settled(&ties, vec![0, 0, 2, 2, 4, 5]), [0, 0, 2, 2, 2, 5]);
     }
 
     #[test]
