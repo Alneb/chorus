@@ -104,6 +104,7 @@ so a queue that changed meanwhile isn't scrambled.
 | Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
 | Widget | shows what plays, else the song the queue goes on with; with its buttons |
 | Home | What was played is kept on the phone and shown at once. The server is asked again when another song sounds, or after ten minutes, and then only for the newest listens; once a day for all of it |
+| Update | The server says its release (`GET /api/me`), and the app is published with it: an older app says so on the home page and in the settings, and on “Update” gets its APK from the GitHub release, checks it against SHA256SUMS and gives it to Android’s installer |
 | Your own music | “Upload music” under Downloads → The server, or shared from another app, goes into your library, with the lyrics chosen beside it. “Upload a folder” takes all the folders in it, each an album with its cover; a ZIP is unpacked first. While the server is away uploading rests, and goes on by itself. What waits goes on after Android ended the app, and is forgotten at sign-out |
 | Icon, held | offers Search, with the keyboard open, and Shuffle everything |
 | Swiping a row | to the right plays the song next, to the left adds it to the end of the queue |

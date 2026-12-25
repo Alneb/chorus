@@ -7849,6 +7849,8 @@ export interface components {
             /** @description To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md). */
             standing?: components["schemas"]["Standing"];
             user: string;
+            /** @description The server's release: an app is published with it, and sees that it is older. */
+            version?: string | null;
             via: components["schemas"]["Via"];
         };
         /** @description One medium (disc) of an edition. */

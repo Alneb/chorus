@@ -1,0 +1,57 @@
+//! Who the login is to the server, and whether the server's release is newer than this app: both are published
+//! together, so nobody else has to be asked (docs/design/ANDROID.md).
+
+use std::sync::Arc;
+
+use crate::app::Chorus;
+use crate::views::Trouble;
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Who {
+    /// A guest's account, whose library is closed (docs/design/GUESTS.md).
+    pub guest: bool,
+    /// The server's version, when this app is of an older one.
+    pub newer: Option<String>,
+}
+
+#[uniffi::export]
+impl Chorus {
+    /// `app`: the version of this app.
+    pub async fn who(self: Arc<Self>, app: String) -> Result<Who, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let me = live.session.client.api().me().await.map_err(Trouble::of)?;
+            Ok(Who { guest: me.standing.is_guest(), newer: me.version.as_deref().and_then(|v| newer(v, &app)) })
+        })
+        .await
+    }
+}
+
+/// The server's version, if both are releases and it is the later one.
+fn newer(server: &str, app: &str) -> Option<String> {
+    let (server, app) = (release(server)?, release(app)?);
+    let [major, minor, patch] = server;
+    (server > app).then(|| format!("{major}.{minor}.{patch}"))
+}
+
+fn release(version: &str) -> Option<[u32; 3]> {
+    let parts: Vec<u32> = version.split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    parts.try_into().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer;
+
+    #[test]
+    fn only_a_later_release_of_the_server_is_news() {
+        assert_eq!(newer("0.0.26", "0.0.24").as_deref(), Some("0.0.26"));
+        assert_eq!(newer("0.0.100", "0.0.99").as_deref(), Some("0.0.100"), "numbers, not letters");
+        assert_eq!(newer("0.1.0", "0.0.30").as_deref(), Some("0.1.0"));
+        for (server, app) in
+            [("0.0.25", "0.0.25"), ("0.0.24", "0.0.25"), ("0.0.26-dev", "0.0.25"), ("../x", "0.0.1"), ("", "")]
+        {
+            assert_eq!(newer(server, app), None, "{server} and {app}");
+        }
+    }
+}

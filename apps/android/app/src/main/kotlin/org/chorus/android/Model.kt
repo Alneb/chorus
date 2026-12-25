@@ -111,6 +111,7 @@ private const val LINES = "albums as lines"
 private const val IN_FOLDERS = "playlists in folders"
 private const val WHERE = "part of the library"
 private const val GUEST = "guest account"
+private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
@@ -150,9 +151,18 @@ class Model(private val context: Context) : Listener {
   /** The account is a guest's, as the server said last. */
   val guest = MutableStateFlow(kept.getBoolean(GUEST, false))
 
-  private suspend fun readGuest() {
+  /** The app of the server's release, when this one is older. */
+  val updates = Updates(context)
+
+  /** When the server said last who this is, by the phone's clock since it was started; 0: not yet. */
+  @Volatile private var askedWho = 0L
+
+  private suspend fun readWho() {
     try {
-      guest.value = core.guest()
+      val who = core.who(BuildConfig.VERSION_NAME)
+      askedWho = SystemClock.elapsedRealtime()
+      updates.newer.value = who.newer
+      guest.value = who.guest
       kept.edit { putBoolean(GUEST, guest.value) }
     } catch (e: Trouble) {
       note("which account it is: ${e.said()}")
@@ -268,7 +278,7 @@ class Model(private val context: Context) : Listener {
         network()
         uploads.goOn()
         read()
-        readGuest()
+        readWho()
       }
     }
   }
@@ -287,7 +297,7 @@ class Model(private val context: Context) : Listener {
     network()
     scope.launch {
       // First, so a guest doesn't see tabs that go again.
-      withTimeoutOrNull(3_000) { readGuest() }
+      withTimeoutOrNull(3_000) { readWho() }
       core.account()?.let { _entry.value = Entry.In(it) }
       read()
     }
@@ -308,8 +318,16 @@ class Model(private val context: Context) : Listener {
     Searched.forget(context)
     guest.value = false
     kept.edit { remove(GUEST) }
+    updates.newer.value = null
+    askedWho = 0
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
+  }
+
+  /** Get the app of the server's release. */
+  fun update() {
+    val version = updates.newer.value ?: return
+    scope.launch { updates.get(version)?.let { said.value = it } }
   }
 
   /** Something that may fail: the person hears why. */
@@ -431,6 +449,8 @@ class Model(private val context: Context) : Listener {
   fun looked(at: Boolean) {
     open = at
     if (at) core.awake()
+    // An app may run for weeks, and the server is updated meanwhile.
+    if (at && askedWho > 0 && SystemClock.elapsedRealtime() - askedWho > WHO_EVERY) scope.launch { readWho() }
     if (at) PlaybackService.catchUp(context)
     if (at && status.value.left > 0u) KeepJob.ask(context, open = true)
   }

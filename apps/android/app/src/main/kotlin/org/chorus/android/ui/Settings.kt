@@ -42,8 +42,11 @@ fun SettingsScreen() {
   val menus = LocalMenus.current
   // What a guest has no part in isn't offered.
   val guest = LocalGuest.current
+  val newer by model.updates.newer.collectAsStateWithLifecycle()
+  val getting by model.updates.here.collectAsStateWithLifecycle()
   SettingsPage("Settings") {
     Subject("This phone") {
+      newer?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
       if (!guest) Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }

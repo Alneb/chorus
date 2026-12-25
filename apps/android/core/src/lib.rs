@@ -64,6 +64,7 @@ pub mod views;
 #[cfg(target_os = "android")]
 mod vm;
 mod wanted;
+mod who;
 mod words;
 
 uniffi::setup_scaffolding!("chorus");

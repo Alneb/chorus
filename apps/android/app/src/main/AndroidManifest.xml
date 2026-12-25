@@ -11,6 +11,11 @@
   <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+  <!-- The app of the server's newer release, when the person asks for it (Updates.kt); no store publishes it. -->
+  <uses-permission
+    android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+    tools:ignore="RequestInstallPackagesPolicy" />
+
   <!-- No backup: the login is this phone's own, and the rest comes from the server. -->
   <application
     android:name=".ChorusApp"
@@ -85,6 +90,10 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/widget" />
     </receiver>
+
+    <receiver
+      android:name=".Installed"
+      android:exported="false" />
 
     <provider
       android:name=".CoverFiles"
