@@ -60,6 +60,9 @@ const SITE: Duration = Duration::from_secs(12);
 /// The same at the only site there is, whose audio may take 14 s to begin: nobody else has the song sooner.
 const ALONE_ANSWER: Duration = Duration::from_secs(16);
 const ALONE_SITE: Duration = Duration::from_secs(22);
+/// The sites together for a song YouTube can be asked for with uploaded cookies: that takes a few seconds, and
+/// somebody waits.
+const COOKIES_WAIT: Duration = Duration::from_secs(5);
 /// No further site is asked for a song after this long.
 const SONG: Duration = Duration::from_secs(15);
 /// The only site there is gets a second chance after this, where its first answer came within [`QUICK`]: one failure
@@ -226,6 +229,8 @@ pub struct Mirrors {
     pace: Mutex<Pace>,
     /// Held while a song is asked for.
     turn: tokio::sync::Mutex<()>,
+    /// [`COOKIES_WAIT`], but in a test.
+    cookies_wait: Duration,
 }
 
 /// The sites at `addresses`, each once; those in `had` as they are.
@@ -315,7 +320,8 @@ impl Mirrors {
 
     fn with_clients<'a>(addresses: impl Iterator<Item = &'a Url>, api: Client, audio: Client) -> Self {
         let sites = RwLock::new(among(&[], addresses));
-        Self { sites, api, audio, pace: Mutex::default(), turn: tokio::sync::Mutex::default() }
+        let (pace, turn) = (Mutex::default(), tokio::sync::Mutex::default());
+        Self { sites, api, audio, pace, turn, cookies_wait: COOKIES_WAIT }
     }
 
     /// Ask the sites at `addresses` from now on, in this order. One that stays keeps its rest.
@@ -351,26 +357,37 @@ impl Mirrors {
 
     /// The audio of the YouTube video `stream`. Only for what a person plays or downloads.
     pub async fn resolve(&self, stream: &StreamRef) -> Result<Resolved, NoMirror> {
+        self.within(stream, SONG + ALONE_SITE).await
+    }
+
+    /// [`Self::resolve`] where YouTube with uploaded cookies is asked next: a slow site isn't waited for.
+    pub async fn resolve_soon(&self, stream: &StreamRef) -> Result<Resolved, NoMirror> {
+        self.within(stream, self.cookies_wait).await
+    }
+
+    async fn within(&self, stream: &StreamRef, most: Duration) -> Result<Resolved, NoMirror> {
+        let began = Instant::now();
         let who = budget::who();
         let shut = || self.shut(who).map_or(Ok(()), |until| Err(NoMirror::NotNow(until)));
         let Some(video) = stream.video() else {
             return Err(NoMirror::NotThisSong("it is no YouTube video".to_owned()));
         };
         shut()?;
-        let turn = tokio::time::timeout(TURN, self.turn.lock()).await;
+        let turn = tokio::time::timeout(TURN.min(most), self.turn.lock()).await;
         let _turn = turn.map_err(|_| NoMirror::NotNow(after(now(), ANSWER)))?;
         // The songs before this one may have used up the minute, or the sites.
         shut()?;
         lock(&self.pace).count(now(), who);
-        let (began, mut not_here) = (Instant::now(), None);
+        let mut not_here = None;
         for mirror in self.sites().iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
-            if began.elapsed() > SONG {
+            let left = || most.saturating_sub(began.elapsed());
+            if began.elapsed() > SONG.min(most) {
                 break;
             }
-            let mut asked = self.ask_within(mirror, stream, video).await;
-            if matches!(asked, Err(Trouble::Down(_))) && self.alone() && began.elapsed() < QUICK {
+            let mut asked = self.ask_within(mirror, stream, video, left()).await;
+            if matches!(asked, Err(Trouble::Down(_))) && self.alone() && began.elapsed() < QUICK && left() > QUICK {
                 tokio::time::sleep(ONCE_MORE_AFTER).await;
-                asked = self.ask_within(mirror, stream, video).await;
+                asked = self.ask_within(mirror, stream, video, left()).await;
             }
             match asked {
                 Ok(there) => {
@@ -396,9 +413,17 @@ impl Mirrors {
         self.sites().len() == 1
     }
 
-    async fn ask_within(&self, mirror: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {
+    async fn ask_within(
+        &self,
+        mirror: &Mirror,
+        stream: &StreamRef,
+        id: &VideoId,
+        left: Duration,
+    ) -> Result<Resolved, Trouble> {
         let most = if self.alone() { ALONE_SITE } else { SITE };
-        tokio::time::timeout(most, self.ask(mirror, stream, id)).await.unwrap_or_else(|_| Err(Trouble::too_slow()))
+        tokio::time::timeout(most.min(left), self.ask(mirror, stream, id))
+            .await
+            .unwrap_or_else(|_| Err(Trouble::too_slow()))
     }
 
     /// The audio of the song there: its best format that opens.

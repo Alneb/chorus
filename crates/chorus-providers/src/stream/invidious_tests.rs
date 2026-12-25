@@ -18,6 +18,11 @@ impl Mirrors {
         let api = client().timeout(ANSWER).build().unwrap();
         Self::with_clients(urls.iter(), api, client().read_timeout(SILENCE).build().unwrap())
     }
+
+    /// Those waited for this long where there are cookies.
+    pub(in crate::stream) fn cookies_after(self, cookies_wait: Duration) -> Self {
+        Self { cookies_wait, ..self }
+    }
 }
 
 const AT: UnixMs = UnixMs(1_800_000_000_000);

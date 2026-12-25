@@ -298,12 +298,15 @@ impl<P: StreamProvider> Guarded<P> {
         if invidious::is_ahead() {
             return Err(refused);
         }
-        let none = match mirrors.resolve(r).await {
+        let has_cookies = |b: &Arc<Budget>| b.session(budget::who(), What::Play) == Session::Account;
+        let cookies = self.budget.as_ref().is_some_and(has_cookies);
+        let there = if cookies { mirrors.resolve_soon(r).await } else { mirrors.resolve(r).await };
+        let none = match there {
             Ok(there) => return Ok(there),
             Err(none) => none,
         };
-        let cookies = |b: &Arc<Budget>| b.session(budget::who(), What::Play) == Session::Account;
-        if self.budget.as_ref().is_some_and(cookies) {
+        if cookies {
+            tracing::info!(stream = %r, "no Invidious site has the song in time: YouTube is asked with the uploaded cookies");
             match self.ask(r).await {
                 Err(e) if budget::keeps_out(&e) => {}
                 done => return done,
@@ -715,6 +718,14 @@ mod tests {
         let away = || Arc::new(Mirrors::at(&["http://127.0.0.1:9/".to_owned()]));
         let there = with(away(), Some(&cookies)).resolve(&video).await.unwrap();
         assert_eq!(there.mirror, None);
+        // One that takes its time isn't waited for, and is left alone for a while.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let site = format!("http://{}/", silent.local_addr().unwrap());
+        let slow = Arc::new(Mirrors::at(&[site]).cookies_after(Duration::from_millis(100)));
+        let began = Instant::now();
+        let there = with(slow.clone(), Some(&cookies)).resolve(&video).await.unwrap();
+        assert!(there.mirror.is_none() && began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+        assert!(slow.shut(budget::Who::Person).is_some());
         let e = with(away(), None).resolve(&video).await.unwrap_err();
         assert!(matches!(e, StreamError::CircuitOpen(_, _, Cause::NoSiteEither)), "{e:?}");
     }

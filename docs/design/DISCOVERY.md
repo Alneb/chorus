@@ -152,7 +152,8 @@ the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 `stream/invidious.rs`; it knows only the API that every such site has, and no site by name.
 
 - **The order.** YouTube is asked as a stranger, then the sites, then YouTube with the uploaded cookies. While YouTube's
-  pause lasts, the sites are asked at once. Another service's row of the song (§6) comes last.
+  pause lasts, the sites are asked at once. Where there are cookies, the sites get 5 seconds together: YouTube then
+  answers sooner than a slow site. Another service's row of the song (§6) comes last.
 - **Only a bot check or "too many requests"** leads to the sites. A song YouTube keeps from everybody, a broken extractor
   or a full hour of the budget doesn't.
 - **Only for people.** The sites serve what somebody plays or downloads. Songs prepared ahead, searches, chorus's own
