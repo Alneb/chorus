@@ -334,3 +334,20 @@ async fn a_hold_stops_automatic_updates_until_released() {
     set_hold(&r.layout, &r.state, "admin", HoldChange::Release).await.unwrap();
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
 }
+
+/// YouTube refuses the address, not the new set: it stays (2026-12-25: one was taken back for it, for good).
+#[tokio::test]
+async fn a_set_is_not_blamed_for_youtubes_refusals() {
+    let r = rig().await;
+    r.pypi.publish("2026.12.6");
+    let Outcome::Swapped { to, .. } = r.updater.update_now().await.unwrap() else { panic!() };
+    std::fs::write(r.layout.env(&to).join("mode"), "refused").unwrap();
+    for _ in 0..12 {
+        search(&r.extractor).await;
+    }
+    let counted = r.extractor.status().counters;
+    assert_eq!((counted.answers >= 12, counted.failures), (true, 0), "{counted:?}");
+    r.updater.watch_tick().await;
+    assert_eq!(r.layout.current(), Some(to));
+    assert!(r.updater.status().await.failed.is_empty());
+}

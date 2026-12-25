@@ -16,6 +16,7 @@ the supervisor must handle:
 
 `FAKE_MODE_FILE`, when set, names a file read at every request (the updater's tests flip an
 environment's behaviour with it): "broken" answers every search with an `extractor` error,
+"refused" with YouTube's bot check,
 "noopus" resolves to an AAC format, "slow" takes 2 s for every stream, "nobandcamp" finds no Bandcamp
 stream. `FAKE_STREAM_URL` replaces the resolved URL (the canary's
 ranged GET goes to the test's server).
@@ -97,6 +98,9 @@ def answer(req):
             os._exit(3)
         if q == "broken" or m == "broken":
             return send({"id": rid, "err": {"class": "extractor", "message": "KeyError: 'contents'"}, "warnings": []})
+        if m == "refused":
+            why = "ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot."
+            return send({"id": rid, "err": {"class": "unavailable", "message": why}, "warnings": []})
         if q == "garbage":
             with LOCK:
                 sys.stdout.write("this is not an answer\n")

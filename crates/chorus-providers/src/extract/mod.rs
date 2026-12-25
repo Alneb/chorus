@@ -438,7 +438,11 @@ impl Extractor {
                 }
                 Err(e) => {
                     st.last_error = Some(e.to_string());
-                    if matches!(e, ExtractError::NotFound(_) | ExtractError::BadRequest(_) | ExtractError::Busy(_)) {
+                    // That YouTube refuses this address is an answer too: an update was taken back for it (2026-12-25).
+                    let refused = matches!(e, ExtractError::Unavailable(m) if crate::stream::budget::refuses(m));
+                    if refused
+                        || matches!(e, ExtractError::NotFound(_) | ExtractError::BadRequest(_) | ExtractError::Busy(_))
+                    {
                         st.counters.answers += 1;
                     } else {
                         st.counters.failures += 1;
