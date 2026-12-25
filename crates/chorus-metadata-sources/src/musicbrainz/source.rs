@@ -95,8 +95,8 @@ impl MetadataSource for MusicBrainz {
         if query.kind != RecordKind::Release {
             return Err(unsupported(query.kind));
         }
-        if let Some(barcode) = query.facts.barcode.as_deref().filter(|b| b.bytes().all(|c| c.is_ascii_digit())) {
-            return self.find_releases(&format!("barcode:{barcode}"), limit).await;
+        if let Some(q) = barcode_query(&query.facts) {
+            return self.find_releases(&q, limit).await;
         }
         let ids = track_ids(&query.tracks);
         if !ids.is_empty() {
@@ -115,7 +115,7 @@ impl MetadataSource for MusicBrainz {
             any_of(&terms?)
         };
         if all(RecordKind::Release) {
-            let Some(query) = words(text_query) else { return Ok(None) };
+            let Some(query) = words(|f| barcode_query(f).or_else(|| text_query(f))) else { return Ok(None) };
             let page = self.releases_page(&query, MAX_PAGE).await?;
             let whole = is_whole(page.count, page.releases.len());
             return Ok(whole.then(|| page.releases.into_iter().filter_map(Release::record).collect()));
@@ -256,6 +256,11 @@ fn by_any(f: &Facts) -> Option<String> {
     let terms = names.chain(ids.take(3).map(|id| format!("arid:{id}")));
     let terms = terms.collect::<Vec<_>>().join(" OR ");
     (!terms.is_empty()).then_some(terms)
+}
+
+fn barcode_query(f: &Facts) -> Option<String> {
+    let barcode = f.barcode.as_deref().filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit()))?;
+    Some(format!("barcode:{barcode}"))
 }
 
 /// Title and artists. The title as the judge compares it: "Untrue (Deluxe Edition)" is filed under "Untrue", and a

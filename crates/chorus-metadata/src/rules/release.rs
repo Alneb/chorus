@@ -3,7 +3,7 @@
 //! 1. [`align`] pairs our tracks with the record's: by recording id, by ISRC, then by title and
 //!    length (the Own profile).
 //! 2. [`judge_release`] judges one record. **Sure** needs an id (the MBID in our tags, or ISRCs on
-//!    at least half our tracks), or the album title, the artists and **every one of our tracks**
+//!    at least half our tracks, or the barcode with all our tracks), or the album title, the artists and **every one of our tracks**
 //!    agreeing in title and length, however few they are (owner, 2026-12-15: "1 of 1 songs agree" is
 //!    no question). Equal titles are also sure with the artists (or a guest more) and **half** our
 //!    tracks agreeing, or with one shared id (owner, 2026-12-16: decide when several signs agree): a
@@ -168,7 +168,8 @@ fn barcode(s: &str) -> Option<&str> {
     (digits.len() >= 8 && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
 }
 
-fn shares_barcode(q: &Query, r: &Record) -> bool {
+/// Whether a record has our barcode, leading zeros aside.
+pub fn shares_barcode(q: &Query, r: &Record) -> bool {
     let of = |f: &Facts| f.barcode.as_deref().and_then(barcode).map(str::to_owned);
     of(&q.facts).is_some() && of(&q.facts) == of(&r.facts)
 }
@@ -217,6 +218,9 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 1.0 }
     } else if named && alignment.is_full() && (coded || half(by_id)) {
         Verdict::Merge { confidence: 0.98 }
+    } else if coded && alignment.is_full() {
+        // The title or the artist is written in another way there.
+        Verdict::Merge { confidence: 0.95 }
     } else if named && alignment.is_full() {
         Verdict::Merge { confidence: if agreeing >= PROOF_TRACKS { 0.95 } else { 0.9 } }
     } else if one_title
@@ -482,6 +486,16 @@ mod tests {
         cd.facts.barcode = Some("0666017173023".into());
         q.facts.barcode = Some("666017173023".into());
         assert!(matches!(run(&q, &[cd, lp]), Decision::Sure(SureMatch { basis: 0, edition: true, .. })));
+    }
+
+    #[test]
+    fn a_barcode_and_every_song_are_proof_whatever_the_album_is_called() {
+        let mut q = query("Untrue", "Burial", untrue());
+        let mut r = record("r", "g", "アントゥルー", "ブリアル", untrue());
+        (q.facts.barcode, r.facts.barcode) = (Some("666017173023".into()), Some("0666017173023".into()));
+        assert!(matches!(run(&q, &[r.clone()]), Decision::Sure(SureMatch { edition: true, .. })));
+        r.tracks.pop();
+        assert!(!matches!(run(&q, &[r]), Decision::Sure(_)), "a song of ours is missing there");
     }
 
     /// King Crimson's Red: the same titles, lengths of another mix.

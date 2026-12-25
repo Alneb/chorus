@@ -60,15 +60,25 @@ fn film_of(title: &str) -> Option<&str> {
     fold(name).split(' ').any(|w| !w.is_empty() && !is_said(w)).then_some(name)
 }
 
-/// An album title as compared: without the format some shops print after it ("Four - Single", "Four EP"), and without
-/// the words that tell a soundtrack, which every source writes its own way.
-pub fn album_title(title: &str) -> Title {
+fn without_format(title: &str) -> &str {
     let t = title.trim_end();
     let shorter = FORMATS.iter().find_map(|tail| {
         let at = t.len().checked_sub(tail.len())?;
         (at > 0 && t.is_char_boundary(at) && t[at..].eq_ignore_ascii_case(tail)).then(|| &t[..at])
     });
-    let whole = Title::parse(shorter.unwrap_or(t));
+    shorter.unwrap_or(t)
+}
+
+/// Whether two titles name one edition: the same words, the format aside. "Four" isn't "Four (Deluxe Edition)" here.
+pub fn same_edition(a: &str, b: &str) -> bool {
+    let ours = fold(without_format(a));
+    !ours.is_empty() && ours == fold(without_format(b))
+}
+
+/// An album title as compared: without the format some shops print after it ("Four - Single", "Four EP"), and without
+/// the words that tell a soundtrack, which every source writes its own way.
+pub fn album_title(title: &str) -> Title {
+    let whole = Title::parse(without_format(title));
     // A concert's soundtrack stays a concert.
     let film = film_of(whole.core()).filter(|_| whole.version() == RecordingVersion::Original).map(Title::parse);
     film.unwrap_or(whole)
@@ -89,6 +99,16 @@ mod tests {
         ] {
             assert_eq!(album_title(title).core(), core);
         }
+    }
+
+    #[test]
+    fn an_edition_is_called_by_all_its_words() {
+        assert!(
+            same_edition("Four", "FOUR - Single") && same_edition("Four (Deluxe Edition)", "Four (deluxe edition)")
+        );
+        assert!(
+            !same_edition("Four", "Four (Deluxe Edition)") && !same_edition("", "") && !same_edition("Four", "Five")
+        );
     }
 
     #[test]

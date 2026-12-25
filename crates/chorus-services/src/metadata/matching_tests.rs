@@ -44,6 +44,8 @@ struct Scripted {
     by_artist_id: bool,
     /// The question by our tracks' ids finds this many collections, never the album.
     collections: u32,
+    /// The album goes by another name there, and only this barcode finds it.
+    barcode: Option<&'static str>,
 }
 
 fn reference(kind: RecordKind, id: &str) -> RecordRef {
@@ -63,8 +65,9 @@ impl Scripted {
         Record {
             reference: reference(RecordKind::Release, R),
             facts: Facts {
-                title: Some("Untrue".into()),
+                title: Some(if self.barcode.is_some() { "アントゥルー" } else { "Untrue" }.into()),
                 artists: vec![artist.into()],
+                barcode: self.barcode.map(str::to_owned),
                 track_count: u32::try_from(self.tracks.len()).ok(),
                 ..Facts::default()
             },
@@ -155,10 +158,11 @@ impl MetadataSource for Scripted {
         }
         Ok(vec![Record { tracks: vec![], ..self.album() }])
     }
-    async fn candidates_of_any(&self, _: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
+    async fn candidates_of_any(&self, asked: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
         self.answer()?;
         self.together.fetch_add(1, Ordering::Relaxed);
-        if self.by_artist_id {
+        let coded = asked.iter().any(|q| q.facts.barcode.as_deref() == self.barcode);
+        if self.by_artist_id || !coded {
             return Ok(Some(vec![]));
         }
         Ok(Some(vec![Record { tracks: vec![], ..self.album() }]))
@@ -266,6 +270,48 @@ async fn a_streamed_song_finds_its_album() {
             assert_eq!(song[0].link.record.external_id(), song_id(2));
         }
         assert_eq!(metadata.match_now(Source::MusicBrainz, album).await.unwrap().asked, 0, "asked once");
+    }
+}
+
+/// MusicBrainz has the album under another name. The catalogue knows the streamed song, and by that the barcode of the
+/// album of ours: it is asked for in the same request as the name, and tells the edition too. The barcode of an album
+/// of another name, such as another edition, isn't ours.
+#[tokio::test]
+async fn a_streamed_album_is_found_by_the_catalogues_barcode() {
+    const TRACK: &str = "4aawyAB9vmqN3uQ7FjRGTy";
+    for (album_there, linked) in [("Untrue", 1), ("Untrue (Deluxe Edition)", 0)] {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let placed = tx
+            .materialise_stream(&chorus_store::NewStream {
+                stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+                title: "Near Dark".into(),
+                artists: vec![chorus_store::testutil::artist("Burial")],
+                album: Some("Untrue".into()),
+                year: None,
+                duration: Some(DurationMs(200_000)),
+                place: chorus_store::TrackPlace::default(),
+            })
+            .await
+            .unwrap();
+        let track = RecordRef::new(Source::Catalogue, RecordKind::Track, TRACK).unwrap();
+        let (entity, id) = (EntityKind::Recording, placed.recording.raw());
+        let link = SourceLink { entity, id, record: track.clone(), method: LinkMethod::Text, confidence: 0.9 };
+        tx.link_unjournaled(&link).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let facts =
+            Facts { release_title: Some(album_there.into()), barcode: Some("666017173023".into()), ..Facts::default() };
+        let record =
+            Record { reference: track, facts, tracks: vec![], stated: vec![], related: vec![], payload: "{}".into() };
+        let source = Arc::new(Scripted { tracks: same(), barcode: Some("666017173023"), ..Scripted::default() });
+        let catalogue = Arc::new(super::fixed::FixedSource { record });
+        let metadata = Metadata::new(store.clone(), vec![source.clone(), catalogue]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.editions), (1, linked, linked), "{album_there}: {r:?}");
+        assert_eq!(source.together.load(Ordering::Relaxed), 1, "{album_there}: one request");
+        let edition = store.source_links(EntityKind::Release, 1).await.unwrap();
+        assert_eq!(edition.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(R), "{album_there}");
     }
 }
 

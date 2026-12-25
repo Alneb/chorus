@@ -236,6 +236,19 @@ async fn a_song_is_searched_by_either_name_of_its_title() {
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
 }
 
+/// Streamed albums are asked for together, each by its name and its barcode.
+#[tokio::test]
+async fn names_and_barcodes_go_in_one_question() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"releases":[]}"#)).await;
+    let by_name = Facts { title: Some("Untrue".into()), artists: vec!["Burial".into()], ..Facts::default() };
+    let by_code = Facts { barcode: Some("666017173023".into()), ..Facts::default() };
+    let asked =
+        [by_name, by_code].map(|facts| Query { kind: RecordKind::Release, facts, tracks: Vec::new(), partial: true });
+    assert_eq!(source(&m).candidates_of_any(&asked).await.unwrap(), Some(vec![]));
+    let query = r#"(release:"Untrue" AND (artist:"Burial" OR artistname:"Burial")) OR (barcode:666017173023)"#;
+    assert_eq!(m.seen()[0].param("query").unwrap(), query);
+}
+
 /// A famous song is there hundreds of times: only those about as long as ours are asked for.
 #[tokio::test]
 async fn a_song_of_known_length_is_asked_for_by_it() {

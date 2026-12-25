@@ -227,6 +227,20 @@ impl Store {
         Ok(Some(ReleaseFacts { release, group: r.grp, query, recordings, artists: credit.artists }))
     }
 
+    /// The catalogue's tracks that songs of this release are, those found by their own ISRC first: a few tell enough.
+    /// None that rests on an id a match told.
+    pub async fn catalogue_tracks_on(&self, release: i64) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT l.external_id FROM track t JOIN source_link l ON l.recording_id = t.recording_id
+              WHERE t.release_id = ? AND +l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked'
+                AND l.features ->> '$.told' IS NULL
+              ORDER BY l.method = 'isrc' DESC, l.id LIMIT 5",
+        )
+        .bind(release)
+        .fetch_all(self.reader())
+        .await?)
+    }
+
     /// Songs `source` was never asked about, whose miss is due again, or of which a match tells a new id since
     /// (`learnt_ids::told_since`).
     pub async fn recordings_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
