@@ -935,7 +935,7 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.see("Shuffle what is here", 30)
         p.see("No network. Songs on this phone play")
         p.tap("Search", last=True)
-        p.see("Nothing to suggest right now", 20)
+        p.see("Suggestions come back with the connection.", 20)
         look(p, "suggestions-offline")
         look_for(p, "zzxqzzxq")
         p.see("Not in your library.", 20)
