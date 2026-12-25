@@ -59,7 +59,7 @@ pub async fn look(
         LookError::NoDisc => ApiError::BadRequest("this is no audio CD"),
         LookError::Store(e) => store_err(&e),
     })?;
-    let urls = Urls::for_principal(&who);
+    let urls = Urls::for_principal(&auth.principal);
     let mut songs = Vec::with_capacity(disc.songs.len());
     for (number, track) in disc.songs {
         let row = state.svc().library().track(track).await.map_err(service_err)?;
