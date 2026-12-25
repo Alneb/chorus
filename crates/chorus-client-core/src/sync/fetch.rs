@@ -31,8 +31,8 @@ const RETRIES_UNREACHABLE: u32 = 1;
 /// The longest `Retry-After` waited out in place.
 const RETRY_AFTER_MOST: Duration = Duration::from_secs(60);
 
-/// A document, or `None` when it is gone (404), or not for this account (403: a guest has no library to
-/// mirror). A key that may do nothing at all never gets this far: the change feed refuses it first.
+/// A document, or `None` when it is gone (404), or not for this account (403: a server before 0.0.27 mirrored
+/// nothing to a guest). A key that may do nothing at all never gets this far: the change feed refuses it first.
 pub(super) type Got = (DocKey, Option<Doc>);
 
 /// The route that mirrors `key`.

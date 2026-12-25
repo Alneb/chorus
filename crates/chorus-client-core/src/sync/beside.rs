@@ -29,7 +29,7 @@ impl SyncEngine {
         }
         match self.api.genre_index(held.and_then(|(_, version)| version).as_deref()).await {
             Ok(told) => self.mirror.put_genres(Some(&told), now).await,
-            // A server from before it, or a guest's account.
+            // A server from before it, or a guest's account at one before 0.0.27.
             Err(f) if f.is_not_found() || f.is_closed() => self.mirror.put_genres(None, now).await,
             Err(f) => {
                 debug!(error = %f, "sync: the genres didn't come; the next pass asks again");
@@ -66,7 +66,7 @@ impl SyncEngine {
         }
         match self.api.tell_kept(&kept).await {
             Ok(()) => self.mirror.set_kept_told(sum, now).await,
-            // A server from before it, or a guest's account.
+            // A server from before it, or a guest's account at one before 0.0.27.
             Err(f) if f.is_not_found() || f.is_closed() => self.mirror.set_kept_told(sum, now).await,
             Err(f) => {
                 debug!(error = %f, "sync: the server wasn't told what is kept here; the next pass says it");

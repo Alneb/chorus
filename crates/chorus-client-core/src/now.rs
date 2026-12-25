@@ -329,7 +329,7 @@ async fn learn(session: Session, track: TrackUid, learnt: mpsc::UnboundedSender<
             }
             // A new song's comes a little after the song.
             Ok(None) => {}
-            // A guest's song without a picture: nobody will be told of one.
+            // A guest's song without a picture, at a server before 0.0.27: nobody will be told of one.
             Err(CoverError::Api(e)) if e.is_closed() => return,
             Err(e) => tracing::debug!(%track, error = %e, "the system's player: no cover yet"),
         }

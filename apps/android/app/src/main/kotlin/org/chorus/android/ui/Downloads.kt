@@ -52,7 +52,7 @@ private val PARTS = listOf("This phone", "The server")
 @Composable
 fun DownloadsScreen() {
   val model = LocalModel.current
-  val turn by model.fetchTurn.collectAsStateWithLifecycle()
+  val turn by model.turn.collectAsStateWithLifecycle()
   // A guest has nothing downloaded to the server.
   val adds = remember(turn) { model.core.adds() }
   var chosen by rememberSaveable { mutableIntStateOf(0) }

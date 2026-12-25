@@ -260,7 +260,7 @@ impl Covers {
     }
 
     /// The cover of a song in hand: its edition's, whole, or the picture it came with, at `edge` pixels. A guest
-    /// is told of no edition (docs/design/GUESTS.md): the song stands in its place, and the picture is a provider's.
+    /// was told of no edition before 0.0.27: the song stands in its place, and the picture is a provider's.
     pub async fn of_song(&self, song: &TrackDto, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         match own_picture(song) {
             Some(address) => self.picture(address, edge).await,
@@ -664,7 +664,7 @@ mod tests {
         };
         let found = song(Some("/cover/found/abc.def".into()));
         assert_eq!(covers.kept_of_song(&found, 512), None);
-        assert!(covers.of_song(&song(None), 512).await.is_err(), "no edition is told to a guest");
+        assert!(covers.of_song(&song(None), 512).await.is_err(), "an older server told a guest of no edition");
         covers.keep_picture("/cover/found/abc.def?size=512", &png([1, 2, 3])).unwrap();
         let kept = covers.kept_of_song(&found, 512);
         assert!(kept.is_some());
