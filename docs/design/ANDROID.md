@@ -102,6 +102,7 @@ so a queue that changed meanwhile isn't scrambled.
 |---|---|
 | Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
 | Widget | shows what plays, with its buttons |
+| Your own music | “Upload music” under Downloads → The server, or shared from another app, goes into your library, with the lyrics chosen beside it. “Upload a folder” takes all the folders in it, each an album with its cover; a ZIP is unpacked first. While the server is away uploading rests, and goes on by itself. What waits goes on after Android ended the app, and is forgotten at sign-out |
 | Icon, held | offers Search, with the keyboard open, and Shuffle everything |
 | Swiping a row | to the right plays the song next, to the left adds it to the end of the queue |
 | Lists | orders that a second tap turns round, a heart filter, albums as covers or lines, letters along the edge of long lists |
@@ -118,7 +119,8 @@ The screens are the same without the server. A line says so, and songs that aren
 has a filter, "On this phone", which is chosen by itself while the server is away.
 
 You keep albums, artists, playlists, songs or your loved songs on the phone. Downloads run as an Android job on any
-network, with a notification, and go on after the app is closed. The Downloads screen lists each thing kept with its
+network, with a notification, and go on after the app is closed; without the server Android tries again, later each time,
+and at once when the app is opened. The Downloads screen lists each thing kept with its
 progress and size, what failed and why, the free space, and the limit for songs that are kept by themselves.
 
 What is kept, in which quality and for how long is the core's: see [MIRROR](MIRROR.md#using-chorus-offline).
@@ -177,8 +179,10 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
+| Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `add` |  |  |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
+| A guest's own library: albums they saved, songs they love, their artists | `guest_shelf`, `keep_guest_album`, `GuestLists` |  |  |
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
 | An album or a playlist as one archive | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
@@ -259,6 +263,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
+| Libraries, one's own for a person (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |
 
 ## Limitations

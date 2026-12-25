@@ -36,6 +36,8 @@ use chorus_wire::sync::KeptIn;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+mod own;
+
 /// Operations no client-core method calls, and why. Kept short: each is a decision.
 const EXEMPT: &[(&str, &str)] = &[
     ("mix_around", "the radio took its place; apps of 0.0.17 and before still ask it"),
@@ -393,13 +395,7 @@ async fn call_found(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&found);
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);
-    let disc =
-        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
-    let disc = de(disc);
-    seen.note(&api.look_at_disc(&disc).await);
-    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
-    seen.note(&copy);
-    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    Box::pin(own::call_what_is_sent(api, seen)).await;
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.taste_map().await);
@@ -441,6 +437,7 @@ async fn call_admin(server: &support::Server, api: &chorus_client_core::api::Api
     let added = added.expect("the granted key added a library folder");
     seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
     seen.note(&granted.admin_remove_library_dir(added.id, false).await);
+    Box::pin(own::call_a_library(server, &granted, seen)).await;
     seen.note(&granted.admin_overview().await);
     seen.note(&granted.admin_storage().await);
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
@@ -631,6 +628,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     Box::pin(call_scans(&api, &mut seen)).await;
 
     Box::pin(call_marks(&api, &mut seen, (rec, group, copy))).await;
+    Box::pin(own::call_libraries(&api, &mut seen)).await;
     Box::pin(call_found(&api, &mut seen, artist)).await;
     Box::pin(call_admin(server, &api, &mut seen)).await;
     Box::pin(call_playlists(&api, &mut seen, rec)).await;

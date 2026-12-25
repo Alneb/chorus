@@ -128,6 +128,45 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
     }
 
+    /// The server's libraries: their folders, what they hold and who uses them (admin).
+    pub async fn admin_libraries(&self) -> Result<chorus_wire::settings::LibrariesDto, Failure> {
+        self.get("api/admin/libraries").await
+    }
+
+    /// Make a library and give it to somebody (admin); answers them all.
+    pub async fn admin_add_library(
+        &self,
+        library: &chorus_wire::settings::NewLibrary,
+    ) -> Result<chorus_wire::settings::LibrariesDto, Failure> {
+        self.send(Method::POST, "api/admin/libraries", Some(library)).await
+    }
+
+    /// Change a library's name, or where its downloads go (admin); answers them all.
+    pub async fn admin_set_library(
+        &self,
+        id: chorus_domain::id::LibraryUid,
+        patch: &chorus_wire::settings::LibraryPatch,
+    ) -> Result<chorus_wire::settings::LibrariesDto, Failure> {
+        self.send(Method::PATCH, &format!("api/admin/libraries/{id}"), Some(patch)).await
+    }
+
+    /// Forget a library nobody uses (admin); its files stay. Answers the rest.
+    pub async fn admin_remove_library(
+        &self,
+        id: chorus_domain::id::LibraryUid,
+    ) -> Result<chorus_wire::settings::LibrariesDto, Failure> {
+        self.send::<(), _>(Method::DELETE, &format!("api/admin/libraries/{id}"), None).await
+    }
+
+    /// Give somebody another library to use (admin); a guest is one no more.
+    pub async fn admin_use_library(
+        &self,
+        user: chorus_domain::id::UserUid,
+        library: &chorus_wire::settings::SetLibrary,
+    ) -> Result<(), Failure> {
+        self.send(Method::PUT, &format!("api/admin/users/{user}/library"), Some(library)).await
+    }
+
     /// The library directories (admin).
     pub async fn admin_library_dirs(&self) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
         self.get("api/admin/library-dirs").await

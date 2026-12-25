@@ -183,6 +183,7 @@ impl Library<'_> {
             let Some(id) = Services::new(self.store).ids().live(*uid).await? else { continue };
             if let Some(PlaySource::Stream(s)) = self.source_of(id, Some(user)).await?
                 && self.store.guest_file(user, id).await?.is_none()
+                && self.store.others_file(id).await?.is_none()
             {
                 out.push(s.stream);
             }

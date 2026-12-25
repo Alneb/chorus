@@ -30,6 +30,9 @@ pub use artists::{AliasRow, ArtistProfileRow, RelationRow};
 pub use copies::{CopyChoice, CopyRow};
 pub use songs::{AppearanceRow, RecordingDetail, RoleRow};
 
+/// Ids read at once to count what somebody of one library is told of.
+const COUNTED_AT_ONCE: u32 = 20_000;
+
 /// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogKind {
@@ -264,12 +267,25 @@ impl Store {
             }
         };
         let next = crate::Keyset::<()>::next_of(&ids, limit);
-        Ok(crate::Keyset { items: ids, next })
+        Ok(crate::Keyset { items: self.told_of(kind.into(), ids).await?, next })
     }
 
     /// How many ids [`Self::catalog_ids_after`] walks for `kind` in all (the same filters): a
     /// snapshot's progress total.
     pub async fn catalog_count(&self, kind: CatalogKind, hidden: HiddenRows) -> Result<u32> {
+        if crate::current_library().is_some() {
+            // What somebody of one library is told of is known only by asking about each.
+            let mut n = 0;
+            let mut after = 0;
+            loop {
+                let page = self.catalog_ids_after(kind, after, COUNTED_AT_ONCE, hidden).await?;
+                n += page.items.len();
+                match page.next {
+                    Some(next) => after = next,
+                    None => return Ok(u32::try_from(n).unwrap_or(u32::MAX)),
+                }
+            }
+        }
         let all = hidden.include();
         let n = match kind {
             CatalogKind::ReleaseGroup => {

@@ -3,7 +3,7 @@
 import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { router, type SettingsTab } from "../router.svelte";
-import { signOut, type Me } from "../session";
+import { adds, signOut, type Me } from "../session";
 import type { Item } from "./menu.svelte";
 
 export function yourItems(me: Me, phone: boolean): Item[] {
@@ -15,7 +15,7 @@ export function yourItems(me: Me, phone: boolean): Item[] {
       ]
     : [];
   // One way in on a phone: the page has a tab for this device and one for the server.
-  const downloads = offline.available ? "device" : me.curate ? "downloads" : undefined;
+  const downloads = offline.available ? "device" : adds(me) ? "downloads" : undefined;
   const mine: Item[] = [
     ...(phone && downloads !== undefined ? [{ label: "Downloads", icon: "down", act: () => { router.go({ page: downloads }); } } satisfies Item] : []),
     ...(!phone && offline.available ? [{ label: "On this device", icon: "keep", act: () => { router.go({ page: "device" }); } } satisfies Item] : []),

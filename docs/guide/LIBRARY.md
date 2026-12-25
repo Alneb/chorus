@@ -91,6 +91,18 @@ page. Nothing of it is kept, so it needs a connection.
 
 An album moves to **Here now** by itself once the library has it as you wanted it. **Clear** empties that part.
 
+## Upload your own music
+**To upload music**, open **Downloads** and press **Upload music** or **Upload a folder**, on the web, the desktop or
+Android. In the web app you can also drop files on the window, or press **Upload** above your albums, artists or songs.
+
+- Songs, whole folders and ZIP archives work, for example an album as Bandcamp sends it. Covers and lyrics beside the songs
+  come along.
+- chorus files the songs by their tags and doesn't change them. A file that is here already isn't kept twice.
+- On Android the upload goes on after a lost connection and when the app is closed. In a browser, keep the page open.
+
+Guests can't upload. In a shared library it takes the right to
+[tidy the library](PEOPLE.md#what-each-person-may-do).
+
 ## Audio CDs
 
 Put an audio CD into the server's drive. chorus copies it in lossless quality, names it and adds it to the library, then

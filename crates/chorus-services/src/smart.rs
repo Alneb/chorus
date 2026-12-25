@@ -5,6 +5,7 @@ use chorus_domain::id::{PlaylistFolderId, PlaylistId, RecordingId, UserId};
 use chorus_domain::smart::{SmartRules, SongFacts};
 use chorus_store::{Asked, SmartPlaylist, StoreError};
 
+use crate::Services;
 use crate::error::Result;
 use crate::scrobble::now;
 use crate::services::{area, write};
@@ -93,7 +94,8 @@ impl Smart<'_> {
                 genres: a.genres || b.genres,
                 composers: a.composers || b.composers,
             });
-            let songs = self.store.smart_songs(first.owner, asked).await?;
+            let owners = self.store.smart_songs(first.owner, asked);
+            let songs = Services::new(self.store).as_seen_by(first.owner, owners).await??;
             for p in of_one {
                 match self.fill_from(p, &songs).await {
                     Ok(c) => changed += u32::from(c),

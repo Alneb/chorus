@@ -289,6 +289,9 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) |
 | `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) |
 | `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) |
+| `guest_albums` | `GET /api/guest/albums` | online | `guest_albums` |
+| `add_guest_album` | `POST /api/guest/albums` | online | `add_guest_album` (the server must read the album's list) |
+| `remove_guest_album` | `DELETE /api/guest/albums` | online | `remove_guest_album` |
 | `discover_dismiss_artist` | `POST /api/discover/dismiss` | online | `dismiss_artist` ("not interested") |
 | `follow_playlist` | `POST /api/playlists/follow` | online | — (the web's; the phone doesn't have it yet) |
 | `put_on_listenbrainz` | `PUT /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |
@@ -298,6 +301,11 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `track_look_up` | `GET /api/library/tracks/{id}/look-up` | online | `track_look_up` (`lookup::LookUps` asks YouTube with it; the player and the offline worker fall back to the server, CLIENT-LOOKUPS.md) |
 | `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
+| `admin_libraries` | `GET /api/admin/libraries` | online | `admin_libraries` |
+| `admin_add_library` | `POST /api/admin/libraries` | online | `admin_add_library` |
+| `admin_set_library` | `PATCH /api/admin/libraries/{id}` | online | `admin_set_library` |
+| `admin_remove_library` | `DELETE /api/admin/libraries/{id}` | online | `admin_remove_library` |
+| `admin_use_library` | `PUT /api/admin/users/{user}/library` | online | `admin_use_library` |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
 | `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |
@@ -311,6 +319,9 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `look_at_disc` | `POST /api/discs/look` | online | `look_at_disc` |
 | `copy_disc` | `POST /api/discs/copies` | online | `copy_disc` (`disc_copy` reads and sends) |
 | `copy_disc_song` | `POST /api/discs/copies/{id}/songs/{number}` | online | `copy_disc_song` |
+| `begin_upload` | `POST /api/uploads` | online | `begin_upload` |
+| `send_upload` | `POST /api/uploads/{id}` | online | `send_upload` |
+| `give_up_upload` | `DELETE /api/uploads/{id}` | online | `give_up_upload` |
 | `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
 | `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |

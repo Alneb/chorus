@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::State;
-use chorus_domain::scope::{AdminScope, CurateScope, StreamScope};
+use chorus_domain::scope::{AdminScope, StreamScope};
 use chorus_services::discs::{Copier, LookError, Piece, SaidOfSong, UploadError};
 use chorus_wire::discs::{
     DiscContents, DiscCopyBegun, DiscCopyIn, DiscLooked, DiscSongDto, DiscSongHeard, DiscSongState, Discs,
@@ -15,7 +15,7 @@ use crate::extract::{Json, Path, Query};
 use crate::library::{store_err, track_dto};
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{Adder, ApiError, ApiState, Authed, ErrorBody};
 
 /// The server's CD drives with the disc being copied, and the discs copied so far.
 #[utoipa::path(get, path = "/api/admin/discs", tag = "admin", operation_id = "admin_discs",
@@ -90,7 +90,7 @@ fn upload_err(e: UploadError) -> ApiError {
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "it is in the library already, or can't be copied now")))]
 pub async fn copy(
-    _: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Json(of): Json<DiscCopyIn>,
 ) -> Result<Json<DiscCopyBegun>, ApiError> {
@@ -120,7 +120,7 @@ pub struct PieceOf {
         (status = 404, body = ErrorBody, description = "no such copy is going on: begin again"),
         (status = 409, body = ErrorBody, description = "the album can't be put into the library")))]
 pub async fn copy_song(
-    _: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Path((id, track)): Path<(i64, u32)>,
     Query(PieceOf { from, errors }): Query<PieceOf>,

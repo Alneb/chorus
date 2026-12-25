@@ -4,7 +4,7 @@
 //! drives' discs are.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -20,6 +20,7 @@ use super::checksum::{self, Summing, TELLING};
 use super::cyanrip::{Info, song_file};
 use super::toc::Toc;
 use super::{Copied, Copier, Job, Stop, lock};
+use crate::landing::write_at;
 
 /// Without a word from the computer for so long, it isn't coming back.
 const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -223,7 +224,7 @@ impl Copier {
         }
         let raw = upload.job.place.work.0.join("raw");
         let to = raw.clone();
-        let written = tokio::task::spawn_blocking(move || write_at(&to, from, &sound)).await;
+        let written = tokio::task::spawn_blocking(move || write_at(&to, u64::from(from) * SECTOR as u64, &sound)).await;
         written.map_err(|e| UploadError::from(Stop::failed(e)))?.map_err(broken)?;
         upload.comes.1 = till;
         upload.comes.2.insert(from, errors);
@@ -289,12 +290,6 @@ impl Copier {
             }
         }
     }
-}
-
-fn write_at(raw: &Path, from: u32, sound: &[u8]) -> std::io::Result<()> {
-    let mut file = std::fs::OpenOptions::new().create(true).write(true).truncate(from == 0).open(raw)?;
-    file.seek(SeekFrom::Start(u64::from(from) * SECTOR as u64))?;
-    file.write_all(sound)
 }
 
 /// One reading of a song, as it is without the drive's offset.

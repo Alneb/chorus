@@ -36,7 +36,7 @@
   const share = $derived(batch.total === 0 ? 0 : (batch.done + now) / batch.total);
   const said = $derived(batch.going.length > 0 ? `${String(batch.done + 1)} of ${String(batch.total)}` : asking ? "Getting it ready…" : batch.failed > 0 ? `${String(batch.failed)} failed` : "");
 
-  const toServer = $derived(curation.allowed && missing > 0 && !downloading.readOnly);
+  const toServer = $derived(curation.adds && missing > 0 && !downloading.readOnly);
   const device = $derived(offline.available ? pin : undefined);
   const kept = $derived(device !== undefined && offline.kept(device.kind, device.id));
   /** How much of it is on this device, while that isn't all. */
@@ -107,7 +107,7 @@
   });
 </script>
 
-{#if (busy && curation.allowed) || toServer || device !== undefined}
+{#if (busy && curation.adds) || toServer || device !== undefined}
   <button type="button" class="round" class:on={kept && !busy} aria-label={name} title={hint} aria-haspopup={busy || (toServer && device !== undefined) ? "menu" : undefined} onclick={click} oncontextmenu={all}>
     {#if busy}
       <Ring size={26} share={batch.total === 0 ? undefined : share} />

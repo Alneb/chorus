@@ -1229,12 +1229,12 @@ mod tests {
         for sv in Service::ALL {
             let v = sv.as_str();
             sqlx::query!("UPDATE copy SET service = ?", v).execute(tx.conn()).await.unwrap();
-            sqlx::query!(
+            sqlx::query(
                 "INSERT INTO download (recording_id, state, next_at, asked_at, service)
                  VALUES ((SELECT min(id) FROM recording), 'waiting', 0, 0, ?)
-                 ON CONFLICT (recording_id) DO UPDATE SET service = excluded.service",
-                v
+                 ON CONFLICT (library_id, recording_id) DO UPDATE SET service = excluded.service",
             )
+            .bind(v)
             .execute(tx.conn())
             .await
             .unwrap();

@@ -92,6 +92,7 @@ pub type RecordingId = Id<crate::entity::Recording>;
 pub type TrackId = Id<crate::entity::Track>;
 pub type CopyId = Id<crate::entity::Copy>;
 pub type UserId = Id<crate::entity::User>;
+pub type LibraryId = Id<crate::entity::Library>;
 /// A library directory's row id (`library_dir.id`).
 pub type LibraryDirId = Id<crate::entity::LibraryDir>;
 pub type DeviceId = Id<crate::entity::Device>;
@@ -211,6 +212,7 @@ pub type ListenUid = Uid<crate::entity::Listen>;
 pub type ScrobbleAccountUid = Uid<crate::entity::ScrobbleAccount>;
 pub type ImportJobUid = Uid<crate::entity::ImportJob>;
 pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
+pub type LibraryUid = Uid<crate::entity::Library>;
 pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
 pub type GenreUid = Uid<crate::entity::Genre>;
 

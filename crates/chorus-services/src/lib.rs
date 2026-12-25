@@ -30,6 +30,8 @@ pub use chorus_providers::stream::{budget, invidious};
 pub mod ids;
 pub mod imports;
 pub mod info;
+mod landing;
+pub mod libraries;
 pub mod library;
 pub mod library_files;
 pub mod library_writes;
@@ -68,11 +70,12 @@ pub mod taste_map;
 pub mod testutil;
 pub mod transcode;
 pub mod upload_names;
+pub mod uploads;
 pub mod wanted;
 pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
 /// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.
-pub use chorus_store::Store;
+pub use chorus_store::{Store, pass_on};
 pub use error::ServiceError;
 pub use services::Services;

@@ -85,7 +85,7 @@ const forgetters: { kind: Kind; forget: (changed: Changed) => boolean }[] = [];
 /** One request per key until `forget(kind)` drops it; a failed one is asked again next time.
     `listing`: the answer lists what exists, so new rows make it stale (see `stale`).
     `lasting`: a name under which the last answers stay on this device, for `last`. */
-function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting }: { listing?: boolean; lasting?: string } = {}): Kept<K, T> {
+export function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting }: { listing?: boolean; lasting?: string } = {}): Kept<K, T> {
   const held = new Map<K, Held<T>>();
   forgetters.push({
     kind,

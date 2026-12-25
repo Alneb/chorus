@@ -51,7 +51,7 @@ pub(crate) fn page<T: std::str::FromStr<Err: std::fmt::Display>>(at: &str) -> Re
     at.parse().map_err(|e: T::Err| ApiError::Invalid(e.to_string()))
 }
 
-fn now() -> UnixMs {
+pub(crate) fn now() -> UnixMs {
     UnixMs(crate::now_ms())
 }
 

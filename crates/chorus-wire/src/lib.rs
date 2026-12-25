@@ -48,6 +48,7 @@ pub mod streams;
 pub mod sync;
 pub mod tag_writes;
 pub mod taste_map;
+pub mod uploads;
 pub mod wanted;
 pub mod whole;
 

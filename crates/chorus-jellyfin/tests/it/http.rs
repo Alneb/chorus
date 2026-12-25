@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const WHO: &str = r#"MediaBrowser Client="Finamp", Device="Pixel 8",DeviceId="d-1", Version="1.0""#;
-const PW: &str = "correct horse";
+pub const PW: &str = "correct horse";
 
 #[derive(Debug)]
 pub struct TestDoor {
@@ -133,7 +133,11 @@ impl World {
 
     /// Sign in with the password: the header later requests carry, and the user's id.
     pub async fn sign_in(&self) -> (String, String) {
-        let body = json!({ "Username": "owner", "Pw": PW });
+        self.sign_in_as("owner").await
+    }
+
+    pub async fn sign_in_as(&self, name: &str) -> (String, String) {
+        let body = json!({ "Username": name, "Pw": PW });
         let r = self.json("POST", "/Users/AuthenticateByName", WHO, Some(body)).await;
         let token = r["AccessToken"].as_str().unwrap();
         (format!(r#"{WHO}, Token="{token}""#), r["User"]["Id"].as_str().unwrap().to_owned())

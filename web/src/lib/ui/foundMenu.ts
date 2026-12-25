@@ -43,7 +43,7 @@ export function foundMenu(e: MouseEvent, of: Found, name: string, songs?: readon
       { label: "Play", icon: "play", act: () => { playFound(of); } } as const,
       { label: "Shuffle", icon: "shuffle", act: () => { playFound(of, true); } } as const,
     ] : []),
-    ...(curation.allowed && !downloading.readOnly ? [
+    ...(curation.adds && !downloading.readOnly ? [
       of.what === "album"
         ? { label: "Download to the server", icon: "get", act: () => { notices.attempt(downloadAlbum(of.at), "Asking the server to download…"); } } as const
         : { label: "Download all their albums…", icon: "get", act: () => { notices.attempt(downloadCatalogue(of.at, name, () => Promise.resolve([]))); } } as const,

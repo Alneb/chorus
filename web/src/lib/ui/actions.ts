@@ -19,6 +19,7 @@ import { identify, itIsRight } from "../listening";
 import { marks, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
 import { turned } from "../undoing";
+import { giving } from "../giving.svelte";
 import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { add, create, createSmart, move, remove } from "../playlists";
@@ -129,8 +130,8 @@ function pinOf(s: Subject, of: Target | undefined): [PinKind, string] | undefine
 export function can(s: Subject, of?: Target): Can {
   const pin = pinOf(s, of);
   const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
-  const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.allowed && !downloading.readOnly;
-  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+  const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.adds && !downloading.readOnly;
+  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -386,6 +387,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "download":
       attempt(own(s), "Asking the server to download…");
+      return;
+    case "give":
+      attempt(tracksOf(s).then((tracks) => { giving.choose(e, tracks); }));
       return;
     case "downloadAll":
       if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));

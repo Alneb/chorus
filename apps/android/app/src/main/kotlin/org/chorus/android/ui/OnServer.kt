@@ -54,6 +54,7 @@ fun OnServer() {
     val turnOpen = { key: String -> open = if (key in open) open - key else open + key }
     LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
       item("summary") { Text(summary(f, waiting, failed), Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft) }
+      item("upload") { Uploading() }
       item("holes") {
         Box(Modifier.padding(horizontal = GUTTER)) { Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) } }
       }
@@ -118,7 +119,7 @@ private fun summary(f: Fetches, waiting: Int, failed: Int): String {
     if (failed > 0) "$failed failed" else null,
     if (today > 0) "$today came today" else null,
     f.left?.let { "$it left" },
-    f.free?.let { "$it free on the music disk" },
+    f.free?.let { "$it free for music" },
   ).joinToString(" · ")
 }
 

@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.24"
+    "version": "0.0.25"
   },
   "paths": {
     "/api/admin/background": {
@@ -829,6 +829,291 @@
             }
           },
           "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/libraries": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every library, with its folders, what they hold and who uses it.",
+        "operationId": "admin_libraries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Make a library, and give it to somebody; answers them all. From the second one on everybody sees only their own.",
+        "operationId": "admin_add_library",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no name, or a folder that can't be one, or lies in another library's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/libraries/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Forget a library nobody uses; its files stay where they are. Answers the rest.",
+        "operationId": "admin_remove_library",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the first one, or somebody uses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change a library's name, where its downloads go and how they are named, or the space it may take; answers them all.",
+        "operationId": "admin_set_library",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a folder outside the library, or a pattern that isn't one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2418,6 +2703,76 @@
               }
             }
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{user}/library": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Give somebody another library to use. A guest is one no more.",
+        "operationId": "admin_use_library",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
           "401": {
             "content": {
               "application/json": {
@@ -6726,6 +7081,145 @@
         ]
       }
     },
+    "/api/guest/albums": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The albums a guest saved, the last one first.",
+        "operationId": "guest_albums",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GuestAlbumDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Save an album into a guest's own library. Its songs are found when they play.",
+        "operationId": "add_guest_album",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestAlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Take an album out of a guest's own library.",
+        "operationId": "remove_guest_album",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/history": {
       "get": {
         "tags": [
@@ -8789,6 +9283,65 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/recordings/{id}/info": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The story of a song: the introduction of the article about it. Empty for most songs.",
+        "operationId": "recording_info",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not read in time, or the source is down: ask again later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -18929,6 +19482,253 @@
         ]
       }
     },
+    "/api/uploads": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Begin to send a file into the caller's library; its bytes follow in pieces. Songs first, then what belongs to them.",
+        "operationId": "begin_upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload to put it beside",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "chorus can't use such a file, or has no room for it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/uploads/{id}": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A piece of an upload: at most a MiB, in order. The last one puts the file into the library, so its answer takes a\nlittle longer.",
+        "operationId": "send_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Its first byte in the file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not the next piece",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload is going on: begin again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it is here whole and can't be put into the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Give an upload up. What is in the library already stays there.",
+        "operationId": "give_up_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload is going on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/wanted": {
       "get": {
         "tags": [
@@ -21099,6 +21899,17 @@
               }
             ]
           },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryUid",
+                "description": "The library they go into, for an administrator who gives somebody songs; left out: one's own. A file another\nlibrary has is copied."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recordings": {
             "type": "array",
             "items": {
@@ -21480,6 +22291,10 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Commit time, Unix ms."
+              },
+              "away": {
+                "type": "boolean",
+                "description": "It is about something this account isn't told of (any more), as of another library on the server: what is held of\nit goes, and what isn't held needs no look."
               },
               "seq": {
                 "type": "integer",
@@ -24248,7 +25063,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Free where the files go.",
+            "description": "Free where the files go, or left of what the library may take where that is less.",
             "minimum": 0
           },
           "items": {
@@ -26343,6 +27158,43 @@
           }
         }
       },
+      "GuestAlbumDto": {
+        "type": "object",
+        "description": "An album a guest saved, as the provider names it.",
+        "required": [
+          "at",
+          "title",
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "description": "For `/api/discover/album`."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "Handoff": {
         "oneOf": [
           {
@@ -27156,6 +28008,29 @@
           }
         }
       },
+      "LibrariesDto": {
+        "type": "object",
+        "description": "`GET /api/admin/libraries`.",
+        "required": [
+          "libraries"
+        ],
+        "properties": {
+          "beside": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A folder on the server where a new library's folder may be made; `null`: chorus found none."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryDto"
+            },
+            "description": "The first is the one of everybody who wasn't given another."
+          }
+        }
+      },
       "LibraryDirDto": {
         "type": "object",
         "description": "A library directory: a folder on the server chorus scans.",
@@ -27212,6 +28087,75 @@
         "format": "uuid",
         "description": "A LibraryDir's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "LibraryDto": {
+        "type": "object",
+        "description": "One library: whose music some folders hold.",
+        "required": [
+          "id",
+          "name",
+          "folders",
+          "files",
+          "bytes",
+          "people"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they take. A file that is in another library too may share its room on the disk with that one.",
+            "minimum": 0
+          },
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder its downloads go to; `null`: its first one. The first library's is in the server's settings."
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How its downloads are named; `null`: as the server's settings say."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its songs' files that are there.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its folders, absolute, on the server."
+          },
+          "id": {
+            "$ref": "#/components/schemas/LibraryUid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUid"
+            },
+            "description": "Who uses it, by their `UserDto.id`."
+          },
+          "space_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes its songs may take before nothing more comes in; `null`: as many as fit on the disk.",
+            "minimum": 0
+          }
+        }
+      },
       "LibraryEntity": {
         "type": "string",
         "enum": [
@@ -27221,6 +28165,39 @@
           "recording",
           "genre"
         ]
+      },
+      "LibraryPatch": {
+        "type": "object",
+        "description": "`PATCH /api/admin/libraries/{id}`: change what is given. An empty text goes back to what a library has by itself.",
+        "properties": {
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In bytes; 0: no limit.",
+            "minimum": 0
+          }
+        }
       },
       "LibraryRef": {
         "oneOf": [
@@ -27387,6 +28364,11 @@
             "minimum": 0
           }
         }
+      },
+      "LibraryUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Library's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "LikeAll": {
         "type": "object",
@@ -28863,6 +29845,10 @@
           "via"
         ],
         "properties": {
+          "adds": {
+            "type": "boolean",
+            "description": "This credential may add songs to the library as files: who curates, and who has a library of their own."
+          },
           "admin": {
             "type": "boolean"
           },
@@ -29499,6 +30485,34 @@
           }
         }
       },
+      "NewLibrary": {
+        "type": "object",
+        "description": "`POST /api/admin/libraries`: make a library.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder, absolute, on the server. Made if it isn't there; the one it is in must be."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserUid",
+                "description": "Give it to this person; a guest is one no more."
+              }
+            ]
+          }
+        }
+      },
       "NewLibraryDir": {
         "type": "object",
         "description": "`POST /api/admin/library-dirs`: add a directory (it must exist on the server).",
@@ -29559,6 +30573,34 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "NewUpload": {
+        "type": "object",
+        "description": "`POST /api/uploads`: a file to send.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "beside": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a cover, lyrics, a CUE sheet or a rip's log: the finished upload of the song it belongs to."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called. Its ending says what it is, and without tags it names the song."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
           }
         }
       },
@@ -35190,6 +36232,18 @@
           }
         }
       },
+      "SetLibrary": {
+        "type": "object",
+        "description": "`PUT /api/admin/users/{user}/library`: the library somebody uses from now on.",
+        "required": [
+          "library"
+        ],
+        "properties": {
+          "library": {
+            "$ref": "#/components/schemas/LibraryUid"
+          }
+        }
+      },
       "SetMember": {
         "type": "object",
         "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
@@ -39160,6 +40214,54 @@
             "$ref": "#/components/schemas/UpdateStage"
           }
         }
+      },
+      "UploadDto": {
+        "type": "object",
+        "description": "How far an upload is.",
+        "required": [
+          "id",
+          "at",
+          "state"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes that are here: the next piece begins there.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UploadState"
+          }
+        }
+      },
+      "UploadState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "sending"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "It is in the library, once the scan that follows has read it.",
+            "enum": [
+              "added"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "The library has this very file already.",
+            "enum": [
+              "here"
+            ]
+          }
+        ]
       },
       "UseClaimIn": {
         "type": "object",

@@ -118,6 +118,22 @@ jobs:
       - run: npm ci --prefix web --no-audit --no-fund
       - name: Tauri's command line
         run: cargo install tauri-cli --version "2.11.2" --locked
+      # Tauri downloads these at the very end, from a site that answers 503 for minutes at a time. What lies in its folder
+      # already it takes as it is; here GitHub's interface is asked, signed in. What fails is still tauri's to fetch.
+      - name: The AppImage's tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          to="$HOME/.cache/tauri"; mkdir -p "$to"
+          script() { gh api "repos/tauri-apps/$1/contents/$1.sh" -H 'Accept: application/vnd.github.raw' > "$to/$1.part" && mv "$to/$1.part" "$to/$1.sh"; }
+          program() { gh release download "$2" -R "$1" -p "$3" -O "$to/$3.part" --clobber && mv "$to/$3.part" "$to/$4"; }
+          again() { for wait in 5 20 60 0; do "$@" && return; sleep "$wait"; done; echo "::warning::not fetched: $*"; }
+          again script linuxdeploy-plugin-gtk
+          again script linuxdeploy-plugin-gstreamer
+          again program tauri-apps/binary-releases apprun-old AppRun-x86_64 AppRun-x86_64
+          again program tauri-apps/binary-releases linuxdeploy linuxdeploy-x86_64.AppImage linuxdeploy-x86_64.AppImage
+          again program linuxdeploy/linuxdeploy-plugin-appimage continuous linuxdeploy-plugin-appimage-x86_64.AppImage linuxdeploy-plugin-appimage.AppImage
+          rm -f "$to"/*.part; chmod 770 "$to"/*; ls -l "$to"
       # The tag's version goes into the app (tauri.conf.json's own is a placeholder), so the packages,
       # the About box and the update check all say the released one.
       - name: Build the desktop packages

@@ -45,7 +45,7 @@ impl Api {
         recordings: Vec<RecordingUid>,
         format: Option<chorus_domain::download::DownloadFormat>,
     ) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::AskDownloads { recordings, format };
+        let body = chorus_wire::downloads::AskDownloads { recordings, format, library: None };
         let asked: chorus_wire::downloads::DownloadsAsked =
             self.send(Method::POST, "api/downloads", Some(&body)).await?;
         Ok(asked.waiting)

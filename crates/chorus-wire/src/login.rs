@@ -7,6 +7,7 @@ use chorus_domain::scope::Scope;
 use chorus_domain::user::Standing;
 use serde::{Deserialize, Serialize};
 
+#[expect(clippy::struct_excessive_bools, reason = "independent rights of an account")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Me {
@@ -15,6 +16,9 @@ pub struct Me {
     /// This credential may curate (library-wide changes): the user is an admin or was granted
     /// `curate`, and the credential carries the scope. Clients show the review inbox only then.
     pub curate: bool,
+    /// This credential may add songs to the library as files: who curates, and who has a library of their own.
+    #[serde(default)]
+    pub adds: bool,
     /// This credential may manage the server: the user is an admin and the credential carries
     /// `admin` (a browser always does; a device only when granted). Clients show Server then.
     #[serde(default)]

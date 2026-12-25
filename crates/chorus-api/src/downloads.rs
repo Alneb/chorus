@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
 use chorus_domain::naming::{EXAMPLE, NamePattern};
-use chorus_domain::scope::{AdminScope, CurateScope};
+use chorus_domain::scope::{AdminScope, Scope};
 use chorus_services::budget::{self, What, Who};
 use chorus_services::downloads::{self, Progress, Step};
 use chorus_services::invidious;
@@ -24,7 +24,7 @@ use crate::found::{self, Found};
 use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{Adder, ApiError, ApiState, Authed, ErrorBody};
 
 const fn state_dto(s: DownloadState) -> DownloadStateDto {
     match s {
@@ -56,6 +56,10 @@ fn shown_path(dirs: &[chorus_services::model::LibraryDirRow], path: String) -> S
 pub(crate) async fn now(state: &ApiState) -> Result<Option<DownloadNowDto>, ApiError> {
     let progress: Option<Progress> = state.discover.downloads_board().progress(state.discover.stream_cache());
     let Some(p) = progress else { return Ok(None) };
+    // Another library's is nobody's business here.
+    if !state.svc().downloads().is_downloading(p.song).await.map_err(service_err)? {
+        return Ok(None);
+    }
     // Gone with a merge or a delete meanwhile: nothing to name.
     let recording = found::uid_map(state, &[p.song]).await?.remove(&p.song);
     Ok(recording.map(|recording| DownloadNowDto {
@@ -90,10 +94,7 @@ fn pause() -> Option<DownloadPauseDto> {
 #[utoipa::path(get, path = "/api/downloads", tag = "curation", operation_id = "downloads",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = DownloadsDto), (status = 403, body = ErrorBody)))]
-pub async fn downloads(
-    auth: Authed<CurateScope>,
-    State(state): State<Arc<ApiState>>,
-) -> Result<Json<DownloadsDto>, ApiError> {
+pub async fn downloads(Adder(who): Adder, State(state): State<Arc<ApiState>>) -> Result<Json<DownloadsDto>, ApiError> {
     let svc = state.svc();
     let rows = svc.downloads().list().await.map_err(service_err)?;
     let now = now(&state).await?;
@@ -101,7 +102,7 @@ pub async fn downloads(
     let uids = found::uid_map(&state, &songs).await?;
     let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
-    let urls = Urls::for_principal(&auth.principal);
+    let urls = Urls::for_principal(&who);
     let mut facts = svc.downloads().facts().await.map_err(service_err)?;
     let several = svc.accounts().users().await.map_err(service_err)?.len() > 1;
     let items = rows.into_iter().filter_map(|r| {
@@ -125,11 +126,13 @@ pub async fn downloads(
         })
     });
     let items = items.collect();
-    let settings = svc.settings().server_settings().await.map_err(service_err)?;
-    let free_bytes = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
+    let settings = svc.settings().library_settings().await.map_err(service_err)?;
+    let on_disk = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
         Ok(at) => crate::status::free_at(at.path().to_owned()).await,
         Err(_) => None,
     };
+    let left = svc.libraries().library_left().await.map_err(service_err)?;
+    let free_bytes = [on_disk, left].into_iter().flatten().min();
     Ok(Json(DownloadsDto {
         read_only: settings.library_writes.is_read_only(),
         items,
@@ -150,10 +153,15 @@ pub async fn downloads(
     responses((status = 200, body = DownloadsAsked), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn ask_downloads(
-    auth: Authed<CurateScope>,
+    Adder(who): Adder,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<AskDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {
+    let into = match body.library {
+        Some(_) if !who.allows(Scope::Admin) => return Err(ApiError::Forbidden(Scope::Admin)),
+        Some(uid) => Some(found::named(&state, uid, "library").await?),
+        None => None,
+    };
     let mut songs = Vec::with_capacity(body.recordings.len());
     // A whole album or playlist: one song gone since the page was read doesn't refuse the others.
     let mut gone = None;
@@ -167,8 +175,13 @@ pub async fn ask_downloads(
     if let Some(e) = gone.filter(|_| songs.is_empty()) {
         return Err(e);
     }
-    let user = auth.principal.user().id;
-    let waiting = state.svc().downloads().ask_downloads(user, &songs, body.format).await.map_err(service_err)?;
+    let user = who.user().id;
+    let svc = state.svc().downloads();
+    let waiting = match into {
+        Some(library) => svc.ask_downloads_into(library, user, &songs, body.format).await,
+        None => svc.ask_downloads(user, &songs, body.format).await,
+    };
+    let waiting = waiting.map_err(service_err)?;
     state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
 }
@@ -181,7 +194,7 @@ pub async fn ask_downloads(
     responses((status = 204), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn forget_download(
-    _auth: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<StatusCode, ApiError> {
@@ -197,7 +210,7 @@ pub async fn forget_download(
     responses((status = 200, body = DownloadsAsked, description = "`waiting`: how many went"), (status = 400, body = ErrorBody),
         (status = 403, body = ErrorBody)))]
 pub async fn clear_downloads(
-    _auth: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<ClearDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {
@@ -223,7 +236,7 @@ pub async fn preview(
     Json(body): Json<PreviewPattern>,
 ) -> Result<Json<PatternPreview>, ApiError> {
     let svc = state.svc();
-    let settings = svc.settings().server_settings().await.map_err(service_err)?;
+    let settings = svc.settings().library_settings().await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
     let folder = chorus_services::downloads::folder(&dirs, settings.download_dir.as_deref());
     let format = body.format.unwrap_or(settings.download_format);

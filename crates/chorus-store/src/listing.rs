@@ -102,7 +102,8 @@ impl Store {
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = t.credit_id AND c.position = 0
                WHERE EXISTS (SELECT 1 FROM track_copy k WHERE k.track_id = t.id AND k.playable = 1)
-                 AND (?5 OR rec.owned = 1 OR r.owned = 1
+                 AND (?5 OR r.owned = 1
+                      OR rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id))
                       OR EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?6 AND l.recording_id = rec.id AND l.feeling = 'love')
                       OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?6 AND s.release_group_id = r.release_group_id))
                  AND (?1 IS NULL OR t.release_id IN (SELECT value FROM json_each(?1)))

@@ -111,6 +111,12 @@
   ],
   "query": "SELECT COUNT(*) AS \"n!: i64\" FROM change"
  },
+ "1a137f66e69f": {
+  "plan": [
+   "scan track"
+  ],
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id)) ORDER BY t.id LIMIT ?1 OFFSET ?2"
+ },
  "1a2f0c23c4cc": {
   "plan": [
    "sort"
@@ -393,12 +399,6 @@
   ],
   "query": "SELECT uuid AS \"uuid!: String\" FROM track ORDER BY id"
  },
- "63832f236aab": {
-  "plan": [
-   "scan track"
-  ],
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id DESC LIMIT ?1 OFFSET ?2"
- },
  "64b81240b89d": {
   "plan": [
    "scan recording"
@@ -621,12 +621,6 @@
   ],
   "query": "SELECT COUNT(*) AS \"n!: i64\" FROM artist_alias"
  },
- "8ddd2168612c": {
-  "plan": [
-   "scan track"
-  ],
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?1 OFFSET ?2"
- },
  "91eba4bb1da7": {
   "plan": [
    "scan copy"
@@ -819,6 +813,12 @@
    "scan source_record by an index"
   ],
   "query": "SELECT source AS \"source!: String\", SUM(linked) AS \"linked!: i64\", SUM(blocked) AS \"blocked!: i64\", SUM(records) AS \"records!: i64\", CASE source WHEN 'musicbrainz' THEN (SELECT COUNT(*) FROM review_item WHERE kind = 'match_mb' AND state = 'open') ELSE 0 END AS \"reviews!: i64\" FROM (SELECT source, SUM(state = 'linked') AS linked, SUM(state = 'blocked') AS blocked, 0 AS records FROM source_link GROUP BY source UNION ALL SELECT source, 0, 0, COUNT(*) FROM source_record GROUP BY source) GROUP BY source ORDER BY source"
+ },
+ "bd53b7410058": {
+  "plan": [
+   "scan track"
+  ],
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id)) ORDER BY t.id DESC LIMIT ?1 OFFSET ?2"
  },
  "bd99293229ac": {
   "plan": [
@@ -1085,12 +1085,6 @@
    "scan claim"
   ],
   "query": "SELECT source, SUM(superseded_at IS NULL) AS \"current!: i64\", SUM(superseded_at IS NOT NULL) AS \"old!: i64\" FROM claim GROUP BY source ORDER BY source"
- },
- "eeccf103f325": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT recording_id AS \"song!: i64\", attempts AS \"attempts!: i64\", format FROM download WHERE next_at <= ? ORDER BY next_at, id LIMIT 1"
  },
  "eef5abada35d": {
   "plan": [

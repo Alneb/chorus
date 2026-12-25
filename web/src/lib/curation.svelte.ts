@@ -4,6 +4,8 @@ import type { Schemas } from "./api/client";
 class Curation {
   /** Whether the signed-in user may correct the library. */
   allowed = $state(false);
+  /** Whether they may put songs in the library as files: who corrects it, and who has a library of their own. */
+  adds = $state(false);
   /** `undefined` until the server has said. */
   #open: number | undefined = $state();
   /** Questions put off with "Not now", until the page is opened anew. */

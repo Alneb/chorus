@@ -245,6 +245,68 @@ pub struct LibraryDirDto {
     pub files: u64,
 }
 
+/// One library: whose music some folders hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LibraryDto {
+    pub id: chorus_domain::id::LibraryUid,
+    pub name: String,
+    /// Its folders, absolute, on the server.
+    pub folders: Vec<String>,
+    /// Its songs' files that are there.
+    pub files: u64,
+    /// What they take. A file that is in another library too may share its room on the disk with that one.
+    pub bytes: u64,
+    /// Who uses it, by their `UserDto.id`.
+    pub people: Vec<chorus_domain::id::UserUid>,
+    /// The folder its downloads go to; `null`: its first one. The first library's is in the server's settings.
+    pub download_dir: Option<String>,
+    /// How its downloads are named; `null`: as the server's settings say.
+    pub download_pattern: Option<String>,
+    /// The bytes its songs may take before nothing more comes in; `null`: as many as fit on the disk.
+    pub space_limit: Option<u64>,
+}
+
+/// `GET /api/admin/libraries`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LibrariesDto {
+    /// The first is the one of everybody who wasn't given another.
+    pub libraries: Vec<LibraryDto>,
+    /// A folder on the server where a new library's folder may be made; `null`: chorus found none.
+    pub beside: Option<String>,
+}
+
+/// `POST /api/admin/libraries`: make a library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewLibrary {
+    pub name: String,
+    /// Its folder, absolute, on the server. Made if it isn't there; the one it is in must be.
+    pub path: String,
+    /// Give it to this person; a guest is one no more.
+    #[serde(default)]
+    pub person: Option<chorus_domain::id::UserUid>,
+}
+
+/// `PATCH /api/admin/libraries/{id}`: change what is given. An empty text goes back to what a library has by itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LibraryPatch {
+    pub name: Option<String>,
+    pub download_dir: Option<String>,
+    pub download_pattern: Option<String>,
+    /// In bytes; 0: no limit.
+    pub space_limit: Option<u64>,
+}
+
+/// `PUT /api/admin/users/{user}/library`: the library somebody uses from now on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetLibrary {
+    pub library: chorus_domain::id::LibraryUid,
+}
+
 /// `POST /api/admin/library-dirs`: add a directory (it must exist on the server).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

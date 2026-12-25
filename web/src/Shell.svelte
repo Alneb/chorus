@@ -7,11 +7,12 @@
   import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
+  import { giving } from "./lib/giving.svelte";
   import { offline } from "./lib/offline.svelte";
   import { player } from "./lib/player";
   import { prefs } from "./lib/prefs.svelte";
   import { router } from "./lib/router.svelte";
-  import type { Me } from "./lib/session";
+  import { adds, type Me } from "./lib/session";
   import { standing } from "./lib/standing.svelte";
   import { isUndoKey } from "./lib/undoing";
   import Icon from "./lib/ui/Icon.svelte";
@@ -35,6 +36,7 @@
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import TopPlaces from "./lib/ui/TopPlaces.svelte";
+  import { filesDropped, filesOver } from "./lib/ui/fileDrop";
   import { DEEP } from "./lib/tint";
   import { tint } from "./lib/ui/tint.svelte";
   import Album from "./pages/Album.svelte";
@@ -47,6 +49,7 @@
   import FoundArtist from "./pages/FoundArtist.svelte";
   import Genre from "./pages/Genre.svelte";
   import Genres from "./pages/Genres.svelte";
+  import GuestLibrary from "./pages/GuestLibrary.svelte";
   import Grid from "./pages/Grid.svelte";
   import History from "./pages/History.svelte";
   import Home from "./pages/Home.svelte";
@@ -93,7 +96,7 @@
     offline.away
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
       : me.standing === "guest"
-        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "playlists"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
+        ? [["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer", "label"]);
@@ -107,8 +110,9 @@
 
   onMount(() => {
     curation.allowed = me.curate;
+    curation.adds = adds(me);
     downloading.read();
-    notices.attempt(Promise.all([player.start(), marks.load()]));
+    notices.attempt(Promise.all([player.start(), marks.load(), me.admin && !offline.away ? giving.load() : undefined]));
   });
 
   // A new page starts at its top; Back returns to where it was left.
@@ -154,7 +158,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} />
+<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} ondragover={filesOver} ondrop={filesDropped} />
 <svelte:head>
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>
@@ -168,7 +172,7 @@
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
     {:else if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
-    {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
+    {:else if route.page === "albums" || route.page === "artists"}{#key route.page}{#if me.standing === "guest"}<GuestLibrary what={route.page} />{:else}<Grid kind={route.page} />{/if}{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "loved"}<Loved />
     {:else if route.page === "wanted"}<Wanted />
@@ -191,7 +195,7 @@
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy admin={me.admin} tab={"tab" in route ? route.tab : "todo"} />
-    {:else if route.page === "downloads" && me.curate}<Downloads />
+    {:else if route.page === "downloads" && adds(me)}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "label"}{#key route.name}<Label name={route.name} />{/key}

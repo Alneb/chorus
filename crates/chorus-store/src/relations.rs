@@ -66,7 +66,7 @@ impl Store {
 
 impl Store {
     /// MusicBrainz's ids of the works a recording performs.
-    pub async fn work_ids(&self, recording: Id<Recording>) -> Result<Vec<String>> {
+    pub async fn work_ids(&self, recording: chorus_domain::id::RecordingId) -> Result<Vec<String>> {
         Ok(sqlx::query_scalar(
             "SELECT w.mbid FROM recording_work r JOIN work w ON w.id = r.work_id
              WHERE r.recording_id = ? AND w.mbid IS NOT NULL ORDER BY w.id",

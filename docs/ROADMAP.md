@@ -12,7 +12,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 - **Suggestions from people:** Bandcamp, blogs and radio stations [G-184].
 
 **Your own music**
-- Separate libraries, one per person [G-041].
+- Separate libraries: one for each member, and one for each guest [G-041].
 - CDs in the computer's own drive: the desktop app plays them and copies them to the server [G-485].
 - Bandcamp purchases as FLAC [G-219].
 

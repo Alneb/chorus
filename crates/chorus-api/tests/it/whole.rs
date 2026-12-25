@@ -650,3 +650,25 @@ async fn a_saved_albums_songs_are_known_by_the_whole_list() {
         assert!(s.store.recording_of_stream(&stream).await.unwrap().is_some(), "{id}");
     }
 }
+
+/// The library has the album already, so only a love shows that this person wanted it.
+#[tokio::test]
+async fn what_a_guest_saved_is_among_their_albums_as_a_member() {
+    let w = World::new(false).await;
+    let store = &w.state.store;
+    let alice = store.user_by_name("alice").await.unwrap().unwrap().id;
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(alice, true).await.unwrap();
+    tx.commit().await.unwrap();
+    w.call("POST", "/api/guest/albums", Some(json!({ "at": PAGE }))).await;
+    assert!(!w.look(FAR).await, "a guest's album is only a name");
+
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(alice, false).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(w.look(FAR).await);
+    let stars = w.call("GET", "/api/stars", None).await.to_string();
+    assert!(stars.contains("release_group"), "loved: {stars}");
+    assert_eq!(w.call("GET", "/api/guest/albums", None).await, json!([]), "it has its place now");
+    assert!(!w.look(FAR).await, "once");
+}

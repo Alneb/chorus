@@ -65,6 +65,14 @@ void test("download and correct follow what the person may do, not the kind of r
   assert.ok(!got.includes("copyLink"));
 });
 
+void test("only who may put songs into another library is offered it", () => {
+  const all: Subject[] = [songs([song(1)]), { kind: "album", album: { id: id("a1"), name: "Album", artist: "Someone" } }, { kind: "playlist", playlist: list() }];
+  for (const s of all) {
+    assert.ok(actionsFor(s, { ...anybody, give: true }).includes("give"), s.kind);
+    assert.ok(!actionsFor(s, anybody).includes("give"), s.kind);
+  }
+});
+
 void test("a playlist's own rows can be removed and moved only where the move means something", () => {
   const p = list();
   const first: Place = { in: "playlist", playlist: p, entries: [e("e1")], down: e("e3") };

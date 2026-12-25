@@ -16,6 +16,8 @@
   import DownloadTabs from "../lib/ui/DownloadTabs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import UploadPick from "../lib/ui/UploadPick.svelte";
+  import Uploads from "../lib/ui/Uploads.svelte";
 
   type All = Schemas["DownloadsDto"];
   type Row = Schemas["DownloadDto"];
@@ -71,7 +73,7 @@
       failed > 0 ? `${failed.toLocaleString()} failed` : "",
       came > 0 ? `${came.toLocaleString()} came today` : "",
       wait === undefined ? "" : `${wait} left`,
-      all.free_bytes === null || all.free_bytes === undefined ? "" : `${size(all.free_bytes)} free on the music disk`,
+      all.free_bytes === null || all.free_bytes === undefined ? "" : `${size(all.free_bytes)} free for music`,
     ].filter((x) => x !== "").join(" · ");
   }
 </script>
@@ -86,8 +88,11 @@
   <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(rows)); }}>Remove</button>
 {/snippet}
 
-<PageHead title="Downloads" />
+<PageHead title="Downloads">
+  {#snippet acts()}<UploadPick label="Upload music" /><UploadPick label="Upload a folder" folder />{/snippet}
+</PageHead>
 <DownloadTabs />
+<Uploads />
 <Load waiting="Loading…" on={key} {load}>
   {#snippet children(all)}
     {@const now = live.connected ? downloading.now : (all.now ?? undefined)}

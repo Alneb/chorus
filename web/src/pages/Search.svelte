@@ -7,6 +7,7 @@
   import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
+  import GuestFinds from "../lib/ui/GuestFinds.svelte";
   import GuestStart from "../lib/ui/GuestStart.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -48,7 +49,7 @@
 {:else if words.settled === ""}
   {#if standing.guest}<GuestStart />{:else}<p class="none">Type to search your library.</p>{/if}
 {:else if standing.guest}
-  {#key words.settled}<div {@attach searched.from(words.settled)}><Streams q={words.settled} /></div>{/key}
+  {#key words.settled}<div {@attach searched.from(words.settled)}><GuestFinds q={words.settled} /><Streams q={words.settled} /></div>{/key}
 {:else}
   {#key words.settled}
     {@const q = words.settled}

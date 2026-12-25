@@ -26,7 +26,7 @@ pub struct Fetches {
     pub came: Vec<FetchGroup>,
     /// YouTube isn't asked now: why, and until when.
     pub pause: Option<FetchPause>,
-    /// "2.1 TB", free on the server's music disk.
+    /// "2.1 TB", free for music on the server, or in one's library when that has a limit.
     pub free: Option<String>,
     /// "about 12 min" for all that waits, when the last songs tell.
     pub left: Option<String>,

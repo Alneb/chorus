@@ -19,6 +19,8 @@ impl Settings<'_> {
         /// A user's settings, defaults filled in.
         fn user_settings(user: UserId) -> UserSettings;
         fn server_settings() -> ServerSettings;
+        /// Those, with where the asker's own library puts its downloads.
+        fn library_settings() -> ServerSettings;
         /// The settings the last start's flags hold (a change away from them is a `Conflict`).
         fn server_setting_locks() -> Vec<SettingLock>;
         /// The latest server-setting changes, newest first.

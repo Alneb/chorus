@@ -18,7 +18,7 @@ use std::time::Instant;
 use chorus_domain::asset::Service;
 use chorus_domain::download::{DownloadFormat, Kind, Making, source_folder};
 use chorus_domain::entity::{Recording, Release};
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, LibraryId, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::naming::Placed;
 use chorus_domain::settings::ServerSettings;
@@ -41,16 +41,19 @@ use tracing::{info, warn};
 use crate::art::{self, ArtCache};
 use crate::discover::{ByteRange, Discover, StreamAudio, StreamCache};
 use crate::disk_cache::Part;
-use crate::library_files::disk::has_room;
+use crate::library_files::disk::{has_room, is_same};
 use crate::library_writes::{LibraryWrite, permit};
 use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
 pub(crate) mod filing;
+mod plainly;
+mod shared;
 pub use filing::{Folder, NoFolder, folder};
 use filing::{Made, put_off, settle};
 pub(crate) use filing::{named, place};
+pub use plainly::plainly;
 
 /// Tries before a download is given up, and the wait between them.
 pub const TRIES: u32 = 4;
@@ -78,11 +81,18 @@ impl Downloads<'_> {
         /// Ask for these songs, made as `format` (`None`: the server's setting); those here
         /// already are left out. How many wait now because of it.
         fn ask_downloads(user: UserId, songs: &[Id<Recording>], format: Option<DownloadFormat>) -> u32;
+        /// The same into `library`, whoever's it is: an administrator gives somebody songs.
+        fn ask_downloads_into(library: LibraryId, user: UserId, songs: &[Id<Recording>], format: Option<DownloadFormat>) -> u32;
         /// Take one off the list; its file in the library stays. Refused while the file waits for
         /// a scan.
         fn forget_download(song: Id<Recording>) -> ();
         /// Take every download in this state off the list. How many went.
         fn clear_downloads(state: DownloadState) -> u32;
+    }
+
+    /// Whether this song is on the list.
+    pub async fn is_downloading(&self, song: Id<Recording>) -> crate::error::Result<bool> {
+        Ok(self.store.is_downloading(song).await?)
     }
 
     /// Where each on the list comes from, who asked, how big its file is.
@@ -249,102 +259,6 @@ impl Board {
     }
 }
 
-/// As [`plainly`], when it is the disk or the folder.
-fn disk_plainly(r: &str) -> Option<(&'static str, &'static str)> {
-    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
-    if has(&["no space left", "disk full", "quota exceeded"]) {
-        Some(("The music disk is full.", "Make room; it goes on by itself then."))
-    } else if has(&["no music folder is there", "the download folder is"]) {
-        Some((
-            "The folder for downloads isn't there.",
-            "Check the disk and the download folder in the server's settings.",
-        ))
-    } else if has(&["permission denied", "read-only file system"]) {
-        Some(("chorus may not write to the music folder.", "An admin has to change that on the server."))
-    } else if has(&["link out of the music folder", "too many files of that name"]) {
-        Some(("Its place in the music folder can't be used.", "Change the folder pattern in the server's settings."))
-    } else {
-        None
-    }
-}
-
-/// As [`plainly`], when the service keeps the song from this server, or itself.
-fn service_plainly(r: &str) -> Option<(&'static str, &'static str)> {
-    const OTHER: &str = "Look for another version of it.";
-    const WORDS: [(&[&str], &str, &str); 6] = [
-        (
-            &["asked it too often", "refuses this server"],
-            "The service refuses this server for now: it was asked too often.",
-            "It is tried again later. Nothing to do.",
-        ),
-        (&["paused for a while", "; try again in"], "The service isn't asked for now.", "It goes on by itself."),
-        (
-            &["confirm your age", "age-restricted", "age restricted", "signed in there"],
-            "The service only plays this song to people who are signed in.",
-            OTHER,
-        ),
-        (
-            &[
-                "not available in your country",
-                "geo restrict",
-                "geo-restrict",
-                "in your location",
-                "in the server's country",
-            ],
-            "The song can't be played in this country.",
-            OTHER,
-        ),
-        (&["lets only its own apps", "drm protected"], "The service lets only its own apps play this song.", OTHER),
-        (&["isn't out yet on"], "The song isn't out yet.", "Try again when it is."),
-    ];
-    if crate::budget::refuses(r) {
-        return Some((WORDS[0].1, WORDS[0].2));
-    }
-    WORDS.iter().find(|(said, ..)| said.iter().any(|w| r.contains(w))).map(|(_, why, then)| (*why, *then))
-}
-
-/// Why a download failed in plain words, and what one can do; from the reason written down with it.
-pub fn plainly(reason: &str) -> (&'static str, &'static str) {
-    let r = reason.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
-    if let Some(said) = service_plainly(&r) {
-        said
-    } else if r == "not found" || has(&["video unavailable", "private video", "removed", "nothing plays this song"]) {
-        ("The service doesn't have this song any more.", "Look for another version of it.")
-    } else if has(&["it is here already"]) {
-        ("The library has this song already.", "Remove it from this list.")
-    } else if has(&["s long instead of"]) {
-        (
-            "What came isn't as long as the song: it broke off, or is another recording.",
-            "Try again, or look for another version.",
-        )
-    } else if let Some(said) = disk_plainly(&r) {
-        said
-    } else if has(&["moved or deleted before a scan"]) {
-        ("Its file was moved or deleted before the library knew it.", "Try again.")
-    } else if has(&[
-        "took too long",
-        "timed out",
-        "timeout",
-        "connection",
-        "dns",
-        "unavailable",
-        "waiting for the extractor",
-        "gets no answer from",
-        "a problem of its own",
-        "nothing right now",
-    ]) {
-        ("The service didn't answer.", "Try again later.")
-    } else if has(&["extractor is failing", "that chorus can't read yet"]) {
-        (
-            "The service changed something, and chorus can't read it now.",
-            "An update usually mends it in a day or two; try again then.",
-        )
-    } else {
-        ("It didn't work.", "Try again, or look for another version.")
-    }
-}
-
 /// Why a song isn't a file yet.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Trouble {
@@ -377,14 +291,16 @@ fn later(e: impl std::fmt::Display) -> Trouble {
 #[derive(Debug)]
 struct Ready {
     part: Part,
-    kind: Kind,
+    /// The end of its file's name.
+    ending: String,
     folder: Folder,
     /// After the part, which has to go first.
     into: Made,
     placed: Placed,
     track: TrackRow,
     album_artist: String,
-    stream: StreamRef,
+    /// `None`: a copy of another library's file, which stays as it is.
+    stream: Option<StreamRef>,
 }
 
 /// What a provider sends, by what it says; AAC when it doesn't say (the HLS streams).
@@ -470,13 +386,19 @@ impl Fetcher {
             self.take_in().await?;
             return Ok(false);
         };
-        let settings = self.store.server_settings().await?;
+        chorus_store::within(self.store.work_of(next.library), self.bring(&next, &allowed, now)).await?;
+        Ok(true)
+    }
+
+    /// Fetch `next` into the library it was asked for, which reads here are kept to.
+    async fn bring(&self, next: &Download, allowed: &LibraryWrite, now: UnixMs) -> crate::error::Result<()> {
+        let settings = self.store.library_settings().await?;
         let board = self.discover.downloads_board();
         let stop = board.begin(next.recording, now);
         // Only the fetching is cut short by a cancel. The filing runs on a thread nothing can stop:
         // it goes to its end, and `keep` says whether its file is still wanted.
         let ready = tokio::select! {
-            ready = self.fetch(&next, &allowed, &settings) => ready,
+            ready = self.fetch(next, allowed, &settings) => ready,
             () = stop.notified() => Err(Trouble::Stopped),
         };
         let outcome = match ready {
@@ -491,10 +413,10 @@ impl Fetcher {
                 info!(stage = "download", song = next.recording.raw(), "download stopped");
                 Ok(())
             }
-            Err(e) => self.failed(&next, &e, now).await,
+            Err(e) => self.failed(next, &e, now).await,
         };
         board.end(came);
-        recorded.map(|()| true)
+        recorded
     }
 
     /// Record the song's file, or take the file away again when nobody waits for it any more (it
@@ -509,7 +431,7 @@ impl Fetcher {
         }
         .await;
         if matches!(kept, Ok(true)) {
-            info!(stage = "download", file = %at.path, service = %at.service, "song filed in the library");
+            info!(stage = "download", file = %at.path, service = ?at.service, "song filed in the library");
             *self.looked() = Looked::default();
         } else if self.store.knows_file(at.dir, &at.file).await? {
             // It was there before this download, which found it: not ours to remove.
@@ -541,9 +463,20 @@ impl Fetcher {
         Ok(())
     }
 
+    /// Have the filed songs of every library scanned.
+    async fn take_in(&self) -> crate::error::Result<()> {
+        if !self.store.has_libraries() {
+            return self.take_in_here().await;
+        }
+        for library in self.store.libraries().await? {
+            chorus_store::within(self.store.work_of(library.id), self.take_in_here()).await?;
+        }
+        Ok(())
+    }
+
     /// Have the filed songs scanned. A file the scan took for another song is joined with the one it
     /// was made from: it is the same audio, whatever the names look like.
-    async fn take_in(&self) -> crate::error::Result<()> {
+    async fn take_in_here(&self) -> crate::error::Result<()> {
         let filed = self.store.filed_downloads().await?;
         if filed.is_empty() {
             return Ok(());
@@ -604,12 +537,23 @@ impl Fetcher {
         // Asked before anything is fetched: neither a disk that is away nor a full one is a song's fault.
         let dirs = self.store.library_dirs().await.map_err(later)?;
         let folder = folder(&dirs, settings.download_dir.as_deref()).map_err(put_off)?;
+        if self.store.library_left().await.map_err(later)? == Some(0) {
+            return Err(put_off(crate::landing::NoLanding::Limit));
+        }
         if !has_room(folder.path(), ROOM) {
             return Err(put_off("no space left on the music disk"));
         }
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
+        let theirs = shared::elsewhere(&self.store, song, track.as_ref().and_then(|t| t.duration_ms)).await?;
+        let track = match track {
+            None if theirs.is_some() => self.store.track_anywhere(song).await.map_err(later)?,
+            here => here,
+        };
         let track = self.numbered(track.ok_or(Trouble::Final("nothing plays this song any more"))?).await;
         let track = named(&self.store, track).await.map_err(later)?;
+        if let Some(theirs) = theirs {
+            return self.shared(theirs, track, folder, settings).await;
+        }
         let source = self.store.best_source(track.id, None, chorus_domain::copy_rule::Network::Any).await;
         let stream = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,
@@ -617,30 +561,59 @@ impl Fetcher {
             None => return Err(Trouble::Final("nothing plays this song any more")),
         };
         let own = source_folder(stream.provider());
-        let place = place(&self.store, &settings.download_pattern(), &track, own).await.map_err(later)?;
-        let (placed, album_artist) = (place.at, place.album_artist);
-        let into = {
-            let (folder, folders) = (folder.clone(), placed.folder());
-            tokio::task::spawn_blocking(move || folder.make(&folders)).await.map_err(later)??
-        };
+        let (placed, album_artist, into) = self.make_place(&track, own, &folder, settings).await?;
         let format = next.format.unwrap_or(settings.download_format);
         let (part, kind) = self.audio(&stream, into.path(), placed.stem.as_str(), format).await?;
-        Ok(Ready { part, kind, folder, into, placed, track, album_artist, stream })
+        let ending = kind.ending().to_owned();
+        Ok(Ready { part, ending, folder, into, placed, track, album_artist, stream: Some(stream) })
+    }
+
+    /// Where the song's file goes, its folder made.
+    async fn make_place(
+        &self,
+        track: &TrackRow,
+        source: &str,
+        folder: &Folder,
+        settings: &ServerSettings,
+    ) -> Result<(Placed, String, Made), Trouble> {
+        let place = place(&self.store, &settings.download_pattern(), track, source).await.map_err(later)?;
+        let (folder, folders) = (folder.clone(), place.at.folder());
+        let into = tokio::task::spawn_blocking(move || folder.make(&folders)).await.map_err(later)??;
+        Ok((place.at, place.album_artist, into))
+    }
+
+    /// The song's file as another library has it, with the tags it has there.
+    async fn shared(
+        &self,
+        theirs: shared::Theirs,
+        track: TrackRow,
+        folder: Folder,
+        settings: &ServerSettings,
+    ) -> Result<Ready, Trouble> {
+        self.discover.downloads_board().step(Step::Fetching, Watch::Nothing);
+        let (placed, album_artist, into) = self.make_place(&track, &theirs.source, &folder, settings).await?;
+        let part = shared::copy(&theirs, into.path(), placed.stem.as_str()).await?;
+        Ok(Ready { part, ending: theirs.ending, folder, into, placed, track, album_artist, stream: None })
     }
 
     /// Tag the song's file and move it into its folder: the file, and how a scan will name it.
     async fn file(&self, ready: Ready) -> Result<(PathBuf, FiledAt), Trouble> {
         self.discover.downloads_board().step(Step::Filing, Watch::Nothing);
-        let cover = self.cover(ready.track.album_id).await;
+        let cover = if ready.stream.is_some() { self.cover(ready.track.album_id).await } else { None };
         tokio::task::spawn_blocking(move || {
             // The part goes before its folder, which goes only when it is empty.
-            let Ready { into, part, kind, folder, placed, track, album_artist, stream } = ready;
-            check_length(&part.0, track.duration_ms)?;
-            let web = stream.web_url();
-            tag(&part.0, &track, &album_artist, web.clone(), cover)?;
-            let service = Service::from(stream.provider());
-            let is_same = |file: &Path| web.is_some() && made_from(file) == web;
-            let file = settle(&part.0, into.path(), &placed, kind.ending(), is_same)?;
+            let Ready { into, part, ending, folder, placed, track, album_artist, stream } = ready;
+            let web = stream.as_ref().and_then(StreamRef::web_url);
+            if stream.is_some() {
+                check_length(&part.0, track.duration_ms)?;
+                tag(&part.0, &track, &album_artist, web.clone(), cover)?;
+            }
+            let service = stream.as_ref().map(|s| Service::from(s.provider()));
+            let is_same = |file: &Path| match &stream {
+                Some(_) => web.is_some() && made_from(file) == web,
+                None => is_same(&part.0, file).unwrap_or(false),
+            };
+            let file = settle(&part.0, into.path(), &placed, &ending, is_same)?;
             let at = folder.filed(&file, service);
             if at.is_err() {
                 let _ = std::fs::remove_file(&file);
@@ -926,7 +899,12 @@ mod tests {
         tx.merge(MergeKind::Recording, taken.raw(), middle.raw(), &why).await.unwrap();
         for (song, name) in [(middle, "b.opus"), (first, "a.opus")] {
             let path = dir.path().join(name).to_string_lossy().into_owned();
-            let at = FiledAt { dir: DIR, file: LibPath::existing(name).unwrap(), path, service: Service::YouTubeMusic };
+            let at = FiledAt {
+                dir: DIR,
+                file: LibPath::existing(name).unwrap(),
+                path,
+                service: Some(Service::YouTubeMusic),
+            };
             assert!(tx.download_filed(song, &at).await.unwrap());
         }
         tx.commit().await.unwrap();
