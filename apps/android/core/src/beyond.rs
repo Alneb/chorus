@@ -284,6 +284,17 @@ impl Chorus {
         self.on_core(async move { popular(&live, &format!("chorus:{artist}")).await.map_err(Trouble::of) }).await
     }
 
+    /// The whole concerts of an artist on YouTube, each as one long song. Only asked for when somebody wants them:
+    /// every search counts against what YouTube lets the server ask.
+    pub async fn concerts(self: Arc<Self>, name: String) -> Result<Vec<Listed>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let found = live.session.client.api().concerts(&name).await.map_err(|e| Trouble::asking(&e))?;
+            Ok(found.songs.into_iter().map(|t| Listed { number: None, ..listed(&live, t) }).collect())
+        })
+        .await
+    }
+
     /// The albums of an artist of the library that aren't here.
     pub async fn elsewhere(self: Arc<Self>, artist: String) -> Result<Vec<Cards>, Trouble> {
         let live = self.signed_in()?;

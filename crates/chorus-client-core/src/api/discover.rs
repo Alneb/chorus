@@ -70,6 +70,11 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/discover/artist/songs", &[("at", at.to_owned())], None).await
     }
 
+    /// The whole concerts of an artist on YouTube, each as one long song. Online only.
+    pub async fn concerts(&self, name: &str) -> Result<chorus_wire::whole::ArtistSongsDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/concerts", &[("name", name.to_owned())], None).await
+    }
+
     /// A text about an artist and links, wherever their page is (`at` as in [`Self::full_artist`]). Online only.
     pub async fn found_artist_info(&self, at: &str) -> Result<chorus_wire::info::InfoDto, Failure> {
         self.with_query::<(), _>(Method::GET, "api/discover/artist/info", &[("at", at.to_owned())], None).await

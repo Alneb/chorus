@@ -163,6 +163,8 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       silent?.takeIf { !away && (known.isEmpty() || elsewhere.isEmpty()) }?.let { why -> item("silent") { Soft("They may have more songs and albums. $why") } }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
       if (place is Place.Artist) {
+        // The server looks for them, so not without it.
+        if (!away) item("concerts") { Concerts(page.title) }
         about?.let { item("about") { AboutIt(it, page.title) } }
         wrote?.let { w -> item("wrote") { Line("Songs they wrote", w.note, { nav.open(w.place) }) } }
       }

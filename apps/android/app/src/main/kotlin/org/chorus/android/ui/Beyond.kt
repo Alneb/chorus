@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +116,33 @@ fun LazyListScope.popular(songs: List<Listed>, all: Boolean, playing: String?, m
 }
 
 private const val FEW = 5
+
+/** The whole concerts of an artist on YouTube, to listen to. Looked for when somebody asks: every search counts
+ *  against what YouTube lets the server ask. */
+@Composable
+fun Concerts(name: String) {
+  val model = LocalModel.current
+  var wanted by rememberSaveable(name) { mutableStateOf(false) }
+  Column {
+    Section("Concerts")
+    if (!wanted) Quiet("Look for whole concerts on YouTube", Modifier.padding(GUTTER, 8.dp)) { wanted = true }
+    else {
+      var silent by remember(name) { mutableStateOf<String?>(null) }
+      val found = asked<List<Listed>?>(name, null, "concerts $name", { silent = it }) { model.core.concerts(name) }
+      val why = silent
+      val playing = playingSong()
+      when {
+        found == null && why != null -> {
+          Soft(why)
+          Quiet("Try again", Modifier.padding(GUTTER, 8.dp)) { wanted = false }
+        }
+        found == null -> Asking(true, "Looking on YouTube", Modifier.padding(GUTTER, 8.dp))
+        found.isEmpty() -> Soft("YouTube has no whole concert of theirs.")
+        else -> found.forEachIndexed { i, s -> ListedLine(s, playing) { model.playListed(found, i, false) } }
+      }
+    }
+  }
+}
 
 /** What others wrote, and where else they are. `name`: what to look for at Discogs when nobody says which page it is.
  *  `labels`: of an album of the library, known without the server too. */

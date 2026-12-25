@@ -286,6 +286,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) |
 | `discover_album` | `GET /api/discover/album` | online | `full_album` (every track, each with how it plays; `complete: false` means there may be more) |
 | `discover_artist_songs` | `GET /api/discover/artist/songs` | online | `artist_songs` (what an artist is known for, at most ten) |
+| `discover_concerts` | `GET /api/discover/concerts` | online | `concerts` (whole concerts on YouTube, each as one long song) |
 | `discover_artist_info` | `GET /api/discover/artist/info` | online | `found_artist_info` (a text about an artist the library doesn't have, and links) |
 | `discover_album_info` | `GET /api/discover/album/info` | online | `found_album_info` (the same of an album) |
 | `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) |
