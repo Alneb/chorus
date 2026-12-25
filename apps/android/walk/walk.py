@@ -972,66 +972,6 @@ def a_songs_radio_begins_with_it(p: Phone) -> None:
     p.gone("Radio · Drift")
 
 
-@step
-def a_login_page_in_front_of_the_server(p: Phone) -> None:
-    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
-    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
-    with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
-        p.tap("Settings")
-        p.scroll_tap("Sign out")
-        p.tap("Sign out", last=True)
-        p.type("Server address", f"http://10.0.2.2:{gate.port}")
-        p.tap("Continue")
-        p.see("A web page answers here", 20)
-        look(p, "gate-found")
-        p.tap("Open the login page")
-        p.tap("Open the gate", 40)
-        with_password(p)
-        gate.forgets()
-        p.stop()
-        p.start()
-        p.see("A login page is in the way", 40)
-        look(p, "gate-in-the-way")
-        p.tap("A login page is in the way")
-        p.see("Sign in to reach it")
-        p.gone("A login page is in the way")
-        look(p, "gate-settings")
-        p.tap("Sign in")
-        p.tap("Open the gate", 40)
-        # Home again.
-        p.see("Settings", 40)
-        p.gone("A login page is in the way", 30)
-        look(p, "gate-passed")
-        # The same at an Authelia, whose login the app does itself.
-        gate.authelia = True
-        gate.forgets()
-        p.stop()
-        p.start()
-        p.see("A login page is in the way", 40)
-        p.tap("A login page is in the way")
-        p.tap("Sign in")
-        p.see("Stay signed in", 40)
-        look(p, "authelia")
-        p.type("User name", "owner")
-        p.type("Password", "wrong")
-        p.tap("Sign in", last=True)
-        p.see("Wrong name or password", 20)
-        look(p, "authelia-wrong")
-        # To its end, and all of it away; the words go with it.
-        p.tap("Password")
-        time.sleep(1)  # the tap places the cursor, wherever it lands: away on both sides of it
-        p.shell("input keyevent" + " 67" * 6 + " 112" * 6)
-        p.gone("Wrong name or password")
-        p.shell("input text gate-password")
-        p.tap("Sign in", last=True)
-        p.type("One-time code", "123456")
-        look(p, "authelia-code")
-        p.tap("Send the code")
-        # Home again.
-        p.see("Settings", 40)
-        p.gone("A login page is in the way", 30)
-
-
 def on(p: Phone, title: str, wait: float) -> int:
     """Wait until this song sounds; where it is."""
     until = time.monotonic() + wait
@@ -1096,6 +1036,66 @@ def a_download_asked_for_without_a_network(p: Phone) -> None:
     p.gone("No network", 40)
     p.see("Kept on this phone", 90)
     look(p, "download-came")
+
+
+@step
+def a_login_page_in_front_of_the_server(p: Phone) -> None:
+    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
+    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
+    with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
+        p.tap("Settings")
+        p.scroll_tap("Sign out")
+        p.tap("Sign out", last=True)
+        p.type("Server address", f"http://10.0.2.2:{gate.port}")
+        p.tap("Continue")
+        p.see("A web page answers here", 20)
+        look(p, "gate-found")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
+        with_password(p)
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        look(p, "gate-in-the-way")
+        p.tap("A login page is in the way")
+        p.see("Sign in to reach it")
+        p.gone("A login page is in the way")
+        look(p, "gate-settings")
+        p.tap("Sign in")
+        p.tap("Open the gate", 40)
+        # Home again.
+        p.see("Settings", 40)
+        p.gone("A login page is in the way", 30)
+        look(p, "gate-passed")
+        # The same at an Authelia, whose login the app does itself.
+        gate.authelia = True
+        gate.forgets()
+        p.stop()
+        p.start()
+        p.see("A login page is in the way", 40)
+        p.tap("A login page is in the way")
+        p.tap("Sign in")
+        p.see("Stay signed in", 40)
+        look(p, "authelia")
+        p.type("User name", "owner")
+        p.type("Password", "wrong")
+        p.tap("Sign in", last=True)
+        p.see("Wrong name or password", 20)
+        look(p, "authelia-wrong")
+        # To its end, and all of it away; the words go with it.
+        p.tap("Password")
+        time.sleep(1)  # the tap places the cursor, wherever it lands: away on both sides of it
+        p.shell("input keyevent" + " 67" * 6 + " 112" * 6)
+        p.gone("Wrong name or password")
+        p.shell("input text gate-password")
+        p.tap("Sign in", last=True)
+        p.type("One-time code", "123456")
+        look(p, "authelia-code")
+        p.tap("Send the code")
+        # Home again.
+        p.see("Settings", 40)
+        p.gone("A login page is in the way", 30)
 
 
 @step
