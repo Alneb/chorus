@@ -327,7 +327,7 @@ None.
 - `crates/chorus-lb/src/audioscrobbler.rs:279-285 = crates/chorus-subsonic/src/response.rs:149-155 (7 lines)`
 - `crates/chorus-store/src/catalog.rs:532-538 = crates/chorus-store/src/catalog/copies.rs:96-102 (7 lines)`
 - `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:91-97 (7 lines)`
-- `crates/chorus-store/src/claim.rs:534-540 = crates/chorus-store/src/source_link.rs:772-778 (7 lines)`
+- `crates/chorus-store/src/claim.rs:534-540 = crates/chorus-store/src/source_link.rs:775-781 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`
 - `crates/chorus-api/src/accounts.rs:49-54 = crates/chorus-api/src/accounts.rs:81-86 (6 lines)`
 - `crates/chorus-api/src/apps.rs:76-81 = crates/chorus-api/src/apps.rs:95-100 (6 lines)`
@@ -405,7 +405,7 @@ None.
 - `App::on_event crates/chorus-tui/src/app.rs:571 (CCN 56)`
 - `TagField::spec crates/chorus-domain/src/tags.rs:165 (CCN 52)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:561 (CCN 44)`
-- `release::judge_release crates/chorus-metadata/src/rules/release.rs:191 (CCN 38)`
+- `release::judge_release crates/chorus-metadata/src/rules/release.rs:207 (CCN 39)`
 - `matching::score crates/chorus-domain/src/matching.rs:285 (CCN 35)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:195 (CCN 32)`
 - `App::activate crates/chorus-tui/src/app.rs:1324 (CCN 29)`

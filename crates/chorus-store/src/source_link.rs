@@ -389,12 +389,15 @@ impl WriteTx {
     }
 
     /// chorus asks `source` for albums and songs in a better way than before, named `way`: those it didn't have are
-    /// due again, once. How often each was missed stays, and with it the wait after the next miss.
+    /// due again, once, and so are the albums it has without some song of ours. How often each was missed stays, and with it the wait after the next miss.
     pub async fn ask_anew(&mut self, source: Source, way: &str) -> Result<u64> {
         let due = sqlx::query(
             "UPDATE lookup_cache SET check_again_at = 0
-             WHERE source = ? AND outcome = 'not_found' AND (query_key BETWEEN 'recording:' AND 'recording;'
-                   OR query_key BETWEEN 'release:' AND 'release;')",
+             WHERE source = ?1 AND (
+               outcome = 'not_found' AND (query_key BETWEEN 'recording:' AND 'recording;' OR query_key BETWEEN 'release:' AND 'release;')
+               OR outcome = 'linked' AND query_key BETWEEN 'release:' AND 'release;' AND EXISTS (
+                 SELECT 1 FROM release r JOIN track t ON t.release_id = r.id WHERE r.uuid = substr(query_key, 9, 36)
+                   AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = t.recording_id AND l.source = ?1)))",
         )
         .bind(source.as_str())
         .execute(self.conn())

@@ -35,9 +35,10 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 /// further on.
 const MAX_HITS: usize = 100;
 
-/// How albums and songs are asked about now. A new name here has all that weren't found asked about once more.
+/// How albums and songs are asked about now. A new name here has all that weren't found asked about once more, and the albums some of whose songs weren't.
 /// 2: MusicBrainz by length, reading all that fit; the catalogue by every artist and either name of a title.
-const WAY: &str = "way:2";
+/// 3: an album without lengths by its titles' places, and the recordings most of its editions name.
+const WAY: &str = "way:3";
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 pub(super) const BY_CATALOGUE: f64 = 0.9;

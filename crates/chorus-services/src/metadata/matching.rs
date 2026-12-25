@@ -624,7 +624,7 @@ fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch, book: &AliasBook)
         let method = match r.fit {
             TrackFit::Id if tagged => LinkMethod::TagId,
             TrackFit::Id => LinkMethod::Isrc,
-            TrackFit::Aligned | TrackFit::Unmeasured => LinkMethod::Alignment,
+            TrackFit::Aligned | TrackFit::Placed | TrackFit::Unmeasured => LinkMethod::Alignment,
         };
         if let Ok(reference) = RecordRef::new(source, RecordKind::Recording, r.external_id.clone()) {
             links.push(link(EntityKind::Recording, ours.recordings[r.ours], reference, method));
