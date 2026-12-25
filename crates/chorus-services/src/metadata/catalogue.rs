@@ -53,6 +53,7 @@ impl Metadata {
         let source = self.source(Source::Catalogue)?;
         let mut report = CatalogueReport::default();
         self.lift_unfounded(Source::Catalogue).await?;
+        self.ask_anew(Source::Catalogue).await?;
         let due = self.store.recordings_to_ask(Source::Catalogue, crate::scrobble::now(), limit).await?;
         if due.is_empty() {
             return Ok(report);
