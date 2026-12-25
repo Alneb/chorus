@@ -120,6 +120,7 @@ pub async fn log_in(
     let fresh = path.with_extension("new.json");
     let _ = std::fs::remove_file(&fresh);
     let way = match way {
+        Way::Here => login::Way::Here,
         Way::Pair => login::Way::Pair,
         Way::Idp => login::Way::Idp,
         Way::Password { user, password } => login::Way::Password { user, password },

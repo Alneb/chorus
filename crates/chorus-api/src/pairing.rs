@@ -126,14 +126,17 @@ impl DeviceLogin {
         &self.pairings
     }
 
-    /// What a client can use to log in as a device (part of `GET /api/auth/methods`).
+    /// What a client can use to log in as a device (part of `GET /api/auth/methods`). The IdP's device flow only
+    /// where the IdP has one: named without it, it is a way in that always fails.
     pub fn methods(&self) -> DeviceLoginMethods {
         DeviceLoginMethods {
             pairing: true,
-            idp_device: self.idp.as_ref().map(|i| IdpDeviceInfo {
-                issuer: i.issuer.clone(),
-                client_id: i.client_id.clone(),
-                scopes: IDP_SCOPES.to_owned(),
+            idp_device: self.idp.as_ref().filter(|i| i.tokens.known().is_some_and(DeviceTokens::offered)).map(|i| {
+                IdpDeviceInfo {
+                    issuer: i.issuer.clone(),
+                    client_id: i.client_id.clone(),
+                    scopes: IDP_SCOPES.to_owned(),
+                }
             }),
         }
     }

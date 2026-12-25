@@ -455,6 +455,8 @@ impl Idp {
     /// approved, and return the raw tokens (chorusd verifies the ID token; the client doesn't need to).
     pub async fn login(info: &IdpDeviceInfo, show: impl FnOnce(&DeviceAuthorization)) -> Result<IdpTokens, LoginError> {
         let http = openidconnect::reqwest::ClientBuilder::new()
+            // A nameless client is a bot to many a gate.
+            .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
             // Never follow redirects from the IdP (SSRF hardening, the crate's advice).
             .redirect(openidconnect::reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20))
@@ -545,6 +547,8 @@ pub struct Offers {
 /// How this login proves who it is.
 #[derive(Debug, Clone)]
 pub enum Way {
+    /// As whoever just signed in at the login page in front of the server; where that isn't enough, as [`Self::Pair`].
+    Here,
     /// A code approved at `<server>/pair` by someone signed in.
     Pair,
     /// A code entered at the identity provider.
@@ -679,6 +683,22 @@ pub async fn log_in_with(
         complete,
         expires_in: Duration::from_secs(code.expires_in),
     };
+    let paired = async |here: bool| {
+        let code = server.pair_start(device_name, kind, admin).await?;
+        if let (true, Some(gate)) = (here, &server.gate) {
+            match crate::sign_in_here::approve(&server.base, gate, &code.user_code).await {
+                // Decided already: no reason to wait before asking.
+                Ok(()) => {
+                    return wait_for(Duration::ZERO, TRY_AGAIN * TRIES, || server.pair_poll(&code.device_code)).await;
+                }
+                Err(why) => tracing::info!(why, "the login page's session isn't enough here; asking the person"),
+            }
+        }
+        let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
+        show(&prompt(&code, server.resolve(&code.verification_uri), complete));
+        let secs = Duration::from_secs;
+        wait_for(secs(code.interval), secs(code.expires_in), || server.pair_poll(&code.device_code)).await
+    };
     let issued = match way {
         Way::Password { user, password } => server.password_token(&user, &password, device_name, kind, admin).await?,
         Way::Key(key) => server.existing_key(key.trim()).await?,
@@ -687,19 +707,20 @@ pub async fn log_in_with(
             let info = methods
                 .idp_device
                 .ok_or_else(|| LoginError::Unsupported("this server has no IdP device flow; use pairing".into()))?;
-            let tokens = Idp::login(&info, |code| {
+            let asked = Idp::login(&info, |code| {
                 show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
-            })
-            .await?;
-            insist(LoginError::never_arrived, || server.idp_exchange(&tokens, device_name, kind, admin)).await?
+            });
+            match asked.await {
+                // An older server names every IdP, also one without a device flow: its own page asks that IdP.
+                Err(LoginError::Unsupported(_)) => paired(false).await?,
+                tokens => {
+                    let tokens = tokens?;
+                    insist(LoginError::never_arrived, || server.idp_exchange(&tokens, device_name, kind, admin)).await?
+                }
+            }
         }
-        Way::Pair => {
-            let code = server.pair_start(device_name, kind, admin).await?;
-            let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
-            show(&prompt(&code, server.resolve(&code.verification_uri), complete));
-            let secs = Duration::from_secs;
-            wait_for(secs(code.interval), secs(code.expires_in), || server.pair_poll(&code.device_code)).await?
-        }
+        Way::Pair => paired(false).await?,
+        Way::Here => paired(true).await?,
     };
     let user = insist(LoginError::passes, || server.whoami(&issued.api_key)).await?;
     let device = issued.device_name.clone();

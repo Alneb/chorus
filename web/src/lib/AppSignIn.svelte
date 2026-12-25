@@ -8,7 +8,7 @@
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onDestroy } from "svelte";
-  import { ADMIN, headerLines, waysIn, type Header, type Offers, type WayIn } from "./signing";
+  import { ADMIN, headerLines, wayAfterGate, waysIn, type Header, type Offers, type WayIn } from "./signing";
   import { copyText } from "./copied";
   import GateLogin from "./GateLogin.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -89,6 +89,8 @@
     await look();
     if (connect !== undefined) {
       authelia = undefined;
+      way = wayAfterGate(connect.offers);
+      if (way !== undefined) void signIn();
       return undefined;
     }
     passed = "";

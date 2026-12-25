@@ -142,7 +142,8 @@ fun SignIn() {
     kind = by
     problem = null
     val way = when (by) {
-      Kind.BROWSER -> if (ways?.idp != null) Way.Idp else Way.Pair
+      // Signed in at the login page here: that is enough, or the core asks at the server's own page.
+      Kind.BROWSER -> if (pass != null) Way.Here else if (ways?.idp != null) Way.Idp else Way.Pair
       Kind.CODE -> Way.Pair
       Kind.PASSWORD -> Way.Password(user.trim(), password)
       Kind.KEY -> Way.Key(key)
@@ -179,6 +180,7 @@ fun SignIn() {
           kind = null
           problem = null
           atGate = false
+          if (ways?.pairing == true && ways?.password == false) enter(Kind.BROWSER)
           null
         } catch (_: Trouble.Gated) {
           null

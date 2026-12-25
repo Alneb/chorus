@@ -92,6 +92,8 @@ pub async fn server_offers(server: String, gate: Option<String>) -> Result<Conne
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Chosen {
+    /// As whoever just signed in at the login page in front of the server.
+    Here,
     Pair,
     Idp,
     Password { user: String, password: String },
@@ -101,6 +103,7 @@ pub enum Chosen {
 impl From<Chosen> for Way {
     fn from(c: Chosen) -> Self {
         match c {
+            Chosen::Here => Self::Here,
             Chosen::Pair => Self::Pair,
             Chosen::Idp => Self::Idp,
             Chosen::Password { user, password } => Self::Password { user, password },

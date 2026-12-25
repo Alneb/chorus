@@ -266,6 +266,18 @@ async fn idp_device_flow_tokens_become_device_keys() {
     assert_eq!(m["device_login"]["idp_device"], Value::Null);
 }
 
+/// An IdP without a device flow (Porter) isn't named to apps: they would choose a way in that always fails.
+#[tokio::test]
+async fn an_idp_without_a_device_flow_is_not_offered() {
+    let fake = common::fake_idp_with_tokens().await;
+    let tokens = DeviceTokens::discover(&fake.issuer, "chorus-tui").await.unwrap();
+    assert!(!tokens.offered());
+    let e = env(DeviceLogin::new(None, Some(IdpDevice::ready(tokens, OidcPolicy::default())))).await;
+    let (st, m) = send(&e.app, Request::get("/api/auth/methods").body(Body::empty()).unwrap()).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(m["device_login"], json!({"pairing": true, "idp_device": null}));
+}
+
 /// Authelia 4.39+ keeps the groups out of its ID tokens: the app's access token gets them from
 /// userinfo, as the browser login does [G-379].
 #[tokio::test]

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { headerLines, waysIn } from "./signing.ts";
+import { headerLines, wayAfterGate, waysIn } from "./signing.ts";
 
 void test("the login people know comes first: the browser, or the server's own name and password", () => {
   const kinds = (o: Parameters<typeof waysIn>[0]): string[] => waysIn(o).map((w) => w.kind);
@@ -8,6 +8,12 @@ void test("the login people know comes first: the browser, or the server's own n
   assert.deepEqual(kinds({ password: true, pairing: true, idp: null }), ["password", "browser", "code", "key"]);
   assert.equal(waysIn({ password: false, pairing: true, idp: "auth.example.org" })[0]?.by, "idp");
   assert.equal(waysIn({ password: false, pairing: true, idp: null })[0]?.by, "pair", "without an identity provider the server's page does it");
+});
+
+void test("a sign-in at the login page in front is enough, but where chorus has passwords of its own", () => {
+  assert.equal(wayAfterGate({ password: false, pairing: true, idp: null })?.by, "here");
+  assert.equal(wayAfterGate({ password: true, pairing: true, idp: null }), undefined);
+  assert.equal(wayAfterGate({ password: false, pairing: false, idp: null }), undefined);
 });
 
 void test("headers go one to a line, however they were pasted", () => {

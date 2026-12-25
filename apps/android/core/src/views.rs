@@ -716,6 +716,8 @@ pub struct Ways {
 
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum Way {
+    /// As whoever just signed in at the login page in front of the server.
+    Here,
     Pair,
     Idp,
     Password { user: String, password: String },

@@ -13,7 +13,7 @@ export interface Offers {
 export interface WayIn {
   kind: "browser" | "password" | "code" | "key";
   /** What the core runs for the two that wait for somebody's yes. */
-  by: "idp" | "pair";
+  by: "here" | "idp" | "pair";
   icon: IconName;
   label: string;
   note: string;
@@ -38,6 +38,13 @@ export function waysIn(offers: Offers): WayIn[] {
     ...(offers.pairing ? [code] : []),
     key,
   ];
+}
+
+/** Past the login page in front of the server: that sign-in is enough, where chorus keeps no passwords of its own. The
+    core asks in the browser if it isn't. */
+export function wayAfterGate(offers: Offers): WayIn | undefined {
+  const browser = waysIn(offers).find((w) => w.kind === "browser");
+  return offers.password || !offers.pairing || browser === undefined ? undefined : { ...browser, by: "here" };
 }
 
 export interface Header {

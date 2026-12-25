@@ -1,11 +1,15 @@
 //! The ways an app signs in (`login::log_in_with`), and how a login page in front of the server
 //! is told apart from chorus (`Server::offers`).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read as _, Write};
 use std::net::TcpListener;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chorus_client_core::credentials;
-use chorus_client_core::login::{LogInError, LoginError, Offers, Server, Way, log_in_with};
+use chorus_client_core::gate::Gate;
+use chorus_client_core::login::{LogInError, LoginError, Offers, Prompt, Server, Way, log_in_with};
+use serde_json::{Value, json};
 
 use crate::support;
 
@@ -121,4 +125,113 @@ async fn an_admin_signing_in_may_ask_to_manage_the_server() {
     };
     assert_eq!(users(&keys[0]).await, 200);
     assert_eq!(users(&keys[1]).await, 403);
+}
+
+/// What a request asked: its path without the query, and its lines.
+type Asked<'a> = (&'a str, &'a [String]);
+
+/// A server of `answer`s: the status line's end, headers more, and a body. `None`: the test expects no such request.
+fn serving(answer: impl Fn(&str, Asked<'_>) -> Option<(&'static str, String, Value)> + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let base = url.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut from = BufReader::new(stream.try_clone().unwrap());
+            let head: Vec<String> = from.by_ref().lines().map_while(Result::ok).take_while(|l| !l.is_empty()).collect();
+            let length =
+                head.iter().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length: ")?.parse().ok());
+            from.read_exact(&mut vec![0; length.unwrap_or(0)]).unwrap();
+            // A gate may refuse a nameless client.
+            assert!(head.iter().any(|l| l.to_ascii_lowercase().starts_with("user-agent: chorus/")), "{head:?}");
+            let path = head[0].split([' ', '?']).nth(1).unwrap();
+            let none = || ("404 Not Found", String::new(), json!({"error": format!("nothing at {path}")}));
+            let (status, more, body) = answer(&base, (path, &head)).unwrap_or_else(none);
+            let (body, kind) = (body.to_string(), "content-type: application/json\r\nconnection: close");
+            let _ = write!(stream, "HTTP/1.1 {status}\r\n{kind}\r\n{more}content-length: {}\r\n\r\n{body}", body.len());
+        }
+    });
+    url
+}
+
+/// What pairing needs of such a server; `approved`: whether somebody has said yes.
+fn pairing(base: &str, path: &str, approved: bool) -> Option<(&'static str, String, Value)> {
+    let body = match path {
+        "/api/auth/device/start" => json!({"device_code": "chd_1", "user_code": "BCDF-GHJK",
+            "verification_uri": format!("{base}/pair"),
+            "verification_uri_complete": format!("{base}/pair?code=BCDF-GHJK"), "expires_in": 60, "interval": 0}),
+        "/api/auth/device/token" if approved => json!({"device_id": "01a2716d-72dc-7514-85cf-e4216e08441d",
+            "device_name": "phone", "kind": "chorus_app", "scopes": [], "api_key": "chk_1"}),
+        "/api/me" => json!({"user": "ben", "device": "phone"}),
+        _ => return None,
+    };
+    Some(("200 OK", String::new(), body))
+}
+
+/// Signs in, and which pages the person was sent to.
+async fn signed_in(url: &str, gate: Option<Gate>, way: Way) -> (String, Vec<Option<String>>) {
+    let dir = tempfile::tempdir().unwrap();
+    let shown = std::sync::Mutex::new(Vec::new());
+    let show = |p: &Prompt| shown.lock().unwrap().push(p.complete.clone());
+    let done = log_in_with(&dir.path().join("c.json"), url, gate, way, "phone", false, show).await.unwrap();
+    (done.user, shown.into_inner().unwrap())
+}
+
+/// Older servers name every identity provider, also one without a device flow (Porter): the sign-in goes on at the
+/// server's own page, which asks that provider.
+#[tokio::test]
+async fn an_idp_without_a_device_flow_sends_to_the_servers_page() {
+    let url = serving(|base, (path, _)| {
+        let body = match path {
+            "/api/auth/methods" => json!({"mode": "oidc", "methods": ["oidc"], "redirect_to_idp": true,
+                "device_login": {"pairing": true, "idp_device":
+                    {"issuer": base, "client_id": "chorus-tui", "scopes": "openid"}}}),
+            "/.well-known/openid-configuration" => json!({"issuer": base,
+                "authorization_endpoint": format!("{base}/authorize"), "jwks_uri": format!("{base}/jwks"),
+                "response_types_supported": ["code"], "subject_types_supported": ["public"],
+                "id_token_signing_alg_values_supported": ["RS256"]}),
+            "/jwks" => json!({"keys": []}),
+            _ => return pairing(base, path, true),
+        };
+        Some(("200 OK", String::new(), body))
+    });
+    let (user, shown) = signed_in(&url, None, Way::Idp).await;
+    assert_eq!((user.as_str(), shown), ("ben", vec![Some(format!("{url}/pair?code=BCDF-GHJK"))]));
+}
+
+/// Name and password at the login page in front are enough: the app goes through chorus's own login with that
+/// session, approves its code itself and ends the browser session. Where the login asks more, the person is asked.
+#[tokio::test]
+async fn a_sign_in_at_the_login_page_in_front_is_enough() {
+    for asks_more in [false, true] {
+        let (approved, ended) = (Arc::new(AtomicBool::new(asks_more)), Arc::new(AtomicBool::new(false)));
+        let (yes, over) = (approved.clone(), ended.clone());
+        let url = serving(move |base, (path, head)| {
+            let cookies = head.iter().find_map(|l| l.strip_prefix("cookie: ")).unwrap_or_default();
+            let go = |to: &str, more: &str| Some(("303 See Other", format!("location: {to}\r\n{more}"), Value::Null));
+            let ours = cookies.contains("chorus_session=s1") && cookies.contains("gate=g1");
+            match path {
+                "/auth/oidc/login" => go("/authorize?state=st", "set-cookie: chorus_oidc=b1; Path=/; HttpOnly\r\n"),
+                "/authorize" if asks_more => Some(("200 OK", String::new(), json!("a code, please"))),
+                "/authorize" if cookies.contains("gate=g1") => go("/auth/oidc/callback?code=c&state=st", ""),
+                "/auth/oidc/callback" if cookies.contains("chorus_oidc=b1") => {
+                    go("/", "set-cookie: chorus_session=s1; Path=/; HttpOnly\r\n")
+                }
+                "/api/auth/device/approve" if ours => {
+                    yes.store(true, Ordering::Relaxed);
+                    Some(("200 OK", String::new(), json!({})))
+                }
+                "/auth/logout" if ours => {
+                    over.store(true, Ordering::Relaxed);
+                    Some(("204 No Content", String::new(), Value::Null))
+                }
+                _ => pairing(base, path, yes.load(Ordering::Relaxed)),
+            }
+        });
+        let (user, shown) = signed_in(&url, Some(Gate::parse("Cookie: gate=g1").unwrap()), Way::Here).await;
+        assert_eq!(user, "ben");
+        assert_eq!(shown.len(), usize::from(asks_more), "asked only where the login asks more");
+        assert_eq!(ended.load(Ordering::Relaxed), !asks_more, "the browser session is ended");
+    }
 }

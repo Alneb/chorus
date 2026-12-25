@@ -74,6 +74,7 @@ pub mod queue_view;
 pub mod reads;
 pub mod search;
 pub mod session;
+mod sign_in_here;
 pub mod sleep;
 pub mod smart_draft;
 pub mod sorting;

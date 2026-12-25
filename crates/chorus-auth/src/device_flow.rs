@@ -65,6 +65,19 @@ impl From<Refused> for OidcError {
     }
 }
 
+/// Whether the IdP's discovery document names a device flow (RFC 8628 §4), which `openidconnect` leaves out.
+async fn has_device_flow(issuer: &str, http: &openidconnect::reqwest::Client) -> Result<bool, OidcError> {
+    #[derive(serde::Deserialize)]
+    struct Named {
+        device_authorization_endpoint: Option<String>,
+    }
+    let failed = |e: &dyn std::fmt::Display| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() };
+    let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
+    let body = http.get(url).send().await.map_err(|e| failed(&e))?.bytes().await.map_err(|e| failed(&e))?;
+    let named: Named = serde_json::from_slice(&body).map_err(|e| failed(&e))?;
+    Ok(named.device_authorization_endpoint.is_some())
+}
+
 /// Verifies ID tokens the device client brings, and remembers which were spent.
 pub struct DeviceTokens {
     issuer: IssuerUrl,
@@ -72,6 +85,8 @@ pub struct DeviceTokens {
     keys: Keys,
     /// Asks the userinfo endpoint; `None` without discovery (tests).
     userinfo: Option<(OidcClient, openidconnect::reqwest::Client)>,
+    /// The IdP says it has the device flow. Not every one does: apps are then sent to chorus's own page.
+    offered: bool,
     spent: Mutex<HashMap<[u8; 32], Instant>>,
 }
 
@@ -93,7 +108,9 @@ impl DeviceTokens {
         let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
             .await
             .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
-        let tokens = Self { keys: Keys::of(&meta, http.clone()), ..Self::new(issuer, client_id, meta.jwks().clone())? };
+        let offered = has_device_flow(issuer, &http).await?;
+        let tokens =
+            Self { keys: Keys::of(&meta, http.clone()), offered, ..Self::new(issuer, client_id, meta.jwks().clone())? };
         let client = Client::from_provider_metadata(meta, ClientId::new(client_id.to_owned()), None);
         Ok(Self { userinfo: Some((client, http)), ..tokens })
     }
@@ -107,6 +124,7 @@ impl DeviceTokens {
             client_id: client_id.to_owned(),
             keys: Keys::fixed(jwks),
             userinfo: None,
+            offered: true,
             spent: Mutex::new(HashMap::new()),
         })
     }
@@ -117,6 +135,11 @@ impl DeviceTokens {
 
     pub fn client_id(&self) -> &str {
         &self.client_id
+    }
+
+    /// Whether an app can get a token at the IdP at all.
+    pub const fn offered(&self) -> bool {
+        self.offered
     }
 
     /// [`Self::verify`], then ask the IdP for what `policy` needs and the ID token left out, if the
