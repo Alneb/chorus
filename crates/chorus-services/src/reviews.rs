@@ -435,8 +435,8 @@ mod tests {
         let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("key")).unwrap();
         let services = Services::new(&store);
         let svc = services.recommend();
-        let me = person(&store, "me", &[Reviewer::Quietus, Reviewer::Nme]).await;
-        let other = person(&store, "other", &[Reviewer::Pitchfork]).await;
+        let me = person(&store, "me", &[Reviewer::Quietus, Reviewer::AngryMetalGuy]).await;
+        let other = person(&store, "other", &[Reviewer::Stereogum]).await;
 
         let mut canned =
             Canned::ytmusic(&[("4IJI6soiQhI", "Serpent", "Qasu", 200), ("tIOBLlehkpA", "Azul", "NikNak", 200)]);
@@ -452,14 +452,16 @@ mod tests {
             review(Reviewer::Quietus, "Qasu", "Long ago", 400),
         ];
         svc.keep_reviews(Reviewer::Quietus, NOW, Ok(quietus)).await.unwrap();
-        svc.keep_reviews(Reviewer::Nme, NOW, Ok(vec![review(Reviewer::Nme, "QASU", "Serpent", 9)])).await.unwrap();
+        svc.keep_reviews(Reviewer::AngryMetalGuy, NOW, Ok(vec![review(Reviewer::AngryMetalGuy, "QASU", "Serpent", 9)]))
+            .await
+            .unwrap();
         assert!(!svc.find_reviewed(&whole, NOW).await.unwrap(), "all of them in one pass");
         assert_eq!(store.reviews_to_find(NOW, 10).await.unwrap(), [], "what nobody has rests for some days");
 
         let shown = svc.praised(None, me, NOW, 10).await.unwrap();
         let titles: Vec<_> = shown.iter().map(|p| (p.album.title.as_str(), p.by.len())).collect();
         assert_eq!(titles, [("Serpent", 2), ("Azul", 1)], "what two praise comes first");
-        assert_eq!(shown[0].by.iter().map(|b| b.by).collect::<Vec<_>>(), [Reviewer::Quietus, Reviewer::Nme]);
+        assert_eq!(shown[0].by.iter().map(|b| b.by).collect::<Vec<_>>(), [Reviewer::Quietus, Reviewer::AngryMetalGuy]);
         assert!(shown[0].album.at.parse::<AlbumAt>().is_ok());
         assert_eq!(svc.praised(None, other, NOW, 10).await.unwrap(), []);
         assert_eq!(svc.praised(None, me, UnixMs(NOW.0 + 61 * DAY_MS), 10).await.unwrap(), [], "praise grows old");
