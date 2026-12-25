@@ -18,6 +18,7 @@ use chorus_wire::sync::SyncPush;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, sleep_until};
 
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Principal, apps, downloads, media};
 
 /// The shortest time between two looks: bytes arrive in thousands of pieces.
