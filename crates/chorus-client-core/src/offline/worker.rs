@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
 use chorus_domain::quality::Quality;
+use chorus_domain::queue::Queue;
 use reqwest::StatusCode;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
@@ -116,6 +117,8 @@ struct News<'a> {
     reach: watch::Receiver<Reach>,
     feeds: Feeds,
     generation: Option<u64>,
+    /// The queue last looked at.
+    queue: Option<Arc<Queue>>,
 }
 
 struct Worker {
@@ -183,7 +186,7 @@ impl Worker {
             self.view.send_modify(|v| v.problem = Some(e.to_string()));
             return;
         }
-        let mut news = News { changed, reach: self.parts.api.line().reach(), feeds, generation: None };
+        let mut news = News { changed, reach: self.parts.api.line().reach(), feeds, generation: None, queue: None };
         let mut reread = true;
         loop {
             if reread {
@@ -219,9 +222,7 @@ impl Worker {
                 let now = news.feeds.sync.borrow_and_update().generation;
                 return Some(news.generation.replace(now) != Some(now));
             }
-            // Positions change constantly; only a different upcoming list matters, and
-            // `turn` compares it.
-            r = news.feeds.snapshots.changed() => r.ok()?,
+            r = another_queue(&mut news.feeds.snapshots, &mut news.queue) => r?,
             r = news.reach.changed() => {
                 r.ok()?;
                 if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
@@ -605,6 +606,19 @@ impl Worker {
     }
 }
 
+/// Until the player has another queue than `last`: every second it tells its position, which changes nothing of what
+/// is kept. `None`: there is no player any more.
+async fn another_queue(snapshots: &mut watch::Receiver<Snapshot>, last: &mut Option<Arc<Queue>>) -> Option<()> {
+    loop {
+        snapshots.changed().await.ok()?;
+        let queue = snapshots.borrow_and_update().queue.clone();
+        if last.as_ref().is_none_or(|l| !Arc::ptr_eq(l, &queue)) {
+            *last = Some(queue);
+            return Some(());
+        }
+    }
+}
+
 /// Whether nobody wrote it for [`PARTS_KEPT`].
 fn old(path: &Path) -> bool {
     let written = std::fs::metadata(path).and_then(|m| m.modified()).ok();
@@ -705,6 +719,22 @@ mod tests {
         w.paused = None;
         w.finished(songs[3], answers("")).await;
         assert!(w.paused.is_some() && !w.waiting.contains_key(&songs[3]));
+    }
+
+    /// A phone that played with its screen off counted all its kept songs anew every second.
+    #[tokio::test(start_paused = true)]
+    async fn a_song_that_plays_on_wakes_nobody_and_another_queue_does() {
+        let (tx, mut rx) = watch::channel(Snapshot::default());
+        let mut last = None;
+        let mut wakes = async || {
+            tokio::time::timeout(Duration::from_secs(1), another_queue(&mut rx, &mut last)).await.ok().flatten()
+        };
+        tx.send_modify(|s| s.queue = Arc::new(Queue::default()));
+        assert_eq!(wakes().await, Some(()));
+        tx.send_modify(|s| s.position = chorus_domain::time::Position(1_000));
+        assert_eq!(wakes().await, None);
+        tx.send_modify(|s| s.queue = Arc::new(Queue::default()));
+        assert_eq!(wakes().await, Some(()));
     }
 
     #[test]

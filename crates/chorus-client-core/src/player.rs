@@ -87,9 +87,10 @@ impl QueueRemote for Api {
 }
 
 /// What the player is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Transport {
     /// Nothing is current.
+    #[default]
     Idle,
     /// Finding or opening the current entry.
     Loading,
@@ -100,7 +101,7 @@ pub enum Transport {
 }
 
 /// What a UI renders.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub queue: Arc<Queue>,
     pub transport: Transport,
@@ -222,19 +223,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
     let (tx, rx) = mpsc::channel(64);
     let (resolved_tx, resolved_rx) = mpsc::unbounded_channel();
     let (queue_tx, queue_rx) = mpsc::unbounded_channel();
-    let first = Snapshot {
-        queue: Arc::new(Queue::default()),
-        transport: Transport::Idle,
-        position: Position(0),
-        position_at: parts.clock.monotonic(),
-        speed: Speed::default(),
-        length: None,
-        volume: Volume::default(),
-        error: None,
-        pending_edits: 0,
-        picked: None,
-        failures: 0,
-    };
+    let first = Snapshot { position_at: parts.clock.monotonic(), ..Snapshot::default() };
     let (snap_tx, snap_rx) = watch::channel(first);
     let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
     let actor = Actor {
