@@ -190,6 +190,14 @@ impl Metadata {
         let refused = self.store.source_links(EntityKind::Recording, ask.recording).await?;
         let found = found.filter(|f| !refused.iter().any(|l| l.blocked && l.link.record == f.record.reference));
         let artists = self.store.credited_on(ask.recording).await?;
+        // Of a record found by our own ISRC, whose artists may be written in another script there.
+        let learnt = match &found {
+            Some(f) if f.by.is_none() && f.evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. })) => {
+                self.learn_names(&f.record, &song.facts.artists, book).await?
+            }
+            _ => None,
+        };
+        let book = learnt.as_ref().unwrap_or(book);
         let mut tx = self.store.write().await?;
         let answer = if let Some(Found { record, confidence, evidence, by }) = &found {
             let exact = evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. }));
@@ -199,7 +207,7 @@ impl Metadata {
             let mut links = vec![link(EntityKind::Recording, ask.recording, record.reference.clone())];
             // An id that a match told is too little to say who the artists are.
             let artists = if by.is_some() { &[][..] } else { &artists };
-            links.extend(credited(record, artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
+            links.extend(credited(record, artists, book).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
             let why = Decision {
                 actor: Actor::Auto,
                 evidence: evidence.clone(),

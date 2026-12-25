@@ -6,8 +6,12 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::DurationMs;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::lookup::{
+    Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
+};
+use chorus_metadata::model::{
+    ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, Share, Source,
+};
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{Actor, Decision, SourceLink, Store};
@@ -34,6 +38,8 @@ struct Scripted {
     together: AtomicU32,
     /// The album is by somebody else there.
     of_another: bool,
+    /// What that somebody's own record says they are called too.
+    called: Option<&'static str>,
     /// The question by our tracks' ids finds this many collections, never the album.
     collections: u32,
 }
@@ -78,6 +84,22 @@ impl Scripted {
         }
     }
 
+    /// The record of who it is by there.
+    fn artist(&self) -> Record {
+        let called =
+            |name: &str| Stated { field: FieldId::Artist(ArtistField::Alias), value: name.into(), share: Share::FULL };
+        let facts = Facts { title: Some("Somebody Else".into()), ..Facts::default() };
+        let stated = self.called.iter().map(|n| called(n)).collect();
+        Record {
+            reference: reference(RecordKind::Artist, A),
+            facts,
+            tracks: vec![],
+            stated,
+            related: vec![],
+            ..self.album()
+        }
+    }
+
     /// Another album, which holds none of ours but by its name.
     fn collection(&self, id: &str) -> Record {
         let mut r = Record { reference: reference(RecordKind::Release, id), tracks: vec![], ..self.album() };
@@ -104,12 +126,15 @@ impl MetadataSource for Scripted {
     }
     async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
         self.answer()?;
+        if r.kind == RecordKind::Artist {
+            return Ok(self.called.map(|_| self.artist()));
+        }
         self.fetched.fetch_add(1, Ordering::Relaxed);
         let album = || if r.external_id() == R { self.album() } else { self.collection(r.external_id()) };
         Ok((r.kind == RecordKind::Release).then(album))
     }
-    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
-        Ok(self.album())
+    fn decode(&self, r: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(if r.kind == RecordKind::Artist { self.artist() } else { self.album() })
     }
     async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
         self.answer()?;
@@ -241,6 +266,22 @@ async fn a_doubtful_album_becomes_one_question() {
     assert_eq!((r.asked, r.linked, r.reviews), (1, 0, 1), "{r:?}");
     assert_eq!(store.open_reviews().await.unwrap(), 1);
     assert_eq!(store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap(), vec![]);
+}
+
+/// MusicBrainz writes the artist in another script: their own record there says that they are ours too, and nobody is
+/// asked. One who isn't called so stays a question.
+#[tokio::test]
+async fn an_artist_of_another_name_there_is_known_by_their_own_record() {
+    for (called, linked) in [("burial", 1), ("Burials", 0)] {
+        let (_, _, store, _dir) = setup(vec![]).await;
+        let source =
+            Arc::new(Scripted { tracks: same(), of_another: true, called: Some(called), ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 1 - linked), "{called}: {r:?}");
+        let artist = store.source_links(EntityKind::Artist, 1).await.unwrap();
+        assert_eq!(artist.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(A), "{called}");
+    }
 }
 
 /// One song of another length (a remix, another master) doesn't make the album a question.

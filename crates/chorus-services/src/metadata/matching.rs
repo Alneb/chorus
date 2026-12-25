@@ -23,7 +23,7 @@ use chorus_metadata::normal::{NameKey, fold};
 use chorus_metadata::rules::release::{
     Decision, Judged, PROOF_TRACKS, SureMatch, TrackFit, decide, judge_release, same_title,
 };
-use chorus_metadata::rules::{Evidence, RULE_SET};
+use chorus_metadata::rules::{ArtistAgreement, Evidence, RULE_SET};
 use chorus_providers::stream::budget::{self, Who};
 use chorus_store::{
     Actor, Decision as Reason, LinkCandidate, Linked, LookupAnswer, ReleaseFacts, ReleaseToAsk, SourceLink,
@@ -88,6 +88,21 @@ struct Looked {
     records: Vec<Record>,
     judged: Vec<Judged>,
     decision: Decision,
+    /// The alias book with the names learned on the way.
+    names: Option<AliasBook>,
+}
+
+impl Looked {
+    const fn nothing() -> Self {
+        Self { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch, names: None }
+    }
+}
+
+/// Our album by its title and half its songs, but by somebody of another name.
+fn is_by_another(judged: &Judged) -> bool {
+    let f = &judged.judgement.features;
+    let half = f.tracks_agreeing.unwrap_or_default() * 2 >= f.tracks_compared.unwrap_or_default().max(1);
+    f.artists == Some(ArtistAgreement::None) && f.album_core_equal == Some(true) && half
 }
 
 /// Which hits of the question by text are read whole.
@@ -147,7 +162,7 @@ impl Metadata {
     ) -> Result<Looked, MetadataError> {
         let refused = self.refused(ours, source.name()).await?;
         let mut seen: Vec<RecordRef> = Vec::new();
-        let mut l = Looked { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch };
+        let mut l = Looked::nothing();
         for ask in Ask::ALL {
             let Some(hits) = to_read(source, ask, &ours.query, read).await? else { continue };
             for hit in hits {
@@ -167,12 +182,30 @@ impl Metadata {
                 l.judged.push(judge_release(&ours.query, &record, book));
                 l.records.push(record);
             }
+            self.look_at_names(&ours.query, &mut l, book).await?;
             l.decision = decide(&ours.query, &l.records, &l.judged);
             if matches!(l.decision, Decision::Sure(_)) {
                 break;
             }
         }
         Ok(l)
+    }
+
+    /// An album like ours by somebody else may be by the same artist, whose name is written in another way there:
+    /// the artist's own record tells.
+    async fn look_at_names(&self, ours: &Query, l: &mut Looked, book: &AliasBook) -> Result<(), MetadataError> {
+        for (record, judged) in l.records.iter().zip(&mut l.judged) {
+            if !is_by_another(judged) {
+                continue;
+            }
+            if let Some(more) = self.learn_names(record, &ours.facts.artists, l.names.as_ref().unwrap_or(book)).await? {
+                l.names = Some(more);
+            }
+            if let Some(names) = &l.names {
+                *judged = judge_release(ours, record, names);
+            }
+        }
+        Ok(())
     }
 
     /// Records a person said this release or its album is not.
@@ -201,7 +234,7 @@ impl Metadata {
             Ok(l) => l,
             Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
                 warn!(error = %e, release = ask.release, "the source refused a question; treated as nothing found");
-                Looked { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch }
+                Looked::nothing()
             }
             Err(e) => return Err(e),
         };
@@ -209,7 +242,7 @@ impl Metadata {
         let mut tx = self.store.write().await?;
         let answer = match &found.decision {
             Decision::Sure(sure) => {
-                let (links, why) = plan(&ours, &found, sure);
+                let (links, why) = plan(&ours, &found, sure, found.names.as_ref().unwrap_or(book));
                 let Linked { added, blocked, taken, .. } =
                     tx.link_source((EntityKind::Release, ours.release), &links, &why).await?;
                 tx.put_record_claims(&found.records[sure.basis]).await?;
@@ -490,7 +523,7 @@ fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
 }
 
 /// The links of a sure match, and the reason they are made.
-fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLink>, Reason) {
+fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch, book: &AliasBook) -> (Vec<SourceLink>, Reason) {
     let (record, judged) = (&found.records[sure.basis], &found.judged[sure.basis]);
     let confidence = judged.judgement.confidence();
     let method = album_method(judged);
@@ -511,7 +544,7 @@ fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLin
             links.push(link(EntityKind::Recording, ours.recordings[r.ours], reference, method));
         }
     }
-    for (id, theirs) in credited(record, &ours.artists) {
+    for (id, theirs) in credited(record, &ours.artists, book) {
         links.push(link(EntityKind::Artist, id, theirs, method));
     }
     let why = Reason {
@@ -524,13 +557,18 @@ fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLin
     (links, why)
 }
 
-/// Which of the record's artists ours are: the credit prints our name for them, or the source's own.
-pub(super) fn credited(record: &Record, ours: &[(i64, String)]) -> Vec<(i64, RecordRef)> {
+/// Which of the record's artists ours are: the credit prints our name for them, or the source's own; else the only
+/// one the book knows under our name.
+pub(super) fn credited(record: &Record, ours: &[(i64, String)], book: &AliasBook) -> Vec<(i64, RecordRef)> {
     let key = |s: &str| fold(NameKey::artist(s).as_str());
+    let credit = || record.related(Related::CreditedArtist);
     let named = |name: &String| {
-        record
-            .related(Related::CreditedArtist)
-            .find(|a| key(&a.name) == key(name) || a.credited_as.as_deref().is_some_and(|c| key(c) == key(name)))
+        let printed = credit()
+            .find(|a| key(&a.name) == key(name) || a.credited_as.as_deref().is_some_and(|c| key(c) == key(name)));
+        printed.or_else(|| {
+            let mut known = credit().filter(|a| book.same(name, &a.name));
+            known.next().filter(|_| known.next().is_none())
+        })
     };
     ours.iter().filter_map(|(id, name)| Some((*id, named(name)?.reference.clone()))).collect()
 }

@@ -203,7 +203,12 @@ The sure records name the album and its recordings. The edition is linked only w
 tells the editions apart.
 
 Two titles are compared, and looked for, without their decorations, without the format a shop prints ("- Single", "EP")
-and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack".
+and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack". "Vol. 2" and
+"Volume II" are one, as "Pt. 1" and "Part One" are.
+
+Artists are looked for by name and by their MusicBrainz ids where they are known. When an album agrees with ours but is
+by somebody of another name, that artist's own record is read: if it lists our name, the two are one artist written in
+two ways, and nobody is asked.
 
 **Songs on their own** are looked for by ISRC, then by artist and title, then by an ISRC that a match told (§8.2). Most
 streams tell no ISRC, so the local catalogue's is asked with when it knows the song. One is linked only when a single
