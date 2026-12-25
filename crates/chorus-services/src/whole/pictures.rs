@@ -69,11 +69,20 @@ impl Whole<'_> {
         let cover = match (named, of_row) {
             (Sight::There, _) | (Sight::Unknown, None) => song.thumbnail.clone(),
             (_, Some(of_row)) => Some(of_row),
-            (Sight::Nowhere, None) => {
-                self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await
-            }
+            (Sight::Nowhere, None) => match self.catalogue_picture(song).await {
+                Some(found) => Some(found),
+                None => self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await,
+            },
         };
         (row, cover)
+    }
+
+    /// The cover of a song's album from the catalogue file: no streaming service is asked for it.
+    async fn catalogue_picture(&self, song: &SongToTry) -> Option<Picture> {
+        let m = self.metadata?;
+        let album = m.catalogue_album_with(&song.artist, &song.title, song.album.as_deref()).await.ok()??;
+        let picture = Picture::of_record(&album)?;
+        (self.sight(Some(&picture), false).await == Sight::There).then_some(picture)
     }
 
     /// How a song to try plays: by the row found for it, else it is looked for.

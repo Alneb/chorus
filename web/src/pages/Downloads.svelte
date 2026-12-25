@@ -153,7 +153,7 @@
         <button type="button" class="quiet small" title="Forget this list; the files stay" onclick={() => { notices.attempt(wipe("done")); }}>Clear the list</button>
       </div>
       {#if files}
-        <div class="files"><DownloadRows rows={done} all={all.items} tries={all.most_tries ?? 0} /></div>
+        <div class="settings"><DownloadRows rows={done} all={all.items} tries={all.most_tries ?? 0} /></div>
       {:else}
         <Collection tracks={done.toSorted((a, b) => (b.finished_at ?? 0) - (a.finished_at ?? 0)).flatMap((d) => d.track ?? [])} order="downloads" what="the downloads" />
       {/if}
@@ -200,9 +200,6 @@
   }
   .in h2 {
     flex: 1;
-  }
-  .files {
-    padding: 0 28px 14px;
   }
   .live .row {
     display: grid;

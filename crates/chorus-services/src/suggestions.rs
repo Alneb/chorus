@@ -11,8 +11,8 @@
 
 use std::collections::HashSet;
 
-use chorus_domain::entity::Artist;
-use chorus_domain::id::{Mbid, UserId};
+use chorus_domain::entity::{Artist, Release};
+use chorus_domain::id::{Mbid, Uid, UserId};
 use chorus_domain::key::NameKey;
 use chorus_domain::recommend::{ArtistTaste, Voice, blend, favourites, spread};
 use chorus_domain::settings::WhoseSongs;
@@ -39,6 +39,8 @@ pub(crate) const RESTED: i64 = 14;
 const ARTISTS_READ: usize = 40;
 const ALBUMS_PER_ARTIST: usize = 12;
 const SONGS_PER_ARTIST: usize = 2;
+/// So many without a picture are looked for again at a time.
+const AGAIN: usize = 8;
 /// Of a day's songs, so many at most by artists the user knows, and by others, while there are both kinds: whoever
 /// wants one kind first ([`WhoseSongs`]) then has some.
 const OF_ONE_KIND: usize = 20;
@@ -304,6 +306,55 @@ impl Recommend<'_> {
         Ok(n)
     }
 
+    /// Look again for the pictures and rows the latest suggestions lack: a service that refused when the day's list
+    /// was made may answer now. A few at a time, each pass others. How many were found.
+    pub async fn look_again(&self, whole: &Whole<'_>, user: UserId, now: UnixMs) -> Result<usize> {
+        let mut bare = Vec::new();
+        for kind in [SuggestionKind::Song, SuggestionKind::Release, SuggestionKind::Album] {
+            for s in self.store.suggestions(user, kind).await? {
+                let lacks = match kind {
+                    SuggestionKind::Song => {
+                        serde_json::from_str::<SongToTry>(&s.shown).is_ok_and(|s| s.thumbnail.is_none())
+                    }
+                    _ => serde_json::from_str::<AlbumToTry>(&s.shown).is_ok_and(|a| a.thumbnail.is_none()),
+                };
+                if lacks {
+                    bare.push((kind, s));
+                }
+            }
+        }
+        let turn = usize::try_from(now.0 / (2 * 3_600_000)).unwrap_or_default() * AGAIN;
+        let (many, mut found) = (bare.len(), 0);
+        for (kind, s) in bare.iter().cycle().skip(turn.checked_rem(many).unwrap_or_default()).take(many.min(AGAIN)) {
+            let shown = if *kind == SuggestionKind::Song {
+                let Ok(mut song) = serde_json::from_str::<SongToTry>(&s.shown) else { continue };
+                let (row, picture) = whole.ready(&song).await;
+                if !row.is_empty() {
+                    song.row = row;
+                }
+                song.thumbnail = picture;
+                song.thumbnail.is_some().then(|| serde_json::to_string(&song))
+            } else {
+                let Ok(mut album) = serde_json::from_str::<AlbumToTry>(&s.shown) else { continue };
+                album.thumbnail = whole.provider_picture(&album.artist, &album.title).await;
+                album.thumbnail.is_some().then(|| serde_json::to_string(&album))
+            };
+            let Some(Ok(shown)) = shown else { continue };
+            write(self.store, async |tx| tx.show_suggestion(user, *kind, &s.item, &shown).await).await?;
+            found += 1;
+        }
+        Ok(found)
+    }
+
+    /// The edition here of an album, or with a song, of this name by the artist, for its cover: chorus often has one
+    /// that no outside source does.
+    pub async fn cover_here(&self, artist: &str, title: &str) -> Result<Option<Uid<Release>>> {
+        let title = album_key(title);
+        let named = self.store.releases_of_name(&NameKey::artist(artist)).await?;
+        let Some(here) = named.iter().find(|n| album_key(&n.title) == title) else { return Ok(None) };
+        Ok(self.store.uid_of(here.id).await?)
+    }
+
     /// Those of `songs` that are nothing to try: the user heard them, whichever recording, or turned them away.
     pub(crate) async fn known_among<'s>(
         &self,
@@ -515,5 +566,45 @@ mod tests {
         assert_eq!(open_hit(&key, &id, later).unwrap().title, "First");
         assert!(find("First").thumbnail.is_some(), "its cover came with it");
         assert!(matches!(whole.play_to_try(find("Nowhere"), later), PlayWith::Find(_)));
+    }
+
+    /// The owner, 2026-12-25: a whole day of songs without covers, as YouTube refused when the list was made.
+    #[tokio::test]
+    async fn a_picture_nobody_gave_at_first_is_looked_for_again() {
+        use chorus_providers::stream::canned::Canned;
+        let (store, dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let me = tx.create_user(&UserName::parse("me").unwrap(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let svc = Services::new(&store);
+        let song = |title: &str| SongToTry {
+            mbid: title.into(),
+            title: title.into(),
+            artist: "Somebody".into(),
+            artist_mbid: None,
+            album: None,
+            duration_ms: Some(200_000),
+            thumbnail: None,
+            row: String::new(),
+            familiar: false,
+            because: None,
+        };
+        let now = UnixMs(20_000 * DAY_MS);
+        let proposed = vec![(SongVoice::Recommended, vec![song("First"), song("Nowhere")])];
+        let away = crate::discover::Discover::new(vec![], None);
+        svc.recommend().prepare_songs(Some(&svc.whole(&away, None, &art, &key)), me, now, proposed).await.unwrap();
+        assert!(svc.recommend().songs_to_try(me, 10).await.unwrap().iter().all(|s| s.thumbnail.is_none()));
+
+        let mut canned = Canned::ytmusic(&[("4IJI6soiQhI", "First", "Somebody", 200)]);
+        canned.rows[0].thumbnail = Some("https://lh3.googleusercontent.com/first".into());
+        let back = crate::discover::Discover::new(vec![std::sync::Arc::new(canned)], None);
+        let whole = svc.whole(&back, None, &art, &key);
+        assert_eq!(svc.recommend().look_again(&whole, me, now).await.unwrap(), 1);
+        let songs = svc.recommend().songs_to_try(me, 10).await.unwrap();
+        let found: Vec<_> =
+            songs.iter().map(|s| (s.title.as_str(), s.thumbnail.is_some(), !s.row.is_empty())).collect();
+        assert_eq!(found, [("First", true, true), ("Nowhere", false, false)], "in the same order");
     }
 }
