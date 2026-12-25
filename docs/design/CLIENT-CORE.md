@@ -400,6 +400,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `get_playlist` | `GET /api/playlists/{id}` | mirror | `playlist` online; `Reads` answers from the mirror offline |
 | `get_recording` | `GET /api/library/recordings/{id}` | mirror | `recording` online; `Reads` answers from the mirror offline |
 | `get_release` | `GET /api/library/releases/{id}` | mirror | `release` online; `Reads` answers from the mirror offline |
+| `album_people` | `GET /api/library/releases/{id}/people` | online | `album_people` (who took part, by Discogs' public file) |
 | `get_release_group` | `GET /api/library/release-groups/{id}` | mirror | `release_group` online; `Reads` answers from the mirror offline |
 | `get_review` | `GET /api/reviews/{id}` | online | `review` |
 | `import_get` | `GET /api/imports/{id}` | online | `import` |
@@ -503,6 +504,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `artist_appears_on` | `GET /api/library/artists/{id}/appears-on` | online | `artist_appears_on` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
+| `recording_info` | `GET /api/library/recordings/{id}/info` | online | `recording_info` (the story of a song) |
 | `release_group_genres` | `GET /api/library/release-groups/{id}/genres` | online | `release_group_genres` (only the page that corrects them asks) |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |

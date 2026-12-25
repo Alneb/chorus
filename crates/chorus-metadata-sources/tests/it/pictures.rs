@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use chorus_metadata::lookup::{MetadataSource, Query};
-use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, Source};
+use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::picture::PictureSource;
 use chorus_metadata_sources::coverart::CoverArtArchive;
 use chorus_metadata_sources::fanart::Fanart;
@@ -73,6 +73,32 @@ fn wiki(s: &Seen) -> crate::mock::Reply {
         ),
         _ => ok("portrait"),
     }
+}
+
+#[tokio::test]
+async fn a_works_article_is_found_by_its_id_at_musicbrainz() {
+    const WORK: &str = "11111111-1111-4111-8111-111111111111";
+    let m = Mock::start(|s: &Seen| match s.param("srsearch").as_deref() {
+        Some("haswbstatement:P435=11111111-1111-4111-8111-111111111111") => {
+            ok(r#"{"query":{"search":[{"title":"Q5"}]}}"#)
+        }
+        Some(_) => ok(r#"{"query":{"search":[{"title":"Q5"},{"title":"Q6"}]}}"#),
+        None => wiki(s),
+    })
+    .await;
+    let sites = Sites { wikidata: m.base.clone(), commons: m.base.clone(), wikipedia: m.base.clone() };
+    let w = Wikidata::new(sites, &["es".into()], "chorus-test", Duration::ZERO).unwrap();
+    let work = |id: &str| RecordRef::new(Source::Wikidata, RecordKind::Work, id).unwrap();
+    let r = w.by_id(&work(WORK)).await.unwrap().unwrap();
+    let said = |f| r.values(FieldId::ReleaseGroup(f)).collect::<Vec<_>>();
+    assert_eq!(said(ReleaseGroupField::Description), ["Triana fue un grupo español de rock."]);
+    assert_eq!(said(ReleaseGroupField::Link), ["wikipedia https://es.wikipedia.org/wiki/Triana_(grupo)"]);
+    assert_eq!(w.decode(&r.reference, &r.payload).unwrap(), r);
+    let two = work("22222222-2222-4222-8222-222222222222");
+    assert_eq!(w.by_id(&two).await.unwrap(), None, "two items say they are it");
+    let asked = m.seen().len();
+    assert_eq!(w.by_id(&work("x OR haswbstatement:P31")).await.unwrap(), None);
+    assert_eq!(m.seen().len(), asked, "what is no id is never searched for");
 }
 
 #[tokio::test]

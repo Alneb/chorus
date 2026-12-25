@@ -230,6 +230,40 @@ pub struct RelatedSong {
     pub song: OtherVersion,
 }
 
+/// `GET /api/library/releases/{id}/people`: who took part in an album and its songs, as Discogs' public file says
+/// (the setting `people_lookup`). What the files and MusicBrainz say stands in [`RecordingPage::roles`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AlbumPeopleDto {
+    /// The edition's number at Discogs (`https://www.discogs.com/release/…`); `null`: nothing is known.
+    pub discogs: Option<u64>,
+    /// Said of the whole album.
+    pub album: Vec<PersonDto>,
+    pub songs: Vec<SongPeopleDto>,
+}
+
+/// Who took part in one song of an album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SongPeopleDto {
+    pub recording: RecordingUid,
+    pub people: Vec<PersonDto>,
+}
+
+/// What one person or group did. Most are no artists of the library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PersonDto {
+    /// The artist here, when the album names them already.
+    pub artist: Option<ArtistUid>,
+    pub name: String,
+    /// As the cover prints the name, where that is another.
+    pub credited_as: Option<String>,
+    pub role: CreditRole,
+    /// What the role leaves out, in Discogs' words: "electric guitar".
+    pub what: Option<String>,
+}
+
 /// `GET /api/library/recordings/{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

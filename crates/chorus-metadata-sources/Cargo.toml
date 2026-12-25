@@ -21,6 +21,8 @@ chorus-providers = { path = "../chorus-providers", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
 # The catalogue file (the workspace's one SQLite).
 sqlx = { workspace = true, optional = true }
+# Discogs' monthly file is packed.
+flate2 = { version = "1.1", optional = true }
 # Several reads of the map at the same time.
 futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
 
@@ -33,7 +35,7 @@ musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 web = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 acoustid = ["web"]
 coverart = ["web"]
-discogs = ["web", "dep:chorus-wire"]
+discogs = ["web", "dep:chorus-wire", "dep:flate2"]
 fanart = ["web"]
 # Similar artists.
 listenbrainz = ["web"]

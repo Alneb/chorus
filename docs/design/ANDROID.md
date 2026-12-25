@@ -194,6 +194,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
 | Play one chosen copy of a song | `choose_copy` |  |  |
 | Cover art | `cover` |  |  |
+| The story of a song | `about` |  |  |
 | Artist and album information | `about` |  |  |
 | Discogs' pages of an album, an edition, an artist or a label | `discogs`, `discogs_list` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
@@ -217,6 +218,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | One's music as a map: artists as places, areas, plays by year, the day's suggestions among them | `taste_map` |  |  |
+| Who took part in an album and its songs, by Discogs' public file | `took_part` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |

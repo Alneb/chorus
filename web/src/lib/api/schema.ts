@@ -2317,6 +2317,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The story of a song: the introduction of the article about it. Empty for most songs. */
+        get: operations["recording_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -2568,6 +2585,23 @@ export interface paths {
         head?: never;
         /** Rename an edition, or correct its date, status, country or barcode. */
         patch: operations["edit_release"];
+        trace?: never;
+    };
+    "/api/library/releases/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who took part in an album and its songs, as Discogs' public file says. */
+        get: operations["album_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/library/releases/{id}/split": {
@@ -5069,6 +5103,20 @@ export interface components {
         AlbumPage: {
             album: components["schemas"]["AlbumDto"];
             tracks: components["schemas"]["TrackDto"][];
+        };
+        /**
+         * @description `GET /api/library/releases/{id}/people`: who took part in an album and its songs, as Discogs' public file says
+         *     (the setting `people_lookup`). What the files and MusicBrainz say stands in [`RecordingPage::roles`].
+         */
+        AlbumPeopleDto: {
+            /** @description Said of the whole album. */
+            album: components["schemas"]["PersonDto"][];
+            /**
+             * Format: int64
+             * @description The edition's number at Discogs (`https://www.discogs.com/release/…`); `null`: nothing is known.
+             */
+            discogs?: number | null;
+            songs: components["schemas"]["SongPeopleDto"][];
         };
         AlbumSaved: {
             album?: components["schemas"]["ReleaseUid"] | null;
@@ -8345,6 +8393,16 @@ export interface components {
             requested_from?: string | null;
             user_code: string;
         };
+        /** @description What one person or group did. Most are no artists of the library. */
+        PersonDto: {
+            artist?: components["schemas"]["ArtistUid"] | null;
+            /** @description As the cover prints the name, where that is another. */
+            credited_as?: string | null;
+            name: string;
+            role: components["schemas"]["CreditRole"];
+            /** @description What the role leaves out, in Discogs' words: "electric guitar". */
+            what?: string | null;
+        };
         /** @description A fetched picture, to show with its author and licence. */
         PictureDto: {
             credit?: string | null;
@@ -9564,7 +9622,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "path_rules" | "path_rule_sets";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "people_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -9616,6 +9674,11 @@ export interface components {
              *     `null` is the rules chorus comes with (`GET /api/moves/rules`).
              */
             path_rules?: string | null;
+            /**
+             * @description Read who played on, produced and recorded the library's albums out of Discogs' public file, once a month (some
+             *     11 GB are read and not kept; nothing is sent).
+             */
+            people_lookup?: boolean;
             /**
              * @description The folder playlist files are written to (absolute, on the server); `null` is
              *     `Playlists/` in the first library directory.
@@ -9681,6 +9744,7 @@ export interface components {
             path_rule_sets?: components["schemas"]["PathRuleSet"][] | null;
             /** @description Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with. */
             path_rules?: string | null;
+            people_lookup?: boolean | null;
             /** @description Must be an existing directory on the server. */
             playlist_dir?: string | null;
             playlist_files?: boolean | null;
@@ -10131,6 +10195,11 @@ export interface components {
             /** @enum {string} */
             kind: "unknown";
             lookup?: components["schemas"]["StreamLookup"] | null;
+        };
+        /** @description Who took part in one song of an album. */
+        SongPeopleDto: {
+            people: components["schemas"]["PersonDto"][];
+            recording: components["schemas"]["RecordingUid"];
         };
         /** @description How often the user played a song (`GET /api/listens/counts`). */
         SongPlays: {
@@ -11193,6 +11262,7 @@ export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumCardDto = components['schemas']['AlbumCardDto'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
+export type SchemaAlbumPeopleDto = components['schemas']['AlbumPeopleDto'];
 export type SchemaAlbumSaved = components['schemas']['AlbumSaved'];
 export type SchemaAlbumSavingDto = components['schemas']['AlbumSavingDto'];
 export type SchemaAlertDto = components['schemas']['AlertDto'];
@@ -11512,6 +11582,7 @@ export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
 export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
+export type SchemaPersonDto = components['schemas']['PersonDto'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];
 export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
 export type SchemaPlayEventKind = components['schemas']['PlayEventKind'];
@@ -11674,6 +11745,7 @@ export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPag
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
+export type SchemaSongPeopleDto = components['schemas']['SongPeopleDto'];
 export type SchemaSongPlays = components['schemas']['SongPlays'];
 export type SchemaSongTie = components['schemas']['SongTie'];
 export type SchemaSource = components['schemas']['Source'];
@@ -17974,6 +18046,44 @@ export interface operations {
             };
         };
     };
+    recording_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not read in time, or the source is down: ask again later */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_recording_lyrics: {
         parameters: {
             query?: never;
@@ -18721,6 +18831,44 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    album_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumPeopleDto"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,6 @@
 # Artist and album information
 
-The texts and links that chorus shows about artists and albums: where they come from, how they are kept and which
+The texts and links that chorus shows about artists, albums and songs: where they come from, how they are kept and which
 interfaces return them. For administrators and developers. Portraits and covers are in [Cover art](COVER-ART.md).
 
 ## Where it comes from
@@ -23,6 +23,15 @@ three of their album titles in your library is by that artist and by no other of
 
 Texts and links are [claims](METADATA.md). The sources view shows where they come from, and an undone MusicBrainz link
 takes the text, the links and the picture that it led to with it.
+
+## The story of a song
+
+A song's page shows the article about the song itself, when there is one. MusicBrainz names the
+[work](METADATA.md) that a recording performs, and Wikidata's item of that work leads to the article. A cover shows the
+story of the song that it covers. A medley performs several works and shows none.
+
+It is looked up when the page is opened, with the time limit and the keeping described under
+[Outside the library](#outside-the-library). Most songs have no article, and their page says nothing about it.
 
 ## Settings
 
@@ -56,6 +65,7 @@ Pages of artists and albums that aren't in the library show the same texts and l
 |---|---|
 | `GET /api/library/artists/{id}/info` | `mbid`, `text`, `links` and `picture` |
 | `GET /api/library/release-groups/{id}/info` | The same for an album, without a picture; and `labels`, those of its edition in front or of the first other one that names any ([Labels](STORE.md#labels)) |
+| `GET /api/library/recordings/{id}/info` | `text` and `links` of [a song](#the-story-of-a-song) |
 | `GET /api/discover/artist/info?at=`, `GET /api/discover/album/info?at=` | The same for a page outside the library |
 | OpenSubsonic `getArtistInfo`, `getArtistInfo2` | `biography`, `musicBrainzId`, three picture sizes, and similar artists that the library has |
 | OpenSubsonic `getAlbumInfo`, `getAlbumInfo2` | `notes`, `musicBrainzId`, three picture sizes |

@@ -52,6 +52,7 @@ const MIRRORED: &[&str] = &[
 const ONLINE_ONLY: &[(&str, &str)] = &[
     ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
     ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
+    ("album_people", "thousands of people who are no artists here: on every device they would swell the mirror"),
     ("taste_map", "made by the server once a day from its whole listen history and the map of music"),
     ("discover_home", "another list every day, from the server's whole listen history and artist graph"),
     ("list_recording_versions", "asked of the providers each time; those played become copies, which are mirrored"),
@@ -132,6 +133,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("artist_appears_on", "for the web's artist page; a client with a mirror can read the credits of its songs"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
+    ("recording_info", "see artist_info"),
     ("track_ids", "the library in the server's order, for a long queue: online-only"),
     ("shuffled", "the library in the server's shuffled order: online-only"),
     ("mix_around", "a mix around something is drawn from the whole library by the server: online-only"),

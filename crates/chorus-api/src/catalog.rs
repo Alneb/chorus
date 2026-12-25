@@ -17,14 +17,15 @@ use axum::extract::State;
 use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::key::NameKey;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::model::{
-    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail, VersionHere,
+    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, Person, RecordingDetail, VersionHere,
 };
 use chorus_wire::catalog::{
-    AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
-    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelatedSong, RelationDto,
-    ReleaseGroupDto, ReleaseGroupPage, RoleDto,
+    AlbumPeopleDto, AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto,
+    EditionDto, EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, PersonDto, RecordingPage,
+    RelatedSong, RelationDto, ReleaseGroupDto, ReleaseGroupPage, RoleDto, SongPeopleDto,
 };
 use chorus_wire::discover::{RemoteHitDto, VersionDto, VersionList};
 use chorus_wire::library::Page;
@@ -309,6 +310,46 @@ pub async fn release(
 ) -> Result<Json<EditionPage>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
     Ok(Json(edition_page(&state, &view, id).await?))
+}
+
+/// Who took part in an album and its songs, as Discogs' public file says.
+#[utoipa::path(get, path = "/api/library/releases/{id}/people", tag = "library", operation_id = "album_people",
+    params(("id" = ReleaseUid, Path)),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = AlbumPeopleDto), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
+pub async fn album_people(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Release>,
+) -> Result<Json<AlbumPeopleDto>, ApiError> {
+    let view = View::of(&state, &auth.principal).await?;
+    let catalog = state.svc().catalog();
+    let editions = catalog.editions(&[id]).await.map_err(|e| store_err(&e))?;
+    if !editions.iter().any(|e| view.hidden.shows(e.rank.hidden)) {
+        return Err(ApiError::NotFound("release"));
+    }
+    let Some(said) = catalog.album_people(id).await.map_err(|e| store_err(&e))? else {
+        return Ok(Json(AlbumPeopleDto::default()));
+    };
+    let artists = said.artists;
+    let person = |p: Person| PersonDto {
+        artist: artists.get(&NameKey::artist(&p.name)).copied(),
+        name: p.name,
+        credited_as: p.credited_as,
+        role: p.role,
+        what: p.what,
+    };
+    let song = |(recording, people): (_, Vec<Person>)| SongPeopleDto {
+        recording,
+        people: people.into_iter().map(person).collect(),
+    };
+    let mut songs: Vec<SongPeopleDto> = said.songs.into_iter().map(song).collect();
+    songs.sort_by_key(|s| s.recording);
+    Ok(Json(AlbumPeopleDto {
+        discogs: Some(said.edition),
+        album: said.people.into_iter().map(person).collect(),
+        songs,
+    }))
 }
 
 /// The answers of `GET /api/library/releases/{id}` for many ids (see [`release_group_pages`]).

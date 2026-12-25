@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 71 done, 0 partial, 0 missing, of 71; and 40 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 73 done, 0 partial, 0 missing, of 73; and 40 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (71)
+## Done (73)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -49,6 +49,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Play a track (its preferred copy, a signed stream URL) — `play`
 - Play one chosen copy of a song — `choose_copy`
 - Cover art — `cover`
+- The story of a song — `about`
 - Artist and album information — `about`
 - Discogs' pages of an album, an edition, an artist or a label — `discogs`, `discogs_list`
 - Lyrics (synced when the file has timings) — `words`
@@ -61,6 +62,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - How often one song or artist was played, first and last — `played`
 - Most played artists, and listening statistics — `statistics`
 - One's music as a map: artists as places, areas, plays by year, the day's suggestions among them — `taste_map`
+- Who took part in an album and its songs, by Discogs' public file — `took_part`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Another app's player (what it plays now; pause, next, volume from here; the queue there and back) — `steer_app`, `hand_app`, `take_app`

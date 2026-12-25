@@ -8,7 +8,8 @@ use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_store::{
-    ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, MediumRow, Reached, RecordingDetail,
+    AlbumPeople, ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, MediumRow, Reached,
+    RecordingDetail,
 };
 
 use crate::services::{area, pass};
@@ -33,6 +34,8 @@ impl Catalog<'_> {
         fn editions(ids: &[Id<Release>]) -> Vec<EditionRow>;
         fn editions_media(ids: &[Id<Release>], hidden: HiddenRows) -> HashMap<Id<Release>, Vec<MediumRow>>;
         fn recording_details(ids: &[Id<Recording>], hidden: HiddenRows) -> Vec<RecordingDetail>;
+        /// Who took part in an album, as Discogs' public file says; `None`: nothing is known.
+        fn album_people(release: Id<Release>) -> Option<AlbumPeople>;
         /// Which of these recordings the read shows, with their public ids.
         fn recordings_shown(ids: &[Id<Recording>], hidden: HiddenRows) -> HashMap<Id<Recording>, Uid<Recording>>;
         /// Each recording's copies, best first; `reader`'s pins mark the one that plays.

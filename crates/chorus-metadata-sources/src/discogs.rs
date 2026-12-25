@@ -31,7 +31,10 @@ use serde::Deserialize;
 
 use crate::web::Web;
 
+pub mod file;
+pub mod monthly;
 mod pages;
+pub mod shelf;
 
 pub const DEFAULT_BASE_URL: &str = "https://api.discogs.com";
 /// Sixty requests a minute with a token.

@@ -213,6 +213,24 @@ impl SourceArgs {
         Ok(Some(Discogs::new(discogs::DEFAULT_BASE_URL, &token, agent, discogs::INTERVAL)?))
     }
 
+    /// The best-known songs apps ask about, and the monthly reading of Discogs' public file (the setting
+    /// `people_lookup` turns it on).
+    pub fn beside(
+        &self,
+        store: &Store,
+        agent: &str,
+        (tops_asked, settings): (&Arc<Notify>, watch::Receiver<ServerSettings>),
+    ) -> anyhow::Result<Vec<Job>> {
+        let monthly = discogs::monthly::Monthly::new(
+            discogs::monthly::DEFAULT_URL,
+            agent,
+            discogs::monthly::Patience::default(),
+        )?;
+        let mut jobs = vec![crate::discogs::crediting(store.clone(), monthly, settings)];
+        jobs.extend(best_known(self, store, tops_asked)?);
+        Ok(jobs)
+    }
+
     /// Discogs' pages, for a person who reads them.
     pub fn discogs_pages(&self, agent: &str) -> anyhow::Result<Option<Arc<dyn DiscogsPages>>> {
         Ok(self.discogs(agent)?.map(|d| -> Arc<dyn DiscogsPages> { Arc::new(crate::discogs::Pages(d)) }))
@@ -394,7 +412,7 @@ pub fn naming(store: Store, map: Option<chorus_services::radio::Map>, every: Dur
 
 /// Ask ListenBrainz for the best-known songs of artists that apps ask about and the map doesn't know [G-248].
 /// None while ListenBrainz isn't asked about artists.
-pub fn best_known(args: &SourceArgs, store: &Store, asked: &Arc<Notify>) -> anyhow::Result<Option<Job>> {
+fn best_known(args: &SourceArgs, store: &Store, asked: &Arc<Notify>) -> anyhow::Result<Option<Job>> {
     if !args.similar_artists {
         return Ok(None);
     }

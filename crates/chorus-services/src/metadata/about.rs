@@ -9,6 +9,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
 use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::normal::NameKey;
@@ -58,6 +60,27 @@ impl Metadata {
             _ => None,
         };
         Ok(About::of_records(&record, item.as_ref()))
+    }
+
+    /// The story of a song: the article about the work it performs. Empty for a song without one, for one that performs
+    /// several (a medley), and while Wikidata is off.
+    pub async fn about_song(&self, song: Id<Recording>) -> Result<About, MetadataError> {
+        const SOURCE: Source = Source::Wikidata;
+        let works = self.store.work_ids(song).await?;
+        let ([work], Ok(_)) = (&works[..], self.source(SOURCE)) else { return Ok(About::default()) };
+        let Ok(reference) = RecordRef::new(SOURCE, RecordKind::Work, work.clone()) else { return Ok(About::default()) };
+        // Most songs have no article: that is asked once in a while only.
+        let key = format!("work:{work}");
+        if !self.store.lookup_due(SOURCE, &key).await? {
+            return Ok(About::default());
+        }
+        if let Some(item) = self.record(&reference).await? {
+            return Ok(About::of_song(&item));
+        }
+        let mut tx = self.store.write().await?;
+        tx.put_lookup(SOURCE, &key, LookupAnswer::NotFound).await?;
+        tx.commit().await?;
+        Ok(About::default())
     }
 
     /// The MusicBrainz artist whose page this is, when that is sure.

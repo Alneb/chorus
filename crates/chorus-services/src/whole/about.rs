@@ -4,7 +4,8 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistUid, Mbid};
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{ArtistUid, Id, Mbid};
 use chorus_domain::stream::{ArtistRef, ProviderId};
 use chorus_metadata::model::{FieldId, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::weblink::WebLink;
@@ -103,6 +104,11 @@ impl Whole<'_> {
             None => Ok(About::default()),
         })
         .await
+    }
+
+    /// The story of a song of the library: the article about it.
+    pub async fn about_song(&self, song: Id<Recording>) -> Result<About> {
+        self.told(async move |m| m.about_song(song).await).await
     }
 
     /// An artist of the catalogue: their Spotify page, and the albums the file has.

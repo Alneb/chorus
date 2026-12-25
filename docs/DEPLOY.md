@@ -486,6 +486,7 @@ start on.
 | `playlist_import_at_scan` | `true` | Import the playlist files a scan finds |
 | `lyrics_lookup` | `true` | Look up lyrics the files don't have |
 | `cover_lookup` | `true` | Look up covers that are missing |
+| `people_lookup` | `false` | Read who took part in the albums out of Discogs' public file, once a month (some 11 GB are read, not kept) |
 | `outbox_interval_secs` | `30` | Seconds between tries to send waiting listens |
 
 ## What chorus sends to other services

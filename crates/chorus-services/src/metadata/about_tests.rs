@@ -3,12 +3,19 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
+use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::{
     Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
 };
-use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, ReleaseGroupField, Share, Source};
-use chorus_store::testutil::store;
+use chorus_metadata::model::{
+    ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseGroupField, Share, Source,
+};
+use chorus_metadata::relations::{Performance, Relations};
+use chorus_store::testutil::{artist, store};
+use chorus_store::{NewStream, SourceLink, Store, TrackPlace};
 
 use super::Metadata;
 use super::about::{AlbumPage, ArtistPage};
@@ -216,6 +223,78 @@ async fn a_band_names_each_member_once() {
     let names: Vec<_> = about.members.iter().map(|(name, at)| format!("{name} {at}")).collect();
     assert_eq!(names, [format!("Will musicbrainz:{NAMESAKE}"), format!("Kode9 musicbrainz:{UNTRUE}")]);
     assert_eq!(about.member_of, []);
+}
+
+/// A song of the library that performs `works`.
+async fn performing(store: &Store, works: &[&str]) -> Id<Recording> {
+    const SONG: &str = "55555555-5555-4555-8555-555555555555";
+    let mut tx = store.write().await.unwrap();
+    let new = NewStream {
+        stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+        title: "Archangel".into(),
+        artists: vec![artist("Burial")],
+        album: None,
+        year: None,
+        duration: None,
+        place: TrackPlace::default(),
+    };
+    tx.materialise_stream(&new).await.unwrap();
+    tx.commit().await.unwrap();
+    let id = store.recordings_to_ask(Source::MusicBrainz, UnixMs(0), 1).await.unwrap()[0].recording;
+    let record = mb(RecordKind::Recording, SONG);
+    let link = SourceLink {
+        entity: EntityKind::Recording,
+        id,
+        record: record.clone(),
+        method: LinkMethod::Text,
+        confidence: 1.0,
+    };
+    let performed = works.iter().map(|work| Performance {
+        recording: SONG.into(),
+        work: (*work).into(),
+        title: "Archangel".into(),
+        work_kind: None,
+        kind: "performance",
+        live: false,
+        cover: false,
+        instrumental: false,
+    });
+    let said = Relations { recordings: vec![SONG.into()], performances: performed.collect(), ..Relations::default() };
+    let mut tx = store.write().await.unwrap();
+    tx.link_unjournaled(&link).await.unwrap();
+    tx.put_relations(&record, Some(&said)).await.unwrap();
+    tx.commit().await.unwrap();
+    Id::from_raw(id)
+}
+
+#[tokio::test]
+async fn a_songs_story_is_the_article_of_its_work() {
+    let article = vec![
+        (FieldId::ReleaseGroup(ReleaseGroupField::Description), "A song about a game."),
+        (FieldId::ReleaseGroup(ReleaseGroupField::Link), "wikipedia https://en.wikipedia.org/wiki/Archangel"),
+    ];
+    let wikidata = || {
+        let says = HashMap::from([(UNTRUE, article.clone())]);
+        Arc::new(Scripted { source: Some(Source::Wikidata), says, ..Scripted::default() })
+    };
+    // What is said, and how often it was asked for when the page is opened twice.
+    let read = async |works: &[&str]| {
+        let ((store, _dir), wikidata) = (store().await, wikidata());
+        let song = performing(&store, works).await;
+        let m = Metadata::new(store, vec![wikidata.clone()]);
+        let first = m.about_song(song).await.unwrap();
+        assert_eq!(m.about_song(song).await.unwrap(), first);
+        (first, wikidata.asked().len())
+    };
+    let (about, asked) = read(&[UNTRUE]).await;
+    let text = about.text.unwrap();
+    assert_eq!((text.text.as_str(), text.licence), ("A song about a game.", Some("CC BY-SA 4.0")));
+    assert_eq!(text.page.as_deref(), Some("https://en.wikipedia.org/wiki/Archangel"));
+    assert_eq!((about.links.len(), asked), (1, 1), "kept");
+    let nothing = crate::info::About::default();
+    assert_eq!(read(&[BURIAL]).await, (nothing.clone(), 1), "that there is none is kept too");
+    assert_eq!(read(&[]).await, (nothing.clone(), 0));
+    assert_eq!(read(&[UNTRUE, BURIAL]).await, (nothing, 0), "a medley has no story of its own");
 }
 
 #[tokio::test]

@@ -6,8 +6,8 @@ use std::sync::Arc;
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use chorus_domain::entity::{Artist, ReleaseGroup};
-use chorus_domain::id::{ArtistUid, ReleaseGroupUid};
+use chorus_domain::entity::{Artist, Recording, ReleaseGroup};
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid};
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_services::art::portraits::{LARGEST, PictureOf};
 use chorus_services::info::About;
@@ -80,6 +80,20 @@ pub async fn release_group_info(
 ) -> Result<Json<InfoDto>, ApiError> {
     let about = state.svc().info().album(id).await.map_err(|e| store_err(&e))?;
     Ok(Json(led_to_discogs(&state, info_dto(about, None))))
+}
+
+/// The story of a song: the introduction of the article about it. Empty for most songs.
+#[utoipa::path(get, path = "/api/library/recordings/{id}/info", tag = "library", operation_id = "recording_info",
+    params(("id" = RecordingUid, Path)), security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = InfoDto), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "not read in time, or the source is down: ask again later")))]
+pub async fn recording_info(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+) -> Result<Json<InfoDto>, ApiError> {
+    let whole = state.svc().whole(&state.discover, state.ports.metadata.as_ref(), &state.art, &state.key);
+    Ok(Json(info_dto(whole.about_song(id).await.map_err(service_err)?, None)))
 }
 
 /// Choose an artist's picture: the body is the image. It is shown before any other.

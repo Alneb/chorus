@@ -64,6 +64,19 @@ impl Store {
     }
 }
 
+impl Store {
+    /// MusicBrainz's ids of the works a recording performs.
+    pub async fn work_ids(&self, recording: chorus_domain::id::RecordingId) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT w.mbid FROM recording_work r JOIN work w ON w.id = r.work_id
+             WHERE r.recording_id = ? AND w.mbid IS NOT NULL ORDER BY w.id",
+        )
+        .bind(recording.raw())
+        .fetch_all(self.reader())
+        .await?)
+    }
+}
+
 impl WriteTx {
     /// Keep what `of` says; `None`: the source knows no such record.
     pub async fn put_relations(&mut self, of: &RecordRef, said: Option<&Relations>) -> Result<()> {
@@ -294,6 +307,25 @@ mod tests {
         let (song, _) = add_file(store, &f).await;
         sqlx::query("UPDATE recording SET mbid = ?").bind(SONG).execute(&store.writer).await.unwrap();
         song
+    }
+
+    #[tokio::test]
+    async fn a_song_names_the_works_it_performs() {
+        let (store, _dir) = store().await;
+        let song = known_song(&store).await;
+        assert_eq!(store.work_ids(song).await.unwrap(), Vec::<String>::new());
+        let performed = Performance {
+            recording: SONG.into(),
+            work: OTHER.into(),
+            title: "Archangel".into(),
+            work_kind: None,
+            kind: "performance",
+            live: false,
+            cover: false,
+            instrumental: false,
+        };
+        tell(&store, &Relations { performances: vec![performed], ..said(Vec::new()) }).await;
+        assert_eq!(store.work_ids(song).await.unwrap(), [OTHER]);
     }
 
     #[tokio::test]

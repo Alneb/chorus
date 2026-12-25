@@ -95,6 +95,16 @@ impl About {
     }
 }
 
+impl About {
+    /// What a song's item says: its text, and the page it was read on.
+    pub(crate) fn of_song(item: &Record) -> Self {
+        let links: Vec<WebLink> = item.values(OF_ALBUMS.link).filter_map(WebLink::parse).collect();
+        let page = links.iter().find(|l| l.kind == WebLink::WIKIPEDIA).cloned();
+        let text = item.values(OF_ALBUMS.text).next().map(|t| AboutText::new(t, item.reference.source, page));
+        Self { text, links, ..Self::default() }
+    }
+}
+
 impl Info<'_> {
     pub async fn artist(&self, artist: Id<Artist>) -> Result<About> {
         let claims = self.store.claims(EntityKind::Artist, artist.raw()).await?;

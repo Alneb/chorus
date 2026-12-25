@@ -12,6 +12,9 @@
 //! alone would pick the wrong Nirvana: without such an album, or with two artists that have one, nobody
 //! is found. Without a `P18` image, the article's free lead image stands in (`prop=pageimages`).
 //!
+//! A song is asked for as the **work** it performs, by MusicBrainz's id of it, which its item names
+//! (`haswbstatement:P435=…`, read 2026-12-25): MusicBrainz's own link would cost a request more.
+//!
 //! No key. Wikimedia's User-Agent policy asks for a program name and a contact: MusicBrainz's
 //! configured contact is sent. Article texts are CC BY-SA 4.0, pictures carry their own licences:
 //! both are shown with their page, and pictures with their author.
@@ -19,6 +22,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Mbid;
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError, Stated};
 use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, ReleaseGroupField, Share, Source};
@@ -99,6 +104,16 @@ impl Wikidata {
         let Ok(reference) = RecordRef::new(Source::Wikidata, RecordKind::Artist, only.clone()) else { return Ok(None) };
         let kept = Kept { id: only.clone(), name: Some(name.to_owned()), article: None };
         Ok(Some(kept.record(&reference, "")))
+    }
+
+    /// The item of a MusicBrainz work; `None` when none names it, or several do.
+    async fn item_of_work(&self, work: &str) -> Result<Option<String>, SourceError> {
+        // It stands in the search language as it is.
+        if Mbid::<Recording>::parse(work).is_err() {
+            return Ok(None);
+        }
+        let mut items = self.search(&format!("haswbstatement:P435={work}")).await?;
+        Ok(items.pop().filter(|_| items.is_empty()))
     }
 
     /// The items with this statement that are called exactly `name`: the search also finds names that
@@ -242,10 +257,11 @@ struct Article {
 impl Kept {
     fn record(self, reference: &RecordRef, payload: &str) -> Record {
         let (text, link) = match reference.kind {
-            RecordKind::ReleaseGroup => {
+            RecordKind::Artist => (FieldId::Artist(ArtistField::Biography), FieldId::Artist(ArtistField::Link)),
+            // A song's text is a description as an album's is.
+            _ => {
                 (FieldId::ReleaseGroup(ReleaseGroupField::Description), FieldId::ReleaseGroup(ReleaseGroupField::Link))
             }
-            _ => (FieldId::Artist(ArtistField::Biography), FieldId::Artist(ArtistField::Link)),
         };
         let stated = self.article.into_iter().flat_map(|a| {
             let page = WebLink::new(WebLink::WIKIPEDIA, &a.url).map(|l| (link, l.to_string()));
@@ -269,7 +285,7 @@ impl MetadataSource for Wikidata {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            kinds: &[RecordKind::Artist, RecordKind::ReleaseGroup],
+            kinds: &[RecordKind::Artist, RecordKind::ReleaseGroup, RecordKind::Work],
             by_isrc: false,
             by_barcode: false,
             text_search: false,
@@ -277,13 +293,13 @@ impl MetadataSource for Wikidata {
     }
 
     async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
-        if !matches!(r.kind, RecordKind::Artist | RecordKind::ReleaseGroup) {
-            return Err(self.unsupported(r.kind));
-        }
-        if !is_item(r.external_id()) {
-            return Ok(None);
-        }
-        let Some(item) = self.item(r.external_id()).await? else { return Ok(None) };
+        let id = match r.kind {
+            RecordKind::Artist | RecordKind::ReleaseGroup => Some(r.external_id().to_owned()).filter(|id| is_item(id)),
+            RecordKind::Work => self.item_of_work(r.external_id()).await?,
+            _ => return Err(self.unsupported(r.kind)),
+        };
+        let Some(id) = id else { return Ok(None) };
+        let Some(item) = self.item(&id).await? else { return Ok(None) };
         let article = self.article(&item).await?;
         let name = self
             .languages
@@ -292,7 +308,7 @@ impl MetadataSource for Wikidata {
             .chain(["mul"])
             .find_map(|l| item.labels.get(l))
             .map(|l| l.value.clone());
-        let kept = Kept { id: r.external_id().to_owned(), name, article };
+        let kept = Kept { id, name, article };
         let payload = serde_json::to_string(&kept)
             .map_err(|e| self.web.failed(ProviderError::permanent(format!("keeping the answer: {e}"))))?;
         Ok(Some(kept.record(r, &payload)))

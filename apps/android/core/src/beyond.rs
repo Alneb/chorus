@@ -318,7 +318,7 @@ impl Chorus {
         .await
     }
 
-    /// What others wrote about an album or an artist of the library; `None` when nobody did.
+    /// What others wrote about an album, an artist or a song of the library; `None` when nobody did.
     pub async fn about(self: Arc<Self>, place: Place) -> Result<Option<About>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
@@ -326,6 +326,7 @@ impl Chorus {
             let info = match &place {
                 Place::Album { id } => api.release_group_info(id.parse().map_err(Trouble::of)?).await,
                 Place::Artist { id } => api.artist_info(id.parse().map_err(Trouble::of)?).await,
+                Place::Song { id } => api.recording_info(id.parse().map_err(Trouble::of)?).await,
                 _ => return Ok(None),
             };
             Ok(about(&live.shelf(), info.map_err(Trouble::of)?))

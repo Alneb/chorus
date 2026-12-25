@@ -40,6 +40,11 @@ impl Api {
         self.get(&format!("api/library/recordings/{id}")).await
     }
 
+    /// Who took part in an album and its songs, as Discogs' public file says.
+    pub async fn album_people(&self, id: ReleaseUid) -> Result<chorus_wire::catalog::AlbumPeopleDto, Failure> {
+        self.get(&format!("api/library/releases/{id}/people")).await
+    }
+
     /// A recording's copies, best first (the format selector), each with its own stream URL.
     pub async fn recording_versions(&self, id: RecordingUid) -> Result<chorus_wire::discover::VersionList, Failure> {
         self.get(&format!("api/library/recordings/{id}/versions")).await

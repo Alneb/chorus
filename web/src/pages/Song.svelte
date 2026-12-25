@@ -2,13 +2,14 @@
   // One song: who made it, the albums it is on, its other versions, and the files and streams it can play from.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { copies, recording, seen, track, type Track } from "../lib/data";
+  import { copies, recording, seen, songInfo, track, type Track } from "../lib/data";
   import { clock, count, spelt } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { byTie } from "../lib/songTies";
   import { menuAt } from "../lib/ui/actions";
   import { notices } from "../lib/notices.svelte";
+  import About from "../lib/ui/About.svelte";
   import Copies from "../lib/ui/Copies.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Credit from "../lib/ui/Credit.svelte";
@@ -18,6 +19,7 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import People from "../lib/ui/People.svelte";
   import PlayedOften from "../lib/ui/PlayedOften.svelte";
   import Source from "../lib/ui/Source.svelte";
   import Stars from "../lib/ui/Stars.svelte";
@@ -107,6 +109,8 @@
         {@render these(m.ids)}
       </section>
     {/each}
+    <Load extra load={() => songInfo(id)} last={() => songInfo.last(id)}>{#snippet children(info)}<About {info} name={r.title} title="The story of the song" />{/snippet}</Load>
+    {#if r.appearances[0] !== undefined}<People release={r.appearances[0].edition} song={id} />{/if}
     <div class="parts">
       {#if said(r.version) !== "" || r.roles.length > 0 || (r.isrc ?? null) !== null || (r.mbid ?? null) !== null}<section>
         <h2>Details</h2>

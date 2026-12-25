@@ -149,6 +149,11 @@ export const groupInfo = kept("library", async (id: Schemas["ReleaseGroupUid"]) 
   { lasting: "groupInfo" },
 );
 
+/** The story of a song; empty for most. */
+export const songInfo = kept("library", async (id: Schemas["RecordingUid"]) =>
+  must(await api.GET("/api/library/recordings/{id}/info", { params: { path: { id } } })),
+);
+
 export const profile = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/profile", { params: { path: { id } } })),
   { lasting: "profile" },
@@ -184,6 +189,11 @@ export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
 export const recording = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}", { params: { path: { id } } })),
   { lasting: "recording" },
+);
+
+/** Who took part in an album and its songs, by Discogs' public file. */
+export const albumPeople = kept("library", async (id: Schemas["ReleaseUid"]) =>
+  must(await api.GET("/api/library/releases/{id}/people", { params: { path: { id } } })),
 );
 
 /** How loud a song is along its length; empty when there is nothing to draw. */
