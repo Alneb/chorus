@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use chorus_domain::id::{Id, LibraryDirId, LibraryId, UserId};
+use chorus_domain::path::LibDirs;
 
 use crate::{LibraryDirRow, Result, Store, StoreError, WriteTx};
 
@@ -51,7 +52,7 @@ pub fn pass_on<F: Future>(work: F) -> impl Future<Output = F::Output> {
 }
 
 /// Run `work` over the files of every library: for what the answer doesn't tell.
-pub(crate) async fn over_all<F: Future>(work: F) -> F::Output {
+pub async fn over_all<F: Future>(work: F) -> F::Output {
     WITHIN.scope(None, work).await
 }
 
@@ -125,6 +126,41 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?)
+    }
+
+    /// The first folder of `library`, where songs from elsewhere are put.
+    pub async fn first_dir_of(&self, library: LibraryId) -> Result<Option<LibraryDirRow>> {
+        over_all(async {
+            let first: Option<i64> = sqlx::query_scalar(
+                "SELECT id FROM library_dir WHERE library_id = ? AND role = 'library' AND enabled = 1 ORDER BY id LIMIT 1",
+            )
+            .bind(library.raw())
+            .fetch_optional(self.reader())
+            .await?;
+            Ok(self.library_dirs().await?.into_iter().find(|d| Some(d.id.raw()) == first))
+        })
+        .await
+    }
+
+    /// The library the change of files `uuid` takes songs into from another; `None` for one within a library.
+    pub async fn moves_into(&self, uuid: &str) -> Result<Option<String>> {
+        let name = "SELECT l.name FROM library_op o JOIN library_op_item i ON i.op_id = o.id
+                    JOIN library_dir d ON d.id = json_extract(i.change, '$.into') JOIN library l ON l.id = d.library_id
+                    WHERE o.uuid = ? LIMIT 1";
+        Ok(over_all(async { sqlx::query_scalar(name).bind(uuid).fetch_optional(self.reader()).await }).await?)
+    }
+
+    /// The public ids of the newest changes that took songs from one library to another.
+    pub async fn moves_between_libraries(&self, limit: u32) -> Result<Vec<String>> {
+        let ids = "SELECT o.uuid FROM library_op o WHERE o.kind = 'file_move' AND o.state <> 'planned' AND EXISTS (
+                     SELECT 1 FROM library_op_item i WHERE i.op_id = o.id AND json_extract(i.change, '$.into') IS NOT NULL)
+                   ORDER BY o.id DESC LIMIT ?";
+        Ok(over_all(async { sqlx::query_scalar(ids).bind(limit).fetch_all(self.reader()).await }).await?)
+    }
+
+    /// The folders of every library.
+    pub async fn all_lib_dirs(&self) -> Result<LibDirs> {
+        over_all(self.lib_dirs()).await
     }
 
     /// Every library, the server's first one first.

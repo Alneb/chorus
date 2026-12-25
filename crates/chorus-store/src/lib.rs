@@ -232,7 +232,9 @@ pub use merge::{
     StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
-pub use own_library::{Asker, LibraryChange, LibraryOverview, LibraryRow, current as current_library, pass_on, within};
+pub use own_library::{
+    Asker, LibraryChange, LibraryOverview, LibraryRow, current as current_library, over_all, pass_on, within,
+};
 pub use past_queue::PastQueue;
 pub use picture::{KeptPicture, NewPicture, PictureOf};
 pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};

@@ -85,10 +85,12 @@ async fn narrow(conn: &mut SqliteConnection, library: LibraryId) -> Result<(), s
         format!("CREATE TEMP VIEW library_dir AS SELECT * FROM main.library_dir WHERE id IN ({dirs})"),
         format!("CREATE TEMP VIEW file AS SELECT * FROM main.file WHERE dir_id IN ({dirs})"),
         format!("CREATE TEMP VIEW download AS SELECT * FROM main.download WHERE library_id = {l}"),
-        // A change of files, and what it says of each: another library's paths are in it.
+        // A change of files, and what it says of each: another library's paths are in it. Files that went from one
+        // library to another are the administrators' business.
         format!(
             "CREATE TEMP VIEW library_op AS SELECT * FROM main.library_op o
-             WHERE NOT EXISTS (SELECT 1 FROM main.library_op_item i WHERE i.op_id = o.id AND i.dir_id NOT IN ({dirs}))"
+             WHERE NOT EXISTS (SELECT 1 FROM main.library_op_item i WHERE i.op_id = o.id
+                                 AND (i.dir_id NOT IN ({dirs}) OR json_extract(i.change, '$.into') IS NOT NULL))"
         ),
         format!(
             "CREATE TEMP VIEW copy AS SELECT * FROM main.copy c

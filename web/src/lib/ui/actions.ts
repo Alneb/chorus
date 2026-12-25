@@ -413,7 +413,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       attempt(own(s), "Asking the server to download…");
       return;
     case "give":
-      attempt(tracksOf(s).then((tracks) => { giving.choose(e, tracks); }));
+      attempt(tracksOf(s).then((tracks) => { giving.choose(e, tracks, s.kind === "album" ? { kind: "release", id: s.album.id } : undefined); }));
       return;
     case "downloadAll":
       if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));

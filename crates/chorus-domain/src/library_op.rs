@@ -45,9 +45,11 @@ pub enum ItemChange {
     Tags {
         changes: Vec<TagChange>,
     },
-    /// To another place in the same library directory.
+    /// To another place in the same library directory, or in the one `into` names.
     Move {
         to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<i64>,
         /// What goes with it: its lyrics, and the folder's pictures and logs with the last song of
         /// the folder.
         #[serde(default)]
@@ -55,7 +57,7 @@ pub enum ItemChange {
     },
 }
 
-/// A file that goes with a song. Both paths are in the library directory.
+/// A file that goes with a song. Each path is in the library directory of the song's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Beside {

@@ -48,7 +48,14 @@ are, and nobody may use it any more.
 ## Putting songs into another library
 
 An administrator chooses **Put into another library…** in the menu of songs, an album, an artist or a playlist (web and
-desktop). The songs go through the downloads, and are copied as described below.
+desktop), a library, and whether to copy or to move them.
+
+- **Copy**: the songs go through the downloads, and are copied as described below.
+- **Move**: their files leave the administrator's own library for the first folder of the other one, under the names they
+  have, with their lyrics and with an album's covers and logs once all its songs go. chorus says first how many go and which
+  can't, and why: a name taken there, a space limit, a folder it may not write in. The songs stay the same songs, with
+  their listens and ratings. **Undo**, or **Put them back** under **Tidy up › Files**, brings them back. Only
+  administrators are shown such a move.
 
 ## A limit on its space
 
@@ -90,7 +97,7 @@ into the library of who copies it.
 
 ## Limitations
 
-- Putting songs into another library copies them. chorus deletes no files, so to move songs, delete them from the first
-  library's folder yourself afterwards; the next scan notices [G-041].
+- Songs are moved out of the library of the administrator who asks, not out of a third one [G-041].
+- Who loved a moved song and has chorus keep every loved song gets it downloaded again.
 - A space limit counts files as last scanned, so uploads of the last minute can go past it.
 - Files that share their space on the disk each count in full.

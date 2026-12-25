@@ -14,10 +14,12 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::path_rules::PathRules;
 use chorus_domain::user::UserName;
 use chorus_store::testutil::{DIR, add_file, artist, file, store_with_lib};
-use chorus_store::{FileSeen, FiledAt, NewStream, OpItem, OpRow, Outcome, Store, TrackPlace};
+use chorus_store::{
+    FileScope, FileSeen, FiledAt, LibraryChange, NewStream, OpItem, OpRow, Outcome, Store, TrackPlace, within,
+};
 
 use super::disk::may_write;
-use super::moves::{apply, plan, undo};
+use super::moves::{apply, plan, plan_into, undo};
 use super::ops::{OpError, recover};
 use super::rewrite::copy_path;
 use crate::scanner::Scanner;
@@ -132,6 +134,17 @@ impl Bench {
         std::fs::set_permissions(self.lib.join(folder), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    /// The edition the file `file` is on.
+    async fn release_of(&self, file: i64) -> chorus_domain::id::ReleaseId {
+        for song in self.store.tracks_page(100, 0).await.unwrap() {
+            let files = self.store.files_in(FileScope::Release(song.album_id)).await.unwrap();
+            if files.iter().any(|f| f.file == file) {
+                return song.album_id;
+            }
+        }
+        panic!("no edition has file {file}")
+    }
+
     async fn begin(&self, op: &OpRow) {
         let mut tx = self.store.write().await.unwrap();
         tx.start_library_op(op.id, &op.plan_hash).await.unwrap();
@@ -197,6 +210,83 @@ async fn the_preview_knows_what_the_disk_refuses() {
     }
     let done = apply(&b.store, &op.uuid, &op.plan_hash).await.unwrap();
     assert_eq!((done.counts.done, done.counts.failed), (op.counts.planned, 0));
+}
+
+/// Songs go to another library's folder with what lies beside them, stay what they were, and come back. Neither
+/// library's readers are shown the log of it.
+#[tokio::test]
+async fn songs_go_to_another_library_and_back() {
+    let b =
+        Bench::new(&["In/Al/One.wav", "In/Al/Two.wav", "In/B/Three.wav"], &["In/Al/One.lrc", "In/Al/cover.jpg"]).await;
+    let before = b.files();
+    let theirs = b.lib.parent().unwrap().join("theirs");
+    std::fs::create_dir(&theirs).unwrap();
+    let library = b.store.add_library("Theirs").await.unwrap();
+    let mut tx = b.store.write().await.unwrap();
+    let dir = tx.add_dir_of(Some(library), theirs.to_str().unwrap(), "Theirs").await.unwrap();
+    tx.commit().await.unwrap();
+    let mine = b.store.work_of_first();
+    let known = b.store.known_paths().await.unwrap();
+    let file = |path: &str| known.iter().find(|k| k.path == path).unwrap().file;
+    let album = [FileScope::Release(b.release_of(file("In/Al/One.wav")).await)];
+
+    let op = within(mine, plan_into(&b.store, b.user, &album, library)).await.unwrap();
+    assert_eq!((op.counts.planned, op.counts.refused), (2, 0));
+    let log = b.store.library_op_items(op.id, None, None, 10).await.unwrap();
+    assert!(log.iter().all(|i| matches!(i.item.change, ItemChange::Move { into: Some(d), .. } if d == dir.raw())));
+    let op = apply(&b.store, &op.uuid, &op.plan_hash).await.unwrap();
+    assert_eq!((op.counts.done, op.counts.failed), (2, 0));
+    assert_eq!(b.files(), ["In/B/Three.wav"]);
+    for there in ["In/Al/One.wav", "In/Al/Two.wav", "In/Al/One.lrc", "In/Al/cover.jpg"] {
+        assert!(theirs.join(there).is_file(), "{there}");
+    }
+    let now = b.store.known_paths().await.unwrap();
+    let one = now.iter().find(|k| k.path == "In/Al/One.wav").unwrap();
+    assert_eq!((one.file, one.dir), (file("In/Al/One.wav"), dir), "the same file, in the other library");
+    let there = b.store.work_of(library);
+    assert_eq!(
+        within(there, b.store.known_paths()).await.unwrap().iter().filter(|k| k.path.ends_with(".wav")).count(),
+        2
+    );
+    for reader in [mine, there] {
+        assert_eq!(within(reader, b.store.library_op(&op.uuid)).await.unwrap(), None);
+    }
+    assert_eq!(b.store.moves_into(&op.uuid).await.unwrap().as_deref(), Some("Theirs"));
+    assert_eq!(b.store.moves_between_libraries(9).await.unwrap(), [op.uuid.clone()]);
+
+    let back = b.undo(&op.uuid).await.unwrap();
+    assert_eq!((back.counts.done, back.counts.failed), (2, 0));
+    assert_eq!(b.files(), before);
+    assert!(!theirs.join("In").exists(), "its empty folders are gone");
+}
+
+/// Songs that don't fit under the other library's limit stay, and so do those whose name is taken there.
+#[tokio::test]
+async fn songs_stay_where_another_library_has_no_room() {
+    let b = Bench::new(&["In/Al/One.wav"], &[]).await;
+    let theirs = b.lib.parent().unwrap().join("theirs");
+    std::fs::create_dir_all(theirs.join("In/Al")).unwrap();
+    let library = b.store.add_library("Theirs").await.unwrap();
+    let all = [FileScope::Everything];
+    let mine = b.store.work_of_first();
+    let none = within(mine, plan_into(&b.store, b.user, &all, library)).await.unwrap_err();
+    assert!(none.to_string().contains("has no folder"), "{none}");
+    let limit = async |bytes: u64| {
+        let mut tx = b.store.write().await.unwrap();
+        let change = LibraryChange { space_limit: Some(Some(bytes)), ..Default::default() };
+        tx.set_library(library, change).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let mut tx = b.store.write().await.unwrap();
+    tx.add_dir_of(Some(library), theirs.to_str().unwrap(), "Theirs").await.unwrap();
+    tx.commit().await.unwrap();
+    limit(1).await;
+    let full = within(mine, plan_into(&b.store, b.user, &all, library)).await.unwrap_err();
+    assert!(full.to_string().contains("space limit"), "{full}");
+    limit(u64::from(u32::MAX)).await;
+    std::fs::write(theirs.join("In/Al/One.wav"), "another").unwrap();
+    let op = within(mine, plan_into(&b.store, b.user, &all, library)).await.unwrap();
+    assert_eq!((op.counts.planned, op.counts.refused), (0, 1));
 }
 
 /// "Unknown artist" stands in for a name nobody gave: no folder is made of it.

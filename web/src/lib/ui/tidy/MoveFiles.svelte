@@ -116,7 +116,7 @@
       <h3>Moved before</h3>
       <ul>
         {#each past as p (p.id)}
-          <li><span class="what"><span>{count(p.done, "file")}</span><small>{ago(p.created_at)}{canUndo(p) || p.state === "running" ? "" : ", put back"}</small></span>
+          <li><span class="what"><span>{count(p.done, "file")}{p.into === undefined ? "" : ` to ${p.into}`}</span><small>{ago(p.created_at)}{canUndo(p) || p.state === "running" ? "" : ", put back"}</small></span>
             {#if canUndo(p)}<button type="button" class="quiet small" onclick={() => { notices.attempt(plan.undo(p)); }}>Put them back</button>{/if}</li>
         {/each}
       </ul>

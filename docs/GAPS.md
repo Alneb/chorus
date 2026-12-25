@@ -137,7 +137,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
-| G-041 | partial | M1 | F | Members can have a library of their own. An administrator can copy songs into another library. Missing: taking them out of the first one. | [LIBRARIES](design/LIBRARIES.md) |
+| G-041 | partial | M1 | F | Members can have a library of their own. An administrator can copy or move songs into another library. Missing: moving them out of a third one. | [LIBRARIES](design/LIBRARIES.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | partial | M9 | F | On the web and the phone a playlist can be kept at ListenBrainz, and a public ListenBrainz playlist followed. This was not tried against the real ListenBrainz, and the terminal app only shows a followed one. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |

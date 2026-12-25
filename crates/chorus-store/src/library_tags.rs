@@ -163,6 +163,11 @@ impl Store {
         Ok(sqlx::query_as("SELECT id AS file, dir_id AS dir, path FROM file").fetch_all(self.reader()).await?)
     }
 
+    /// [`Self::known_paths`], those of every library.
+    pub async fn all_known_paths(&self) -> Result<Vec<KnownPath>> {
+        crate::own_library::over_all(self.known_paths()).await
+    }
+
     /// Where a file is now, in its directory, and as what the index knows it.
     pub async fn indexed_as(&self, file: i64) -> Result<Option<(String, FileFingerprint)>> {
         let row: Option<(String, i64, i64)> = sqlx::query_as("SELECT path, size, mtime_ms FROM file WHERE id = ?")

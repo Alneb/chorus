@@ -2,6 +2,7 @@
 //! (`file.audio_hash`) and its Chromaprint fingerprint (`copy.fingerprint`), and the files a scan
 //! may have found again at another path [G-195] (docs/design/FINGERPRINTS.md).
 
+use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::path::{FileLoc, LibPath};
@@ -197,12 +198,19 @@ impl WriteTx {
     }
 
     /// A lyrics file is at `to` now: its row and the lyrics read from it stay with the song.
-    pub async fn beside_moved(&mut self, dir: LibraryDirId, from: &LibPath, to: &LibPath) -> Result<()> {
+    pub async fn beside_moved(
+        &mut self,
+        dir: LibraryDirId,
+        from: &LibPath,
+        into: LibraryDirId,
+        to: &LibPath,
+    ) -> Result<()> {
         let (from, to_path) = (crate::library::path_str(from)?, crate::library::path_str(to)?);
-        let root = self.ensure_root(dir.raw(), to).await?.map(|r| r.0);
+        let root = self.ensure_root(into.raw(), to).await?.map(|r| r.0);
         sqlx::query(
-            "UPDATE OR IGNORE file SET path = ?, root_id = ? WHERE dir_id = ? AND path = ? AND kind <> 'audio'",
+            "UPDATE OR IGNORE file SET dir_id = ?, path = ?, root_id = ? WHERE dir_id = ? AND path = ? AND kind <> 'audio'",
         )
+        .bind(into.raw())
         .bind(to_path)
         .bind(root)
         .bind(dir.raw())
@@ -218,9 +226,35 @@ impl WriteTx {
         let path = crate::library::path_str(to)?;
         let d = dir.raw();
         let root = self.ensure_root(d, to).await?.map(|r| r.0);
+        let left: bool = sqlx::query_scalar(
+            "SELECT o.library_id IS NOT n.library_id FROM file f JOIN library_dir o ON o.id = f.dir_id
+             JOIN library_dir n ON n.id = ?1 WHERE f.id = ?2",
+        )
+        .bind(d)
+        .bind(file)
+        .fetch_optional(self.conn())
+        .await?
+        .unwrap_or(false);
         sqlx::query!("UPDATE file SET dir_id = ?, path = ?, root_id = ? WHERE id = ?", d, path, root, file)
             .execute(self.conn())
             .await?;
+        if left { self.changed_libraries(file).await } else { Ok(()) }
+    }
+
+    /// The song of `file` left one library and is another's now: both have it told anew.
+    async fn changed_libraries(&mut self, file: i64) -> Result<()> {
+        let songs: Vec<(i64, Option<i64>)> =
+            sqlx::query_as("SELECT DISTINCT recording_id, track_id FROM copy WHERE file_id = ?")
+                .bind(file)
+                .fetch_all(self.conn())
+                .await?;
+        for (song, track) in songs {
+            self.record(Change::Recording { id: Id::from_raw(song), op: Op::Upsert });
+            self.record(Change::Assets { recording: Id::from_raw(song) });
+            if let Some(track) = track {
+                self.record_album_of(track).await?;
+            }
+        }
         Ok(())
     }
 }

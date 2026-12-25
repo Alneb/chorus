@@ -369,6 +369,27 @@ async fn an_administrator_puts_songs_into_anothers_library() {
     assert_eq!(list(&t.anns).await, json!([]));
 }
 
+/// An administrator moves songs into somebody's library and sees the log of it; whose library it went to is told of no
+/// other's files, and may not take it back.
+#[tokio::test]
+async fn an_administrator_alone_moves_songs_between_libraries() {
+    let t = Two::new().await;
+    let libraries = json_of(&t.ask(&t.anns, "GET", "/api/admin/libraries", None).await.1)["libraries"].clone();
+    let hers = t.hers().await["recording"].clone();
+    let body = Some(json!({"of": [{"kind": "recording", "id": hers}], "library": libraries[1]["id"]}));
+    let mut tx = t.store.write().await.unwrap();
+    assert!(tx.set_curator(t.ben, true).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(t.ask(&t.bens, "POST", "/api/moves", body.clone()).await.0, StatusCode::FORBIDDEN);
+    let (status, plan) = t.ask(&t.anns, "POST", "/api/moves", body).await;
+    assert_eq!((status, &json_of(&plan)["into"]), (StatusCode::CREATED, &json!("Ben's")), "{plan}");
+    let at = format!("/api/moves/{}", json_of(&plan)["id"].as_str().unwrap());
+    let (status, page) = t.ask(&t.anns, "GET", &at, None).await;
+    assert_eq!((status, json_of(&page)["files"].as_array().unwrap().len()), (StatusCode::OK, 1), "{page}");
+    assert_eq!(t.ask(&t.bens, "GET", &at, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.ask(&t.bens, "POST", &format!("{at}/undo"), None).await.0, StatusCode::NOT_FOUND);
+}
+
 /// Who has a library of their own adds to it without a right to change what everybody sees.
 #[tokio::test]
 async fn one_adds_to_ones_own_library_only() {

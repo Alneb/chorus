@@ -497,7 +497,7 @@ fn text(path: &LibPath) -> String {
 
 /// Whether a file that went in two moves was only given back the second: it lies where the first, `i`, had put it.
 async fn half_back(store: &Store, i: &OpItem, starts: &HashSet<(i64, String)>) -> Result<bool, OpError> {
-    let ItemChange::Move { to, .. } = &i.item.change else { return Ok(false) };
+    let ItemChange::Move { to, into: None, .. } = &i.item.change else { return Ok(false) };
     if !starts.contains(&(i.item.file, to.clone())) {
         return Ok(false);
     }
@@ -756,7 +756,7 @@ impl Dirs {
     pub(super) async fn place(&mut self, store: &Store, dir: LibraryDirId, path: &LibPath) -> Result<FileLoc, OpError> {
         let dirs = match &mut self.0 {
             Some(d) => d,
-            none => none.insert(store.lib_dirs().await?),
+            none => none.insert(store.all_lib_dirs().await?),
         };
         dirs.locate(dir, path).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
     }

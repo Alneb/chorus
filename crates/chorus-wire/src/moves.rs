@@ -18,6 +18,9 @@ pub struct MoveIn {
     /// Rules to try; without them the saved ones.
     #[serde(default)]
     pub rules: Option<String>,
+    /// Put them into this library, under the names they have; for administrators.
+    #[serde(default)]
+    pub library: Option<chorus_domain::id::LibraryUid>,
 }
 
 /// `POST /api/moves/{id}/apply`.
@@ -61,6 +64,9 @@ pub struct MoveRulesChecked {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MoveDto {
     pub id: String,
+    /// The library it takes songs into, where they come from another; only administrators see such moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into: Option<String>,
     pub state: OpState,
     pub plan_hash: String,
     pub created_at: UnixMs,

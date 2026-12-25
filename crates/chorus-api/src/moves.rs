@@ -8,14 +8,16 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind};
 use chorus_domain::path_rules::{DEFAULT_RULES, PathRules};
-use chorus_domain::scope::CurateScope;
+use chorus_domain::scope::{CurateScope, Scope};
 use chorus_services::library_files::ops::OpError;
 use chorus_services::model::{OpItem, OpRow};
+use chorus_services::over_all;
 use chorus_wire::moves::{MoveApply, MoveDto, MoveFileDto, MoveIn, MovePage, MoveRules, MoveRulesChecked, MoveRulesIn};
 use serde::Deserialize;
 use tracing::warn;
 
 use crate::extract::Json;
+use crate::found::named;
 use crate::service_call::service_err;
 use crate::tag_writes::scope;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -41,9 +43,11 @@ fn op_err(e: OpError) -> ApiError {
     }
 }
 
-fn dto(op: OpRow) -> MoveDto {
+/// `op`, with the library it takes songs into where that is another.
+fn dto(op: OpRow, into: Option<String>) -> MoveDto {
     let n = op.counts;
     MoveDto {
+        into,
         id: op.uuid,
         state: op.state,
         plan_hash: op.plan_hash,
@@ -63,22 +67,54 @@ fn dto(op: OpRow) -> MoveDto {
 fn file(i: OpItem) -> MoveFileDto {
     let from = i.item.path.as_path().to_string_lossy().into_owned();
     let (to, beside) = match i.item.change {
-        ItemChange::Move { to, beside } => (to, beside),
+        ItemChange::Move { to, beside, .. } => (to, beside),
         ItemChange::Tags { .. } => (from.clone(), Vec::new()),
     };
     MoveFileDto { from, to, state: i.item.state, note: i.item.note, beside }
 }
 
-/// The newest moves, previews left out.
+/// Run `work` on the move `id`, one between two libraries as the administrator of both sees it. Everybody else has none
+/// of those.
+async fn on<T>(
+    auth: &Authed<CurateScope>,
+    state: &ApiState,
+    id: &str,
+    work: impl Future<Output = Result<T, ApiError>>,
+) -> Result<(T, Option<String>), ApiError> {
+    let into = if auth.principal.allows(Scope::Admin) {
+        state.svc().moves().moves_into(id).await.map_err(service_err)?
+    } else {
+        None
+    };
+    let done = if into.is_some() { over_all(work).await? } else { work.await? };
+    Ok((done, into))
+}
+
+/// The newest moves, previews left out. An administrator's list has those between two libraries too.
 #[utoipa::path(get, path = "/api/moves", tag = "curation", operation_id = "moves",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = [MoveDto]), (status = 403, body = ErrorBody)))]
 pub async fn list(
-    _auth: Authed<CurateScope>,
+    auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<MoveDto>>, ApiError> {
-    let ops = state.svc().moves().library_ops(OpKind::FileMove, RECENT).await.map_err(service_err)?;
-    Ok(Json(ops.into_iter().map(dto).collect()))
+    let moves = state.svc().moves();
+    let mut out: Vec<MoveDto> = Vec::new();
+    if auth.principal.allows(Scope::Admin) {
+        for op in moves.between_libraries(RECENT).await.map_err(service_err)? {
+            let into = moves.moves_into(&op.uuid).await.map_err(service_err)?;
+            out.push(dto(op, into));
+        }
+    }
+    let ops = moves.library_ops(OpKind::FileMove, RECENT).await.map_err(service_err)?;
+    for op in ops {
+        // On a server with one library nothing is kept from this list.
+        if out.iter().all(|o| o.id != op.uuid) {
+            out.push(dto(op, None));
+        }
+    }
+    out.sort_by_key(|o| std::cmp::Reverse(o.created_at));
+    Ok(Json(out))
 }
 
 /// The rules that say where files belong, the ones chorus comes with, and those kept under a name.
@@ -105,7 +141,7 @@ pub async fn check(_auth: Authed<CurateScope>, Json(body): Json<MoveRulesIn>) ->
     })
 }
 
-/// See where the rules put these files. Nothing is moved; a preview not applied is forgotten after a
+/// See where the rules put these files, or, with a `library`, what goes to that one. Nothing is moved; a preview not applied is forgotten after a
 /// day. The whole library takes a while.
 #[utoipa::path(post, path = "/api/moves", tag = "curation", operation_id = "preview_move",
     request_body = MoveIn, security(("device_key" = ["curate"]), ("session" = [])),
@@ -120,6 +156,20 @@ pub async fn preview(
     if body.of.len() > MOST_REFS {
         return Err(ApiError::Invalid(format!("at most {MOST_REFS} songs or albums at once")));
     }
+    if let Some(uid) = body.library {
+        if !auth.principal.allows(Scope::Admin) {
+            return Err(ApiError::Forbidden(Scope::Admin));
+        }
+        let library = named(&state, uid, "library").await?;
+        let mut scopes = Vec::with_capacity(body.of.len());
+        for of in body.of {
+            scopes.push(scope(&state, of).await?);
+        }
+        let moves = state.svc().moves();
+        let op = moves.plan_into(auth.principal.user().id, &scopes, library).await.map_err(op_err)?;
+        let into = moves.moves_into(&op.uuid).await.map_err(service_err)?;
+        return Ok((StatusCode::CREATED, Json(dto(op, into))));
+    }
     let rules = match body.rules {
         Some(text) => PathRules::parse(&text).map_err(|e| ApiError::Invalid(e.to_string()))?,
         None => state.svc().moves().rules().await.map_err(service_err)?,
@@ -129,7 +179,7 @@ pub async fn preview(
         scopes.push(scope(&state, of).await?);
     }
     let op = state.svc().moves().plan(auth.principal.user().id, &scopes, &rules).await.map_err(op_err)?;
-    Ok((StatusCode::CREATED, Json(dto(op))))
+    Ok((StatusCode::CREATED, Json(dto(op, None))))
 }
 
 /// Which files of a move, and where the page starts.
@@ -147,17 +197,22 @@ pub struct Which {
     params(("id" = String, Path), Which), security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = MovePage), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get(
-    _auth: Authed<CurateScope>,
+    auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
     Query(q): Query<Which>,
 ) -> Result<Json<MovePage>, ApiError> {
-    let op = state.svc().moves().library_op(&id).await.map_err(service_err)?;
-    let op = op.filter(|o| o.kind == OpKind::FileMove).ok_or(ApiError::NotFound("move"))?;
-    let items = state.svc().moves().library_op_items(op.id, q.state, q.after, PAGE).await.map_err(service_err)?;
+    let moves = state.svc().moves();
+    let read = async {
+        let op = moves.library_op(&id).await.map_err(service_err)?;
+        let op = op.filter(|o| o.kind == OpKind::FileMove).ok_or(ApiError::NotFound("move"))?;
+        let items = moves.library_op_items(op.id, q.state, q.after, PAGE).await.map_err(service_err)?;
+        Ok((op, items))
+    };
+    let ((op, items), into) = on(&auth, &state, &id, read).await?;
     let full = u32::try_from(items.len()).is_ok_and(|n| n == PAGE);
     let next = items.last().filter(|_| full).map(|i| i.seq);
-    Ok(Json(MovePage { it: dto(op), files: items.into_iter().map(file).collect(), next }))
+    Ok(Json(MovePage { it: dto(op, into), files: items.into_iter().map(file).collect(), next }))
 }
 
 /// Do a preview, in the background. A file changed since, or whose new place was taken, stays.
@@ -167,13 +222,14 @@ pub async fn get(
     responses((status = 202, body = MoveDto), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "a running scan, a read-only library, or not the preview that was seen")))]
 pub async fn apply(
-    _auth: Authed<CurateScope>,
+    auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
     Json(body): Json<MoveApply>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
-    let op = state.scans.move_files(&id, &body.plan_hash).await.map_err(op_err)?;
-    Ok((StatusCode::ACCEPTED, Json(dto(op))))
+    let begin = async { state.scans.move_files(&id, &body.plan_hash).await.map_err(op_err) };
+    let (op, into) = on(&auth, &state, &id, begin).await?;
+    Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
 }
 
 /// Put back what a move moved, in the background: all its files, or none when one was changed since.
@@ -187,6 +243,7 @@ pub async fn undo(
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
-    let op = state.scans.take_back_moves(auth.principal.user().id, &id).await.map_err(op_err)?;
-    Ok((StatusCode::ACCEPTED, Json(dto(op))))
+    let begin = async { state.scans.take_back_moves(auth.principal.user().id, &id).await.map_err(op_err) };
+    let (op, into) = on(&auth, &state, &id, begin).await?;
+    Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
 }

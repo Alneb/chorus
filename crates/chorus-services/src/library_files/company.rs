@@ -105,7 +105,9 @@ struct Leaving {
 /// Where an album's own files go, and with which song.
 struct Trip {
     root: PathBuf,
-    /// The folder they are in, in the library directory; the same with `to`.
+    /// The library directory they go to.
+    into: PathBuf,
+    /// The folder they are in, in `root`; `to` is in `into`.
     old: String,
     to: String,
     last: usize,
@@ -127,12 +129,11 @@ pub(super) fn company(drafts: &mut [Draft], order: &[usize], folders: &mut Folde
     for (turn, n) in order.iter().enumerate() {
         let d = &mut drafts[*n];
         let Some(to) = d.goes().map(str::to_owned) else { continue };
-        let root = d.f.at.dir().as_path().to_owned();
-        let from_folder = root.join(folder(&d.path));
+        let from_folder = d.f.at.dir().as_path().join(folder(&d.path));
         let own = name(&d.path).to_owned();
         for words in lyrics_of(&own, &folders.get(&from_folder).names) {
             let target = within(folder(&to), &format!("{}{}", stem(name(&to)), &words[stem(&own).len()..]));
-            if names.gone.insert(from_folder.join(&words)) && names.new.insert(root.join(&target)) {
+            if names.gone.insert(from_folder.join(&words)) && names.new.insert(d.root().join(&target)) {
                 d.beside.push(Beside { from: within(folder(&d.path), &words), to: target });
             }
         }
@@ -160,8 +161,9 @@ pub(super) fn company(drafts: &mut [Draft], order: &[usize], folders: &mut Folde
 fn trip(d: &Draft, l: &Leaving) -> Option<Trip> {
     let to = l.to.iter().next().filter(|_| l.to.len() == 1)?.clone();
     let old = folder(&d.path).to_owned();
+    let (root, into) = (d.f.at.dir().as_path().to_owned(), d.root().to_owned());
     // The library's own top is no album's folder.
-    (to != old && !old.is_empty()).then(|| Trip { root: d.f.at.dir().as_path().to_owned(), old, to, last: l.last })
+    ((to != old || root != into) && !old.is_empty()).then(|| Trip { root, into, old, to, last: l.last })
 }
 
 /// The folders whose songs are all in disc folders that leave for one album.
@@ -188,8 +190,9 @@ fn discs(left: &BTreeMap<PathBuf, Leaving>, drafts: &[Draft], folders: &mut Fold
         // One folder for all the discs, or one for each in the same album folder.
         let to = if to.len() > 1 && to.iter().all(|t| disc_folder(name(t)).is_some()) { up } else { to };
         let Some(to) = to.iter().next().filter(|t| to.len() == 1 && !t.is_empty()) else { continue };
-        if whole && !old.is_empty() && *to != old {
-            out.push(Trip { root: d.f.at.dir().as_path().to_owned(), old, to: (*to).to_owned(), last: l.last });
+        let (root, into) = (d.f.at.dir().as_path().to_owned(), d.root().to_owned());
+        if whole && !old.is_empty() && (*to != old || root != into) {
+            out.push(Trip { root, into, old, to: (*to).to_owned(), last: l.last });
         }
     }
     out
@@ -205,7 +208,7 @@ fn take(t: &Trip, drafts: &mut [Draft], folders: &mut Folders, names: &mut Names
     }
     for (old, to) in from_to {
         for file in folders.get(&t.root.join(&old)).names.iter().filter(|n| goes_along(n)) {
-            let (from, target) = (t.root.join(&old).join(file), t.root.join(&to).join(file));
+            let (from, target) = (t.root.join(&old).join(file), t.into.join(&to).join(file));
             if !names.gone.contains(&from) && !taken(&target) && names.new.insert(target) {
                 names.gone.insert(from);
                 drafts[t.last].beside.push(Beside { from: within(&old, file), to: within(&to, file) });
@@ -219,7 +222,7 @@ fn remains(last: usize, drafts: &mut [Draft], folders: &mut Folders, names: &Nam
     let d = &drafts[last];
     let from = d.f.at.dir().as_path().join(folder(&d.path));
     // Renamed where they are, or at the library's top: nothing is left alone there.
-    if folder(&d.path).is_empty() || d.goes().map(folder) == Some(folder(&d.path)) {
+    if folder(&d.path).is_empty() || d.into.is_none() && d.goes().map(folder) == Some(folder(&d.path)) {
         return;
     }
     remains_in(&from, last, drafts, folders, names);
