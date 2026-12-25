@@ -49,7 +49,7 @@ import uniffi.chorus.Song
 
 /** The parts of a thing's menu, the same everywhere and as on the web (web/src/lib/actions/model.ts): the usual ones
  *  as icons on top, the rest under these names, what can't be taken back last. */
-enum class Group(val says: String) { QUICK(""), PLAY("Play"), LIBRARY("Library"), GO("Go to"), MORE("More"), LAST("") }
+enum class Group(val says: String) { QUICK(""), PLAY("Play"), GO("Go to"), LIBRARY("Library"), MORE("More"), LAST("") }
 
 data class Choice(
   val glyph: Glyph,

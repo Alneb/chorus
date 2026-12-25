@@ -7,6 +7,7 @@
   import Cover from "./Cover.svelte";
   import { isGap, type Gap } from "./gap";
   import Heart from "./Heart.svelte";
+  import Guess from "./Guess.svelte";
   import Icon from "./Icon.svelte";
   import Latin from "./Latin.svelte";
   import { albumTo, artistTo, songTo } from "./links";
@@ -63,7 +64,7 @@
   </span>
   {#if has("artist") || has("cover")}
     <small class="cut">
-      <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<button type="button" class="doubt" tabindex="-1" title="This is the best guess. See what else it could be." aria-label="The best guess: see what else it could be" onclick={(e) => { e.stopPropagation(); doubt(e); }}>?</button>{/if}
+      <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<Guess title={t.title} open={doubt} skipped />{/if}
     </small>
   {/if}
 </span>
@@ -84,14 +85,6 @@
 {/if}
 
 <style>
-  .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
-  }
   .soft {
     color: var(--ink-soft);
   }

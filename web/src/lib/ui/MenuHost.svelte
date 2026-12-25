@@ -85,7 +85,7 @@
     min-width: 264px;
     max-width: 320px;
     /* As long as the room it has; with little, it opens upwards. */
-    max-height: min(560px, 80vh, max(320px, var(--bits-dropdown-menu-content-available-height, 80vh)));
+    max-height: min(calc(100vh - 16px), max(320px, var(--bits-dropdown-menu-content-available-height, 80vh)));
     overflow: auto;
     padding: 6px;
     border: 1px solid var(--line);

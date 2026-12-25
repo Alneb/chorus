@@ -204,6 +204,11 @@ async fn suggest(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>, user
         let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
         recommend.prepare_albums(&whole, user, now).await?;
     }
+    let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+    let pictures = recommend.look_again(&whole, user, now).await?;
+    if pictures > 0 {
+        info!(user = user.raw(), pictures, "covers of suggestions found on another look");
+    }
     Ok(())
 }
 

@@ -85,15 +85,19 @@ fn suggested_dto(shown: &Shown<'_>, s: SuggestedArtist) -> SuggestedArtistDto {
 }
 
 /// Nothing is asked of a provider here: the day's albums were found in the background, their
-/// covers with them.
-fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
-    // The picture found with it, else its record's (a catalogue album: the file's own picture).
+/// covers with them. One that has none may be here with its cover.
+async fn album_to_try_dto(state: &ApiState, urls: &Urls, a: AlbumToTry) -> SuggestedAlbumDto {
+    let cover_url = match &a.thumbnail {
+        Some(picture) => found_path(&state.key, picture),
+        None => cover_here(state, urls, &a.artist, &a.title).await,
+    };
+    // Else its record's (a catalogue album: the file's own picture).
     let record = || match a.at.parse() {
         Ok(AlbumAt::Record(r)) => record_path(&state.key, &r),
         Ok(AlbumAt::Ours(_) | AlbumAt::Provider(_)) | Err(_) => None,
     };
     SuggestedAlbumDto {
-        cover_url: a.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture)).or_else(record),
+        cover_url: cover_url.or_else(record),
         at: a.at,
         title: a.title,
         artist: a.artist,
@@ -102,8 +106,25 @@ fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
     }
 }
 
-fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
-    let cover_url = s.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture));
+async fn albums_to_try_dto(state: &ApiState, urls: &Urls, albums: Vec<AlbumToTry>) -> Vec<SuggestedAlbumDto> {
+    let mut out = Vec::with_capacity(albums.len());
+    for a in albums {
+        out.push(album_to_try_dto(state, urls, a).await);
+    }
+    out
+}
+
+/// The cover of an edition of this name here. The page comes without it when it can't be read.
+async fn cover_here(state: &ApiState, urls: &Urls, artist: &str, title: &str) -> Option<String> {
+    let here = state.svc().recommend().cover_here(artist, title).await.ok()??;
+    urls.signed(state, SignedKind::Cover, here)
+}
+
+async fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
+    let cover_url = match &s.thumbnail {
+        Some(picture) => found_path(&state.key, picture),
+        None => cover_here(state, urls, &s.artist, s.album.as_deref().unwrap_or(&s.title)).await,
+    };
     let play = play_dto(state, urls, whole.play_to_try(&s, UnixMs(crate::now_ms())));
     FullTrackDto {
         disc: None,
@@ -148,15 +169,15 @@ pub async fn home(
 ) -> Result<Json<DiscoverHome>, ApiError> {
     let (user, now) = (auth.principal.user().id, UnixMs(crate::now_ms()));
     let svc = state.svc().recommend();
+    let urls = Urls::for_principal(&auth.principal);
     let mut shelves = Vec::new();
     let albums = svc.new_releases(user, now, SHELF).await.map_err(service_err)?;
     if !albums.is_empty() {
-        shelves.push(Shelf::NewReleases { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
+        shelves.push(Shelf::NewReleases { albums: albums_to_try_dto(&state, &urls, albums).await });
     }
     let albums = svc.coming_releases(user, now, SHELF).await.map_err(service_err)?;
     if !albums.is_empty() {
-        let albums = albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect();
-        shelves.push(Shelf::ComingReleases { albums });
+        shelves.push(Shelf::ComingReleases { albums: albums_to_try_dto(&state, &urls, albums).await });
     }
     let artists = svc.artists_to_try(state.ports.radio.map.as_ref(), user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
@@ -165,20 +186,21 @@ pub async fn home(
     }
     let albums = svc.albums_to_try(user, SHELF).await.map_err(service_err)?;
     if !albums.is_empty() {
-        shelves.push(Shelf::AlbumsForYou { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
+        shelves.push(Shelf::AlbumsForYou { albums: albums_to_try_dto(&state, &urls, albums).await });
     }
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
     let asked = svc.has_songs_from(state.ports.songs.as_ref(), user).await.map_err(service_err)?;
     let no_songs = songs.is_empty().then_some(if asked { NoSongs::NotYet } else { NoSongs::NoSource });
     if !songs.is_empty() {
-        let (whole, urls) = (whole(&state), Urls::for_principal(&auth.principal));
-        shelves.push(Shelf::SongsForYou {
-            songs: songs.into_iter().map(|s| song_to_try_dto(&state, &urls, &whole, s)).collect(),
-        });
+        let whole = whole(&state);
+        let mut shown = Vec::with_capacity(songs.len());
+        for s in songs {
+            shown.push(song_to_try_dto(&state, &urls, &whole, s).await);
+        }
+        shelves.push(Shelf::SongsForYou { songs: shown });
     }
     let songs = svc.songs_to_rediscover(user, now, SHELF).await.map_err(service_err)?;
     if !songs.is_empty() {
-        let urls = Urls::for_principal(&auth.principal);
         let songs = songs.iter().map(|h| HeardSong {
             track: track_dto(&state, &urls, &h.item),
             plays: h.plays,

@@ -11,6 +11,7 @@
   import { menu } from "./menu.svelte";
   import Cover from "./Cover.svelte";
   import Heart from "./Heart.svelte";
+  import Guess from "./Guess.svelte";
   import Icon from "./Icon.svelte";
   import { albumTo, onLink, songTo } from "./links";
   import Source from "./Source.svelte";
@@ -40,7 +41,7 @@
     start?: (t: Track) => void;
     /** Why it is proposed, in the place of the album; `all`: the same in full. */
     why?: { says: string; all: string } | undefined;
-    /** It is the best guess: a “?” says so, and shows what else it could be. */
+    /** It is the best guess: a “Guess” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
   const { title, artists, album = "", mark, note, why, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
@@ -89,7 +90,7 @@
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
     <span class="near"><Source streamed={mark} also={t?.also_streams} track={t?.id} /></span>
     </span>
-    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
+    <small class="cut">{artists.join(", ")}{#if doubt !== undefined}<Guess {title} open={doubt} />{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{:else if why !== undefined}<span class="soft cut album" title={why.all}>{why.says}</span>{/if}
   <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} also={t?.also_streams} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
@@ -130,14 +131,6 @@
   }
   .pic {
     position: relative;
-  }
-  .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
   }
   .number {
     display: grid;

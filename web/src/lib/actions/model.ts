@@ -72,8 +72,8 @@ export interface Can {
 
 /** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Menus.kt `Group`): the usual ones as icons on
  *  top, the rest under a name, what can't be taken back last. */
-type Section = "quick" | "play" | "library" | "go" | "more" | "last";
-export const SECTION_NAMES: Record<Section, string> = { quick: "", play: "Play", library: "Library", go: "Go to", more: "More", last: "" };
+type Section = "quick" | "play" | "go" | "library" | "more" | "last";
+export const SECTION_NAMES: Record<Section, string> = { quick: "", play: "Play", go: "Go to", library: "Library", more: "More", last: "" };
 interface Spec {
   label: string;
   icon?: IconName;
@@ -110,9 +110,9 @@ export const ACTIONS = {
   saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
   give: { label: "Put into another library…", icon: "albums", section: "library", asks: true },
   coming: { label: "Downloading to the server: see how far", icon: "get", section: "library" },
-  goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to the album", icon: "albums", section: "go" },
   goArtist: { label: "Go to the artist", icon: "artists", section: "go" },
+  goSong: { label: "About this song", icon: "songs", section: "go" },
   select: { label: "Pick several", icon: "check", section: "more" },
   copySongs: { label: "Copy", icon: "copy", section: "more" },
   pasteSongs: { label: "Paste songs", icon: "paste", section: "play" },
@@ -140,7 +140,7 @@ export const specOf = (a: Action): Spec => ACTIONS[a];
 /** The menu's order: by section, then as listed in `ACTIONS`. */
 const isAction = (k: string): k is Action => k in ACTIONS;
 const ORDER = Object.keys(ACTIONS).filter(isAction);
-const SECTIONS: readonly Section[] = ["quick", "play", "library", "go", "more", "last"];
+const SECTIONS: readonly Section[] = ["quick", "play", "go", "library", "more", "last"];
 /** A song is loved and an album is played with one press: the first icon of their menus. */
 export const sectionOf = (a: Action, of: Subject["kind"]): Section =>
   (a === "love" && of === "songs") || (a === "play" && of !== "songs") ? "quick" : ACTIONS[a].section;
