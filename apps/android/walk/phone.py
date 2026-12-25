@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import re
 import socket
 import subprocess
@@ -170,6 +171,16 @@ class Phone:
     def _session(self) -> str:
         told = self.shell("dumpsys media_session")
         return told[max(told.find(APP), 0) :]
+
+    def log(self) -> None:
+        """What the app says of itself from now on, beside the pictures: with how long each start took, by Android's
+        count until its first picture and by the app's until the library was there."""
+        self.adb("logcat", "-c")
+        with (self.shots / "app.log").open("wb") as out:
+            said = ["adb", "logcat", "-v", "time", "-s", "chorus:I", "ActivityTaskManager:I", "Choreographer:I"]
+            reader = subprocess.Popen(said, stdout=out, stderr=subprocess.DEVNULL)
+        # Left behind, it would keep the job on GitHub from ending.
+        atexit.register(reader.kill)
 
     def crash(self) -> str:
         """What the app died of since the last look."""

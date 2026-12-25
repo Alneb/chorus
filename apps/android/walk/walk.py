@@ -1401,6 +1401,7 @@ def main() -> int:
         wanted = part(*map(int, wanted[0].split("/")))
     p = Phone(shots)
     p.crash()
+    p.log()
     failed: list[str] = []
     for name, f in [("sign_in", lambda q: sign_in(q, url)), *STEPS]:
         if wanted and name != "sign_in" and name not in wanted:

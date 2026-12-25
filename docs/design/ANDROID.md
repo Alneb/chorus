@@ -130,9 +130,10 @@ What is kept, in which quality and for how long is the core's: see [MIRROR](MIRR
 
 ## 8. Testing
 
-`apps/android/walk/run.sh IMAGE APK` drives the app on an emulator against a test server. It signs in, plays, marks
-songs, makes a playlist and a folder, opens every page and plays a kept song offline. It fails when a step or the app
-does. The workflow keeps a picture of every screen.
+`apps/android/walk/run.sh IMAGE APK` drives the app on an emulator against a test server. Beside its pictures,
+`app.log` holds what the app logged, with how long each start took. It signs in, plays, marks songs, makes a
+playlist and a folder, opens every page and plays a kept song offline. It fails when a step or the app does. The
+workflow keeps a picture of every screen.
 
 ## 9. Libraries
 
