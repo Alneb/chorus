@@ -405,6 +405,9 @@ Music from somebody's own computer or phone goes into their own library, for who
 - It is named by its tags with the download pattern, with `Uploads` as `source`. Without an artist and an album it goes to
   `Uploads/Unsorted`. The file itself isn't changed. A scan adds it a few seconds after the last one.
 - Lyrics, a CUE sheet, a rip's log and the cover are sent after a song and lie beside it. What is there already stays.
+- A ZIP archive, as Bandcamp sends an album, is opened by the app, which sends the songs in it: the server never unpacks
+  anything. The web reads the archive's list and takes out one song at a time; the phone unpacks it into its cache while
+  there is room. Hidden files and those behind a password are left out. Each folder in it is an album with its cover.
 - A file another library has too shares its space where the disk can, and nobody is told.
 
 ### Formats
@@ -919,7 +922,7 @@ can't be had ends with the last such reason.
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
 | Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs`, `disc_song.rs`; `apps/chorus/src/disc.rs` |
-| Uploads | `crates/chorus-services/src/uploads.rs`, `landing.rs`; `web/src/lib/uploads.ts`, `uploading.svelte.ts` |
+| Uploads | `crates/chorus-services/src/uploads.rs`, `landing.rs`; `web/src/lib/uploads.ts`, `zip.ts`, `uploading.svelte.ts`; the phone's `Uploads.kt`, `Unzip.kt` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes

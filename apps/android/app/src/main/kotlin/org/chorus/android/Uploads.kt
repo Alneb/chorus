@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
@@ -30,13 +31,41 @@ data class Sending(val id: Int, val song: Handed, val beside: List<Handed>, val 
   val going get() = way == Way.WAITS || way == Way.GOES
 }
 
+private val SONGS = setOf("flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape", "mpc", "spx")
 private val COMPANIONS = setOf("lrc", "elrc", "srt", "ttml", "txt", "cue", "log")
+private val PICTURES = setOf("jpg", "jpeg", "png")
+/** What a cover is called, the best first. */
+private val COVERS = listOf("cover", "folder", "front", "album")
+
+enum class Kind { SONG, COMPANION, PICTURE }
+
+private fun stem(name: String) = name.substringBeforeLast('.').lowercase()
+
+private fun endingOf(name: String) = name.substringAfterLast('.', "").lowercase()
+
+/** What a file is by its ending; `null`: nothing a library takes. */
+fun kindOf(name: String): Kind? = when (endingOf(name)) {
+  in SONGS -> Kind.SONG
+  in COMPANIONS -> Kind.COMPANION
+  in PICTURES -> Kind.PICTURE
+  else -> null
+}
 
 /** The songs among files called this, each with those that go beside it: they have its name. By their places. */
 fun songsAmong(names: List<String>): List<Pair<Int, List<Int>>> {
-  fun stem(name: String) = name.substringBeforeLast('.').lowercase()
-  val (beside, songs) = names.indices.partition { names[it].substringAfterLast('.', "").lowercase() in COMPANIONS }
+  val (beside, songs) = names.indices.partition { kindOf(names[it]) == Kind.COMPANION }
   return songs.sortedBy { names[it] }.map { s -> s to beside.filter { stem(names[it]) == stem(names[s]) } }
+}
+
+/** The same for a folder of an archive, which is one album: its first song also takes the rip's log and the cover. */
+fun albumAmong(names: List<String>): List<Pair<Int, List<Int>>> {
+  val pictures = names.indices.filter { kindOf(names[it]) == Kind.PICTURE }
+  val cover = COVERS.firstNotNullOfOrNull { c -> pictures.find { stem(names[it]) == c } } ?: pictures.singleOrNull()
+  val rest = names.indices - pictures.toSet()
+  val songs = songsAmong(rest.map { names[it] }).map { (song, beside) -> rest[song] to beside.map { rest[it] } }
+  val (first, own) = songs.firstOrNull() ?: return emptyList()
+  val logs = rest.filter { endingOf(names[it]) == "log" && it !in songs.flatMap { s -> s.second } }
+  return listOf(first to own + logs + listOfNotNull(cover)) + songs.drop(1)
 }
 
 /** This phone's own music, sent one after another while the process lives; [UploadJob] keeps it alive. */
@@ -45,23 +74,63 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   /** Every song handed over since the list was cleared. */
   val all: StateFlow<List<Sending>> = _all
   private var last = 0
+  /** Where archives are unpacked, each in a folder of its own until its songs are sent. */
+  private val unpacked = File(context.cacheDir, "uploads")
+  /** Those just being unpacked. */
+  private val opening = mutableSetOf<File>()
   private var work: Job? = null
 
   /** Send these files, chosen here or shared by another app. */
   fun add(uris: List<Uri>) {
     scope.launch(Dispatchers.IO) {
-      val files = uris.mapNotNull { context.contentResolver.handed(it) }
-      val songs = songsAmong(files.map { it.name })
-      if (songs.isEmpty()) return@launch say("Nothing in there is a song.")
-      synchronized(this@Uploads) {
-        _all.update { old ->
-          val left = if (old.any { it.going }) old else emptyList()
-          left + songs.map { (song, beside) -> Sending(++last, files[song], beside.map { files[it] }) }
-        }
-      }
-      say(if (songs.size == 1) "Uploading ${files[songs[0].first].name}" else "Uploading ${songs.size} songs")
-      start()
+      val (archives, files) = uris.mapNotNull { context.contentResolver.handed(it) }.partition { endingOf(it.name) == "zip" }
+      if (files.isNotEmpty() || archives.isEmpty()) put(songsAmong(files.map { it.name }).map { (song, beside) -> files[song] to beside.map { files[it] } })
+      for (archive in archives) open(archive)
     }
+  }
+
+  private fun put(songs: List<Pair<Handed, List<Handed>>>) {
+    if (songs.isEmpty()) return say("Nothing in there is a song.")
+    synchronized(this) {
+      _all.update { old ->
+        val left = if (old.any { it.going }) old else emptyList()
+        left + songs.map { (song, beside) -> Sending(++last, song, beside) }
+      }
+    }
+    say(if (songs.size == 1) "Uploading ${songs[0].first.name}" else "Uploading ${songs.size} songs")
+    start()
+  }
+
+  /** Unpack an archive and send what is in it. */
+  private fun open(archive: Handed) {
+    val folder = File(unpacked, System.nanoTime().toString())
+    synchronized(opening) { opening += folder }
+    say("Opening ${archive.name}…")
+    try {
+      val from = context.contentResolver.openInputStream(archive.uri) ?: return say("This phone can’t read ${archive.name}.")
+      val albums = unzipped(from, folder).filter { it.file.length() > 0 }.groupBy { it.folder }.values
+      put(albums.flatMap { files ->
+        val handed = files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }
+        albumAmong(files.map { it.name }).map { (song, beside) -> handed[song] to beside.map { handed[it] } }
+      })
+    } catch (_: NoRoom) {
+      say("There is no room on this phone to unpack ${archive.name}.")
+    } catch (e: IOException) {
+      note("an archive can't be read: $e")
+      say("${archive.name} is damaged or can’t be read.")
+    } catch (e: SecurityException) {
+      note("an archive isn't lent any more: $e")
+      say("This phone can’t read ${archive.name}.")
+    } finally {
+      synchronized(opening) { opening -= folder }
+      tidy()
+    }
+  }
+
+  /** Remove what was unpacked and is sent, or was left by a process that ended. A song that failed may be sent again. */
+  private fun tidy() = synchronized(opening) {
+    val needed = _all.value.filter { it.going || it.way == Way.FAILED }.mapNotNull { it.song.uri.path?.let { path -> File(path) }?.parentFile }
+    for (folder in unpacked.listFiles().orEmpty()) if (folder !in needed && folder !in opening) folder.deleteRecursively()
   }
 
   fun again() {
@@ -88,6 +157,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
         change(next.id) { it.copy(way = Way.GOES) }
         send(next)
       }
+      tidy()
     }.also { job -> job.invokeOnCompletion { if (_all.value.any { it.way == Way.WAITS }) start() } }
   }
 

@@ -17,8 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.Sending
 import org.chorus.android.Way
 
-/** What songs may be called by the apps that lend them; lyrics are text or nothing known. */
-private val KINDS = arrayOf("audio/*", "application/ogg", "application/x-flac", "application/octet-stream", "text/*")
+/** What songs and archives of them may be called by the apps that lend them; lyrics are text or nothing known. */
+private val KINDS = arrayOf("audio/*", "application/ogg", "application/x-flac", "application/octet-stream", "application/zip", "application/x-zip-compressed", "text/*")
 
 /** This phone's own music, sent into the person's library: how to choose it, and how far it is. */
 @Composable

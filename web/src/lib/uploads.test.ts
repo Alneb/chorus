@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picked, sorted, type Chosen } from "./uploads.ts";
+import { opened, picked, sorted, type Chosen } from "./uploads.ts";
 
 const of = (folder: string, ...names: string[]): Chosen[] => names.map((name) => ({ folder, file: new File(["x"], name) }));
 
@@ -23,4 +23,10 @@ void test("folders without songs, empty files and hidden ones are left alone", (
   assert.deepEqual(sorted([...of("/Scans", "cover.jpg"), { folder: "", file: new File([], "a.mp3") }]), { groups: [], left: 2 });
   const chosen = [".DS_Store", "a.mp3"].map((name) => Object.assign(new File(["x"], name), { webkitRelativePath: "A/B/" + name }));
   assert.deepEqual(picked(chosen).map((c) => [c.file.name, c.folder]), [["a.mp3", "A/B"]]);
+});
+
+void test("an archive that can't be read says so, and the rest goes on", async () => {
+  const { files, why } = await opened([...of("/A", "a.mp3"), ...of("", "album.zip")]);
+  assert.deepEqual(files.map((f) => f.file.name), ["a.mp3"]);
+  assert.match(why ?? "", /^album\.zip: .*damaged/);
 });

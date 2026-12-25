@@ -1,17 +1,19 @@
 // Which of the files somebody chose or dropped are sent, in what order, and what goes beside what. Without any
 // asking of the server, so it is tested by itself; `uploading.svelte.ts` sends them.
 
+import { unpacked, type Music } from "./zip.ts";
+
 /** A file with the folder it was in: "" for one that was chosen by itself. */
 export interface Chosen {
-  file: File;
+  file: Music;
   folder: string;
 }
 
 export interface Group {
   folder: string;
-  songs: File[];
+  songs: Music[];
   /** Each with the song it goes beside. */
-  beside: { file: File; song: File }[];
+  beside: { file: Music; song: Music }[];
 }
 
 const SONGS = new Set(["flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape", "mpc", "spx"]);
@@ -24,11 +26,11 @@ function parts(name: string): [string, string] {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? [name.toLowerCase(), ""] : [name.slice(0, dot).toLowerCase(), name.slice(dot + 1).toLowerCase()];
 }
-const stem = (f: File): string => parts(f.name)[0];
-const ending = (f: File): string => parts(f.name)[1];
+const stem = (f: Music): string => parts(f.name)[0];
+const ending = (f: Music): string => parts(f.name)[1];
 
 /** The picture that is the album's cover: by its name, or the only one there. */
-function cover(files: readonly File[]): File | undefined {
+function cover(files: readonly Music[]): Music | undefined {
   const pictures = files.filter((f) => PICTURES.has(ending(f)));
   const named = COVERS.map((c) => pictures.find((f) => stem(f) === c)).find((f) => f !== undefined);
   return named ?? (pictures.length === 1 ? pictures[0] : undefined);
@@ -36,7 +38,7 @@ function cover(files: readonly File[]): File | undefined {
 
 /** The files by folder, each folder's songs in the order of their names; `left`: how many are of no use. */
 export function sorted(chosen: readonly Chosen[]): { groups: Group[]; left: number } {
-  const folders = new Map<string, File[]>();
+  const folders = new Map<string, Music[]>();
   for (const { file, folder } of chosen) folders.set(folder, [...(folders.get(folder) ?? []), file]);
   const groups: Group[] = [];
   let used = 0;
@@ -95,4 +97,22 @@ export async function dropped(data: DataTransfer): Promise<Chosen[]> {
   const given = [...data.items].map((i) => i.webkitGetAsEntry()).filter((e) => e !== null);
   if (given.length === 0) return picked(data.files);
   return (await Promise.all(given.map((e) => within(e, "")))).flat();
+}
+
+const isZip = (f: Music): f is File => f instanceof File && ending(f) === "zip";
+
+/** With the files of each ZIP archive in its place. `why`: what became of one that can't be read. */
+export async function opened(chosen: readonly Chosen[]): Promise<{ files: Chosen[]; why: string | undefined }> {
+  let why: string | undefined;
+  const files = await Promise.all(chosen.map(async ({ file, folder }): Promise<Chosen[]> => {
+    if (!isZip(file)) return [{ file, folder }];
+    try {
+      // Named by the archive, so that its songs and its cover are one album.
+      return (await unpacked(file)).map((f) => ({ file: f, folder: [folder, file.name, f.folder].filter((p) => p !== "").join("/") }));
+    } catch (e) {
+      why = `${file.name}: ${e instanceof Error ? e.message : "it can’t be read."}`;
+      return [];
+    }
+  }));
+  return { files: files.flat(), why };
 }

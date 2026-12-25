@@ -51,6 +51,7 @@
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="audio/*" />
         <data android:mimeType="application/ogg" />
+        <data android:mimeType="application/zip" />
       </intent-filter>
     </activity>
 

@@ -11,7 +11,7 @@
     const files = picked(e.currentTarget.files ?? []);
     e.currentTarget.value = "";
     if (files.length === 0) { notices.say("Nothing was chosen."); return; }
-    if (uploading.add(files) && router.route.page !== "downloads") router.go({ page: "downloads" });
+    notices.attempt(uploading.add(files).then((any) => { if (any && router.route.page !== "downloads") router.go({ page: "downloads" }); }));
   }
 </script>
 

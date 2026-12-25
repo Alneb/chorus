@@ -17,7 +17,7 @@ export function filesOver(e: DragEvent): void {
 export function filesDropped(e: DragEvent): void {
   if (!hasFiles(e) || e.dataTransfer === null) return;
   e.preventDefault();
-  notices.attempt(dropped(e.dataTransfer).then((files) => {
-    if (uploading.add(files)) router.go({ page: "downloads" });
+  notices.attempt(dropped(e.dataTransfer).then(async (files) => {
+    if (await uploading.add(files)) router.go({ page: "downloads" });
   }), "Reading the files…");
 }

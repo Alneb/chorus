@@ -4,7 +4,8 @@ import { api, type Schemas } from "./api/client";
 import { messageOf, must, Refused } from "./data";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
-import { sorted, type Chosen, type Group } from "./uploads";
+import { opened, sorted, type Chosen, type Group } from "./uploads";
+import type { Music } from "./zip";
 
 /** Bytes sent at once (`PIECE` in chorus-wire). */
 const PIECE = 1024 * 1024;
@@ -16,15 +17,20 @@ const WAITS = [1, 2, 5, 10, 20, 30, 60, 60, 60, 60];
 export type State = "waiting" | Schemas["UploadState"] | "failed";
 
 export class Sending {
-  readonly file: File;
+  readonly file: Music;
   at = $state(0);
   state: State = $state("waiting");
   why: string | undefined = $state();
-  constructor(file: File) {
+  constructor(file: Music) {
     this.file = file;
   }
 }
 
+/** One without a way to be taken is a file. */
+const asBlob = (m: Music): Blob => {
+  if (m instanceof Blob) return m;
+  throw new Error("This file can’t be read any more.");
+};
 const pause = (s: number): Promise<void> => new Promise((ok) => { setTimeout(ok, s * 1000); });
 /** The server said no, and would again. */
 const isNo = (e: unknown): e is Refused => e instanceof Refused && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
@@ -33,7 +39,7 @@ class Uploading {
   /** Every song chosen since the list was cleared. */
   songs: readonly Sending[] = $state.raw([]);
   /** What goes beside each song, once that is there. */
-  readonly #beside = new Map<Sending, File[]>();
+  readonly #beside = new Map<Sending, Music[]>();
   #lanes = 0;
 
   readonly going = $derived(this.songs.filter((s) => s.state === "waiting" || s.state === "sending"));
@@ -42,15 +48,17 @@ class Uploading {
   readonly sent = $derived(this.songs.reduce((n, s) => n + (s.state === "waiting" || s.state === "sending" ? s.at : s.file.size), 0));
 
   /** Send these; answers whether any is music. */
-  add(chosen: readonly Chosen[]): boolean {
-    const { groups, left } = sorted(chosen);
+  async add(chosen: readonly Chosen[]): Promise<boolean> {
+    const { files, why } = await opened(chosen);
+    const { groups, left } = sorted(files);
     if (groups.length === 0) {
-      notices.say(chosen.length === 0 ? "Nothing was chosen." : "There is no music in there that chorus can read.");
+      notices.say(why ?? (chosen.length === 0 ? "Nothing was chosen." : "There is no music in there that chorus can read."));
       return false;
     }
     if (this.going.length === 0) this.clear();
     this.songs = [...this.songs, ...groups.flatMap((g) => this.#group(g))];
-    if (left > 0) notices.say(`${count(left, "other file")} left out`);
+    if (why !== undefined) notices.say(why);
+    else if (left > 0) notices.say(`${count(left, "other file")} left out`);
     this.#start();
     return true;
   }
@@ -129,9 +137,10 @@ class Uploading {
   }
 
   /** Send one file to its end. `told` hears how far it is, and says whether to go on; `undefined`: it was stopped. */
-  async #send(file: File, beside: number | undefined, told: (up: Schemas["UploadDto"]) => boolean): Promise<Schemas["UploadDto"] | undefined> {
+  async #send(file: Music, beside: number | undefined, told: (up: Schemas["UploadDto"]) => boolean): Promise<Schemas["UploadDto"] | undefined> {
     const begin = async (): Promise<Schemas["UploadDto"]> => must(await api.POST("/api/uploads", { body: { name: file.name, size: file.size, ...(beside === undefined ? {} : { beside }) } }));
     let up = await this.#patient(begin);
+    let bytes: Blob | undefined;
     let anew = 0;
     while (up.state === "sending") {
       if (!told(up)) {
@@ -139,7 +148,8 @@ class Uploading {
         return undefined;
       }
       const { id, at } = up;
-      const piece = file.slice(at, at + PIECE);
+      bytes ??= file.take === undefined ? undefined : await file.take();
+      const piece = (bytes ?? asBlob(file)).slice(at, at + PIECE);
       try {
         up = await this.#patient(async () => must(await api.POST("/api/uploads/{id}", {
           params: { path: { id }, query: { from: at } }, body: "", bodySerializer: () => piece, headers: { "Content-Type": "application/octet-stream" },
