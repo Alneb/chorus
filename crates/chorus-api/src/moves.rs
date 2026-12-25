@@ -227,7 +227,7 @@ pub async fn apply(
     Path(id): Path<String>,
     Json(body): Json<MoveApply>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
-    let begin = async { state.scans.move_files(&id, &body.plan_hash).await.map_err(op_err) };
+    let begin = Box::pin(async { state.scans.move_files(&id, &body.plan_hash).await.map_err(op_err) });
     let (op, into) = on(&auth, &state, &id, begin).await?;
     Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
 }
@@ -243,7 +243,7 @@ pub async fn undo(
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
-    let begin = async { state.scans.take_back_moves(auth.principal.user().id, &id).await.map_err(op_err) };
+    let begin = Box::pin(async { state.scans.take_back_moves(auth.principal.user().id, &id).await.map_err(op_err) });
     let (op, into) = on(&auth, &state, &id, begin).await?;
     Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
 }
