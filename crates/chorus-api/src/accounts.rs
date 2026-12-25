@@ -520,6 +520,8 @@ pub async fn set_guest(
         // It holds the library's songs, which play nothing for them any more.
         crate::queue::empty(&state, user.id).await?;
     }
+    // The albums they saved as a guest are looked for now.
+    state.discover.saves_wake().notify_one();
     // Open event sockets look at their rights again.
     state.logouts.send_modify(|n| *n += 1);
     info!(admin = %auth.principal.user().name, user = %user.name, guest = body.guest, "guest flag changed");

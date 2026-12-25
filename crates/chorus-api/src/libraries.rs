@@ -61,6 +61,8 @@ pub async fn add(
         None => None,
     };
     state.svc().libraries().make(&body.name, &body.path, person.as_ref().map(|p| p.id)).await.map_err(service_err)?;
+    // A guest who gets a library brings the albums they saved.
+    state.discover.saves_wake().notify_one();
     info!(admin = %auth.principal.user().name, library = %body.name, path = %body.path, "library made");
     // Open sockets look again at what they may tell.
     state.logouts.send_modify(|n| *n += 1);
@@ -121,6 +123,7 @@ pub async fn give(
     if !state.svc().libraries().use_library(user.id, library).await.map_err(service_err)? {
         return Err(ApiError::NotFound("user"));
     }
+    state.discover.saves_wake().notify_one();
     state.logouts.send_modify(|n| *n += 1);
     info!(admin = %auth.principal.user().name, user = %user.name, library = %body.library, "library given");
     Ok(StatusCode::NO_CONTENT)
