@@ -6,7 +6,7 @@
   import { href, router } from "../router.svelte";
 </script>
 
-{#if offline.available && curation.allowed}
+{#if offline.available && curation.adds}
   <nav class="tabs" aria-label="Downloads">
     <a href={href({ page: "device" })} aria-current={router.route.page === "device" ? "page" : undefined}>On this device</a>
     <a href={href({ page: "downloads" })} aria-current={router.route.page === "downloads" ? "page" : undefined}>On the server</a>

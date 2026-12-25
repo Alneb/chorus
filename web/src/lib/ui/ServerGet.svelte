@@ -17,7 +17,7 @@
   const file = $derived(t.streamed === null || t.streamed === undefined || downloading.came.has(t.recording));
 </script>
 
-{#if curation.allowed}
+{#if curation.adds}
   <span class="place">
     {#if busy}
       <button type="button" class="round" aria-label="Downloading {t.title} to the server{now === undefined ? "" : `, ${String(Math.round(now))} percent`}: see the downloads" title="Downloading to the server" onclick={() => { router.go({ page: "downloads" }); }}>

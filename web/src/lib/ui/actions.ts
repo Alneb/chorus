@@ -129,7 +129,7 @@ function pinOf(s: Subject, of: Target | undefined): [PinKind, string] | undefine
 export function can(s: Subject, of?: Target): Can {
   const pin = pinOf(s, of);
   const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
-  const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.allowed && !downloading.readOnly;
+  const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.adds && !downloading.readOnly;
   return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 

@@ -109,6 +109,7 @@ entities!(
     Event,
     Review,
     CopyRule,
+    Library,
     LibraryDir,
     ScrobbleAccount,
     ImportJob,

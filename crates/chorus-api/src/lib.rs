@@ -34,6 +34,7 @@ mod heard;
 pub mod imports;
 mod info;
 mod labels;
+mod libraries;
 pub mod library;
 mod library_dirs;
 pub mod likes;
@@ -75,7 +76,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -446,6 +447,9 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::restore_user))
         .routes(routes!(accounts::all_devices))
         .routes(routes!(accounts::admin_revoke_device))
+        .routes(routes!(libraries::list, libraries::add))
+        .routes(routes!(libraries::set, libraries::remove))
+        .routes(routes!(libraries::give))
         .routes(routes!(library_dirs::list, library_dirs::add))
         .routes(routes!(library_dirs::set, library_dirs::remove))
         .routes(routes!(sinks::list))
@@ -603,19 +607,43 @@ impl Principal {
     /// [`Self::allows`], for guests too.
     fn holds(&self, scope: Scope) -> bool {
         let user = self.user();
-        let carried = match self {
-            Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
-            // Admin on a device only when granted (asked for at sign-in, or set from a browser),
-            // and only while its user is an admin (below). The owner, 2026-12-13, replacing
-            // session 007's "admin is browser-only": "admin in apps too".
-            Self::Device(d) => d.carries(scope),
-        };
-        carried
+        self.carries(scope)
             && match scope {
                 Scope::Admin => user.is_admin,
                 Scope::Curate => user.curates(),
                 Scope::Library | Scope::Stream | Scope::Playlists | Scope::Scrobble | Scope::Capture => true,
             }
+    }
+
+    /// The credential has `scope`, whatever its user may do.
+    fn carries(&self, scope: Scope) -> bool {
+        match self {
+            Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
+            // Admin on a device only when granted (asked for at sign-in, or set from a browser),
+            // and only while its user is an admin (below). The owner, 2026-12-13, replacing
+            // session 007's "admin is browser-only": "admin in apps too".
+            Self::Device(d) => d.carries(scope),
+        }
+    }
+
+    /// May they put songs in the library as files? Who curates may, and who has a library of their own: that adds
+    /// nothing to anybody else's.
+    fn adds(&self, state: &ApiState) -> bool {
+        let own = state.svc().library_here() > 0;
+        !self.user().standing.is_guest() && self.carries(Scope::Curate) && (own || self.user().curates())
+    }
+}
+
+/// A request by somebody who may put songs in the library as files ([`Principal::adds`]).
+#[derive(Debug)]
+pub(crate) struct Adder(pub Principal);
+
+impl FromRequestParts<Arc<ApiState>> for Adder {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
+        let who = caller(parts, state).await?;
+        if who.adds(state) { Ok(Self(who)) } else { Err(ApiError::Forbidden(Scope::Curate)) }
     }
 }
 
@@ -882,12 +910,13 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
 #[utoipa::path(get, path = "/api/me", tag = "auth",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Me), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-async fn me(auth: Open<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
+async fn me(auth: Open<chorus_domain::scope::LibraryScope>, State(state): State<Arc<ApiState>>) -> axum::Json<Me> {
     let p = &auth.principal;
     axum::Json(Me {
         user: p.user().name.clone(),
         admin: p.user().is_admin,
         curate: p.allows(Scope::Curate),
+        adds: p.adds(&state),
         manage: p.allows(Scope::Admin),
         standing: p.user().standing,
         via: match p {

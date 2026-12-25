@@ -850,6 +850,291 @@
         ]
       }
     },
+    "/api/admin/libraries": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every library, with its folders, what they hold and who uses it.",
+        "operationId": "admin_libraries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Make a library, and give it to somebody; answers them all. From the second one on everybody sees only their own.",
+        "operationId": "admin_add_library",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no name, or a folder that can't be one, or lies in another library's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/libraries/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Forget a library nobody uses; its files stay where they are. Answers the rest.",
+        "operationId": "admin_remove_library",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the first one, or somebody uses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change a library's name, or where its downloads go and how they are named; answers them all.",
+        "operationId": "admin_set_library",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a folder outside the library, or a pattern that isn't one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/library-dirs": {
       "get": {
         "tags": [
@@ -2418,6 +2703,76 @@
               }
             }
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{user}/library": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Give somebody another library to use. A guest is one no more.",
+        "operationId": "admin_use_library",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
           "401": {
             "content": {
               "application/json": {
@@ -27021,6 +27376,29 @@
           }
         }
       },
+      "LibrariesDto": {
+        "type": "object",
+        "description": "`GET /api/admin/libraries`.",
+        "required": [
+          "libraries"
+        ],
+        "properties": {
+          "beside": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A folder on the server where a new library's folder may be made; `null`: chorus found none."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryDto"
+            },
+            "description": "The first is the one of everybody who wasn't given another."
+          }
+        }
+      },
       "LibraryDirDto": {
         "type": "object",
         "description": "A library directory: a folder on the server chorus scans.",
@@ -27077,6 +27455,66 @@
         "format": "uuid",
         "description": "A LibraryDir's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "LibraryDto": {
+        "type": "object",
+        "description": "One library: whose music some folders hold.",
+        "required": [
+          "id",
+          "name",
+          "folders",
+          "files",
+          "bytes",
+          "people"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they take. A file that is in another library too may share its room on the disk with that one.",
+            "minimum": 0
+          },
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder its downloads go to; `null`: its first one. The first library's is in the server's settings."
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How its downloads are named; `null`: as the server's settings say."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its songs' files that are there.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its folders, absolute, on the server."
+          },
+          "id": {
+            "$ref": "#/components/schemas/LibraryUid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserUid"
+            },
+            "description": "Who uses it, by their `UserDto.id`."
+          }
+        }
+      },
       "LibraryEntity": {
         "type": "string",
         "enum": [
@@ -27086,6 +27524,30 @@
           "recording",
           "genre"
         ]
+      },
+      "LibraryPatch": {
+        "type": "object",
+        "description": "`PATCH /api/admin/libraries/{id}`: change what is given. An empty text goes back to what a library has by itself.",
+        "properties": {
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "LibraryRef": {
         "oneOf": [
@@ -27252,6 +27714,11 @@
             "minimum": 0
           }
         }
+      },
+      "LibraryUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Library's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "LikeAll": {
         "type": "object",
@@ -28662,6 +29129,10 @@
           "via"
         ],
         "properties": {
+          "adds": {
+            "type": "boolean",
+            "description": "This credential may add songs to the library as files: who curates, and who has a library of their own."
+          },
           "admin": {
             "type": "boolean"
           },
@@ -29293,6 +29764,34 @@
               },
               {
                 "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NewLibrary": {
+        "type": "object",
+        "description": "`POST /api/admin/libraries`: make a library.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its folder, absolute, on the server. Made if it isn't there; the one it is in must be."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UserUid",
+                "description": "Give it to this person; a guest is one no more."
               }
             ]
           }
@@ -34927,6 +35426,18 @@
         "properties": {
           "guest": {
             "type": "boolean"
+          }
+        }
+      },
+      "SetLibrary": {
+        "type": "object",
+        "description": "`PUT /api/admin/users/{user}/library`: the library somebody uses from now on.",
+        "required": [
+          "library"
+        ],
+        "properties": {
+          "library": {
+            "$ref": "#/components/schemas/LibraryUid"
           }
         }
       },

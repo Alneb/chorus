@@ -282,7 +282,13 @@ impl Copier {
                 }
                 lock(&self.0.seen_to).insert(drive.name.clone(), disc.seq);
                 let (name, this) = (drive.name.clone(), self.clone());
-                busy.insert(name, copies.spawn(async move { this.see_to(&drive, disc).await }));
+                busy.insert(
+                    name,
+                    copies.spawn(async move {
+                        let first = this.0.store.work_of_first();
+                        chorus_store::within(first, this.see_to(&drive, disc)).await;
+                    }),
+                );
             }
             self.forget_left().await;
             if let Err(e) = self.take_in().await {
@@ -396,7 +402,7 @@ impl Copier {
         let Some(allowed) = permit(store).await? else {
             return Err(Stop::wait("chorus may not write to the music folder (a setting)"));
         };
-        let settings = store.server_settings().await?;
+        let settings = store.library_settings().await?;
         let folder = folder(&store.library_dirs().await?, settings.download_dir.as_deref()).map_err(Stop::wait)?;
         if !has_room(folder.path(), ROOM) {
             return Err(Stop::wait("the music disk is full"));

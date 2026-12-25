@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
 use chorus_domain::naming::{EXAMPLE, NamePattern};
-use chorus_domain::scope::{AdminScope, CurateScope};
+use chorus_domain::scope::AdminScope;
 use chorus_services::budget::{self, What, Who};
 use chorus_services::downloads::{self, Progress, Step};
 use chorus_services::invidious;
@@ -24,7 +24,7 @@ use crate::found::{self, Found};
 use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{Adder, ApiError, ApiState, Authed, ErrorBody};
 
 const fn state_dto(s: DownloadState) -> DownloadStateDto {
     match s {
@@ -94,10 +94,7 @@ fn pause() -> Option<DownloadPauseDto> {
 #[utoipa::path(get, path = "/api/downloads", tag = "curation", operation_id = "downloads",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = DownloadsDto), (status = 403, body = ErrorBody)))]
-pub async fn downloads(
-    auth: Authed<CurateScope>,
-    State(state): State<Arc<ApiState>>,
-) -> Result<Json<DownloadsDto>, ApiError> {
+pub async fn downloads(Adder(who): Adder, State(state): State<Arc<ApiState>>) -> Result<Json<DownloadsDto>, ApiError> {
     let svc = state.svc();
     let rows = svc.downloads().list().await.map_err(service_err)?;
     let now = now(&state).await?;
@@ -105,7 +102,7 @@ pub async fn downloads(
     let uids = found::uid_map(&state, &songs).await?;
     let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
-    let urls = Urls::for_principal(&auth.principal);
+    let urls = Urls::for_principal(&who);
     let mut facts = svc.downloads().facts().await.map_err(service_err)?;
     let several = svc.accounts().users().await.map_err(service_err)?.len() > 1;
     let items = rows.into_iter().filter_map(|r| {
@@ -154,7 +151,7 @@ pub async fn downloads(
     responses((status = 200, body = DownloadsAsked), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn ask_downloads(
-    auth: Authed<CurateScope>,
+    Adder(who): Adder,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<AskDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {
@@ -171,7 +168,7 @@ pub async fn ask_downloads(
     if let Some(e) = gone.filter(|_| songs.is_empty()) {
         return Err(e);
     }
-    let user = auth.principal.user().id;
+    let user = who.user().id;
     let waiting = state.svc().downloads().ask_downloads(user, &songs, body.format).await.map_err(service_err)?;
     state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
@@ -185,7 +182,7 @@ pub async fn ask_downloads(
     responses((status = 204), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn forget_download(
-    _auth: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<StatusCode, ApiError> {
@@ -201,7 +198,7 @@ pub async fn forget_download(
     responses((status = 200, body = DownloadsAsked, description = "`waiting`: how many went"), (status = 400, body = ErrorBody),
         (status = 403, body = ErrorBody)))]
 pub async fn clear_downloads(
-    _auth: Authed<CurateScope>,
+    _: Adder,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<ClearDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {

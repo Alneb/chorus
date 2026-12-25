@@ -11,7 +11,7 @@
   import { player } from "./lib/player";
   import { prefs } from "./lib/prefs.svelte";
   import { router } from "./lib/router.svelte";
-  import type { Me } from "./lib/session";
+  import { adds, type Me } from "./lib/session";
   import { standing } from "./lib/standing.svelte";
   import { isUndoKey } from "./lib/undoing";
   import Icon from "./lib/ui/Icon.svelte";
@@ -106,6 +106,7 @@
 
   onMount(() => {
     curation.allowed = me.curate;
+    curation.adds = adds(me);
     downloading.read();
     notices.attempt(Promise.all([player.start(), marks.load()]));
   });
@@ -189,7 +190,7 @@
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy admin={me.admin} tab={"tab" in route ? route.tab : "todo"} />
-    {:else if route.page === "downloads" && me.curate}<Downloads />
+    {:else if route.page === "downloads" && adds(me)}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "label"}{#key route.name}<Label name={route.name} />{/key}

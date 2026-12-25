@@ -4,14 +4,15 @@
   import { curation } from "../curation.svelte";
   import { offline } from "../offline.svelte";
   import { href, router, type Route } from "../router.svelte";
-  import type { Me } from "../session";
+  import { adds, type Me } from "../session";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
   import type { Place } from "./places";
   import { yourItems } from "./you";
   const { me }: { me: Me } = $props();
   const keeping: Place[] = $derived(offline.away ? [] : [
-    ...(me.curate ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place, [{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
+    ...(adds(me) ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place] : []),
+    ...(me.curate ? [[{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
     ...(me.manage ? [[{ page: "server" }, "Server", "server"] satisfies Place] : []),
   ]);
   const current = (r: Route): boolean => router.route.page === r.page || (r.page === "tidy" && router.route.page === "edit");

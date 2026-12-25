@@ -30,6 +30,7 @@ pub use chorus_providers::stream::{budget, invidious};
 pub mod ids;
 pub mod imports;
 pub mod info;
+pub mod libraries;
 pub mod library;
 pub mod library_files;
 pub mod library_writes;

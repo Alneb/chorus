@@ -485,6 +485,10 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.copy_pins().await);
     seen.note(&api.set_copy_pin(rec, None, Some(copy)).await);
     seen.note(&api.set_copy_pin(rec, None, None).await);
+    seen.note(&api.admin_libraries().await);
+    seen.note(&api.admin_add_library(&de(json!({"name": "Ben's", "path": "/nonexistent-chorus-dir/ben"}))).await);
+    seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
+    seen.note(&api.admin_remove_library(fake.cast()).await);
     seen.note(&api.admin_library_dirs().await);
     seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
     seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
@@ -552,6 +556,18 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let added = added.expect("the granted key added a library folder");
     seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
     seen.note(&granted.admin_remove_library_dir(added.id, false).await);
+    // A library of its own beside it, renamed and taken away: the files of a folder stay.
+    let bens = server.dir.path().join("bens");
+    let libraries = granted.admin_add_library(&de(json!({"name": "Ben's", "path": bens}))).await;
+    seen.note(&libraries);
+    let bens_id = libraries.unwrap().libraries.pop().unwrap().id;
+    let named = granted.admin_set_library(bens_id, &de(json!({"name": "Ben's music"}))).await;
+    seen.note(&named);
+    assert_eq!(named.unwrap().libraries[1].name, "Ben's music");
+    let left = granted.admin_remove_library(bens_id).await;
+    seen.note(&left);
+    assert_eq!(left.unwrap().libraries.len(), 1);
+    assert!(bens.is_dir());
     seen.note(&granted.admin_overview().await);
     seen.note(&granted.admin_storage().await);
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);

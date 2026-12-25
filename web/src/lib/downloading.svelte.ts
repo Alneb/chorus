@@ -46,7 +46,7 @@ class Downloading {
 
   /** Read the list again; changes while it is read are read once more after it. */
   read(): void {
-    if (!curation.allowed) return;
+    if (!curation.adds) return;
     if (this.#reading) {
       this.#again = true;
       return;

@@ -33,7 +33,7 @@
   }
   function more(e: MouseEvent, a: WantedAlbum): void {
     menu.open(e, [
-      ...(curation.allowed && !downloading.readOnly && !a.better && !a.got ? [{ label: "Download to the server", icon: "get", act: () => { notices.attempt(downloadAlbum(a.at), "Asking the server to download…"); } } satisfies Item] : []),
+      ...(curation.adds && !downloading.readOnly && !a.better && !a.got ? [{ label: "Download to the server", icon: "get", act: () => { notices.attempt(downloadAlbum(a.at), "Asking the server to download…"); } } satisfies Item] : []),
       { label: "Take off the list", icon: "minus", act: () => { remove([a]); } },
     ], a.title);
   }

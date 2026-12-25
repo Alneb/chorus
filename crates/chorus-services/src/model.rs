@@ -26,7 +26,7 @@ pub use chorus_store::{
     EditionTrackRow, GroupRow, MediumRow, Reached, RecordingDetail, RelationRow, RoleRow, VersionHere,
 };
 // settings and the journal's actor
-pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
+pub use chorus_store::{Actor, LibraryDirRow, LibraryOverview, Removed, SettingEvent};
 // tags written into files
 pub use chorus_store::{FileScope, OpItem, OpRow};
 // curation and edits

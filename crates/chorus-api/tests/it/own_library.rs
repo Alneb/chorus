@@ -190,3 +190,58 @@ async fn another_library_is_another_shape() {
     tx.commit().await.unwrap();
     assert_ne!(sees().await, before);
 }
+
+/// An administrator makes a library, gives it to somebody, and can't take it away while they have it.
+#[tokio::test]
+async fn a_library_is_made_given_and_taken_away() {
+    let t = Two::new().await;
+    let home = t._dir.path().canonicalize().unwrap();
+    let ask = async |method: &str, uri: &str, body: Option<Value>| t.ask(&t.anns, method, uri, body).await;
+    let (status, body) = ask("GET", "/api/admin/libraries", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let all = json_of(&body);
+    let (anns, bens) = (&all["libraries"][0], &all["libraries"][1]);
+    assert_eq!((&anns["files"], &bens["files"]), (&json!(2), &json!(2)), "{all}");
+    assert_eq!(bens["people"].as_array().unwrap().len(), 1, "{all}");
+    let (bens, ben) = (bens["id"].as_str().unwrap().to_owned(), bens["people"][0].clone());
+
+    let (status, body) = ask("DELETE", &format!("/api/admin/libraries/{bens}"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "Ben has it: {body}");
+    let inside = json!({"name": "New", "path": "/libraries/ben/new"});
+    assert_eq!(ask("POST", "/api/admin/libraries", Some(inside)).await.0, StatusCode::BAD_REQUEST);
+    let new = json!({"name": "New", "path": home.join("new"), "person": ben});
+    let (status, body) = ask("POST", "/api/admin/libraries", Some(new)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json_of(&body)["libraries"][2]["people"], json!([ben]), "{body}");
+    assert!(home.join("new").is_dir());
+    let nested = json!({"name": "Nested", "path": home.join("new/below")});
+    assert_eq!(ask("POST", "/api/admin/libraries", Some(nested)).await.0, StatusCode::BAD_REQUEST);
+    assert!(!home.join("new/below").exists(), "a folder made for nothing goes again");
+
+    let (status, body) = ask("DELETE", &format!("/api/admin/libraries/{bens}"), None).await;
+    assert_eq!(status, StatusCode::OK, "nobody has it now: {body}");
+    assert_eq!(json_of(&body)["libraries"].as_array().unwrap().len(), 2, "{body}");
+    let first = json_of(&body)["libraries"][0]["id"].clone();
+    let back = format!("/api/admin/users/{}/library", ben.as_str().unwrap());
+    assert_eq!(ask("PUT", &back, Some(json!({"library": first}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(t.ask(&t.bens, "GET", "/api/admin/libraries", None).await.0, StatusCode::FORBIDDEN);
+}
+
+/// Who has a library of their own adds to it without a right to change what everybody sees.
+#[tokio::test]
+async fn one_adds_to_ones_own_library_only() {
+    let t = Two::new().await;
+    let me = json_of(&t.ask(&t.bens, "GET", "/api/me", None).await.1);
+    assert_eq!((&me["adds"], &me["curate"]), (&json!(true), &json!(false)), "{me}");
+    let hers = json!({"recordings": [t.hers().await["recording"]]});
+    let (status, body) = t.ask(&t.bens, "POST", "/api/downloads", Some(hers)).await;
+    assert_eq!((status, &json_of(&body)["waiting"]), (StatusCode::OK, &json!(1)), "only Ann has its file: {body}");
+    let list = async |who: &str| json_of(&t.ask(who, "GET", "/api/downloads", None).await.1)["items"].clone();
+    assert_eq!(list(&t.bens).await.as_array().unwrap().len(), 1);
+    assert_eq!(list(&t.anns).await, json!([]), "his list is his");
+
+    let mut tx = t.store.write().await.unwrap();
+    assert!(tx.use_library(t.ben, chorus_domain::id::Id::from_raw(1)).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(t.ask(&t.bens, "GET", "/api/downloads", None).await.0, StatusCode::FORBIDDEN, "it is Ann's again");
+}

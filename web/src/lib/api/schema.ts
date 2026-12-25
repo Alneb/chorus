@@ -240,6 +240,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/libraries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every library, with its folders, what they hold and who uses it. */
+        get: operations["admin_libraries"];
+        put?: never;
+        /** Make a library, and give it to somebody; answers them all. From the second one on everybody sees only their own. */
+        post: operations["admin_add_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/libraries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a library nobody uses; its files stay where they are. Answers the rest. */
+        delete: operations["admin_remove_library"];
+        options?: never;
+        head?: never;
+        /** Change a library's name, or where its downloads go and how they are named; answers them all. */
+        patch: operations["admin_set_library"];
+        trace?: never;
+    };
     "/api/admin/library-dirs": {
         parameters: {
             query?: never;
@@ -594,6 +630,23 @@ export interface paths {
          *     member again. Their open pages and apps are asked to sign in afresh.
          */
         put: operations["admin_set_guest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give somebody another library to use. A guest is one no more. */
+        put: operations["admin_use_library"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7039,6 +7092,13 @@ export interface components {
              */
             peak_x100: number;
         };
+        /** @description `GET /api/admin/libraries`. */
+        LibrariesDto: {
+            /** @description A folder on the server where a new library's folder may be made; `null`: chorus found none. */
+            beside?: string | null;
+            /** @description The first is the one of everybody who wasn't given another. */
+            libraries: components["schemas"]["LibraryDto"][];
+        };
         /** @description A library directory: a folder on the server chorus scans. */
         LibraryDirDto: {
             /** @description Scanned (a disabled directory keeps its files but isn't rescanned). */
@@ -7063,8 +7123,37 @@ export interface components {
          * @description A LibraryDir's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         LibraryDirUid: Brand<string, "LibraryDirUid">;
+        /** @description One library: whose music some folders hold. */
+        LibraryDto: {
+            /**
+             * Format: int64
+             * @description What they take. A file that is in another library too may share its room on the disk with that one.
+             */
+            bytes: number;
+            /** @description The folder its downloads go to; `null`: its first one. The first library's is in the server's settings. */
+            download_dir?: string | null;
+            /** @description How its downloads are named; `null`: as the server's settings say. */
+            download_pattern?: string | null;
+            /**
+             * Format: int64
+             * @description Its songs' files that are there.
+             */
+            files: number;
+            /** @description Its folders, absolute, on the server. */
+            folders: string[];
+            id: components["schemas"]["LibraryUid"];
+            name: string;
+            /** @description Who uses it, by their `UserDto.id`. */
+            people: components["schemas"]["UserUid"][];
+        };
         /** @enum {string} */
         LibraryEntity: "artist" | "release_group" | "release" | "recording" | "genre";
+        /** @description `PATCH /api/admin/libraries/{id}`: change what is given. An empty text goes back to what a library has by itself. */
+        LibraryPatch: {
+            download_dir?: string | null;
+            download_pattern?: string | null;
+            name?: string | null;
+        };
         /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
         LibraryRef: {
             id: components["schemas"]["ArtistUid"];
@@ -7110,6 +7199,11 @@ export interface components {
             /** Format: int64 */
             releases: number;
         };
+        /**
+         * Format: uuid
+         * @description A Library's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        LibraryUid: Brand<string, "LibraryUid">;
         /** @description Love every song of a playlist (`POST /api/playlists/{id}/like-all`). */
         LikeAll: {
             /**
@@ -7550,6 +7644,8 @@ export interface components {
             waiting: number;
         };
         Me: {
+            /** @description This credential may add songs to the library as files: who curates, and who has a library of their own. */
+            adds?: boolean;
             admin: boolean;
             /**
              * @description This credential may curate (library-wide changes): the user is an admin or was granted
@@ -7780,6 +7876,13 @@ export interface components {
         NewFolder: {
             name: string;
             parent?: components["schemas"]["PlaylistFolderUid"] | null;
+        };
+        /** @description `POST /api/admin/libraries`: make a library. */
+        NewLibrary: {
+            name: string;
+            /** @description Its folder, absolute, on the server. Made if it isn't there; the one it is in must be. */
+            path: string;
+            person?: null | components["schemas"]["UserUid"];
         };
         /** @description `POST /api/admin/library-dirs`: add a directory (it must exist on the server). */
         NewLibraryDir: {
@@ -9464,6 +9567,10 @@ export interface components {
         SetGuest: {
             guest: boolean;
         };
+        /** @description `PUT /api/admin/users/{user}/library`: the library somebody uses from now on. */
+        SetLibrary: {
+            library: components["schemas"]["LibraryUid"];
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
@@ -11108,13 +11215,17 @@ export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLbToken = components['schemas']['LbToken'];
 export type SchemaLeavingDto = components['schemas']['LeavingDto'];
 export type SchemaLevel = components['schemas']['Level'];
+export type SchemaLibrariesDto = components['schemas']['LibrariesDto'];
 export type SchemaLibraryDirDto = components['schemas']['LibraryDirDto'];
 export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
 export type SchemaLibraryDirUid = components['schemas']['LibraryDirUid'];
+export type SchemaLibraryDto = components['schemas']['LibraryDto'];
 export type SchemaLibraryEntity = components['schemas']['LibraryEntity'];
+export type SchemaLibraryPatch = components['schemas']['LibraryPatch'];
 export type SchemaLibraryRef = components['schemas']['LibraryRef'];
 export type SchemaLibrarySize = components['schemas']['LibrarySize'];
 export type SchemaLibraryStats = components['schemas']['LibraryStats'];
+export type SchemaLibraryUid = components['schemas']['LibraryUid'];
 export type SchemaLikeAll = components['schemas']['LikeAll'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
@@ -11184,6 +11295,7 @@ export type SchemaNetwork = components['schemas']['Network'];
 export type SchemaNewDevice = components['schemas']['NewDevice'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaNewFolder = components['schemas']['NewFolder'];
+export type SchemaNewLibrary = components['schemas']['NewLibrary'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
@@ -11337,6 +11449,7 @@ export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
 export type SchemaSetExtractorHold = components['schemas']['SetExtractorHold'];
 export type SchemaSetGuest = components['schemas']['SetGuest'];
+export type SchemaSetLibrary = components['schemas']['SetLibrary'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
@@ -12058,6 +12171,209 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_libraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_add_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLibrary"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesDto"];
+                };
+            };
+            /** @description no name, or a folder that can't be one, or lies in another library's */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_remove_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["LibraryUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesDto"];
+                };
+            };
+            /** @description the first one, or somebody uses it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["LibraryUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesDto"];
+                };
+            };
+            /** @description a folder outside the library, or a pattern that isn't one */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13165,6 +13481,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_use_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLibrary"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

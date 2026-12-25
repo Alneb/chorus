@@ -96,12 +96,11 @@ impl Feeds {
 
     async fn look(&mut self, state: &ApiState, who: &Principal) -> Result<(), ApiError> {
         // Who may read `GET /api/downloads` and `GET /api/streams` is told the same.
-        let now = if who.allows(Scope::Curate) {
-            let now = state.svc().as_seen_by(who.user().id, downloads::now(state)).await;
-            now.map_err(service_err)??
-        } else {
-            None
+        let theirs = async {
+            let adds = who.adds(state);
+            Ok::<_, ApiError>((adds, if adds { downloads::now(state).await? } else { None }))
         };
+        let (adds, now) = state.svc().as_seen_by(who.user().id, theirs).await.map_err(service_err)??;
         // A guest too: their own streams.
         let playing = if who.holds(Scope::Stream) {
             media::stream_activities(state, Viewer::User(who.user().id)).await?
@@ -109,7 +108,7 @@ impl Feeds {
             Vec::new()
         };
         let moved = now.as_ref().map(step_of) != self.now.as_ref().map(step_of);
-        if who.allows(Scope::Curate) && (moved || self.listed) {
+        if adds && (moved || self.listed) {
             self.out.push_back(SyncPush::Downloads { now: now.clone(), changed: self.listed });
         }
         if playing != self.playing {

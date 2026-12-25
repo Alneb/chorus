@@ -140,12 +140,13 @@ impl WriteTx {
     /// `user` loved this song: own it too, when they chose that (`like_owns`) and may add files.
     pub async fn own_loved(&mut self, user: UserId, song: Id<Recording>) -> Result<()> {
         let u = user.raw();
-        let wished = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM user_setting s JOIN user u ON u.id = s.user_id
-                              WHERE s.user_id = ? AND s.key = 'like_owns' AND s.value = 'true'
-                                AND (u.is_admin = 1 OR u.curator = 1)) AS "wished!: bool""#,
-            u
+        let wished: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM user_setting s JOIN user u ON u.id = s.user_id
+                            WHERE s.user_id = ? AND s.key = 'like_owns' AND s.value = 'true'
+                              AND (u.is_admin = 1 OR u.curator = 1
+                                   OR u.library_id <> (SELECT min(id) FROM library) AND u.guest = 0))",
         )
+        .bind(u)
         .fetch_one(self.conn())
         .await?;
         if wished {

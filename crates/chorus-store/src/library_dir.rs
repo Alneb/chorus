@@ -106,17 +106,22 @@ impl WriteTx {
         if !path.starts_with('/') || path.len() < 2 {
             return Err(StoreError::Refused(format!("`{path}` is not an absolute directory")));
         }
+        let library = match library {
+            Some(library) => library,
+            None => Id::from_raw(sqlx::query_scalar("SELECT min(id) FROM library").fetch_one(self.conn()).await?),
+        };
+        self.not_in_anothers(library, path).await?;
         let now = self.now().0;
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO library_dir (uuid, path, label, created_at, library_id)
-             VALUES (?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM library)))
+             VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (path) DO NOTHING RETURNING id",
         )
         .bind(crate::library::public_id())
         .bind(path)
         .bind(label)
         .bind(now)
-        .bind(library.map(LibraryId::raw))
+        .bind(library.raw())
         .fetch_optional(self.conn())
         .await?
         .ok_or_else(|| StoreError::Refused(format!("`{path}` is a library directory already")))?;
