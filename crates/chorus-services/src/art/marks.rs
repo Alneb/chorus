@@ -21,7 +21,7 @@ const ALL_EVERY: Duration = Duration::from_secs(3600);
 /// After a change in the library, how long to wait for those that come with it.
 const SETTLE: Duration = Duration::from_secs(2);
 /// Marks written in one transaction.
-const AT_ONCE: usize = 200;
+const AT_ONCE: usize = 40;
 
 /// What is known of an edition's cover.
 #[derive(Debug, Clone, PartialEq, Eq)]

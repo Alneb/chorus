@@ -21,15 +21,20 @@ impl<'a> Services<'a> {
 }
 
 /// Run `f` in one write transaction, committed only when it succeeds (so a multi-step change is
-/// all or nothing). Every area's writes go through here.
-pub(crate) async fn write<T>(
+/// all or nothing). Every area's writes go through here. The store's log names the caller, not this, when the writer
+/// was held for long.
+#[track_caller]
+pub(crate) fn write<T>(
     store: &Store,
     f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>,
-) -> Result<T, ServiceError> {
-    let mut tx = store.write().await?;
-    let out = f(&mut tx).await?;
-    tx.commit().await?;
-    Ok(out)
+) -> impl Future<Output = Result<T, ServiceError>> {
+    let tx = store.write();
+    async move {
+        let mut tx = tx.await?;
+        let out = f(&mut tx).await?;
+        tx.commit().await?;
+        Ok(out)
+    }
 }
 
 /// Declares an area: a struct holding the store, and its accessor on [`Services`].

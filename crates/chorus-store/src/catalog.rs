@@ -809,6 +809,7 @@ mod tests {
             }
         }
         let roles = store.recording_detail(Id::from_raw(rec), HiddenRows::Include).await.unwrap().unwrap().roles;
-        assert_eq!(roles.len(), CreditRole::ALL.len() * FactSource::ALL.len());
+        // One row for each role whoever says it; who composed it isn't also named as its writer.
+        assert_eq!(roles.len(), CreditRole::ALL.len() - 1);
     }
 }

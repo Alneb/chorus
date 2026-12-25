@@ -195,6 +195,8 @@ pub struct Ports {
     pub discogs: Option<Arc<dyn DiscogsPages>>,
     /// The radios' map of music and their turns (`chorusd` opens the map: [`Ports::with_map`]).
     pub radio: crate::radio::Desk,
+    /// The song file, for songs to try (`chorusd` opens it: [`Ports::with_songs`]).
+    pub songs: Option<chorus_services::songs_to_try::Songs>,
     /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
     pub log: crate::status::LogRing,
     /// What copies the audio CDs put into the server's drives.
@@ -218,6 +220,7 @@ impl Ports {
             metadata: None,
             discogs: None,
             radio: crate::radio::Desk::default(),
+            songs: None,
             log: crate::status::LogRing::default(),
             discs: None,
             lastfm_pending: Mutex::default(),
@@ -249,6 +252,13 @@ impl Ports {
     #[must_use]
     pub fn with_map(mut self, map: Option<chorus_services::radio::Map>) -> Self {
         self.radio = crate::radio::Desk::new(map);
+        self
+    }
+
+    /// Songs to try come from this song file too, also for who has no `ListenBrainz` account.
+    #[must_use]
+    pub fn with_songs(mut self, songs: Option<chorus_services::songs_to_try::Songs>) -> Self {
+        self.songs = songs;
         self
     }
 

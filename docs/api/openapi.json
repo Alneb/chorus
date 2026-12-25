@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.21"
+    "version": "0.0.22"
   },
   "paths": {
     "/api/admin/background": {
@@ -7634,6 +7634,58 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/artists/{id}/appears-on": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The songs an artist is named on that stand on other people's albums, each once. At most 200.",
+        "operationId": "artist_appears_on",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -15949,7 +16001,7 @@
         "tags": [
           "connect"
         ],
-        "summary": "Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
+        "summary": "Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
         "operationId": "start_radio",
         "requestBody": {
           "content": {
@@ -15981,6 +16033,16 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "without an `item`: too little was played or loved to know the taste",
             "content": {
               "application/json": {
                 "schema": {
@@ -16626,7 +16688,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Search artists, albums and tracks at once.",
+        "summary": "Search artists, albums, tracks and the lyrics of the library at once.",
         "operationId": "search",
         "parameters": [
           {
@@ -21157,6 +21219,22 @@
           }
         }
       },
+      "BecauseSongDto": {
+        "type": "object",
+        "description": "A song the caller plays, by name.",
+        "required": [
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Beside": {
         "type": "object",
         "description": "A file that goes with a song. Both paths are in the library directory.",
@@ -23194,7 +23272,8 @@
             "type": "string"
           },
           "at": {
-            "$ref": "#/components/schemas/UnixMs"
+            "type": "integer",
+            "format": "int64"
           },
           "damaged": {
             "type": "array",
@@ -23674,6 +23753,17 @@
           "shelves"
         ],
         "properties": {
+          "no_songs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoSongs",
+                "description": "Why the shelf `songs_for_you` isn't there; absent when it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shelves": {
             "type": "array",
             "items": {
@@ -25933,6 +26023,17 @@
               "type": "string"
             }
           },
+          "because": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BecauseSongDto",
+                "description": "In a list of songs to try: the song the caller plays that speaks most for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cover_url": {
             "type": [
               "string",
@@ -28125,6 +28226,22 @@
           }
         }
       },
+      "LyricsHitDto": {
+        "type": "object",
+        "required": [
+          "track",
+          "line"
+        ],
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The line that has most of the words."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "LyricsKind": {
         "type": "string",
         "enum": [
@@ -29265,6 +29382,15 @@
             "description": "Optional first password (mode `local`); without one the user signs in another way."
           }
         }
+      },
+      "NoSongs": {
+        "type": "string",
+        "description": "Why there are no songs to try.",
+        "enum": [
+          "no_source",
+          "not_yet",
+          "unknown"
+        ]
       },
       "Now": {
         "oneOf": [
@@ -32153,7 +32279,8 @@
           "artist",
           "playlist",
           "genre",
-          "queue"
+          "queue",
+          "taste"
         ]
       },
       "RadioOfDto": {
@@ -32167,7 +32294,7 @@
         "properties": {
           "item": {
             "type": "string",
-            "description": "The song, album, artist, playlist or genre; of a queue that went on, the song it went on from."
+            "description": "The song, album, artist, playlist or genre; of a queue that went on, the song it went on from.\nOf one through the whole taste, zeros."
           },
           "kind": {
             "$ref": "#/components/schemas/RadioFrom"
@@ -32229,9 +32356,6 @@
       },
       "RadioStart": {
         "type": "object",
-        "required": [
-          "item"
-        ],
         "properties": {
           "controls": {
             "oneOf": [
@@ -32245,8 +32369,11 @@
             ]
           },
           "item": {
-            "type": "string",
-            "description": "A song, album, artist, playlist or genre."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste."
           }
         }
       },
@@ -33559,6 +33686,13 @@
           },
           "source": {
             "$ref": "#/components/schemas/FactSource"
+          },
+          "what": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What more is known of it: instruments, \"lead vocals\", \"additional\"."
           }
         }
       },
@@ -34246,6 +34380,17 @@
               "$ref": "#/components/schemas/ArtistDto"
             }
           },
+          "guessed": {
+            "type": "boolean",
+            "description": "Nothing is written as the words were typed: what is here comes close to them."
+          },
+          "lyrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsHitDto"
+            },
+            "description": "Songs of the library with the words in their lyrics, when there are two words or more; none that `tracks` has."
+          },
           "tracks": {
             "type": "array",
             "items": {
@@ -34411,6 +34556,7 @@
           "download_pattern",
           "download_format",
           "lyrics_lookup",
+          "cover_lookup",
           "path_rules",
           "path_rule_sets"
         ]
@@ -34430,6 +34576,10 @@
             "format": "int32",
             "description": "MiB of covers kept in the sizes they are shown in.",
             "minimum": 0
+          },
+          "cover_lookup": {
+            "type": "boolean",
+            "description": "Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent)."
           },
           "download_dir": {
             "type": [
@@ -34560,6 +34710,12 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "cover_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "download_dir": {
             "type": [

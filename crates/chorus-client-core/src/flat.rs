@@ -93,7 +93,7 @@ fn decoded(value: &str) -> Option<String> {
 /// The library's half of a search, as far as the mirror knows it: at most `limit` of each kind, best first.
 pub async fn search(mirror: &Mirror, words: &str, limit: u32) -> ReadResult<SearchResult> {
     let room = |n: usize| n < limit as usize;
-    let mut found = SearchResult { artists: Vec::new(), albums: Vec::new(), tracks: Vec::new() };
+    let mut found = SearchResult::default();
     let mut songs = Vec::new();
     for key in mirror.search(words, u32::MAX).await? {
         match key {

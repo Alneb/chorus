@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use crate::model::{Field, Signals, Weights};
 use crate::romanise::romanise;
 use crate::text::tokens;
+use crate::typing::{allowed, mistakes};
 
 /// A document to index: its id in the store, its text fields, its importance signals.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,19 +48,30 @@ pub struct Page {
     pub total: usize,
 }
 
-/// A query word: the vocabulary range it prefixes, how many documents that reaches, its idf, and
+/// A query word: the vocabulary range it prefixes, the words it may have been meant for, its idf, and
 /// its length in characters.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Word {
     lo: u32,
     hi: u32,
+    /// Outside the range: words it begins but for a mistake or two, with how much that takes from the match.
+    /// Ascending; empty unless mistakes are looked past.
+    near: Vec<(u32, f32)>,
     idf: f32,
     chars: u16,
 }
 
 impl Word {
+    /// What a match with this vocabulary word is worth beside a rightly typed one, if it is one.
+    fn typed(&self, token: u32) -> Option<f32> {
+        if (self.lo..self.hi).contains(&token) {
+            return Some(1.0);
+        }
+        self.near.binary_search_by_key(&token, |(t, _)| *t).ok().map(|i| self.near[i].1)
+    }
+
     fn matches(&self, token: u32) -> bool {
-        (self.lo..self.hi).contains(&token)
+        self.typed(token).is_some()
     }
 }
 
@@ -235,16 +247,47 @@ impl Index {
         self.ids.is_empty()
     }
 
-    /// The vocabulary range a query word prefixes.
-    fn word(&self, w: &str) -> Word {
+    /// What a query word stands for; `guess`: also for words it differs from by a typing mistake.
+    fn word(&self, w: &str, guess: bool) -> Word {
         let lo = self.vocab.partition_point(|t| &**t < w);
         let hi = lo + self.vocab[lo..].partition_point(|t| t.starts_with(w));
-        let reach = self.post_off[hi] - self.post_off[lo];
+        let near = if guess { self.near(w, lo..hi) } else { Vec::new() };
+        let mut word = Word { lo: u32_of(lo), hi: u32_of(hi), near, idf: 0.0, chars: 0 };
         // Smoothed idf over the documents the prefix reaches (an upper bound: a document with two
         // words sharing the prefix is counted twice, which only makes common prefixes count less).
         #[allow(clippy::cast_precision_loss)]
-        let idf = (1.0 + self.ids.len() as f32 / (1.0 + reach as f32)).ln();
-        Word { lo: u32_of(lo), hi: u32_of(hi), idf, chars: u16::try_from(w.chars().count()).unwrap_or(u16::MAX) }
+        let idf = (1.0 + self.ids.len() as f32 / (1.0 + self.reach(&word) as f32)).ln();
+        word.idf = idf;
+        word.chars = u16::try_from(w.chars().count()).unwrap_or(u16::MAX);
+        word
+    }
+
+    /// The vocabulary words `w` begins but for a typing mistake or two, those in `known` left out.
+    fn near(&self, w: &str, known: std::ops::Range<usize>) -> Vec<(u32, f32)> {
+        let typed: Vec<char> = w.chars().collect();
+        let most = allowed(typed.len());
+        // Another digit is another number.
+        if most == 0 || typed.iter().any(char::is_ascii_digit) {
+            return Vec::new();
+        }
+        let all = self.vocab.iter().enumerate().filter(|(i, _)| !known.contains(i));
+        let worth = |far: usize| if far == 1 { self.weights.one_mistake } else { self.weights.one_mistake.powi(2) };
+        all.filter_map(|(i, word)| Some((u32_of(i), worth(mistakes(&typed, word, most)?)))).collect()
+    }
+
+    /// The documents a vocabulary range is in.
+    fn posted(&self, lo: u32, hi: u32) -> &[u32] {
+        &self.post[self.post_off[lo as usize] as usize..self.post_off[hi as usize] as usize]
+    }
+
+    /// The documents a query word reaches; one with two such words comes twice.
+    fn reached<'a>(&'a self, w: &'a Word) -> impl Iterator<Item = u32> + 'a {
+        let near = w.near.iter().flat_map(|(t, _)| self.posted(*t, *t + 1));
+        self.posted(w.lo, w.hi).iter().chain(near).copied()
+    }
+
+    fn reach(&self, w: &Word) -> usize {
+        self.posted(w.lo, w.hi).len() + w.near.iter().map(|(t, _)| self.posted(*t, *t + 1).len()).sum::<usize>()
     }
 
     /// Search: every query word must prefix some word of the document (in any field). `None` when
@@ -253,23 +296,28 @@ impl Index {
     /// Every matching document is scored exactly (see [`crate::model`]), then the page
     /// `offset..offset+limit` is cut from the ranking: best score first, ties in index order.
     pub fn search(&self, query: &str, offset: usize, limit: usize) -> Option<Page> {
+        self.look(query, false, offset, limit)
+    }
+
+    /// [`Self::search`] that looks past typing mistakes, for a query that finds nothing as it is typed.
+    pub fn guess(&self, query: &str, offset: usize, limit: usize) -> Option<Page> {
+        self.look(query, true, offset, limit)
+    }
+
+    fn look(&self, query: &str, guess: bool, offset: usize, limit: usize) -> Option<Page> {
         let q = tokens(query);
         if q.is_empty() {
             return None;
         }
-        let words: Vec<Word> = q.iter().map(|w| self.word(w)).collect();
-        if words.iter().any(|w| w.lo == w.hi) {
+        let words: Vec<Word> = q.iter().map(|w| self.word(w, guess)).collect();
+        let Some(pivot) = words.iter().min_by_key(|w| self.reach(w)).filter(|w| self.reach(w) > 0) else {
             return Some(Page::default());
-        }
+        };
 
         // Candidates: the documents the rarest word reaches, each once.
-        let reach = |w: &Word| self.post_off[w.hi as usize] - self.post_off[w.lo as usize];
-        let pivot = words.iter().min_by_key(|w| reach(w)).copied().unwrap_or(words[0]);
         let mut seen = vec![0u64; self.ids.len().div_ceil(64)];
         let mut scored: Vec<(f32, u32)> = Vec::new();
-        let from = self.post_off[pivot.lo as usize] as usize;
-        let to = self.post_off[pivot.hi as usize] as usize;
-        for &d in &self.post[from..to] {
+        for d in self.reached(pivot) {
             let (slot, bit) = (d as usize / 64, 1u64 << (d % 64));
             if seen[slot] & bit != 0 {
                 continue;
@@ -305,14 +353,14 @@ impl Index {
         let (mut num, mut den) = (0.0f32, 0.0f32);
         for word in words {
             let mut best = 0.0f32;
-            for o in occs.iter().filter(|o| word.matches(o.token)) {
+            for (o, typed) in occs.iter().filter_map(|o| Some((o, word.typed(o.token)?))) {
                 let full = self.vocab_chars[o.token as usize];
                 let quality = if word.chars >= full {
                     1.0
                 } else {
                     w.prefix_floor + (1.0 - w.prefix_floor) * f32::from(word.chars) / f32::from(full)
                 };
-                best = best.max(w.field[o.field as usize] * quality);
+                best = best.max(w.field[o.field as usize] * quality * typed);
             }
             if best == 0.0 {
                 return None;

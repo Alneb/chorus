@@ -59,6 +59,7 @@ pub mod settings;
 pub mod sinks;
 pub mod smart;
 pub mod song_file;
+pub mod songs_to_try;
 pub mod stream_status;
 pub mod suggestions;
 pub mod sync;

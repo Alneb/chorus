@@ -38,10 +38,12 @@
     rank?: number;
     /** Plays it (the album from here on); without it, the song alone plays. */
     start?: (t: Track) => void;
+    /** Why it is proposed, in the place of the album; `all`: the same in full. */
+    why?: { says: string; all: string } | undefined;
     /** It is the best guess: a “?” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
-  const { title, artists, album = "", mark, note, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
+  const { title, artists, album = "", mark, note, why, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -79,7 +81,7 @@
   <button type="button" class="pic" aria-label="Play {title}" disabled={busy} onclick={play}>
     {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
-  <span class:wide={!album}>
+  <span class:wide={!album && why === undefined}>
     <span class="first">
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
@@ -89,7 +91,7 @@
     </span>
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
-  {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
+  {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{:else if why !== undefined}<span class="soft cut album" title={why.all}>{why.says}</span>{/if}
   <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} also={t?.also_streams} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>

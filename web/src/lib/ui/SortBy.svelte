@@ -6,7 +6,8 @@
   import { menu } from "./menu.svelte";
   import { listOf, ordersOf, type SortPlace } from "../sortMemory";
   import { sorts } from "./sorting.svelte";
-  const { view }: { view: SortPlace } = $props();
+  /** `small`: the mark alone, for a narrow place. */
+  const { view, small = false }: { view: SortPlace; small?: boolean } = $props();
   const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
   const list = $derived(listOf(view));
   const choice = $derived(sorts.of(view));
@@ -22,9 +23,13 @@
   }
 </script>
 
-<button type="button" class="sort" aria-haspopup="menu" aria-label="Sort: {line}" title="Sort" onclick={open}>
-  <Icon name="sort" /><span class="cut">{capital(line)}</span>
-</button>
+{#if small}
+  <button type="button" class="round" aria-haspopup="menu" aria-label="Sort: {line}" title="Sort: {line}" onclick={open}><Icon name="sort" size={17} /></button>
+{:else}
+  <button type="button" class="sort" aria-haspopup="menu" aria-label="Sort: {line}" title="Sort" onclick={open}>
+    <Icon name="sort" /><span class="cut">{capital(line)}</span>
+  </button>
+{/if}
 
 <style>
   .sort {

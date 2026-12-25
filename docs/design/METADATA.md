@@ -190,7 +190,8 @@ it, so decisions of different rules can be told apart.
 ### 6.4 Matching with outside sources
 
 **Editions.** chorus asks MusicBrainz the most exact question it can: the id in the tags, then the barcode, then the
-tracks' ISRCs, then title and artist. At most five full records are read per edition.
+tracks' ISRCs, then title and artist. At most five full records are read per edition, and at most two of them only because
+they hold our tracks under another title: a famous song is on dozens of collections.
 
 | Outcome | When | Effect |
 |---|---|---|
@@ -205,6 +206,12 @@ tells the editions apart.
 streams tell no ISRC, so the local catalogue's is asked with when it knows the song. One is linked only when a single
 record fits, or a single one of those that fit is on our album or has an id that a match told of the song. No question is
 asked of a person otherwise.
+
+- A title in two scripts ("雨 - Ame"), as YouTube Music writes many, is looked for by either name: MusicBrainz has only one
+  of them. A song on an album fits by one of its names too, when the lengths agree.
+- What an upload adds to a title, such as "(Official Video)", isn't searched for.
+- Without a length a song is never linked by its name. Once its length is learned (Bandcamp's come from the song's page),
+  the song and its album are looked for again at once.
 
 **A search by a person** uses the same sources through `POST /api/metadata/lookup` (§11). Candidates for an edition are
 judged by the rules above; those of a typed query are listed as the source ranks them. A search links nothing.
@@ -290,6 +297,12 @@ One request a second is little for a library of streamed songs, so chorus asks f
   answer is longer than one page (100 hits), the ten are halved. Questions by id or
   barcode still go one release at a time.
 - **Only albums with our title are read whole.** No other can be ours.
+- **Who took part, with the relations.** What a song samples, covers or is a remix of, who played, produced, mixed and
+  recorded it, and who wrote its works come in one request a song, asked again after 180 days. The credits are kept beside
+  the file's (`credit_role`, source `musicbrainz`) and never written into a file. A person has one line for each role: the
+  file's word goes first, and MusicBrainz adds the instrument.
+- **Whom a credit means** is told by the MusicBrainz id, then by the name on that very song. When another artist here has the
+  name, the credit is left out: none is better than a wrong one.
 - **People first.** What somebody waits for goes before the background's requests.
 - **Failures are tried again:** three times in the background, once while somebody waits. **Why:** MusicBrainz often answers
   with an error of its own (500, 504), and each one used to end the pass.
@@ -402,7 +415,7 @@ The rule files stay in `chorus-domain` (`key.rs`, `title.rs`, `split.rs`, `relea
 | `--catalogue` | none | The [catalogue file](CATALOGUE.md). One that can't be opened is logged and left off |
 | `--wikidata` | on | Texts and portraits |
 | `--similar-artists` | on | ListenBrainz: neighbouring artists, new releases, genres, an artist's best-known songs |
-| `--cover-art-archive` | off | Covers for albums without one |
+| `--cover-art-archive` | on | Covers for albums without one |
 | `--info-languages` | `en` | Languages for texts, in order |
 | `--fanart-key-file`, `--discogs-token-file`, `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding a key. One that can't be read stops the start |
 | `--identify-untagged` | off | AcoustID and Discogs are asked about [files without tags](TAGS-AND-RENAMER.md#files-without-tags) in the background |

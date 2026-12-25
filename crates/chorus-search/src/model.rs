@@ -52,6 +52,8 @@ pub struct Weights {
     /// A word that is a whole token counts fully; a prefix counts `prefix_floor` plus the share of
     /// the token it covers (`"gi"` of `"gizzard"` is a weak match, `"gizzar"` a strong one).
     pub prefix_floor: f32,
+    /// What a word with one typing mistake is worth beside the same word typed right; two count twice.
+    pub one_mistake: f32,
     /// The idf-weighted text match, `0..=1`.
     pub text: f32,
     /// The share of the document's name that the query covers: `"king"` covers all of a song
@@ -74,6 +76,7 @@ impl Default for Weights {
         Self {
             field: [1.0, 0.6, 0.4],
             prefix_floor: 0.6,
+            one_mistake: 0.7,
             text: 1.0,
             coverage: 0.5,
             start: 0.25,

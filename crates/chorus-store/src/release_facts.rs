@@ -72,7 +72,8 @@ impl WriteTx {
 impl Store {
     /// Releases `source` was never asked about, or whose miss is due again: those whose tags
     /// carry an MBID first (sure answers, one request each). A MusicBrainz question still open from
-    /// an older rule set is asked again before anything else: better rules may decide it.
+    /// an older rule set is asked again before anything else: better rules may decide it. So is a release whose edition
+    /// a person has told since: its album and its songs follow from that record.
     pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
         self.releases_due(source, now, limit, None).await
     }
@@ -105,6 +106,8 @@ impl Store {
                  WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
                WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale
+                  OR EXISTS (SELECT 1 FROM source_link l WHERE l.release_id = q.id AND l.source = ?1 AND l.state = 'linked'
+                               AND l.method = 'user' AND l.decided_at >= c.looked_up_at)
                ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"#,
             source,
             now.0,

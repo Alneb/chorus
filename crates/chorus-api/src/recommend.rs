@@ -13,11 +13,11 @@ use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedA
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
 use chorus_services::whole::{AlbumAt, Whole};
 use chorus_wire::discover::{
-    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, RelatedArtistDto, RelatedBy, Shelf, SuggestedAlbumDto,
-    SuggestedArtistDto,
+    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, NoSongs, RelatedArtistDto, RelatedBy, Shelf,
+    SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
-use chorus_wire::whole::FullTrackDto;
+use chorus_wire::whole::{BecauseSongDto, FullTrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -112,6 +112,7 @@ fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: SongToTr
         duration_ms: s.duration_ms,
         play,
         cover_url,
+        because: s.because.map(|b| BecauseSongDto { title: b.title, artist: b.artist }),
     }
 }
 
@@ -166,6 +167,8 @@ pub async fn home(
         shelves.push(Shelf::AlbumsForYou { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
     }
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
+    let asked = svc.has_songs_from(state.ports.songs.as_ref(), user).await.map_err(service_err)?;
+    let no_songs = songs.is_empty().then_some(if asked { NoSongs::NotYet } else { NoSongs::NoSource });
     if !songs.is_empty() {
         let (whole, urls) = (whole(&state), Urls::for_principal(&auth.principal));
         shelves.push(Shelf::SongsForYou {
@@ -182,7 +185,7 @@ pub async fn home(
         });
         shelves.push(Shelf::Rediscover { songs: songs.collect() });
     }
-    Ok(Json(DiscoverHome { shelves }))
+    Ok(Json(DiscoverHome { shelves, no_songs }))
 }
 
 /// "Not interested": never suggest this artist to the user again, or take that back.

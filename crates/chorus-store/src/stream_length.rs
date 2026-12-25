@@ -68,19 +68,39 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         if let Some(id) = song {
+            self.ask_again(id).await?;
             self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
         }
         Ok(song.is_some())
+    }
+
+    /// Ask the catalogues again about a song they didn't find, and about its albums, without waiting for the miss to
+    /// be due: a song without a length is never matched by its name, so the miss said nothing of it.
+    async fn ask_again(&mut self, song: i64) -> Result<()> {
+        sqlx::query(
+            "WITH q(key) AS (SELECT 'recording:' || uuid FROM recording WHERE id = ?1
+               UNION SELECT 'release:' || r.uuid FROM track t JOIN release r ON r.id = t.release_id WHERE t.recording_id = ?1)
+             DELETE FROM lookup_cache WHERE (source, query_key) IN (
+               SELECT l.source, l.query_key FROM q CROSS JOIN (SELECT 'musicbrainz' AS name UNION SELECT 'catalogue') s
+               JOIN lookup_cache l ON l.source = s.name AND l.query_key >= q.key || ':' AND l.query_key < q.key || ';'
+               WHERE l.outcome <> 'linked')",
+        )
+        .bind(song)
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use chorus_domain::id::RecordingId;
+    use chorus_domain::time::UnixMs;
+    use chorus_metadata::model::Source;
 
     use super::*;
     use crate::testutil::{artist, store};
-    use crate::{NewStream, TrackPlace};
+    use crate::{LookupAnswer, NewStream, TrackPlace};
 
     async fn streamed(store: &Store, stream: &str, title: &str, ms: Option<u64>) -> (RecordingId, Id<Copy>) {
         let mut tx = store.write().await.unwrap();
@@ -122,5 +142,24 @@ mod tests {
         assert_eq!(own("bandcamp:https://burial.bandcamp.com/track/raver").await, Some(DurationMs(240_000)));
         assert_eq!(own("ytmusic:4IJI6soiQhI").await, None, "nobody told it");
         assert_eq!(own("ytmusic:tIOBLlehkpA").await, None, "no such stream");
+    }
+
+    #[tokio::test]
+    async fn a_song_that_learned_its_length_is_looked_for_again_at_once() {
+        let (store, _dir) = store().await;
+        let (_, copy) = streamed(&store, "bandcamp:https://burial.bandcamp.com/track/raver", "Raver", None).await;
+        let (_, _) = streamed(&store, "bandcamp:https://burial.bandcamp.com/track/shell", "Shell of Light", None).await;
+        let (mb, now) = (Source::MusicBrainz, UnixMs(0));
+        let songs = store.songs_to_match(mb, now, 9).await.unwrap();
+        let albums = store.releases_to_ask(mb, now, 9).await.unwrap();
+        assert_eq!((songs.len(), albums.len()), (2, 2));
+        let mut tx = store.write().await.unwrap();
+        for key in songs.iter().map(|s| &s.key).chain(albums.iter().map(|a| &a.key)) {
+            tx.put_lookup(mb, key, LookupAnswer::NotFound).await.unwrap();
+        }
+        assert!(tx.learn_stream_length(copy, DurationMs(240_000)).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(store.songs_to_match(mb, now, 9).await.unwrap(), songs[..1], "not the one still without");
+        assert_eq!(store.releases_to_ask(mb, now, 9).await.unwrap(), albums[..1]);
     }
 }

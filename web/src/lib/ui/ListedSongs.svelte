@@ -48,6 +48,13 @@
     choices = { ...choices, [at]: { ...choice, open: !choice.open } };
   }
 
+  /** "because you play Burial"; by the same artist, their other song is named. */
+  function why({ artists, because: b }: Listed): { says: string; all: string } | undefined {
+    if (b === undefined || b === null) return undefined;
+    const same = artists.some((a) => a.toLowerCase() === b.artist.toLowerCase());
+    return { says: `because you play ${same ? b.title : b.artist}`, all: `Because you play ${b.title} by ${b.artist}` };
+  }
+
   function play(from: number): void {
     const one = tracks[from];
     const list = loose && one !== undefined && !offline.away ? [one] : tracks;
@@ -70,7 +77,7 @@
     {@const choice = choices[at]}
     {@const disc = heads?.get(i)}
     {#if disc !== undefined}<li class="disc"><DiscHead {disc} /></li>{/if}
-    <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover}
+    <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover} why={why(t)}
       length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
     {#if choice?.open === true}
       <li>

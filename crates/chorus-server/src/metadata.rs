@@ -11,7 +11,10 @@ use chorus_domain::entity::Artist;
 use chorus_domain::id::Mbid;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
-use chorus_metadata::model::Source;
+use chorus_domain::settings::ServerSettings;
+use chorus_metadata::lookup::SourceError;
+use chorus_metadata::model::{RecordRef, Source};
+use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::{Catalogue, CataloguePictures};
 use chorus_metadata_sources::coverart::{self, CoverArtArchive};
@@ -20,6 +23,7 @@ use chorus_metadata_sources::fanart::{self, Fanart};
 use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
 use chorus_metadata_sources::music_map::MapFile;
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
+use chorus_metadata_sources::song_map::SongFile;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
 use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz};
@@ -32,7 +36,7 @@ use chorus_services::hearing::Ears;
 use chorus_services::metadata::pictures::AnyPictures;
 use chorus_services::metadata::{AnySource, Metadata};
 use chorus_store::Store;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tracing::warn;
 
 use crate::musicbrainz::MusicBrainzArgs;
@@ -73,6 +77,8 @@ pub enum MetadataCmd {
 
 /// The name a map of music is found by in the catalogue's folder.
 const MAP_NAME: &str = "music-map.db";
+/// The name a song file is found by, beside the map of music or in the catalogue's folder.
+const SONGS_NAME: &str = "song-map.db";
 
 /// The sources' flags besides MusicBrainz's.
 #[derive(Debug, Clone, clap::Args)]
@@ -87,9 +93,24 @@ pub struct SourceArgs {
     /// radio goes by what the sources say of the library's own artists.
     #[arg(long, global = true, env = "CHORUS_MUSIC_MAP")]
     pub music_map: Option<PathBuf>,
-    /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
-    /// matched with MusicBrainz. Off by default: it sends those albums' MusicBrainz ids out.
-    #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
+    /// The song file prepared by docs/scripts/song-map.py: which songs the same people play, for songs to try that need
+    /// no ListenBrainz account (read only). Unless set, `song-map.db` beside the map of music or the catalogue file, when
+    /// there is one at the start.
+    #[arg(long, global = true, env = "CHORUS_SONG_MAP")]
+    pub song_map: Option<PathBuf>,
+    /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, for new releases and
+    /// for suggestions. On by default (owner, 2026-12-25), and a setting of the web app (`cover_lookup`);
+    /// `--cover-art-archive false` turns it off whatever that says. It sends those albums' MusicBrainz ids out.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_COVER_ART_ARCHIVE",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
     pub cover_art_archive: bool,
     /// Fetch artists' biographies, albums' descriptions (Wikipedia) and portraits (Wikimedia
     /// Commons). On by default (owner, 2026-12-13); `--wikidata false` turns it off. It sends the ids of
@@ -165,10 +186,11 @@ impl SourceArgs {
         store: &Store,
         musicbrainz: Option<Arc<MusicBrainz>>,
         agent: &str,
-        art: ArtCache,
+        (art, settings): (&ArtCache, &watch::Sender<ServerSettings>),
         ears: &Ears,
     ) -> anyhow::Result<Metadata> {
-        self.identifying(sources(store, musicbrainz, self, agent, Some(art)).await?, agent, ears)
+        let pictures = (art.clone(), settings.subscribe());
+        self.identifying(sources(store, musicbrainz, self, agent, Some(pictures)).await?, agent, ears)
     }
 
     /// Identification by sound, when AcoustID's key is given.
@@ -214,6 +236,25 @@ impl SourceArgs {
         }
     }
 
+    /// The song file: the one that is set, else the one that lies beside the map or the catalogue.
+    fn songs_path(&self) -> Option<PathBuf> {
+        let beside = [self.map_path(), self.catalogue.clone()].into_iter().flatten();
+        let mut beside = beside.map(|p| p.with_file_name(SONGS_NAME)).filter(|p| p.is_file());
+        self.song_map.clone().or_else(|| beside.next())
+    }
+
+    /// The song file. One that can't be opened leaves the rest running.
+    pub async fn songs(&self) -> Option<chorus_services::songs_to_try::Songs> {
+        let path = self.songs_path()?;
+        match SongFile::open(&path).await {
+            Ok(songs) => Some(Arc::new(songs)),
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "the song file can't be opened: running without it");
+                None
+            }
+        }
+    }
+
     fn wikidata(&self, agent: &str) -> anyhow::Result<Option<Arc<Wikidata>>> {
         if !self.wikidata {
             return Ok(None);
@@ -228,10 +269,12 @@ impl SourceArgs {
         agent: &str,
         wikidata: Option<Arc<Wikidata>>,
         catalogue: Option<Catalogue>,
+        settings: watch::Receiver<ServerSettings>,
     ) -> anyhow::Result<Vec<Arc<dyn AnyPictures>>> {
         let mut on: Vec<Arc<dyn AnyPictures>> = Vec::new();
         if self.cover_art_archive {
-            on.push(Arc::new(CoverArtArchive::new(coverart::DEFAULT_BASE_URL, agent, web::INTERVAL)?));
+            let archive = CoverArtArchive::new(coverart::DEFAULT_BASE_URL, agent, web::INTERVAL)?;
+            on.push(Arc::new(WhileOn { pictures: archive, settings }));
         }
         if let Some(path) = &self.fanart_key_file {
             let key = crate::read_secret(path)?;
@@ -249,6 +292,25 @@ impl SourceArgs {
     }
 }
 
+/// The archive's covers, while the setting says so: an admin turns them on and off without a restart. While they
+/// are off it has nothing, so no "none" is remembered.
+struct WhileOn<S> {
+    pictures: S,
+    settings: watch::Receiver<ServerSettings>,
+}
+
+impl<S: PictureSource> PictureSource for WhileOn<S> {
+    fn source(&self) -> Source {
+        self.pictures.source()
+    }
+    fn pictures(&self, reference: &RecordRef) -> bool {
+        self.settings.borrow().cover_lookup && self.pictures.pictures(reference)
+    }
+    async fn front(&self, reference: &RecordRef) -> Result<Option<Picture>, SourceError> {
+        self.pictures.front(reference).await
+    }
+}
+
 /// The sources that are on. A catalogue file or key that can't be read stops the start: it was
 /// asked for. `agent` is the User-Agent of the services that ask for a contact; without `art`,
 /// nothing can be kept, so no picture source is wired.
@@ -257,7 +319,7 @@ pub async fn sources(
     musicbrainz: Option<Arc<MusicBrainz>>,
     args: &SourceArgs,
     agent: &str,
-    art: Option<ArtCache>,
+    art: Option<(ArtCache, watch::Receiver<ServerSettings>)>,
 ) -> anyhow::Result<Metadata> {
     let mut on: Vec<Arc<dyn AnySource>> = Vec::new();
     if let Some(mb) = musicbrainz {
@@ -286,7 +348,7 @@ pub async fn sources(
     }
     let metadata = Metadata::new(store.clone(), on).asking_about_untagged(args.identify_untagged);
     Ok(match art {
-        Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata, catalogue)?),
+        Some((art, settings)) => metadata.with_pictures(art, args.pictures(agent, wikidata, catalogue, settings)?),
         None => metadata,
     })
 }
@@ -455,7 +517,8 @@ pub async fn run(
             // Its size is `serve`'s business: nothing is trimmed here.
             let art =
                 ArtCache::new(dir, u64::MAX).with_context(|| format!("preparing the art cache {}", dir.display()))?;
-            gather_all(&sources(store, None, args, &agent, Some(art)).await?).await
+            let (_, settings) = watch::channel(store.server_settings().await?);
+            gather_all(&sources(store, None, args, &agent, Some((art, settings))).await?).await
         }
         MetadataCmd::Stats => stats(store).await,
     }
@@ -519,6 +582,7 @@ async fn stats(store: &Store) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use chorus_metadata::model::RecordKind;
     use clap::Parser;
 
     use super::*;
@@ -542,6 +606,39 @@ mod tests {
         std::fs::write(path(MAP_NAME), "").unwrap();
         assert_eq!(flags(&[]), Some(path(MAP_NAME)));
         assert_eq!(flags(&["--music-map", "/other.db"]), Some(PathBuf::from("/other.db")));
+    }
+
+    #[test]
+    fn a_song_file_is_found_beside_the_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let (map, songs) = (dir.path().join("my-map.db"), dir.path().join(SONGS_NAME));
+        let map = map.display().to_string();
+        let flags = |more: &[&str]| {
+            let line = ["chorusd", "--music-map", map.as_str()].into_iter().chain(more.iter().copied());
+            Flags::parse_from(line).sources.songs_path()
+        };
+        assert_eq!(flags(&[]), None);
+        std::fs::write(&songs, "").unwrap();
+        assert_eq!(flags(&[]), Some(songs));
+        assert_eq!(flags(&["--song-map", "/other.db"]), Some(PathBuf::from("/other.db")));
+    }
+
+    #[test]
+    fn covers_are_looked_for_unless_an_admin_or_the_flag_says_no() {
+        let flags = |more: &[&str]| Flags::parse_from(["chorusd"].iter().chain(more)).sources.cover_art_archive;
+        assert!(flags(&[]) && flags(&["--cover-art-archive"]));
+        assert!(!flags(&["--cover-art-archive", "false"]));
+
+        let (now, settings) = watch::channel(ServerSettings::default());
+        let archive = CoverArtArchive::new(coverart::DEFAULT_BASE_URL, "test", Duration::ZERO).unwrap();
+        let covers = WhileOn { pictures: archive, settings };
+        let id = "0528eba2-450b-4b15-b647-505fe5b23abb";
+        let album = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, id).unwrap();
+        assert!(covers.pictures(&album));
+        now.send_modify(|s| s.cover_lookup = false);
+        assert!(!covers.pictures(&album), "without a restart");
+        now.send_modify(|s| s.cover_lookup = true);
+        assert!(covers.pictures(&album));
     }
 
     #[tokio::test]

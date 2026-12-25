@@ -41,6 +41,9 @@ const ALIKE: f64 = 0.5;
 const MORE_OF: f64 = 0.7;
 const LESS_OF: f64 = -0.9;
 
+/// What a song weighs that began another radio lately. It still comes where little else is near.
+const TIRED: f64 = 0.2;
+
 /// What a world is made around.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Start {
@@ -71,12 +74,22 @@ impl Here {
 
     /// These tracks and recordings don't play, nor another recording of the same song: the queue has them.
     pub(super) fn leave_out(&mut self, tracks: &HashSet<TrackUid>, recordings: &[i64]) {
+        self.weigh(tracks, recordings, 0.0);
+    }
+
+    /// These recordings began other radios lately: others that fit as well come before them.
+    pub(super) fn tire(&mut self, recordings: &[i64]) {
+        self.weigh(&HashSet::new(), recordings, TIRED);
+    }
+
+    /// Weigh these, and every other recording of the same songs, `by` this much.
+    fn weigh(&mut self, tracks: &HashSet<TrackUid>, recordings: &[i64], by: f64) {
         let recordings: HashSet<i64> = recordings.iter().copied().collect();
         let had = |(c, uid): &(MixCandidate, TrackUid)| tracks.contains(uid) || recordings.contains(&c.recording);
         let songs = &mut self.world.songs;
         let names: HashSet<u64> = songs.iter().zip(&self.songs).filter(|(_, c)| had(c)).map(|(s, _)| s.name).collect();
         for song in songs.iter_mut().filter(|s| names.contains(&s.name)) {
-            song.weight = 0.0;
+            song.weight *= by;
         }
     }
 
@@ -509,6 +522,19 @@ mod tests {
     fn candidate(recording: i64, song: i64, heard: u32) -> MixCandidate {
         let taste = chorus_domain::shuffle::Taste { heard, ..Default::default() };
         MixCandidate { track: recording, artist: Some(1), album: 1, recording, song, plain: recording == song, taste }
+    }
+
+    #[test]
+    fn a_song_that_began_another_radio_weighs_less_whatever_recording_it_is_and_still_comes() {
+        let song = |name: u64| Song { artist: 0, known: radio::Known::New, weight: 1.0, name };
+        // The first two are recordings of one song.
+        let world = World { songs: vec![song(1), song(1), song(2)], ..World::default() };
+        let songs = (1..=3).map(|i| (candidate(i, i, 0), TrackUid::from_u128(1))).collect();
+        let mut here = Here { guest: false, world, songs, unmet: Vec::new() };
+        here.tire(&[1]);
+        assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [TIRED, TIRED, 1.0]);
+        here.leave_out(&HashSet::new(), &[3]);
+        assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [TIRED, TIRED, 0.0]);
     }
 
     #[test]

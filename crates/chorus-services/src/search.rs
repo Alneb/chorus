@@ -20,9 +20,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_search::{Index, SearchIndex, Weights};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, Store, TrackRow};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, LyricsHit, Store, TrackRow};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
+
+/// Songs shown for a line of their lyrics.
+const LYRICS: usize = 10;
 
 /// How often the generation is polled when nothing in this process wrote.
 const POLL: Duration = Duration::from_secs(5);
@@ -174,7 +177,13 @@ impl Search {
             Kind::Albums => &snap.index.albums,
             Kind::Tracks => &snap.index.tracks,
         };
-        idx.search(query, offset as usize, limit as usize).map(|p| p.ids)
+        let (offset, limit) = (offset as usize, limit as usize);
+        let found = idx.search(query, offset, limit)?;
+        // Mistakes are looked past only when nothing of any kind is written so: beside right answers, guesses are noise.
+        if found.total > 0 || snap.index.finds(query) {
+            return Some(found.ids);
+        }
+        idx.guess(query, offset, limit).map(|p| p.ids)
     }
 
     /// Artists matching a query, best first; with no words, every artist by name.
@@ -203,6 +212,16 @@ impl Search {
             }
             None => self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Front, 0, limit).await,
         }
+    }
+
+    /// Whether nothing is written as `query` is typed, so that what is found are guesses.
+    pub async fn guesses(&self, query: &str) -> bool {
+        !self.snapshot().await.index.finds(query)
+    }
+
+    /// Songs with the query's words in their lyrics.
+    pub async fn lyrics(&self, query: &str) -> chorus_store::Result<Vec<LyricsHit>> {
+        self.store.tracks_by_lyrics(query, LYRICS).await
     }
 
     /// Tracks matching a query (title, artist or album), best first; with no words, by id.
@@ -305,5 +324,25 @@ mod tests {
         assert_eq!(search.albums("years", 10, 0).await.unwrap()[0].name, "Communion", "via the credit");
         assert_eq!(search.tracks("", 10, 0).await.unwrap().len(), 1, "no words: a list");
         assert_eq!(search.artists("!!", 10, 0).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_guest_without_an_album_is_found_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        chorus_store::testutil::seed_lib(&store, dir.path()).await;
+        let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+        let mut with_guest = file("a/1.flac", "King");
+        with_guest.tags.artists[0].join = " feat. ".into();
+        with_guest.tags.artists.push(TagArtist { name: "Marlow Finch".into(), join: String::new(), mbid: None });
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&with_guest, scan).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let search = Search::once(store).await.unwrap();
+        search.refresh().await.unwrap();
+        let found = search.artists("marlow", 10, 0).await.unwrap();
+        assert_eq!(found.iter().map(|a| (a.name.as_str(), a.album_count)).collect::<Vec<_>>(), [("Marlow Finch", 0)]);
+        assert_eq!(search.artists("", 10, 0).await.unwrap().len(), 1, "the list by name keeps to those with an album");
     }
 }

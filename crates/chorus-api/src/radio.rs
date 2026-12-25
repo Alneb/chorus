@@ -56,6 +56,9 @@ impl Desk {
     }
 }
 
+/// Why there is no radio of new music yet.
+const NO_TASTE: &str = "Chorus doesn't know your taste well enough yet. Play or love a few songs first.";
+
 fn now() -> UnixMs {
     UnixMs(crate::now_ms())
 }
@@ -158,11 +161,11 @@ pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>)
     state_of(&state, auth.principal.user().id).await
 }
 
-/// Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server
+/// Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
 /// keeps songs coming, and those after the next three follow what is heard and skipped.
 #[utoipa::path(post, path = "/api/radio", tag = "connect", operation_id = "start_radio", request_body = RadioStart,
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 200, body = RadioPlan), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = RadioPlan), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "without an `item`: too little was played or loved to know the taste")))]
 pub async fn start(
     auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
@@ -173,7 +176,10 @@ pub async fn start(
     let turns = desk.turns(user);
     let _mine = turns.plan.lock().await;
     let plan = state.svc().radio().plan(desk.map.as_ref(), user, body.item, body.controls, finder(&state)).await;
-    let plan = plan.map_err(service_err)?.ok_or(ApiError::NotFound("music around it"))?;
+    let plan = plan.map_err(service_err)?.ok_or_else(|| match body.item {
+        Some(_) => ApiError::NotFound("music around it"),
+        None => ApiError::Conflict(NO_TASTE.to_owned()),
+    })?;
     Ok(Json(RadioPlan { of: of(plan.of), controls: plan.controls, tracks: plan.tracks }))
 }
 

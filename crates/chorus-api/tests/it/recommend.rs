@@ -23,6 +23,16 @@ const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
 const KODE9: &str = "22222222-2222-4222-8222-222222222222";
 const SPACEAPE: &str = "33333333-3333-4333-8333-333333333333";
 
+fn similar(to: &str, name: &str, share: Share) -> RelatedRecord {
+    RelatedRecord {
+        relation: Related::Similar,
+        reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, to).unwrap(),
+        name: name.into(),
+        credited_as: None,
+        share,
+    }
+}
+
 #[tokio::test]
 async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     let (store, dir) = store().await;
@@ -45,22 +55,12 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
         let l = NewListen { user, at, text, origin: ListenOrigin::External { client }, recording: Some(recording) };
         tx.insert_listen(&l, None, None).await.unwrap();
     }
-    let near = |relation, to: &str, name: &str, share| RelatedRecord {
-        relation,
-        reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, to).unwrap(),
-        name: name.into(),
-        credited_as: None,
-        share,
-    };
     tx.put_record(&Record {
         reference: RecordRef::new(Source::ListenBrainz, RecordKind::Artist, BURIAL).unwrap(),
         facts: Facts::default(),
         tracks: vec![],
         stated: vec![],
-        related: vec![
-            near(Related::Similar, KODE9, "Kode9", Share::FULL),
-            near(Related::Similar, SPACEAPE, "The Spaceape", Share::of(1, 2)),
-        ],
+        related: vec![similar(KODE9, "Kode9", Share::FULL), similar(SPACEAPE, "The Spaceape", Share::of(1, 2))],
         payload: "[]".into(),
     })
     .await
@@ -115,7 +115,8 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
         sources: vec!["musicbrainz".into()],
     };
     let album = json!({"at": "musicbrainz:x", "title": "Memories of the Future", "artist": "Kode9", "date": "2006"});
-    let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000});
+    let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000,
+        "because": {"title": "Archangel", "artist": "Burial"}});
     tx.put_suggestions(user, SuggestionKind::Album, 20_000, &[kept("musicbrainz:x", album)]).await.unwrap();
     tx.put_suggestions(user, SuggestionKind::Song, 20_000, &[kept("y", song)]).await.unwrap();
     // New for some weeks only.
@@ -129,9 +130,11 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(home["shelves"][0]["albums"][0]["date"], json!(today));
     assert_eq!(home["shelves"][2]["albums"][0]["at"], "musicbrainz:x");
     assert_eq!(home["shelves"][3]["songs"][0]["play"]["kind"], "find");
+    assert_eq!(home["shelves"][3]["songs"][0]["because"], json!({"title": "Archangel", "artist": "Burial"}));
+    assert_eq!(home.get("no_songs"), None, "there are some");
     assert_eq!(dismiss(no(true)).await, StatusCode::NO_CONTENT);
     assert_eq!(get(key, "/api/discover/home").await["shelves"].as_array().unwrap().len(), 2, "theirs left with them");
 
     // Somebody who played nothing gets nothing, least of all other people's taste.
-    assert_eq!(get(theirs.expose(), "/api/discover/home").await, json!({"shelves": []}));
+    assert_eq!(get(theirs.expose(), "/api/discover/home").await, json!({"shelves": [], "no_songs": "no_source"}));
 }

@@ -159,7 +159,7 @@ impl Scanner {
 
     /// These files are as the index has them: this scan saw them. In batches, so that no write lasts long.
     async fn touch(&self, scan: ScanId, unchanged: &[String]) -> Result<(), ScanError> {
-        for chunk in unchanged.chunks(BATCH * 8) {
+        for chunk in unchanged.chunks(BATCH) {
             let mut tx = self.store.write().await?;
             tx.touch_files(scan, chunk).await?;
             tx.commit().await?;

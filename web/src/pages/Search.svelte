@@ -10,6 +10,7 @@
   import GuestStart from "../lib/ui/GuestStart.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import LyricsFound from "../lib/ui/LyricsFound.svelte";
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
   import { isLink } from "../lib/searched";
   import { searched } from "../lib/ui/searched.svelte";
@@ -58,6 +59,7 @@
         {@const lists = namedLists(q, r.playlists)}
         {@const tracks = sorts.arrange("search", here.tracks, songKeys)}
         {@const play = (list: typeof tracks, i: number): void => { playLoose(list.map((t) => t.id), i, { kind: "search", query: q }); }}
+        {#if r.guessed === true}<p class="close">Nothing in your library is written “{q}”. This comes close.</p>{/if}
         {#if here.top !== undefined}
           <div class="first" class:alone={here.tracks.length === 0}>
             <section><h2>Top result</h2><TopResult top={here.top} /></section>
@@ -84,6 +86,13 @@
             </div>
           </section>
         {/if}
+        {@const sung = r.lyrics ?? []}
+        {#if sung.length > 0}
+          <section>
+            <h2>In the lyrics</h2>
+            <LyricsFound hits={sung} play={(i) => { play(sung.map((h) => h.track), i); }} />
+          </section>
+        {/if}
         {@const far = more(q).songs}
         <!-- One list: the library's songs, then what only streams. The library's few aren't told twice. -->
         {@const many = tracks.length > FIRST}
@@ -93,7 +102,7 @@
         {/if}
         {#if !owned(q) && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
-        {:else if r.tracks.length + r.albums.length + r.artists.length + lists.length === 0}
+        {:else if r.tracks.length + r.albums.length + r.artists.length + lists.length + sung.length === 0}
           <p class="none">Nothing like that in your library.</p>
         {/if}
       {/snippet}
@@ -145,6 +154,10 @@
   .else {
     min-width: 0;
     text-align: center;
+  }
+  .close {
+    padding: 4px 28px 0;
+    color: var(--ink-soft);
   }
   .which {
     padding: 0 28px 4px;

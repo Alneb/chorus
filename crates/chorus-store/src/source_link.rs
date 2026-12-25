@@ -225,6 +225,9 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
             self.drop_derived(row.entity, row.id, row.record.source).await?;
+            if row.entity == EntityKind::Recording && row.record.source == Source::MusicBrainz {
+                self.drop_relations(row.id, row.record.external_id()).await?;
+            }
             self.touch_claimed(row.entity, row.id).await?;
             self.record_linked(row.entity, row.id);
         }
@@ -324,8 +327,11 @@ impl WriteTx {
         let mut kept = Vec::new();
         for c in candidates {
             let l = SourceLink { entity, id, record: c.record.clone(), method: LinkMethod::User, confidence: 0.0 };
-            if !matches!(self.link_state(&l).await?, Some((_, true))) {
-                kept.push(c);
+            match self.link_state(&l).await? {
+                Some((_, true)) => {}
+                None => kept.push(c),
+                // Answered already: it is this one.
+                Some((_, false)) => return self.close_link_review(entity, id, "expired").await.map(|_| false),
             }
         }
         self.close_link_review(entity, id, "expired").await?;

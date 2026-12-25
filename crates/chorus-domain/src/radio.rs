@@ -86,6 +86,9 @@ impl Default for Controls {
 }
 
 impl Controls {
+    /// A radio for finding music: mostly songs they never heard, in any language.
+    pub const DISCOVERS: Self = Self { wander: 60, fresh: 90, language: 0 };
+
     /// Each at most 100.
     #[must_use]
     pub fn checked(self) -> Self {
@@ -103,6 +106,8 @@ crate::wire_enum! {
         Genre = "genre",
         /// The queue that ended.
         Queue = "queue",
+        /// The whole taste of who listens: artists from its different sides.
+        Taste = "taste",
     }
 }
 

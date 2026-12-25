@@ -106,6 +106,15 @@ fn artist(id: &str) -> Result<ArtistUid, Trouble> {
 
 #[uniffi::export]
 impl Chorus {
+    /// Play a radio of new music, from every side of the listener's taste; the server keeps it going. What it is called.
+    pub async fn something_new(self: Arc<Self>) -> Result<String, Trouble> {
+        let live = self.signed_in()?;
+        let plan =
+            self.on_core(async move { live.session.client.api().start_radio(None).await.map_err(Trouble::of) }).await?;
+        self.signed_in()?.ask(Ask::Edit(play_radio(plan.tracks)));
+        Ok(plan.of.name)
+    }
+
     /// Play a radio around a song, album, artist, playlist or genre; the server keeps it going. What it is
     /// around, or `None` when nothing near it is known.
     pub async fn start_radio(self: Arc<Self>, place: Place) -> Result<Option<String>, Trouble> {
@@ -113,7 +122,7 @@ impl Chorus {
         let Some(item) = item(&place) else { return Ok(None) };
         let plan = self
             .on_core(async move {
-                match live.session.client.api().start_radio(item).await {
+                match live.session.client.api().start_radio(Some(item)).await {
                     Ok(plan) => Ok(Some(plan)),
                     Err(e) if e.is_not_found() => Ok(None),
                     Err(e) => Err(Trouble::of(e)),

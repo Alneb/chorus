@@ -19,6 +19,8 @@ use crate::views::{Album, Place, Song, Trouble, unanswered};
 pub struct Told {
     pub label: String,
     pub value: String,
+    /// The page a tap opens in the browser.
+    pub link: Option<String>,
 }
 
 /// Who did what on a song: "Composer", "Someone · from MusicBrainz".
@@ -162,7 +164,7 @@ fn copy_names(p: &SongPage) -> Vec<String> {
 fn of(shelf: &Shelf, p: SongPage) -> Details {
     let here = |v: &OtherVersion| shelf.song(v.track?);
     let version = p.version.as_deref().unwrap_or("another");
-    let one = |f: Fact| Told { label: capital(&f.label), value: f.value };
+    let one = |f: Fact| Told { label: capital(&f.label), value: f.value, link: f.link };
     let told = |facts: Vec<Fact>| -> Vec<Told> { facts.into_iter().map(one).collect() };
     let credited = |(f, (who, role)): (Fact, (ArtistUid, CreditRole))| Did {
         told: one(f),

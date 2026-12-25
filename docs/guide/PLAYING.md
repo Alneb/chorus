@@ -45,6 +45,10 @@ Your taste comes from what you love, rate, play to the end and skip early. A ski
 your queue and keeps going. Most songs are ones you know, some are new to you, and the artist it began with comes back
 now and then.
 
+**To find music you don't know**, press **Something new** on the start page; on the phone it is the radio symbol beside
+shuffle. This radio needs no song to start from. It begins with artists you like, of different kinds, and plays mostly
+songs that are new to you. Another time it begins with others. You need to have played or loved a few songs first.
+
 It listens to you: a song you skip makes its artist a little rarer, one you hear to the end brings more like it. The next
 three songs stay as they are, and the ones after them, in softer letters, follow. A song's menu
 says why it is there: "near Reincidentes", "back again". You can move, add and take out songs as in any queue.

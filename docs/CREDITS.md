@@ -129,6 +129,7 @@ and which ones need a key, is in [SERVICES](design/SERVICES.md).
 | [Genius](https://genius.com) | Its own terms; pages read one at a time, on request | Lyrics nobody else has |
 | [SponsorBlock](https://sponsor.ajay.app) | CC BY-NC-SA 4.0; asked only when an administrator turns it on | Segments of videos that are not music |
 | Spotify catalogue file, prepared from a public Parquet mirror of a metadata scrape | No licence assigned; a local file supplied by the administrator, never redistributed | Optional lookups ([CATALOGUE](design/CATALOGUE.md)) |
+| Song file, made from [ListenBrainz's public dataset](https://metabrainz.org/datasets) by `song-map.py` | CC0. A local file made by the administrator, never redistributed | Optional: songs to try |
 | Map of music, made from [ListenBrainz's and MusicBrainz's public datasets](https://metabrainz.org/datasets) and [Discogs' monthly files](https://data.discogs.com) by `music-map.py` | CC0; MusicBrainz's tags CC BY-NC-SA 3.0. A local file made by the administrator, never redistributed | Optional: who is near whom in a radio |
 
 ## Protocols and formats
@@ -251,7 +252,7 @@ Not part of the released packages.
 | [code-maat](https://github.com/adamtornhill/code-maat) | GPL-3.0 | Its analyses, reimplemented in `coupling.py` |
 | [DuckDB](https://github.com/duckdb/duckdb) with httpfs | MIT | `catalogue-prepare.py` |
 | [Apache Arrow (pyarrow)](https://github.com/apache/arrow) | Apache-2.0 | Tests of `catalogue-prepare.py` |
-| [NumPy](https://github.com/numpy/numpy), [SciPy](https://github.com/scipy/scipy), pyarrow | BSD-3-Clause, BSD-3-Clause, Apache-2.0 | `music-map.py` |
+| [NumPy](https://github.com/numpy/numpy), [SciPy](https://github.com/scipy/scipy), pyarrow | BSD-3-Clause, BSD-3-Clause, Apache-2.0 | `music-map.py`, `song-map.py` |
 | [regex](https://github.com/mrabarnett/mrab-regex) | Apache-2.0 | Unicode properties in the Python scripts |
 | [flatpak-builder](https://github.com/flatpak/flatpak-builder) | LGPL-2.1-or-later | Building the Flatpak on the GNOME Platform, in [Flathub's image](https://github.com/flathub-infra/actions-images) |
 | [Tauri's Flatpak guide](https://v2.tauri.app/distribute/flatpak/), [flatpak-github-actions](https://github.com/flatpak/flatpak-github-actions) (MIT) | public documentation, MIT | The shape of the Flatpak manifest; the action was studied, not used |

@@ -160,7 +160,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | A song's details, its copies and its other versions at the providers | `details`, `told`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
-| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `radio`, `turn_radio`, `stop_radio` |  |  |
+| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `something_new`, `radio`, `turn_radio`, `stop_radio` |  |  |
 | What the radio learned, and changing it | `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
@@ -183,6 +183,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | An album or a playlist as one archive | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
+| The songs of the library an artist is named on that stand on other people's albums | `also_on` |  |  |
 | Artists related to an artist (bands, members, those who share people, similar) | `related` |  |  |
 | Waveform in the position bar | `waveform` |  |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |

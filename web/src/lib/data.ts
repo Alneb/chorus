@@ -249,6 +249,12 @@ export const series = kept("library", async (id: string) => must(await api.GET("
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
+/** The songs they are named on that stand on other people's albums. */
+export const appearsOn = kept("library", async (id: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/library/artists/{id}/appears-on", { params: { path: { id } } })),
+  { lasting: "appearsOn" },
+);
+
 /** Bands and members first, then who the same people play; most aren't here. */
 export const relatedArtists = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/discover/artists/{id}/related", { params: { path: { id }, query: { limit: 20 } } })),
@@ -286,7 +292,8 @@ export const everything = async (): Promise<{ from: Schemas["ContextRef"]; track
 };
 
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
-export const startRadio = async (item: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { item } }));
+/** Around `item`, or without one new music from every side of the taste. */
+export const startRadio = async (item?: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: item === undefined ? {} : { item } }));
 
 const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")), { lasting: "playlistLists" });
 export const playlists = Object.assign((): Promise<Schemas["PlaylistList"]> => playlistLists("all"), { last: () => playlistLists.last("all") });

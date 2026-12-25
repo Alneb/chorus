@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub struct RadioOfDto {
     pub kind: RadioFrom,
     /// The song, album, artist, playlist or genre; of a queue that went on, the song it went on from.
+    /// Of one through the whole taste, zeros.
     #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub item: Uuid,
     /// Its name as shown; of a queue that went on, the artist's.
@@ -21,9 +22,10 @@ pub struct RadioOfDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RadioStart {
-    /// A song, album, artist, playlist or genre.
-    #[cfg_attr(feature = "openapi", schema(value_type = String))]
-    pub item: Uuid,
+    /// A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>))]
+    pub item: Option<Uuid>,
     /// Absent: as the last radio had them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls: Option<Controls>,

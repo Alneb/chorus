@@ -11,7 +11,7 @@ itself.
 
 | Step | Who |
 |---|---|
-| `POST /api/radio` with a song, album, artist, playlist or genre answers the first songs | The server plans |
+| `POST /api/radio` with a song, album, artist, playlist or genre, or [with nothing](#new-music-from-the-whole-taste), answers the first songs | The server plans |
 | The app plays them like any mix (`play_context`) | The app |
 | The queue now holds the planned songs, so the radio runs | The server notices |
 | A song ends or is skipped, the queue is edited, somebody is hidden, a control is turned: the later songs are chosen again | The server, in the background |
@@ -41,6 +41,8 @@ weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at rando
 seed and the place in it, so choosing again changes nothing by itself. The radio keeps the artists it began around, so
 changing or deleting the playlist it came from doesn't move it.
 
+- **Another one each time:** the songs the last six radios began with weigh a fifth at the start of the next, so two
+  radios from one song, or from songs near each other, don't begin alike.
 - **The start's artist comes back** after three to six other songs, at random; later when the radio may wander far.
 - **A song comes once**, whatever its recordings: a live take, a remaster or an upload named "Artist · Song" isn't another song.
   Nor does one come that the listener added, or that the queue had before the radio went on from it.
@@ -87,6 +89,18 @@ wait for it. The song streams, like any song [found](DISCOVERY.md) at a service.
 
 **A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit
 ([Guests](GUESTS.md)). It never plays or names what only the library has.
+
+## New music from the whole taste
+
+Without an `item`, the radio starts from what the listener likes (`radio/taste.rs`):
+
+1. The 120 strongest favourites are taken, as for [suggested artists](DISCOVERY.md#similar-taste), those of them the library has.
+2. They are put in sides: a favourite near a stronger one on the map is of its side. Without the map each is a side.
+3. Eight are drawn, one of each side before a second of any. Stronger ones come more often, and every start draws anew.
+4. The radio goes around those eight, with controls of its own: 90 for new music, 60 for how far it goes, any language.
+
+The controls of other radios stay as they were. Somebody without a taste yet is told to play or love a few songs first
+(409). An app older than this can't show such a radio's name and controls; its queue plays all the same.
 
 ## The map of music
 

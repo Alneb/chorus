@@ -36,6 +36,11 @@ impl Api {
         self.get(&format!("api/library/tracks/{id}")).await
     }
 
+    /// The songs an artist is named on that stand on other people's albums.
+    pub async fn artist_appears_on(&self, id: ArtistUid) -> Result<Vec<TrackDto>, Failure> {
+        self.get(&format!("api/library/artists/{id}/appears-on")).await
+    }
+
     /// The parts of a streamed track that aren't the music (empty for files) [G-256].
     pub async fn track_skips(&self, id: TrackUid) -> Result<Vec<SkipDto>, Failure> {
         self.get(&format!("api/library/tracks/{id}/skips")).await

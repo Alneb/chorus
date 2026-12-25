@@ -485,6 +485,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `follow_artist` | `POST /api/wanted/artists` | online | `follow_artist` |
 | `unfollow_artist` | `DELETE /api/wanted/artists/{id}` | online | `unfollow_artist` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
+| `artist_appears_on` | `GET /api/library/artists/{id}/appears-on` | online | `artist_appears_on` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
 | `release_group_genres` | `GET /api/library/release-groups/{id}/genres` | online | `release_group_genres` (only the page that corrects them asks) |

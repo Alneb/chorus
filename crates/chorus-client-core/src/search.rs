@@ -216,6 +216,7 @@ mod tests {
             artists: vec![artist(a1), artist(id(99)), artist(a2)],
             albums: vec![album(e2), album(e3), album(e1)],
             tracks: vec![track(id(98)), track(t)],
+            ..SearchResult::default()
         };
         assert_eq!(server_hits(&lib, &found), vec![Hit::Artist(a1), Hit::Artist(a2), Hit::Album(g), Hit::Track(t)]);
     }

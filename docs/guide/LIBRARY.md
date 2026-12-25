@@ -23,6 +23,7 @@ The heart on Android shows only what you love.
 are missing from it stand in their places and play as streams.
 
 **An artist** shows the discography, with what you have and what you don't. **Only yours** hides the rest.
+**Also on** lists your songs they are named on that stand on other people's albums, such as a guest singer's.
 **Related artists** come from ListenBrainz and from the songs artists share.
 
 **A song's own page** opens with **About this song** in its menu. It lists the credits, the albums the song is on, other
@@ -103,8 +104,11 @@ the disc comes out. **Server → Library → Audio CDs** shows how far it is.
 Whoever runs the server has to [give chorus the drive](../DEPLOY.md#cd-drives) once.
 
 ## Playlists
-**To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
+**To make a playlist**, press **New playlist** beside **Playlists** in the side bar, or choose
 **Add to a playlist…** in any menu.
+
+The mark with the lines beside it sorts the side bar and the Playlists page: by name, last song added, when it was made,
+number of songs or owner. Choose the same order again to turn it round.
 
 **To change the order**, drag the songs. If you sorted the list by something else, **Save this order** makes that the
 playlist's order.

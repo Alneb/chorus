@@ -384,6 +384,7 @@
     clip-path: inset(50%);
   }
   .notice p {
+    user-select: text;
     position: fixed;
     z-index: 30;
     inset-inline: 0;

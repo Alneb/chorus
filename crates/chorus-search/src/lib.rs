@@ -14,6 +14,7 @@ mod index;
 mod model;
 mod romanise;
 mod text;
+mod typing;
 
 pub use index::{Doc, Index, Page};
 pub use model::{Field, Signals, Weights};
@@ -43,6 +44,11 @@ impl SearchIndex {
             albums: Index::build(&lib.albums, weights),
             tracks: Index::build(&lib.tracks, weights),
         }
+    }
+
+    /// Whether anything of any kind has every word of the query as it is typed.
+    pub fn finds(&self, query: &str) -> bool {
+        [&self.artists, &self.albums, &self.tracks].iter().any(|i| i.search(query, 0, 1).is_some_and(|p| p.total > 0))
     }
 
     pub fn empty() -> Self {
@@ -189,6 +195,25 @@ mod tests {
         }
         assert_eq!(paged, all);
         assert_eq!(idx.search("king", 1000, 5).expect("words").ids, Vec::<i64>::new());
+    }
+
+    #[test]
+    fn a_word_typed_wrong_still_finds_what_was_meant() {
+        let idx = library();
+        assert_eq!(ids(&idx, "crimsom king"), Vec::<i64>::new());
+        let guess = |q: &str| idx.guess(q, 0, 100).expect("words").ids;
+        assert_eq!(guess("crimsom king"), [3]);
+        assert_eq!(guess("shcizoid"), [3]);
+        assert_eq!(guess("gizard lizzard").len(), 30, "one mistake in each word");
+        assert_eq!(guess("schizoid 22st"), Vec::<i64>::new(), "another number is another number");
+        assert_eq!(guess("zzzzzz"), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn what_is_typed_right_comes_before_a_guess() {
+        let docs = [track(1, "Hallo", "X", "Y", 9), track(2, "Hello", "X", "Y", 1)];
+        let idx = Index::build(&docs, Weights::default());
+        assert_eq!(idx.guess("hello", 0, 9).expect("words").ids, [2, 1]);
     }
 
     #[test]

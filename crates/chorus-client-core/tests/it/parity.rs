@@ -126,6 +126,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("lossy_albums", "see holed_albums"),
     ("spare_files", "see holed_albums"),
     ("wanted", "what the server looks for on its own; asked when its page is opened"),
+    ("artist_appears_on", "for the web's artist page; a client with a mirror can read the credits of its songs"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
     ("track_ids", "the library in the server's order, for a long queue: online-only"),

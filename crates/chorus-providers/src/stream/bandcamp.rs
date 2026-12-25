@@ -218,7 +218,8 @@ struct Tralbum {
     artist: Option<String>,
     art_id: Option<u64>,
     current: Option<Current>,
-    #[serde(default)]
+    /// A page may hold `null` where a song was: the others are still read.
+    #[serde(default, deserialize_with = "present")]
     trackinfo: Vec<TrackInfo>,
     /// From the page around it ([`page_tags`]).
     #[serde(skip)]
@@ -238,6 +239,11 @@ struct TrackInfo {
     title_link: Option<String>,
     artist: Option<String>,
     file: Option<BTreeMap<String, String>>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<TrackInfo>, D::Error> {
+    let all = Option::<Vec<Option<TrackInfo>>>::deserialize(d)?;
+    Ok(all.into_iter().flatten().flatten().collect())
 }
 
 fn parse_tralbum(html: &str) -> Result<Tralbum, PageError> {
@@ -560,7 +566,7 @@ impl StreamProvider for Bandcamp {
             match (self.page(url.as_str()).await.and_then(|t| resolved_of(r, &t)), &self.x) {
                 (Ok(res), _) => Ok(res),
                 (Err(PageError::Shape(m)), Some(x)) if is_at(url.as_str(), "bandcamp.com") => {
-                    tracing::warn!(error = %m, "Bandcamp page not understood; yt-dlp resolves it");
+                    tracing::warn!(url = url.as_str(), error = %m, "Bandcamp page not understood; yt-dlp resolves it");
                     let res = resolve_item(x, ID, r).await?;
                     let ours = is_at(&res.url, SOUND);
                     ours.then_some(res).ok_or_else(|| PageError::Shape("a stream elsewhere".into()).into_stream())
@@ -643,6 +649,15 @@ mod tests {
         ] {
             assert!(matches!(page(elsewhere), Err(PageError::Shape(_))), "{elsewhere}");
         }
+    }
+
+    #[test]
+    fn a_song_that_is_gone_leaves_the_others() {
+        let page = |tracks: &str| {
+            format!("<p data-tralbum=\"{{'item_type':'album','trackinfo':{tracks}}}\">").replace('\'', "&quot;")
+        };
+        let left = |tracks: &str| parse_tralbum(&page(tracks)).unwrap().trackinfo.len();
+        assert_eq!((left("[null,{'title':'Raver'}]"), left("[null]"), left("null")), (1, 0, 0));
     }
 
     #[test]

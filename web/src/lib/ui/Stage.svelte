@@ -110,6 +110,7 @@
   .stage {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
+    row-gap: 14px;
     height: 100%;
     padding: 14px clamp(20px, 3vw, 56px) 18px;
   }
@@ -149,20 +150,34 @@
     gap: clamp(28px, 5vw, 90px);
   }
   .one {
-    display: grid;
-    /* As big as the window lets it, with the names under it always in sight. */
-    width: min(100%, calc(100dvh - 380px));
-    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
     gap: 22px;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    container-type: inline-size;
     --cover-radius: 16px;
   }
+  .beside .one {
+    align-items: start;
+  }
+  /* As big as the window lets it: a square that gives way to the names, however many lines they take. */
+  .pic {
+    flex: 0 1 100cqw;
+    min-height: 0;
+    max-width: 100%;
+    aspect-ratio: 1;
+  }
   .names {
+    flex: none;
     /* A long title may be wider than its cover. */
     width: max-content;
     max-width: min(86vw, 1100px);
   }
   .stage:not(.beside) .names {
-    justify-self: center;
     text-align: center;
   }
   .beside .names {

@@ -19,6 +19,7 @@ mod album_from;
 mod album_list;
 mod album_order;
 mod album_save;
+mod appears_on;
 mod artist_find;
 mod artist_graph;
 mod artist_page;
@@ -54,6 +55,7 @@ mod heard_album;
 mod holes;
 mod identify;
 mod identify_artists;
+mod identify_beside;
 mod identify_pairs;
 mod import_job;
 mod jobs;
@@ -81,6 +83,7 @@ mod loved_text;
 mod lyrics;
 mod lyrics_own;
 mod lyrics_say;
+mod lyrics_search;
 mod merge;
 mod merge_marks;
 mod misplaced;
@@ -136,6 +139,7 @@ mod versions;
 mod wanted;
 mod write;
 
+use std::panic::Location;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
@@ -151,7 +155,7 @@ pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
-pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS};
+pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, SongHeard};
 pub use artist_top::ArtistTop;
 pub use audio_facts::{AudioFacts, SongSound, UnheardFile, VanishedFile};
 pub use auth::{
@@ -208,6 +212,7 @@ pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
+pub use lyrics_search::LyricsHit;
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, GenresFor, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent,
     MergeKind, PlaylistEditRow, Relation, Separate, SeparateCopies, SettingEvent, SourceCounts, SourceLink,
@@ -395,9 +400,14 @@ impl Store {
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
     /// transaction never fails half-way on a lock upgrade.
-    pub async fn write(&self) -> Result<WriteTx> {
-        let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
-        Ok(WriteTx::new(tx, now(), self.signals.clone()))
+    #[track_caller]
+    pub fn write(&self) -> impl Future<Output = Result<WriteTx>> + Send + '_ {
+        // Not an `async fn`: those don't know their caller.
+        let by = Location::caller();
+        async move {
+            let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+            Ok(WriteTx::new(tx, now(), self.signals.clone(), write::Held::new(by)))
+        }
     }
 
     /// Touch the hot read paths once (library totals, an album page, a track), so the first client

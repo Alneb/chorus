@@ -1939,6 +1939,23 @@ export interface paths {
         patch: operations["edit_artist"];
         trace?: never;
     };
+    "/api/library/artists/{id}/appears-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs an artist is named on that stand on other people's albums, each once. At most 200. */
+        get: operations["artist_appears_on"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/artists/{id}/info": {
         parameters: {
             query?: never;
@@ -3933,7 +3950,7 @@ export interface paths {
         /** Turn the radio's controls. The songs after the next three follow at once. */
         put: operations["turn_radio"];
         /**
-         * Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server
+         * Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
          *     keeps songs coming, and those after the next three follow what is heard and skipped.
          */
         post: operations["start_radio"];
@@ -4065,7 +4082,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search artists, albums and tracks at once. */
+        /** Search artists, albums, tracks and the lyrics of the library at once. */
         get: operations["search"];
         put?: never;
         post?: never;
@@ -5217,6 +5234,11 @@ export interface components {
             id: components["schemas"]["ReviewUid"];
             verdict: components["schemas"]["Verdict"];
         };
+        /** @description A song the caller plays, by name. */
+        BecauseSongDto: {
+            artist: string;
+            title: string;
+        };
         /** @description A file that goes with a song. Both paths are in the library directory. */
         Beside: {
             from: string;
@@ -5851,7 +5873,8 @@ export interface components {
         DiscCopy: {
             album?: components["schemas"]["ReleaseUid"] | null;
             artist: string;
-            at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            at: number;
             /** @description The numbers of the songs that may have a fault in them. */
             damaged: number[];
             /** Format: int64 */
@@ -6006,6 +6029,7 @@ export interface components {
          *     skips a `kind` it doesn't know: more are coming.
          */
         DiscoverHome: {
+            no_songs?: components["schemas"]["NoSongs"] | null;
             shelves: components["schemas"]["Shelf"][];
         };
         /** @description `GET /api/discover/search`. */
@@ -6647,6 +6671,7 @@ export interface components {
         /** @description One song of an album's list. */
         FullTrackDto: {
             artists: string[];
+            because?: components["schemas"]["BecauseSongDto"] | null;
             /** @description Its own cover, where the list is of songs of many albums. */
             cover_url?: string | null;
             /** Format: int32 */
@@ -7400,6 +7425,11 @@ export interface components {
             lyrics: components["schemas"]["LyricsList"];
             outcome: components["schemas"]["LyricsFetchOutcome"];
         };
+        LyricsHitDto: {
+            /** @description The line that has most of the words. */
+            line: string;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @enum {string} */
         LyricsKind: "original" | "translation" | "romanised";
         /** @description One timed line. */
@@ -7767,6 +7797,11 @@ export interface components {
             /** @description Optional first password (mode `local`); without one the user signs in another way. */
             password?: string | null;
         };
+        /**
+         * @description Why there are no songs to try.
+         * @enum {string}
+         */
+        NoSongs: "no_source" | "not_yet" | "unknown";
         /** @description What plays now. */
         Now: {
             /** @enum {string} */
@@ -8614,10 +8649,13 @@ export interface components {
             songs: components["schemas"]["RadioSongDto"][];
         };
         /** @enum {string} */
-        RadioFrom: "song" | "album" | "artist" | "playlist" | "genre" | "queue";
+        RadioFrom: "song" | "album" | "artist" | "playlist" | "genre" | "queue" | "taste";
         /** @description What a radio is around. */
         RadioOfDto: {
-            /** @description The song, album, artist, playlist or genre; of a queue that went on, the song it went on from. */
+            /**
+             * @description The song, album, artist, playlist or genre; of a queue that went on, the song it went on from.
+             *     Of one through the whole taste, zeros.
+             */
             item: string;
             kind: components["schemas"]["RadioFrom"];
             /** @description Its name as shown; of a queue that went on, the artist's. */
@@ -8640,8 +8678,8 @@ export interface components {
         };
         RadioStart: {
             controls?: components["schemas"]["Controls"] | null;
-            /** @description A song, album, artist, playlist or genre. */
-            item: string;
+            /** @description A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste. */
+            item?: string | null;
         };
         /** @description What the queue is: a radio, or not. */
         RadioState: {
@@ -9031,6 +9069,8 @@ export interface components {
             name: string;
             role: components["schemas"]["CreditRole"];
             source: components["schemas"]["FactSource"];
+            /** @description What more is known of it: instruments, "lead vocals", "additional". */
+            what?: string[];
         };
         RomaniseIn: {
             /** @description Names, titles or lines of lyrics: at most 1,000, and 100 kB in all. */
@@ -9204,6 +9244,10 @@ export interface components {
         SearchResult: {
             albums: components["schemas"]["AlbumDto"][];
             artists: components["schemas"]["ArtistDto"][];
+            /** @description Nothing is written as the words were typed: what is here comes close to them. */
+            guessed?: boolean;
+            /** @description Songs of the library with the words in their lyrics, when there are two words or more; none that `tracks` has. */
+            lyrics?: components["schemas"]["LyricsHitDto"][];
             tracks: components["schemas"]["TrackDto"][];
         };
         /** @enum {string} */
@@ -9254,7 +9298,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules" | "path_rule_sets";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -9262,6 +9306,8 @@ export interface components {
              * @description MiB of covers kept in the sizes they are shown in.
              */
             art_cache_mib?: number;
+            /** @description Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent). */
+            cover_lookup?: boolean;
             /**
              * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
              *     first library directory.
@@ -9354,6 +9400,7 @@ export interface components {
         ServerSettingsPatch: {
             /** Format: int32 */
             art_cache_mib?: number | null;
+            cover_lookup?: boolean | null;
             /** @description An existing folder inside a library directory; `null` unsets it. */
             download_dir?: string | null;
             download_format?: components["schemas"]["DownloadFormat"] | null;
@@ -10877,6 +10924,7 @@ export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
+export type SchemaBecauseSongDto = components['schemas']['BecauseSongDto'];
 export type SchemaBeside = components['schemas']['Beside'];
 export type SchemaCacheName = components['schemas']['CacheName'];
 export type SchemaCacheUse = components['schemas']['CacheUse'];
@@ -11092,6 +11140,7 @@ export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
 export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
 export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult'];
+export type SchemaLyricsHitDto = components['schemas']['LyricsHitDto'];
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];
@@ -11133,6 +11182,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
+export type SchemaNoSongs = components['schemas']['NoSongs'];
 export type SchemaNow = components['schemas']['Now'];
 export type SchemaNowOut = components['schemas']['NowOut'];
 export type SchemaOnListenBrainz = components['schemas']['OnListenBrainz'];
@@ -16551,6 +16601,35 @@ export interface operations {
             };
         };
     };
+    artist_appears_on: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackDto"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     artist_info: {
         parameters: {
             query?: never;
@@ -21631,6 +21710,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description without an `item`: too little was played or loved to know the taste */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

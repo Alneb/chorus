@@ -95,13 +95,15 @@ fn shares_id(a: &Facts, b: &Facts) -> bool {
 fn text_fit(a: &Facts, b: &Facts) -> Option<TrackFit> {
     let (ta, tb) = (Title::parse(a.title.as_deref()?), Title::parse(b.title.as_deref()?));
     let core = |t: &Title| fold(t.core_key().as_str());
-    if core(&ta).is_empty() || core(&ta) != core(&tb) || ta.version() != tb.version() {
+    if core(&ta).is_empty() || ta.version() != tb.version() {
         return None;
     }
+    let whole = core(&ta) == core(&tb);
     match length_fit(LengthProfile::Own, a, b) {
-        Some(LengthFit::Same) => Some(TrackFit::Aligned),
-        Some(LengthFit::Close | LengthFit::Far) => None,
-        None => Some(TrackFit::Unmeasured),
+        // One name of a title in two scripts is enough where the lengths agree, as in the library.
+        Some(LengthFit::Same) if whole || ta.name_in_common(&tb).is_some() => Some(TrackFit::Aligned),
+        None if whole => Some(TrackFit::Unmeasured),
+        _ => None,
     }
 }
 
@@ -457,6 +459,18 @@ mod tests {
             (record("cd", "g", "Untrue", "Burial", untrue()), record("lp", "g", "Untrue", "Burial", untrue()));
         let Decision::Sure(m) = run(&q, &[cd, lp]) else { panic!() };
         assert_eq!((m.group.external_id(), m.edition, m.recordings.len()), ("g", false, 4));
+    }
+
+    #[test]
+    fn a_title_in_two_scripts_is_the_song_that_has_one_of_its_names() {
+        let ours = [track(1, "雨の夜 - Ame no Yoru", 256), track(2, "戦い - Battle", 200)];
+        let theirs = [track(1, "雨の夜", 257), track(2, "戦い - War", 200)];
+        let found = align(&ours, &theirs);
+        assert_eq!(found.pairs, [TrackPair { ours: 0, theirs: 0, fit: TrackFit::Aligned }], "two songs share a half");
+        assert!(align(&ours, &[track(1, "雨の夜", 300)]).pairs.is_empty(), "another length");
+        assert!(align(&ours, &[track(1, "雨の夜 (Live)", 256)]).pairs.is_empty(), "another take");
+        let unmeasured = Facts { length: None, ..track(1, "雨の夜", 0) };
+        assert!(align(&ours, &[unmeasured]).pairs.is_empty(), "nothing proves it");
     }
 
     #[test]

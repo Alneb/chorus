@@ -181,6 +181,31 @@ pub fn sides<K: Copy + Eq + Hash>(favourites: &[K], near: impl Fn(K, K) -> bool)
     of
 }
 
+/// Where a radio through the whole taste begins: `most` favourites, one of each side ([`sides`]) before a second of any.
+/// The stronger ones come more often, and another `seed` draws others.
+pub fn corners<K: Copy + Eq + Hash, S: BuildHasher>(
+    favourites: &[(K, f64)],
+    side: &HashMap<K, K, S>,
+    seed: u64,
+    id: impl Fn(K) -> i64,
+    most: usize,
+) -> Vec<K> {
+    let mut weight_of: HashMap<K, f64> = HashMap::new();
+    for (k, weight) in favourites {
+        *weight_of.entry(*side.get(k).unwrap_or(k)).or_default() += weight;
+    }
+    let luck = |seed: u64, k: K, weight: f64| drawn(seed, id(k)).powf(1.0 / weight.max(f64::MIN_POSITIVE));
+    let mut all: Vec<(K, K, f64)> =
+        favourites.iter().map(|(k, weight)| (*k, *side.get(k).unwrap_or(k), luck(seed, *k, *weight))).collect();
+    all.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let mut begun = HashSet::new();
+    let (mut first, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|(_, side, _)| begun.insert(*side));
+    // A side is drawn by all it holds, with other luck than its artists.
+    let of_side = |k: K| luck(!seed, k, weight_of.get(&k).copied().unwrap_or_default());
+    first.sort_by(|a, b| of_side(b.1).total_cmp(&of_side(a.1)));
+    first.into_iter().chain(others).map(|(k, ..)| k).take(most).collect()
+}
+
 /// The list in another order: of each `row` things at most `most` of one side, while there are others.
 pub fn vary<T, G: Eq + Hash>(list: Vec<T>, row: usize, most: usize, side: impl Fn(&T) -> Option<G>) -> Vec<T> {
     let (row, mut left) = (row.max(1), list);
@@ -336,6 +361,24 @@ mod tests {
 
     fn names(s: &[Suggestion<&'static str>]) -> Vec<&'static str> {
         s.iter().map(|s| s.artist).collect()
+    }
+
+    #[test]
+    fn a_radio_through_a_taste_begins_on_each_of_its_sides() {
+        // Seven artists of one side, one of a second, one of a third.
+        let favourites: Vec<(i64, f64)> = (1..=9).map(|n| (n, if n < 8 { 10.0 } else { 3.0 })).collect();
+        let side: HashMap<i64, i64> = (1..=9).map(|n| (n, if n < 8 { 1 } else { n })).collect();
+        let mut firsts = HashSet::new();
+        for seed in 0..40 {
+            let from = corners(&favourites, &side, seed, |k| k, 4);
+            assert_eq!(from.len(), 4);
+            let sides: HashSet<i64> = from[..3].iter().map(|k| side[k]).collect();
+            assert_eq!(sides.len(), 3, "a second of one side came before the first of another: {from:?}");
+            assert_eq!(from, corners(&favourites, &side, seed, |k| k, 4));
+            firsts.insert(from[0]);
+        }
+        assert!(firsts.len() > 4, "it begins elsewhere another time: {firsts:?}");
+        assert_eq!(corners(&[], &side, 1, |k: i64| k, 4), [] as [i64; 0]);
     }
 
     #[test]

@@ -439,7 +439,7 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--wikidata` | `CHORUS_WIKIDATA` | `true` | Texts about artists and albums, and photos of artists |
 | `--info-languages` | `CHORUS_INFO_LANGUAGES` | `en` | Languages of the texts, the preferred first: `en,es` |
 | `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions, new releases and an artist's best-known songs, from ListenBrainz; related artists from Last.fm, with its API account |
-| `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
+| `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | on | Fetch covers that are missing. `false` turns it off whatever the setting says |
 | `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
 | `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there |
 | `--fpcalc` | `CHORUS_FPCALC` | none | Chromaprint's `fpcalc`, to fingerprint files. The image doesn't have it |
@@ -448,6 +448,7 @@ the page says that YouTube no longer accepts them, export new ones.
 | `--identify-untagged` | `CHORUS_IDENTIFY_UNTAGGED` | `false` | Ask AcoustID and Discogs about files without tags, without a person asking. Needs their keys |
 | `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
 | `--music-map` | `CHORUS_MUSIC_MAP` | `music-map.db` beside the catalogue file | A map of who is played by the same people, for [radios](design/RADIO.md#the-map-of-music). Without it a radio knows fewer artists |
+| `--song-map` | `CHORUS_SONG_MAP` | `song-map.db` beside the map or the catalogue file | A file of which songs the same people play, for [songs to try](design/DISCOVERY.md#song-file) without a ListenBrainz account |
 
 chorus uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink
 Media, LLC.
@@ -484,6 +485,7 @@ start on.
 | `playlist_sync_secs` | `60` | Seconds between looks at them |
 | `playlist_import_at_scan` | `true` | Import the playlist files a scan finds |
 | `lyrics_lookup` | `true` | Look up lyrics the files don't have |
+| `cover_lookup` | `true` | Look up covers that are missing |
 | `outbox_interval_secs` | `30` | Seconds between tries to send waiting listens |
 
 ## What chorus sends to other services
@@ -500,7 +502,7 @@ No service is sent your listens unless somebody connects an account for that.
 | YouTube Music, SoundCloud, Bandcamp, YouTube | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
 | The Invidious sites you list | The ids of the YouTube videos people play or download through them | When listed, and only while YouTube refuses the server |
 | PyPI | A request for new versions of the extractor | By default |
-| Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |
+| Cover Art Archive | MusicBrainz ids of albums without a cover | By default |
 | fanart.tv | MusicBrainz ids of artists | With a key |
 | Discogs | The artist and title somebody looks up; with `--identify-untagged`, the artist and album in the folders' names of files without tags | With a token |
 | AcoustID | Fingerprints of songs somebody asks about; with `--identify-untagged`, of files without tags | With a key |

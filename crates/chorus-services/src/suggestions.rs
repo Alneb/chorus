@@ -3,8 +3,9 @@
 //!
 //! * **Albums**: those we don't have, by the artists the user plays, from whoever lists the artist's
 //!   albums (`whole.rs`). The artists in the order of the user's taste, the newest album first.
-//! * **Songs**: what ListenBrainz recommends to the user, and the songs most played of the artists
-//!   suggested to them, as one list ([`blend`]). One and the same recording only by its id.
+//! * **Songs**: what the song file proposes (`songs_to_try.rs`), what ListenBrainz recommends to the user, and the
+//!   songs most played of the artists suggested to them, as one list ([`blend`]). One and the same recording only by
+//!   its id.
 //!
 //! What was shown these last days goes to the end, so the shelves keep moving.
 
@@ -78,6 +79,16 @@ pub struct SongToTry {
     /// By an artist the user knew when the list was made.
     #[serde(default)]
     pub familiar: bool,
+    /// The song of theirs that speaks most for it, when the song file proposed it.
+    #[serde(default)]
+    pub because: Option<Because>,
+}
+
+/// A song the user plays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Because {
+    pub title: String,
+    pub artist: String,
 }
 
 /// Who proposes songs.
@@ -87,6 +98,8 @@ pub enum SongVoice {
     Recommended,
     /// The songs most played of the artists suggested to the user.
     OfArtists,
+    /// The song file, from the songs and artists the user plays ([`Recommend::songs_for`]).
+    SongFile,
 }
 
 impl SongVoice {
@@ -94,6 +107,7 @@ impl SongVoice {
         match self {
             Self::Recommended => "listenbrainz",
             Self::OfArtists => "suggested_artists",
+            Self::SongFile => "song_file",
         }
     }
 }
@@ -291,7 +305,7 @@ impl Recommend<'_> {
     }
 
     /// Those of `songs` that are nothing to try: the user heard them, whichever recording, or turned them away.
-    async fn known_among<'s>(
+    pub(crate) async fn known_among<'s>(
         &self,
         user: UserId,
         songs: impl Iterator<Item = &'s SongToTry> + Clone,
@@ -369,6 +383,7 @@ mod tests {
             thumbnail: None,
             row: String::new(),
             familiar,
+            because: None,
         };
         let songs = [song("new 1", false), song("old 1", true), song("new 2", false), song("old 2", true)];
         let order = |whose| {
@@ -399,6 +414,7 @@ mod tests {
             thumbnail: None,
             row: String::new(),
             familiar: false,
+            because: None,
         };
         let one = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
         let proposed = vec![
@@ -451,6 +467,7 @@ mod tests {
             thumbnail: None,
             row: String::new(),
             familiar: false,
+            because: None,
         };
         let songs = vec![song("a", "Paper Moon (Remastered)"), song(recording, "Renamed"), song("c", "Never Heard")];
         let svc = Services::new(&store).recommend();
@@ -485,6 +502,7 @@ mod tests {
             thumbnail: None,
             row: String::new(),
             familiar: false,
+            because: None,
         };
         let now = UnixMs(20_000 * DAY_MS);
         let proposed = vec![(SongVoice::Recommended, vec![song("First"), song("Nowhere")])];

@@ -5,6 +5,7 @@
 //! The queue stays a queue: a person can move, add and take out songs as in any other. The radio only ever takes
 //! away songs it placed itself.
 
+mod taste;
 mod world;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -43,6 +44,8 @@ const STOCK_LOW: usize = 9;
 const MIX: usize = 100;
 /// How far back plays say something of an artist.
 const LEARNS_FROM_DAYS: i64 = 270;
+/// Recordings kept of what the last radios began with: about six radios.
+const GAVE: usize = 60;
 /// Songs of the queue before it that a radio goes on from; one after a single song only from that song.
 const BEFORE: usize = 10;
 
@@ -79,9 +82,26 @@ struct Kept {
     /// One just planned: it runs from when the queue plays its songs, which the app that asked for it sees to like
     /// for any other list.
     planned: Option<Running>,
+    /// How the controls stood before a radio through the whole taste, which has its own.
+    #[serde(default)]
+    usual: Option<Controls>,
+    /// Recordings the last radios began with, the newest last: they come less often at the start of the next.
+    #[serde(default)]
+    gave: Vec<i64>,
 }
 
 impl Kept {
+    /// The controls of the next radio around something.
+    fn controls(&self) -> Controls {
+        self.running.as_ref().and_then(Running::hands_on).or(self.usual).unwrap_or_default()
+    }
+
+    /// Remember what a radio began with, and forget the oldest.
+    fn began(&mut self, placed: &[Placed]) {
+        self.gave.extend(placed.iter().map(|p| p.recording));
+        self.gave.drain(..self.gave.len().saturating_sub(GAVE));
+    }
+
     /// `running` is the one that runs, unless another began since it was read: that one's queue is there now, and
     /// would get no more songs.
     fn take_up(&mut self, running: &mut Running) {
@@ -89,6 +109,7 @@ impl Kept {
             return;
         }
         running.follow(self);
+        self.usual = Some(self.controls());
         self.planned.take_if(|p| p.seed == running.seed);
         self.running = Some(running.clone());
     }
@@ -116,6 +137,13 @@ struct Running {
     low: bool,
     /// The user ended it; the queue doesn't go on after this entry.
     ended_at: Option<EntryId>,
+}
+
+impl Running {
+    /// The controls a radio after this one begins with. One through the whole taste has its own.
+    fn hands_on(&self) -> Option<Controls> {
+        (self.of.kind != RadioFrom::Taste).then_some(self.controls)
+    }
 }
 
 /// A song of the radio that is still to come.
@@ -186,18 +214,18 @@ pub struct Learned {
 pub type Map = Arc<dyn MusicMap>;
 
 impl Radio<'_> {
-    /// Plan a radio around a song, album, artist, playlist or genre: its songs, for the app to play like any list. It
+    /// Plan a radio around a song, album, artist, playlist or genre, or through the user's whole taste: its songs, for the app to play like any list. It
     /// runs once the queue has them.
     /// `None`: nothing near it is known.
     pub async fn plan(
         &self,
         map: Option<&Map>,
         user: UserId,
-        item: Uuid,
+        item: Option<Uuid>,
         controls: Option<Controls>,
         with: Finder<'_>,
     ) -> Result<Option<Planned>> {
-        let now = with.now;
+        let Some(item) = item else { return self.plan_taste(map, user, controls, with).await };
         let named = self.store.named(&[item]).await?;
         let from = *named.get(&item).ok_or(ServiceError::NotFound("item"))?;
         let guest = self.store.is_guest(user).await?;
@@ -213,10 +241,9 @@ impl Radio<'_> {
             Named::Genre(_) => RadioFrom::Genre,
         };
         let of = RadioOf { kind, item, name: self.store.name_of(user, from).await? };
-        let kept = self.kept(user).await?;
-        let controls = controls.or_else(|| Some(kept.running.as_ref()?.controls)).unwrap_or_default().checked();
+        let controls = controls.unwrap_or(self.kept(user).await?.controls()).checked();
         let seed = fresh_seed().0;
-        let Some((start, here, first)) = self.begun(map, user, from, seed, with).await? else {
+        let Some(begun) = self.begun(map, user, from, seed, with).await? else {
             if guest {
                 return Ok(None);
             }
@@ -225,9 +252,22 @@ impl Radio<'_> {
             let tracks: Vec<TrackUid> = mix.tracks.iter().map(|t| t.uid).collect();
             return Ok((!tracks.is_empty()).then_some(Planned { of, controls, tracks }));
         };
-        let picks = opening(&here, first, &of.name, controls, seed);
+        self.set_up(user, of, controls, begun, with.now).await.map(Some)
+    }
+
+    /// Keep a radio that begins so as the planned one.
+    async fn set_up(
+        &self,
+        user: UserId,
+        of: RadioOf,
+        controls: Controls,
+        (start, mut here, first): (Start, Here, usize),
+        now: UnixMs,
+    ) -> Result<Planned> {
+        here.tire(&self.kept(user).await?.gave);
+        let picks = opening(&here, first, &of.name, controls, start.seed);
         let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
-        let mut planned = Running::new(of, controls, seed, now);
+        let mut planned = Running::new(of, controls, start.seed, now);
         planned.starts = start.artists.iter().map(|a| a.id.raw()).collect();
         planned.place(
             &here,
@@ -236,8 +276,12 @@ impl Radio<'_> {
         );
         info!(user = user.raw(), from = planned.of.kind.as_str(), songs = picks.len(), "radio planned");
         let of = planned.of.clone();
-        self.change(user, |kept| kept.planned = Some(planned)).await?;
-        Ok(Some(Planned { of, controls, tracks }))
+        self.change(user, |kept| {
+            kept.began(&planned.placed);
+            kept.planned = Some(planned);
+        })
+        .await?;
+        Ok(Planned { of, controls, tracks })
     }
 
     /// The music around `from`, and the song a radio there begins with.
@@ -270,11 +314,11 @@ impl Radio<'_> {
             return Ok(GoesOn::No);
         }
         let Some(current) = queue.current() else { return Ok(GoesOn::No) };
-        let before = self.kept(user).await?.running;
+        let kept = self.kept(user).await?;
+        let (controls, before, gave) = (kept.controls(), kept.running, kept.gave);
         if before.as_ref().is_some_and(|r| r.ended_at == Some(current)) {
             return Ok(GoesOn::No);
         }
-        let controls = before.map_or_else(Controls::default, |r| r.controls);
         let Some(playing) = queue.current_track() else { return Ok(GoesOn::No) };
         let (named, starts) = self.ending(&queue, playing).await?;
         let Some(name) = starts.first().map(|a| a.name.clone()) else { return Ok(GoesOn::No) };
@@ -305,6 +349,7 @@ impl Radio<'_> {
         let place = here.place_of();
         running.before = recordings.into_iter().filter(|r| place.contains_key(r)).collect();
         here.leave_out(&running.others(&queue), &running.before);
+        here.tire(&gave);
         let past = running.past(&queue, &place, &[]);
         let picks = radio::plan(&here.world, controls, &past, &[], SHOWN, seed);
         if picks.is_empty() {
@@ -316,8 +361,10 @@ impl Radio<'_> {
         // The queue changed meanwhile: its own edit asks again.
         let Ok(stored) = tx.edit_queue(user, queue.version(), op).await? else { return Ok(GoesOn::No) };
         running.place(&here, &picks, &fresh(&queue, &stored.queue));
-        let planned = read(tx.radio(user).await?).planned;
-        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        let mut kept = Kept { usual: Some(controls), ..read(tx.radio(user).await?) };
+        kept.began(&running.placed);
+        kept.running = Some(running);
+        tx.put_radio(user, &body(&kept)?).await?;
         tx.commit().await?;
         Ok(GoesOn::With(Box::new(stored)))
     }
@@ -395,8 +442,10 @@ impl Radio<'_> {
                 Err(_) => return Ok(None),
             }
         }
-        let planned = read(tx.radio(user).await?).planned.filter(|p| p.seed != running.seed);
-        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        let mut kept = read(tx.radio(user).await?);
+        kept.planned.take_if(|p| p.seed == running.seed);
+        kept.running = Some(running);
+        tx.put_radio(user, &body(&kept)?).await?;
         tx.commit().await?;
         Ok(stored)
     }
@@ -839,79 +888,4 @@ fn opening(here: &Here, first: usize, name: &str, controls: Controls, seed: u64)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_songs_go_where_the_old_ones_stood_and_never_behind_the_playing_one() {
-        let tracks: Vec<TrackUid> = (1..=5).map(TrackUid::from_u128).collect();
-        let mut queue = Queue::default();
-        let op = QueueOp::PlayContext {
-            source: chorus_domain::queue::ContextRef::default(),
-            tracks,
-            start: Some(2),
-            seed: 1,
-        };
-        queue.apply(op).unwrap();
-        let e: Vec<EntryId> = queue.entries().iter().map(|e| e.id).collect();
-        let after = |queue: &Queue, last, gone: &[EntryId]| match follows(queue, last, gone, Vec::new()) {
-            QueueOp::Insert { after, .. } => Some(after),
-            _ => None,
-        };
-        assert_eq!(after(&queue, Some(e[3]), &[e[4]]), Some(e[3]));
-        assert_eq!(after(&queue, None, &[e[4]]), Some(e[3]), "one that is not the radio's");
-        assert_eq!(after(&queue, None, &[e[3], e[4]]), Some(e[2]));
-        assert_eq!(after(&queue, None, &[]), Some(e[4]));
-        // A song of the user queue can't be inserted behind.
-        queue.apply(QueueOp::PlayNext { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
-        let own = queue.user()[0].id;
-        assert_eq!(after(&queue, Some(own), &[e[3]]), Some(e[2]));
-        let mut bare = Queue::default();
-        bare.apply(QueueOp::Append { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
-        assert_eq!(after(&bare, bare.current(), &[]), None);
-    }
-
-    /// A list was played while the radio before it chose songs: the old one was written over the new one, whose queue
-    /// then ran out.
-    #[test]
-    fn a_radio_that_began_meanwhile_stays() {
-        let of = RadioOf { kind: RadioFrom::Queue, item: Uuid::nil(), name: "Alder".to_owned() };
-        let radio = |seed: u64, since: i64| Running::new(of.clone(), Controls::default(), seed, UnixMs(since));
-        let mut kept = Kept { running: Some(radio(2, 20)), planned: None };
-        kept.take_up(&mut radio(1, 10));
-        assert_eq!(kept.running, Some(radio(2, 20)));
-        // One planned later takes its turn, and is not planned any more.
-        kept.planned = Some(radio(3, 30));
-        kept.take_up(&mut radio(3, 30));
-        assert_eq!(kept, Kept { running: Some(radio(3, 30)), planned: None });
-    }
-
-    /// Seen once in the API's tests, 2026-12-24: the radio that played had most songs of the next one, which was taken
-    /// for running on that queue and was gone when its own came.
-    #[test]
-    fn a_planned_radio_is_not_the_one_that_plays_the_same_songs_in_another_order() {
-        let of = RadioOf { kind: RadioFrom::Song, item: Uuid::nil(), name: "Birch 1".to_owned() };
-        let mut planned = Running::new(of, Controls::default(), 1, UnixMs(0));
-        for n in 1..=6_u8 {
-            planned.placed.push(Placed {
-                entry: EntryId::NONE,
-                track: TrackUid::from_u128(n.into()),
-                recording: n.into(),
-                back: false,
-                why: Reason::Back { to: String::new() },
-                known: Known::New,
-            });
-        }
-        let plays = |tracks: &[u128]| {
-            let mut queue = Queue::default();
-            let tracks = tracks.iter().map(|t| TrackUid::from_u128(*t)).collect();
-            queue.apply(QueueOp::Replace { tracks, start: 0 }).unwrap();
-            planned.begun(&queue).map(|r| r.placed.len())
-        };
-        assert_eq!(plays(&[1, 2, 3, 4, 5, 6]), Some(6));
-        assert_eq!(plays(&[1, 2, 4, 5, 6]), Some(5), "an app leaves out one it doesn't know yet");
-        assert_eq!(plays(&[9, 3, 1, 5, 2, 6, 4]), None, "another radio");
-        assert_eq!(plays(&[1, 2, 3]), None, "too few of them");
-        assert_eq!(plays(&[2, 3, 4, 5, 6]), None, "it doesn't begin with its song");
-    }
-}
+mod tests;

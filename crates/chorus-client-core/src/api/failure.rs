@@ -59,6 +59,8 @@ fn answered(status: StatusCode, message: &str, wait: Option<Duration>) -> String
             }
         }
         502..=504 if message.is_empty() => format!("{}: only the proxy in front of it answers", Why::NoAnswer),
+        // chorus gives a reason with its own.
+        403 if message.is_empty() => "a firewall in front of chorus refuses this app (403)".to_owned(),
         _ if message.is_empty() => format!("chorus answered {status}"),
         // Written for a program: a person's key was revoked, or their session is over.
         401 if message.contains("session cookie") => "this device isn't signed in any more: sign in again".to_owned(),
@@ -221,6 +223,8 @@ mod tests {
         );
         assert_eq!(said(502, page, "<html>"), "chorus can't be reached: only the proxy in front of it answers");
         assert_eq!(said(401, page, "<html>"), "a login page answers instead of chorus");
+        assert_eq!(said(403, page, "<html>"), "a firewall in front of chorus refuses this app (403)");
+        assert_eq!(said(403, json, r#"{"error":"not for guests"}"#), "not for guests");
         assert_eq!(said(429, page, "<html>"), "too many requests from here at once");
         assert_eq!(
             said(500, json, r#"{"error":"internal error"}"#),

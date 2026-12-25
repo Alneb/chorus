@@ -46,7 +46,7 @@ fun Suggestions() {
         is Suggested.Things -> item(shelf.cards.title) { Things(shelf.cards, tile, offer.gone) }
         is Suggested.Songs -> {
           item(shelf.title) { SongsHead(shelf) }
-          itemsIndexed(shelf.songs, { i, _ -> "${shelf.title} $i" }) { i, s -> ListedLine(s, playing) { model.playListed(listOf(s), 0, false) } }
+          itemsIndexed(shelf.songs, { i, _ -> "${shelf.title} $i" }) { i, s -> ListedLine(s, playing, under = listOfNotNull(s.artist, s.why).joinToString(" · ")) { model.playListed(listOf(s), 0, false) } }
         }
       }
     }
@@ -59,7 +59,7 @@ private fun SongsHead(shelf: Suggested.Songs) {
   Section(shelf.title)
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Text(shelf.note, Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
-    Quiet("Play all") { model.playListed(shelf.songs, null, false) }
+    if (shelf.songs.isNotEmpty()) Quiet("Play all") { model.playListed(shelf.songs, null, false) }
   }
 }
 

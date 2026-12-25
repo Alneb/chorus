@@ -264,7 +264,7 @@ async fn call_the_radio(
     item: uuid::Uuid,
     artist: chorus_domain::id::ArtistUid,
 ) {
-    seen.note(&api.start_radio(item).await);
+    seen.note(&api.start_radio(Some(item)).await);
     seen.note(&api.radio().await);
     seen.note(&api.turn_radio(chorus_domain::radio::Controls::default()).await);
     seen.note(&api.taste().await);
@@ -411,6 +411,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.artists_after(0, 10).await);
     seen.note(&api.artist(artist).await);
     seen.note(&api.artist_info(artist).await);
+    seen.note(&api.artist_appears_on(artist).await);
     seen.note(&api.artist_played(artist).await);
     let group = api.snapshot_release_groups(0, 10).await.unwrap().items[0].group.id;
     seen.note(&api.release_group_info(group).await);

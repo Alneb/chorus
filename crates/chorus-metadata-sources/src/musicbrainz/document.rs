@@ -180,6 +180,9 @@ pub(super) struct WorkStub {
     pub(super) title: String,
     #[serde(rename = "type")]
     pub(super) kind: Option<String>,
+    /// Who wrote it, when asked for.
+    #[serde(default)]
+    pub(super) relations: Vec<Relation>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -227,6 +230,9 @@ pub(super) struct Relation {
     pub(super) end: Option<String>,
     #[serde(default)]
     pub(super) attributes: Vec<String>,
+    /// How the artist is credited there; empty when by their own name.
+    #[serde(rename = "target-credit")]
+    pub(super) credited_as: Option<String>,
     /// What was written beside an attribute: the "number" in a series.
     #[serde(default, rename = "attribute-values")]
     pub(super) values: BTreeMap<String, String>,

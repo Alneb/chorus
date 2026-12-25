@@ -13,7 +13,7 @@
 //!    when the facts turn doubtful again; a pair nobody judged (a bucket too large) stays open.
 //! 5. Never again: a pair whose merge was undone, or whose review was rejected, is skipped.
 //!
-//! [`Store::identify`] does 1 to 3's reading and judging on a read connection: on a large library that
+//! [`crate::Store::identify`] does 1 to 3's reading and judging on a read connection: on a large library that
 //! takes seconds, and whoever writes meanwhile (a play, a love) doesn't wait for it.
 //!
 //! Idempotent: a second run over an unchanged library merges nothing and opens nothing.
@@ -36,8 +36,7 @@ pub(crate) use crate::identify_pairs::subjects;
 use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::misplaced::misplaced;
-use crate::search::generation;
-use crate::{Result, Store, WriteTx};
+use crate::{Result, WriteTx};
 
 /// How sure a folder makes us of a tagless file's album: likely, but it is a guess about a file
 /// that says nothing, so it is always also put to the owner.
@@ -231,7 +230,7 @@ pub(crate) async fn recording_candidates(
 }
 
 /// Every recording, judged against those it may be one with.
-async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<RecordingFacts>> {
+pub(crate) async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<RecordingFacts>> {
     let cands = recording_candidates(conn, None).await?;
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, c) in cands.iter().enumerate() {
@@ -281,7 +280,7 @@ async fn album_kinds(conn: &mut SqliteConnection) -> Result<HashMap<i64, AlbumKi
 }
 
 /// Every album, judged against those it may be an edition of.
-async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
+pub(crate) async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
     // An album found to be one another row already stands for has no id of its own, only the link.
     let linked: HashMap<i64, String> = linked_mbids(&mut *conn, "release_group").await?.into_iter().collect();
     let kinds = album_kinds(&mut *conn).await?;
@@ -337,46 +336,6 @@ pub(crate) struct Read<F> {
     pub(crate) judging: Judging,
 }
 
-impl Store {
-    /// [`WriteTx::identify`], holding the writer only for what comes of it. What was judged is judged
-    /// again under the writer when the library changed meanwhile.
-    pub async fn identify(&self) -> Result<IdentifyReport> {
-        let mut report = IdentifyReport::default();
-        let (at, artists) = {
-            let mut conn = self.reader().acquire().await?;
-            (generation(&mut conn).await?, artists_judged(&mut conn).await?)
-        };
-        let mut tx = self.write().await?;
-        let artists = if generation(tx.conn()).await? == at { artists } else { artists_judged(tx.conn()).await? };
-        tx.apply_artists(artists, &mut report).await?;
-        report.names_parted = tx.part_joint_names().await?;
-        tx.commit().await?;
-
-        let (at, songs) = {
-            let mut conn = self.reader().acquire().await?;
-            (generation(&mut conn).await?, recordings_judged(&mut conn).await?)
-        };
-        let mut tx = self.write().await?;
-        let songs = if generation(tx.conn()).await? == at { songs } else { recordings_judged(tx.conn()).await? };
-        tx.apply_recordings(songs, &mut report).await?;
-        tx.commit().await?;
-
-        let (at, groups) = {
-            let mut conn = self.reader().acquire().await?;
-            (generation(&mut conn).await?, groups_judged(&mut conn).await?)
-        };
-        let mut tx = self.write().await?;
-        let groups = if generation(tx.conn()).await? == at { groups } else { groups_judged(tx.conn()).await? };
-        tx.apply_groups(groups, &mut report).await?;
-        tx.identify_tagless(&mut report).await?;
-        tx.join_by_cover(&mut report).await?;
-        tx.join_fragments(&mut report).await?;
-        tx.commit().await?;
-        self.relate_versions().await?;
-        Ok(report)
-    }
-}
-
 impl WriteTx {
     /// Run the passes: artists first, then recordings (shared recordings are what groups editions).
     pub async fn identify(&mut self) -> Result<IdentifyReport> {
@@ -398,7 +357,7 @@ impl WriteTx {
     /// tag, named after its folder) joins the one tagged release of that folder, and a review
     /// item asks to confirm it (rejecting undoes the merge). Nothing happens when the guessed
     /// release spans folders or its folder holds no tagged release, or several.
-    async fn identify_tagless(&mut self, report: &mut IdentifyReport) -> Result<()> {
+    pub(crate) async fn identify_tagless(&mut self, report: &mut IdentifyReport) -> Result<()> {
         let guessed = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String",
                       min(rtrim(f.path, replace(f.path, '/', ''))) AS "dir!: String", min(f.dir_id) AS "lib!: i64",
@@ -480,7 +439,7 @@ impl WriteTx {
             .collect())
     }
 
-    async fn apply_artists(&mut self, read: Read<Known>, report: &mut IdentifyReport) -> Result<()> {
+    pub(crate) async fn apply_artists(&mut self, read: Read<Known>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
         let keeps = |c: &Candidate<Known>| c.facts.rank();
@@ -492,7 +451,11 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn apply_recordings(&mut self, read: Read<RecordingFacts>, report: &mut IdentifyReport) -> Result<()> {
+    pub(crate) async fn apply_recordings(
+        &mut self,
+        read: Read<RecordingFacts>,
+        report: &mut IdentifyReport,
+    ) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
         // The one at its own place, then the one that names every guest, so that neither is lost.
@@ -517,7 +480,7 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn apply_groups(&mut self, read: Read<GroupFacts>, report: &mut IdentifyReport) -> Result<()> {
+    pub(crate) async fn apply_groups(&mut self, read: Read<GroupFacts>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
         let keeps = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();

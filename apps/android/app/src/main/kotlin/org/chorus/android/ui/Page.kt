@@ -138,6 +138,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val known = asked<List<Listed>>(place, emptyList(), "popular $id", { silent = it ?: silent }) { artist?.let { core.popular(it) }.orEmpty() }
   val most = asked<List<Ranked>>(place, emptyList(), "most $id") { artist?.let { core.mostOf(it) }.orEmpty() }
   val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id", { silent = it ?: silent }) { artist?.let { core.elsewhere(it) }.orEmpty() }
+  val also = asked<List<Song>>(place, emptyList(), "also $id") { artist?.let { core.alsoOn(it) }.orEmpty() }
   val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
@@ -154,6 +155,10 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
+      if (also.isNotEmpty()) item("also") { Section("Also on") }
+      itemsIndexed(also, { _, s -> "also ${s.id}" }, { _, _ -> "song" }) { i, s ->
+        SongLine(s, s.id == playing, { model.play(Place.Picked(also.map { it.id }), At(i.toUInt(), s.id), false) }, under = s.album)
+      }
       // Without the server every page is what this phone has, and the app says so.
       silent?.takeIf { !away && (known.isEmpty() || elsewhere.isEmpty()) }?.let { why -> item("silent") { Soft("They may have more songs and albums. $why") } }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
