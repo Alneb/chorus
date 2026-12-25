@@ -442,12 +442,12 @@ async fn answer(app: &SubsonicState, method: &str, p: &Params, format: Format, r
         Ok(d) => d,
         Err(e) => return response::error(format, &e),
     };
-    let done = async {
+    let done = Box::pin(async {
         if let Some(d) = device.as_ref().filter(|_| m.uses_songs()) {
             found::place(app, p, d).await;
         }
         dispatch(app, m, p, format, req, device.as_ref()).await
-    };
+    });
     let done = match device.as_ref() {
         Some(d) => app.svc().as_seen_by(d.user.id, done).await.unwrap_or_else(|e| Err(internal(&e))),
         None => done.await,

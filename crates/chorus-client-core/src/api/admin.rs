@@ -158,6 +158,15 @@ impl Api {
         self.send::<(), _>(Method::DELETE, &format!("api/admin/libraries/{id}"), None).await
     }
 
+    /// Give somebody another library to use (admin); a guest is one no more.
+    pub async fn admin_use_library(
+        &self,
+        user: chorus_domain::id::UserUid,
+        library: &chorus_wire::settings::SetLibrary,
+    ) -> Result<(), Failure> {
+        self.send(Method::PUT, &format!("api/admin/users/{user}/library"), Some(library)).await
+    }
+
     /// The library directories (admin).
     pub async fn admin_library_dirs(&self) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
         self.get("api/admin/library-dirs").await

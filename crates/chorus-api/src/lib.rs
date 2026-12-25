@@ -550,7 +550,12 @@ async fn in_own_library(
                     _ => Ok(next.run(req).await),
                 }
             };
-            state.svc().as_seen_by(user, answer).await.flatten().unwrap_or_else(|e| service_err(e).into_response())
+            state
+                .svc()
+                .as_seen_by(user, answer)
+                .await
+                .and_then(|r| r)
+                .unwrap_or_else(|e| service_err(e).into_response())
         }
         // Nobody: the handler says what is open to them (signing in).
         Err(ApiError::Unauthenticated) => next.run(req).await,

@@ -123,7 +123,7 @@ async fn answer(app: &Arc<JellyfinState>, call: Call) -> Result<Response, Refuse
     }
     let device = account::device(app, &call).await?;
     call.own_user(&device)?;
-    app.svc().as_seen_by(device.user.id, to_device(app, call, &device, &path)).await?
+    app.svc().as_seen_by(device.user.id, Box::pin(to_device(app, call, &device, &path))).await?
 }
 
 /// What only a device that signed in is answered.

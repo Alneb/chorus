@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
+use chorus_domain::release::PartialDate;
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_services::discover::cover::found_path;
 use chorus_services::model::GuestAlbum;
@@ -54,7 +55,7 @@ pub async fn add(
         at: found.at.to_string(),
         title: found.title,
         artists: found.artists.into_iter().map(|(name, _)| name).collect(),
-        year: found.date.map(|d| d.year()),
+        year: found.date.map(PartialDate::year),
         picture: found.thumbnail.and_then(|p| serde_json::to_string(&p).ok()),
     };
     state.svc().per_user().add_guest_album(auth.principal.user().id, &album).await.map_err(service_err)?;

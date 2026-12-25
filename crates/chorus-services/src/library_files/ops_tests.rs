@@ -524,13 +524,24 @@ async fn what_is_done_in_one_library_leaves_the_file_of_another() {
     assert!(!b.file.exists() && b.root.join("Burial/Sorted/Archangel.flac").exists());
     assert_eq!(std::fs::read(&same).unwrap(), was);
 
-    // Hers goes for good; his is still his song.
-    std::fs::remove_file(b.root.join("Burial/Sorted/Archangel.flac")).unwrap();
+    // Another song, so that her folder isn't empty afterwards, as a disk that isn't there.
+    let sorted = b.root.join("Burial/Sorted/Archangel.flac");
+    let two = b.root.join("Burial/Sorted/two.flac");
+    std::fs::copy(&sorted, &two).unwrap();
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set(TagField::Title, &["Other".to_owned()]).unwrap();
+    tags.save(&two).unwrap();
     both().await;
     let has = async |user| {
         let asker = b.store.asker(user).await.unwrap();
         chorus_store::within(asker, b.store.tracks_page(10, 0)).await.unwrap().len()
     };
-    assert_eq!((has(b.user).await, has(ben).await), (0, 1));
+    // The song they share is on an album of hers and one of his: each is told of their own.
+    assert_eq!((has(b.user).await, has(ben).await), (2, 1));
+
+    // Hers goes for good; his is still his song.
+    std::fs::remove_file(&sorted).unwrap();
+    both().await;
+    assert_eq!((has(b.user).await, has(ben).await), (1, 1));
     assert_eq!(std::fs::read(&same).unwrap(), was);
 }

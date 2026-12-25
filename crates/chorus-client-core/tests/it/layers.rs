@@ -348,6 +348,7 @@ async fn call_libraries(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.admin_add_library(&de(json!({"name": "Ben's", "path": "/nonexistent-chorus-dir/ben"}))).await);
     seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
     seen.note(&api.admin_remove_library(fake.cast()).await);
+    seen.note(&api.admin_use_library(fake.cast(), &de(json!({"library": fake}))).await);
     let far = "musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da";
     seen.note(&api.add_guest_album(far).await);
     seen.note(&api.guest_albums().await);
@@ -376,6 +377,7 @@ async fn call_a_library(server: &support::Server, granted: &chorus_client_core::
     let libraries = granted.admin_add_library(&de(json!({"name": "Ben's", "path": bens}))).await;
     seen.note(&libraries);
     let id = libraries.unwrap().libraries.pop().unwrap().id;
+    seen.note(&granted.admin_libraries().await);
     let named = granted.admin_set_library(id, &de(json!({"name": "Ben's music"}))).await;
     seen.note(&named);
     assert_eq!(named.unwrap().libraries[1].name, "Ben's music");

@@ -7,11 +7,11 @@ and is then used by the TUI and the rest of clients")._
 
 ## Summary
 - API operations: **311**
-- called by client-core: **263 of 311 (85 %)**
+- called by client-core: **264 of 311 (85 %)**
 - reached from the TUI (through client-core): **116 of 311 (37 %)** certain, at most 137 counting ambiguous names
 - called by the web: **301 of 311 (97 %)**
-- client-core public functions the TUI reaches: **405 of 974 (42 %)** certain, at most 702
-- client code: client-core 32,981 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- client-core public functions the TUI reaches: **405 of 975 (42 %)** certain, at most 702
+- client code: client-core 32,990 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (214: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -65,7 +65,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/admin/users/{user}/curate` | `set_curator` | — | — | yes |
 | `PUT /api/admin/users/{user}/disabled` | `admin_set_disabled` | — | — | yes |
 | `PUT /api/admin/users/{user}/guest` | `admin_set_guest` | — | — | yes |
-| `PUT /api/admin/users/{user}/library` | `admin_use_library` | — | — | yes |
+| `PUT /api/admin/users/{user}/library` | `admin_use_library` | `Api::admin_use_library` | — | yes |
 | `POST /api/admin/users/{user}/logout` | `admin_logout_user` | — | — | yes |
 | `PUT /api/admin/users/{user}/password` | `admin_set_password` | — | — | yes |
 | `POST /api/admin/users/{user}/restore` | `admin_restore_user` | — | — | yes |

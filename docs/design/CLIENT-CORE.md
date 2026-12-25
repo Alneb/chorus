@@ -304,7 +304,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_add_library` | `POST /api/admin/libraries` | online | `admin_add_library` |
 | `admin_set_library` | `PATCH /api/admin/libraries/{id}` | online | `admin_set_library` |
 | `admin_remove_library` | `DELETE /api/admin/libraries/{id}` | online | `admin_remove_library` |
-| `admin_use_library` | `PUT /api/admin/users/{user}/library` | online | — (browser only, or a person's own account action) |
+| `admin_use_library` | `PUT /api/admin/users/{user}/library` | online | `admin_use_library` |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
 | `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |

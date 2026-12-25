@@ -85,7 +85,7 @@ fn of(o: RadioOf) -> RadioOfDto {
 pub fn follow(state: &Arc<ApiState>, user: UserId) {
     let state = state.clone();
     tokio::spawn(async move {
-        let went = state.svc().as_seen_by(user, followed(&state, user)).await;
+        let went = state.svc().as_seen_by(user, Box::pin(followed(&state, user))).await;
         if let Err(e) = went.and_then(|r| r) {
             tracing::warn!(error = %e, "the radio could not go on");
         }
