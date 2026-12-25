@@ -4,31 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use chorus_domain::key::NameKey;
 use chorus_domain::matching::fold;
+use chorus_metadata::people::{Album, Found};
 
-use super::file::{FileRelease, Person, barcodes, name_of, read};
-
-/// An album of the library to look for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Album {
-    pub id: i64,
-    pub artist: String,
-    pub title: String,
-    pub barcode: Option<String>,
-    /// Its songs by their own number.
-    pub songs: Vec<(i64, String)>,
-}
-
-/// What an edition at Discogs says of an album of the library.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    pub album: i64,
-    /// The edition's number at Discogs.
-    pub edition: u64,
-    /// Said of the whole album.
-    pub people: Vec<Person>,
-    /// Said of a song, by our number of it.
-    pub songs: Vec<(i64, Vec<Person>)>,
-}
+use super::file::{FileRelease, barcodes, name_of, read};
 
 /// How well an edition fits: the same number under the bars, then how many of our songs it has, then how much it says.
 type Fit = (bool, usize, usize);

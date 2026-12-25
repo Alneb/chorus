@@ -29,6 +29,7 @@ const fn r(table: &'static str, column: &'static str) -> Ref {
 
 /// Everything that points at a recording (checked against the schema by a test).
 pub(super) const RECORDING_REFS: &[Ref] = &[
+    r("album_person", "recording_id"),
     r("source_link", "recording_id"),
     r("track", "recording_id"),
     r("copy", "recording_id"),
@@ -75,6 +76,8 @@ pub(super) const GROUP_REFS: &[Ref] = &[
 
 /// Everything that points at a release (a tagless file's guessed album joining its folder's).
 pub(super) const RELEASE_REFS: &[Ref] = &[
+    // Of two albums' people the survivor's stay; the file is read again every month.
+    r("album_people", "release_id"),
     r("album_list", "release_id"),
     r("claim", "release_id"),
     r("copy_rule", "release_id"),

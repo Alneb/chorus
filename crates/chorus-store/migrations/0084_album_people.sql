@@ -11,7 +11,7 @@ CREATE TABLE album_people (
 
 CREATE TABLE album_person (
     id            INTEGER PRIMARY KEY,
-    release_id    INTEGER NOT NULL REFERENCES album_people(release_id) ON DELETE CASCADE,
+    release_id    INTEGER NOT NULL REFERENCES album_people(release_id) ON DELETE CASCADE ON UPDATE CASCADE,
     -- The song they did it on; NULL: said of the whole album.
     recording_id  INTEGER REFERENCES recording(id) ON DELETE CASCADE,
     -- Discogs' number of them; 0: none.

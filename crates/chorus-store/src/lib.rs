@@ -18,6 +18,7 @@
 mod album_from;
 mod album_list;
 mod album_order;
+mod album_people;
 mod album_save;
 mod appears_on;
 mod artist_find;
@@ -153,6 +154,7 @@ use tokio::sync::watch;
 
 pub use album_list::{AlbumList, ListedSong, Numbered};
 pub use album_order::{AlbumOrder, Editions, YearRow};
+pub use album_people::AlbumPeople;
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::{ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};

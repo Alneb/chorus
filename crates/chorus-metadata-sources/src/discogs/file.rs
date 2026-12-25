@@ -5,6 +5,7 @@
 
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::lyrics_file::unescaped;
+use chorus_metadata::people::Person;
 
 /// The end of a release in the file.
 const END: &[u8] = b"</release>";
@@ -27,19 +28,6 @@ pub struct FileSong {
     pub title: String,
     /// Said of this song.
     pub people: Vec<Person>,
-}
-
-/// What one person or group did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Person {
-    /// Discogs' number of the artist; 0 where it has none.
-    pub id: u64,
-    pub name: String,
-    /// As the cover prints the name, where that is another.
-    pub credited_as: Option<String>,
-    pub role: CreditRole,
-    /// What the role leaves out, in Discogs' words: "electric guitar".
-    pub what: Option<String>,
 }
 
 /// Cuts the stream into releases.
@@ -403,7 +391,7 @@ mod tests {
         let places: Vec<String> = ["1-1", "1-2", "1-3", "2-1"].map(String::from).to_vec();
         assert_eq!(songs_named("1-2 to 2-1", &places), [1, 2, 3]);
         assert_eq!(songs_named("1-1, 1-3,2-1", &places), [0, 2, 3]);
-        assert!(songs_named("all but the last", &places).is_empty());
+        assert_eq!(songs_named("all but the last", &places), [] as [usize; 0]);
     }
 
     #[test]

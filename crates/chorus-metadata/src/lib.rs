@@ -30,6 +30,7 @@ pub mod map;
 pub mod model;
 pub mod neighbours;
 pub mod normal;
+pub mod people;
 pub mod picture;
 pub mod relations;
 pub mod rules;
