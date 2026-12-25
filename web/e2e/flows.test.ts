@@ -626,8 +626,8 @@ void test("a person made a guest has their own places, and nothing of the librar
   });
   // The library's places are there for what a guest saved and loves; what only a library has is not.
   const bars = [
-    { on: DESK, has: ["Search", "History", "Albums", "Artists", "Loved songs", "Playlists"], not: ["Home", "Discover", "Songs", "Genres", "Wanted", "Server", "Downloads"] },
-    { on: PHONE, has: ["Search", "Library", "History", "Settings"], not: ["Home", "Discover", "Server", "Downloads"] },
+    { on: DESK, has: ["Home", "Search", "History", "Albums", "Artists", "Loved songs", "Playlists"], not: ["Discover", "Songs", "Genres", "Wanted", "Server", "Downloads"] },
+    { on: PHONE, has: ["Home", "Search", "Library", "History"], not: ["Discover", "Server", "Downloads"] },
   ];
   for (const { on, has, not } of bars) {
     await flow("a guest", on, async (page) => {
@@ -639,7 +639,7 @@ void test("a person made a guest has their own places, and nothing of the librar
       await page.goto("/albums");
       await page.getByText("Save an album with its heart").waitFor();
       // An address of the library shows Search, and asks for nothing of it.
-      for (const to of ["/songs", "/artists", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
+      for (const to of ["/", "/songs", "/artists", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
         await page.goto(to);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
         if (["/songs", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
