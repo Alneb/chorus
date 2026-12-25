@@ -85,7 +85,7 @@
         {#snippet corner(i)}
           {@const a = artists[i]}
           {#if a !== undefined}
-            <button type="button" class="round no" aria-label="Don’t suggest {a.artist.name}" title="Don’t suggest again" onclick={() => { notices.attempt(dismiss(a.artist, true)); }}><Icon name="close" size={15} /></button>
+            <button type="button" class="round corner" aria-label="Don’t suggest {a.artist.name}" title="Don’t suggest again" onclick={() => { notices.attempt(dismiss(a.artist, true)); }}><Icon name="close" size={15} /></button>
           {/if}
         {/snippet}
       </FoundCards>
@@ -139,21 +139,5 @@
   .none {
     padding: 14px 28px;
     color: var(--ink-soft);
-  }
-  .no {
-    position: absolute;
-    top: 4px;
-    inset-inline-end: 4px;
-    background: var(--panel);
-    opacity: 0;
-  }
-  :global(.card):hover > .no,
-  .no:focus-visible {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .no {
-      opacity: 1;
-    }
   }
 </style>

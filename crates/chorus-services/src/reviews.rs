@@ -14,20 +14,18 @@ use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::key::NameKey;
 use chorus_domain::review::{Reviewer, Reviewers};
 use chorus_domain::time::UnixMs;
-use chorus_metadata::model::RecordRef;
 use chorus_providers::http::ProviderError;
 use chorus_providers::reviews::Review;
 use chorus_store::{ReviewRow, ReviewerAsked, SuggestionKind};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use crate::discover::cover::Picture;
 use crate::error::Result;
 use crate::metadata::albums::album_key;
 use crate::recommend::Recommend;
 use crate::services::write;
 use crate::suggestions::AlbumToTry;
-use crate::whole::{AlbumAt, Sight, Whole};
+use crate::whole::Whole;
 
 const DAY_MS: i64 = 86_400_000;
 /// Days a review stays on the shelf.
@@ -221,36 +219,6 @@ impl Recommend<'_> {
     }
 }
 
-impl Whole<'_> {
-    /// The album of these names: MusicBrainz's, else a streaming service's; only one whose artist and title are the
-    /// same. An error: MusicBrainz couldn't be asked.
-    pub(crate) async fn album_named(&self, artist: &str, title: &str) -> Result<Option<Found>> {
-        let of_record = match self.metadata {
-            Some(m) => m.album_named(artist, title).await?,
-            None => None,
-        };
-        if let Some(n) = of_record {
-            let picture = Picture::of_record(&n.album);
-            let thumbnail = match self.sight(picture.as_ref(), true).await {
-                Sight::Nowhere => self.provider_picture(&n.artist, &n.title).await,
-                Sight::There | Sight::Unknown => picture,
-            };
-            let at = AlbumAt::Record(n.album).to_string();
-            let album = AlbumToTry { at, title: n.title, artist: n.artist, date: n.date, tracks: None, thumbnail };
-            return Ok(Some(Found { album, artist: n.by.as_ref().and_then(mbid_of) }));
-        }
-        let Some((hit, thumbnail)) = self.provider_album_named(artist, title).await else { return Ok(None) };
-        let (at, by) = (AlbumAt::Provider(hit.0).to_string(), hit.1.artists.join(", "));
-        let date = hit.1.year.map(|y| y.to_string());
-        let album = AlbumToTry { at, title: hit.1.title, artist: by, date, tracks: None, thumbnail };
-        Ok(Some(Found { album, artist: None }))
-    }
-}
-
-fn mbid_of(artist: &RecordRef) -> Option<Mbid<Artist>> {
-    Mbid::parse(artist.external_id()).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use chorus_domain::settings::SettingsPatch;
@@ -262,6 +230,7 @@ mod tests {
 
     use super::*;
     use crate::Services;
+    use crate::whole::AlbumAt;
 
     const NOW: UnixMs = UnixMs(20_000 * DAY_MS);
 

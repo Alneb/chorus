@@ -39,7 +39,7 @@
           {@const a = albums[i]}
           {@const first = a?.praise?.[0]}
           {#if a !== undefined && first !== undefined}
-            <a class="round read" href={first.url} target="_blank" rel="noreferrer" aria-label="What {first.by} says of {a.title}" title="Read what {first.by} says"><Icon name="link" size={15} /></a>
+            <a class="round corner" href={first.url} target="_blank" rel="noreferrer" aria-label="What {first.by} says of {a.title}" title="Read what {first.by} says"><Icon name="link" size={15} /></a>
           {/if}
         {/snippet}
       </FoundCards>
@@ -88,22 +88,6 @@
   label small {
     display: block;
     color: var(--ink-soft);
-  }
-  .read {
-    position: absolute;
-    top: 4px;
-    inset-inline-end: 4px;
-    background: var(--panel);
-    opacity: 0;
-  }
-  :global(.card):hover > .read,
-  .read:focus-visible {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .read {
-      opacity: 1;
-    }
   }
   @media (max-width: 720px) {
     h2,

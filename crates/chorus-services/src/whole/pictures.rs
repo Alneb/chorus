@@ -1,6 +1,8 @@
 //! The pictures of albums a list names that the library lacks: their record's (the Cover Art
 //! Archive's, the catalogue file's), a provider's only as the fallback (COVER-ART.md §Streams).
 
+use chorus_domain::entity::Artist;
+use chorus_domain::id::Mbid;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{AlbumRef, RemoteRef, TrackKind};
 use chorus_domain::time::UnixMs;
@@ -9,13 +11,15 @@ use chorus_metadata::normal::NameKey;
 use chorus_providers::stream::{Kinds, RemoteHit};
 use tracing::debug;
 
-use super::{PlayWith, SEARCH_WAIT, Whole};
+use super::{AlbumAt, PlayWith, SEARCH_WAIT, Whole};
 use crate::discover::cover::Picture;
 use crate::discover::hits::{Wished, keep_hits, kept_hits, sign_found};
 use crate::discover::identify::Identified;
+use crate::error::Result;
 use crate::metadata::albums::album_key;
 use crate::recommend::SuggestedArtist;
-use crate::suggestions::SongToTry;
+use crate::reviews::Found;
+use crate::suggestions::{AlbumToTry, SongToTry};
 
 impl Whole<'_> {
     /// Whether `picture` can be shown: a provider's own, or a record's that a picture source has
@@ -120,6 +124,34 @@ impl Whole<'_> {
         let picture = address.map(|address| Picture::provider(at.provider(), address));
         Some(((at, hit), picture))
     }
+
+    /// The album of these names: MusicBrainz's, else a streaming service's; only one whose artist and title are the
+    /// same. An error: MusicBrainz couldn't be asked.
+    pub(crate) async fn album_named(&self, artist: &str, title: &str) -> Result<Option<Found>> {
+        let of_record = match self.metadata {
+            Some(m) => m.album_named(artist, title).await?,
+            None => None,
+        };
+        if let Some(n) = of_record {
+            let picture = Picture::of_record(&n.album);
+            let thumbnail = match self.sight(picture.as_ref(), true).await {
+                Sight::Nowhere => self.provider_picture(&n.artist, &n.title).await,
+                Sight::There | Sight::Unknown => picture,
+            };
+            let at = AlbumAt::Record(n.album).to_string();
+            let album = AlbumToTry { at, title: n.title, artist: n.artist, date: n.date, tracks: None, thumbnail };
+            return Ok(Some(Found { album, artist: n.by.as_ref().and_then(mbid_of) }));
+        }
+        let Some((hit, thumbnail)) = self.provider_album_named(artist, title).await else { return Ok(None) };
+        let (at, by) = (AlbumAt::Provider(hit.0).to_string(), hit.1.artists.join(", "));
+        let date = hit.1.year.map(|y| y.to_string());
+        let album = AlbumToTry { at, title: hit.1.title, artist: by, date, tracks: None, thumbnail };
+        Ok(Some(Found { album, artist: None }))
+    }
+}
+
+fn mbid_of(artist: &RecordRef) -> Option<Mbid<Artist>> {
+    Mbid::parse(artist.external_id()).ok()
 }
 
 /// What is known of a picture before a page shows it.
