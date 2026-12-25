@@ -1053,7 +1053,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Change a library's name, or where its downloads go and how they are named; answers them all.",
+        "summary": "Change a library's name, where its downloads go and how they are named, or the space it may take; answers them all.",
         "operationId": "admin_set_library",
         "parameters": [
           {
@@ -24889,7 +24889,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Free where the files go.",
+            "description": "Free where the files go, or left of what the library may take where that is less.",
             "minimum": 0
           },
           "items": {
@@ -27935,6 +27935,15 @@
               "$ref": "#/components/schemas/UserUid"
             },
             "description": "Who uses it, by their `UserDto.id`."
+          },
+          "space_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes its songs may take before nothing more comes in; `null`: as many as fit on the disk.",
+            "minimum": 0
           }
         }
       },
@@ -27969,6 +27978,15 @@
               "string",
               "null"
             ]
+          },
+          "space_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In bytes; 0: no limit.",
+            "minimum": 0
           }
         }
       },

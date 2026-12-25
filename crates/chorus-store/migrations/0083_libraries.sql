@@ -29,6 +29,9 @@ CREATE INDEX user_by_library ON user(library_id) WHERE library_id IS NOT NULL;
 ALTER TABLE library ADD COLUMN download_dir TEXT;
 ALTER TABLE library ADD COLUMN download_pattern TEXT;
 
+-- The bytes its songs may take before nothing more comes in. NULL: as many as fit on the disk.
+ALTER TABLE library ADD COLUMN space_limit INTEGER CHECK (space_limit > 0);
+
 -- A song may be on its way into several libraries.
 CREATE TABLE download_new (
     id            INTEGER PRIMARY KEY,

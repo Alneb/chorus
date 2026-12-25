@@ -272,7 +272,7 @@ export interface paths {
         delete: operations["admin_remove_library"];
         options?: never;
         head?: never;
-        /** Change a library's name, or where its downloads go and how they are named; answers them all. */
+        /** Change a library's name, where its downloads go and how they are named, or the space it may take; answers them all. */
         patch: operations["admin_set_library"];
         trace?: never;
     };
@@ -6279,7 +6279,7 @@ export interface components {
             format?: components["schemas"]["DownloadFormat"];
             /**
              * Format: int64
-             * @description Free where the files go.
+             * @description Free where the files go, or left of what the library may take where that is less.
              */
             free_bytes?: number | null;
             /** @description Those waiting in their turn's order, then the rest, the last ended first. */
@@ -7212,6 +7212,11 @@ export interface components {
             name: string;
             /** @description Who uses it, by their `UserDto.id`. */
             people: components["schemas"]["UserUid"][];
+            /**
+             * Format: int64
+             * @description The bytes its songs may take before nothing more comes in; `null`: as many as fit on the disk.
+             */
+            space_limit?: number | null;
         };
         /** @enum {string} */
         LibraryEntity: "artist" | "release_group" | "release" | "recording" | "genre";
@@ -7220,6 +7225,11 @@ export interface components {
             download_dir?: string | null;
             download_pattern?: string | null;
             name?: string | null;
+            /**
+             * Format: int64
+             * @description In bytes; 0: no limit.
+             */
+            space_limit?: number | null;
         };
         /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
         LibraryRef: {

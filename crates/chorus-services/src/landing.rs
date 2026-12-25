@@ -21,6 +21,8 @@ pub(crate) enum NoLanding {
     NoFolder(#[from] crate::downloads::NoFolder),
     #[error("the music disk is full")]
     Full,
+    #[error("this library has reached its space limit")]
+    Limit,
     #[error("{0}")]
     Disk(#[from] Error),
     #[error(transparent)]
@@ -69,6 +71,15 @@ impl Drop for Workshop {
     }
 }
 
+/// The bytes something needs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Room {
+    /// On the disk, with what else is on its way there.
+    pub disk: u64,
+    /// In the library it is for.
+    pub library: u64,
+}
+
 /// Where something lands, and where it goes from there.
 #[derive(Debug)]
 pub(crate) struct Place {
@@ -79,13 +90,16 @@ pub(crate) struct Place {
 }
 
 impl Place {
-    /// A place for `room` bytes, waiting in a folder `name` (hidden, so it begins with a dot), in the library that is
+    /// A place with `room`, waiting in a folder `name` (hidden, so it begins with a dot), in the library that is
     /// being worked for.
-    pub(crate) async fn open(store: &Store, name: &str, room: u64) -> Result<Self, NoLanding> {
+    pub(crate) async fn open(store: &Store, name: &str, room: Room) -> Result<Self, NoLanding> {
         let Some(allowed) = permit(store).await? else { return Err(NoLanding::ReadOnly) };
         let settings = store.library_settings().await?;
         let folder = folder(&store.library_dirs().await?, settings.download_dir.as_deref())?;
-        if !has_room(folder.path(), room) {
+        if store.library_left().await?.is_some_and(|left| left < room.library) {
+            return Err(NoLanding::Limit);
+        }
+        if !has_room(folder.path(), room.disk) {
             return Err(NoLanding::Full);
         }
         let work = Workshop::open(&folder, name)?;

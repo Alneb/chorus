@@ -145,7 +145,7 @@ pub struct DownloadsDto {
     /// What a download is made as when it doesn't say.
     #[serde(default)]
     pub format: DownloadFormat,
-    /// Free where the files go.
+    /// Free where the files go, or left of what the library may take where that is less.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_bytes: Option<u64>,
     /// How long a song takes, by the last that came; left out until there were a few.

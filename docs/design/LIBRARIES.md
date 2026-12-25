@@ -30,6 +30,12 @@ People on the Server page. Guests have no files; [Guest accounts](GUESTS.md) say
 A folder belongs to one library and can't lie inside a folder of another. Taking a library away leaves its files where they
 are, and nobody may use it any more.
 
+## A limit on its space
+
+**Server › People › Libraries**, in the library's menu: **Space limit…**, in GB. Once a library holds that much, uploads and CDs
+sent to it are refused, and downloads wait until there is room. Nothing that is there is deleted. The first library has no
+limit.
+
 ## Files that two libraries have
 
 Asking for a song that another library has as a file copies that file instead of downloading it. On a disk that can
@@ -64,4 +70,5 @@ into the library of who copies it.
 ## Limitations
 
 - Songs can't be moved from one library to another [G-041].
-- There is no limit on how much space a library takes [G-041].
+- A space limit counts files as last scanned, so uploads of the last minute can go past it.
+- Files that share their space on the disk each count in full.

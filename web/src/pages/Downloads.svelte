@@ -73,7 +73,7 @@
       failed > 0 ? `${failed.toLocaleString()} failed` : "",
       came > 0 ? `${came.toLocaleString()} came today` : "",
       wait === undefined ? "" : `${wait} left`,
-      all.free_bytes === null || all.free_bytes === undefined ? "" : `${size(all.free_bytes)} free on the music disk`,
+      all.free_bytes === null || all.free_bytes === undefined ? "" : `${size(all.free_bytes)} free for music`,
     ].filter((x) => x !== "").join(" · ");
   }
 </script>

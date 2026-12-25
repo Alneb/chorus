@@ -28,6 +28,7 @@ fn dto(l: LibraryOverview) -> LibraryDto {
         people: l.people,
         download_dir: l.download_dir,
         download_pattern: l.download_pattern,
+        space_limit: l.space_limit,
     }
 }
 
@@ -72,7 +73,7 @@ pub async fn add(
     all(&state).await
 }
 
-/// Change a library's name, or where its downloads go and how they are named; answers them all.
+/// Change a library's name, where its downloads go and how they are named, or the space it may take; answers them all.
 #[utoipa::path(patch, path = "/api/admin/libraries/{id}", tag = "admin", operation_id = "admin_set_library",
     params(("id" = chorus_domain::id::LibraryUid, Path)), request_body = LibraryPatch,
     security(("device_key" = ["admin"]), ("session" = [])),
@@ -84,8 +85,8 @@ pub async fn set(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<LibraryPatch>,
 ) -> Result<Json<LibrariesDto>, ApiError> {
-    let LibraryPatch { name, download_dir, download_pattern } = body;
-    let change = Change { name, download_dir, download_pattern };
+    let LibraryPatch { name, download_dir, download_pattern, space_limit } = body;
+    let change = Change { name, download_dir, download_pattern, space_limit };
     state.svc().libraries().change(id, change).await.map_err(service_err)?;
     info!(admin = %auth.principal.user().name, library = %uid, "library changed");
     all(&state).await

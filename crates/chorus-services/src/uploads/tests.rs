@@ -172,3 +172,38 @@ async fn what_another_library_has_is_added_as_anything_is() {
     std::fs::write(&file, b"changed").unwrap();
     assert_eq!(std::fs::read(&theirs).unwrap(), bytes, "two files, whatever they share");
 }
+
+#[tokio::test]
+async fn a_library_takes_no_more_than_its_limit() {
+    let home = Home::new().await;
+    let bytes = archangel();
+    let size = bytes.len() as u64;
+    let bens = home.dir.path().join("ben");
+    std::fs::create_dir(&bens).unwrap();
+    let store = &home.uploads.0.store;
+    let library = store.found_library("Ben's", &bens.to_string_lossy(), "Ben", Some(home.ben)).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    // One such song and a half.
+    let change = chorus_store::LibraryChange { space_limit: Some(Some(size * 3 / 2)), ..Default::default() };
+    tx.set_library(library, change).await.unwrap();
+    tx.commit().await.unwrap();
+    let begin = async |user: UserId| {
+        let sent = Sent { name: "a.wav".into(), size, beside: None };
+        chorus_store::within(store.asker(user).await.unwrap(), home.uploads.begin(user, &sent)).await
+    };
+    let refused = |r: Result<Reached, UploadError>| {
+        let why = r.unwrap_err().to_string();
+        assert!(why.contains("its space limit"), "{why}");
+    };
+    // What others send into their library takes nothing of it.
+    begin(home.ann).await.unwrap();
+    begin(home.ann).await.unwrap();
+    let id = begin(home.ben).await.unwrap().id;
+    refused(begin(home.ben).await);
+    let asker = store.asker(home.ben).await.unwrap();
+    chorus_store::within(asker, home.uploads.take(home.ben, id, 0, bytes)).await.unwrap();
+    home.uploads.0.scans.run().await;
+    refused(begin(home.ben).await);
+    assert_eq!(chorus_store::within(asker, store.library_left()).await.unwrap(), Some(size * 3 / 2 - size));
+    begin(home.ann).await.unwrap();
+}

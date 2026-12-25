@@ -127,10 +127,12 @@ pub async fn downloads(Adder(who): Adder, State(state): State<Arc<ApiState>>) ->
     });
     let items = items.collect();
     let settings = svc.settings().library_settings().await.map_err(service_err)?;
-    let free_bytes = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
+    let on_disk = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
         Ok(at) => crate::status::free_at(at.path().to_owned()).await,
         Err(_) => None,
     };
+    let left = svc.libraries().library_left().await.map_err(service_err)?;
+    let free_bytes = [on_disk, left].into_iter().flatten().min();
     Ok(Json(DownloadsDto {
         read_only: settings.library_writes.is_read_only(),
         items,

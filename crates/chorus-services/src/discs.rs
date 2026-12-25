@@ -14,7 +14,7 @@ use tracing::{info, warn};
 
 use crate::downloads::filing::settle;
 use crate::downloads::{Looked, Trouble, folder};
-use crate::landing::{NoLanding, Place, Workshop};
+use crate::landing::{NoLanding, Place, Room, Workshop};
 use crate::library_writes::{permit, replace};
 use crate::metadata::{Metadata, MetadataError};
 use crate::scans::Scans;
@@ -357,7 +357,7 @@ impl Copier {
 
     /// Where a disc is copied to, if that can be now. `name`: of its folder until then.
     async fn place(&self, name: &str) -> Result<Place, Stop> {
-        let place = Place::open(&self.0.store, &format!("{WORKSHOP}{name}"), ROOM).await;
+        let place = Place::open(&self.0.store, &format!("{WORKSHOP}{name}"), Room { disk: ROOM, library: ROOM }).await;
         place.map_err(|e| if let NoLanding::Store(e) = e { e.into() } else { Stop::wait(e) })
     }
 

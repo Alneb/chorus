@@ -3,7 +3,9 @@
 /// As [`plainly`], when it is the disk or the folder.
 fn disk_plainly(r: &str) -> Option<(&'static str, &'static str)> {
     let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
-    if has(&["no space left", "disk full", "quota exceeded"]) {
+    if has(&["reached its space limit"]) {
+        Some(("Your library is full.", "Make room, or ask an admin for more; it goes on by itself then."))
+    } else if has(&["no space left", "disk full", "quota exceeded"]) {
         Some(("The music disk is full.", "Make room; it goes on by itself then."))
     } else if has(&["no music folder is there", "the download folder is"]) {
         Some((

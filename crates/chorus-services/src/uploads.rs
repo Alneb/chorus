@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use chorus_domain::id::UserId;
+use chorus_domain::id::{LibraryId, UserId};
 use chorus_domain::library_file::LibraryFile;
 use chorus_domain::name::SafeName;
 use chorus_domain::naming::{Facts, Field, NamePattern, Placed};
@@ -25,7 +25,7 @@ use tracing::{info, warn};
 
 use crate::downloads::filing::settle;
 use crate::downloads::{Folder, Trouble, read};
-use crate::landing::{NoLanding, Place, Workshop, write_at};
+use crate::landing::{NoLanding, Place, Room, Workshop, write_at};
 use crate::library_files::disk::{copy_sharing, is_same, keep_name, rename_new};
 use crate::scanner::facts_from_tag;
 use crate::scans::Scans;
@@ -213,6 +213,8 @@ type Shared = Arc<tokio::sync::Mutex<Upload>>;
 #[derive(Debug, Clone)]
 struct Going {
     user: UserId,
+    /// The library it goes into; `None`: there is only one.
+    library: Option<LibraryId>,
     size: u64,
     it: Shared,
 }
@@ -259,7 +261,8 @@ impl Uploads {
         };
         let _one = self.0.begins.lock().await;
         self.forget_left();
-        let room = self.room_of_others(user)?.saturating_add(sent.size);
+        let library = chorus_store::current_library();
+        let room = self.room_with(user, library, sent.size)?;
         let id = self.new_id();
         let place = Place::open(&self.0.store, &format!("{WORKSHOP}{id}"), room).await?;
         self.clear_left(place.folder.path(), id);
@@ -276,12 +279,13 @@ impl Uploads {
         };
         let reached = upload.reached(id);
         let it = Arc::new(tokio::sync::Mutex::new(upload));
-        lock(&self.0.going).insert(id, Going { user, size: sent.size, it });
+        lock(&self.0.going).insert(id, Going { user, library, size: sent.size, it });
         Ok(reached)
     }
 
-    /// The room that what is being sent already takes; refused when `user` sends too many files as it is.
-    fn room_of_others(&self, user: UserId) -> Result<u64, UploadError> {
+    /// The room `size` bytes more take with what is being sent already; refused when `user` sends too many files as
+    /// it is.
+    fn room_with(&self, user: UserId, library: Option<LibraryId>, size: u64) -> Result<Room, UploadError> {
         let going = lock(&self.0.going);
         // One that can't be looked at is just being written to.
         let is = |g: &Going, test: fn(&Upload) -> bool| g.it.try_lock().map_or(true, |u| test(&u));
@@ -290,7 +294,12 @@ impl Uploads {
         if mine >= AT_ONCE {
             return Err(UploadError::refused("too many files are being sent at once"));
         }
-        Ok(open.iter().map(|g| g.size).sum())
+        let sum = |mut sizes: Vec<u64>| {
+            sizes.push(size);
+            sizes.into_iter().fold(0, u64::saturating_add)
+        };
+        let ours = open.iter().filter(|g| g.library == library).map(|g| g.size).collect();
+        Ok(Room { disk: sum(open.iter().map(|g| g.size).collect()), library: sum(ours) })
     }
 
     /// Take the bytes of an upload from `from` on. The last piece files it, so that answer takes a little longer.

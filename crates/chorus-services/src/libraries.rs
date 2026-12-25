@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use chorus_domain::id::{LibraryId, UserId};
 use chorus_domain::naming::NamePattern;
-use chorus_store::{LibraryOverview, StoreError, within};
+use chorus_store::{LibraryChange, LibraryOverview, StoreError, within};
 
 use crate::downloads::folder;
 use crate::error::{Result, ServiceError};
@@ -24,6 +24,8 @@ pub struct Change {
     pub name: Option<String>,
     pub download_dir: Option<String>,
     pub download_pattern: Option<String>,
+    /// The bytes its songs may take; 0: as many as fit on the disk.
+    pub space_limit: Option<u64>,
 }
 
 /// Where new libraries are looked for before anywhere else.
@@ -33,6 +35,8 @@ impl Libraries<'_> {
     pass! {
         /// Every library with what is in it and who uses it, the first one first.
         fn library_overviews() -> Vec<LibraryOverview>;
+        /// The bytes that may still come into the library this is asked in; `None`: it has no limit.
+        fn library_left() -> Option<u64>;
     }
 
     pass_write! {
@@ -85,6 +89,9 @@ impl Libraries<'_> {
             let why = "where the first library's downloads go is in the server's settings";
             return Err(ServiceError::Refused(why.to_owned()));
         }
+        if first && change.space_limit.is_some_and(|n| n > 0) {
+            return Err(ServiceError::Refused("the server's first library has no space limit".to_owned()));
+        }
         if let Some(Some(dir)) = &dir {
             let its = within(self.store.work_of(library), self.store.library_dirs()).await?;
             folder(&its, Some(dir)).map_err(|e| ServiceError::Refused(e.to_string()))?;
@@ -94,7 +101,10 @@ impl Libraries<'_> {
         }
         let (dir, pattern) = (dir.as_ref().map(Option::as_deref), pattern.as_ref().map(Option::as_deref));
         crate::services::write(self.store, async |tx| {
-            tx.set_library(library, change.name.as_deref(), dir, pattern).await
+            let space_limit = change.space_limit.map(|n| Some(n).filter(|n| *n > 0));
+            let name = change.name.as_deref();
+            tx.set_library(library, LibraryChange { name, download_dir: dir, download_pattern: pattern, space_limit })
+                .await
         })
         .await
     }

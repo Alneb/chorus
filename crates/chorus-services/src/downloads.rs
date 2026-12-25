@@ -535,6 +535,9 @@ impl Fetcher {
         // Asked before anything is fetched: neither a disk that is away nor a full one is a song's fault.
         let dirs = self.store.library_dirs().await.map_err(later)?;
         let folder = folder(&dirs, settings.download_dir.as_deref()).map_err(put_off)?;
+        if self.store.library_left().await.map_err(later)? == Some(0) {
+            return Err(put_off(crate::landing::NoLanding::Limit));
+        }
         if !has_room(folder.path(), ROOM) {
             return Err(put_off("no space left on the music disk"));
         }

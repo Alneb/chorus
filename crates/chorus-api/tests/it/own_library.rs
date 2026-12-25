@@ -205,7 +205,15 @@ async fn a_library_is_made_given_and_taken_away() {
     let (anns, bens) = (&all["libraries"][0], &all["libraries"][1]);
     assert_eq!((&anns["files"], &bens["files"]), (&json!(2), &json!(2)), "{all}");
     assert_eq!(bens["people"].as_array().unwrap().len(), 1, "{all}");
-    let (bens, ben) = (bens["id"].as_str().unwrap().to_owned(), bens["people"][0].clone());
+    let (first, bens, ben) = (anns["id"].clone(), bens["id"].as_str().unwrap().to_owned(), bens["people"][0].clone());
+    let limit = async |id: &str, bytes: u64| {
+        ask("PATCH", &format!("/api/admin/libraries/{id}"), Some(json!({"space_limit": bytes}))).await
+    };
+    let (status, body) = limit(&bens, 5_000_000_000).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(json_of(&body)["libraries"][1]["space_limit"], json!(5_000_000_000_u64), "{body}");
+    assert_eq!(json_of(&limit(&bens, 0).await.1)["libraries"][1]["space_limit"], Value::Null, "0 takes it away");
+    assert_eq!(limit(first.as_str().unwrap(), 1).await.0, StatusCode::BAD_REQUEST, "the first one has none");
 
     let (status, body) = ask("DELETE", &format!("/api/admin/libraries/{bens}"), None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "Ben has it: {body}");

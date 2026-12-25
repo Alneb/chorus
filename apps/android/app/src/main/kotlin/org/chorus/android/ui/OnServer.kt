@@ -119,7 +119,7 @@ private fun summary(f: Fetches, waiting: Int, failed: Int): String {
     if (failed > 0) "$failed failed" else null,
     if (today > 0) "$today came today" else null,
     f.left?.let { "$it left" },
-    f.free?.let { "$it free on the music disk" },
+    f.free?.let { "$it free for music" },
   ).joinToString(" · ")
 }
 

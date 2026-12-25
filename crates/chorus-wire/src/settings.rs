@@ -257,6 +257,8 @@ pub struct LibraryDto {
     pub download_dir: Option<String>,
     /// How its downloads are named; `null`: as the server's settings say.
     pub download_pattern: Option<String>,
+    /// The bytes its songs may take before nothing more comes in; `null`: as many as fit on the disk.
+    pub space_limit: Option<u64>,
 }
 
 /// `GET /api/admin/libraries`.
@@ -288,6 +290,8 @@ pub struct LibraryPatch {
     pub name: Option<String>,
     pub download_dir: Option<String>,
     pub download_pattern: Option<String>,
+    /// In bytes; 0: no limit.
+    pub space_limit: Option<u64>,
 }
 
 /// `PUT /api/admin/users/{user}/library`: the library somebody uses from now on.
