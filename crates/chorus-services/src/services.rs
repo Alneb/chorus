@@ -34,11 +34,6 @@ impl<'a> Services<'a> {
         chorus_store::current_library().map_or(0, |l| u32::try_from(l.raw() - 1).unwrap_or(GUESTS))
     }
 
-    /// They are a guest, or their own library isn't made yet.
-    fn library_of_nobody(self, asker: Option<chorus_store::Asker>) -> bool {
-        asker.is_some_and(|a| a.library.raw() == 0)
-    }
-
     /// Whoever asks here has a library of their own, with folders: not the first one, and not a guest's.
     pub fn has_own_library(self) -> bool {
         (1..GUESTS).contains(&self.library_here())
@@ -53,7 +48,8 @@ impl<'a> Services<'a> {
     /// Whose library it is couldn't be read: then nothing is shown rather than too much.
     pub async fn as_seen_by<F: Future>(self, user: UserId, work: F) -> Result<F::Output, ServiceError> {
         let mut asker = self.store.asker(user).await?;
-        if self.library_of_nobody(asker) && self.libraries().made_for(user).await? {
+        // A guest, or a member whose library isn't made yet.
+        if asker.is_some_and(|a| a.library.raw() == 0) && self.libraries().made_for(user).await? {
             asker = self.store.asker(user).await?;
         }
         Ok(chorus_store::within(asker, work).await)

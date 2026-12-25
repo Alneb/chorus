@@ -37,11 +37,13 @@ const LIBRARIES: &str = "/libraries";
 /// Else it is this one beside the database, which in a container is on a volume too.
 const BESIDE_DB: &str = "libraries";
 
+type Failures = HashMap<(PathBuf, UserId), (Instant, String)>;
+
 /// Two requests of somebody new at once make one library.
 static MAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Whose library couldn't be made, by the folder it was tried in: when, and why.
-static FAILED: LazyLock<Mutex<HashMap<(PathBuf, UserId), (Instant, String)>>> = LazyLock::new(Mutex::default);
-const TRY_AGAIN: Duration = Duration::from_mins(1);
+static FAILED: LazyLock<Mutex<Failures>> = LazyLock::new(Mutex::default);
+const TRY_AGAIN: Duration = Duration::from_secs(60);
 
 impl Libraries<'_> {
     pass! {
@@ -182,7 +184,7 @@ fn broke_off() -> ServiceError {
     ServiceError::Refused("making the folder broke off".to_owned())
 }
 
-fn failed() -> MutexGuard<'static, HashMap<(PathBuf, UserId), (Instant, String)>> {
+fn failed() -> MutexGuard<'static, Failures> {
     FAILED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
