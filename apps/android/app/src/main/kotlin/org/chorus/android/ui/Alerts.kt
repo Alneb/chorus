@@ -54,7 +54,7 @@ fun Newer() {
 
 @Composable
 private fun Word(says: String, act: () -> Unit) =
-  Text(says, Modifier.presses(act).padding(horizontal = 12.dp, vertical = 10.dp), style = Type.strong, color = LocalColours.current.accent)
+  Text(says, Modifier.presses(act = act).padding(horizontal = 12.dp, vertical = 10.dp), style = Type.strong, color = LocalColours.current.accent)
 
 @Composable
 private fun Notice(says: String, does: @Composable () -> Unit = {}, putAway: () -> Unit) =

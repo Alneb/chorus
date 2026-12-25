@@ -43,6 +43,14 @@ const DRAW_EVERY: Duration = Duration::from_secs(1);
 const STRANGERS: usize = 30;
 /// What was played is asked for again after this long, and before it only once another song sounds.
 const HEARD_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// When what was played was read, and the song that sounded then.
+#[derive(Debug)]
+struct HeardAt {
+    at: Instant,
+    song: Option<String>,
+}
+
 /// A download that ended this lately may not be in the copy of the library yet.
 const JUST_CAME_MS: i64 = 10 * 60_000;
 
@@ -64,8 +72,8 @@ pub struct Live {
     pub started: Arc<AtomicU64>,
     /// What the server downloads now, and how far it is in percent when that is known.
     pub arriving: Arc<Mutex<Option<Arriving>>>,
-    /// When what was played was read last, and the song that sounded then.
-    heard_at: Arc<tokio::sync::Mutex<Option<(Instant, Option<String>)>>>,
+    /// When what was played was read last.
+    heard_at: Arc<tokio::sync::Mutex<Option<HeardAt>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -230,16 +238,16 @@ impl Live {
         let mut last = self.heard_at.lock().await;
         let view = steer::view(self);
         let sounds = view.song.filter(|_| view.playing || view.waiting).map(|s| s.id);
-        if let Some((at, before)) = &*last
-            && at.elapsed() < HEARD_EVERY
-            && (sounds.is_none() || sounds == *before)
+        if let Some(last) = &*last
+            && last.at.elapsed() < HEARD_EVERY
+            && (sounds.is_none() || sounds == last.song)
         {
             return Ok(());
         }
         let known = self.shelf().heard;
         let heard = Box::pin(heard::read(self.session.client.api(), &known, unix_now())).await?;
-        let before = last.take().and_then(|(_, song)| song);
-        *last = Some((Instant::now(), sounds.or(before)));
+        let before = last.take().and_then(|l| l.song);
+        *last = Some(HeardAt { at: Instant::now(), song: sounds.or(before) });
         drop(last);
         if heard == *self.shelf().heard {
             return Ok(());
