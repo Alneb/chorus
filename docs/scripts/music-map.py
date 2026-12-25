@@ -48,6 +48,8 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "3")
 SCHEMA_VERSION = "1"
 # The song file's name, beside the map: chorus finds it there.
 SONGS = "song-map.db"
+# Files of listens it uses.
+SONG_FILES = 40
 AGENT = "chorus-music-map/1 (a public dataset reader)"
 DUMPS = "https://data.metabrainz.org/pub/musicbrainz"
 DISCOGS = "https://data.discogs.com/"
@@ -118,7 +120,7 @@ def name_keys():
 
 def song_file(work: Path, out: Path) -> None:
     """Which songs the same people play, from the same listens."""
-    script("song-map").build(work, out)
+    script("song-map").build(work, out, SONG_FILES)
 
 
 # ── listens: people × songs, one file of the dump after another ───────────────────────────────────
@@ -489,7 +491,7 @@ def update(work: Path, out: Path, files: int, room: float, at_once: int, least: 
         if past != here:
             shutil.rmtree(past)
     here.mkdir(parents=True, exist_ok=True)
-    listens(here, files, room, at_once, url)
+    listens(here, min(files, SONG_FILES) if old.get("dump") == dump else files, room, at_once, url)
     if old_songs.get("dump") != dump:
         song_file(here, here / SONGS)
         put(here / SONGS, songs, old_songs, ("songs", "listeners"))

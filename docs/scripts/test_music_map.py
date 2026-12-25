@@ -52,6 +52,7 @@ class Update(unittest.TestCase):
         self.out.with_name(music_map.SONGS).unlink()
         steps = self.update("listenbrainz-dump-1-full", 70)
         self.assertEqual([c[0] for c in steps.mock_calls], ["listens", "song_file"])
+        self.assertEqual(steps.listens.call_args.args[1], music_map.SONG_FILES, "no more than it needs")
         self.assertEqual(music_map.told(self.out.with_name(music_map.SONGS))["artists"], "70")
         self.assertEqual((music_map.told(self.out)["artists"], list(self.work.iterdir())), ("100", []))
 
