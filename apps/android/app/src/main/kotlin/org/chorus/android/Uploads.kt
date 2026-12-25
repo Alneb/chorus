@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,6 +91,9 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   )
   /** Every song handed over since the list was cleared. */
   val all: StateFlow<List<Sending>> = _all
+  private val _resting = MutableStateFlow(false)
+  /** The server can't be reached: what waits goes on with [UploadJob], or when the app is opened. */
+  val resting: StateFlow<Boolean> = _resting
   private var last = _all.value.size
   /** Where archives are unpacked, each in a folder of its own until its songs are sent. */
   private val unpacked = File(context.cacheDir, "uploads")
@@ -187,8 +191,8 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     } catch (e: IOException) {
       note("an archive can't be read: $e")
       say("${archive.name} is damaged or can’t be read.")
-    } catch (e: SecurityException) {
-      note("an archive isn't lent any more: $e")
+    } catch (e: RuntimeException) {
+      note("an archive isn't lent: $e")
       say("This phone can’t read ${archive.name}.")
     } finally {
       synchronized(opening) { opening -= folder }
@@ -224,6 +228,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   fun clear() = _all.update { all -> all.filter { it.going } }
 
   private fun start(): Unit = synchronized(this) {
+    _resting.value = false
     UploadJob.ask(context)
     if (work?.isActive == true) return@synchronized
     work = scope.launch(Dispatchers.IO) {
@@ -235,22 +240,32 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
       while (true) {
         val next = _all.value.find { it.way == Way.WAITS } ?: break
         change(next.id) { it.copy(way = Way.GOES) }
-        send(next)
+        try {
+          send(next)
+        } catch (e: Trouble) {
+          note("uploading rests: ${e.said()}")
+          rest(next.id)
+          _resting.value = true
+          break
+        }
       }
       tidy()
-    }.also { job -> job.invokeOnCompletion { if (_all.value.any { it.way == Way.WAITS }) start() } }
+    }.also { job -> job.invokeOnCompletion { if (!resting.value) goOn() } }
+  }
+
+  /** Behind the others: were it this song the server fails at, they still go. */
+  private fun rest(id: Int) = _all.update { all ->
+    val (it, others) = all.partition { s -> s.id == id }
+    others + it.map { s -> s.copy(at = 0, way = Way.WAITS) }
   }
 
   private fun change(id: Int, to: (Sending) -> Sending) = _all.update { all -> all.map { if (it.id == id) to(it) else it } }
 
+  /** Throws when the server can't be reached for a while. */
   private suspend fun send(s: Sending) {
-    val end = try {
-      whole(s.song, null) { at ->
-        change(s.id) { it.copy(at = at) }
-        _all.value.any { it.id == s.id }
-      }
-    } catch (e: Trouble) {
-      Uploaded.No(e.said())
+    val end = whole(s.song, null) { at ->
+      change(s.id) { it.copy(at = at) }
+      _all.value.any { it.id == s.id }
     }
     when (end) {
       is Uploaded.Done -> {
@@ -277,7 +292,11 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
         context.contentResolver.openInputStream(file.uri)?.use { pieces(it, first, goes) } ?: return LOST
       } catch (_: IOException) {
         return LOST
-      } catch (_: SecurityException) {
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: RuntimeException) {
+        // Whoever lends the file is another app, which throws what it likes.
+        note("${file.name} can't be read: $e")
         return LOST
       }
       if (end != Uploaded.Gone) return end.takeIf { it !is Uploaded.Going }
@@ -306,7 +325,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     }
   }
 
-  /** Ask again while the server can't be reached. */
+  /** Ask again for about a minute while the server can't be reached. */
   private suspend fun patient(ask: suspend () -> Uploaded): Uploaded {
     for (wait in WAITS) {
       try {
@@ -320,7 +339,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   }
 
   private companion object {
-    val WAITS = listOf(1, 2, 5, 10, 20, 30) + List(15) { 60 }
+    val WAITS = listOf(1, 2, 5, 10, 20, 30)
     const val BEGINS = 3
     val LOST = Uploaded.No("This phone can’t read the file any more.")
   }
@@ -350,7 +369,8 @@ private fun ContentResolver.handed(uri: Uri): Handed? = try {
 } catch (e: IOException) {
   note("a file can't be read: $e")
   null
-} catch (e: SecurityException) {
-  note("a file isn't lent any more: $e")
+} catch (e: RuntimeException) {
+  // It isn't lent any more, or the app that lends it throws what it likes.
+  note("a file isn't told of: $e")
   null
 }

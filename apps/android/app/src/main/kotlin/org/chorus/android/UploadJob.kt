@@ -10,6 +10,7 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -20,15 +21,18 @@ class UploadJob : JobService() {
 
   override fun onStartJob(params: JobParameters): Boolean {
     showWork(params, NOTIFICATION, "Uploading music", null, 0, 0)
+    runs = true
     // Android may have ended the process and begun it again for this.
-    ChorusApp.model.uploads.goOn()
+    val uploads = ChorusApp.model.uploads
+    uploads.goOn()
     following = MainScope().also { scope ->
       scope.launch {
-        ChorusApp.model.uploads.all.onEach { all ->
+        val (left, _) = combine(uploads.all, uploads.resting, ::Pair).onEach { (all, _) ->
           val done = all.count { !it.going }
           showWork(params, NOTIFICATION, "Uploading music", "$done of ${all.size} songs", done, all.size)
-        }.first { all -> all.none { it.going } }
-        jobFinished(params, false)
+        }.first { (all, rests) -> rests || all.none { it.going } }
+        // With songs left, Android begins it again after a while, once there is a network.
+        jobFinished(params, left.any { it.going })
         leave()
       }
     }
@@ -47,6 +51,7 @@ class UploadJob : JobService() {
   }
 
   private fun leave() {
+    runs = false
     following?.cancel()
     following = null
     hideWork(NOTIFICATION)
@@ -55,11 +60,16 @@ class UploadJob : JobService() {
   companion object {
     private const val NOTIFICATION = 3
     private const val JOB = 2
+    private const val AGAIN_MS = 60_000L
+    @Volatile private var runs = false
 
     fun ask(context: Context) {
+      // One that only waits for its next time is asked for again, so that it holds the process now.
+      if (runs) return
       val jobs = context.getSystemService(JobScheduler::class.java)
-      if (jobs.getPendingJob(JOB) != null) return
-      fun job() = JobInfo.Builder(JOB, ComponentName(context, UploadJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+      fun job() = JobInfo.Builder(JOB, ComponentName(context, UploadJob::class.java))
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        .setBackoffCriteria(AGAIN_MS, JobInfo.BACKOFF_POLICY_LINEAR)
       if (Build.VERSION.SDK_INT >= 34 && jobs.schedule(job().setUserInitiated(true).build()) == JobScheduler.RESULT_SUCCESS) return
       jobs.schedule(job().build())
     }

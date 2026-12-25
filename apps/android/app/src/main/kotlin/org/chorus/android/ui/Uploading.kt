@@ -29,13 +29,14 @@ private val KINDS = arrayOf(
 fun Uploading() {
   val model = LocalModel.current
   val all by model.uploads.all.collectAsStateWithLifecycle()
+  val resting by model.uploads.resting.collectAsStateWithLifecycle()
   val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) model.uploads.add(it) }
   val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) model.uploads.addFolder(it) }
   val going = all.any { it.going }
   val failed = all.filter { it.way == Way.FAILED }
   AskToNotify(going)
   Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-    if (all.isNotEmpty()) Text(uploadSays(all), style = Type.strong)
+    if (all.isNotEmpty()) Text(uploadSays(all, resting), style = Type.strong)
     if (going) {
       val bytes = all.sumOf { it.song.size }.toFloat()
       val sent = all.sumOf { if (it.going) it.at else it.song.size }
@@ -60,9 +61,9 @@ fun Uploading() {
 
 private const val SHOWN = 5
 
-/** "Uploading: 3 of 12 songs", and what came of them once all went. */
-fun uploadSays(all: List<Sending>): String {
-  if (all.any { it.going }) return "Uploading: ${all.count { !it.going }} of ${songs(all.size)}"
+/** "Uploading: 3 of 12 songs", and what came of them once all went. [resting]: the server can't be reached. */
+fun uploadSays(all: List<Sending>, resting: Boolean = false): String {
+  if (all.any { it.going }) return "${if (resting) "Waiting for the server" else "Uploading"}: ${all.count { !it.going }} of ${songs(all.size)}"
   fun of(way: Way) = all.count { it.way == way }
   return listOfNotNull(
     of(Way.ADDED).takeIf { it > 0 }?.let { "${songs(it)} added" },
