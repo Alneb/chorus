@@ -104,4 +104,5 @@ the history has the page of what it learned.
 
 ## Limitations
 
-- The desktop and Android apps need more testing with guest accounts [G-442].
+- On the phone, a guest's Search, Library and Settings are tested. Playing music as a guest there isn't, nor is the desktop
+  app with a guest's account [G-442].
