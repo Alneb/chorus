@@ -11,7 +11,7 @@ import type { Music } from "./zip";
 const PIECE = 1024 * 1024;
 /** Songs sent beside each other. */
 const LANES = 2;
-/** How long it waits when the server can't be reached, longer each time. */
+/** How long it waits when the server can't be reached, longer each time; then as long as the last. */
 const WAITS = [1, 2, 5, 10, 20, 30, 60, 60, 60, 60];
 
 export type State = "waiting" | Schemas["UploadState"] | "failed";
@@ -166,16 +166,20 @@ class Uploading {
 
   /** Ask once more when the server can't be reached: a piece that is there already does nothing. */
   async #patient<T>(ask: () => Promise<T>): Promise<T> {
-    for (const wait of WAITS) {
+    for (let asked = 0; ; asked++) {
       try {
         return await ask();
       } catch (e) {
-        if (isNo(e)) throw e;
+        // One that answers with an error may always do so; one that doesn't answer comes back some time.
+        const wait = WAITS[asked] ?? (e instanceof Refused ? undefined : WAITS.at(-1));
+        if (isNo(e) || wait === undefined) throw e;
         await pause(wait);
       }
     }
-    return ask();
   }
 }
 
 export const uploading = new Uploading();
+
+// Whichever page is shown: closing it would end what is on its way.
+window.addEventListener("beforeunload", (e) => { if (uploading.going.length > 0) e.preventDefault(); });

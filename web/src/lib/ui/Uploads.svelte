@@ -18,8 +18,6 @@
   ].filter((x) => x !== "").join(" · "));
 </script>
 
-<svelte:window onbeforeunload={(e) => { if (going.length > 0) e.preventDefault(); }} />
-
 {#if songs.length > 0}
   <section class="settings" aria-label="Uploads">
     <div class="head">
