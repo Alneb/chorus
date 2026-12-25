@@ -115,7 +115,8 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
         sources: vec!["musicbrainz".into()],
     };
     let album = json!({"at": "musicbrainz:x", "title": "Memories of the Future", "artist": "Kode9", "date": "2006"});
-    let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000});
+    let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000,
+        "because": {"title": "Archangel", "artist": "Burial"}});
     tx.put_suggestions(user, SuggestionKind::Album, 20_000, &[kept("musicbrainz:x", album)]).await.unwrap();
     tx.put_suggestions(user, SuggestionKind::Song, 20_000, &[kept("y", song)]).await.unwrap();
     // New for some weeks only.
@@ -129,6 +130,7 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(home["shelves"][0]["albums"][0]["date"], json!(today));
     assert_eq!(home["shelves"][2]["albums"][0]["at"], "musicbrainz:x");
     assert_eq!(home["shelves"][3]["songs"][0]["play"]["kind"], "find");
+    assert_eq!(home["shelves"][3]["songs"][0]["because"], json!({"title": "Archangel", "artist": "Burial"}));
     assert_eq!(home.get("no_songs"), None, "there are some");
     assert_eq!(dismiss(no(true)).await, StatusCode::NO_CONTENT);
     assert_eq!(get(key, "/api/discover/home").await["shelves"].as_array().unwrap().len(), 2, "theirs left with them");

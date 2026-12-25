@@ -33,6 +33,17 @@ pub struct FullTrackDto {
     /// Its own cover, where the list is of songs of many albums.
     #[serde(default)]
     pub cover_url: Option<String>,
+    /// In a list of songs to try: the song the caller plays that speaks most for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<BecauseSongDto>,
+}
+
+/// A song the caller plays, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BecauseSongDto {
+    pub title: String,
+    pub artist: String,
 }
 
 /// A credited artist, with their page where one is known.

@@ -21009,6 +21009,22 @@
           }
         }
       },
+      "BecauseSongDto": {
+        "type": "object",
+        "description": "A song the caller plays, by name.",
+        "required": [
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Beside": {
         "type": "object",
         "description": "A file that goes with a song. Both paths are in the library directory.",
@@ -25713,6 +25729,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "because": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BecauseSongDto",
+                "description": "In a list of songs to try: the song the caller plays that speaks most for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cover_url": {
             "type": [

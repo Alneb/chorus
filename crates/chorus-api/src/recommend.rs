@@ -17,7 +17,7 @@ use chorus_wire::discover::{
     SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
-use chorus_wire::whole::FullTrackDto;
+use chorus_wire::whole::{BecauseSongDto, FullTrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -112,6 +112,7 @@ fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: SongToTr
         duration_ms: s.duration_ms,
         play,
         cover_url,
+        because: s.because.map(|b| BecauseSongDto { title: b.title, artist: b.artist }),
     }
 }
 

@@ -524,6 +524,9 @@ at once.
 don't know, or both as they were found. A day's list has at most 20 of its 30 songs of one kind while there are both, and
 the choice only orders it, so it holds at once.
 
+**The reason for a song.** One from the song file names the song of the user's that speaks most for it (`because`). The
+web and the phone show "because you play" with that song's artist, or the song itself when both are by the same artist.
+
 **Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
 song is kept with it; one that isn't sure is looked for when somebody plays it.
 

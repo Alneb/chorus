@@ -46,7 +46,7 @@ fun Suggestions() {
         is Suggested.Things -> item(shelf.cards.title) { Things(shelf.cards, tile, offer.gone) }
         is Suggested.Songs -> {
           item(shelf.title) { SongsHead(shelf) }
-          itemsIndexed(shelf.songs, { i, _ -> "${shelf.title} $i" }) { i, s -> ListedLine(s, playing) { model.playListed(listOf(s), 0, false) } }
+          itemsIndexed(shelf.songs, { i, _ -> "${shelf.title} $i" }) { i, s -> ListedLine(s, playing, under = listOfNotNull(s.artist, s.why).joinToString(" · ")) { model.playListed(listOf(s), 0, false) } }
         }
       }
     }

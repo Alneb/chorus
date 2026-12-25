@@ -5194,6 +5194,11 @@ export interface components {
             id: components["schemas"]["ReviewUid"];
             verdict: components["schemas"]["Verdict"];
         };
+        /** @description A song the caller plays, by name. */
+        BecauseSongDto: {
+            artist: string;
+            title: string;
+        };
         /** @description A file that goes with a song. Both paths are in the library directory. */
         Beside: {
             from: string;
@@ -6601,6 +6606,7 @@ export interface components {
         /** @description One song of an album's list. */
         FullTrackDto: {
             artists: string[];
+            because?: components["schemas"]["BecauseSongDto"] | null;
             /** @description Its own cover, where the list is of songs of many albums. */
             cover_url?: string | null;
             /** Format: int32 */
@@ -10850,6 +10856,7 @@ export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
+export type SchemaBecauseSongDto = components['schemas']['BecauseSongDto'];
 export type SchemaBeside = components['schemas']['Beside'];
 export type SchemaCacheName = components['schemas']['CacheName'];
 export type SchemaCacheUse = components['schemas']['CacheUse'];

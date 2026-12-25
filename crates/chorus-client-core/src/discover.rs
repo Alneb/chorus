@@ -16,7 +16,7 @@ use chorus_wire::discover::{
     SearchOutcome, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::library::TrackDto;
-use chorus_wire::whole::PlayWithDto;
+use chorus_wire::whole::{FullTrackDto, PlayWithDto};
 
 use crate::api::{Api, Failure};
 use crate::format::clock;
@@ -208,6 +208,13 @@ fn album_row(a: SuggestedAlbumDto, date: usize) -> HomeRow {
     })
 }
 
+/// "because you play Burial": why a song to try is there. By the same artist, their other song is named.
+pub fn why_song(s: &FullTrackDto) -> Option<String> {
+    let b = s.because.as_ref()?;
+    let same = s.artists.iter().any(|a| a.to_lowercase() == b.artist.to_lowercase());
+    Some(format!("because you play {}", if same { &b.title } else { &b.artist }))
+}
+
 /// "people who play Burial, Four Tet and Kode9 play them too", when what people play named them; a band's member or
 /// somebody on the same songs comes "because you listen to Burial".
 pub fn why(s: &SuggestedArtistDto) -> String {
@@ -269,6 +276,21 @@ pub async fn providers(api: &Api) -> Result<String, Failure> {
 mod tests {
     use super::*;
     use chorus_wire::discover::RemoteHitDto;
+
+    #[test]
+    fn a_song_to_try_names_the_artist_or_their_other_song() {
+        let song = |because: serde_json::Value| -> FullTrackDto {
+            serde_json::from_value(serde_json::json!({
+                "title": "Stinkfist", "artists": ["Tool"], "because": because,
+                "play": {"kind": "find", "id": "x"},
+            }))
+            .unwrap()
+        };
+        let why = |title: &str, artist: &str| why_song(&song(serde_json::json!({"title": title, "artist": artist})));
+        assert_eq!(why("The Pot", "TOOL").as_deref(), Some("because you play The Pot"));
+        assert_eq!(why("Chop Suey!", "System of a Down").as_deref(), Some("because you play System of a Down"));
+        assert_eq!(why_song(&song(serde_json::Value::Null)), None);
+    }
 
     #[test]
     fn the_home_says_why_and_skips_a_shelf_it_does_not_know() {

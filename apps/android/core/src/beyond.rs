@@ -67,6 +67,8 @@ pub struct Listed {
     pub song: Option<Song>,
     /// What plays it, for [`Chorus::play_listed`] and [`Chorus::place_listed`].
     pub play: String,
+    /// Why it is proposed, in a list of songs to try.
+    pub why: Option<String>,
 }
 
 /// An album of the library as a whole, whatever part of it is here.
@@ -490,7 +492,11 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
             things("Albums you don’t have", albums.into_iter().map(card).collect(), false)
         }
         Offered::SongsForYou { songs: all } => {
-            let all = all.into_iter().map(|t| Listed { number: None, ..listed(live, t) }).collect();
+            let one = |t: FullTrackDto| {
+                let why = chorus_client_core::discover::why_song(&t);
+                Listed { number: None, why, ..listed(live, t) }
+            };
+            let all = all.into_iter().map(one).collect();
             songs("Songs to try", "You never played these.", all)
         }
         Offered::Rediscover { songs: all } => {
@@ -537,6 +543,7 @@ pub fn placed(live: &Live, track: TrackDto) -> Listed {
         cover: song.cover.clone(),
         song: Some(song),
         play,
+        why: None,
     }
 }
 
@@ -554,6 +561,7 @@ fn listed(live: &Live, t: FullTrackDto) -> Listed {
         cover: here.as_ref().and_then(|l| l.cover.clone()).or(t.cover_url),
         song: here.and_then(|l| l.song),
         play,
+        why: None,
     }
 }
 
@@ -568,6 +576,7 @@ pub fn offered(h: &RemoteHitDto) -> Option<Listed> {
         cover: h.cover_url.clone(),
         song: None,
         play,
+        why: None,
     })
 }
 
