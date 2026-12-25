@@ -721,6 +721,8 @@ mod tests {
         assert!(entries[0].matched.recording().is_some(), "{entries:?}");
         assert_eq!(entries[1].hints.artist.as_deref(), Some("One, Two"));
         assert_eq!(entries[1].added_at, UnixMs(1_646_370_367_000));
+        let made = store.playlists(owner).await.unwrap()[0].created_at;
+        assert_eq!(made, UnixMs(1_614_834_367_000), "as old as its oldest song, not as its import");
         assert_eq!(import_dir(&store, &places, owner, dir.path()).await.unwrap().unchanged, 1);
     }
 

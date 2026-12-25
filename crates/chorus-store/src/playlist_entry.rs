@@ -280,7 +280,7 @@ impl WriteTx {
         ids.into_iter().map(|i| i.ok_or_else(|| corrupt("id", "an entry was not written"))).collect()
     }
 
-    /// Give entries the dates their source says they were added.
+    /// Give entries the dates their source says they were added. The playlist is as old as its oldest song.
     pub async fn date_playlist_entries(
         &mut self,
         playlist: PlaylistId,
@@ -293,6 +293,13 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
         }
+        sqlx::query(
+            "UPDATE playlist SET created_at = min(created_at, (SELECT min(added_at) FROM playlist_entry WHERE playlist_id = ?1))
+              WHERE id = ?1 AND EXISTS (SELECT 1 FROM playlist_entry WHERE playlist_id = ?1)",
+        )
+        .bind(p)
+        .execute(self.conn())
+        .await?;
         self.touched(playlist, Op::Upsert).await
     }
 
