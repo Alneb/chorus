@@ -8,7 +8,7 @@ use chorus_client_core::discover;
 use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
 use chorus_domain::stream::{RemoteKind, is_link};
-use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
+use chorus_wire::discover::{ArtistRelation, DiscoverArtist, NoSongs, RemoteHitDto, SearchOutcome, Shelf as Offered};
 use chorus_wire::info::{InfoDto, SeriesPlaceDto};
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
@@ -107,7 +107,7 @@ pub struct Far {
     pub here: Option<Place>,
 }
 
-/// One shelf of Discover.
+/// One shelf of Discover. One of songs may have none: its note says why.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum Suggested {
     Things { cards: Cards },
@@ -166,7 +166,8 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let home = live.session.client.api().discover_home().await.map_err(Trouble::of)?;
-            Ok(home.shelves.into_iter().filter_map(|s| suggested(&live, s)).collect())
+            let shelves = home.shelves.into_iter().filter_map(|s| suggested(&live, s));
+            Ok(shelves.chain(home.no_songs.and_then(without_songs)).collect())
         })
         .await
     }
@@ -451,6 +452,19 @@ async fn popular(live: &Live, at: &str) -> Result<Vec<Listed>, Failure> {
     Ok(known.songs.into_iter().map(|t| Listed { number: None, ..listed(live, t) }).collect())
 }
 
+/// The shelf of songs to try when there are none: it says why.
+fn without_songs(why: NoSongs) -> Option<Suggested> {
+    let note = match why {
+        NoSongs::NoSource => {
+            "There are none: this server has no song file to choose them from, and you have no ListenBrainz account in \
+             your settings. Either is enough."
+        }
+        NoSongs::NotYet => "None yet. They are chosen once a day from the songs you play more than once.",
+        NoSongs::Unknown => return None,
+    };
+    Some(Suggested::Songs { title: "Songs to try".into(), note: note.into(), songs: Vec::new() })
+}
+
 fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
     let things = |title: &str, cards, round| Suggested::Things { cards: Cards { title: title.into(), cards, round } };
     let songs = |title: &str, note: &str, songs| Suggested::Songs { title: title.into(), note: note.into(), songs };
@@ -710,6 +724,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_shelf_without_songs_says_why() {
+        for (why, says) in [(NoSongs::NoSource, "ListenBrainz account"), (NoSongs::NotYet, "None yet")] {
+            let Some(Suggested::Songs { note, songs, .. }) = without_songs(why) else { panic!("{why:?} is not told") };
+            assert!(note.contains(says) && songs.is_empty(), "{note}");
+        }
+        assert_eq!(without_songs(NoSongs::Unknown), None);
+    }
 
     #[test]
     fn a_new_release_says_its_day() {

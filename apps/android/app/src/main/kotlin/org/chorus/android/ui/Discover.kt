@@ -59,7 +59,7 @@ private fun SongsHead(shelf: Suggested.Songs) {
   Section(shelf.title)
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Text(shelf.note, Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
-    Quiet("Play all") { model.playListed(shelf.songs, null, false) }
+    if (shelf.songs.isNotEmpty()) Quiet("Play all") { model.playListed(shelf.songs, null, false) }
   }
 }
 
