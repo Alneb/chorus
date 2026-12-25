@@ -22,6 +22,7 @@ pub mod about;
 mod about_tests;
 pub mod albums;
 pub mod by_map;
+mod called;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
 pub use chorus_metadata::lookup::{DiscFound, Query, Record, Related};

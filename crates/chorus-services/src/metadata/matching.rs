@@ -31,14 +31,12 @@ use chorus_store::{
 use serde_json::{Value, json};
 use tracing::{debug, info, warn};
 
-use super::{AnySource, Hits, Metadata, MetadataError, names};
+use super::{AnySource, Hits, Metadata, MetadataError};
 
 /// Full records fetched for one release, whatever the questions return.
 const MAX_LOOKUPS: usize = 5;
 /// Search hits read per question (cheap: one request).
 const MAX_HITS: usize = 15;
-/// Artists of our artist's name whose albums are searched.
-const MAX_CALLED: usize = 3;
 /// Hits of the question by our tracks' ids that are looked at, in one request too: a well-known song is on dozens of
 /// collections, and ours needn't be among the first.
 const MAX_HOLDING: usize = 200;
@@ -173,7 +171,12 @@ impl Metadata {
                 return Ok(l);
             }
         }
-        if l.decision == Decision::NoMatch && self.learn_the_artist(source, ours, &mut l, book).await? {
+        if l.decision == Decision::NoMatch
+            && let Some((ids, names)) =
+                self.called_so(source, &ours.query.facts, l.names.as_ref().unwrap_or(book)).await?
+        {
+            ours.query.facts.artist_mbids = ids;
+            l.names = Some(names);
             // The question by text once more, now by the artist's id; what was told before was asked by the name.
             let read = if matches!(read, Read::Any) { read } else { Read::Titled(None) };
             if let Some(hits) = to_read(source, Ask::Text, &ours.query, read).await? {
@@ -211,59 +214,6 @@ impl Metadata {
         self.look_at_names(&ours.query, l, book).await?;
         l.decision = decide(&ours.query, &l.records, &l.judged);
         Ok(())
-    }
-
-    /// The source's search knows an artist's albums only by the name it writes itself. Who else is called as ours is?
-    /// Their ids go into the question, their names into the book. `false`: nobody, or that is known already.
-    async fn learn_the_artist(
-        &self,
-        source: &dyn AnySource,
-        ours: &mut ReleaseFacts,
-        l: &mut Looked,
-        book: &AliasBook,
-    ) -> Result<bool, MetadataError> {
-        let facts = &mut ours.query.facts;
-        let Some(name) = facts.artists.first().filter(|_| facts.artist_mbids.is_empty() && facts.title.is_some())
-        else {
-            return Ok(false);
-        };
-        if !source.can().kinds.contains(&RecordKind::Artist) {
-            return Ok(false);
-        }
-        let key = format!("called:{}", NameKey::artist(name).as_str());
-        if self.store.lookup_is_kept(source.name(), &key).await? {
-            return Ok(false);
-        }
-        let asked = Query {
-            kind: RecordKind::Artist,
-            facts: Facts { title: Some(name.clone()), ..Facts::default() },
-            tracks: Vec::new(),
-            partial: false,
-        };
-        let mut known = l.names.clone().unwrap_or_else(|| book.clone());
-        let mut ids = Vec::new();
-        for artist in source.find(&asked, MAX_HITS).await? {
-            let Some(theirs) = artist.facts.title.clone() else { continue };
-            // By that very name they were looked for already.
-            if ids.len() == MAX_CALLED || AliasBook::default().same(name, &theirs) {
-                continue;
-            }
-            let mut with = known.clone();
-            names(&artist, &mut with);
-            if with.same(name, &theirs) {
-                known = with;
-                ids.push(artist.reference.external_id().to_owned());
-            }
-        }
-        if ids.is_empty() {
-            let mut tx = self.store.write().await?;
-            tx.put_lookup(source.name(), &key, LookupAnswer::NotFound).await?;
-            tx.commit().await?;
-            return Ok(false);
-        }
-        facts.artist_mbids = ids;
-        l.names = Some(known);
-        Ok(true)
     }
 
     /// An album like ours by somebody else may be by the same artist, whose name is written in another way there:
