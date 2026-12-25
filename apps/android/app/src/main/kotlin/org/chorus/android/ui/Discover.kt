@@ -32,7 +32,6 @@ fun Suggestions() {
   val offer by model.offer.collectAsStateWithLifecycle()
   val playing = playingSong()
   val status by model.status.collectAsStateWithLifecycle()
-  val guest by model.guest.collectAsStateWithLifecycle()
   val away = status.reached != Reached.HERE
   // Asked again by itself when the server is back.
   LaunchedEffect(away) { model.readOffer() }
@@ -40,7 +39,7 @@ fun Suggestions() {
   if (offer.shelves.isEmpty()) {
     return when {
       // The box above still finds what is in the library.
-      why != null && away && !guest -> Message("Search your library", "Suggestions come back with the connection.", null) {}
+      why != null && away -> Message("Search your library", "Suggestions come back with the connection.", null) {}
       why != null -> Message("Nothing to suggest right now", why, "Try again") { model.attempt { model.readOffer() } }
       offer.read -> Message("Nothing to suggest yet", "Play some music and come back: this page follows what you play.", null) {}
       else -> Soft("Looking for something new…")

@@ -143,12 +143,12 @@ fun partOf(part: Where, files: UInt, here: UInt, all: UInt): String = when {
   else -> " · $files of $all on the server"
 }
 
-/** Why there is no music yet, and the button that helps; `does`: `null` where only waiting does. */
+/** Why there is no music yet, and the button that helps; `does`: `null` where only waiting does. `adds`: the person may have files on the server. */
 data class NoMusic(val title: String, val text: String, val does: String?)
 
-fun noMusic(copying: Copying, reached: Reached): NoMusic = when {
+fun noMusic(copying: Copying, reached: Reached, adds: Boolean = true): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
-  copying == Copying.DONE && reached == Reached.HERE -> NoMusic("Your library is empty", "Look for any song, album or artist: a heart keeps it here. Whoever runs the server can add a music folder.", "Search for music")
+  copying == Copying.DONE && reached == Reached.HERE -> NoMusic("Your library is empty", "Look for any song, album or artist: a heart keeps it here." + if (adds) " Your own files go up under Downloads." else "", "Search for music")
   reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this phone once there is a connection.", "Try again")
   reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first.", "Sign in")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", "Try again")
@@ -160,7 +160,7 @@ fun Empty() {
   val model = LocalModel.current
   val nav = LocalNav.current
   val status by model.status.collectAsStateWithLifecycle()
-  val why = noMusic(status.copying, status.reached)
+  val why = noMusic(status.copying, status.reached, model.core.adds())
   Message(why.title, why.text, why.does) {
     when {
       status.copying == Copying.REFUSED -> model.signOut()

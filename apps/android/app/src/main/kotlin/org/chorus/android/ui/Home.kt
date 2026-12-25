@@ -179,8 +179,9 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
       }
       for (shelf in shelves.shown()) shelf(shelf, home, tile, others)
       if (read && !away && shelves.shown().none { home.has(it) }) item("none") {
-        Soft("What you add and play turns up here.")
-        Quiet("Open your library", Modifier.padding(horizontal = GUTTER)) { nav.tab(Screen.Library) }
+        Soft("What you play and love turns up here.")
+        if (albums.isEmpty()) Quiet("Search for music", Modifier.padding(horizontal = GUTTER)) { nav.tab(Screen.Search) }
+        else Quiet("Open your library", Modifier.padding(horizontal = GUTTER)) { nav.tab(Screen.Library) }
       }
     }
   }
