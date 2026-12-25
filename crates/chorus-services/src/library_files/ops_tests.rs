@@ -510,17 +510,22 @@ async fn what_is_done_in_one_library_leaves_the_file_of_another() {
         let p = b.renamed("Archangel").await;
         assert_eq!(p.counts.planned, 1, "her file alone");
         assert_eq!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
+    })
+    .await;
+    // A written file is moved once it was read again; `{root}` is the folder at the top, "Burial".
+    both().await;
+    chorus_store::within(ann, async {
         let rules = PathRules::parse("when always:\n  path {root}/Sorted/{title}\n").unwrap();
         let p = super::moves::plan(&b.store, b.user, &[], &rules).await.unwrap();
         assert_eq!(p.counts.planned, 1);
         assert_eq!(super::moves::apply(&b.store, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
     })
     .await;
-    assert!(!b.file.exists() && b.root.join("Sorted/Archangel.flac").exists());
+    assert!(!b.file.exists() && b.root.join("Burial/Sorted/Archangel.flac").exists());
     assert_eq!(std::fs::read(&same).unwrap(), was);
 
     // Hers goes for good; his is still his song.
-    std::fs::remove_file(b.root.join("Sorted/Archangel.flac")).unwrap();
+    std::fs::remove_file(b.root.join("Burial/Sorted/Archangel.flac")).unwrap();
     both().await;
     let has = async |user| {
         let asker = b.store.asker(user).await.unwrap();

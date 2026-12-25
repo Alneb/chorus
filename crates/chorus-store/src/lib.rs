@@ -90,6 +90,7 @@ mod merge_marks;
 mod misplaced;
 mod nameless;
 mod namesake;
+mod narrowed;
 mod origin;
 mod own_library;
 mod packed;
@@ -348,8 +349,8 @@ pub struct Store {
     writer: SqlitePool,
     reader: SqlitePool,
     behind: SqlitePool,
-    /// Read connections kept to one library each ([`own_library`]), and how those are opened.
-    narrowed: Arc<own_library::Pools>,
+    /// Read connections kept to one library each ([`narrowed`]), and how those are opened.
+    narrowed: Arc<narrowed::Pools>,
     read_only: SqliteConnectOptions,
     /// There is more than one library.
     several: Arc<AtomicBool>,

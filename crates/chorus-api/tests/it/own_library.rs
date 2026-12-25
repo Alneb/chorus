@@ -195,7 +195,9 @@ async fn another_library_is_another_shape() {
 #[tokio::test]
 async fn a_library_is_made_given_and_taken_away() {
     let t = Two::new().await;
-    let home = t._dir.path().canonicalize().unwrap();
+    // Beside the server's first folder, not in it.
+    let beside = tempfile::tempdir().unwrap();
+    let home = beside.path().canonicalize().unwrap();
     let ask = async |method: &str, uri: &str, body: Option<Value>| t.ask(&t.anns, method, uri, body).await;
     let (status, body) = ask("GET", "/api/admin/libraries", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");

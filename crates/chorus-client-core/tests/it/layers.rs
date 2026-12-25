@@ -341,6 +341,50 @@ async fn call_logins(server: &support::Server, seen: &mut Seen) {
     seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
 }
 
+/// By a key that may not; and a guest's albums.
+async fn call_libraries(api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    seen.note(&api.admin_libraries().await);
+    seen.note(&api.admin_add_library(&de(json!({"name": "Ben's", "path": "/nonexistent-chorus-dir/ben"}))).await);
+    seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
+    seen.note(&api.admin_remove_library(fake.cast()).await);
+    let far = "musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+    seen.note(&api.add_guest_album(far).await);
+    seen.note(&api.guest_albums().await);
+    seen.note(&api.remove_guest_album(far).await);
+}
+
+/// A disc and a file, sent in pieces.
+async fn call_what_is_sent(api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    let songs = json!([{"start": 0, "audio": true}, {"start": 9000, "audio": true}]);
+    let disc = de(json!({"first": 1, "tracks": songs, "end": 20_000}));
+    seen.note(&api.look_at_disc(&disc).await);
+    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
+    seen.note(&copy);
+    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    let song = chorus_wire::uploads::NewUpload { name: "a.flac".into(), size: 9, beside: None };
+    let begun = api.begin_upload(&song).await;
+    seen.note(&begun);
+    let upload = begun.unwrap().id;
+    seen.note(&api.send_upload(upload, 0, vec![0; 4]).await);
+    seen.note(&api.give_up_upload(upload).await);
+}
+
+/// A library beside the first, renamed and taken away: the files of a folder stay.
+async fn call_a_library(server: &support::Server, granted: &chorus_client_core::api::Api, seen: &mut Seen) {
+    let bens = server.dir.path().join("bens");
+    let libraries = granted.admin_add_library(&de(json!({"name": "Ben's", "path": bens}))).await;
+    seen.note(&libraries);
+    let id = libraries.unwrap().libraries.pop().unwrap().id;
+    let named = granted.admin_set_library(id, &de(json!({"name": "Ben's music"}))).await;
+    seen.note(&named);
+    assert_eq!(named.unwrap().libraries[1].name, "Ben's music");
+    let left = granted.admin_remove_library(id).await;
+    seen.note(&left);
+    assert_eq!(left.unwrap().libraries.len(), 1);
+    assert!(bens.is_dir());
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -485,10 +529,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.copy_pins().await);
     seen.note(&api.set_copy_pin(rec, None, Some(copy)).await);
     seen.note(&api.set_copy_pin(rec, None, None).await);
-    seen.note(&api.admin_libraries().await);
-    seen.note(&api.admin_add_library(&de(json!({"name": "Ben's", "path": "/nonexistent-chorus-dir/ben"}))).await);
-    seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
-    seen.note(&api.admin_remove_library(fake.cast()).await);
+    Box::pin(call_libraries(&api, &mut seen)).await;
     seen.note(&api.admin_library_dirs().await);
     seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
     seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
@@ -513,19 +554,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&found);
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);
-    let disc =
-        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
-    let disc = de(disc);
-    seen.note(&api.look_at_disc(&disc).await);
-    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
-    seen.note(&copy);
-    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
-    let song = chorus_wire::uploads::NewUpload { name: "a.flac".into(), size: 9, beside: None };
-    let upload = api.begin_upload(&song).await;
-    seen.note(&upload);
-    let upload = upload.unwrap().id;
-    seen.note(&api.send_upload(upload, 0, vec![0; 4]).await);
-    seen.note(&api.give_up_upload(upload).await);
+    Box::pin(call_what_is_sent(&api, &mut seen)).await;
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);
@@ -540,11 +569,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let chorus_wire::whole::PlayWithDto::Find { id } = song else { panic!("{song:?}") };
     seen.note(&api.find_song(&id).await);
     seen.note(&api.full_artist(&format!("chorus:{artist}")).await);
-    let far = "musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da";
-    seen.note(&api.save_album(far).await);
-    seen.note(&api.add_guest_album(far).await);
-    seen.note(&api.guest_albums().await);
-    seen.note(&api.remove_guest_album(far).await);
+    seen.note(&api.save_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
     // A device key reads and sets its OWN device's stream-quality override (session 013).
     seen.note(&api.set_device_stream_quality(server.device, None).await);
     seen.note(&api.device_stream_quality(server.device).await);
@@ -566,18 +591,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let added = added.expect("the granted key added a library folder");
     seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
     seen.note(&granted.admin_remove_library_dir(added.id, false).await);
-    // A library of its own beside it, renamed and taken away: the files of a folder stay.
-    let bens = server.dir.path().join("bens");
-    let libraries = granted.admin_add_library(&de(json!({"name": "Ben's", "path": bens}))).await;
-    seen.note(&libraries);
-    let bens_id = libraries.unwrap().libraries.pop().unwrap().id;
-    let named = granted.admin_set_library(bens_id, &de(json!({"name": "Ben's music"}))).await;
-    seen.note(&named);
-    assert_eq!(named.unwrap().libraries[1].name, "Ben's music");
-    let left = granted.admin_remove_library(bens_id).await;
-    seen.note(&left);
-    assert_eq!(left.unwrap().libraries.len(), 1);
-    assert!(bens.is_dir());
+    Box::pin(call_a_library(server, &granted, &mut seen)).await;
     seen.note(&granted.admin_overview().await);
     seen.note(&granted.admin_storage().await);
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);

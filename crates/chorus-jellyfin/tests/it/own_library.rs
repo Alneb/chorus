@@ -30,8 +30,10 @@ async fn ben(w: &World) {
 
 #[tokio::test]
 async fn an_app_shows_ones_own_library_alone() {
-    let w = world_over(Discover::none()).await;
+    let mut w = world_over(Discover::none()).await;
     ben(&w).await;
+    // The search of a test is made once, at the start.
+    w.restart(Discover::none()).await;
     let (auth, me) = w.sign_in_as("ben").await;
     let of = |kind: &str| format!("/Users/{me}/Items?IncludeItemTypes={kind}&Recursive=true&SortBy=SortName");
     let songs = w.get(&of("Audio"), &auth).await;

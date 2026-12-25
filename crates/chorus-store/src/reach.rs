@@ -102,9 +102,9 @@ fn asked(kind: Reached) -> String {
 impl Store {
     /// Those of `ids` that whoever is asking may be told of, in their order.
     pub async fn told_of(&self, kind: Reached, ids: Vec<i64>) -> Result<Vec<i64>> {
-        match crate::own_library::asker() {
-            Some(user) if !ids.is_empty() => {
-                let known = self.known(kind, user, &ids).await?;
+        match crate::own_library::here() {
+            Some(asker) if !ids.is_empty() => {
+                let known = self.known(kind, asker.user, &ids).await?;
                 Ok(ids.into_iter().filter(|id| known.contains(id)).collect())
             }
             _ => Ok(ids),
@@ -114,7 +114,7 @@ impl Store {
     /// Whether whoever is asking may be told of the row with this public id. One that isn't there says yes: whoever
     /// answers knows whether it was merged into another.
     pub async fn told_of_uid(&self, kind: Reached, uid: uuid::Uuid) -> Result<bool> {
-        if crate::own_library::asker().is_none() {
+        if crate::own_library::here().is_none() {
             return Ok(true);
         }
         let table = match kind {

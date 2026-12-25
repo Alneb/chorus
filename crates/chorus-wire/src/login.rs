@@ -7,6 +7,7 @@ use chorus_domain::scope::Scope;
 use chorus_domain::user::Standing;
 use serde::{Deserialize, Serialize};
 
+#[expect(clippy::struct_excessive_bools, reason = "independent rights of an account")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Me {
