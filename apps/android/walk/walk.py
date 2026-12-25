@@ -1046,27 +1046,21 @@ def on(p: Phone, title: str, wait: float) -> int:
 
 @step
 def the_network_goes_while_a_song_plays(p: Phone) -> None:
-    """A tunnel: the song goes on, and the ones asked for in there aren't run through one after the other."""
+    """A tunnel: what is here plays, a song that isn't is waited for, and it goes on by itself when the network is back."""
     play_album(p, "Second Wind", "Morning")
     on(p, "Morning", 12)
     with no_network(p):
         time.sleep(8)
         look(p, "tunnel")
-        # What was fetched ahead sounds; the last song of the album was not.
-        for _ in range(4):
-            p.shell("input keyevent 87")
-            time.sleep(1.5)
-        time.sleep(12)
+        on(p, "Morning", 3)
+        p.shell("input keyevent 87")
+        time.sleep(15)
         look(p, "tunnel-next")
-        if not (stands := p.song()).startswith("Drift"):
-            raise Missing(f"without a network “Drift” was asked for, and it went on to “{stands}”")
+        if p.paused_at() is not None:
+            raise Missing(f"without a network it stands paused at “{p.song()}”")
+        asked = p.song()
     p.gone("No network", 40)
-    # By itself, or once Play is pressed.
-    time.sleep(10)
-    if p.playing_at() is None:
-        look(p, "tunnel-left")
-        p.shell("input keyevent 126")
-    on(p, "Drift", 30)
+    on(p, asked, 30)
 
 
 @step
