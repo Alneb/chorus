@@ -440,12 +440,13 @@ mod tests {
         // Nothing can be written: it stands where it keeps what it found.
         let held = store.write().await.unwrap();
         let (ears, stop) = (Ears::default(), CancellationToken::new());
-        let scan = scan_dirs_and_relink(&store, None, &ears, &stop);
+        let scan = Box::pin(scan_dirs_and_relink(&store, None, &ears, &stop));
         let stopping = async {
             tokio::time::sleep(Duration::from_millis(100)).await;
             stop.cancel();
         };
-        let ended = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(scan, stopping).0 }).await;
+        let both = async { tokio::join!(scan, stopping).0 };
+        let ended = tokio::time::timeout(Duration::from_secs(3), both).await;
         assert!(matches!(ended, Ok(Err(ScanAndRelinkError::Scan(ScanError::Stopped)))), "{ended:?}");
         drop(held);
     }

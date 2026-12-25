@@ -59,7 +59,8 @@ impl LastFmApp {
     pub(crate) async fn keep_refusal(&self, store: &Store) -> Result<(), StoreError> {
         let mut tx = store.write().await?;
         tx.put_lookup(Source::LastFm, &self.refusal_key(), LookupAnswer::NotFound).await?;
-        tx.commit().await
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn recall_refusal(&self, store: &Store) -> Result<(), StoreError> {
