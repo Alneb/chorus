@@ -6,6 +6,7 @@ import { ask, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player, type Source } from "./player";
+import { begun } from "./player/latest";
 import type { Route } from "./router.svelte";
 import { lost, unanswered } from "./trouble";
 
@@ -82,8 +83,6 @@ async function tried(t: Listed): Promise<{ track: Track; others: readonly Offer[
   }
 }
 
-let turn = 0;
-
 interface Playing {
   /** The album, when it is here: what the queue says it plays from. */
   source?: Source;
@@ -99,7 +98,7 @@ interface Playing {
  * found (owner, 2026-12-16: a song in the middle left out what is before it).
  */
 export async function playListed(listed: readonly Listed[], { source = { kind: "tracks" }, from, shuffled = false, guessed }: Playing = {}): Promise<void> {
-  const mine = ++turn;
+  let still = begun();
   const got: (Track | undefined)[] = listed.map(() => undefined);
   let left = 0;
   let why: string | undefined;
@@ -112,7 +111,7 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
       why = found.why ?? why;
     } else {
       got[i] = found.track;
-      if (found.others.length > 0 && mine === turn) guessed?.(t, found.others);
+      if (found.others.length > 0 && still()) guessed?.(t, found.others);
     }
   };
   const slow = listed.flatMap((t, i) => (t.play.kind === "find" ? [i] : []));
@@ -123,7 +122,7 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
     if (from === undefined && got.some((g) => g !== undefined)) break;
     await find(i);
   }
-  if (mine !== turn) return;
+  if (!still()) return;
   const known = got.flatMap((g, i) => (g === undefined ? [] : [{ id: g.id, i }]));
   if (known.length === 0) {
     notices.say(lost(1, 1, why));
@@ -132,11 +131,12 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
   const start = from === undefined ? 0 : known.findIndex((k) => k.i >= from);
   if (shuffled) player.shuffle(source, known.map((k) => k.id));
   else player.play(source, known.map((k) => k.id), Math.max(0, start));
+  // The rest joins until another list is started.
+  still = begun();
   for (const i of slow.filter((x) => got[x] === undefined && !begin.includes(x))) {
     await find(i);
     const track = got[i];
-    // Another list was started meanwhile.
-    if (mine !== turn) return;
+    if (!still()) return;
     if (track !== undefined && !(await join(got, i, track.id))) return;
   }
   if (left > 0) notices.say(lost(left, listed.length, why));

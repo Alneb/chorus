@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -28,6 +29,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import android.view.KeyEvent
+import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
@@ -69,9 +71,9 @@ class PlaybackService : MediaBrowserService() {
     audio = getSystemService(AudioManager::class.java)
     session = MediaSession(this, "chorus").apply {
       setCallback(object : MediaSession.Callback() {
-        override fun onPlay() = ready { core.resumePlaying() }
-        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = ready { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
-        override fun onPlayFromSearch(query: String?, extras: Bundle?) = ready { core.playWords(query.orEmpty()) }
+        override fun onPlay() = begin { core.resumePlaying() }
+        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = begin { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) = begin { core.playWords(query.orEmpty()) }
         override fun onPause() = quiet()
         override fun onSkipToNext() = core.next()
         override fun onSkipToPrevious() = core.previous()
@@ -91,10 +93,12 @@ class PlaybackService : MediaBrowserService() {
       })
       setSessionActivity(open())
       if (Build.VERSION.SDK_INT >= 31) setMediaButtonBroadcastReceiver(ComponentName(this@PlaybackService, ButtonReceiver::class.java))
+      else buttonsBefore31(this)
     }
     sessionToken = session.sessionToken
     token.value = session.sessionToken
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chorus:playback")
+    awake.setReferenceCounted(false) // Each song takes it anew, and its time starts again.
     @Suppress("DEPRECATION") // Its successor does nothing while the screen is off, and Android 14 puts that in its place by itself.
     val mode = WifiManager.WIFI_MODE_FULL_HIGH_PERF
     wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "chorus:playback")
@@ -103,14 +107,34 @@ class PlaybackService : MediaBrowserService() {
     show(latest)
   }
 
+  /** Who hears a headset's button once the service has gone, before Android 12. The system writes the key into it. */
+  @Suppress("DEPRECATION")
+  private fun buttonsBefore31(session: MediaSession) {
+    val pressed = Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this, ButtonReceiver::class.java)
+    session.setMediaButtonReceiver(PendingIntentCompat.getBroadcast(this, 3, pressed, 0, true))
+  }
+
   /** Paused by the person: a call's end doesn't start it again. */
   private fun quiet() {
     focus.stays()
     core.pause()
   }
 
+  /**
+   * Play was pressed, maybe on the lock screen after a restart. Android lets the service come to the foreground only
+   * for some seconds after the press: that doesn't wait for the login and the song.
+   */
+  private fun begin(work: suspend () -> Unit) {
+    if (!held) start(this, null)
+    ready(work)
+  }
+
+  /** What was asked for and still waits for the login. */
+  private var asking = 0
+
   /** Do this once the stored login runs: a car or a headset may be what started the app. */
   private fun ready(work: suspend () -> Unit) {
+    asking++
     scope.launch {
       try {
         ChorusApp.model.ready()
@@ -118,6 +142,8 @@ class PlaybackService : MediaBrowserService() {
       } catch (e: Trouble) {
         note("asked from outside: ${e.said()}")
         ChorusApp.model.said.value = e.said()
+      } finally {
+        asking--
       }
     }
   }
@@ -183,6 +209,7 @@ class PlaybackService : MediaBrowserService() {
       NEXT -> asked { core.next() }
       PREVIOUS -> asked { core.previous() }
       CARRY_ON -> asked { core.resumePlaying() }
+      null -> if (latest.state != State.PLAYING) leaveLater(latest.state)
     }
     return START_NOT_STICKY
   }
@@ -190,8 +217,8 @@ class PlaybackService : MediaBrowserService() {
   /** From outside, maybe with the app gone. */
   private fun asked(work: suspend () -> Unit) {
     ready(work)
-    // Should nothing come of it.
-    if (latest.state != State.PLAYING) main.postDelayed(leave, ENDED_AFTER_MS)
+    // Should nothing come of it. A paused song keeps its notification as long as after any pause.
+    if (latest.state != State.PLAYING) leaveLater(latest.state)
   }
 
   // ---- the sound is asked for, and given back ----
@@ -212,8 +239,8 @@ class PlaybackService : MediaBrowserService() {
   private val focus: Focus = Focus(
     ask = { audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
     giveBack = { audio.abandonAudioFocusRequest(request) },
-    pause = { core.pause() },
-    resume = { core.resumePlaying() },
+    pause = { core.interrupt() },
+    resume = { core.goOn() },
   )
 
   /** The headphones went: nobody wants it on the loudspeaker. */
@@ -279,7 +306,7 @@ class PlaybackService : MediaBrowserService() {
     if (held) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
     // The locks and the sound only while it plays here: a paused phone, or a remote control, sleeps.
     if (playsHere()) {
-      if (!awake.isHeld) awake.acquire(HOLD_AT_MOST_MS)
+      awake.acquire(HOLD_AT_MOST_MS)
       if (!wifi.isHeld) wifi.acquire()
       if (!focus.heard(true)) ChorusApp.model.said.value = "Another app has the sound now, such as a call."
     } else {
@@ -290,22 +317,31 @@ class PlaybackService : MediaBrowserService() {
     }
     // Forgotten on pause, the notification goes after a while; at the end of the queue, soon.
     if (shown?.state != now.state) {
-      main.removeCallbacks(leave)
-      if (!playing) main.postDelayed(leave, if (now.state == State.STOPPED) ENDED_AFTER_MS else LEAVE_AFTER_MS)
+      if (playing) main.removeCallbacks(leave) else leaveLater(now.state)
     }
     shown = now
+  }
+
+  /** The time until it leaves starts now. */
+  private fun leaveLater(state: State) {
+    main.removeCallbacks(leave)
+    main.postDelayed(leave, if (state == State.STOPPED) ENDED_AFTER_MS else LEAVE_AFTER_MS)
   }
 
   private val leave = object : Runnable {
     override fun run() {
       // A long call: without the service nobody would hear that it is over.
-      if (focus.waits) main.postDelayed(this, LEAVE_AFTER_MS) else letGo()
+      when {
+        focus.waits -> main.postDelayed(this, LEAVE_AFTER_MS)
+        asking > 0 -> main.postDelayed(this, ENDED_AFTER_MS)
+        else -> letGo()
+      }
     }
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // Swiped away while paused: nothing left to hold the process for.
-    if (latest.state != State.PLAYING) letGo()
+    // Swiped away while paused: nothing left to hold the process for, unless a call's end brings the music back.
+    if (latest.state != State.PLAYING && !focus.waits) letGo()
   }
 
   override fun onDestroy() {
@@ -326,6 +362,7 @@ class PlaybackService : MediaBrowserService() {
 
   private fun notification(now: Now): Notification {
     val stop = PendingIntent.getService(this, 1, Intent(this, PlaybackService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+    val playing = now.state == State.PLAYING
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_chorus)
       .setContentTitle(now.title)
@@ -334,10 +371,17 @@ class PlaybackService : MediaBrowserService() {
       .setLargeIcon(Pictures.small(now.cover))
       .setContentIntent(open())
       .setDeleteIntent(stop)
-      .setOngoing(now.state == State.PLAYING)
-      .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
+      .setOngoing(playing)
+      // Android 13 draws the session's buttons itself; before it only these are there, on the lock screen too.
+      .addAction(button(R.drawable.widget_previous, R.string.previous, PREVIOUS))
+      .addAction(button(if (playing) R.drawable.widget_pause else R.drawable.widget_play, if (playing) R.string.pause else R.string.play, TOGGLE))
+      .addAction(button(R.drawable.widget_next, R.string.next, NEXT))
+      .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
       .build()
   }
+
+  private fun button(icon: Int, says: Int, action: String): Notification.Action =
+    Notification.Action.Builder(Icon.createWithResource(this, icon), getString(says), asks(this, action)).build()
 
   companion object {
     private const val CHANNEL = "playback"
@@ -352,7 +396,7 @@ class PlaybackService : MediaBrowserService() {
     /** What a media browser starts from; every other key is the core's. */
     private const val ROOT = "root"
     private const val LAST = "last"
-    /** A wake lock is never held longer than this without being taken again. */
+    /** A wake lock is never held longer than this without news of what plays. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L
     private const val LEAVE_AFTER_MS = 10 * 60 * 1000L
     /** Longer than the moment between two songs. */
@@ -380,10 +424,19 @@ class PlaybackService : MediaBrowserService() {
         latest = now
         val service = running
         service?.show(now)
-        Widget.show(context, now)
-        if (service?.held != true && now.state == State.PLAYING) start(context, null)
+        Widget.tell(context, now)
+        catchUp(context)
       }
     }
+
+    /** What plays has its service: also what began while Android refused one, once the app is looked at. Main thread only. */
+    fun catchUp(context: Context) {
+      if (running?.held != true && latest.state == State.PLAYING) start(context, null)
+    }
+
+    /** A press of a button outside the app, which starts it when it is gone. */
+    fun asks(context: Context, action: String): PendingIntent =
+      PendingIntent.getForegroundService(context, 2, Intent(context, PlaybackService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     /** The queue as it was left. */
     fun carryOn(context: Context) = start(context, CARRY_ON)
@@ -394,7 +447,7 @@ class PlaybackService : MediaBrowserService() {
     }
 
     private fun start(context: Context, action: String?) {
-      // Android refuses it to an app nobody looks at: the next news tries again.
+      // Android refuses it to an app nobody looks at: the next news tries again, and so does opening the app.
       try {
         context.startForegroundService(Intent(context, PlaybackService::class.java).setAction(action))
       } catch (e: IllegalStateException) {

@@ -13,11 +13,13 @@ use tracing::{info, warn};
 use super::{Mirror, MirrorError, Result, primary_code};
 
 /// What the server doesn't have: unsent changes and plays, and what is kept on this device.
-const KEPT: [&str; 7] = [
+const KEPT: [&str; 9] = [
     "write_outbox",
     "write_outbox_refused",
     "play_outbox",
     "play_outbox_refused",
+    "queue_pending",
+    "queue_known",
     "offline_pin",
     "offline_file",
     "offline_setting",
@@ -174,6 +176,12 @@ mod tests {
         let song = Pin::Track(TrackUid::from_u128(5));
         let m = open(&path).await;
         m.set_pin(song, true).await.unwrap();
+        let edits = crate::player::PendingQueue {
+            base: chorus_domain::queue::Queue::default(),
+            ops: vec![chorus_domain::queue::QueueOp::Append { tracks: vec![TrackUid::from_u128(5)] }],
+            known: std::sync::Arc::default(),
+        };
+        m.set_pending_queue(Some(&edits), true).await.unwrap();
         let page: i64 = sqlx::query_scalar("SELECT rootpage FROM sqlite_master WHERE name = 'doc'")
             .fetch_one(m.pool())
             .await
@@ -197,6 +205,7 @@ mod tests {
         let m = open(&path).await;
         assert!(m.counts().await.unwrap().values().all(|n| *n == 0), "the library comes again from the server");
         assert_eq!(m.pins().await.unwrap(), vec![song]);
+        assert_eq!(m.pending_queue().await.unwrap(), Some(edits));
         assert!(!doubt(&path).exists() && !beside(&path, ".damaged").exists());
     }
 

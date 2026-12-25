@@ -8,7 +8,7 @@ use chorus_domain::tags::TagField;
 use chorus_domain::upload::{is_number, parts};
 
 use crate::model::Facts;
-use crate::normal::{Length, NameKey, every_name, fold, split_credit};
+use crate::normal::{Length, NameKey, Title, disc_folder, every_name, fold, split_credit};
 
 /// More questions than this about one file aren't worth asking.
 const MOST: usize = 4;
@@ -140,7 +140,9 @@ const NOBODY: &[&str] = &[
 
 /// The readings of `path` (below the library directory), the likeliest first. What a tag says goes before the path.
 pub fn readings(path: &Path, tagged: &Tagged) -> Vec<Reading> {
-    let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(spaced) else { return Vec::new() };
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(|s| spaced(without_video_id(s))) else {
+        return Vec::new();
+    };
     let place = Place { by: tagged.artist.clone(), ..Place::of(path) };
     let mut out: Vec<Reading> = Vec::new();
     let number = numbered(&stem);
@@ -206,8 +208,18 @@ fn read(name: &str, number: Option<&Numbered<'_>>, place: &Place, out: &mut Vec<
             if place.artist.is_some() && !place.unsure && !whose(artist) {
                 out.push(by_folder(parts.join(" - ")));
             }
+            out.extend(turned(artist, rest, place).map(|(who, title)| by(who, title.to_owned())));
         }
     }
+}
+
+/// The artist and the title of "Cloudbusting - Kate Bush", unless a folder names another artist.
+fn turned<'a>(title: &'a str, rest: &[&'a str], place: &Place) -> Option<(&'a str, &'a str)> {
+    let &[artist] = rest else { return None };
+    let folder = place.artist.as_deref().map(NameKey::artist);
+    let may = place.unsure || folder.as_ref().is_none_or(|f| *f == NameKey::artist(artist));
+    let known = folder.is_some_and(|f| f == NameKey::artist(title));
+    (may && !known && !is_silent(title) && !is_silent(artist)).then_some((artist, title))
 }
 
 /// A title a file name may hold, and the album named before it.
@@ -245,6 +257,16 @@ fn titles(parts: &[&str], artist: &str) -> impl Iterator<Item = Titled> {
     out.into_iter()
 }
 
+/// "Song" of "Song [dQw4w9WgXcQ]", as yt-dlp names what it fetches. "[Anniversary]" and "[Radio-Edits]" are words.
+fn without_video_id(stem: &str) -> &str {
+    let Some((name, id)) = stem.strip_suffix(']').and_then(|s| s.rsplit_once('[')) else { return stem };
+    let shaped = id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    let inside = |w: &[u8]| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase();
+    let mixed = id.bytes().any(|b| b.is_ascii_digit()) || id.as_bytes().windows(2).any(inside);
+    let name = name.trim_end();
+    if shaped && mixed && !name.is_empty() && Title::parse(stem).core() == stem { name } else { stem }
+}
+
 /// "Some_song" as "Some song".
 fn spaced(stem: &str) -> String {
     if stem.contains(' ') { stem.trim().to_owned() } else { stem.replace('_', " ").trim().to_owned() }
@@ -260,6 +282,10 @@ struct Numbered<'a> {
 }
 
 fn numbered(name: &str) -> Option<Numbered<'_>> {
+    // "B2 - Song", from a record's side. Which number that is on the album isn't told, and "A1" is a band too.
+    if let Some((_, rest)) = name.strip_prefix(|c: char| matches!(c, 'A'..='H')).and_then(digits) {
+        return Some(Numbered { disc: None, track: None, rest: after_number(rest)?, sure: false });
+    }
     let (first, rest) = digits(name)?;
     let two = rest.strip_prefix(['-', '.']).and_then(digits).filter(|(second, _)| second.len() == 2);
     if let Some((second, rest)) = two
@@ -302,7 +328,7 @@ impl Place {
     fn of(path: &Path) -> Self {
         let folders = path.parent().into_iter().flat_map(Path::iter).filter_map(OsStr::to_str);
         let mut folders: Vec<String> = folders.map(spaced).collect();
-        let disc = folders.last().and_then(|f| disc_of(f));
+        let disc = folders.last().and_then(|f| disc_folder(f));
         if disc.is_some() {
             folders.pop();
         }
@@ -320,13 +346,6 @@ impl Place {
             None => Self { artist: named(bare), unsure: true, album: named(bare), disc, by: None },
         }
     }
-}
-
-/// "CD1", "Disc 2".
-fn disc_of(folder: &str) -> Option<u32> {
-    let name = folder.to_lowercase();
-    let number = ["cd", "disco", "disc", "disk"].iter().find_map(|w| name.strip_prefix(w))?;
-    number.trim_start_matches([' ', '-']).parse::<u32>().ok().filter(|n| (1..100).contains(n))
 }
 
 /// An album's folder without its year and what it says of the files: "2007 - Untrue", "Untrue (2007) [FLAC]".

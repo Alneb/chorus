@@ -2,7 +2,6 @@
 //! looked for join the list as they are found.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use chorus_client_core::format::plural;
@@ -13,6 +12,7 @@ use chorus_wire::whole::PlayWithDto;
 use tokio::task::JoinSet;
 
 use crate::app::Chorus;
+use crate::latest::Start;
 use crate::live::Live;
 use crate::steer::{self, Ask};
 use crate::views::{Place, Song, Trouble, unanswered};
@@ -116,7 +116,7 @@ struct Playlisting {
     live: Live,
     songs: Vec<How>,
     got: Vec<Option<TrackUid>>,
-    turn: u64,
+    start: Start,
     /// Why the last song that couldn't be asked for wasn't, unlike one nobody has.
     trouble: Option<String>,
 }
@@ -124,12 +124,8 @@ struct Playlisting {
 impl Playlisting {
     fn new(live: Live, songs: &[String]) -> Result<Self, Trouble> {
         let songs = songs.iter().map(|s| How::read(s)).collect::<Result<Vec<_>, _>>()?;
-        let turn = live.started.fetch_add(1, Ordering::Relaxed) + 1;
-        Ok(Self { live, got: vec![None; songs.len()], songs, turn, trouble: None })
-    }
-
-    fn stopped(&self) -> bool {
-        self.live.started.load(Ordering::Relaxed) != self.turn
+        let start = live.starts.begin();
+        Ok(Self { live, got: vec![None; songs.len()], songs, start, trouble: None })
     }
 
     async fn play(
@@ -148,7 +144,7 @@ impl Playlisting {
         while self.got.iter().all(Option::is_none) && !slow.is_empty() {
             self.find(slow.remove(0)).await;
         }
-        if self.stopped() {
+        if !self.start.is_last() {
             return Ok(None);
         }
         let there: Vec<(usize, TrackUid)> = self.got.iter().enumerate().filter_map(|(i, t)| Some((i, (*t)?))).collect();
@@ -173,7 +169,7 @@ impl Playlisting {
         self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, wanted)));
         for i in slow {
             self.find(i).await;
-            if self.stopped() || !self.join(i).await {
+            if !self.start.is_last() || !self.join(i).await {
                 return Ok(begun.says);
             }
         }

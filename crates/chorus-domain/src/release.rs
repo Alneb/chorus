@@ -187,9 +187,44 @@ pub fn parse_medium_format(s: &str) -> Option<MediumFormat> {
     })
 }
 
+/// Which disc of an album a folder holds: "CD1", "disk-03", "Disc 2 of 3", "Disc 1 - The Beginning". None for
+/// an album's or anybody's own ("Disco 2000", "Disc 2 bonus").
+pub fn disc_folder(name: &str) -> Option<u32> {
+    let name = name.trim().to_lowercase();
+    ["cd", "disc", "disk", "disco"].iter().filter_map(|word| name.strip_prefix(word)).find_map(|rest| {
+        let number = rest.trim_start_matches([' ', '-', '_', '.']);
+        let digits = number.bytes().take_while(u8::is_ascii_digit).count();
+        let behind = number[digits..].trim_start();
+        let ends =
+            behind.is_empty() || behind.starts_with(['-', '–', '—', '_', ':', '(', '[']) || behind.starts_with("of ");
+        number[..digits].parse().ok().filter(|n| ends && (1..100).contains(n))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_discs_folder_is_told_from_an_albums() {
+        for (folder, disc) in [
+            ("CD1", 1),
+            ("cd 2", 2),
+            ("Disc 03", 3),
+            ("disk-1", 1),
+            ("Disco 2", 2),
+            ("Disc 1 - The Beginning", 1),
+            ("CD 2 of 3", 2),
+            ("CD2 (Live)", 2),
+        ] {
+            assert_eq!(disc_folder(folder), Some(disc), "{folder}");
+        }
+        for other in
+            ["Discovery", "CD", "CDs", "Disc", "Disco 2000", "cd1990", "Discs of Tron", "Disc 2 bonus", "Disc 0"]
+        {
+            assert_eq!(disc_folder(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn dates_keep_what_the_source_knows() {

@@ -614,6 +614,8 @@ pub struct Status {
     pub wanted: u32,
     /// Those that couldn't be downloaded.
     pub failed: u32,
+    /// Too little room is left on the phone for them.
+    pub full: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]

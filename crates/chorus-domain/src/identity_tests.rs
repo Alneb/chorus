@@ -86,6 +86,40 @@ fn a_guest_joins_nothing_that_is_another_take_or_another_guests() {
     assert_eq!(verdict(&known(&file, "a"), &known(&stream, "b")), Verdict::Distinct, "MusicBrainz has two");
 }
 
+/// "(with B)" behind the name is B's credit; a title that only says "with" is not.
+#[test]
+fn with_a_guest_behind_the_title_is_the_credited_song() {
+    let title = "Paper Moon (with Ana Ríos)";
+    let named = with(on(title, Some(240_000), "Harbour"), &[(2, "Ana Ríos")]);
+    assert_eq!(less_guest(&named), Some(Title::parse("Paper Moon").core_key()));
+    let plain = on("Paper Moon", Some(240_500), "Lanterns");
+    assert!(matches!(verdict(&named, &with(plain.clone(), &[(2, "Ana Ríos")])), Verdict::Merge { .. }));
+    assert!(matches!(verdict(&named, &plain), Verdict::Merge { .. }), "the title tells whom the other leaves out");
+    assert_eq!(verdict(&named, &with(plain.clone(), &[(3, "Leo")])), Verdict::Distinct, "another guest");
+    assert_eq!(verdict(&named, &on("Paper Moon", Some(250_000), "Lanterns")), Verdict::Distinct, "another length");
+    let uncredited = on(title, Some(240_000), "Harbour");
+    assert_eq!(verdict(&uncredited, &plain), Verdict::Distinct, "nobody says this is a person");
+    assert_eq!(less_guest(&with(rec("Dance (With You)", None), &[(2, "Ana Ríos")])), None);
+}
+
+#[test]
+fn a_title_in_one_word_or_in_two_is_one_song() {
+    let one = on("Bigfoot", Some(200_000), "Tracks");
+    assert!(matches!(verdict(&one, &on("Big Foot", Some(201_000), "Harbour")), Verdict::Merge { .. }));
+    assert_eq!(verdict(&one, &on("Big Foot", Some(204_000), "Harbour")), Verdict::Distinct, "another length");
+    assert_eq!(verdict(&one, &on("Big Foot (Live)", Some(200_000), "Harbour")), Verdict::Distinct, "another take");
+    assert_eq!(verdict(&one, &rec("Big Foot", None)), Verdict::Distinct, "nobody knows how long");
+}
+
+/// What an album's track list or a code told of one, the other's tag says.
+#[test]
+fn a_tag_and_a_found_record_are_one_musicbrainz_recording() {
+    let tagged = RecordingFacts { mbids: vec!["m1".into()], ..rec("Ame", Some(200_000)) };
+    let found = |m: &str| RecordingFacts { linked: vec![m.into()], ..rec("Rain", Some(200_000)) };
+    assert!(matches!(verdict(&tagged, &found("m1")), Verdict::Merge { .. }));
+    assert_eq!(verdict(&tagged, &found("m2")), Verdict::Distinct);
+}
+
 /// A singer's old recording under a new orchestra runs as long: only a person can tell.
 #[test]
 fn more_people_on_another_album_are_a_question() {
@@ -420,6 +454,22 @@ fn a_live_albums_plain_title_is_the_take_that_says_live() {
     assert_eq!(verdict(&studio, &live("Epitaph - Live", 520_000, &other, "GBCTX1600099")), Verdict::Distinct);
 }
 
+/// Bandcamp tells no length, and one source or the other writes "(Live)" behind the album.
+#[test]
+fn a_concert_without_lengths_is_one_whichever_name_says_live() {
+    let on_stage = |title: &str, ms, name: &str, types: Vec<SecondaryType>| {
+        let says = AlbumSays { types, ..album(name) };
+        RecordingFacts { heard_on: HeardOn::of(&[says]), ..on(title, ms, name) }
+    };
+    let typed = on_stage("Epitaph", Some(520_000), "Radical Harbour", vec![SecondaryType::Live]);
+    let named = on_stage("Epitaph - Live", None, "Radical Harbour (Live)", Vec::new());
+    assert!(matches!(verdict(&typed, &named), Verdict::Merge { .. }));
+    let elsewhere = on_stage("Epitaph - Live", None, "Live in Chicago", Vec::new());
+    assert_eq!(verdict(&typed, &elsewhere), Verdict::Distinct);
+    let studio = on("Epitaph", Some(520_000), "Radical Harbour");
+    assert_eq!(verdict(&studio, &named), Verdict::Distinct, "the studio album of that name");
+}
+
 #[test]
 fn a_song_of_no_known_album_is_not_ruled_out_beside_a_live_one() {
     let concert = only_on("Red", 388_000, &[album("Live in Toronto")]);
@@ -442,7 +492,9 @@ fn group(title: &str, recordings: &[i64]) -> GroupFacts {
     GroupFacts {
         mbid: None,
         artists: vec![1],
+        lead: Some(1),
         title: Title::parse(title),
+        short: Title::parse(title),
         recordings: recordings.to_vec(),
         lengths_ms: vec![Some(200_000); recordings.len()],
         self_titled: false,
@@ -461,6 +513,45 @@ fn an_album_called_like_its_artist_needs_more_than_its_name() {
     assert!(matches!(judge_groups(&first, &shares).0, Verdict::Merge { .. }), "a song in common");
     let known = |g: &GroupFacts| GroupFacts { mbid: Some("m".into()), ..g.clone() };
     assert!(matches!(judge_groups(&known(&first), &known(&deluxe)).0, Verdict::Merge { .. }), "one record");
+}
+
+/// A stream's album without an album artist is by its song's artists, guests too.
+#[test]
+fn a_guest_in_the_credit_makes_no_second_album_of_the_same_songs() {
+    let judge = |a: &GroupFacts, b: &GroupFacts| {
+        let one = judge_groups(a, b).0;
+        assert_eq!(one, judge_groups(b, a).0, "symmetric");
+        one
+    };
+    let by = |artists: &[i64], g: GroupFacts| GroupFacts { artists: artists.to_vec(), ..g };
+    let album = group("Lanterns", &[1, 2, 3, 4]);
+    assert!(matches!(judge(&album, &by(&[1, 2], group("Lanterns", &[3]))), Verdict::Merge { .. }));
+    for (other, why) in [
+        (by(&[1, 2], group("Lanterns", &[9])), "no song of both, and no question"),
+        (by(&[1, 2], group("Lanterns", &[3, 9])), "one song of both, one of its own"),
+        (by(&[1, 2], group("Lanterns (Live)", &[1, 2, 3])), "another version"),
+        (by(&[1, 2], group("Harbour", &[1, 2, 3, 4])), "another name"),
+        (GroupFacts { lead: Some(2), ..by(&[1, 2], group("Lanterns", &[3])) }, "another artist's"),
+    ] {
+        assert_eq!(judge(&album, &other), Verdict::Distinct, "{why}");
+    }
+    let (ana, leo) = (by(&[1, 2], group("Lanterns", &[1])), by(&[1, 3], group("Lanterns", &[1])));
+    assert_eq!(judge(&ana, &leo), Verdict::Distinct);
+    assert!(album_guests_disagree(&ana, &leo) && !album_guests_disagree(&ana, &album));
+}
+
+#[test]
+fn what_a_shop_prints_behind_an_albums_name_makes_no_second_one() {
+    let printed = |title: &str, songs: &[i64]| GroupFacts { short: Title::parse("Lanterns"), ..group(title, songs) };
+    let plain = group("Lanterns", &[1, 2, 3]);
+    for title in ["Lanterns - EP", "Lanterns (Original Soundtrack)"] {
+        assert!(matches!(judge_groups(&plain, &printed(title, &[1, 2])).0, Verdict::Merge { .. }), "{title}");
+        assert_eq!(judge_groups(&plain, &printed(title, &[1])).0, Verdict::Distinct, "{title}: a third of it");
+        assert_eq!(judge_groups(&plain, &printed(title, &[8, 9])).0, Verdict::Distinct, "{title}: no question");
+    }
+    let (ep, single) = (printed("Lanterns - EP", &[1]), printed("Lanterns - Single", &[1]));
+    assert_eq!(judge_groups(&ep, &single).0, Verdict::Distinct);
+    assert!(matches!(judge_groups(&single, &printed("Lanterns (Single)", &[1])).0, Verdict::Merge { .. }));
 }
 
 /// The inbox of 2026-12-23: 29 questions, 21 of them an upload beside the album or single of its name.

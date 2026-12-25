@@ -5,6 +5,7 @@
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`by_map`]: who an artist is, by the map of music.
+//! * [`by_page`]: who an artist is, by their page on Spotify.
 //! * [`catalogue`]: which catalogue track a song is.
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`numbers`]: which place each song has on its album.
@@ -22,6 +23,10 @@ pub mod about;
 mod about_tests;
 pub mod albums;
 pub mod by_map;
+pub mod by_page;
+#[cfg(test)]
+mod by_page_tests;
+mod called;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
 pub use chorus_metadata::lookup::{DiscFound, Query, Record, Related};
@@ -69,6 +74,9 @@ use tracing::warn;
 
 use crate::discover::cache::AnswerCache;
 use crate::hearing::HearingError;
+
+/// Artists of one credit whose records are read to learn their other names.
+const MAX_NAMED: usize = 2;
 
 /// A kept record is used again for this long before the source is asked anew.
 const FRESH_MS: i64 = 30 * 24 * 3_600_000;
@@ -262,15 +270,47 @@ impl Metadata {
             }
             let Ok(source) = self.source(reference.source) else { continue };
             let Ok(artist) = source.read(&reference, &payload) else { continue };
-            let Some(name) = artist.facts.title.as_deref() else { continue };
-            let aliases = artist.values(FieldId::Artist(ArtistField::Alias)).map(|a| (a, name, Relation::Same));
-            let members = artist.related(Related::Member).map(|m| (m.name.as_str(), name, Relation::BandMember));
-            for (a, b, relation) in aliases.chain(members) {
-                // Only stream sources are refused, and they have no artist records.
-                let _ = book.add(a, b, relation, reference.source);
-            }
+            names(&artist, &mut book);
         }
         Ok(book)
+    }
+
+    /// The book with what the artists that `record` credits are called, where it credits none by a name of `ours`:
+    /// it may write them in another script. `None` when there is nothing to learn.
+    pub(super) async fn learn_names(
+        &self,
+        record: &Record,
+        ours: &[String],
+        book: &AliasBook,
+    ) -> Result<Option<AliasBook>, MetadataError> {
+        let credit = || record.related(Related::CreditedArtist);
+        let is_ours = |name: &str| ours.iter().any(|o| book.same(o, name));
+        if ours.is_empty() || credit().any(|a| is_ours(&a.name) || a.credited_as.as_deref().is_some_and(is_ours)) {
+            return Ok(None);
+        }
+        let mut more = None;
+        for artist in credit().take(MAX_NAMED) {
+            match self.record(&artist.reference).await {
+                Ok(Some(artist)) => names(&artist, more.get_or_insert_with(|| book.clone())),
+                Ok(None) => {}
+                Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
+                    warn!(error = %e, "an artist's record can't be read; their other names stay unknown");
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(more)
+    }
+}
+
+/// What an artist's record says of names, into `book`.
+fn names(artist: &Record, book: &mut AliasBook) {
+    let Some(name) = artist.facts.title.as_deref() else { return };
+    let aliases = artist.values(FieldId::Artist(ArtistField::Alias)).map(|a| (a, name, Relation::Same));
+    let members = artist.related(Related::Member).map(|m| (m.name.as_str(), name, Relation::BandMember));
+    for (a, b, relation) in aliases.chain(members) {
+        // Only stream sources are refused, and they have no artist records.
+        let _ = book.add(a, b, relation, artist.reference.source);
     }
 }
 

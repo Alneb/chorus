@@ -6,6 +6,9 @@
 //! broken file) waits that long by itself; one it refuses (gone, no `stream` scope) is left alone until the
 //! library changes.
 //!
+//! [`SPARE`] stays free on the device. Songs nobody asked to keep go for it first; when that isn't enough, nothing
+//! downloads until there is room.
+//!
 //! A guest keeps nothing (docs/design/GUESTS.md). The server is asked what kind of account this is before
 //! anything is downloaded, and again when the library changed or the server came back.
 
@@ -16,6 +19,7 @@ use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
 use chorus_domain::quality::Quality;
+use chorus_domain::queue::Queue;
 use reqwest::StatusCode;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
@@ -42,6 +46,21 @@ const REFUSED: Duration = Duration::from_secs(10 * 60);
 const REFUSED_AT_MOST: u32 = 3;
 /// What is here of a song nobody asked for again goes after this long.
 const PARTS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// So much of the device stays free: a full phone fails at everything, not only at music.
+const SPARE: u64 = 500 << 20;
+
+/// How much the songs nobody asked to keep may take: `limit`, or less where `free` runs short. `loose` is what they
+/// take now.
+fn loose_budget(limit: u64, loose: u64, free: Option<u64>) -> u64 {
+    free.map_or(limit, |free| limit.min(loose.saturating_add(free).saturating_sub(SPARE)))
+}
+
+/// Free space at `dir`. `None`: the disk doesn't say, and is believed to have room.
+fn free(dir: &Path) -> Option<u64> {
+    let st = rustix::fs::statvfs(dir).ok().filter(|st| st.f_blocks > 0)?;
+    Some(st.f_bavail.saturating_mul(st.f_frsize))
+}
 
 /// What a failed download means for the rest.
 enum Verdict {
@@ -98,6 +117,8 @@ struct News<'a> {
     reach: watch::Receiver<Reach>,
     feeds: Feeds,
     generation: Option<u64>,
+    /// The queue last looked at.
+    queue: Option<Arc<Queue>>,
 }
 
 struct Worker {
@@ -128,6 +149,8 @@ struct Worker {
     refused: u32,
     paused: Option<Instant>,
     problem: Option<String>,
+    /// Nothing downloads for want of room, and `problem` says so.
+    full: bool,
     jobs: JoinSet<Finished>,
     running: HashSet<TrackUid>,
 }
@@ -151,6 +174,7 @@ impl Worker {
             refused: 0,
             paused: None,
             problem: None,
+            full: false,
             jobs: JoinSet::new(),
             running: HashSet::new(),
         }
@@ -162,7 +186,7 @@ impl Worker {
             self.view.send_modify(|v| v.problem = Some(e.to_string()));
             return;
         }
-        let mut news = News { changed, reach: self.parts.api.line().reach(), feeds, generation: None };
+        let mut news = News { changed, reach: self.parts.api.line().reach(), feeds, generation: None, queue: None };
         let mut reread = true;
         loop {
             if reread {
@@ -198,9 +222,7 @@ impl Worker {
                 let now = news.feeds.sync.borrow_and_update().generation;
                 return Some(news.generation.replace(now) != Some(now));
             }
-            // Positions change constantly; only a different upcoming list matters, and
-            // `turn` compares it.
-            r = news.feeds.snapshots.changed() => r.ok()?,
+            r = another_queue(&mut news.feeds.snapshots, &mut news.queue) => r?,
             r = news.reach.changed() => {
                 r.ok()?;
                 if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
@@ -322,14 +344,35 @@ impl Worker {
             if reread {
                 self.settle(settings.smart).await?;
             }
-            self.evict(if settings.smart { settings.smart_bytes } else { 0 }, playing).await?;
+            let limit = if settings.smart { settings.smart_bytes } else { 0 };
+            self.evict(loose_budget(limit, self.loose(), free(self.parts.files.dir())), playing).await?;
         }
         // Away nothing arrives; the line says when that changes.
         if self.guest.is_none() || self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
         }
-        self.start_next(settings.quality);
+        if self.has_room() {
+            self.start_next(settings.quality);
+        }
         Ok(())
+    }
+
+    /// What the songs nobody asked to keep take.
+    fn loose(&self) -> u64 {
+        self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum()
+    }
+
+    /// Whether more songs may come; says so when they can't, and looks again after [`PAUSE`].
+    fn has_room(&mut self) -> bool {
+        let short = free(self.parts.files.dir()).is_some_and(|free| free < SPARE);
+        if short && self.ahead.iter().chain(&self.wanted).any(|t| !self.is_here(*t)) {
+            self.problem = Some("there is too little room left on this device".to_owned());
+            self.paused = Some(Instant::now() + PAUSE);
+        } else if !short && self.full {
+            self.problem = None;
+        }
+        self.full = short;
+        !short
     }
 
     /// What the pins and the settings say now.
@@ -457,7 +500,7 @@ impl Worker {
     /// Delete unpinned files, least recently played first, until they fit in `budget`. The
     /// playing song's file and the next ones stay.
     async fn evict(&mut self, budget: u64, playing: Option<TrackUid>) -> Result<(), DownloadError> {
-        let mut total: u64 = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
+        let mut total = self.loose();
         if total <= budget {
             return Ok(());
         }
@@ -535,7 +578,7 @@ impl Worker {
         let (left, wanted) = (left.len(), self.wanted.len());
         let failed: Vec<_> = self.skipped.iter().map(|(t, why)| (*t, why.clone())).collect();
         let bytes = self.here.values().map(|f| f.bytes).sum();
-        let loose = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
+        let loose = self.loose();
         let kept = self.kept();
         // A song newer than the last look at the library is there by its own track.
         let here: HashSet<TrackUid> = self.parts.files.songs(|s| {
@@ -551,13 +594,28 @@ impl Worker {
             let now = (bytes, waiting, self.running.len(), left, wanted);
             let moved = now != (v.bytes, v.waiting, v.downloading, v.left, v.wanted)
                 || v.problem != self.problem
+                || v.full != self.full
                 || v.kept != kept
                 || v.failed != failed;
             (v.kept, v.loose_bytes, v.failed) = (kept, loose, failed);
             (v.bytes, v.waiting, v.downloading, v.left, v.wanted) = now;
             v.problem.clone_from(&self.problem);
+            v.full = self.full;
             !same || moved
         });
+    }
+}
+
+/// Until the player has another queue than `last`: every second it tells its position, which changes nothing of what
+/// is kept. `None`: there is no player any more.
+async fn another_queue(snapshots: &mut watch::Receiver<Snapshot>, last: &mut Option<Arc<Queue>>) -> Option<()> {
+    loop {
+        snapshots.changed().await.ok()?;
+        let queue = snapshots.borrow_and_update().queue.clone();
+        if last.as_ref().is_none_or(|l| !Arc::ptr_eq(l, &queue)) {
+            *last = Some(queue);
+            return Some(());
+        }
     }
 }
 
@@ -661,6 +719,32 @@ mod tests {
         w.paused = None;
         w.finished(songs[3], answers("")).await;
         assert!(w.paused.is_some() && !w.waiting.contains_key(&songs[3]));
+    }
+
+    /// A phone that played with its screen off counted all its kept songs anew every second.
+    #[tokio::test(start_paused = true)]
+    async fn a_song_that_plays_on_wakes_nobody_and_another_queue_does() {
+        let (tx, mut rx) = watch::channel(Snapshot::default());
+        let mut last = None;
+        let mut wakes = async || {
+            tokio::time::timeout(Duration::from_secs(1), another_queue(&mut rx, &mut last)).await.ok().flatten()
+        };
+        tx.send_modify(|s| s.queue = Arc::new(Queue::default()));
+        assert_eq!(wakes().await, Some(()));
+        tx.send_modify(|s| s.position = chorus_domain::time::Position(1_000));
+        assert_eq!(wakes().await, None);
+        tx.send_modify(|s| s.queue = Arc::new(Queue::default()));
+        assert_eq!(wakes().await, Some(()));
+    }
+
+    #[test]
+    fn songs_nobody_asked_for_make_room_when_the_device_is_full() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(loose_budget(2 * GB, GB, Some(10 * GB)), 2 * GB);
+        assert_eq!(loose_budget(2 * GB, GB, None), 2 * GB, "a disk that doesn't say");
+        assert_eq!(loose_budget(2 * GB, GB, Some(SPARE)), GB, "it doesn't grow");
+        assert_eq!(loose_budget(2 * GB, GB, Some(SPARE - 1_000)), GB - 1_000, "just enough goes");
+        assert_eq!(loose_budget(2 * GB, 1_000, Some(0)), 0);
     }
 
     /// The song nobody played for longest goes first, by plays since this began too: not the one that

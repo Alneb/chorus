@@ -128,6 +128,8 @@ pub struct Facts {
     pub credit: Option<String>,
     /// The credited names, split (in order).
     pub artists: Vec<String>,
+    /// The MusicBrainz ids known of those artists, in no order: a name may be written otherwise there.
+    pub artist_mbids: Vec<String>,
     pub release_title: Option<String>,
     pub mbid: Option<String>,
     pub isrcs: Vec<String>,

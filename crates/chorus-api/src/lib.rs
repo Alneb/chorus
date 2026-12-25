@@ -951,6 +951,7 @@ async fn me(auth: Open<chorus_domain::scope::LibraryScope>, State(state): State<
             Principal::Session(_) | Principal::Proxy(_) => None,
             Principal::Device(d) => Some(d.uid),
         },
+        version: Some(env!("CARGO_PKG_VERSION").to_owned()),
     })
 }
 

@@ -8,6 +8,7 @@ import { must, type Changed } from "./data";
 import { downloading } from "./downloading.svelte";
 import { libraryChange, merged } from "./staleness";
 import { marks, type Mark } from "./marks.svelte";
+import { Meeting } from "./meeting";
 import { Pulse } from "./pulse";
 import { streaming } from "./streaming.svelte";
 import { look } from "./upgrade";
@@ -70,6 +71,8 @@ class Live {
   #retry: ReturnType<typeof setTimeout> | undefined;
   #socket: WebSocket | undefined;
   readonly #pulse = new Pulse();
+  /** While a new connection isn't known as this device yet. */
+  #meeting: Meeting<Shared> | undefined;
   #player: Player | undefined;
   #cursor: number | undefined;
   /** What the server marked that cursor with: it tells its history from that of a restored backup. */
@@ -136,6 +139,7 @@ class Live {
     socket.addEventListener("open", () => {
       this.#wait = 1000;
       this.connected = true;
+      this.#meeting = new Meeting();
       this.send({ type: "announce", name: browserName(), can_play: true, instance: this.#instance });
       this.#player?.back();
     });
@@ -181,16 +185,19 @@ class Live {
         void this.#read();
         break;
       case "welcome":
-        this.me = push.endpoint;
+        if (this.#meeting) this.#meeting.welcome(push.endpoint);
+        else this.me = push.endpoint;
         break;
       case "devices":
         this.endpoints = push.endpoints;
+        this.#met(this.#meeting?.devices(push.endpoints.map((e) => e.id)));
         break;
       case "queue":
         this.#player?.queueIs?.(push.queue);
         break;
       case "player":
-        this.#player?.shared(push);
+        if (this.#meeting) this.#meeting.player(push);
+        else this.#player?.shared(push);
         break;
       case "command":
         this.#player?.command(push.command);
@@ -218,6 +225,14 @@ class Live {
         streaming.heard(push.items);
         break;
     }
+  }
+
+  /** The server knows this device again: what it said of the player counts now. */
+  #met(known: ReturnType<Meeting<Shared>["devices"]>): void {
+    if (known === undefined) return;
+    this.#meeting = undefined;
+    this.me = known.me;
+    if (known.player !== undefined) this.#player?.shared(known.player);
   }
 
   /** Read the changes since the cursor, one reader at a time, and tell whoever shows them. */

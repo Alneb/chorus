@@ -164,7 +164,7 @@ pub use album_list::{AlbumList, ListedSong, Numbered};
 pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_people::AlbumPeople;
 pub use album_save::{AlbumSave, SaveState};
-pub use artist_find::{ArtistToFind, UnknownArtist};
+pub use artist_find::{ArtistOfSongs, ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
 pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, SongHeard};
 pub use artist_top::ArtistTop;

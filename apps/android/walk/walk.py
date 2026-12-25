@@ -5,7 +5,7 @@
 
 Each step begins at Home and says what it does and what must then be there. A step that fails is photographed,
 the app is started again and the next one goes on. Every screen's picture and words are kept in SHOTS_DIR.
-Exit 1 when a step failed or the app crashed.
+Exit 1 when a step failed, the app crashed, or it asked the server for something that isn't there.
 """
 
 from __future__ import annotations
@@ -709,6 +709,19 @@ def the_shortcuts_of_the_icon(p: Phone) -> None:
 
 
 @step
+def a_song_asked_for_by_voice(p: Phone) -> None:
+    """As the assistant hands it over, with the "by" that is in no song."""
+    p.shell(f"am start -a android.media.action.MEDIA_PLAY_FROM_SEARCH --es query 'Lantern by Harbour Lights' -n {APP}/org.chorus.android.MainActivity")
+    until = time.monotonic() + 25
+    # Two of their albums have it.
+    while not p.song().startswith("Lantern, Harbour Lights"):
+        if time.monotonic() > until:
+            raise Missing(f"“Lantern by Harbour Lights” doesn’t play: it is “{p.song()}”")
+        time.sleep(0.5)
+    playing(p)
+
+
+@step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
     look_for(p, "Lantern")
@@ -1401,6 +1414,7 @@ def main() -> int:
         wanted = part(*map(int, wanted[0].split("/")))
     p = Phone(shots)
     p.crash()
+    p.log()
     failed: list[str] = []
     for name, f in [("sign_in", lambda q: sign_in(q, url)), *STEPS]:
         if wanted and name != "sign_in" and name not in wanted:
@@ -1418,6 +1432,8 @@ def main() -> int:
         if crash := p.crash():
             (shots / f"CRASH-{name}.txt").write_text(crash)
             why = f"{why}; the app crashed: " + " | ".join(crash.strip().splitlines()[2:6])
+        if asked := p.unknown():
+            why = f"{why}; the app asked for what isn't there: {asked}"
         print(f"{'FAILED' if why else 'ok':6} {time.monotonic() - began:5.0f} s  {name.replace('_', ' ')}{': ' + why if why else ''}", flush=True)
         if why:
             print(f"::error title=Android walk::{name.replace('_', ' ')}: {why[:300]}", flush=True)

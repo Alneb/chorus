@@ -108,17 +108,21 @@ fn artist(id: &str) -> Result<ArtistUid, Trouble> {
 enum Around {
     Item(Uuid),
     Artists(Vec<ArtistUid>),
+    /// Every side of the listener's taste.
+    Taste,
 }
 
 impl Chorus {
-    /// Plan the radio and play it; what it is around. `None`: nothing near it is known.
+    /// Plan the radio and play it. What to tell the person, unless something else was started meanwhile.
     async fn begin(&self, around: Around) -> Result<Option<String>, Trouble> {
         let live = self.signed_in()?;
+        let (start, player) = (live.starts.begin(), live.clone());
         let plan = self.on_core(async move {
             let api = live.session.client.api();
             let plan = match around {
                 Around::Item(item) => api.start_radio(Some(item)).await,
                 Around::Artists(artists) => api.start_radio_among(artists).await,
+                Around::Taste => api.start_radio(None).await,
             };
             match plan {
                 Ok(plan) => Ok(Some(plan)),
@@ -126,21 +130,21 @@ impl Chorus {
                 Err(e) => Err(Trouble::of(e)),
             }
         });
-        let Some(plan) = plan.await? else { return Ok(None) };
-        self.signed_in()?.ask(Ask::Edit(play_radio(plan.tracks)));
-        Ok(Some(plan.of.name))
+        let plan = plan.await?;
+        if !start.is_last() {
+            return Ok(None);
+        }
+        let Some(plan) = plan else { return Ok(Some("Too little is known around it for a radio.".to_owned())) };
+        player.ask(Ask::Edit(play_radio(plan.tracks)));
+        Ok(Some(format!("Radio: {}", plan.of.name)))
     }
 }
 
 #[uniffi::export]
 impl Chorus {
-    /// Play a radio of new music, from every side of the listener's taste; the server keeps it going. What it is called.
-    pub async fn something_new(self: Arc<Self>) -> Result<String, Trouble> {
-        let live = self.signed_in()?;
-        let plan =
-            self.on_core(async move { live.session.client.api().start_radio(None).await.map_err(Trouble::of) }).await?;
-        self.signed_in()?.ask(Ask::Edit(play_radio(plan.tracks)));
-        Ok(plan.of.name)
+    /// Play a radio of new music, from every side of the listener's taste. As [`Self::start_radio`].
+    pub async fn something_new(self: Arc<Self>) -> Result<Option<String>, Trouble> {
+        self.begin(Around::Taste).await
     }
 
     /// Play a radio among artists who belong together, an area of the map. As [`Self::start_radio`].
@@ -149,8 +153,8 @@ impl Chorus {
         self.begin(Around::Artists(artists)).await
     }
 
-    /// Play a radio around a song, album, artist, playlist or genre; the server keeps it going. What it is
-    /// around, or `None` when nothing near it is known.
+    /// Play a radio around a song, album, artist, playlist or genre; the server keeps it going. What to
+    /// tell the person; `None`: something else was started before its songs were here.
     pub async fn start_radio(self: Arc<Self>, place: Place) -> Result<Option<String>, Trouble> {
         let Some(item) = item(&place) else { return Ok(None) };
         self.begin(Around::Item(item)).await

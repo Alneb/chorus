@@ -21,18 +21,23 @@ use chorus_domain::retry::RetryClass;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, Source};
-use chorus_metadata::normal::Title;
+use chorus_metadata::rules::album_title::album_title;
 use chorus_metadata::rules::recording::best_recording;
 use chorus_metadata::rules::{Evidence, RULE_SET, Verdict};
 use chorus_store::{Actor, Decision, LookupAnswer, RecordingToAsk, SourceLink};
 use serde_json::json;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::matching::{MatchReport, credited};
 use super::{AnySource, Hits, Metadata, MetadataError};
 
-/// Hits read per question (one request).
-const MAX_HITS: usize = 25;
+/// Hits read per question, in one request. All that fit have to be seen: one alone among the first may have doubles
+/// further on.
+const MAX_HITS: usize = 100;
+
+/// How albums and songs are asked about now. A new name here has all that weren't found asked about once more.
+/// 2: MusicBrainz by length, reading all that fit; the catalogue by every artist and either name of a title.
+const WAY: &str = "way:2";
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 pub(super) const BY_CATALOGUE: f64 = 0.9;
@@ -83,6 +88,8 @@ struct Found {
     evidence: Vec<Evidence>,
     /// The id a match told that chose it from others that fit as well, or that found it.
     by: Option<String>,
+    /// The alias book with the names learned on the way.
+    names: Option<AliasBook>,
 }
 
 impl Metadata {
@@ -121,6 +128,17 @@ impl Metadata {
                 }
                 Err(e) => return Err(e),
             }
+        }
+        Ok(())
+    }
+
+    /// Albums and songs not found before are due once more when they are asked about in a better way since.
+    pub(super) async fn ask_anew(&self, source: Source) -> Result<(), MetadataError> {
+        if !self.store.lookup_is_kept(source, WAY).await? {
+            let mut tx = self.store.write().await?;
+            let due = tx.ask_anew(source, WAY).await?;
+            tx.commit().await?;
+            info!(%source, due, "albums and songs not found before are asked about in a better way");
         }
         Ok(())
     }
@@ -190,8 +208,17 @@ impl Metadata {
         let refused = self.store.source_links(EntityKind::Recording, ask.recording).await?;
         let found = found.filter(|f| !refused.iter().any(|l| l.blocked && l.link.record == f.record.reference));
         let artists = self.store.credited_on(ask.recording).await?;
+        // Of a record found by our own ISRC, whose artists may be written in another script there.
+        let learnt = match &found {
+            Some(Found { names: Some(names), .. }) => Some(names.clone()),
+            Some(f) if f.by.is_none() && f.evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. })) => {
+                self.learn_names(&f.record, &song.facts.artists, book).await?
+            }
+            _ => None,
+        };
+        let book = learnt.as_ref().unwrap_or(book);
         let mut tx = self.store.write().await?;
-        let answer = if let Some(Found { record, confidence, evidence, by }) = &found {
+        let answer = if let Some(Found { record, confidence, evidence, by, .. }) = &found {
             let exact = evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. }));
             // Links by text merge no songs.
             let method = if exact && by.is_none() { LinkMethod::Isrc } else { LinkMethod::Text };
@@ -199,7 +226,7 @@ impl Metadata {
             let mut links = vec![link(EntityKind::Recording, ask.recording, record.reference.clone())];
             // An id that a match told is too little to say who the artists are.
             let artists = if by.is_some() { &[][..] } else { &artists };
-            links.extend(credited(record, artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
+            links.extend(credited(record, artists, book).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
             let why = Decision {
                 actor: Actor::Auto,
                 evidence: evidence.clone(),
@@ -231,7 +258,7 @@ impl Metadata {
                 Some(hits) => hits,
                 None => source.find(&question(facts), MAX_HITS).await?,
             };
-            let Some(Found { record: hit, mut confidence, evidence, mut by }) =
+            let Some(Found { record: hit, mut confidence, evidence, mut by, .. }) =
                 the_one(&song.judged(asked), hits, book, &song.told)
             else {
                 continue;
@@ -245,9 +272,15 @@ impl Metadata {
             }
             // The hit is a digest; its own record has the genres and the relations.
             let Some(record) = self.record(&hit.reference).await? else { continue };
-            return Ok(Some(Found { record, confidence, evidence, by }));
+            return Ok(Some(Found { record, confidence, evidence, by, names: None }));
         }
-        Ok(None)
+        let Some((ids, names)) = self.called_so(source, &song.facts, book).await? else { return Ok(None) };
+        // The question by text once more, now by the artist's id.
+        let hits = source.find(&question(Facts { artist_mbids: ids, ..by_text(&song.facts) }), MAX_HITS).await?;
+        let Some(found) = the_one(&song.judged(By::Text), hits, &names, &song.told) else { return Ok(None) };
+        let Some(record) = self.record(&found.record.reference).await? else { return Ok(None) };
+        let confidence = if found.by.is_some() { found.confidence.min(BY_CATALOGUE) } else { found.confidence };
+        Ok(Some(Found { record, confidence, names: Some(names), ..found }))
     }
 }
 
@@ -282,7 +315,13 @@ pub(super) fn by_isrc(isrc: &str) -> Facts {
 }
 
 pub(super) fn by_text(ours: &Facts) -> Facts {
-    Facts { title: ours.title.clone(), artists: ours.artists.clone(), ..Facts::default() }
+    Facts {
+        title: ours.title.clone(),
+        artists: ours.artists.clone(),
+        artist_mbids: ours.artist_mbids.clone(),
+        length: ours.length,
+        ..Facts::default()
+    }
 }
 
 /// Whether the answers so far leave nothing to ask of this kind.
@@ -314,7 +353,9 @@ fn the_one(ours: &Facts, hits: Vec<Record>, book: &AliasBook, told: &[String]) -
     let mut fits: Vec<Found> = hits
         .into_iter()
         .filter_map(|r| match best_recording(ours, std::slice::from_ref(&r), book)? {
-            (_, Verdict::Merge { confidence }, evidence) => Some(Found { record: r, confidence, evidence, by: None }),
+            (_, Verdict::Merge { confidence }, evidence) => {
+                Some(Found { record: r, confidence, evidence, by: None, names: None })
+            }
             _ => None,
         })
         .collect();
@@ -325,8 +366,8 @@ fn the_one(ours: &Facts, hits: Vec<Record>, book: &AliasBook, told: &[String]) -
         let mut all = fits.iter().enumerate().filter(|(_, f)| which(&f.record)).map(|(i, _)| i);
         all.next().filter(|_| all.next().is_none())
     };
-    let album = ours.release_title.as_deref().map(|t| Title::parse(t).core_key());
-    let on_album = |r: &Record| r.related(Related::Group).any(|g| Some(Title::parse(&g.name).core_key()) == album);
+    let album = ours.release_title.as_deref().map(|t| album_title(t).core_key());
+    let on_album = |r: &Record| r.related(Related::Group).any(|g| Some(album_title(&g.name).core_key()) == album);
     if let Some(i) = only(&on_album) {
         return Some(fits.swap_remove(i));
     }

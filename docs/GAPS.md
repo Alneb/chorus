@@ -54,7 +54,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 |---|---|---|---|---|---|
 | G-007 | partial | M8 | B | Remote copies stream, but a part of a stream and a copy on a disc cannot be played: `/stream/copies/{id}` answers 404 for them. A part of a local file plays. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
-| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list, a song played from an album's page also by its place there, and a playlist's song by its title and length there; a song of the history is not. | [DISCOVERY](design/DISCOVERY.md) |
+| G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list, a song played from an album's page also by its place there, and a song of a playlist or of the history by its title and length there. How often that is right on a real library has not been counted again. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, and neither missing songs nor wanted albums are requested by themselves. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | partial | M8 | B | Subsonic and Jellyfin apps find and open albums and artists of the streaming providers, but can love or rate only their songs. Not tried with Finamp itself. | [SUBSONIC](design/SUBSONIC.md) |
@@ -161,7 +161,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-489 | done | M14 | F | A song's page tells the story of the song: the article about the work it performs, from Wikipedia. The web and the phone show it. | [ARTIST-INFO](design/ARTIST-INFO.md#the-story-of-a-song) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
-| G-442 | partial | M1 | F | Playing music with a guest account has not been tested on the phone, nor guest accounts in the desktop app. | [GUESTS](design/GUESTS.md) |
+| G-442 | partial | M1 | F | Guest accounts have not been tested in the desktop app. On the phone they are, on an emulator. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |

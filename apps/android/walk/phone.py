@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import re
 import socket
 import subprocess
@@ -28,6 +29,7 @@ class Phone:
     def __init__(self, shots: Path) -> None:
         self.shots = shots
         shots.mkdir(parents=True, exist_ok=True)
+        self._read = 0
 
     def adb(self, *args: str, wait: float = 60) -> str:
         done = subprocess.run(["adb", *args], capture_output=True, timeout=wait, check=False)
@@ -171,11 +173,28 @@ class Phone:
         told = self.shell("dumpsys media_session")
         return told[max(told.find(APP), 0) :]
 
+    def log(self) -> None:
+        """What the app says of itself from now on, beside the pictures: with how long each start took, by Android's
+        count until its first picture and by the app's until the library was there."""
+        self.adb("logcat", "-c")
+        with (self.shots / "app.log").open("wb") as out:
+            said = ["adb", "logcat", "-v", "time", "-s", "chorus:I", "ActivityTaskManager:I", "Choreographer:I"]
+            reader = subprocess.Popen(said, stdout=out, stderr=subprocess.DEVNULL)
+        # Left behind, it would keep the job on GitHub from ending.
+        atexit.register(reader.kill)
+
     def crash(self) -> str:
         """What the app died of since the last look."""
         said = self.adb("logcat", "-d", "-b", "crash")
         self.adb("logcat", "-b", "crash", "-c")
         return said if APP in said else ""
+
+    def unknown(self) -> str:
+        """What the app asked for since the last look that the server has never heard of. A page leaves such an answer
+        out without a word, so a wrong id shows nowhere else."""
+        said = (self.shots / "app.log").read_text(errors="replace").splitlines()
+        new, self._read = said[self._read :], len(said)
+        return " | ".join(line.partition("not told: ")[2] for line in new if "not told: " in line and "not found" in line)
 
 
 def _node(e: ElementTree.Element) -> Node | None:

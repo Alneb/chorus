@@ -19,6 +19,8 @@ const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
 /// Once retries are this far apart (some 7 s without the server), the edits that wait are late.
 const LATE_AFTER: Duration = Duration::from_secs(8);
+/// How the error begins that says so.
+const HELD: &str = "queue edits wait";
 
 impl Actor {
     /// Apply an edit here at once and queue it for the server. `there`: another device plays, so a song it picks is
@@ -82,7 +84,7 @@ impl Actor {
                         Admission::HoldForCredentials => {
                             self.hold = true;
                             self.qs.mark_late();
-                            self.error = Some(format!("queue edits wait: log in again ({f})"));
+                            self.error = Some(format!("{HELD}: log in again ({f})"));
                         }
                         Admission::Refused => self.refuse(seq, f.to_string()).await,
                     },
@@ -138,8 +140,11 @@ impl Actor {
             } else {
                 self.take_newer(q).await;
             }
-            // The server is there: what waits for it needn't wait longer.
+            // The server is there, and lets us in: what waits for it needn't wait longer.
             self.retry = false;
+            if std::mem::take(&mut self.hold) && self.error.as_ref().is_some_and(|e| e.starts_with(HELD)) {
+                self.error = None;
+            }
             self.pump();
         }
     }

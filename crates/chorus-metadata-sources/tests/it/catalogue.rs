@@ -127,6 +127,12 @@ async fn songs_are_found_by_isrc_id_and_text() {
     assert_eq!(by_text.len(), 1);
     assert_eq!(by_text[0].facts.artists, ["Burial", "Four Tet"]);
     assert_eq!(by_text[0].related(Related::CreditedArtist).count(), 2);
+    // Led by somebody the file doesn't know, and with its name in two scripts.
+    for (title, artists) in [("Moth", vec!["Ana Pol", "Burial"]), ("蛾の夜 - Moth", vec!["Burial"])] {
+        let artists = artists.into_iter().map(str::to_owned).collect();
+        let asked = query(Facts { title: Some(title.into()), artists, ..Facts::default() });
+        assert_eq!(c.candidates(&asked, 10).await.unwrap().len(), 1, "{title}");
+    }
     // An artist the file knows by another name: the text index answers, and quotes are no syntax.
     assert_eq!(c.candidates(&song("Archangel", "Burial, William"), 10).await.unwrap().len(), 0);
     assert_eq!(c.candidates(&song("\"Archangel\" OR", "burial"), 10).await.unwrap().len(), 0);

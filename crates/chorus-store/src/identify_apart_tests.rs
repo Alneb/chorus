@@ -123,3 +123,64 @@ async fn songs_with_other_guests_never_merge_through_one_that_names_none() {
     assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
     assert_eq!(identify(&store).await.recordings_merged, 0);
 }
+
+/// A guest credited in two scripts is one once the two artists are.
+#[tokio::test]
+async fn a_guest_of_two_names_is_one_guest() {
+    let (store, _dir) = store().await;
+    add_file(&store, &beside("Sync/KB/A/03.opus", "Lanterns", "Paper Moon", &["加藤花"])).await;
+    add_file(&store, &beside("Sync/KB/B/03.opus", "Harbour", "Paper Moon", &["Hana Kato"])).await;
+    let r = identify(&store).await;
+    assert_eq!((r.recordings_merged, r.reviews_opened), (0, 0), "nobody says they are one: {r:?}");
+    let artist = async |name: &str| -> i64 {
+        sqlx::query_scalar("SELECT artist_id FROM artist_alias WHERE text = ?")
+            .bind(name)
+            .fetch_one(store.reader())
+            .await
+            .unwrap()
+    };
+    let (from, into) = (artist("加藤花").await, artist("Hana Kato").await);
+    let mut tx = store.write().await.unwrap();
+    tx.merge(MergeKind::Artist, from, into, &Decision::by_rule(Vec::new(), 1.0)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(identify(&store).await.recordings_merged, 1);
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 1);
+}
+
+/// One source gives the album the guest of its song as an album artist: one album still, by whom the other says.
+#[tokio::test]
+async fn an_album_credited_to_a_guest_too_is_the_album() {
+    let (store, _dir) = store().await;
+    let mut streamed = beside("Sync/KB/A/03.opus", "Lanterns", "Paper Moon", &["Ana Ríos"]);
+    streamed.tags.album_artists.push(artist("Ana Ríos"));
+    add_file(&store, &streamed).await;
+    add_file(&store, &beside("Sync/KB/B/03.opus", "Lanterns", "Paper Moon", &["Ana Ríos"])).await;
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 2);
+    let r = identify(&store).await;
+    assert_eq!((r.groups_merged, r.reviews_opened), (1, 0), "{r:?}");
+    let by = "SELECT COUNT(*) FROM release_group g JOIN artist_credit_part p ON p.credit_id = g.credit_id";
+    assert_eq!(count(&store, by).await, 1, "by one artist");
+    assert_eq!(identify(&store).await.groups_merged, 0);
+}
+
+/// Three takes nobody can tell apart by their facts: two answers settle it, and the third is asked only after a
+/// "no".
+#[tokio::test]
+async fn three_doubtful_ones_are_two_questions_until_an_answer_is_no() {
+    let (store, _dir) = store().await;
+    for (dir, album, ms) in [("A", "Lanterns", 309_000), ("B", "Harbour", 311_400), ("C", "The Whole Story", 313_800)] {
+        add_file(&store, &kate(&format!("KB/{dir}/03.opus"), album, "Cloudbusting", ms)).await;
+    }
+    let r = identify(&store).await;
+    assert_eq!((r.recordings_merged, r.reviews_opened), (0, 2), "{r:?}");
+    let r = identify(&store).await;
+    assert_eq!((r.reviews_opened, r.reviews_settled), (0, 0), "{r:?}");
+    let item = count(&store, "SELECT min(id) FROM review_item WHERE state = 'open'").await;
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Reject, owner).await.unwrap();
+    tx.commit().await.unwrap();
+    let r = identify(&store).await;
+    assert_eq!((r.reviews_opened, r.reviews_settled), (1, 0), "{r:?}");
+    assert_eq!(store.open_reviews().await.unwrap(), 2);
+}

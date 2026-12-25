@@ -7,6 +7,7 @@
   import { marks } from "../marks.svelte";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
+  import { begun } from "../player/latest";
   import { menuAt } from "./actions";
   import { menu } from "./menu.svelte";
   import Cover from "./Cover.svelte";
@@ -61,7 +62,8 @@
     if (t !== undefined) then(t);
   }
   const play = (): void => {
-    notices.attempt(use(start));
+    const still = begun();
+    notices.attempt(use((x) => { if (still()) start(x); }));
   };
   /** Like any song row: a tap plays it, a double click with a mouse. */
   const onControl = (e: Event): boolean => e.target instanceof Element && e.target.closest("button:not(.title)") !== null;

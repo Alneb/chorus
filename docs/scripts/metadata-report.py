@@ -16,7 +16,10 @@ Aggregates only: counts and shares, never a title, name or id, so the output can
    (`match_mb`) / neither, per source.
 5. links: per source, kind, method and state; automatic links' confidence in bands.
 6. wrong links: automatic links a person later lifted ("this match is wrong", not undone), per
-   source and method. With --labels, the holdout audit (METADATA.md §16): a CSV with the header
+   source and method.
+7. what isn't linked: albums, songs and artists that MusicBrainz isn't linked to, apart for the
+   library's own and for what was only streamed or seen, by what became of the question; and what
+   is known of those songs to ask with. With --labels, the holdout audit (METADATA.md §16): a CSV with the header
    `kind,uuid,source,record_kind,external_id,verdict` (verdict `right` or `wrong`), labelled by
    hand; the owner's condition is zero wrong automatic links.
 """
@@ -148,6 +151,62 @@ def lifted(q) -> list[list]:
     return [[s, m, n] for (s, m), n in sorted(lifted.items())]
 
 
+def unlinked(q) -> None:
+    """What MusicBrainz isn't linked to, and why: a question nobody asked yet is no failure of a rule."""
+    print("\n== without MusicBrainz: the library's own, and what was only streamed or seen")
+    # A question's key starts with "kind:uuid:"; the last answer to any of them counts.
+    answers = {}
+    for key, outcome, misses in q("SELECT query_key, outcome, misses FROM lookup_cache WHERE source = 'musicbrainz' "
+                                  "AND (query_key LIKE 'release:%' OR query_key LIKE 'recording:%') ORDER BY looked_up_at"):
+        answers[tuple(key.split(":")[:2])] = (outcome, misses)
+    group_of = dict(q("SELECT uuid, release_group_id FROM release"))
+    by_group = {}
+    for (kind, uuid), answer in answers.items():
+        if kind == "release" and uuid in group_of:
+            by_group[group_of[uuid]] = answer
+    rows, songs = [], defaultdict(set)
+    owned_of = {"release_group": "EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = x.id AND r.owned = 1)"}
+    for kind in ("release_group", "recording", "artist"):
+        asked = kind != "artist"  # artists follow from their albums and songs
+        linked = {i for (i,) in q(f"SELECT {kind}_id FROM source_link WHERE {kind}_id IS NOT NULL "
+                                  "AND source = 'musicbrainz' AND state = 'linked'")}
+        seen = defaultdict(Counter)
+        for i, uuid, mbid, owned in q(f"SELECT id, uuid, mbid, {owned_of.get(kind, 'owned')} FROM {kind} x"):
+            c = seen[owned]
+            c["all"] += 1
+            if i in linked or mbid:
+                c["linked"] += 1
+                continue
+            answer = by_group.get(i) if kind == "release_group" else answers.get((kind, uuid))
+            # An answer that says "linked" while no link stands: somebody took it back, or it was only the album's.
+            c["unasked" if answer is None else "linked but" if answer[0] == "linked" else answer[0]] += 1
+            c["often"] += answer is not None and answer[0] == "not_found" and answer[1] >= 3
+            if kind == "recording":
+                songs[owned].add(i)
+        for owned in (1, 0):
+            c = seen[owned]
+            rows.append([f"{kind} {'owned' if owned else 'seen'}", c["all"], pct(c["linked"], c["all"])]
+                        + ([c["not_found"], c["often"], c["review"], c["linked but"], c["unasked"]] if asked else ["–"] * 5))
+    table(["kind", "entities", "linked", "not found", "3 times or more", "in review", "link gone", "not asked"], rows)
+
+    print("\n== the songs without MusicBrainz: what is known of them")
+    known = {
+        "an ISRC": "isrc IS NOT NULL OR EXISTS (SELECT 1 FROM claim c WHERE c.recording_id = x.id AND c.field = 'isrc' "
+                   "AND c.superseded_at IS NULL)",
+        "in the catalogue": "EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = x.id AND l.source = 'catalogue' "
+                            "AND l.state = 'linked')",
+        "no length": "duration_ms IS NULL",
+        "another version": "ifnull(version, 'original') NOT IN ('original', 'unknown')",
+        "several artists": "(SELECT COUNT(*) FROM artist_credit_part p WHERE p.credit_id = x.credit_id) > 1",
+        "an artist linked": "EXISTS (SELECT 1 FROM artist_credit_part p JOIN source_link l ON l.artist_id = p.artist_id "
+                            "WHERE p.credit_id = x.credit_id AND l.source = 'musicbrainz' AND l.state = 'linked')",
+    }
+    of = {what: {i for (i,) in q(f"SELECT id FROM recording x WHERE {where}")} for what, where in known.items()}
+    rows = [["owned" if o else "seen", len(songs[o])] + [pct(len(of[w] & songs[o]), len(songs[o])) for w in known]
+            for o in (1, 0)]
+    table(["songs", "unlinked"] + list(known), rows)
+
+
 def holdout(q, path: str) -> None:
     print("\n== holdout audit (hand-labelled pairs)")
     linked = {}
@@ -195,6 +254,7 @@ def main() -> None:
     links(q)
     print("\n== automatic links a person lifted (\"this match is wrong\")")
     table(["source", "method", "lifted"], lifted(q))
+    unlinked(q)
     if a.labels:
         holdout(q, a.labels)
 

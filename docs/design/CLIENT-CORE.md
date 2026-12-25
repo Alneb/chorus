@@ -78,7 +78,8 @@ Every failure is classified once, in `api::Failure`. Everything that sends somet
 | Away | it asks again after 2 s, doubling to 30 s |
 
 While the server is away, reads aren't sent. Changes are still tried or queued, so a wrong verdict loses nothing. When
-the server is back, the outboxes are sent and a sync runs at once.
+the server is back, the outboxes are sent and a sync runs at once. After it, a song and queue edits that waited for the
+server are tried without waiting any longer.
 
 **An app says whose trouble it is:** this device has no network, chorus can't be reached, only the proxy in front of it
 answers, a login page answers instead, or chorus is there and says itself what failed (a streaming service that limits
@@ -191,6 +192,7 @@ Every edit is applied to `local` at once, and one edit at a time is sent to `POS
   are renamed, and playback goes on.
 - **A restart keeps the pending edits:** they are in the mirror's `queue_pending` row.
 - **An edit whose answer was lost** counts as confirmed when the server's queue already holds its songs.
+- **An edit refused because the sign-in ended** waits, and goes out as soon as the server lets the queue be read again.
 
 ## AudioBackend
 
@@ -597,6 +599,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | Pins | albums, artists, playlists, songs and your loved songs; kept until you unpin them |
 | Smart cache | the next 5 songs of the queue and what played lately; on by default |
 | Limit of the smart cache | 2 GB unless you choose 1, 5, 10, 20 or 50 GB; the least recently played go first |
+| Room left on the device | 500 MB stay free. Songs of the smart cache go for it first; then nothing downloads until there is room, and the Downloads screen says so |
 | Format | Opus at 192 (default), 128 or 64 kbit/s |
 | Downloads at a time | 2, on any network |
 

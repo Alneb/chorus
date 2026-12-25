@@ -87,9 +87,10 @@ impl QueueRemote for Api {
 }
 
 /// What the player is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Transport {
     /// Nothing is current.
+    #[default]
     Idle,
     /// Finding or opening the current entry.
     Loading,
@@ -100,7 +101,7 @@ pub enum Transport {
 }
 
 /// What a UI renders.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub queue: Arc<Queue>,
     pub transport: Transport,
@@ -156,6 +157,8 @@ pub enum Command {
     /// The session: whether another endpoint is the active player. While it is and nothing plays
     /// here, edits only edit the queue (the active player follows it); `Play` still plays here.
     OtherPlayer(bool),
+    /// The session: the server answered. What waits for it is asked for now, not when its wait is over.
+    ServerAnswers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -222,19 +225,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
     let (tx, rx) = mpsc::channel(64);
     let (resolved_tx, resolved_rx) = mpsc::unbounded_channel();
     let (queue_tx, queue_rx) = mpsc::unbounded_channel();
-    let first = Snapshot {
-        queue: Arc::new(Queue::default()),
-        transport: Transport::Idle,
-        position: Position(0),
-        position_at: parts.clock.monotonic(),
-        speed: Speed::default(),
-        length: None,
-        volume: Volume::default(),
-        error: None,
-        pending_edits: 0,
-        picked: None,
-        failures: 0,
-    };
+    let first = Snapshot { position_at: parts.clock.monotonic(), ..Snapshot::default() };
     let (snap_tx, snap_rx) = watch::channel(first);
     let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
     let actor = Actor {
@@ -368,7 +359,7 @@ struct Actor {
     /// A newer server queue that arrived while an intent was in flight (adopting it then could
     /// replay an intent the server had already applied).
     stash: Option<Queue>,
-    /// The server refused our credentials: stop sending until restart.
+    /// The server refused our credentials: nothing is sent until it has let us read its queue again.
     hold: bool,
     /// Whether a retry of the queue's edits is scheduled.
     retry: bool,
@@ -729,6 +720,7 @@ impl Actor {
                 self.begin(at, play).await;
             }
             Command::OtherPlayer(other) => self.other_plays(other).await,
+            Command::ServerAnswers => self.wait_no_more(),
         }
         Ok(())
     }
@@ -774,6 +766,12 @@ impl Actor {
         match self.transport {
             Transport::Playing => {}
             Transport::Loading => self.want(true).await,
+            Transport::Paused if self.current.as_ref().is_some_and(|c| !c.loaded) => {
+                // It broke off, or never came ([`Self::rest`]): asked for again where it waits.
+                (self.paused_at, self.error) = (None, None);
+                self.want(true).await;
+                self.load_again(self.position(), Duration::ZERO);
+            }
             Transport::Paused => {
                 let paused = self.paused_at.take().map(|since| self.clock.monotonic().saturating_sub(since));
                 if paused.is_some_and(|p| p >= STALE) && self.preload.take().is_some_and(|p| p.handed) {

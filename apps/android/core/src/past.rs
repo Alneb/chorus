@@ -47,8 +47,12 @@ impl Chorus {
     /// Play it again, from the song it was at. What plays now is remembered in its turn.
     pub async fn go_back_to(self: Arc<Self>, queue: i64) -> Result<(), Trouble> {
         let live = self.signed_in()?;
+        let start = live.starts.begin();
         self.on_core(async move {
             let past = live.session.client.api().past_queue(queue).await.map_err(Trouble::of)?;
+            if !start.is_last() {
+                return Ok(());
+            }
             let now = live.snapshots.borrow().queue.clone();
             let at = usize::try_from(past.start).ok();
             live.ask(Ask::Edit(steer::start(&now, past.source, past.tracks, at, None)));

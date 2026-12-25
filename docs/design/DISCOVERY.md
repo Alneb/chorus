@@ -992,7 +992,6 @@ Each person connects their own account and gets what they bought into their own 
   song.
 - An artist whose page at YouTube Music isn't known here yet can become a second one when a song is found by a name in
   another script. Pages are learned as songs are found.
-- A song of the history isn't compared with the track list of the album it names [G-170].
 - Missing songs and wanted albums aren't downloaded by themselves [G-175].
 - Albums and artists of the services can be found and opened in Subsonic and Jellyfin apps, but not loved there [G-179].
 - YouTube Music's related artists are known only of artists whose page was read for something else.

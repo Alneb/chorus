@@ -326,7 +326,11 @@ impl Chorus {
             let info = match &place {
                 Place::Album { id } => api.release_group_info(id.parse().map_err(Trouble::of)?).await,
                 Place::Artist { id } => api.artist_info(id.parse().map_err(Trouble::of)?).await,
-                Place::Song { id } => api.recording_info(id.parse().map_err(Trouble::of)?).await,
+                Place::Song { id } => {
+                    // The phone knows a song by its track; the story is its recording's.
+                    let song = recording(&live, id.parse().map_err(Trouble::of)?);
+                    api.recording_info(song.ok_or_else(|| Trouble::of("This song isn’t known here yet."))?).await
+                }
                 _ => return Ok(None),
             };
             Ok(about(&live.shelf(), info.map_err(Trouble::of)?))

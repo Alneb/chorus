@@ -8,6 +8,7 @@
   import { identify, itIsRight, linkText } from "../listening";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
+  import { begun } from "../player/latest";
   import { router } from "../router.svelte";
   import { chooseGuess, guessed, trackOf } from "../song";
   import { standing } from "../standing.svelte";
@@ -74,8 +75,10 @@
       return;
     }
     looking = l.id;
+    const still = then === "play" ? begun() : undefined;
     try {
       const { track, offers } = await identify(l.key);
+      if (still?.() === false) return;
       if (track !== null && track !== undefined) {
         if (then === "open") router.go({ page: "song", id: track.recording });
         else player.play({ kind: "tracks" }, [track.id]);
@@ -87,6 +90,7 @@
         return;
       }
       const guess = await placed(best);
+      if (still?.() === false) return;
       player.play({ kind: "tracks" }, [guess.id]);
       notices.say(`Playing the best guess: “${guess.title}” by ${guess.artist}.`, itIsRight(l.key, guess));
     } finally {

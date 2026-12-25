@@ -7,7 +7,7 @@
 //! **Recordings**, in order:
 //! 1. both carry MusicBrainz ids and share none → distinct (MusicBrainz already split them);
 //! 2. a shared MBID → merge, and so when both were found to be one MusicBrainz recording (by an album's
-//!    track list or an ISRC, never by name alone);
+//!    track list or an ISRC, never by name alone), or one was found to be the one the other's tag names;
 //! 3. a shared ISRC → merge, unless the lengths are more than [`SAME_ISRC_MS`] apart (one-way key: the same
 //!    ISRC is the same recording, a different ISRC proves nothing);
 //! 4. different artists, cores or versions → distinct; on one release together at two places →
@@ -27,9 +27,10 @@
 //!    The credits needn't name the same people: "Song (feat. B)" by A is "Song" by A and B (owner,
 //!    2026-12-23). Both must start with the same artist, name no guest against the other
 //!    ([`crate::guests`]), be the plain take, and run within [`SAME_LENGTH_MS`]. A title that names the
-//!    guest, one album or a single tells that only the credit differs; without any of these a singer beside
-//!    the same singer with an orchestra is a question. Guests who disagree keep two songs apart even where
-//!    the credits are equal: "(feat. B)" and "(feat. C)";
+//!    guest (also as "(with B)", where the credit names B: [`less_guest`]), one album or a single tells
+//!    that only the credit differs; without any of these a singer beside the same singer with an orchestra
+//!    is a question. Guests who disagree keep two songs apart even where the credits are equal:
+//!    "(feat. B)" and "(feat. C)";
 //!    A title in two scripts ("雨 - Ame") names the song that is only "雨" or only "Ame" elsewhere, and one with
 //!    an upload's words ("Rain (Official Audio)", "Topic - Rain") the song without them, for the plain
 //!    take and within [`SAME_LENGTH_MS`];
@@ -56,19 +57,23 @@
 //!    one is only on a single named after the song, which is how an upload is filed;
 //! 9. otherwise within [`REVIEW_LENGTH_MS`] → review; further apart → distinct (*Red* 388 s vs
 //!    375 s are different mixes);
-//! 10. a length unknown (Bandcamp tells none): on an album of one name → merge, on others →
-//!     distinct. Nobody can answer without hearing both, and most were concerts and covers (39 of the
-//!     owner's 63 questions). With no album known either → review.
+//! 10. a length unknown (Bandcamp tells none): on an album of one name → merge (of two that are only on
+//!     concert albums it doesn't matter which name says "(Live)"), on others → distinct. Nobody can answer
+//!     without hearing both, and most were concerts and covers (39 of the owner's 63 questions). With no
+//!     album known either → review.
 //!
 //! **Release groups** (editions of one album): a shared release-group MBID merges, two different
 //! ones never do; otherwise the album artists and title cores must agree, and then shared
-//! recordings or an edition word merge. Another version ("(Live)", "(… Remix)", "(Taylor's Version)")
-//! without either is another album. Two plain equal titles go to review ("Peter Gabriel" is four
-//! different albums), and so does an album called like its artist beside a "(Deluxe Edition)" of it: such
-//! a name says only who plays, never which album it is (owner, 2026-12-23: two albums of a band, both
-//! called like the band, stood as one). A stream whose service named no album is filed as a single called
-//! like the song. That is no album: unless it is about as long as a song of the other, where it may be
-//! that song, nobody is asked about it.
+//! recordings or an edition word merge. A source that names no album artist gives the album the artists of
+//! its song, guests too, and shops print "- Single" or "(Original Soundtrack)" behind the name: where only
+//! that differs, the songs they share have to be more than half of the larger one, or, under one title, all
+//! of the smaller one. They never lead to a question, and "- Single" is never "- EP". Another version
+//! ("(Live)", "(… Remix)", "(Taylor's Version)") without either is another album. Two plain equal titles go
+//! to review ("Peter Gabriel" is four different albums), and so does an album called like its artist beside
+//! a "(Deluxe Edition)" of it: such a name says only who plays, never which album it is (owner, 2026-12-23:
+//! two albums of a band, both called like the band, stood as one). A stream whose service named no album is
+//! filed as a single called like the song. That is no album: unless it is about as long as a song of the
+//! other, where it may be that song, nobody is asked about it.
 
 use std::time::Duration;
 
@@ -92,7 +97,7 @@ pub const SAME_ISRC_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v6";
+pub const SCORER: &str = "rules-v7";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -390,6 +395,34 @@ fn album_behind<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameK
     (one && together(&a.releases, &b.releases) != Together::Nowhere && within_length(a, b)).then(|| name.clone())
 }
 
+/// The song's name where its title ends in "(with B)" and its credit names B: whom it is with, and no part of
+/// the name, as "(With You)" is.
+pub fn less_guest<A>(song: &RecordingFacts<A>) -> Option<NameKey> {
+    let (name, inside) = song.title.core().strip_suffix([')', ']'])?.rsplit_once(['(', '['])?;
+    let (with, whom) = inside.trim().split_once(' ')?;
+    let says = ["with", "con"].iter().any(|w| with.eq_ignore_ascii_case(w)) && song.guests.include(whom);
+    says.then(|| Title::parse(name).core_key()).filter(|name| !name.is_empty())
+}
+
+/// One title says "(with B)" behind the song's name and the other doesn't: the plain take, as long.
+fn guest_behind<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let (ours, theirs) = (less_guest(a), less_guest(b));
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original);
+    if (ours.is_none() && theirs.is_none()) || !plain || !within_length(a, b) {
+        return None;
+    }
+    let name = ours.unwrap_or_else(|| a.title.core_key());
+    (name == theirs.unwrap_or_else(|| b.title.core_key())).then_some(name)
+}
+
+/// One writes in two words what the other writes in one ("Big Foot", "Bigfoot"): the plain take, as long.
+fn broken_otherwise<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original);
+    let name = a.title.core_key();
+    let one = !name.is_empty() && name.joined() == b.title.core_key().joined();
+    (one && plain && within_length(a, b)).then_some(name)
+}
+
 fn within_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
     delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS)
 }
@@ -417,14 +450,17 @@ fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Optio
     if a.lead.is_none() || a.lead != b.lead || !plain || !within_length(a, b) {
         return None;
     }
-    let told = [a, b].iter().any(|r| !r.title.guests().is_empty() || r.is_single());
+    let told = [a, b].iter().any(|r| !r.title.guests().is_empty() || less_guest(r).is_some() || r.is_single());
     let one_album = album_in_common(a, b) || together(&a.releases, &b.releases) != Together::Nowhere;
     Some(if told || one_album { Credited::GuestLeftOut } else { Credited::MorePeople })
 }
 
 /// The same title core and version, by the same artists (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
-    let name = one_title(a, b).or_else(|| album_behind(a, b))?;
+    let name = one_title(a, b)
+        .or_else(|| album_behind(a, b))
+        .or_else(|| guest_behind(a, b))
+        .or_else(|| broken_otherwise(a, b))?;
     if !same_version(a, b) {
         return None;
     }
@@ -445,7 +481,9 @@ fn by_id<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Verdict, Ve
     if !a.mbids.is_empty() && !b.mbids.is_empty() {
         return Some((Verdict::Distinct, Vec::new()));
     }
-    if let Some(m) = shared(&a.linked, &b.linked) {
+    // One's tag may name what the other was found to be.
+    let found = shared(&a.linked, &b.linked).or_else(|| shared(&a.mbids, &b.linked));
+    if let Some(m) = found.or_else(|| shared(&a.linked, &b.mbids)) {
         return merge(0.97, Evidence::Mbid { value: m.clone() });
     }
     // One code given to two versions, or to two songs of a concert: the names and lengths decide.
@@ -503,7 +541,8 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
 
 /// Equal in name, a length unknown (rule 10).
 fn by_albums<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, text: Evidence) -> (Verdict, Vec<Evidence>) {
-    if shared(&a.albums, &b.albums).is_some() {
+    let concerts = a.heard_on == HeardOn::Live && b.heard_on == HeardOn::Live;
+    if shared(&a.albums, &b.albums).is_some() || (concerts && album_in_common(a, b)) {
         (Verdict::Merge { confidence: 0.8 }, vec![text, Evidence::AlbumTitle])
     } else if a.albums.is_empty() || b.albums.is_empty() {
         (Verdict::Review { confidence: 0.5 }, vec![text])
@@ -589,8 +628,12 @@ pub struct GroupFacts {
     pub mbid: Option<String>,
     /// The group credit's artist ids, sorted.
     pub artists: Vec<i64>,
+    /// The one the credit names first.
+    pub lead: Option<i64>,
     /// The title of one of its releases (the default edition's).
     pub title: Title,
+    /// The same without what sources print differently: the format ("- Single"), and that it is a soundtrack.
+    pub short: Title,
     /// Every recording on any of its releases, sorted.
     pub recordings: Vec<i64>,
     /// The lengths of those recordings; `None` where one isn't known.
@@ -616,15 +659,48 @@ pub fn judge_groups(a: &GroupFacts, b: &GroupFacts) -> (Verdict, Vec<Evidence>) 
         _ => {}
     }
     let core = a.title.core_key();
-    if a.artists != b.artists || core.is_empty() || core != b.title.core_key() {
-        return (Verdict::Distinct, Vec::new());
-    }
-    let text = Evidence::Text { core: core.into_string() };
+    let one_title = !core.is_empty() && core == b.title.core_key();
     let common = a.recordings.iter().filter(|r| b.recordings.binary_search(r).is_ok()).count();
-    if common > 0 {
-        return (Verdict::Merge { confidence: 0.95 }, vec![text, Evidence::SharedRecordings { count: common }]);
+    if a.artists == b.artists && one_title {
+        let text = Evidence::Text { core: core.into_string() };
+        if common > 0 {
+            return (Verdict::Merge { confidence: 0.95 }, vec![text, Evidence::SharedRecordings { count: common }]);
+        }
+        return by_album_name(a, b, text);
     }
-    by_album_name(a, b, text)
+    let (fewer, more) = (a.recordings.len().min(b.recordings.len()), a.recordings.len().max(b.recordings.len()));
+    let enough = common > 0 && (common * 2 > more || (one_title && common == fewer));
+    if enough && printed_otherwise(a, b) {
+        let text = Evidence::Text { core: a.short.core_key().into_string() };
+        return (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::SharedRecordings { count: common }]);
+    }
+    (Verdict::Distinct, Vec::new())
+}
+
+/// Whether one credit names everybody the other does.
+fn one_names_all(a: &GroupFacts, b: &GroupFacts) -> bool {
+    let all_in = |x: &GroupFacts, y: &GroupFacts| x.artists.iter().all(|i| y.artists.contains(i));
+    all_in(a, b) || all_in(b, a)
+}
+
+/// The format printed behind an album's name.
+fn format(g: &GroupFacts) -> Option<&'static str> {
+    let core = g.title.core_key();
+    ["single", "ep"].into_iter().find(|f| core.as_str().rsplit_once(' ').is_some_and(|(_, last)| last == *f))
+}
+
+/// Two albums that differ only in the guests their credits name, or in what their sources print behind the name.
+fn printed_otherwise(a: &GroupFacts, b: &GroupFacts) -> bool {
+    let name = a.short.core_key();
+    let one_name = !name.is_empty() && name == b.short.core_key() && a.short.version() == b.short.version();
+    let one_lead = a.artists == b.artists || (a.lead.is_some() && a.lead == b.lead);
+    let one_format = format(a).zip(format(b)).is_none_or(|(x, y)| x == y);
+    one_name && one_format && one_lead && one_names_all(a, b)
+}
+
+/// By one artist with other guests on each: never one album by way of a third that names none.
+pub fn album_guests_disagree(a: &GroupFacts, b: &GroupFacts) -> bool {
+    a.lead.is_some() && a.lead == b.lead && !one_names_all(a, b)
 }
 
 /// Two albums of one artist and name without a song in common.

@@ -39,7 +39,8 @@ impl Link {
             // Taken away again while the queue was on its way: nothing to start any more.
             Then::Start { epoch, .. } if self.seat != Seat::Player(epoch) => Ok(()),
             Then::Start { at, play, .. } => self.player(Command::TakeOver { at, play }).await,
-            Then::Play => self.play_current().await,
+            Then::Play { on } if on != self.connection => Ok(()),
+            Then::Play { .. } => self.play_current().await,
         }
     }
 

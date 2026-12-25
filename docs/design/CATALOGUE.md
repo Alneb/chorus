@@ -102,6 +102,7 @@ in it.
 - An artist is huge from 20,000 credited tracks ("Various Artists").
 - `track_fts` knows only the first artist of a track. **Why it is asked first from 1,000 tracks:** each track read is a
   place of its own on the disk. Mozart's took 26 s on a busy server.
+- A song's first three artists are tried in turn, and either name of a title in two scripts.
 - Never sort the full-text matches by `rank`: that scores every match, and a common word then takes seconds.
 - The first lookups after a start read from disk and take ten to a hundred times longer.
 

@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
+use chorus_domain::release::disc_folder;
 use chorus_store::{Store, StoreError};
 use tracing::warn;
 
@@ -132,14 +133,9 @@ fn rank_among(stems: &[&str], path: &Path) -> Option<(usize, usize)> {
     Some((stems.iter().position(|s| *s == stem)?, EXTS.iter().position(|e| *e == ext)?))
 }
 
-/// A disc's own folder: "CD1", "Disc 2", "disk-03" (a word, then only a number).
+/// A disc's own folder: "CD1", "Disc 2", "disk-03".
 fn is_disc_folder(folder: &Path) -> bool {
-    let Some(name) = folder.file_name().and_then(|n| n.to_str()) else { return false };
-    let lower = name.to_lowercase();
-    let number = ["cd", "disc", "disk"].iter().find_map(|w| lower.strip_prefix(w));
-    number
-        .map(|n| n.trim_start_matches([' ', '-', '_', '.']))
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    folder.file_name().and_then(|n| n.to_str()).and_then(disc_folder).is_some()
 }
 
 #[cfg(test)]

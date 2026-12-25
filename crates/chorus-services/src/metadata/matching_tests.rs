@@ -6,8 +6,12 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::DurationMs;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::lookup::{
+    Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
+};
+use chorus_metadata::model::{
+    ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, Share, Source,
+};
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{Actor, Decision, SourceLink, Store};
@@ -34,8 +38,14 @@ struct Scripted {
     together: AtomicU32,
     /// The album is by somebody else there.
     of_another: bool,
+    /// What that somebody's own record says they are called too.
+    called: Option<&'static str>,
+    /// The search finds the album by its artist's id only.
+    by_artist_id: bool,
     /// The question by our tracks' ids finds this many collections, never the album.
     collections: u32,
+    /// The album goes by another name there, and only this barcode finds it.
+    barcode: Option<&'static str>,
 }
 
 fn reference(kind: RecordKind, id: &str) -> RecordRef {
@@ -55,8 +65,9 @@ impl Scripted {
         Record {
             reference: reference(RecordKind::Release, R),
             facts: Facts {
-                title: Some("Untrue".into()),
+                title: Some(if self.barcode.is_some() { "アントゥルー" } else { "Untrue" }.into()),
                 artists: vec![artist.into()],
+                barcode: self.barcode.map(str::to_owned),
                 track_count: u32::try_from(self.tracks.len()).ok(),
                 ..Facts::default()
             },
@@ -75,6 +86,22 @@ impl Scripted {
                 related(Related::CreditedArtist, RecordKind::Artist, A, artist),
             ],
             payload: "kept".into(),
+        }
+    }
+
+    /// The record of who it is by there.
+    fn artist(&self) -> Record {
+        let called =
+            |name: &str| Stated { field: FieldId::Artist(ArtistField::Alias), value: name.into(), share: Share::FULL };
+        let facts = Facts { title: Some("Somebody Else".into()), ..Facts::default() };
+        let stated = self.called.iter().map(|n| called(n)).collect();
+        Record {
+            reference: reference(RecordKind::Artist, A),
+            facts,
+            tracks: vec![],
+            stated,
+            related: vec![],
+            ..self.album()
         }
     }
 
@@ -100,29 +127,44 @@ impl MetadataSource for Scripted {
         Source::MusicBrainz
     }
     fn capabilities(&self) -> Capabilities {
-        Capabilities { kinds: &[RecordKind::Release], by_isrc: false, by_barcode: false, text_search: true }
+        let kinds: &'static [RecordKind] =
+            if self.by_artist_id { &[RecordKind::Release, RecordKind::Artist] } else { &[RecordKind::Release] };
+        Capabilities { kinds, by_isrc: false, by_barcode: false, text_search: true }
     }
     async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
         self.answer()?;
+        if r.kind == RecordKind::Artist {
+            return Ok(self.called.map(|_| self.artist()));
+        }
         self.fetched.fetch_add(1, Ordering::Relaxed);
         let album = || if r.external_id() == R { self.album() } else { self.collection(r.external_id()) };
         Ok((r.kind == RecordKind::Release).then(album))
     }
-    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
-        Ok(self.album())
+    fn decode(&self, r: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(if r.kind == RecordKind::Artist { self.artist() } else { self.album() })
     }
     async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
         self.answer()?;
         self.searched.fetch_add(1, Ordering::Relaxed);
+        if q.kind == RecordKind::Artist {
+            return Ok(vec![self.artist()]);
+        }
+        if self.by_artist_id && q.facts.artist_mbids != [A] {
+            return Ok(vec![]);
+        }
         if self.collections > 0 && !q.tracks.is_empty() {
             let id = |n| format!("55555555-5555-4555-8555-{n:012}");
             return Ok((0..self.collections).map(|n| self.collection(&id(n))).collect());
         }
         Ok(vec![Record { tracks: vec![], ..self.album() }])
     }
-    async fn candidates_of_any(&self, _: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
+    async fn candidates_of_any(&self, asked: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
         self.answer()?;
         self.together.fetch_add(1, Ordering::Relaxed);
+        let coded = asked.iter().any(|q| q.facts.barcode.as_deref() == self.barcode);
+        if self.by_artist_id || !coded {
+            return Ok(Some(vec![]));
+        }
         Ok(Some(vec![Record { tracks: vec![], ..self.album() }]))
     }
 }
@@ -231,6 +273,49 @@ async fn a_streamed_song_finds_its_album() {
     }
 }
 
+/// MusicBrainz has the album under another name. The catalogue knows the streamed song, and by that the barcode of the
+/// album of ours: it is asked for in the same request as the name, and tells the edition too. The barcode of an album
+/// of another name, such as another edition, isn't ours.
+#[tokio::test]
+async fn a_streamed_album_is_found_by_the_catalogues_barcode() {
+    const TRACK: &str = "4aawyAB9vmqN3uQ7FjRGTy";
+    for (album_there, linked) in [("Untrue", 1), ("Untrue (Deluxe Edition)", 0)] {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let placed = tx
+            .materialise_stream(&chorus_store::NewStream {
+                stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+                title: "Near Dark".into(),
+                artists: vec![chorus_store::testutil::artist("Burial")],
+                album: Some("Untrue".into()),
+                year: None,
+                duration: Some(DurationMs(200_000)),
+                place: chorus_store::TrackPlace::default(),
+            })
+            .await
+            .unwrap();
+        let track = RecordRef::new(Source::Catalogue, RecordKind::Track, TRACK).unwrap();
+        let (entity, id) = (EntityKind::Recording, placed.recording.raw());
+        let link = SourceLink { entity, id, record: track.clone(), method: LinkMethod::Text, confidence: 0.9 };
+        tx.link_unjournaled(&link).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let facts =
+            Facts { release_title: Some(album_there.into()), barcode: Some("666017173023".into()), ..Facts::default() };
+        let record =
+            Record { reference: track, facts, tracks: vec![], stated: vec![], related: vec![], payload: "{}".into() };
+        let source = Arc::new(Scripted { tracks: same(), barcode: Some("666017173023"), ..Scripted::default() });
+        let catalogue = Arc::new(super::fixed::FixedSource { record });
+        let metadata = Metadata::new(store.clone(), vec![source.clone(), catalogue]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.editions), (1, linked, linked), "{album_there}: {r:?}");
+        // The name and the barcode share a request; the name alone has none to share it with.
+        assert_eq!(source.together.load(Ordering::Relaxed), linked, "{album_there}");
+        let edition = store.source_links(EntityKind::Release, 1).await.unwrap();
+        assert_eq!(edition.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(R), "{album_there}");
+    }
+}
+
 /// The same album by somebody else: a person is asked, and nothing is linked.
 #[tokio::test]
 async fn a_doubtful_album_becomes_one_question() {
@@ -241,6 +326,43 @@ async fn a_doubtful_album_becomes_one_question() {
     assert_eq!((r.asked, r.linked, r.reviews), (1, 0, 1), "{r:?}");
     assert_eq!(store.open_reviews().await.unwrap(), 1);
     assert_eq!(store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap(), vec![]);
+}
+
+/// MusicBrainz writes the artist in another script: their own record there says that they are ours too, and nobody is
+/// asked. One who isn't called so stays a question.
+#[tokio::test]
+async fn an_artist_of_another_name_there_is_known_by_their_own_record() {
+    for (called, linked) in [("burial", 1), ("Burials", 0)] {
+        let (_, _, store, _dir) = setup(vec![]).await;
+        let source =
+            Arc::new(Scripted { tracks: same(), of_another: true, called: Some(called), ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 1 - linked), "{called}: {r:?}");
+        let artist = store.source_links(EntityKind::Artist, 1).await.unwrap();
+        assert_eq!(artist.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(A), "{called}");
+    }
+}
+
+/// The search knows an album only by the name MusicBrainz writes its artist in: who else is called as ours is asked
+/// once, and the album found by their id. Nobody of our name is asked for twice.
+#[tokio::test]
+async fn an_album_is_found_by_an_artist_of_another_name_there() {
+    for (called, linked) in [("burial", 1), ("Burials", 0)] {
+        let (_, _, store, _dir) = setup(vec![]).await;
+        let source = Arc::new(Scripted {
+            tracks: same(),
+            of_another: true,
+            called: Some(called),
+            by_artist_id: true,
+            ..Scripted::default()
+        });
+        let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{called}: {r:?}");
+        let kept = store.lookup_is_kept(Source::MusicBrainz, "called:burial").await.unwrap();
+        assert_eq!(kept, linked == 0, "{called}: only a name nobody has is remembered");
+    }
 }
 
 /// One song of another length (a remix, another master) doesn't make the album a question.

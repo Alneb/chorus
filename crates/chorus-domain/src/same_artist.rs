@@ -2,7 +2,9 @@
 //!
 //! The library finds an artist by [`NameKey`], which keeps accents and word breaks: two people may be told
 //! apart by nothing else. So one source's "Joaquín" and another's "Joaquin" make two rows. Here they are
-//! compared again, by a name without either, and joined where something besides the name says so:
+//! compared again, by a name without either, and joined where something besides the name says so. The same
+//! words in another order ("Bach, Johann Sebastian"), or with another "and" between them ("Fito & Fitipaldis",
+//! "Fito y Fitipaldis"), are alike too, but are never a question by themselves:
 //!
 //! 1. MusicBrainz has one artist for both (its id in a tag, or found by an album's track list or an ISRC,
 //!    never by name). Names that aren't alike ("Rhapsody", "Rhapsody of Fire") are a question then: an
@@ -10,7 +12,8 @@
 //!    that artist (a former name, another script);
 //! 2. two different ones there → two artists;
 //! 3. a song of one title and length ([`REVIEW_LENGTH_MS`]), or an album of one title, by both. An album
-//!    called like the artist or a "Greatest Hits" is no such sign;
+//!    called like the artist or a "Greatest Hits" is no such sign. It tells as much of two names that aren't
+//!    alike when MusicBrainz lists one of them for the artist called the other;
 //! 4. MusicBrainz knows one of them, lists the other's name for it, and the two names are in different scripts
 //!    ("加藤達也", "Tatsuya Kato") → one artist. The name must be long enough to be somebody's own ([`tells_whom`]),
 //!    and one that another artist here goes by too is left out before ([`ArtistFacts::goes_by`]);
@@ -37,6 +40,17 @@ fn unmarked(name: &str) -> String {
 /// An artist's name without accents or word breaks: what is compared, never how one is found.
 pub fn loose_name(name: &str) -> String {
     unmarked(name).split(' ').collect()
+}
+
+/// The words of an artist's name in one order, without what joins them; empty for a name of one word.
+pub fn words_of(name: &str) -> String {
+    const BETWEEN: [&str; 6] = ["and", "y", "e", "et", "und", "the"];
+    let whole = unmarked(name);
+    let last = whole.split(' ').count() - 1;
+    let words = whole.split(' ').enumerate().filter(|(i, w)| *i == 0 || *i == last || !BETWEEN.contains(w));
+    let mut words: Vec<&str> = words.map(|(_, w)| w).collect();
+    words.sort_unstable();
+    if words.len() < 2 { String::new() } else { words.join(" ") }
 }
 
 /// What the library knows about one artist.
@@ -114,6 +128,12 @@ fn listed_name<'a>(known: &ArtistFacts, other: &'a ArtistFacts) -> Option<&'a St
     if other.mbids.is_empty() { other.names.iter().find(listed) } else { None }
 }
 
+/// The name of `other` that MusicBrainz lists for `known`, however many are called so.
+fn also_called<'a>(known: &ArtistFacts, other: &'a ArtistFacts) -> Option<&'a String> {
+    let listed: Vec<String> = known.goes_by.iter().map(|n| loose_name(n)).collect();
+    other.names.iter().find(|n| listed.contains(&loose_name(n)))
+}
+
 /// What a source's names for one artist say of these two, of whom MusicBrainz knows one at most.
 fn told_by_a_name(a: &ArtistFacts, b: &ArtistFacts, alike: bool) -> Option<(Verdict, Vec<Evidence>)> {
     let scripts = in_two_scripts(a, b);
@@ -131,7 +151,7 @@ fn told_by_a_name(a: &ArtistFacts, b: &ArtistFacts, alike: bool) -> Option<(Verd
 /// Are these two one artist? (Rules in the module docs.)
 pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence>) {
     const NO: (Verdict, Vec<Evidence>) = (Verdict::Distinct, Vec::new());
-    let alike = any_in_common(&a.names, &b.names, loose_name);
+    let alike = any_in_common(&a.names, &b.names, loose_name) || any_in_common(&a.names, &b.names, words_of);
     if a.told_apart || b.told_apart {
         return NO;
     }
@@ -149,10 +169,13 @@ pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence
     if let Some(said) = told_by_a_name(a, b, alike) {
         return said;
     }
-    if !alike {
+    let text = if alike {
+        Evidence::Text { core: a.names.first().map(|n| loose_name(n)).unwrap_or_default() }
+    } else if let Some(value) = also_called(a, b).or_else(|| also_called(b, a)) {
+        Evidence::Claim { source: Source::MusicBrainz, value: value.clone() }
+    } else {
         return NO;
-    }
-    let text = Evidence::Text { core: a.names.first().map(|n| loose_name(n)).unwrap_or_default() };
+    };
     let songs = songs_in_common(a, b);
     if songs > 0 {
         return (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::SharedRecordings { count: songs }]);
@@ -257,6 +280,37 @@ mod tests {
         assert_eq!(judge(&known(own.clone(), "x"), &known(english.clone(), "y")), Verdict::Distinct);
         let told = ArtistFacts { told_apart: true, ..own };
         assert_eq!(judge(&told, &english), Verdict::Distinct, "a person said so");
+    }
+
+    #[test]
+    fn the_same_words_otherwise_joined_need_a_song_of_both() {
+        for (a, b) in [
+            ("Johann Sebastián Farol", "Farol, Johann Sebastian"),
+            ("Kato Hana", "Hana Kato"),
+            ("Marea & Niebla", "Marea y Niebla"),
+            ("Leo and the Lanterns", "Leo & Lanterns"),
+        ] {
+            let by = |name: &str| artist(name, &[("Harbour", 200_000)]);
+            assert!(matches!(judge(&by(a), &by(b)), Verdict::Merge { .. }), "{a} / {b}");
+            assert_eq!(judge(&by(a), &artist(b, &[("Harbour", 260_000)])), Verdict::Distinct, "{a} / {b}: no question");
+            let one = |name: &str| known(artist(name, &[]), "x");
+            assert!(matches!(judge(&one(a), &one(b)), Verdict::Merge { .. }), "{a} / {b}: MusicBrainz has one");
+            assert_eq!(judge(&known(by(a), "x"), &known(by(b), "y")), Verdict::Distinct, "{a} / {b}: it has two");
+        }
+        let by = |name: &str| artist(name, &[("Harbour", 200_000)]);
+        for (a, b) in [("Ana Leo", "Ana Marta"), ("Leo", "Leo Leo"), ("The Lanterns", "Lanterns and Leo")] {
+            assert_eq!(judge(&by(a), &by(b)), Verdict::Distinct, "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn a_former_name_musicbrainz_lists_is_the_same_artist_with_a_song_of_both() {
+        let songs = [("Harbour", 200_000)];
+        let now = ArtistFacts { goes_by: vec!["Los Faroles".into()], ..known(artist("Marea Alta", &songs), "x") };
+        assert!(matches!(judge(&now, &artist("Los Fároles", &songs)), Verdict::Merge { .. }));
+        assert_eq!(judge(&now, &artist("Los Fároles", &[("Harbour", 260_000)])), Verdict::Distinct, "by a name alone");
+        assert_eq!(judge(&now, &artist("Los Niños", &songs)), Verdict::Distinct, "not a name of theirs");
+        assert_eq!(judge(&now, &known(artist("Los Fároles", &songs), "y")), Verdict::Distinct, "MusicBrainz has two");
     }
 
     #[test]

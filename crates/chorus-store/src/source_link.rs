@@ -388,6 +388,22 @@ impl WriteTx {
         Ok(())
     }
 
+    /// chorus asks `source` for albums and songs in a better way than before, named `way`: those it didn't have are
+    /// due again, once. How often each was missed stays, and with it the wait after the next miss.
+    pub async fn ask_anew(&mut self, source: Source, way: &str) -> Result<u64> {
+        let due = sqlx::query(
+            "UPDATE lookup_cache SET check_again_at = 0
+             WHERE source = ? AND outcome = 'not_found' AND (query_key BETWEEN 'recording:' AND 'recording;'
+                   OR query_key BETWEEN 'release:' AND 'release;')",
+        )
+        .bind(source.as_str())
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        self.put_lookup(source, way, LookupAnswer::Linked).await?;
+        Ok(due)
+    }
+
     // ───────────── rows ─────────────
 
     async fn link_event(&mut self, payload: &Value, why: &Decision) -> Result<i64> {
@@ -730,6 +746,19 @@ pub struct SourceCounts {
 }
 
 impl Store {
+    /// Whether what `source` answered to this question still holds: it isn't to be asked again yet.
+    pub async fn lookup_is_kept(&self, source: Source, key: &str) -> Result<bool> {
+        let kept = sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM lookup_cache WHERE source = ? AND query_key = ? AND (outcome <> 'not_found' OR check_again_at > ?)",
+        )
+        .bind(source.as_str())
+        .bind(key)
+        .bind(crate::now().0)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(kept.is_some())
+    }
+
     /// Links, refusals, kept records and open questions per source.
     pub async fn source_counts(&self) -> Result<Vec<SourceCounts>> {
         let rows = sqlx::query!(

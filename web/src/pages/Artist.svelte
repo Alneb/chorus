@@ -7,6 +7,7 @@
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
   import { player } from "../lib/player";
+  import { begun } from "../lib/player/latest";
   import { href, type Route } from "../lib/router.svelte";
   import { tieName } from "../lib/ties";
   import { unanswered } from "../lib/trouble";
@@ -51,7 +52,9 @@
   });
 
   async function play(albums: readonly Mine[], shuffled: boolean): Promise<void> {
+    const still = begun();
     const pages = await Promise.all(albums.map((a) => album(a.id)));
+    if (!still()) return;
     const tracks = pages.flatMap((p) => p.tracks);
     learn(tracks);
     const ids = tracks.map((t) => t.id);

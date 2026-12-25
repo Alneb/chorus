@@ -22,6 +22,12 @@ pub(super) struct GroupPage {
 }
 
 #[derive(Debug, Deserialize)]
+pub(super) struct ArtistPage {
+    #[serde(default)]
+    pub(super) artists: Vec<Artist>,
+}
+
+#[derive(Debug, Deserialize)]
 pub(super) struct RecordingPage {
     pub(super) count: Option<usize>,
     #[serde(default)]

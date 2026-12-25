@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
     val model = ChorusApp.model
     setContent { App(model) }
     if (savedInstanceState == null) {
-      asked(intent)
+      // Opened again from the recent apps, it still has what it was first opened with: that was done then.
+      if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) asked(intent)
       lifecycleScope.launch(Dispatchers.IO) { offerShortcuts(applicationContext) }
     }
     lifecycleScope.launch {

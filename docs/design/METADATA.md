@@ -193,14 +193,29 @@ it, so decisions of different rules can be told apart.
 tracks' ISRCs, then title and artist. At most five full records are read per edition, and at most two of them only because
 they hold our tracks under another title: a famous song is on dozens of collections.
 
+A streamed album is asked about by name and, in the same request, by the barcode that the [catalogue file](CATALOGUE.md)
+gives for a song of it on an album of the very same name. That finds an album MusicBrainz names in another script, and
+tells which edition the stream is of.
+
 | Outcome | When | Effect |
 |---|---|---|
-| Sure | An id in the tags says so; ISRCs agree on at least half of the tracks; or title and artists agree with every track, with half of the tracks, or with one shared id | Linked, as one event you can undo |
+| Sure | An id in the tags says so; ISRCs agree on at least half of the tracks; the barcode and every track agree; or title and artists agree with every track, with half of the tracks, or with one shared id | Linked, as one event you can undo |
 | Doubtful | Less than that, but the titles agree, or all our tracks do and they are three or more | One question in the review inbox |
 | Nothing | No candidate fits | Asked again later, with a longer wait each time |
 
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
-tells the editions apart.
+tells the editions apart; then it alone names the recordings. While it isn't known, a song that two editions give
+different recordings stays without one.
+
+Two titles are compared, and looked for, without their decorations, without the format a shop prints ("- Single", "EP")
+and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack".
+"Vol. 2" and "Volume II" are one, as "Pt. 1" and "Part One" are.
+"(Album Version)", "(Original Mix)" and the like, in several languages, say only that this is the plain take.
+
+Artists are looked for by name and by their MusicBrainz ids where they are known. When an album agrees with ours but is
+by somebody of another name, that artist's own record is read: if it lists our name, the two are one artist written in
+two ways, and nobody is asked. When nothing is found by our artist's name, MusicBrainz is asked once who else is
+called so, and the album or the song is looked for by their ids.
 
 **Songs on their own** are looked for by ISRC, then by artist and title, then by an ISRC that a match told (§8.2). Most
 streams tell no ISRC, so the local catalogue's is asked with when it knows the song. One is linked only when a single
@@ -209,6 +224,8 @@ asked of a person otherwise.
 
 - A title in two scripts ("雨 - Ame"), as YouTube Music writes many, is looked for by either name: MusicBrainz has only one
   of them. A song on an album fits by one of its names too, when the lengths agree.
+- MusicBrainz has a famous song hundreds of times and answers with a hundred at most, so it is asked only for those about
+  as long as ours.
 - What an upload adds to a title, such as "(Official Video)", isn't searched for.
 - Without a length a song is never linked by its name. Once its length is learned (Bandcamp's come from the song's page),
   the song and its album are looked for again at once.
@@ -267,6 +284,8 @@ no claim accounts for. What a later row leaves out stays as it was told before.
 - MusicBrainz and the catalogue file are asked by at most two told ISRCs, last of all and only when nothing else found the
   song. MusicBrainz is asked about several songs in one request. The ISRC proves nothing: the record must fit by title,
   artist and length as one found by name must, so a wrong ISRC finds nothing. An unknown length doesn't fit.
+- A song asked about in vain waits one to eight weeks for its next question. An id told since makes it due at once, at
+  most once a day.
 
 A link that rests on such an id is trusted at most 0.9:
 
@@ -440,6 +459,7 @@ Every option can also be set by environment or in the settings file; see [Deploy
 | Pass | Again after |
 |---|---|
 | Matching editions | A longer wait after each miss |
+| Who an artist is, by their page | A longer wait after each miss; 100 per pass |
 | Reading linked records again | 90 days, ten per pass |
 | Texts and pictures | 30 days for a record that is asked for; a week, then longer, for "nothing found" |
 | Files without tags | A week for one nobody knows, then longer; 25 per pass |
@@ -454,7 +474,7 @@ All passes stop with the server and continue where they were.
 |---|---|
 | A service says "wait" | Left alone for the time it names |
 | A service is down | The pass ends for that source; the others go on. Nothing is stored |
-| A service has nothing | Remembered in `lookup_cache`, asked again later |
+| A service has nothing | Remembered in `lookup_cache`, asked again later; albums and songs also once when a new version asks better, and when an artist of theirs gets their id there |
 | A record is gone | What it said stays |
 | A link is undone | The claims and pictures it brought go, and with them the links it led to |
 
@@ -490,8 +510,6 @@ A name in another script can be shown in Latin letters beside the original.
 - Metadata gives discovery no expected list of a song's versions [G-307]. A row's version is read from its own title and
   compared with the version that is wanted, which needs no list. MusicBrainz's list would take at least one more request
   for each song, and says too seldom which of its recordings is which version.
-- A song already asked about in vain is asked by an ISRC told since only when its next question is due, after one to eight
-  weeks.
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of
   `lookup_cache` [G-306].
 - The answers of several sources are combined only for [files without tags](TAGS-AND-RENAMER.md#files-without-tags)

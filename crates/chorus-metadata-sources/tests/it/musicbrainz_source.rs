@@ -220,16 +220,88 @@ async fn a_recordings_credits_are_read_with_its_relations() {
 async fn a_song_is_searched_by_either_name_of_its_title() {
     let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
     let s = source(&m);
-    for title in ["雨の夜 - Ame no Yoru", "Song (Official Video)", "Part - One"] {
+    for title in ["雨の夜 - Ame no Yoru", "Song (Official Video)", "Part - One", "Songs, Vol. 2"] {
         let facts = Facts { title: Some(title.into()), artists: vec!["Burial".into()], ..Facts::default() };
         let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
         s.candidates(&q, 5).await.unwrap();
     }
     let by = r#" AND (artist:"Burial" OR artistname:"Burial")"#;
     let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
-    let titles =
-        [r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#, r#"recording:"Song""#, r#"recording:"Part - One""#];
+    let titles = [
+        r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#,
+        r#"recording:"Song""#,
+        r#"recording:"Part - One""#,
+        r#"(recording:"Songs, Vol. 2" OR recording:"Songs, volume 2")"#,
+    ];
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
+}
+
+/// Streamed albums are asked for together, each by its name and its barcode.
+#[tokio::test]
+async fn names_and_barcodes_go_in_one_question() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"releases":[]}"#)).await;
+    let by_name = Facts { title: Some("Untrue".into()), artists: vec!["Burial".into()], ..Facts::default() };
+    let by_code = Facts { barcode: Some("666017173023".into()), ..Facts::default() };
+    let asked =
+        [by_name, by_code].map(|facts| Query { kind: RecordKind::Release, facts, tracks: Vec::new(), partial: true });
+    assert_eq!(source(&m).candidates_of_any(&asked).await.unwrap(), Some(vec![]));
+    let query = r#"(release:"Untrue" AND (artist:"Burial" OR artistname:"Burial")) OR (barcode:666017173023)"#;
+    assert_eq!(m.seen()[0].param("query").unwrap(), query);
+}
+
+/// A famous song is there hundreds of times: only those about as long as ours are asked for.
+#[tokio::test]
+async fn a_song_of_known_length_is_asked_for_by_it() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
+    let s = source(&m);
+    for ms in [240_000, 4_000] {
+        let facts = Facts {
+            title: Some("Marea".into()),
+            artists: vec!["Burial".into()],
+            length: Some(Length::millis(ms)),
+            ..Facts::default()
+        };
+        let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
+        s.candidates(&q, 5).await.unwrap();
+    }
+    let by = r#"recording:"Marea" AND (artist:"Burial" OR artistname:"Burial")"#;
+    let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
+    assert_eq!(asked, ["[234000 TO 246000]", "[0 TO 10000]"].map(|between| format!("{by} AND dur:{between}")));
+}
+
+/// An artist known by id is found under a name in another script too; what is no id never gets into the question.
+#[tokio::test]
+async fn an_artist_is_asked_for_by_the_id_known() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
+    let facts = Facts {
+        title: Some("Marea".into()),
+        artists: vec!["Hana Kato".into()],
+        artist_mbids: vec![ID.into(), "x OR artist:y".into()],
+        ..Facts::default()
+    };
+    let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
+    source(&m).candidates(&q, 5).await.unwrap();
+    let asked = format!(r#"recording:"Marea" AND (artist:"Hana Kato" OR artistname:"Hana Kato" OR arid:{ID})"#);
+    assert_eq!(m.seen()[0].param("query").unwrap(), asked);
+}
+
+/// The search of albums knows no other names of an artist; that of artists does.
+#[tokio::test]
+async fn an_artist_is_found_by_any_of_their_names() {
+    let m = Mock::start(|_| {
+        ok(&format!(
+            r#"{{"count":1,"offset":0,"artists":[{{"id":"{ID}","type":"Person","score":100,"name":"加藤花",
+              "sort-name":"Kato, Hana","aliases":[{{"sort-name":"Kato, Hana","name":"Hana Kato","locale":"en"}}]}}]}}"#
+        ))
+    })
+    .await;
+    let facts = Facts { title: Some("Hana Kato".into()), ..Facts::default() };
+    let q = Query { kind: RecordKind::Artist, facts, tracks: Vec::new(), partial: false };
+    let found = source(&m).candidates(&q, 5).await.unwrap();
+    assert_eq!(m.seen()[0].path, "/ws/2/artist");
+    assert_eq!(m.seen()[0].param("query").unwrap(), r#"alias:"Hana Kato" OR artist:"Hana Kato""#);
+    assert_eq!((found.len(), found[0].facts.title.as_deref()), (1, Some("加藤花")));
+    assert_eq!(found[0].values(FieldId::Artist(ArtistField::Alias)).collect::<Vec<_>>(), ["Hana Kato"]);
 }
 
 /// G-483: a disc id is on several releases; the disc's own barcode decides, else the official one with a cover.

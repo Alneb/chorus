@@ -75,12 +75,16 @@ fun RadioHead(here: RadioHere, radio: Radio) {
   val model = LocalModel.current
   val colours = LocalColours.current
   var open by rememberSaveable { mutableStateOf(false) }
-  // Sent once the finger rests.
+  // Sent once the finger rests, and shown until the server has answered: it would jump back meanwhile.
   var asked by remember { mutableStateOf<Radio?>(null) }
   LaunchedEffect(asked) {
     val to = asked ?: return@LaunchedEffect
     delay(350)
-    model.attempt { here.now = model.core.turnRadio(to.wander, to.fresh, to.language) }
+    try {
+      here.now = model.core.turnRadio(to.wander, to.fresh, to.language)
+    } catch (e: Trouble) {
+      model.said.value = e.said()
+    }
     asked = null
   }
   Column(Modifier.fillMaxWidth()) {

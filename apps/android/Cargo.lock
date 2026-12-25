@@ -433,6 +433,7 @@ dependencies = [
  "reqwest",
  "rtrb",
  "rubato",
+ "rustix",
  "serde",
  "serde_json",
  "sqlx",

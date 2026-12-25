@@ -7,6 +7,7 @@
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
+  import { begun } from "../lib/player/latest";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import DriveDisc from "../lib/ui/DriveDisc.svelte";
@@ -25,8 +26,9 @@
   const small = new MediaQuery("max-width: 720px");
 
   async function shuffle(): Promise<void> {
+    const still = begun();
     const { from, tracks } = await everything();
-    player.play(from, tracks);
+    if (still()) player.play(from, tracks);
   }
 
   /** Asked for in place of the first ones picked. */

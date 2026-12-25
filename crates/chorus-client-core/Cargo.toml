@@ -19,6 +19,8 @@ serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 dirs = "6"
+# How much room the device has for kept music (`offline`).
+rustix.workspace = true
 openidconnect.workspace = true
 # The local mirror. The same sqlx (and so the same bundled SQLite) as the server: two SQLite
 # bindings in one workspace collide on `links = "sqlite3"`. Runtime-checked queries only: the

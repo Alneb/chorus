@@ -81,7 +81,8 @@ library.
 
 | Situation | What happens |
 |---|---|
-| This phone plays | a wake lock and a Wi-Fi lock are held, the wake lock for 4 hours at most |
+| This phone plays | a wake lock and a Wi-Fi lock are held, the wake lock until 4 hours after the last change of what plays |
+| A song simply plays on | nothing is told to the screens: they move the position on by themselves, and hear of it when it strays by more than 0.15 s |
 | Paused for 10 minutes | the service leaves the foreground |
 | The queue has ended | the service leaves the foreground after 15 seconds |
 | A phone call | playback pauses, and goes on afterwards |
@@ -100,8 +101,10 @@ so a queue that changed meanwhile isn't scrambled.
 
 | Feature | Detail |
 |---|---|
-| Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
-| Widget | shows what plays, with its buttons |
+| Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice, "… by …" too: from the library, else from the streaming services |
+| Widget | shows what plays, else the song the queue goes on with; with its buttons |
+| Home | What was played is kept on the phone and shown at once. The server is asked again when another song sounds, or after ten minutes, and then only for the newest listens; once a day for all of it |
+| Update | The server says its release (`GET /api/me`), and the app is published with it: an older app says so on the home page and in the settings, and on “Update” gets its APK from the GitHub release, checks it against SHA256SUMS and gives it to Android’s installer |
 | Your own music | “Upload music” under Downloads → The server, or shared from another app, goes into your library, with the lyrics chosen beside it. “Upload a folder” takes all the folders in it, each an album with its cover; a ZIP is unpacked first. While the server is away uploading rests, and goes on by itself. What waits goes on after Android ended the app, and is forgotten at sign-out |
 | Icon, held | offers Search, with the keyboard open, and Shuffle everything |
 | Swiping a row | to the right plays the song next, to the left adds it to the end of the queue |
@@ -127,9 +130,10 @@ What is kept, in which quality and for how long is the core's: see [MIRROR](MIRR
 
 ## 8. Testing
 
-`apps/android/walk/run.sh IMAGE APK` drives the app on an emulator against a test server. It signs in, plays, marks
-songs, makes a playlist and a folder, opens every page and plays a kept song offline. It fails when a step or the app
-does. The workflow keeps a picture of every screen.
+`apps/android/walk/run.sh IMAGE APK` drives the app on an emulator against a test server. Beside its pictures,
+`app.log` holds what the app logged, with how long each start took. It signs in, plays, marks songs, makes a
+playlist and a folder, opens every page and plays a kept song offline. It fails when a step or the app does. The
+workflow keeps a picture of every screen.
 
 ## 9. Libraries
 

@@ -6,6 +6,7 @@
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
+  import { begun } from "../lib/player/latest";
   import { Rows } from "../lib/rows";
   import { href } from "../lib/router.svelte";
   import { playRadioAround } from "../lib/ui/actions";
@@ -41,18 +42,24 @@
   }
   void read();
 
+  /** Reading a genre whole takes a while. */
+  async function started<T>(read: Promise<T>, play: (got: T) => void): Promise<void> {
+    const still = begun();
+    const got = await read;
+    if (still()) play(got);
+  }
   async function play(): Promise<void> {
-    player.play({ kind: "library" }, ids(await rows.all()), player.shuffled ? undefined : 0);
+    await started(rows.all(), (all) => { player.play({ kind: "library" }, ids(all), player.shuffled ? undefined : 0); });
   }
   async function shuffle(): Promise<void> {
-    player.shuffle({ kind: "library" }, ids(await rows.all()));
+    await started(rows.all(), (all) => { player.shuffle({ kind: "library" }, ids(all)); });
   }
   async function playFrom(i: number): Promise<void> {
-    player.play({ kind: "library" }, ids(await rows.from(i)), i);
+    await started(rows.from(i), (some) => { player.play({ kind: "library" }, ids(some), i); });
   }
 
   async function shuffleAll(genre: Schemas["GenreUid"]): Promise<void> {
-    player.play({ kind: "library" }, await everythingOf(genre));
+    await started(everythingOf(genre), (all) => { player.play({ kind: "library" }, all); });
   }
 
   /** `sings`: they have a page as an artist too. */

@@ -11,6 +11,7 @@
 //! listen scorer (`chorus-domain::matching`) and discovery's stream scorer become policies over
 //! one [`Features`] when the files move (G-306), with their constants unchanged.
 
+pub mod album_title;
 mod length;
 pub mod recording;
 pub mod release;
@@ -195,7 +196,7 @@ mod tests {
         );
         assert_eq!(j.why.source, WhySource::ExactId);
         assert!(j.why.text().contains("MusicBrainz id abc"), "{}", j.why);
-        assert_eq!(j.rule_set, "rules-v6");
+        assert_eq!(j.rule_set, "rules-v7");
         let d = Judgement::new(Purpose::MergeOwned, Verdict::Distinct, vec![], Features::default());
         assert_eq!(d.why.text(), "different");
         assert!(d.confidence().abs() < f64::EPSILON);

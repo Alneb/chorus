@@ -111,6 +111,7 @@ private const val LINES = "albums as lines"
 private const val IN_FOLDERS = "playlists in folders"
 private const val WHERE = "part of the library"
 private const val GUEST = "guest account"
+private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
@@ -123,7 +124,7 @@ class Model(private val context: Context) : Listener {
   val entry: StateFlow<Entry> = _entry
   private val _player = MutableStateFlow(Heard(QUIET, 0))
   val player: StateFlow<Heard> = _player
-  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u, 0u))
+  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u, 0u, false))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   /** The whole library, as "All" lists it. */
@@ -150,9 +151,18 @@ class Model(private val context: Context) : Listener {
   /** The account is a guest's, as the server said last. */
   val guest = MutableStateFlow(kept.getBoolean(GUEST, false))
 
-  private suspend fun readGuest() {
+  /** The app of the server's release, when this one is older. */
+  val updates = Updates(context)
+
+  /** When the server said last who this is, by the phone's clock since it was started; 0: not yet. */
+  @Volatile private var askedWho = 0L
+
+  private suspend fun readWho() {
     try {
-      guest.value = core.guest()
+      val who = core.who(BuildConfig.VERSION_NAME)
+      askedWho = SystemClock.elapsedRealtime()
+      updates.newer.value = who.newer
+      guest.value = who.guest
       kept.edit { putBoolean(GUEST, guest.value) }
     } catch (e: Trouble) {
       note("which account it is: ${e.said()}")
@@ -207,6 +217,14 @@ class Model(private val context: Context) : Listener {
   /** The one it uses: on another one its address is another too. */
   @Volatile private var current: Network? = null
 
+  /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
+  internal val pages = Mutex()
+
+  private val readings = Readings { core.latin(it) }
+
+  /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
+  private val listing = Any()
+
   init {
     resume()
     val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -260,7 +278,7 @@ class Model(private val context: Context) : Listener {
         network()
         uploads.goOn()
         read()
-        readGuest()
+        readWho()
       }
     }
   }
@@ -279,7 +297,7 @@ class Model(private val context: Context) : Listener {
     network()
     scope.launch {
       // First, so a guest doesn't see tabs that go again.
-      withTimeoutOrNull(3_000) { readGuest() }
+      withTimeoutOrNull(3_000) { readWho() }
       core.account()?.let { _entry.value = Entry.In(it) }
       read()
     }
@@ -300,8 +318,16 @@ class Model(private val context: Context) : Listener {
     Searched.forget(context)
     guest.value = false
     kept.edit { remove(GUEST) }
+    updates.newer.value = null
+    askedWho = 0
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
+  }
+
+  /** Get the app of the server's release. */
+  fun update() {
+    val version = updates.newer.value ?: return
+    scope.launch { updates.get(version)?.let { said.value = it } }
   }
 
   /** Something that may fail: the person hears why. */
@@ -378,15 +404,10 @@ class Model(private val context: Context) : Listener {
   /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
   val forgotten = MutableStateFlow<Set<String>>(emptySet())
 
-  /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
-  internal val pages = Mutex()
-
   /** Play a place, from the row tapped if one was. What can't play now is said. */
   fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
     core.play(place, at, shuffle)?.let { said.value = it }
   }
-
-  private val readings = Readings { core.latin(it) }
 
   /** A name of another script in Latin letters, once it is known. */
   fun latin(text: String): String? = readings.of(text, scope)
@@ -397,13 +418,10 @@ class Model(private val context: Context) : Listener {
     said.value = text
   }
 
-  /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
-  private val listing = Any()
-
   private fun sorted(list: Browsed) = sorting.value.getValue(list)
-  private fun listed(at: Where) = Lists(
+  private fun listed(at: Where, songs: Boolean = true) = Lists(
     core.albums(sorted(Browsed.ALBUMS), at), core.artists(sorted(Browsed.ARTISTS), at), core.playlists(sorted(Browsed.PLAYLISTS), at),
-    core.songs(sorted(Browsed.SONGS), at), core.folders(), read = true,
+    if (songs) core.songs(sorted(Browsed.SONGS), at) else emptyList(), core.folders(), read = true,
   )
 
   private fun readPart() = synchronized(listing) {
@@ -412,6 +430,8 @@ class Model(private val context: Context) : Listener {
   }
 
   private fun read() = synchronized(listing) {
+    // At the start the songs come after the rest: they are by far the most, and most screens don't list them.
+    if (!_lists.value.read) _lists.value = listed(Where.ALL, songs = false)
     _lists.value = listed(Where.ALL)
     readPart()
     turn.update { it + 1 }
@@ -431,6 +451,9 @@ class Model(private val context: Context) : Listener {
   fun looked(at: Boolean) {
     open = at
     if (at) core.awake()
+    // An app may run for weeks, and the server is updated meanwhile.
+    if (at && askedWho > 0 && SystemClock.elapsedRealtime() - askedWho > WHO_EVERY) scope.launch { readWho() }
+    if (at) PlaybackService.catchUp(context)
     if (at && status.value.left > 0u) KeepJob.ask(context, open = true)
   }
 

@@ -93,7 +93,7 @@ impl Shelf {
         self.marks = Arc::new(library.marks.clone());
         self.library = Arc::new(library);
         self.albums = Arc::new(self.albums_at(Where::All));
-        self.songs = Arc::new(self.songs_at(Where::All));
+        self.songs = Arc::new(self.on_albums(Where::All, &self.albums));
     }
 
     fn shown(&self) -> Shown<'_, std::hash::RandomState> {
@@ -105,7 +105,12 @@ impl Shelf {
     }
 
     fn songs_at(&self, at: Where) -> Vec<TrackUid> {
-        let songs = self.shown().songs(at.into(), &self.albums_at(at));
+        self.on_albums(at, &self.albums_at(at))
+    }
+
+    /// `albums`: those of this part, by title.
+    fn on_albums(&self, at: Where, albums: &[ReleaseGroupUid]) -> Vec<TrackUid> {
+        let songs = self.shown().songs(at.into(), albums);
         by_title(songs.into_iter().filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
     }
 
@@ -347,7 +352,25 @@ impl Shelf {
     }
 
     pub fn albums(&self, how: &Sorting, at: Where) -> Vec<Album> {
-        let all: Vec<_> = self.albums_at(at).iter().filter_map(|id| self.library.album(*id)).collect();
+        self.drawn(how, &self.albums_at(at))
+    }
+
+    /// The `n` albums added last: only these are drawn, as the home page waits for them.
+    pub fn newest(&self, n: usize) -> Vec<Album> {
+        let shown = self.shown();
+        let mut all: Vec<_> = shown.albums(Where::All.into()).map(|a| (a.added, a.id, a.title.as_str())).collect();
+        all.sort_unstable_by_key(|(added, ..)| std::cmp::Reverse(*added));
+        // Of those added at once, the title says which stay.
+        if let Some(last) = n.checked_sub(1).and_then(|i| all.get(i)).map(|(added, ..)| *added) {
+            all.retain(|(added, ..)| *added >= last);
+        }
+        let mut rows = self.drawn(&Sorting::default(), &by_title(all.into_iter().map(|(_, id, title)| (id, title))));
+        rows.truncate(n);
+        rows
+    }
+
+    fn drawn(&self, how: &Sorting, albums: &[ReleaseGroupUid]) -> Vec<Album> {
+        let all: Vec<_> = albums.iter().filter_map(|id| self.library.album(*id)).collect();
         let keys = |a: &&library::Album| Keys::of_album(a);
         let rows = Browsed::Albums.sorted(how, &all, keys, |a, letter| Some(Album { letter, ..self.album(a.id)? }));
         rows.into_iter().flatten().collect()
@@ -616,6 +639,26 @@ pub mod tests {
     fn a_song_on_two_albums_is_listed_once_whatever_the_case() {
         let titles: Vec<_> = shelf().songs(&Sorting::default(), Where::All).into_iter().map(|s| s.title).collect();
         assert_eq!(titles, ["apple", "The Zebra"]);
+    }
+
+    #[test]
+    fn the_newest_albums_are_the_first_of_the_whole_list() {
+        let mut library = Library::clone(&shelf().library);
+        for (id, title, added) in [(3, "Zoo", Some(9)), (4, "Ark", Some(5)), (5, "Bay", Some(5)), (6, "Old", None)] {
+            let album = library::Album {
+                id: n(id),
+                title: title.into(),
+                added: added.map(chorus_domain::time::UnixMs),
+                ..library.albums[&n(1)].clone()
+            };
+            library.albums.insert(n(id), album);
+        }
+        let mut s = shelf();
+        s.put(library);
+        let whole = s.albums(&Sorting::default(), Where::All);
+        for few in 0..=whole.len() + 1 {
+            assert_eq!(s.newest(few), whole[..few.min(whole.len())], "{few}");
+        }
     }
 
     #[test]

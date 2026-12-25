@@ -30288,6 +30288,13 @@
           "user": {
             "type": "string"
           },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's release: an app is published with it, and sees that it is older."
+          },
           "via": {
             "$ref": "#/components/schemas/Via"
           }

@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 
 use crate::key::NameKey;
 use crate::matching::fold;
-use crate::words::{Says, Text};
+use crate::words::{Says, Text, is_remaster};
 
 crate::wire_enum! {
     /// What kind of recording this is (`recording.version`). A remaster is not one of them.
@@ -63,7 +63,7 @@ pub enum Decoration {
     Edition,
     /// "feat. X": a credit, not part of the name.
     Featuring,
-    /// "including Mirrors", "from the film X", "incl. …": an annotation.
+    /// "including Mirrors", "from the film X", "incl. …", "Album Version": an annotation.
     Note,
 }
 
@@ -305,19 +305,54 @@ fn bare(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
 
-/// `s` with "Pt. II", "Part Two" and "Part 2" written one way. Only a part's own number: "Part I
-/// Play" keeps its "I" apart, since only the last word or one a mark follows is a number.
+/// The word that a numbered part's is read as: "Pt." is "Part", "Vol." is "Volume".
+fn part_word(word: &str) -> Option<&'static str> {
+    match fold(word).as_str() {
+        "pt" | "part" | "parte" => Some("part"),
+        "vol" | "volume" | "volumen" => Some("volume"),
+        _ => None,
+    }
+}
+
+/// `s` with "Pt. II", "Part Two" and "Part 2" written one way, and "Vol.2" and "Volume 2". Only a part's own number:
+/// "Part I Play" keeps its "I" apart, since only a figure, the last word or one a mark follows is a number.
 fn part_numbers(s: &str) -> String {
-    let mut words: Vec<String> = s.split(' ').map(str::to_owned).collect();
+    parts_in_one_way(s, true)
+}
+
+/// `s` as it is written, and where it numbers a part or a volume also with that word in full ("Songs, Vol. II" as
+/// "Songs, volume II") and with its number as a figure: for a search by phrase, which knows only what is written.
+pub fn spellings(s: &str) -> Vec<String> {
+    let mut all = vec![s.to_owned()];
+    for other in [parts_in_one_way(s, false), parts_in_one_way(s, true)] {
+        if !all.iter().any(|one| NameKey::text(one) == NameKey::text(&other)) {
+            all.push(other);
+        }
+    }
+    all
+}
+
+/// [`part_numbers`]; without `figures` the numbers stay as they are written.
+fn parts_in_one_way(s: &str, figures: bool) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for word in s.split(' ') {
+        match word.split_once('.').filter(|(part, number)| part_word(bare(part)).is_some() && !bare(number).is_empty())
+        {
+            Some((part, number)) => words.extend([part.to_owned(), number.to_owned()]),
+            None => words.push(word.to_owned()),
+        }
+    }
     for i in 1..words.len() {
         let (part, number) = (bare(&words[i - 1]).to_owned(), bare(&words[i]).to_owned());
+        let Some(one) = part_word(&part) else { continue };
+        let figure = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
         let closed = i + 1 == words.len() || words[i].ends_with(|c: char| !c.is_alphanumeric());
-        if !closed || !matches!(fold(&part).as_str(), "pt" | "part" | "parte") {
-            continue;
-        }
-        if let Some(n) = part_number(&fold(&number)) {
-            words[i - 1] = words[i - 1].replacen(&part, "part", 1).replace('.', "");
-            words[i] = words[i].replacen(&number, n, 1);
+        let read = if closed { part_number(&fold(&number)) } else { None };
+        if let Some(n) = read.or(figure.then_some(number.as_str())) {
+            words[i - 1] = words[i - 1].replacen(&part, one, 1).replace('.', "");
+            if figures {
+                words[i] = words[i].replacen(&number, n, 1);
+            }
         }
     }
     words.join(" ")
@@ -326,7 +361,7 @@ fn part_numbers(s: &str) -> String {
 /// Whether a text says "remaster" anywhere ("Remastered Original Album Mix", "Remasterizado"),
 /// not only in a trailing decoration: album titles bury it mid-bracket.
 pub fn mentions_remaster(s: &str) -> bool {
-    fold(s).split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with("remaster"))
+    fold(s).split(|c: char| !c.is_alphanumeric()).any(is_remaster)
 }
 
 /// Whether a title names a concert: a "(Live)" decoration, or "… Live at …", "Live in Paris",
@@ -525,6 +560,9 @@ fn strip_guests(s: &str) -> Option<(String, Decoration)> {
 pub(crate) fn classify(text: &str) -> Option<Decoration> {
     let said = Text::of(text);
     let words = said.words();
+    if said.is_plain_take() {
+        return Some(Decoration::Note);
+    }
     // A version wins over everything else: a live remaster is live.
     match said.says() {
         Some(Says::Version(v)) => return Some(Decoration::Version(v)),
@@ -579,6 +617,23 @@ mod tests {
 
     fn core(s: &str) -> String {
         Title::parse(s).core_key().into_string()
+    }
+
+    #[test]
+    fn the_albums_own_version_is_the_song() {
+        for t in [
+            "Paper Moon (Album Version)",
+            "Paper Moon - LP Version",
+            "Paper Moon [Versión original]",
+            "Paper Moon (Original Mix)",
+        ] {
+            let title = Title::parse(t);
+            assert_eq!((title.core(), title.version()), ("Paper Moon", RecordingVersion::Original), "{t}");
+        }
+        assert_eq!(Title::parse("Paper Moon (Kite Original Mix)").version(), RecordingVersion::Remix);
+        assert_eq!(Title::parse("Paper Moon (Live, Album Version)").version(), RecordingVersion::Live);
+        assert_eq!(Title::parse("Paper Moon (Rimasterizzato 2011)").core(), "Paper Moon");
+        assert!(mentions_remaster("Luna di carta (Versione rimasterizzata)"));
     }
 
     #[test]
@@ -664,6 +719,24 @@ mod tests {
         assert_ne!(core("Thick as a Brick (Pt. II) - 1997 Remaster"), one);
         assert_ne!(core("Part I Play"), core("Part 1 Play"), "a word, not a number");
         assert_ne!(core("Apt. 1"), core("Part 1"));
+        assert_eq!(core("Pt.2"), core("Part Two"));
+    }
+
+    #[test]
+    fn a_volume_is_one_however_written() {
+        let one = core("Harbour Songs, Vol. 2");
+        for t in
+            ["Harbour Songs Volume 2", "Harbour Songs Vol.2", "Harbour Songs (Volume II)", "Harbour Songs: Volume Two"]
+        {
+            assert_eq!(core(t), one, "{t}");
+        }
+        assert_eq!(core("Harbour Songs Vol. 14"), core("Harbour Songs, Volume 14"));
+        assert_eq!(core("Harbour Songs Vol. 2 The Return"), core("Harbour Songs Volume 2: The Return"));
+        assert_ne!(core("Harbour Songs Vol. 3"), one);
+        assert_ne!(core("Volume"), core("Vol"), "without a number it is a word");
+        assert_eq!(spellings("Songs, Vol. II"), ["Songs, Vol. II", "Songs, volume II", "Songs, volume 2"]);
+        assert_eq!(spellings("Songs Volume 2"), ["Songs Volume 2"]);
+        assert_eq!(spellings("Songs"), ["Songs"]);
     }
 
     /// Pairs found in a real library.

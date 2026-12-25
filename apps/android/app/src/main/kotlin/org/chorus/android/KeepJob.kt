@@ -39,7 +39,7 @@ class KeepJob : JobService() {
             // A process started for this has to read first what is missing.
             delay(if (seen) 2_000 else 20_000)
             end(params, again = false)
-          } else if (status.reached != Reached.HERE) {
+          } else if (status.waits() != null) {
             delay(AWAY_AT_MOST_MS)
             end(params, again = true)
           } else {
@@ -84,7 +84,7 @@ class KeepJob : JobService() {
   companion object {
     private const val NOTIFICATION = 2
     private const val JOB = 1
-    /** Without the server for this long, Android is asked to try again later. */
+    /** Without the server, or room on the phone, for this long, Android is asked to try again later. */
     private const val AWAY_AT_MOST_MS = 60_000L
     /** So long without one more song (a full phone, a file the server can't read): the phone may sleep meanwhile. */
     private const val STUCK_AT_MOST_MS = 10 * 60_000L
@@ -93,12 +93,16 @@ class KeepJob : JobService() {
 
     /**
      * Songs have to arrive. One that runs does for these too. One that only waits for its next time, by now perhaps
-     * hours away, is asked for again when the app is `open`: it holds the process once the app is left.
+     * half an hour away, is asked for again when the app is `open`: it holds the process once the app is left.
      */
     fun ask(context: Context, open: Boolean) {
       val jobs = context.getSystemService(JobScheduler::class.java)
       if (runs || (!open && jobs.getPendingJob(JOB) != null)) return
-      fun job() = JobInfo.Builder(JOB, ComponentName(context, KeepJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+      // Each wait is a minute longer than the last. Android's own doubles, up to five hours: after a night without the
+      // server, music would come hours after the server did.
+      fun job() = JobInfo.Builder(JOB, ComponentName(context, KeepJob::class.java))
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        .setBackoffCriteria(AWAY_AT_MOST_MS, JobInfo.BACKOFF_POLICY_LINEAR)
       // Without a time limit; Android allows it only to an app that is looked at.
       if (Build.VERSION.SDK_INT >= 34 && jobs.schedule(job().setUserInitiated(true).build()) == JobScheduler.RESULT_SUCCESS) return
       jobs.schedule(job().build())
@@ -108,7 +112,7 @@ class KeepJob : JobService() {
 
 /** What downloads wait for; `null`: nothing. */
 fun Status.waits(): String? = when (reached) {
-  Reached.HERE -> null
+  Reached.HERE -> if (full) "Waiting for room on this phone" else null
   Reached.NO_NETWORK -> "Waiting for a network"
   Reached.NO_ANSWER -> "Waiting for your server"
   Reached.LOGIN_PAGE -> "Waiting: a login page is in the way"

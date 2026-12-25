@@ -23,7 +23,7 @@ impl SyncEngine {
     pub(super) async fn keep_genres(&self, pass: &PassReport) -> Result<(), MirrorError> {
         let now = crate::writes::now().0;
         let held = self.mirror.genres_asked().await?;
-        let every = if pass.snapshot || pass.refetched > 0 { GENRES_AFTER_CHANGES_MS } else { GENRES_EVERY_MS };
+        let every = if pass.snapshot || pass.library { GENRES_AFTER_CHANGES_MS } else { GENRES_EVERY_MS };
         if held.as_ref().is_some_and(|(at, _)| (0..every).contains(&(now - at))) {
             return Ok(());
         }

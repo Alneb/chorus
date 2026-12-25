@@ -43,6 +43,8 @@ const CROWDED_ARTIST: i64 = 5_000;
 const NEIGHBOURS: i64 = 20;
 /// Rows a text lookup reads before sorting by popularity.
 const MAX_ROWS: i64 = 200;
+/// A song's artists that are tried in turn.
+const MAX_ARTISTS: usize = 3;
 
 /// The opened file.
 #[derive(Debug, Clone)]
@@ -200,6 +202,22 @@ impl Catalogue {
             })
             .collect();
         Ok(Some(songs))
+    }
+
+    /// Tracks called so, by the first of these artists that has any here: whom the catalogue credits needn't be whom
+    /// we name first. A title in two scripts is looked for by either name, as the catalogue has only one of them.
+    async fn by_names(&self, title: &str, artists: &[String]) -> Result<Vec<Document>, SourceError> {
+        let title = Title::parse(title);
+        for artist in artists.iter().take(MAX_ARTISTS) {
+            let mut found: Vec<Document> = Vec::new();
+            for name in title.searched() {
+                found.extend(self.by_text(name, artist).await?);
+            }
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+        Ok(Vec::new())
     }
 
     /// Tracks that may be this song: artist first, the text index as the fallback (module docs).
@@ -448,8 +466,8 @@ impl MetadataSource for Catalogue {
         let f = &query.facts;
         let found = if let Some(isrc) = f.isrcs.first() {
             self.by_isrc(isrc).await?
-        } else if let (Some(title), Some(artist)) = (&f.title, f.artists.first()) {
-            self.by_text(title, artist).await?
+        } else if let Some(title) = &f.title {
+            self.by_names(title, &f.artists).await?
         } else {
             Vec::new()
         };

@@ -41,7 +41,7 @@ pub enum SyncStatus {
 pub struct SyncView {
     pub status: SyncStatus,
     /// Bumped after every pass that changed mirrored documents (not for skipped changes such as
-    /// listens), and during a snapshot after each
+    /// listens, nor for the queue alone), and during a snapshot after each
     /// catalogue kind it finished (a `watch` may skip states; a counter can't lose a change).
     pub generation: u64,
     /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
@@ -59,15 +59,16 @@ impl SyncView {
     }
 }
 
-/// Sync at start, when woken and every so often, for as long as someone looks at `view`.
+/// Sync at start, when woken and every so often, for as long as someone looks at `view`. `restored`: the player has
+/// the queue as it was left.
 pub(super) async fn sync_loop(
     client: Client,
     player: PlayerHandle,
     snapshots: watch::Receiver<Snapshot>,
+    restored: bool,
     wake: Arc<Notify>,
     view: watch::Sender<SyncView>,
 ) {
-    let restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
     let mut syncing = Syncing { client, player, snapshots, restored, failures: 0, broke_off: None };
     let mut progress = syncing.client.progress();
     // One look at the whole mirror at most, beside the passes; gone with this loop.
@@ -144,17 +145,16 @@ impl Syncing {
     /// `None`: the server didn't take the key.
     async fn passed(&mut self, pass: Option<PassReport>) -> After {
         let Some(pass) = pass else { return (SyncStatus::HeldForCredentials, false, false) };
+        let _ = self.player.send(Command::ServerAnswers).await;
         match pass.queue {
             QueueNews::Same => {}
             QueueNews::Changed => self.adopt(Command::Adopt).await,
             QueueNews::Restored => self.adopt(Command::AdoptRestored).await,
         }
         let freshness = self.client.freshness().await.ok();
-        // Only a pass that changed mirrored documents moves `generation`: a listen,
-        // a device or a request change is skipped by the plan and touches nothing an
-        // app shows from the mirror, so it must not make the TUI re-read its whole
-        // library after every played track.
-        let changed = pass.snapshot || pass.refetched > 0;
+        // Only a pass that changed what an app shows from the mirror moves `generation`: a listen, a device, a
+        // request or the queue must not make it read its whole library again after every played song.
+        let changed = pass.snapshot || pass.library;
         self.failures = 0;
         (SyncStatus::Done { freshness }, changed, pass.alerts)
     }
@@ -230,7 +230,7 @@ fn show_progress(v: &mut SyncView, now: Option<SnapshotProgress>) {
 /// Give the player the mirrored queue. The first time, and only while nothing plays here, load
 /// its current entry paused at the saved position (no play event: nothing was heard). Returns
 /// whether the restore has happened.
-async fn adopt_queue(
+pub(super) async fn adopt_queue(
     client: &Client,
     player: &PlayerHandle,
     snaps: &watch::Receiver<Snapshot>,

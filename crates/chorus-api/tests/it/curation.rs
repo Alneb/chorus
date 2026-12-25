@@ -126,6 +126,7 @@ async fn only_curators_curate_and_admins_grant_it() {
     let (_, me) = w.call("GET", "/api/me", &w.friend, None).await;
     assert_eq!((&me["admin"], &me["curate"]), (&json!(false), &json!(false)), "{me}");
     let (_, me) = w.call("GET", "/api/me", &w.admin, None).await;
+    assert_eq!(me["version"], env!("CARGO_PKG_VERSION"), "an app compares its own with it");
     assert_eq!(me["curate"], json!(true), "admins curate: {me}");
 
     // Admin routes: an admin only.

@@ -87,6 +87,8 @@ fn a_path_is_read_as_people_write_them() {
         ("Kate Bush/Hounds of Love/05 - Kate Bush - Cloudbusting.flac", song(Some(5))),
         ("Music/Kate Bush - Cloudbusting.flac", expect("Kate Bush", "", "Cloudbusting", None)),
         ("Cloudbusting.flac", expect("", "", "Cloudbusting", None)),
+        ("Kate Bush - Cloudbusting [dQw4w9WgXcQ].opus", expect("Kate Bush", "", "Cloudbusting", None)),
+        ("Kate Bush/Hounds of Love/B2 - Cloudbusting.flac", song(None)),
     ] {
         assert_eq!(first(path), wanted, "{path}");
     }
@@ -101,10 +103,33 @@ fn a_number_or_a_dash_that_may_be_the_titles_own_is_read_both_ways() {
     let titles = |path: &str| read(path).into_iter().map(|r| r.title).collect::<Vec<_>>();
     assert_eq!(titles("Nena/99 Luftballons.mp3"), ["Luftballons", "99 Luftballons"]);
     assert_eq!(titles("Nena/Nena/03 Kino.mp3"), ["Kino"]);
+    assert_eq!(titles("Nena/B2 Kino.mp3"), ["Kino", "B2 Kino"]);
+    for words in ["Kino [Anniversary]", "Kino [Radio-Edits]", "Kino [Remaster-09]"] {
+        assert_eq!(titles(&format!("Nena/{words}.mp3")), [words], "no video's id");
+    }
     let live = read("Burial/Untrue/Archangel - Live.mp3");
     let as_read: Vec<_> = live.iter().map(|r| (r.artist.as_deref().unwrap(), r.title.as_str())).collect();
     assert_eq!(as_read, [("Archangel", "Live"), ("Burial", "Archangel - Live")]);
     assert!(read("Old stuff/song.mp3")[0].unsure, "a folder that may be anything");
+}
+
+#[test]
+fn a_name_written_title_first_is_asked_about_too() {
+    let people = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap(), r.title)).collect::<Vec<_>>();
+    let pair = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
+    let both = [pair("Cloudbusting", "Kate Bush"), pair("Kate Bush", "Cloudbusting")];
+    for path in ["Cloudbusting - Kate Bush.mp3", "Old stuff/Cloudbusting - Kate Bush.mp3"] {
+        assert_eq!(people(path), both, "{path}");
+        let names = read(path);
+        let answers = told(&names, vec![record(Source::MusicBrainz, "mb", ("Cloudbusting", &["Kate Bush"]), &[])]);
+        let found = together(&names, &answers).unwrap();
+        assert_eq!(value(&found, TagField::Artist).as_deref(), Some("Kate Bush"), "{path}");
+    }
+    let known = [pair("Kate Bush", "Cloudbusting")];
+    assert_eq!(people("Kate Bush/Kate Bush - Cloudbusting.mp3"), known, "its folder says who it is");
+    let turned = people("Kate Bush/Hounds of Love/Cloudbusting - Kate Bush.mp3");
+    assert!(turned.contains(&known[0]), "its folder says it too: {turned:?}");
+    assert_eq!(people("Kate Bush - Track 03.mp3"), [pair("Kate Bush", "Track 03")], "that is no artist");
 }
 
 #[test]

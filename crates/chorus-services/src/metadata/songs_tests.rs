@@ -7,7 +7,7 @@ use chorus_domain::id::Isrc;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError, Stated};
 use chorus_metadata::model::{
-    EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Share, Source,
+    ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Share, Source,
 };
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{artist, store};
@@ -241,6 +241,71 @@ async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     says("4IJI6soiQhI", "GBBKS0700009").await;
     metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert!(linked(song).await.is_none());
+}
+
+/// Has one song, by an artist it writes in another script: found by their id only.
+struct Elsewhere;
+
+const THEM: &str = "66666666-6666-4666-8666-666666666666";
+
+impl Elsewhere {
+    fn song() -> Record {
+        let mut r = theirs();
+        r.facts.title = Some("A Powerful Curse".into());
+        r.facts.artists = vec!["照井順政".into()];
+        r
+    }
+
+    fn artist() -> Record {
+        Record {
+            reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, THEM).unwrap(),
+            facts: Facts { title: Some("照井順政".into()), ..Facts::default() },
+            stated: vec![Stated {
+                field: FieldId::Artist(ArtistField::Alias),
+                value: "Yoshimasa Terui".into(),
+                share: Share::FULL,
+            }],
+            ..theirs()
+        }
+    }
+}
+
+impl MetadataSource for Elsewhere {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        let kinds = &[RecordKind::Recording, RecordKind::Artist];
+        Capabilities { kinds, by_isrc: true, by_barcode: false, text_search: true }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> + Send {
+        ready(Ok([Self::song(), Self::artist()].into_iter().find(|t| t.reference == *r)))
+    }
+    fn decode(&self, r: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(if r.kind == RecordKind::Artist { Self::artist() } else { Self::song() })
+    }
+    fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        ready(Ok(match q.kind {
+            RecordKind::Artist => vec![Self::artist()],
+            RecordKind::Recording if q.facts.artist_mbids == [THEM] => vec![Self::song()],
+            _ => vec![],
+        }))
+    }
+}
+
+/// [G-235] The search knows a song only by the name MusicBrainz writes its artist in; who is called as ours is asked.
+#[tokio::test]
+async fn a_song_is_found_by_an_artist_of_another_name_there() {
+    let (store, _dir) = store().await;
+    let song = streamed(&store, "4IJI6soiQhI", "A Powerful Curse").await;
+    let other = streamed(&store, "4IJI6soiQh2", "Another").await;
+    let metadata = Metadata::new(store.clone(), vec![Arc::new(Elsewhere)]);
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.songs_asked, r.songs), (2, 1), "the artist alone is too little: {r:?}");
+    let links = store.source_links(EntityKind::Recording, song).await.unwrap();
+    assert_eq!((links[0].link.record.external_id(), links[0].link.method), (THEIRS, LinkMethod::Text));
+    assert_eq!(store.source_links(EntityKind::Recording, other).await.unwrap(), []);
 }
 
 /// What the source below was asked by, in order.

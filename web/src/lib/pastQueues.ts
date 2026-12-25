@@ -4,6 +4,7 @@ import { must, track, type Track } from "./data";
 import { ago, count } from "./format";
 import { notices } from "./notices.svelte";
 import { player } from "./player";
+import { begun } from "./player/latest";
 import type { Item } from "./ui/menu.svelte";
 
 type Past = Schemas["PastQueueDto"];
@@ -12,8 +13,9 @@ const WHOLE: Partial<Record<Past["source"]["kind"], string>> = { library: "All s
 const name = (q: Past, t: Track | undefined): string => q.name ?? WHOLE[q.source.kind] ?? (t === undefined ? "Songs" : `${t.title} and others`);
 
 async function back(q: Past): Promise<void> {
+  const still = begun();
   const songs = must(await api.GET("/api/queue/past/{id}", { params: { path: { id: q.id } } }));
-  player.play(songs.source, songs.tracks, songs.start);
+  if (still()) player.play(songs.source, songs.tracks, songs.start);
 }
 
 /** The last one first. */

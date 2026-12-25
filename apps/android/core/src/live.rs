@@ -2,9 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chorus_client_core::api::Failure;
 use chorus_client_core::connect::ConnectView;
@@ -28,6 +27,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
+use crate::latest::Starts;
 use crate::orders::{self, Orders};
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
@@ -41,6 +41,16 @@ const READ_EVERY: Duration = Duration::from_secs(2);
 const DRAW_EVERY: Duration = Duration::from_secs(1);
 /// Songs of the queue the library doesn't hold are asked for this many at a time.
 const STRANGERS: usize = 30;
+/// What was played is asked for again after this long, and before it only once another song sounds.
+const HEARD_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// When what was played was read, and the song that sounded then.
+#[derive(Debug)]
+struct HeardAt {
+    at: Instant,
+    song: Option<String>,
+}
+
 /// A download that ended this lately may not be in the copy of the library yet.
 const JUST_CAME_MS: i64 = 10 * 60_000;
 
@@ -58,10 +68,12 @@ pub struct Live {
     listener: Arc<dyn Listener>,
     asks: mpsc::UnboundedSender<Ask>,
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
-    /// Moves when a list is started: an older one still being looked for stops.
-    pub started: Arc<AtomicU64>,
+    /// Tells a list or radio still being looked for that another was started.
+    pub starts: Starts,
     /// What the server downloads now, and how far it is in percent when that is known.
     pub arriving: Arc<Mutex<Option<Arriving>>>,
+    /// When what was played was read last.
+    heard_at: Arc<tokio::sync::Mutex<Option<HeardAt>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -75,6 +87,7 @@ impl Live {
         audio: Audio,
         listener: Arc<dyn Listener>,
     ) -> anyhow::Result<Self> {
+        let began = Instant::now();
         let options = Options { audio, connect: true, data_dir: files.clone() };
         let (session, streams) = session::start(account, &options).await?;
         let Streams { snapshots, connect, sync, mut problems, .. } = streams;
@@ -88,14 +101,18 @@ impl Live {
             listener,
             asks,
             tasks: Arc::default(),
-            started: Arc::default(),
+            starts: Starts::default(),
             arriving: Arc::default(),
+            heard_at: Arc::default(),
             rest: Rest::default(),
             files,
         };
         sound_choice::restore(&live.session.sound, &live.files);
         // Before anything is drawn: the library is there with the first frame, with or without the server.
+        let opened = began.elapsed();
         live.read_library().await;
+        let read = began.elapsed().saturating_sub(opened);
+        tracing::info!(?opened, ?read, albums = live.shelf().library.albums.len(), "the library is here");
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
         let told = live.listener.clone();
@@ -217,7 +234,21 @@ impl Live {
 
     /// What was played, asked of the server and kept for the next start.
     pub async fn read_heard(&self) -> Result<(), Failure> {
-        let heard = Box::pin(heard::read(self.session.client.api(), unix_now())).await?;
+        // Asked for by a screen that is drawn again and again as the app starts: one at a time.
+        let mut last = self.heard_at.lock().await;
+        let view = steer::view(self);
+        let sounds = view.song.filter(|_| view.playing || view.waiting).map(|s| s.id);
+        if let Some(last) = &*last
+            && last.at.elapsed() < HEARD_EVERY
+            && (sounds.is_none() || sounds == last.song)
+        {
+            return Ok(());
+        }
+        let known = self.shelf().heard;
+        let heard = Box::pin(heard::read(self.session.client.api(), &known, unix_now())).await?;
+        let before = last.take().and_then(|l| l.song);
+        *last = Some(HeardAt { at: Instant::now(), song: sounds.or(before) });
+        drop(last);
         if heard == *self.shelf().heard {
             return Ok(());
         }
@@ -386,9 +417,11 @@ async fn player(live: Live) {
             tokio::spawn(async move { live.learn(unknown).await });
         }
         let view = steer::view(&live);
-        if told.as_ref() != Some(&view) {
+        let at = live.session.clock.monotonic();
+        // The app moves the position on by itself: with the screen off, a song that plays on wakes nothing.
+        if told.as_ref().is_none_or(|(last, then)| !steer::follows(&view, last, at.saturating_sub(*then))) {
             live.listener.player(view.clone());
-            told = Some(view);
+            told = Some((view, at));
         }
         tokio::select! {
             goes_on = stage.changed() => if !goes_on { return },
@@ -457,6 +490,7 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
         left: count(offline.left),
         wanted: count(offline.wanted),
         failed: count(offline.failed.len()),
+        full: offline.full,
     }
 }
 

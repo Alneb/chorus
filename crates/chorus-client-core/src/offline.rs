@@ -224,6 +224,8 @@ pub struct OfflineView {
     pub failed: Vec<(TrackUid, String)>,
     /// Why downloads are stuck, or the last song that couldn't be downloaded.
     pub problem: Option<String>,
+    /// Too little room is left on the device: nothing more downloads.
+    pub full: bool,
 }
 
 impl OfflineView {

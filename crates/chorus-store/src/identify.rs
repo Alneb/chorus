@@ -7,7 +7,8 @@
 //!    a bucket are judged, so the cost grows with the library, not its square.
 //! 3. Judge each pair. Merges are applied per connected group, into one survivor (an MBID'd one
 //!    first, then the oldest); each merged member gets its own journal event with the evidence
-//!    that linked it. Pairs worth a question become review items, once.
+//!    that linked it. Pairs worth a question become review items, once; of several that are alike only as
+//!    many as could settle them all, the others when an answer was "no".
 //! 4. An open question the rules no longer ask (they decide it now, or one side went into another
 //!    recording) is closed, so better rules clear the inbox at the next scan. It may be asked again
 //!    when the facts turn doubtful again; a pair nobody judged (a bucket too large) stays open.
@@ -22,8 +23,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chorus_domain::curation::ReviewKind;
 use chorus_domain::guests::Guests;
+use chorus_domain::identity::{album_guests_disagree, less_guest};
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_domain::title::{Title, album_key, is_self_titled, mentions_remaster, without_album};
+use chorus_metadata::rules::album_title::album_title;
 use chorus_metadata::rules::{
     self as identity, AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, Verdict,
 };
@@ -33,7 +36,7 @@ use sqlx::sqlite::SqliteConnection;
 
 use crate::identify_artists::{Known, artists_judged};
 pub(crate) use crate::identify_pairs::subjects;
-use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links};
+use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links, to_ask};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::misplaced::misplaced;
 use crate::{Result, WriteTx};
@@ -141,11 +144,24 @@ struct Named {
     id: i64,
     artist: i64,
     name: String,
+    /// The other names of a guest.
+    known: String,
+}
+
+impl Named {
+    fn names(&self) -> Vec<String> {
+        let mut all = texts(&self.known);
+        all.push(self.name.clone());
+        all
+    }
 }
 
 async fn credited(conn: &mut SqliteConnection, only: Option<&str>) -> Result<HashMap<i64, Vec<Named>>> {
     let rows: Vec<Named> = sqlx::query_as(
-        "SELECT r.id, p.artist_id AS artist, p.credited_as AS name FROM recording r
+        "SELECT r.id, p.artist_id AS artist, p.credited_as AS name,
+                CASE p.position WHEN 0 THEN '[]' ELSE (SELECT json_group_array(n.text) FROM artist_alias n
+                  WHERE n.artist_id = p.artist_id AND n.kind IN ('name', 'credited_as')) END AS known
+           FROM recording r
            JOIN artist_credit_part p ON p.credit_id = r.credit_id
           WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id, p.position",
     )
@@ -198,7 +214,7 @@ pub(crate) async fn recording_candidates(
             let title = r.title.as_deref().unwrap_or_default();
             let parsed = Title::parse(title);
             let credit = named.remove(&r.id).unwrap_or_default();
-            let others: Vec<String> = credit.iter().skip(1).map(|n| n.name.clone()).collect();
+            let others: Vec<Vec<String>> = credit.iter().skip(1).map(Named::names).collect();
             let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
             let facts = RecordingFacts {
                 mbids: texts(&r.mbids),
@@ -206,7 +222,7 @@ pub(crate) async fn recording_candidates(
                 isrcs: texts(&r.isrcs),
                 artists: ids(&r.artists),
                 lead: credit.first().map(|n| n.artist),
-                guests: Guests::of(&others, parsed.guests()),
+                guests: Guests::known_as(&others, parsed.guests()),
                 less_album: albums.iter().find_map(|a| without_album(&parsed, a.title.as_deref()?)),
                 title: parsed,
                 duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
@@ -241,7 +257,8 @@ pub(crate) async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Rea
         for v in f.mbids.iter().chain(&f.linked) {
             buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
         }
-        for name in f.title.names().into_iter().chain(f.less_album.clone()) {
+        for name in f.title.names().into_iter().chain(f.less_album.clone()).chain(less_guest(f)) {
+            let name = name.joined();
             buckets.entry(format!("text\u{1f}{:?}\u{1f}{name}", f.artists)).or_default().push(i);
             // One credit may name a guest another leaves out.
             if let Some(lead) = f.lead {
@@ -258,6 +275,7 @@ pub(crate) async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Rea
 #[derive(sqlx::FromRow)]
 struct AlbumKind {
     id: i64,
+    lead: Option<i64>,
     artist: Option<String>,
     stand_in: bool,
     lengths: String,
@@ -266,6 +284,7 @@ struct AlbumKind {
 async fn album_kinds(conn: &mut SqliteConnection) -> Result<HashMap<i64, AlbumKind>> {
     let rows: Vec<AlbumKind> = sqlx::query_as(
         "SELECT g.id,
+                (SELECT p.artist_id FROM artist_credit_part p WHERE p.credit_id = g.credit_id AND p.position = 0) AS lead,
                 (SELECT p.credited_as FROM artist_credit_part p WHERE p.credit_id = g.credit_id AND p.position = 0) AS artist,
                 ifnull(g.primary_type, '') = 'single' AND g.mbid IS NULL
                   AND json_extract(g.sources, '$.primary_type') IS NULL
@@ -298,7 +317,8 @@ pub(crate) async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<Gr
     let cands: Vec<Candidate<GroupFacts>> = rows
         .into_iter()
         .map(|r| {
-            let title = Title::parse(r.title.as_deref().unwrap_or_default());
+            let name = r.title.as_deref().unwrap_or_default();
+            let title = Title::parse(name);
             let kind = kinds.get(&r.id);
             let artist = kind.and_then(|k| k.artist.as_deref()).unwrap_or_default();
             Candidate {
@@ -307,6 +327,8 @@ pub(crate) async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<Gr
                 facts: GroupFacts {
                     mbid: r.mbid.or_else(|| linked.get(&r.id).cloned()),
                     artists: ids(&r.artists),
+                    lead: kind.and_then(|k| k.lead),
+                    short: album_title(name),
                     recordings: ids(&r.recordings),
                     lengths_ms: kind.and_then(|k| serde_json::from_str(&k.lengths).ok()).unwrap_or_default(),
                     self_titled: is_self_titled(title.core(), artist),
@@ -324,6 +346,11 @@ pub(crate) async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<Gr
         let core = c.facts.title.core_key();
         if !core.is_empty() {
             buckets.entry(format!("text\u{1f}{:?}\u{1f}{}", c.facts.artists, core.as_str())).or_default().push(i);
+        }
+        // One source may name a guest, or print the format behind the title.
+        let short = c.facts.short.core_key();
+        if let Some(lead) = c.facts.lead.filter(|_| !short.is_empty()) {
+            buckets.entry(format!("lead\u{1f}{lead}\u{1f}{}", short.as_str())).or_default().push(i);
         }
     }
     let judging = judge_buckets(&cands, buckets.into_values(), identity::judge_groups);
@@ -483,8 +510,12 @@ impl WriteTx {
     pub(crate) async fn apply_groups(&mut self, read: Read<GroupFacts>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
-        let keeps = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
-        let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y);
+        // Then the one that names no guest of a song as its artist.
+        let keeps = |c: &Candidate<GroupFacts>| (c.facts.mbid.is_some(), std::cmp::Reverse(c.facts.artists.len()));
+        let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| {
+            matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y)
+                || album_guests_disagree(&a.facts, &b.facts)
+        };
         let done =
             self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judging, keeps, conflict).await?;
         report.groups_merged += done.merged;
@@ -505,7 +536,7 @@ impl WriteTx {
         conflict: impl Fn(&Candidate<F>, &Candidate<F>) -> bool,
     ) -> Result<Applied> {
         let refused = self.refused_pairs().await?;
-        let Links { mut comps, why: link, one, reviews } = links(cands, &judging.worth, &refused);
+        let Links { mut comps, why: link, one, mut reviews } = links(cands, &judging.worth, &refused);
         // MusicBrainz, a person or one release keeps these two apart, and no rule said they are one.
         let apart = |a: usize, b: usize| {
             !one.contains(&(a.min(b), a.max(b)))
@@ -515,24 +546,24 @@ impl WriteTx {
         let mut merged = 0;
         for group in comps.groups().into_iter().filter(|g| g.len() > 1) {
             // The survivor: what `keeps` ranks first, else the oldest.
-            let Some(survivor) = group.iter().copied().min_by_key(|i| std::cmp::Reverse(keeps(&cands[*i]))) else {
-                continue;
-            };
-            for m in joining(&group, survivor, apart) {
-                let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
-                let why = Decision::by_rule(evidence, confidence);
-                self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
-                merged_away.insert(m);
-                merged += 1;
+            let first = |of: &[usize]| of.iter().copied().min_by_key(|i| std::cmp::Reverse(keeps(&cands[*i])));
+            for (survivor, joined) in joining(group, &one, first, apart) {
+                for m in joined {
+                    let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
+                    let why = Decision::by_rule(evidence, confidence);
+                    self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
+                    merged_away.insert(m);
+                    merged += 1;
+                }
             }
         }
 
         let mut opened = 0;
         let mut asked = HashSet::new();
-        for (j, confidence) in reviews {
-            if merged_away.contains(&j.a) || merged_away.contains(&j.b) || comps.root(j.a) == comps.root(j.b) {
-                continue;
-            }
+        reviews.retain(|(j, _)| {
+            !merged_away.contains(&j.a) && !merged_away.contains(&j.b) && comps.root(j.a) != comps.root(j.b)
+        });
+        for (j, confidence) in to_ask(reviews, cands.len()) {
             let pair = [cands[j.a].uuid.as_str(), &cands[j.b].uuid];
             opened += self.open_review(review_kind.as_str(), pair, &j.evidence, confidence).await?;
             asked.insert(subjects(pair[0], pair[1]));

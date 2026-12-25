@@ -11,6 +11,7 @@ import { Ahead } from "./ahead";
 import { editQueue, InOrder, readQueue, seed, WantsPress, type Op, type Queue } from "./edits";
 import { leadsInto, startsNow } from "./effects";
 import { Gap } from "./gap";
+import { begun } from "./latest";
 import { SystemControls } from "./mediaSession";
 import type { SoundMenu } from "./sound";
 import { chooseSound, equaliserBands, soundMenu } from "./soundMenu";
@@ -175,6 +176,7 @@ export class BrowserPlayer extends Queued implements Player {
 
   play(from: Source, tracks: readonly TrackId[], at?: number, ms = 0): void {
     if (tracks.length === 0) return;
+    begun();
     this.#do(async () => {
       await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() }, ms);
     });
@@ -183,6 +185,7 @@ export class BrowserPlayer extends Queued implements Player {
   /** A radio's songs from the first. It has its own order, from near to far, and never ends: shuffle and repeat go off. */
   radio(tracks: readonly TrackId[]): void {
     if (tracks.length === 0) return;
+    begun();
     this.#do(async () => {
       if (this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: null, seed: seed() });
       if (this.repeat !== "off") await this.#edit({ op: "set_repeat", repeat: "off" });
@@ -192,6 +195,7 @@ export class BrowserPlayer extends Queued implements Player {
 
   shuffle(from: Source, tracks: readonly TrackId[]): void {
     if (tracks.length === 0) return;
+    begun();
     this.#do(async () => {
       if (!this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: this.shuffler, seed: seed() });
       await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: null, seed: seed() });

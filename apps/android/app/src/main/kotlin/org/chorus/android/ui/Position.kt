@@ -81,6 +81,13 @@ fun PositionBar(heard: Heard, song: Song) {
   // The song may end under the finger: the next one's bar starts untouched, and is not moved by that finger.
   var touched by remember(song.id) { mutableStateOf(false) }
   LaunchedEffect(heard) { if (!touched) held = null }
+  // Let go where the song is anyway, the core has nothing to say.
+  LaunchedEffect(held, touched) {
+    if (held != null && !touched) {
+      delay(1_000)
+      held = null
+    }
+  }
   val part = held ?: if (length > 0) (now.toFloat() / length).coerceIn(0f, 1f) else 0f
   fun seek(to: Float) {
     held = to

@@ -168,6 +168,7 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
       item("head") {
         Bar()
+        Newer()
         Alerts(alerts)
       }
       if (away) item("here") {

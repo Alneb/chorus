@@ -2,14 +2,16 @@
 
 use std::collections::BTreeMap;
 
+use chorus_domain::identity::REVIEW_LENGTH_MS;
 use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
-use chorus_metadata::normal::Title;
+use chorus_metadata::normal::{Title, spellings};
 use chorus_metadata::relations::Relations;
+use chorus_metadata::rules::album_title::album_title;
 use chorus_providers::http::ProviderError;
 
 use super::document::{
-    Artist, DiscPage, DiscRelease, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage,
+    Artist, ArtistPage, DiscPage, DiscRelease, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage,
 };
 use super::ties::{artist_ties, recording_ties};
 use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
@@ -26,6 +28,9 @@ const RECORDING_RELATIONS: &str = "recording-rels+work-rels+artist-rels+work-lev
 const RELEASE_RELATIONS: &str = "recordings+recording-level-rels+recording-rels+work-rels+artist-rels+work-level-rels";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
+/// A recording further than this from our song's length is never ours: what the rules allow, and a second for lengths
+/// written in whole ones.
+const LENGTH_AROUND_MS: u64 = REVIEW_LENGTH_MS + 1_000;
 
 impl MetadataSource for MusicBrainz {
     fn source(&self) -> Source {
@@ -81,11 +86,17 @@ impl MetadataSource for MusicBrainz {
                 None => Ok(Vec::new()),
             };
         }
+        if query.kind == RecordKind::Artist {
+            return match query.facts.title.as_deref() {
+                Some(name) => self.find_artists(name, limit).await,
+                None => Ok(Vec::new()),
+            };
+        }
         if query.kind != RecordKind::Release {
             return Err(unsupported(query.kind));
         }
-        if let Some(barcode) = query.facts.barcode.as_deref().filter(|b| b.bytes().all(|c| c.is_ascii_digit())) {
-            return self.find_releases(&format!("barcode:{barcode}"), limit).await;
+        if let Some(q) = barcode_query(&query.facts) {
+            return self.find_releases(&q, limit).await;
         }
         let ids = track_ids(&query.tracks);
         if !ids.is_empty() {
@@ -104,7 +115,7 @@ impl MetadataSource for MusicBrainz {
             any_of(&terms?)
         };
         if all(RecordKind::Release) {
-            let Some(query) = words(text_query) else { return Ok(None) };
+            let Some(query) = words(|f| barcode_query(f).or_else(|| text_query(f))) else { return Ok(None) };
             let page = self.releases_page(&query, MAX_PAGE).await?;
             let whole = is_whole(page.count, page.releases.len());
             return Ok(whole.then(|| page.releases.into_iter().filter_map(Release::record).collect()));
@@ -222,37 +233,52 @@ fn track_ids(tracks: &[Facts]) -> Vec<String> {
         .collect()
 }
 
-/// One song: by its ISRC, else by title and artist.
+/// One song: by its ISRC, else by title and artist, and by length where it is known. A famous song is there hundreds of
+/// times, and one page holds a hundred.
 fn recording_query(f: &Facts) -> Option<String> {
     let isrc = f.isrcs.iter().find(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric()));
     if let Some(isrc) = isrc {
         return Some(format!("isrc:{isrc}"));
     }
     let title = Title::parse(f.title.as_deref()?);
-    Some(format!("{} AND ({})", titled("recording", &title), by_any(&f.artists)?))
+    let length = f.length.map_or_else(String::new, |l| {
+        format!(" AND dur:[{} TO {}]", l.ms.saturating_sub(LENGTH_AROUND_MS), l.ms.saturating_add(LENGTH_AROUND_MS))
+    });
+    Some(format!("{} AND ({}){length}", titled("recording", &title), by_any(f)?))
 }
 
-/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do.
-fn by_any(artists: &[String]) -> Option<String> {
-    let terms = artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do. By name and by the ids known,
+/// as MusicBrainz may write the name in another script.
+fn by_any(f: &Facts) -> Option<String> {
+    let names = f.artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+    // Unquoted, so only what is an id.
+    let ids = f.artist_mbids.iter().filter(|id| chorus_domain::id::Mbid::<()>::parse(id).is_ok());
+    let terms = names.chain(ids.take(3).map(|id| format!("arid:{id}")));
     let terms = terms.collect::<Vec<_>>().join(" OR ");
     (!terms.is_empty()).then_some(terms)
 }
 
-/// Title and artists. The title without its decorations: "Untrue (Deluxe Edition)" is filed
-/// under "Untrue", and the judge compares the rest.
+fn barcode_query(f: &Facts) -> Option<String> {
+    let barcode = f.barcode.as_deref().filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit()))?;
+    Some(format!("barcode:{barcode}"))
+}
+
+/// Title and artists. The title as the judge compares it: "Untrue (Deluxe Edition)" is filed under "Untrue", and a
+/// soundtrack holds its film's name, whatever is written behind that.
 fn text_query(f: &Facts) -> Option<String> {
-    let title = Title::parse(f.title.as_deref()?);
+    let title = album_title(f.title.as_deref()?);
     let title = titled("release", &title);
-    Some(match by_any(&f.artists) {
+    Some(match by_any(f) {
         Some(artists) => format!("{title} AND ({artists})"),
         None => title,
     })
 }
 
-/// The title in `field`; either name of one written in two scripts ("雨 - Ame"), as MusicBrainz has only one of them.
+/// The title in `field`; either name of one written in two scripts ("雨 - Ame"), as MusicBrainz has only one of them,
+/// and "Vol. 2" as "Volume 2" too.
 fn titled(field: &str, title: &Title) -> String {
-    let names: Vec<String> = title.searched().into_iter().map(|name| format!("{field}:{}", phrase(name))).collect();
+    let names: Vec<String> =
+        title.searched().into_iter().flat_map(spellings).map(|name| format!("{field}:{}", phrase(&name))).collect();
     if names.len() > 1 { format!("({})", names.join(" OR ")) } else { names.concat() }
 }
 
@@ -275,6 +301,15 @@ impl MusicBrainz {
     async fn find_releases(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
         let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
         Ok(self.releases_page(query, limit).await?.releases.into_iter().filter_map(Release::record).collect())
+    }
+
+    /// The artists called so, by any of their names.
+    async fn find_artists(&self, name: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+        let query = format!("alias:{n} OR artist:{n}", n = phrase(name));
+        let page: ArtistPage =
+            super::parse(&self.find("artist", &query, limit).await.map_err(failed)?).map_err(failed)?;
+        Ok(page.artists.into_iter().filter_map(Artist::record).collect())
     }
 
     async fn releases_page(&self, query: &str, limit: u32) -> Result<ReleasePage, SourceError> {
