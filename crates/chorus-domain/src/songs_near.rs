@@ -17,7 +17,8 @@ const NEW_IN_A_ROW: usize = 2;
 pub struct NearSong<S, A> {
     pub song: S,
     pub artist: A,
-    /// Its listeners, of those of the artist's best known song.
+    /// Its listeners, of those of the artist's best known song. Its square root counts, so that lesser known songs
+    /// of an artist have a chance too.
     pub share: f64,
     /// How well it goes with the songs they play.
     pub near: f64,
@@ -51,10 +52,10 @@ pub fn near_songs<S: Copy + Ord, A: Copy + Eq + Hash>(
     let mut new = Vec::new();
     let mut known = Vec::new();
     for s in all.iter().filter(|s| !of.refused.contains(&s.artist) && !heard(s.song)) {
-        let song = s.near.max(0.0) / by_song;
+        let (song, share) = (s.near.max(0.0) / by_song, s.share.max(0.0).sqrt());
         let (list, score) = match of.known.get(&s.artist) {
-            Some(liked) => (&mut known, liked / by_known * s.share + SONGS_OF_KNOWN * song),
-            None => (&mut new, of.near.get(&s.artist).copied().unwrap_or(0.0) / by_artist * s.share + song),
+            Some(liked) => (&mut known, liked / by_known * share + SONGS_OF_KNOWN * song),
+            None => (&mut new, of.near.get(&s.artist).copied().unwrap_or(0.0) / by_artist * share + song),
         };
         if score > 0.0 {
             list.push((score, s));
@@ -100,7 +101,7 @@ mod tests {
     fn a_near_artist_and_a_song_that_goes_with_theirs_count_the_same() {
         let all = [
             song(1, 'n', 1.0, 0.0), // the nearest artist's best known: 1
-            song(2, 'n', 0.2, 4.0), // a song of theirs that goes well with the listener's: 0.2 + 1
+            song(2, 'n', 0.2, 4.0), // a song of theirs that goes well with the listener's: 0.45 + 1
             song(3, 'n', 0.9, 0.0), // the artist's third best
             song(4, 'x', 1.0, 3.0), // of an artist nobody of theirs is near to: 0.75
             song(5, 'x', 0.1, -2.0),

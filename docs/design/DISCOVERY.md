@@ -631,8 +631,8 @@ ListenBrainz account, and nobody is asked. It is made from ListenBrainz' public 
 
 **How songs are chosen.** Two things count the same, each measured against the best song:
 
-1. **The artist is near the user's favourites** on the map of music, as for [suggested artists](#similar-taste), times how
-   known the song is among the artist's own.
+1. **The artist is near the user's favourites** on the map of music, as for [suggested artists](#similar-taste), times the
+   square root of how known the song is among the artist's own.
 2. **The song goes with the songs the user plays.** The file has 128 numbers for each song. Songs the same people play have
    like ones. The user's 200 most played songs, heard twice or more, are summed up and compared with every song.
 
@@ -641,8 +641,9 @@ By an artist the user knows, the artist's weight takes the place of the nearness
 - **The list** is as long as whoever asks wants it: the shelf asks for 600, and shows 30 a day of them. Two songs by new
   artists come before one by a known artist, and two songs of one artist at most in each kind.
 - **Spread:** of any 20 in a row at most 8 come from one side of the taste, while there are others.
-- **Why a song is there:** each names the song of the user's that speaks most for it. The day's list keeps it; the pages don't
-  show it yet.
+- **Few that everybody knows:** of any 10 in a row at most 2 are famous, while there are others: one of the 2,000 songs with
+  the most listeners in the data. The day's list can pass that by a few: it puts what was shown lately last.
+- **Why a song is there:** each names the song of the user's that speaks most for it.
 - **Nothing** comes before 10 of the user's songs are in the file. Songs they heard and artists they turned away are left out.
 - **Without the map** the songs alone decide. That found fewer right ones, and more that everybody knows.
 - **Without the file** the shelf is as before: it needs a ListenBrainz account. When it is empty, the page says whether nobody
@@ -651,7 +652,7 @@ By an artist the user knows, the artist's weight takes the place of the nearness
 | Table | Holds |
 |---|---|
 | `artist` | MusicBrainz id |
-| `song` | Each song with 15 listeners or more: MusicBrainz id, title, who plays it, its share of the listeners of the artist's best known song, and its numbers in 8 bits |
+| `song` | Each song with 15 listeners or more: MusicBrainz id, title, who plays it, its share of the listeners of the artist's best known song, whether it is famous, and its numbers in 8 bits |
 
 A song's numbers sum up over all people of the data, and a song needs 15 of them, so no person can be told from the file. It
 has no count of listeners. Nothing of the server or its users goes in, and Spotify's popularity isn't used.
@@ -662,15 +663,18 @@ history. "Before" is the two best known songs of the nearest artists. The server
 
 | Songs of new artists | Hidden artists: before | with the song file | Taken up later: before | with the song file |
 |---|---|---|---|---|
-| Right ones of 30 | 25.5 % ±2.8 | 30.9 % ±3.1 (+5.4 ±1.1) | 4.0 % ±0.8 | 6.8 % ±1.1 (+2.8 ±0.8) |
+| Right ones of 30 | 25.5 % | 28.7 % | 4.0 % | 6.2 % |
+| Right and not famous | 20.1 % | 22.8 % | 3.8 % | 5.1 % |
 | Right ones of 300 | 11.2 % | 15.0 % | 2.0 % | 3.4 % |
-| Famous ones of 30 | 12 % | 31 % | 7 % | 27 % |
-| Different songs suggested to all | 5,455 | 4,674 | 5,901 | 5,206 |
+| Famous ones of 30 | 12 % | 14 % | 7 % | 12 % |
+| Different songs suggested to all | 5,455 | 5,195 | 5,901 | 5,646 |
 
-- **The price:** more of the songs are famous, one of the 2,000 with the most listeners in the data, and people get the same
-  ones a little more often. No more than a third famous was the limit when the weights were chosen.
-- **By artists they know,** 46.6 % were right and 45.3 % before (+1.2 ±0.6); of those taken up later 9.4 % and 8.5 % (+0.9 ±0.5).
-- **The spread** costs nothing with 8 of 20. With 4, as for artists, 36 in 100 were famous, not 31.
+- **Why famous songs are held back:** without that 31 in 100 were famous, and 30.9 % right (6.8 % of those taken up later).
+  The gain was in famous songs only: of the others fewer were right than before. Holding them back costs 2.2 ±0.6 points of the
+  right ones, and finds more of those that people don't know from elsewhere. Songs just below the 2,000 move up. Taking
+  points off a song by its listeners lost more for the same.
+- **By artists they know** (measured before famous songs were held back), 46.6 % were right and 45.3 % before (+1.2 ±0.6); of those taken up later 9.4 % and 8.5 % (+0.9 ±0.5).
+- **The spread** costs nothing with 8 of 20. With 4, as for artists, 36 in 100 were famous, not 31 (before they were held back).
 - **More numbers for each song** changed little: 64, 96, 128 and 256 alone found 27.4, 27.9, 27.8 and 27.8 %. With more, fewer
   songs were famous.
 - **More data** changed little too: from 10, 20 and 40 of the 256 files of listens, 29.0, 29.3 and 29.3 % were right. More files

@@ -11,11 +11,11 @@ use sqlx::sqlite::SqliteRow;
 
 use crate::data_file::{DataFile, Kind};
 
-const KIND: Kind = Kind { name: "song file", version: "1", at_once: 2 };
+const KIND: Kind = Kind { name: "song file", version: "2", at_once: 2 };
 const AT_ONCE: i64 = 20_000;
-const OF_ARTISTS: &str = "SELECT s.id, s.artist, a.mbid, s.mbid, s.title, s.credit, s.unit, s.v
+const OF_ARTISTS: &str = "SELECT s.id, s.artist, a.mbid, s.mbid, s.title, s.credit, s.famous, s.unit, s.v
     FROM json_each(?) j JOIN artist a ON a.mbid = j.value JOIN song s ON s.artist = a.id ORDER BY s.id";
-const OF_IDS: &str = "SELECT s.id, s.artist, a.mbid, s.mbid, s.title, s.credit, s.unit, s.v
+const OF_IDS: &str = "SELECT s.id, s.artist, a.mbid, s.mbid, s.title, s.credit, s.famous, s.unit, s.v
     FROM json_each(?) j JOIN song s ON s.id = j.value JOIN artist a ON a.id = s.artist";
 
 #[derive(Debug)]
@@ -38,7 +38,8 @@ fn song(row: &SqliteRow) -> Result<FileSong, sqlx::Error> {
         mbid: row.try_get(3)?,
         title: row.try_get(4)?,
         credit: row.try_get(5)?,
-        place: numbers(row.try_get(7)?, row.try_get(6)?).collect(),
+        famous: row.try_get(6)?,
+        place: numbers(row.try_get(8)?, row.try_get(7)?).collect(),
     })
 }
 
@@ -108,13 +109,13 @@ mod tests {
     /// As docs/scripts/song-map.py writes it.
     const FILE: &str = "
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
-        INSERT INTO meta VALUES ('schema_version', '1');
+        INSERT INTO meta VALUES ('schema_version', '2');
         CREATE TABLE artist (id INTEGER PRIMARY KEY, mbid TEXT NOT NULL UNIQUE);
         CREATE TABLE song (id INTEGER PRIMARY KEY, artist INTEGER NOT NULL, mbid TEXT NOT NULL, title TEXT NOT NULL,
-            credit TEXT NOT NULL, share REAL NOT NULL, unit REAL NOT NULL, v BLOB NOT NULL);
+            credit TEXT NOT NULL, share REAL NOT NULL, famous INTEGER NOT NULL, unit REAL NOT NULL, v BLOB NOT NULL);
         INSERT INTO artist VALUES (1, 'a'), (2, 'b');
-        INSERT INTO song VALUES (1, 1, 'r1', 'One', 'A', 1.0, 0.5, x'02FE'), (2, 1, 'r2', 'Two', 'A', 0.25, 1.0, x'0001'),
-            (3, 2, 'r3', 'Three', 'B & A', 1.0, 0.5, x'7F80');";
+        INSERT INTO song VALUES (1, 1, 'r1', 'One', 'A', 1.0, 1, 0.5, x'02FE'), (2, 1, 'r2', 'Two', 'A', 0.25, 0, 1.0, x'0001'),
+            (3, 2, 'r3', 'Three', 'B & A', 1.0, 0, 0.5, x'7F80');";
 
     async fn file(sql: &str) -> (tempfile::TempDir, Result<SongFile, SourceError>) {
         let dir = tempfile::tempdir().unwrap();
@@ -136,6 +137,7 @@ mod tests {
             of.iter().map(|s| (s.title.as_str(), s.place.clone())).collect::<Vec<_>>(),
             [("One", vec![1.0, -1.0]), ("Two", vec![0.0, 1.0])]
         );
+        assert_eq!(of.iter().map(|s| s.famous).collect::<Vec<_>>(), [true, false]);
         let near = songs.beside(&[2.0, 1.0]).await.unwrap();
         let near: Vec<_> = near.iter().map(|a| (a.song, a.artist, a.share, a.near)).collect();
         assert_eq!(near, [(1, 1, 1.0, 1.0), (2, 1, 0.25, 1.0), (3, 2, 1.0, 63.0)]);

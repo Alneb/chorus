@@ -17,6 +17,8 @@ pub struct FileSong {
     pub title: String,
     /// Who plays it, as it is credited.
     pub credit: String,
+    /// One of the songs most people play: they are known without anybody's proposal.
+    pub famous: bool,
     /// Songs the same people play have like numbers.
     pub place: Vec<f32>,
 }

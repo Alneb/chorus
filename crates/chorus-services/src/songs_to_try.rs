@@ -33,6 +33,8 @@ const PLAYED: u32 = 2;
 /// Of [`ROW`] songs in a row, so many at most of one side of the taste, while there are others. With 4, as for artists,
 /// more of them were songs everybody knows.
 const OF_ONE_SIDE: usize = 8;
+/// Of so many songs in a row, so many at most that everybody knows, while there are others.
+const FAMOUS: (usize, usize) = (10, 2);
 /// With fewer songs in the file somebody has no taste it could tell.
 const ENOUGH: usize = 10;
 
@@ -157,6 +159,8 @@ impl Recommend<'_> {
             vary(left, ROW, OF_ONE_SIDE, |s: &(Option<ArtistId>, SongToTry)| s.0)
         };
         let mut out: Vec<SongToTry> = mostly_new(spread(new), spread(known)).into_iter().map(|s| s.1).collect();
+        let famous: HashSet<&str> = rows.values().filter(|s| s.famous).map(|s| s.mbid.as_str()).collect();
+        out = vary(out, FAMOUS.0, FAMOUS.1, |s: &SongToTry| famous.contains(s.mbid.as_str()).then_some(()));
         out.truncate(most);
         Ok(out)
     }
@@ -258,6 +262,7 @@ mod tests {
                 mbid: format!("recording {artist} {n}"),
                 title: format!("Song {artist} {n}"),
                 credit: format!("Artist {artist}"),
+                famous: n == 2,
                 place,
             };
             (song, [1.0, 0.5, 0.2][usize::try_from(n).unwrap()])
@@ -337,6 +342,10 @@ mod tests {
             assert_eq!(first(&because.artist), first(&s.artist), "{} because of {}", s.title, because.title);
         }
         assert!(list.iter().any(|s| s.artist == "Artist 30"), "the smaller side of the taste is there");
+        for ten in list.chunks(FAMOUS.0).take(3) {
+            let famous = ten.iter().filter(|s| s.title.ends_with(" 2")).count();
+            assert!(famous <= FAMOUS.1, "{famous} of ten are songs everybody knows");
+        }
         assert_eq!(svc.songs_for(&songs, None, me, NOW, 7).await.unwrap(), list[..7]);
 
         // As the day's list.

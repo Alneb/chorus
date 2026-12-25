@@ -28,11 +28,13 @@ from pathlib import Path
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 # A song counts for somebody who played it twice, and is in the file from so many listeners on.
 PLAYED, LISTENERS = 2, 15
 # Numbers of each song. 64 to 256 found equally many right songs (docs/design/DISCOVERY.md).
 FACTORS = 128
+# So many songs with the most listeners count as songs everybody knows.
+FAMOUS = 2000
 FILES = 40
 # People with fewer songs than this count as if they had so many.
 PERSON_SONGS = 30
@@ -181,15 +183,18 @@ def build(work: Path, out: Path, files: int = FILES, least: int = LISTENERS, fac
         CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE artist (id INTEGER PRIMARY KEY, mbid TEXT NOT NULL UNIQUE);
         -- By artist, the best known song first; `share`: its listeners, of those of the artist's best known one.
+        -- `famous`: 1 for the songs everybody knows.
         -- `v`: a signed byte for each factor, each worth `unit`.
         CREATE TABLE song (id INTEGER PRIMARY KEY, artist INTEGER NOT NULL, mbid TEXT NOT NULL, title TEXT NOT NULL,
-            credit TEXT NOT NULL, share REAL NOT NULL, unit REAL NOT NULL, v BLOB NOT NULL);""")
+            credit TEXT NOT NULL, share REAL NOT NULL, famous INTEGER NOT NULL, unit REAL NOT NULL, v BLOB NOT NULL);""")
     db.executemany("INSERT INTO artist VALUES (?, ?)", [(i, a) for a, i in number.items()])
     most = np.zeros(len(number) + 1)
     np.maximum.at(most, artist, listeners)
+    famous = np.zeros(len(ids), bool)
+    famous[np.argsort(-listeners, kind="stable")[:FAMOUS]] = True
     db.executemany(
-        "INSERT INTO song VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ((i, int(artist[k]), recording[k], title[k], credit[k] or "", round(listeners[k] / most[artist[k]], 4), float(unit[k]), v[k].tobytes())
+        "INSERT INTO song VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ((i, int(artist[k]), recording[k], title[k], credit[k] or "", round(listeners[k] / most[artist[k]], 4), int(famous[k]), float(unit[k]), v[k].tobytes())
          for i, k in enumerate(order.tolist(), 1)),
     )  # fmt: skip
     index = work / "files.json"
