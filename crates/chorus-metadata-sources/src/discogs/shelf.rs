@@ -130,7 +130,7 @@ mod tests {
     fn edition(id: u64, artist: &str, title: &str, songs: &[(&str, &str)], producer: &str, bars: &str) -> String {
         let person =
             |name: &str, role: &str| format!("<artist><id>1</id><name>{name}</name><role>{role}</role></artist>");
-        let songs: String = songs
+        let songs = songs
             .iter()
             .enumerate()
             .map(|(i, (title, drums))| {
@@ -139,7 +139,8 @@ mod tests {
                     "<track><position>{i}</position><title>{title}</title><extraartists>{who}</extraartists></track>"
                 )
             })
-            .collect();
+            .collect::<Vec<String>>()
+            .concat();
         let producer = if producer.is_empty() { String::new() } else { person(producer, "Producer") };
         format!(
             "<release id=\"{id}\" status=\"Accepted\"><artists><artist><id>2</id><name>{artist}</name></artist></artists>\

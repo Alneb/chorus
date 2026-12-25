@@ -153,10 +153,10 @@ struct Looking {
 
 impl Write for Looking {
     fn write(&mut self, piece: &[u8]) -> io::Result<usize> {
-        let (shelf, seen) = (&mut self.shelf, &mut self.seen);
+        let (albums, seen) = (&mut self.shelf, &mut self.seen);
         self.cutter.read(piece, |release| {
             *seen += 1;
-            shelf.look(release);
+            albums.look(release);
         });
         Ok(piece.len())
     }
