@@ -669,9 +669,9 @@ history. "Before" is the two best known songs of the nearest artists. The server
 | Famous ones of 30 | 12 % | 14 % | 7 % | 12 % |
 | Different songs suggested to all | 5,455 | 5,195 | 5,901 | 5,646 |
 
-- **Why famous songs are held back:** without that 31 in 100 were famous, and 30.9 % right (6.8 % of those taken up later).
-  The gain was in famous songs only: of the others fewer were right than before. Holding them back costs 2.2 ±0.6 points of the
-  right ones, and finds more of those that people don't know from elsewhere. Songs just below the 2,000 move up. Taking
+- **Why famous songs are held back:** otherwise 31 in 100 are famous, and 30.9 % right (6.8 % of those taken up later).
+  All of that gain was famous songs, and fewer of the others were right than before. Holding them back costs 2.2 ±0.6 points
+  of the right ones, and finds more songs that people haven't met elsewhere. Songs just below the 2,000 move up. Taking
   points off a song by its listeners lost more for the same.
 - **By artists they know** (measured before famous songs were held back), 46.6 % were right and 45.3 % before (+1.2 ±0.6); of those taken up later 9.4 % and 8.5 % (+0.9 ±0.5).
 - **The spread** costs nothing with 8 of 20. With 4, as for artists, 36 in 100 were famous, not 31 (before they were held back).
