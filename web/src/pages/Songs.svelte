@@ -95,7 +95,7 @@
 </LibraryHead>
 <SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { play(i); }} />
 {#if where === "device" && here.length === 0}<p>Nothing is on this device yet. Press the arrow of an album, an artist or a playlist.</p>{/if}
-{#if where !== "device"}<ListEnd waiting={!done && tracks.length === 0} {trouble} again={retry} nothing={!done || tracks.length > 0 ? undefined : where === "server" ? "No song is on the server as a file. “All” also shows what streams." : "Your library is empty. Add a music folder on the server and scan it."} />{/if}
+{#if where !== "device"}<ListEnd waiting={!done && tracks.length === 0} {trouble} again={retry} nothing={!done || tracks.length > 0 ? undefined : where === "server" ? "No song is on the server as a file. “All” also shows what streams." : "Your library is empty. Look for a song in Search: its heart keeps it here."} />{/if}
 
 <style>
   p {

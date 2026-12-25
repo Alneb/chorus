@@ -4,7 +4,7 @@
   "clippy_allows": 57,
   "complex_functions": 43,
   "duplicate_blocks": 40,
-  "idle_schema": 2,
+  "idle_schema": 3,
   "ignored_tests": 10,
   "layer_exemptions": 54,
   "long_files": 4,

@@ -79,3 +79,34 @@ async fn a_listen_is_mapped_by_hand() {
     let mapping = format!("/1/metadata/get_manual_mapping/?recording_msid={own}");
     assert_eq!(send(&f.app, get(&mapping, Some(&f.key))).await.0, StatusCode::NOT_FOUND);
 }
+
+/// A guest's scrobbler sends what they hear, and is told nothing of what only the server's library has.
+#[tokio::test]
+async fn a_guests_scrobbler_works_and_learns_nothing_of_the_library() {
+    let f = fixture().await;
+    known_song(&f).await;
+    let store = f.scrobbles.store();
+    let mut tx = store.write().await.unwrap();
+    let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
+    tx.set_guest(guest, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = async |kind| register_device(store, guest, "App", kind).await.unwrap().api_key.expose().to_owned();
+    let (pano, app) = (key(DeviceKind::Scrobbler).await, key(DeviceKind::ChorusApp).await);
+
+    let (s, b) = send(&f.app, get("/1/validate-token", Some(&pano))).await;
+    assert_eq!((s, &json_of(&b)["valid"]), (StatusCode::OK, &json!(true)), "{b}");
+    let heard = json!({ "listen_type": "single", "payload": [{ "listened_at": TS,
+        "track_metadata": { "artist_name": "Somebody", "track_name": "Something" } }] });
+    let (s, b) = send(&f.app, submit("/1/submit-listens", Some(&pano), &heard)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+
+    for path in [
+        "/1/metadata/lookup/?artist_name=The+Ferns&recording_name=Pebble&metadata=true".to_owned(),
+        format!("/1/metadata/recording/?recording_mbids={PEBBLE}&inc=artist+release"),
+        format!("/1/metadata/artist/?artist_mbids={FERNS}"),
+    ] {
+        let (s, b) = send(&f.app, get(&path, Some(&app))).await;
+        assert_eq!(s, StatusCode::OK, "{path}: {b}");
+        assert!(!b.contains("Ferns") && !b.contains("Pebble"), "{path} tells of the library: {b}");
+    }
+}

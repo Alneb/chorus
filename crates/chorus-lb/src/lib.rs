@@ -34,6 +34,9 @@ mod times;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::{Request, State};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use chorus_domain::scope::Scope;
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
@@ -67,7 +70,24 @@ pub fn router(state: Arc<LbState>) -> Router {
         .merge(others::router())
         .merge(nothing::router())
         .merge(audioscrobbler::router())
+        .layer(middleware::from_fn_with_state(state.clone(), seen_by_its_user))
         .with_state(state)
+}
+
+/// A key's questions are answered as its user sees the server [G-041]: from their own library. The Last.fm API
+/// names its key elsewhere, and answers nothing of the library.
+async fn seen_by_its_user(State(state): State<Arc<LbState>>, req: Request, next: Next) -> Response {
+    let Some(key) = listenbrainz::header_token(req.headers()).map(str::to_owned) else { return next.run(req).await };
+    let answer = match state.svc().accounts().device_for_api_key(&key).await {
+        Ok(Some(d)) => state.svc().as_seen_by(d.user.id, next.run(req)).await,
+        // Refused by whoever answers.
+        Ok(None) => return next.run(req).await,
+        Err(e) => Err(e),
+    };
+    answer.unwrap_or_else(|e| {
+        warn!(error = %e, "whose library a scrobbler asks of couldn't be read");
+        listenbrainz::LbError::internal().into_response()
+    })
 }
 
 /// Why a credential was not accepted.
@@ -89,7 +109,7 @@ pub(crate) async fn scrobbler(state: &LbState, key: &str) -> Result<DeviceRow, K
 /// The device behind a key, if the key has `scope`.
 pub(crate) async fn device(state: &LbState, key: &str, scope: Scope) -> Result<DeviceRow, KeyRefusal> {
     match state.svc().accounts().device_for_api_key(key).await {
-        Ok(Some(d)) if d.allows(scope) => Ok(d),
+        Ok(Some(d)) if d.carries(scope) => Ok(d),
         Ok(Some(_)) => Err(KeyRefusal::NoScope),
         Ok(None) => Err(KeyRefusal::Unknown),
         Err(e) => {

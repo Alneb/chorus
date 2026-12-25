@@ -127,6 +127,7 @@ mod search;
 mod series;
 mod settings;
 mod settle;
+mod silent;
 mod sink;
 mod smart;
 mod sorts_as;

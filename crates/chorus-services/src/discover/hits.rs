@@ -253,13 +253,15 @@ pub(crate) fn credit(names: &[String]) -> Vec<TagArtist> {
 
 impl Discover {
     /// Give a hit its place in the library. Idempotent: the same hit is the same copy. It is not
-    /// resolved here: most are placed by look-ups nobody plays (`Library::materialise` resolves).
+    /// resolved here: most are placed by look-ups nobody plays (`Library::materialise` resolves). `known`: the song it
+    /// was found for, which then plays it.
     pub(crate) async fn materialise(
         &self,
         store: &Store,
         key: &ServerKey,
         hit: &str,
         now: UnixMs,
+        known: Option<chorus_domain::id::RecordingId>,
     ) -> Result<Materialised> {
         let new = open_hit(key, hit, now)?;
         if new.artists.is_empty() {
@@ -270,7 +272,10 @@ impl Discover {
         let done = crate::services::write(store, async |tx| {
             // Before, so that an artist known by another name is found; after, for one who is new.
             tx.know_artist_pages(&pages).await?;
-            let done = tx.materialise_stream(&new).await?;
+            let done = match known {
+                Some(song) => tx.stream_known(&new, song).await?,
+                None => tx.materialise_stream(&new).await?,
+            };
             tx.know_artist_pages(&pages).await?;
             if let Some(says) = &says {
                 tx.keep_stream_says(says).await?;

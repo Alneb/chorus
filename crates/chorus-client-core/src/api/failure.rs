@@ -118,7 +118,7 @@ impl Failure {
         matches!(self, Self::Status { message, .. } if self.is_closed() && !message.starts_with(chorus_wire::error::LACKS))
     }
 
-    /// The server knows who asks and doesn't let them: the library, to a guest (GUESTS.md).
+    /// The server knows who asks and doesn't let them: a download to the server, to a guest (GUESTS.md).
     pub fn is_closed(&self) -> bool {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::FORBIDDEN)
     }

@@ -147,7 +147,7 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
     Subject("Your library") {
       Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
       Weeklies(s, set)
-      Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
+      if (model.core.adds()) Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
     }
     Subject("Streaming quality") {
       Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }

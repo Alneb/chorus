@@ -281,7 +281,11 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
         }
         change(s.id) { it.copy(at = s.song.size, way = if (end.before) Way.BEFORE else Way.ADDED) }
       }
-      is Uploaded.No -> change(s.id) { it.copy(way = Way.FAILED, why = end.why) }
+      is Uploaded.No -> {
+        change(s.id) { it.copy(way = Way.FAILED, why = end.why) }
+        // Who may add nothing has no list of uploads that would tell it.
+        if (!core.adds()) say("${s.song.name}: ${end.why}")
+      }
       // Stopped by the person.
       else -> Unit
     }

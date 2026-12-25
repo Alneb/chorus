@@ -35,7 +35,7 @@ use chorus_domain::link::StreamLookup;
 use chorus_store::{KeptGuess, RetryBefore};
 
 use crate::art::ArtCache;
-use crate::guess::{best_guess, place};
+use crate::guess::{best_guess, place, voice, wished};
 
 area!(
     /// Playlists, folders, members, history and the file mirror.
@@ -274,20 +274,23 @@ impl Playlists<'_> {
         let entries = self.store.playlist_entries(user, playlist).await?;
         let row = entries.into_iter().find(|e| e.id == entry).ok_or(StoreError::NotFound("playlist entry"))?;
         if let Some(recording) = row.matched.recording() {
-            return Ok(FoundEntry::Plays { recording, kept: true });
+            // Only another library has a file: the match stays, and a stream plays it.
+            if !self.store.is_silent_here(recording).await? {
+                return Ok(FoundEntry::Plays { recording, kept: true });
+            }
+            let found = voice(self.store, with, recording).await?;
+            if let FoundEntry::Unsure { hits, .. } = &found {
+                self.guess(entry, hits, wished(&row.hints), with).await?;
+            }
+            return Ok(found);
         }
-        let wanted = Wished {
-            title: row.hints.title.as_deref().unwrap_or_default(),
-            artist: row.hints.artist.as_deref().unwrap_or_default(),
-        };
+        let wanted = wished(&row.hints);
         // One album at most: the sweep asks for many songs.
         let on = OnAlbum { disc: None, number: None, albums: 1 };
         let hit = match with.discover.identify_on_album(self.store, &row.hints, on).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
-                if let Some(guess) = best_guess(self.store, with, &hits, wanted).await? {
-                    write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
-                }
+                self.guess(entry, &hits, wanted, with).await?;
                 return Ok(FoundEntry::Unsure { hits, partly });
             }
             Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
@@ -305,6 +308,47 @@ impl Playlists<'_> {
             .await?;
         }
         Ok(FoundEntry::Plays { recording, kept })
+    }
+
+    async fn guess(
+        &self,
+        entry: PlaylistEntryId,
+        hits: &[RemoteHit],
+        wanted: Wished<'_>,
+        with: Finder<'_>,
+    ) -> Result<()> {
+        if let Some(guess) = best_guess(self.store, with, hits, wanted).await? {
+            write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
+        }
+        Ok(())
+    }
+
+    /// One pass over the songs somebody keeps while only another library has a file of them
+    /// ([`Store::silent_songs`]), as [`Self::look_up_entries`]. `tried`: what was looked for since the server started.
+    pub async fn voice_silent(
+        &self,
+        with: Finder<'_>,
+        tried: &mut Vec<RecordingId>,
+        budget: u32,
+        pause: std::time::Duration,
+    ) -> Result<EntryLookups> {
+        let due = self.store.silent_songs(tried, budget).await?;
+        let songs = due.clone();
+        let done = EntryLookups::pass(due, budget, pause, move |song| async move {
+            match voice(self.store, with, song).await {
+                Ok(FoundEntry::Plays { .. }) => Ok(Looked::Found),
+                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => Ok(Looked::NoProvider),
+                Ok(_) => Ok(Looked::Nothing),
+                Err(e) => {
+                    warn!(song = song.raw(), error = %e, "looking up a song only another library has failed");
+                    Ok(Looked::Nothing)
+                }
+            }
+        })
+        .await?;
+        // What the pass didn't come to is asked for by the next.
+        tried.extend(songs.into_iter().take(usize::try_from(done.tried).unwrap_or(usize::MAX)));
+        Ok(done)
     }
 
     /// One pass of the background stream lookup for playlist songs not in the library: up to

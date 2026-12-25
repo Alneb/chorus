@@ -25,7 +25,8 @@ const AROUND: usize = 170;
 const SONGS_EACH: usize = 40;
 /// Fewer artists with songs than this are no radio.
 const ENOUGH: usize = 5;
-const ENOUGH_FOR_A_GUEST: usize = 2;
+/// Somebody whose library has next to no files hears streams: a radio of theirs begins with fewer.
+const ENOUGH_WITH_FEW_FILES: usize = 2;
 /// Of the starts, how many whose people's other bands are looked at.
 const FAMILIES: usize = 3;
 /// How near somebody of the band is, or the band of somebody; and a band for each person it shares, that at most.
@@ -58,8 +59,8 @@ pub(super) struct Start {
 
 /// The music around a start, and what its places are in the library.
 pub(super) struct Here {
-    /// A guest's: they have no files, so it grows out of what they played.
-    pub(super) guest: bool,
+    /// They have next to no files, a guest none: it grows out of what they played.
+    pub(super) few_files: bool,
     pub(super) world: World,
     /// By the song's place in the world.
     pub(super) songs: Vec<(MixCandidate, TrackUid)>,
@@ -68,10 +69,10 @@ pub(super) struct Here {
 }
 
 impl Here {
-    /// Too few artists for a radio. A guest's begins with fewer.
+    /// Too few artists for a radio.
     pub(super) fn thin(&self) -> bool {
         let artists: HashSet<usize> = self.world.songs.iter().map(|s| s.artist).collect();
-        artists.len() < if self.guest { ENOUGH_FOR_A_GUEST } else { ENOUGH }
+        artists.len() < if self.few_files { ENOUGH_WITH_FEW_FILES } else { ENOUGH }
     }
 
     /// These tracks and recordings don't play, nor another recording of the same song: the queue has them.
@@ -157,7 +158,7 @@ impl Radio<'_> {
         if starts.is_empty() {
             return Ok(None);
         }
-        let guest = self.store.is_guest(user).await?;
+        let few_files = self.store.has_few_files().await?;
         let mut around = self.surroundings(map, starts).await?;
         self.with_family(&mut around, starts).await?;
         let mut ours = self.ours(&around, starts).await?;
@@ -218,7 +219,7 @@ impl Radio<'_> {
             start: around.start.clone(),
             moved: moved.into_iter().map(|(g, s)| (g, if s > 0 { MORE_OF } else { LESS_OF })).collect(),
         };
-        Ok(Some(Here { guest, world: both_ways(world), songs: candidates, unmet }))
+        Ok(Some(Here { few_files, world: both_ways(world), songs: candidates, unmet }))
     }
 
     /// Where nobody says who is near: the artists the user plays close to the start's, and those of the main one's
@@ -529,7 +530,7 @@ mod tests {
         // The first two are recordings of one song.
         let world = World { songs: vec![song(1), song(1), song(2)], ..World::default() };
         let songs = (1..=3).map(|i| (candidate(i, i, 0), TrackUid::from_u128(1))).collect();
-        let mut here = Here { guest: false, world, songs, unmet: Vec::new() };
+        let mut here = Here { few_files: false, world, songs, unmet: Vec::new() };
         here.tire(&[1]);
         assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [TIRED, TIRED, 1.0]);
         here.leave_out(&HashSet::new(), &[3]);

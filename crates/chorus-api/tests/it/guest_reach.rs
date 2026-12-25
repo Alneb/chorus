@@ -7,14 +7,17 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chorus_api::mode::Deployment;
-use chorus_api::router;
+use chorus_api::{ApiState, router};
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::lyrics::{LyricsKind, Version};
 use chorus_domain::scope::Scope;
+use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
+use chorus_services::Services;
 use chorus_services::discover::{Canned, Discover, StreamCache};
+use chorus_services::playlists::Finder;
 use chorus_store::Store;
 use chorus_store::testutil::{DIR, add_file, file};
 use http_body_util::BodyExt;
@@ -25,11 +28,12 @@ use crate::common::{self, req};
 use crate::{discover, scopes};
 
 /// The owner's library (one song of it is at the provider too) and a guest beside it.
-struct World {
+pub struct World {
     app: Router,
-    store: Store,
-    owner: String,
-    guest: String,
+    state: Arc<ApiState>,
+    pub store: Store,
+    pub owner: String,
+    pub guest: String,
     guest_id: UserId,
     kept: StreamCache,
     /// The library's songs the provider doesn't have.
@@ -38,12 +42,12 @@ struct World {
 }
 
 impl World {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("1lyu1KKwC74", "Karma Police", "Radiohead", 264)];
         Self::of(&songs).await
     }
 
-    async fn of(songs: &[(&str, &str, &str, u64)]) -> Self {
+    pub async fn of(songs: &[(&str, &str, &str, u64)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = common::store(dir.path()).await;
         add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus)).await;
@@ -63,15 +67,16 @@ impl World {
         state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(songs).playing(url, "webm", Vec::new()))], None);
         let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
         state.discover.keep_streams(kept.clone());
-        Self { app: router(Arc::new(state)), store, owner, guest, guest_id, kept, hidden, dir }
+        let state = Arc::new(state);
+        Self { app: router(state.clone()), state, store, owner, guest, guest_id, kept, hidden, dir }
     }
 
-    async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    pub async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
         let (status, text) = common::call(&self.app, req(method, uri, who, body.as_ref())).await;
         (status, if text.is_empty() { Value::Null } else { common::json_of(&text) })
     }
 
-    async fn ok(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> Value {
+    pub async fn ok(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> Value {
         let (status, answer) = self.ask(who, method, uri, body).await;
         assert!(status.is_success(), "{method} {uri}: {status} {answer}");
         answer
@@ -85,8 +90,22 @@ impl World {
         json!({ "hit": hit["hit"] })
     }
 
+    /// The server's own look-up of songs that somebody keeps and only another library has: how many it tried and found.
+    pub async fn voice(&self) -> (u32, u32) {
+        let with = Finder {
+            discover: &self.state.discover,
+            key: &self.state.key,
+            art: &self.state.art,
+            now: UnixMs(1_800_000_000_000),
+        };
+        let services = Services::new(&self.store);
+        let done =
+            services.playlists().voice_silent(with, &mut Vec::new(), 9, std::time::Duration::ZERO).await.unwrap();
+        (done.tried, done.found)
+    }
+
     /// `who` opens the song called `title`: its track.
-    async fn open(&self, who: &str, title: &str) -> Value {
+    pub async fn open(&self, who: &str, title: &str) -> Value {
         let hit = self.hit(who, title).await;
         self.ok(who, "POST", "/api/discover/materialise", Some(hit)).await["track"].clone()
     }

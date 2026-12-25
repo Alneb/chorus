@@ -56,6 +56,8 @@ export interface Can {
   /** Some of the songs could be owned: streamed, not here as a file. Of an album, artist or playlist, whose songs
    *  aren't known yet: the person may ask for them. */
   ownable: boolean;
+  /** A guest: no file here is theirs, to save or to choose between. */
+  noFiles?: boolean;
   /** Some of them are on their way into the library, and there is nothing more to ask for. */
   coming?: boolean;
   /** A link to the page can be copied (the browser knows its address). */
@@ -179,21 +181,24 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   return out;
 }
 
+/** What is done with files, for whom there are any. */
+const files = (can: Can, action: Action): Action[] => (can.noFiles === true ? [] : [action]);
+
 /** Having all of an album, an artist or a playlist: on the server, and on this device. */
 const having = (can: Can): Action[] => [...(can.ownable ? ["download" as const] : []), ...(can.give === true ? ["give" as const] : []), ...(can.kept === undefined ? [] : [can.kept ? "dropHere" as const : "keepHere" as const])];
 
 const listen = (): Action[] => ["play", "identify", "deleteListen"];
 
 function album(a: AlbumRef, can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles", "want"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", ...files(can, "whichFiles"), "want"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
-  if (can.link) out.push("copyLink", "saveFiles");
+  if (can.link) out.push("copyLink", ...files(can, "saveFiles"));
   if (can.curate) out.push("editTags", "correct");
   return out;
 }
 
 function artist(can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "refuse", "rate", "hide", "whichFiles", "wantNew"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "refuse", "rate", "hide", ...files(can, "whichFiles"), "wantNew"];
   if (can.ownable) out.push("downloadAll");
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
@@ -210,7 +215,7 @@ function playlist(p: Playlist, can: Can): Action[] {
     out.push("undoChange");
     if (can.paste === true) out.push("pasteSongs");
   }
-  if (can.link) out.push("copyLink", "saveFiles");
+  if (can.link) out.push("copyLink", ...files(can, "saveFiles"));
   return out;
 }
 

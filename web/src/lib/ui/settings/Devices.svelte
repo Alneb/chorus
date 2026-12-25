@@ -26,7 +26,9 @@
   /** Shown once, right after making it, or when asked for. */
   let secret: { name: string; user: string; password: string } | { name: string; key: string } | undefined = $state.raw();
   let name = $state("");
-  let kind: "subsonic_app" | "scrobbler" = $state("subsonic_app");
+  let chosen: "subsonic_app" | "scrobbler" = $state("subsonic_app");
+  // Music apps play files, and a guest has none (docs/design/GUESTS.md).
+  const kind = $derived(standing.guest ? "scrobbler" : chosen);
 
   const load = async (): Promise<void> => {
     devices = must(await api.GET("/api/devices")).filter((d) => !d.revoked);
@@ -101,14 +103,14 @@
   </Load>
 </fieldset>
 
-<!-- Other apps play files: a guest has none, so theirs are chorus's own. -->
-{#if !standing.guest}<fieldset>
+<fieldset>
   <legend>Connect another app</legend>
-  <p><small>Other music apps (Symfonium, Feishin, Tempo…) sign in with your user name and a password made here, one for each app.</small></p>
+  {#if standing.guest}<p><small>An app that notes what you play elsewhere signs in with a key made here, as if chorus were ListenBrainz. The address for Pano Scrobbler is {window.location.origin}, for Web Scrobbler {window.location.origin}/1/submit-listens.</small></p>
+  {:else}<p><small>Other music apps (Symfonium, Feishin, Tempo…) sign in with your user name and a password made here, one for each app.</small></p>{/if}
   <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
-    <input class="field" aria-label="Name of the app" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
-    <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app</option><option value="scrobbler">Scrobbler (gets a key)</option></select>
-    <button type="submit" class="quiet" disabled={name.trim() === ""}>Make a password</button>
+    <input class="field" aria-label="Name of the app" placeholder={standing.guest ? "Web Scrobbler" : "Symfonium on my phone"} maxlength="80" bind:value={name} />
+    {#if !standing.guest}<select class="field" aria-label="Kind" bind:value={chosen}><option value="subsonic_app">Music app</option><option value="scrobbler">Scrobbler (gets a key)</option></select>{/if}
+    <button type="submit" class="quiet" disabled={name.trim() === ""}>{kind === "scrobbler" ? "Make a key" : "Make a password"}</button>
   </form>
   {#if secret !== undefined}
     <div class="secret" role="status">
@@ -118,7 +120,7 @@
       <button type="button" class="quiet small" onclick={() => { secret = undefined; }}>Done</button>
     </div>
   {/if}
-</fieldset>{/if}
+</fieldset>
 
 {#snippet copy(label: string, value: string)}
   <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(copyText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>

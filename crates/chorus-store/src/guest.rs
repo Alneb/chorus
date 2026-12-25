@@ -10,6 +10,15 @@ use crate::{Result, Store};
 
 /// A longer song comes from its provider: a file is made ready whole before it plays, and they would wait.
 const LONGEST_FILE_MS: i64 = 15 * 60 * 1000;
+/// With fewer files than this, a radio or a shuffle of one's library is made of streams.
+const FEW_FILES: i64 = 50;
+
+/// The library `user` is kept to, by its number, for work nobody is said to ask for (`own_library.rs`): 0 for a guest, and
+/// while their own isn't made.
+pub(crate) async fn library_kept_to(conn: &mut sqlx::SqliteConnection, user: i64) -> Result<Option<i64>> {
+    let library = "SELECT iif(guest = 1, 0, coalesce(library_id, 0)) FROM user WHERE id = ?";
+    Ok(sqlx::query_scalar(library).bind(user).fetch_optional(conn).await?)
+}
 
 impl Store {
     /// The file of another library that may play in the place of `track`'s stream, where the person asking has only the
@@ -38,13 +47,13 @@ impl Store {
         .await
     }
 
-    /// Whether this account is a guest's.
-    pub async fn is_guest(&self, user: UserId) -> Result<bool> {
-        let guest: Option<bool> = sqlx::query_scalar("SELECT guest FROM user WHERE id = ?")
-            .bind(user.raw())
-            .fetch_optional(self.reader())
+    /// Whether the asker's library is next to no files, a guest's none at all: theirs is what they stream.
+    pub async fn has_few_files(&self) -> Result<bool> {
+        let files: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT 1 FROM file LIMIT ?)")
+            .bind(FEW_FILES)
+            .fetch_one(self.reader())
             .await?;
-        Ok(guest.unwrap_or(false))
+        Ok(files < FEW_FILES)
     }
 
     async fn file_of(&self, copy: Option<i64>) -> Result<Option<PlayableFile>> {
@@ -53,5 +62,42 @@ impl Store {
             Some(PlaySource::File(file)) => Some(file),
             Some(PlaySource::Stream(_)) | None => None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::copy_rule::Network;
+    use chorus_domain::user::UserName;
+
+    use crate::testutil::{add_file, file, owner, store};
+
+    /// What somebody heard is written down over a connection that sees every library, with the copy they heard: of a
+    /// song two libraries have never the other's, and for a guest none.
+    #[tokio::test]
+    async fn a_play_names_no_copy_of_another_library() {
+        let (store, _dir) = store().await;
+        let ann = owner(&store).await;
+        let song = file("Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus);
+        let track = add_file(&store, &song).await.1;
+        let theirs = store.add_library("Ben's").await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let ben = tx.create_user(&UserName::parse("ben").unwrap(), false).await.unwrap();
+        let guest = tx.create_user(&UserName::parse("guest").unwrap(), false).await.unwrap();
+        assert!(tx.use_library(ben, theirs).await.unwrap() && tx.set_guest(guest, true).await.unwrap());
+        let folder = tx.add_dir_of(Some(theirs), "/libraries/ben", "Ben").await.unwrap();
+        tx.commit().await.unwrap();
+        let scan = store.begin_scan(folder).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&song, scan).await.unwrap();
+        for (who, library) in [(ann, Some(1)), (ben, Some(theirs.raw())), (guest, None)] {
+            let copy = crate::browse::served_copy(tx.conn(), track, Some(who), Network::Any).await.unwrap();
+            let of =
+                "SELECT d.library_id FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
+                      WHERE c.id = ?";
+            let of: Option<i64> = sqlx::query_scalar(of).bind(copy).fetch_optional(tx.conn()).await.unwrap();
+            assert_eq!(of, library, "{who:?}");
+        }
     }
 }

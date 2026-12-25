@@ -46,7 +46,8 @@ their own that starts empty and fills with what they love and save from the stre
 
 - They don't see your library, and nothing they do changes it. You can share a playlist with them.
 - They can't save files on your server. In the chorus app they can keep songs on their phone or computer.
-- They can't connect apps other than chorus's own.
+- They listen in chorus's own apps only. An app that only reports what they hear elsewhere works for them too: see [Let
+  other apps send plays to chorus](HISTORY-AND-SCROBBLING.md#let-other-apps-send-plays-to-chorus).
 - They keep everything when they become members.
 - What they play goes through your server, so it uses your connection.
 

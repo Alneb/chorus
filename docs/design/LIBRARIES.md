@@ -17,7 +17,8 @@ library holds only what they love, save and list.
 | Tidy up, tags, moving files | The stream providers and their cache |
 
 - A member sees the files of their library, and the songs they love, save, queue or put into playlists.
-- A song that only another library has plays for them as a stream. The app never says that somebody has it.
+- A song that only another library has plays for them as a stream, once one is found
+  ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)). The app never says that somebody has it.
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 

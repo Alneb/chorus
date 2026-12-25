@@ -619,8 +619,10 @@ fn retry_before(now: UnixMs) -> RetryBefore {
 /// best guess is kept, shown with a "?". Each song is tried once, then again after two months
 /// (after a day when not every service answered).
 pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    let silent = Arc::new(tokio::sync::Mutex::new(Vec::new()));
     Job::new("playlist songs", ENTRIES_EVERY, move || {
         let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
+        let silent = silent.clone();
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
@@ -630,7 +632,16 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache
             if done.tried > 0 {
                 info!(tried = done.tried, found = done.found, more = done.more, "playlist songs looked up");
             }
-            Ok(done.more)
+            let left = ENTRY_BUDGET.saturating_sub(done.tried);
+            if left == 0 {
+                return Ok(done.more);
+            }
+            let mut silent = silent.lock().await;
+            let also = Services::new(&store).playlists().voice_silent(with, &mut silent, left, ENTRY_PAUSE).await?;
+            if also.tried > 0 {
+                info!(tried = also.tried, found = also.found, "songs only another library has looked up");
+            }
+            Ok(done.more || also.more)
         }
     })
     .when_due()

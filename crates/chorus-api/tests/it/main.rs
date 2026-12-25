@@ -21,6 +21,7 @@ mod copy_pins;
 mod curation;
 mod discover;
 mod edits;
+mod guest_day;
 mod guest_reach;
 mod guests;
 mod journal;

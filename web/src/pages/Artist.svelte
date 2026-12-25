@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { album, appearsOn, artistInfo, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
-  import { artistCard, nearness } from "../lib/found";
+  import { album, appearsOn, artistInfo, artistSongs, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
+  import { artistCard, nearness, playListed } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
@@ -81,7 +81,14 @@
           <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}
-            <PlayButtons disabled={playing.length === 0} play={(shuffled) => play(playing, shuffled)} />
+            {#if playing.length > 0}<PlayButtons play={(shuffled) => play(playing, shuffled)} />
+            {:else}
+              <!-- With no file of theirs here, what they are best known for plays. -->
+              <Load extra load={() => artistSongs(`chorus:${id}`).catch(() => undefined)} last={() => artistSongs.last(`chorus:${id}`)}>
+                {#snippet meanwhile()}<PlayButtons disabled play={() => Promise.resolve()} />{/snippet}
+                {#snippet children(known)}<PlayButtons disabled={known === undefined || known.songs.length === 0} play={(shuffled: boolean) => playListed(known?.songs ?? [], { source: of, shuffled: shuffled || player.shuffled })} />{/snippet}
+              </Load>
+            {/if}
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>

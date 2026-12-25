@@ -45,8 +45,8 @@ pub struct DeviceRow {
 }
 
 impl DeviceRow {
-    /// The key carries `scope`, and its user is no guest: what a guest may do is opened one
-    /// operation at a time ([`Self::carries`]).
+    /// The key carries `scope`, and its user is no guest: for the doors of apps that play files.
+    /// The rest asks [`Self::carries`].
     pub fn allows(&self, scope: Scope) -> bool {
         self.carries(scope) && !self.user.standing.is_guest()
     }

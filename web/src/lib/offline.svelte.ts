@@ -1,5 +1,5 @@
 // Music kept on this device, in the app only (docs/design/APP.md §6): the core's offline module
-// over IPC (`offline_*` in apps/chorus). In the browser, and for a guest (docs/design/GUESTS.md),
+// over IPC (`offline_*` in apps/chorus). In the browser
 // `offline.available` is false and nothing here is shown.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Schemas } from "./api/client";

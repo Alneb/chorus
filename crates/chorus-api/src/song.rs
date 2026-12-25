@@ -68,13 +68,13 @@ impl<'a> Songs<'a> {
         guess: Option<&KeptGuess>,
         lookup: Option<StreamLookup>,
     ) -> SongIs {
-        if let Some(r) = linked {
-            return match (self.tracks.get(&r), self.uids.get(&r)) {
-                (Some(t), _) => SongIs::Sure { track: Box::new(t.clone()) },
-                (None, Some(uid)) => SongIs::Silent { recording: *uid },
-                // Gone meanwhile (a merge redirects, a delete doesn't): nothing to show of it.
-                (None, None) => SongIs::Unknown { lookup },
-            };
+        if let Some(t) = linked.and_then(|r| self.tracks.get(&r)) {
+            return SongIs::Sure { track: Box::new(t.clone()) };
+        }
+        // Where only another library has a file, the song is one still to be looked for, and nothing says why.
+        if let Some(r) = linked.filter(|_| !self.state.svc().keeps_apart()) {
+            // No id: gone meanwhile (a merge redirects, a delete doesn't), nothing to show of it.
+            return self.uids.get(&r).map_or(SongIs::Unknown { lookup }, |uid| SongIs::Silent { recording: *uid });
         }
         if let Some(g) = guess
             && let Some(t) = self.tracks.get(&g.recording)

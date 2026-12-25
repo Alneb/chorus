@@ -116,7 +116,8 @@ private fun MenuHost.downloads(model: Model, picking: Picking) {
   open(
     "Download ${picking.says}", songs(all.songs.toInt()), null,
     listOfNotNull(
-      if (server > 0 || albums > 0) Choice(Glyph.GET, if (server == 0) "To the server: the songs still missing" else "To the server: ${songs(server)}") {
+      if (!model.core.adds()) null
+      else if (server > 0 || albums > 0) Choice(Glyph.GET, if (server == 0) "To the server: the songs still missing" else "To the server: ${songs(server)}") {
         go(server, "the server", if (albums > 0) "Also the songs of these albums that nobody has played yet. This can take a while." else "This can take a while.") { model.ownAll(places) }
       } else Choice(Glyph.DISC, "All of them are on the server", on = false) {},
       if (phone > 0) Choice(Glyph.KEEP, "To this phone: ${songs(phone)}") {

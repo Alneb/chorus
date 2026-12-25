@@ -17,7 +17,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
-use chorus_domain::playlist::{Access, FolderContents, PlaylistKind, Role};
+use chorus_domain::playlist::{Access, EntryHints, FolderContents, PlaylistKind, Resolution, Role};
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::UnixMs;
@@ -123,7 +123,10 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
     let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
     let rec_uids = uid_map(state, &recordings).await?;
     let tracks = tracks_for(state, urls, &recordings).await?;
-    let open: Vec<_> = rows.iter().filter(|e| e.matched.recording().is_none()).map(|e| e.id).collect();
+    // A song only another library has a file of is, to whoever is reading, one not matched yet.
+    let apart = state.svc().keeps_apart();
+    let matched = |e: &EntryRow| e.matched.recording().filter(|r| !apart || tracks.contains_key(r));
+    let open: Vec<_> = rows.iter().filter(|e| matched(e).is_none()).map(|e| e.id).collect();
     let lookups = state.svc().playlists().entry_lookups(&open).await.map_err(service_err)?;
     let guesses = state.svc().playlists().entry_guesses(&open).await.map_err(service_err)?;
     let songs = Songs::of(state, urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
@@ -136,19 +139,26 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
     Ok(rows
         .into_iter()
         .map(|e| {
-            let rec = e.matched.recording();
+            let rec = matched(&e);
+            let lost = rec.is_none() && e.matched.recording().is_some();
             EntryDto {
                 id: e.uid,
-                resolution: e.matched.resolution(),
+                resolution: if lost { Resolution::Unresolved } else { e.matched.resolution() },
                 recording: rec.and_then(|r| rec_uids.get(&r).copied()),
                 track: rec.and_then(|r| tracks.get(&r)).cloned(),
                 song: songs.is(rec, guesses.get(&e.id), lookups.get(&e.id).copied()),
-                hints: e.hints,
+                hints: if apart { without_a_path(e.hints) } else { e.hints },
                 added_at: e.added_at,
                 added_by: e.added_by.and_then(|u| names.get(&u).cloned()),
             }
         })
         .collect())
+}
+
+/// What an imported file's entry names, without where the file is: perhaps in another library's folder.
+fn without_a_path(hints: EntryHints) -> EntryHints {
+    let location = hints.location.filter(|l| l.starts_with("https://") || l.starts_with("http://"));
+    EntryHints { location, ..hints }
 }
 
 /// Which of the caller's playlists (their own and shared ones) have this song already.

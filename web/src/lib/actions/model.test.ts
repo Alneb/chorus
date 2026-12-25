@@ -57,6 +57,16 @@ void test("download and correct follow what the person may do, not the kind of r
   assert.ok(!got.includes("copyLink"));
 });
 
+void test("a guest is offered nothing to do with files", () => {
+  const all = (can: Can): string[] => [list(), { ...list(), kind: "smart" as const }].flatMap((playlist) => actionsFor({ kind: "playlist", playlist }, can));
+  const album: Subject = { kind: "album", album: { id: id("a1"), name: "Album", artist: "Someone" } };
+  assert.ok(actionsFor(album, anybody).includes("saveFiles") && all(anybody).includes("saveFiles"));
+  for (const got of [actionsFor(album, { ...anybody, noFiles: true }), all({ ...anybody, noFiles: true })]) {
+    assert.ok(!got.some((a) => ["saveFiles", "whichFiles", "download", "editTags", "correct"].includes(a)), got.join());
+    assert.ok(got.includes("copyLink"));
+  }
+});
+
 void test("only who may put songs into another library is offered it", () => {
   const all: Subject[] = [songs([song(1)]), { kind: "album", album: { id: id("a1"), name: "Album", artist: "Someone" } }, { kind: "playlist", playlist: list() }];
   for (const s of all) {

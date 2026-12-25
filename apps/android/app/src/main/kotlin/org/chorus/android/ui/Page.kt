@@ -421,7 +421,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
         Text(page.facts, Modifier.align(Alignment.CenterVertically), style = Type.text, color = colours.soft)
       }
       if (place is Place.Artist) PlayedOften(place)
-      full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
+      full?.takeIf { (it.canOwn || it.here > 0u) && it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
       val all = page.songs.size
       if (page.kept && page.here.toInt() < all) {
         val missed = page.songs.count { it.missed }
