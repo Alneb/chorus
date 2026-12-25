@@ -12,7 +12,7 @@
 //! (recordings crediting the first artist) and `footprint` (releases per recording, tracks per
 //! release, releases per artist).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::time::UnixMs;
 use chorus_search::{Doc, Field, Library, Signals};
@@ -192,12 +192,18 @@ impl Store {
         let releases_of_artist = per_artist(&release_credits);
         let count = |m: &HashMap<i64, u32>, k: i64| m.get(&k).copied().unwrap_or(0);
 
-        // Artists: those credited on a release (the same set the artist list shows).
+        // Artists: those credited on a release (the set the artist list shows) or on a song that is here to play: a
+        // guest without an album was found by no name until 2026-12-25.
+        let on_songs: HashSet<i64> = track_rows
+            .iter()
+            .filter_map(|(_, _, rec, _)| recording_credits.get(rec))
+            .flat_map(|c| c.artists.iter().copied())
+            .collect();
         let artists = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM artist WHERE hidden = 0 ORDER BY id"#)
             .fetch_all(db)
             .await?
             .into_iter()
-            .filter(|r| releases_of_artist.contains_key(&r.id))
+            .filter(|r| releases_of_artist.contains_key(&r.id) || on_songs.contains(&r.id))
             .map(|r| {
                 let mut fields = Vec::new();
                 push_all(&mut fields, Field::Name, artist_names.get(&r.id));

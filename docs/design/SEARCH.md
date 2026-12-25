@@ -46,7 +46,7 @@ What the index holds:
 | Kind | Indexed when |
 |---|---|
 | Track | it isn't hidden and something can play it: its own copy or another copy of the recording |
-| Artist | they are credited on a release |
+| Artist | they are credited on a release, or on a track that is in the search itself |
 | Album | it isn't hidden |
 
 ## Lyrics

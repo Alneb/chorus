@@ -325,4 +325,24 @@ mod tests {
         assert_eq!(search.tracks("", 10, 0).await.unwrap().len(), 1, "no words: a list");
         assert_eq!(search.artists("!!", 10, 0).await.unwrap().len(), 1);
     }
+
+    #[tokio::test]
+    async fn a_guest_without_an_album_is_found_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        chorus_store::testutil::seed_lib(&store, dir.path()).await;
+        let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+        let mut with_guest = file("a/1.flac", "King");
+        with_guest.tags.artists[0].join = " feat. ".into();
+        with_guest.tags.artists.push(TagArtist { name: "Marlow Finch".into(), join: String::new(), mbid: None });
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&with_guest, scan).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let search = Search::once(store).await.unwrap();
+        search.refresh().await.unwrap();
+        let found = search.artists("marlow", 10, 0).await.unwrap();
+        assert_eq!(found.iter().map(|a| (a.name.as_str(), a.album_count)).collect::<Vec<_>>(), [("Marlow Finch", 0)]);
+        assert_eq!(search.artists("", 10, 0).await.unwrap().len(), 1, "the list by name keeps to those with an album");
+    }
 }
