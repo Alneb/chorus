@@ -387,3 +387,41 @@ async fn one_adds_to_ones_own_library_only() {
     tx.commit().await.unwrap();
     assert_eq!(t.ask(&t.bens, "GET", "/api/downloads", None).await.0, StatusCode::FORBIDDEN, "it is Ann's again");
 }
+
+/// Whom an administrator adds has a library of their own the moment they come: a folder of their name, nothing of
+/// anybody else's in it, and they may save files there. Where the folder can't be made the administrator hears why, and
+/// they see no other library meanwhile.
+#[tokio::test]
+async fn a_new_person_gets_a_library_of_their_own() {
+    let t = Two::new().await;
+    let home = t.dir.path().canonicalize().unwrap().join("libraries");
+    let add = async |name: &str| {
+        let (status, text) = t.ask(&t.anns, "POST", "/api/admin/users", Some(json!({"name": name}))).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+        let id = t.store.user_by_name(name).await.unwrap().unwrap().id;
+        common::session(&t.store, id).await
+    };
+    let problem = async || json_of(&t.ask(&t.anns, "GET", "/api/admin/libraries", None).await.1)["problem"].clone();
+    let me = async |who: &str| json_of(&t.ask(who, "GET", "/api/me", None).await.1);
+
+    // A file where the folder should be.
+    std::fs::write(&home, "").unwrap();
+    let eve = add("eve").await;
+    assert_eq!((&me(&eve).await["standing"], &me(&eve).await["adds"]), (&json!("member"), &json!(false)));
+    let (_, text) = t.ask(&eve, "GET", "/api/library/tracks", None).await;
+    assert_eq!(json_of(&text)["items"], json!([]), "not Ann's");
+    assert!(problem().await.as_str().unwrap().starts_with("eve: "), "{}", problem().await);
+
+    std::fs::remove_file(&home).unwrap();
+    let dan = add("dan").await;
+    assert!(!home.join("dan").exists(), "made when they come");
+    assert_eq!(me(&dan).await["adds"], json!(true));
+    assert!(home.join("dan").is_dir());
+    let (_, text) = t.ask(&dan, "GET", "/api/library/tracks", None).await;
+    assert_eq!(json_of(&text)["items"], json!([]));
+    let id = t.store.user_by_name("dan").await.unwrap().unwrap().uid;
+    let all = json_of(&t.ask(&t.anns, "GET", "/api/admin/libraries", None).await.1);
+    let his: Vec<_> = all["libraries"].as_array().unwrap().iter().filter(|l| l["people"] == json!([id])).collect();
+    assert_eq!((his.len(), &his[0]["name"]), (1, &json!("dan")), "{all}");
+    assert_eq!(his[0]["folders"], json!([home.join("dan")]));
+}

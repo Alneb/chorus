@@ -155,8 +155,8 @@ impl WriteTx {
         let wished: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM user_setting s JOIN user u ON u.id = s.user_id
                             WHERE s.user_id = ? AND s.key = 'like_owns' AND s.value = 'true'
-                              AND (u.is_admin = 1 OR u.curator = 1
-                                   OR u.library_id <> (SELECT min(id) FROM library) AND u.guest = 0))",
+                              AND u.guest = 0 AND u.library_id IS NOT NULL
+                              AND (u.is_admin = 1 OR u.curator = 1 OR u.library_id <> (SELECT min(id) FROM library)))",
         )
         .bind(u)
         .fetch_one(self.conn())

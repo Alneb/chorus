@@ -34,13 +34,24 @@ impl<'a> Services<'a> {
         chorus_store::current_library().map_or(0, |l| u32::try_from(l.raw() - 1).unwrap_or(GUESTS))
     }
 
+    /// Whoever asks here has a library of their own, with folders: not the first one, and not a guest's.
+    pub fn has_own_library(self) -> bool {
+        (1..GUESTS).contains(&self.library_here())
+    }
+
     /// Run `work` as `user` sees the server: with their own library's files, and nobody else's [G-041]. All that is
     /// read inside keeps to it (chorus-store `own_library`), but not in a task spawned there.
+    ///
+    /// A member whose own library isn't there yet gets it first.
     ///
     /// # Errors
     /// Whose library it is couldn't be read: then nothing is shown rather than too much.
     pub async fn as_seen_by<F: Future>(self, user: UserId, work: F) -> Result<F::Output, ServiceError> {
-        let asker = self.store.asker(user).await?;
+        let mut asker = self.store.asker(user).await?;
+        // A guest, or a member whose library isn't made yet.
+        if asker.is_some_and(|a| a.library.raw() == 0) && self.libraries().made_for(user).await? {
+            asker = self.store.asker(user).await?;
+        }
         Ok(chorus_store::within(asker, work).await)
     }
 }

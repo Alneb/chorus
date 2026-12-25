@@ -35,7 +35,8 @@ fn dto(l: LibraryOverview) -> LibraryDto {
 async fn all(state: &ApiState) -> Result<Json<LibrariesDto>, ApiError> {
     let svc = state.svc().libraries();
     let libraries = svc.library_overviews().await.map_err(service_err)?.into_iter().map(dto).collect();
-    Ok(Json(LibrariesDto { libraries, beside: svc.beside().await.map_err(service_err)? }))
+    let beside = svc.home().await.map_err(service_err)?.map(|at| at.to_string_lossy().into_owned());
+    Ok(Json(LibrariesDto { libraries, beside, problem: svc.why_waiting().await.map_err(service_err)? }))
 }
 
 /// Every library, with its folders, what they hold and who uses it.

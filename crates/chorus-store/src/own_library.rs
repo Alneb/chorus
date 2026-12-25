@@ -79,18 +79,24 @@ impl Store {
         self.several.load(Ordering::Relaxed)
     }
 
-    /// `user` with the library they are kept to: a guest to [`NOBODYS`]. `None`: they use the only one there is.
+    /// `user` with the library they are kept to: a guest, and whose own is still to be made, to
+    /// [`NOBODYS`]. `None`: they use the only one there is.
     /// Read each time: `chorusd user guest` changes it from another process.
     pub async fn asker(&self, user: UserId) -> Result<Option<Asker>> {
-        let id: Option<i64> = sqlx::query_scalar(
-            "SELECT iif(u.guest = 1, ?2, coalesce(u.library_id, (SELECT min(id) FROM library))) FROM user u WHERE u.id = ?1",
-        )
-        .bind(user.raw())
-        .bind(NOBODYS)
-        .fetch_optional(self.reader())
-        .await?;
+        let id: Option<i64> =
+            sqlx::query_scalar("SELECT iif(u.guest = 1, ?2, coalesce(u.library_id, ?2)) FROM user u WHERE u.id = ?1")
+                .bind(user.raw())
+                .bind(NOBODYS)
+                .fetch_optional(self.reader())
+                .await?;
         let kept = id.filter(|l| *l == NOBODYS || self.has_libraries());
         Ok(kept.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
+    }
+
+    /// The name of `user` while the library that is to be theirs isn't made; `None` for a guest and everybody else.
+    pub async fn waits_for_library(&self, user: UserId) -> Result<Option<String>> {
+        let name = "SELECT name FROM user WHERE id = ? AND library_id IS NULL AND guest = 0 AND disabled_at IS NULL";
+        Ok(sqlx::query_scalar(name).bind(user.raw()).fetch_optional(&self.reader).await?)
     }
 
     /// For work done for `library` itself. `None`: there is only one.
@@ -142,15 +148,15 @@ impl WriteTx {
         Ok(Id::from_raw(sqlx::query_scalar("SELECT min(id) FROM library").fetch_one(self.conn()).await?))
     }
 
-    /// The library `user` adds to.
+    /// The library `user` adds to. Refused for who has none: a guest, or whose own couldn't be made.
     pub(crate) async fn library_of(&mut self, user: UserId) -> Result<LibraryId> {
-        let id = sqlx::query_scalar(
-            "SELECT coalesce((SELECT library_id FROM user WHERE id = ?), (SELECT min(id) FROM library))",
-        )
-        .bind(user.raw())
-        .fetch_one(self.conn())
-        .await?;
-        Ok(Id::from_raw(id))
+        let id: Option<i64> = sqlx::query_scalar("SELECT library_id FROM user WHERE id = ? AND guest = 0")
+            .bind(user.raw())
+            .fetch_optional(self.conn())
+            .await?
+            .flatten();
+        let none = "there is no folder on this server for your songs: whoever runs it sees why under People";
+        id.map(Id::from_raw).ok_or_else(|| StoreError::Refused(none.to_owned()))
     }
 
     /// Refuse a folder that lies in another library's, or around one: its files would be in both.

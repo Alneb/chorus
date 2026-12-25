@@ -3,13 +3,13 @@
 How to give people access to your server and decide what they may do. For administrators. The page is
 **Server → People & apps**, in the web app and the desktop app.
 
-Everybody has their own history, loves, ratings, playlists and settings. They all share one library, until you give
-somebody [a library of their own](#separate-libraries).
+Everybody has their own history, loves, ratings, playlists and settings, and [a library of their own](#separate-libraries).
+You can let people share yours instead.
 
 ## Add a person
 1. Open **Server → People & apps** and go to **Add a person**.
 2. Enter a **Name** and a **Password**.
-3. Choose **Somebody who shares your library**, **Somebody with a library of their own** or **A guest, for a friend**.
+3. Choose **Somebody with a library of their own**, **Somebody who shares your library** or **A guest, for a friend**.
 4. Press **Add**.
 5. Press **Copy address and name** and send it to them. Give them the password separately; they can change it under
    **Settings → Account**.
@@ -23,8 +23,9 @@ If your server signs people in through another service, accounts are made at the
 | Search and play from the streaming services | yes | yes | yes | yes |
 | Own loves, playlists and history | yes | yes | yes | yes |
 | Share playlists, keep music on a phone, statistics, ListenBrainz and Last.fm | yes | yes | yes | yes |
-| Play the shared library, use other music apps | | yes | yes | yes |
-| Download to the server, correct the library, write tags, move files | | | yes | yes |
+| Download and upload into their own library, use other music apps | | yes | yes | yes |
+| Download to a library they share | | | yes | yes |
+| Correct names, write tags, move files | | | yes | yes |
 | Folders, people and settings of the server | | | | yes |
 
 To change it, open the person's menu:
@@ -33,7 +34,8 @@ To change it, open the person's menu:
 |---|---|
 | **May tidy the library**, **May no longer tidy the library** | Gives or takes the right to change what everybody sees |
 | **Make administrator…**, **No longer an administrator** | Gives or takes all rights |
-| **Make them a guest…**, **Open the library to them…** | Closes or opens the library |
+| **Make them a guest…**, **Make them a member…** | A member may save files on the server, in a library of their own |
+| **Share “…” with them…** | They see and play that library instead of their own |
 
 An app doesn't get these rights by itself. To manage the server from the desktop app, switch on **Manage the server from
 it too** when it signs in, or choose **Let it manage the server** in its menu under **Settings → Apps & passwords**.
@@ -53,8 +55,11 @@ their own that starts empty and fills with what they love and save from the stre
 Somebody with a library of their own has their own music, search, statistics and downloads on your server. They don't see
 what you have, and you don't see theirs in your lists. They may upload and download music into it.
 
-**To give somebody one**, choose **A library of their own…** in their menu, and confirm the folder that chorus suggests. In
-Docker the folder has to be on a mounted volume; chorus refuses one that isn't.
+A new member gets one by themselves when they first sign in. Its folder has their name and is made in `/libraries` on the
+server, see [Installation](../DEPLOY.md#folders-for-everybodys-music). If it can't be made, the People page says why.
+
+**To let somebody share yours**, choose **Share “…” with them…** in their menu. **To give somebody a folder that has music
+in it already**, choose **A library of their own…** there and type its path.
 
 | To | Do this |
 |---|---|

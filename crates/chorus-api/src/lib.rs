@@ -639,7 +639,7 @@ impl Principal {
     /// May they put songs in the library as files? Who curates may, and who has a library of their own: that adds
     /// nothing to anybody else's. A guest has no folder to put any in.
     fn adds(&self, state: &ApiState) -> bool {
-        let own = state.svc().library_here() > 0;
+        let own = state.svc().has_own_library();
         !self.user().standing.is_guest() && self.carries(Scope::Curate) && (own || self.user().curates())
     }
 }

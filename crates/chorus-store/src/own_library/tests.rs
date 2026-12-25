@@ -167,3 +167,33 @@ async fn one_is_told_of_ones_own_library_and_of_what_one_marked() {
     tx.commit().await.unwrap();
     assert_eq!(told(t.ben).await, [2, 2, 2, 2, 3], "an artist followed, and none of their songs");
 }
+
+/// The first account has the server's first library. Everybody after has their own, and sees nothing until it is made;
+/// whoever is to share one is said so.
+#[tokio::test]
+async fn a_new_account_waits_for_a_library_of_its_own() {
+    let (store, _dir) = store().await;
+    add_to(&store, DIR, &song("Hers", "Ada")).await;
+    let mut tx = store.write().await.unwrap();
+    let ann = tx.new_account(&UserName::parse("ann").unwrap(), true).await.unwrap();
+    let ben = tx.new_account(&UserName::parse("ben").unwrap(), false).await.unwrap();
+    let cat = tx.create_user(&UserName::parse("cat").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let songs = async |who| within(store.asker(who).await.unwrap(), store.tracks_page(9, 0)).await.unwrap().len();
+    assert_eq!((songs(ann).await, songs(ben).await, songs(cat).await), (1, 0, 1));
+    let waits = async |who| store.waits_for_library(who).await.unwrap();
+    assert_eq!((waits(ann).await, waits(ben).await, waits(cat).await), (None, Some("ben".to_owned()), None));
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.library_of(ben).await.is_err(), "no folder of anybody else's is taken");
+    tx.set_guest(ben, true).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(waits(ben).await, None, "a guest needs none");
+    let people = store.library_overviews().await.unwrap().remove(0).people;
+    assert_eq!(people.len(), 2, "ann and cat");
+
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(ben, false).await.unwrap();
+    tx.commit().await.unwrap();
+    store.found_library("ben", "/libraries/ben", "ben", Some(ben)).await.unwrap();
+    assert_eq!((waits(ben).await, songs(ben).await, songs(ann).await), (None, 0, 1));
+}

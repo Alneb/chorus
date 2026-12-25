@@ -14,14 +14,16 @@
 
   let users: User[] = $state.raw([]);
   let libraries: Schemas["LibraryDto"][] = $state.raw([]);
-  /** Where a new library's folder may be made; the server found no place, or is from before libraries. */
+  /** Where each new library's folder is made; not known of a server from before libraries. */
   let beside: string | undefined = $state();
-  /** The folder of a new person's library, once it is typed over. */
-  let typed: string | undefined = $state();
+  /** Why somebody's own library couldn't be made. */
+  let problem: string | undefined = $state();
+  /** Another folder for a new person's library; empty for the usual one. */
+  let folder = $state("");
   let name = $state("");
   let password = $state("");
-  /** What a new person may do; nobody is given the library by not looking. */
-  let kind: "guest" | "member" | "own" | undefined = $state();
+  /** What a new person gets. */
+  let kind: "guest" | "member" | "own" = $state("own");
   /** Who was just added, with what they need to sign in. */
   let added: { name: string; password: string } | undefined = $state.raw();
   const address = window.location.origin;
@@ -35,13 +37,13 @@
   const GUEST_COSTS = "What they play goes through this server.";
 
   const folderFor = (who: string): string => (beside === undefined || who === "" ? "" : `${beside === "/" ? "" : beside}/${who}`);
-  const folder = $derived(typed ?? folderFor(name.trim()));
   const names = $derived(new Map<string, string>(users.map((u) => [u.id, u.name])));
   const libraryOf = (u: User): Schemas["LibraryDto"] | undefined => libraries.find((l) => l.people.includes(u.id));
 
   function shown(all: Schemas["LibrariesDto"]): void {
     libraries = all.libraries;
     beside = all.beside ?? undefined;
+    problem = all.problem ?? undefined;
   }
 
   const load = async (): Promise<void> => {
@@ -53,16 +55,21 @@
   const at = (u: User): { params: { path: { user: User["id"] } } } => ({ params: { path: { user: u.id } } });
 
   async function add(): Promise<void> {
-    // Somebody with a library of their own is a guest until it is there: never a look at another's.
-    const made = must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest: kind !== "member" } }));
-    const [own, path] = [kind === "own", folder];
+    const [how, path] = [kind, folder.trim()];
+    // Who is to share a library is a guest until they do; who gets their own has it when they first sign in.
+    const made = must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest: how !== "own" || path !== "" } }));
     added = { name: made.name, password };
-    name = password = "";
-    kind = typed = undefined;
+    name = password = folder = "";
+    kind = "own";
     await load();
-    if (own) await makeLibrary(made, path);
+    if (how === "own" && path !== "") await makeLibrary(made, path);
+    if (how === "member" && libraries[0] !== undefined) await share(made, libraries[0].id);
     await load();
   }
+
+  const share = async (u: Pick<User, "id">, library: Schemas["LibraryDto"]["id"]): Promise<void> => {
+    mustBeDone(await api.PUT("/api/admin/users/{user}/library", { params: { path: { user: u.id } }, body: { library } }));
+  };
 
   async function makeLibrary(u: Pick<User, "id" | "name">, path: string): Promise<void> {
     const answer = await api.POST("/api/admin/libraries", { body: { name: u.name, path: path.trim(), person: u.id } });
@@ -79,8 +86,8 @@
   }
 
   async function useLibrary(u: User, l: Schemas["LibraryDto"]): Promise<void> {
-    const text = `${u.name} sees and plays what is in it, and no longer what is in ${libraryOf(u)?.name ?? "their old one"}. No file is moved.`;
-    if (!(await ask.sure({ title: `Give ${u.name} the library “${l.name}”?`, text, action: "Give it" }))) return;
+    const text = `${u.name} sees and plays what is in it, and no longer what is in ${libraryOf(u)?.name ?? "their own"}. No file is moved.`;
+    if (!(await ask.sure({ title: `Share the library “${l.name}” with ${u.name}?`, text, action: "Share it" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/library", { ...at(u), body: { library: l.id } }));
     await load();
   }
@@ -132,15 +139,15 @@
   /** Said where a right is switched that a group at the sign-in service gives or takes. */
   const BY_GROUP = "A group at your sign-in service decides this, and decides it again at their next sign-in. Change the group there to make it last.";
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, saves no files here" : u.curator ? "may tidy the library" : "listener", libraries.length > 1 && u.guest !== true ? `library: ${libraryOf(u)?.name ?? "none"}` : "", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at).replace(/^(To|Yester)day$/u, (d) => d.toLowerCase())}`].filter((x) => x !== "").join(" · ");
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, saves no files here" : u.curator ? "may tidy the library" : "listener", u.guest === true ? "" : libraryOf(u) === undefined ? "their library is made when they first sign in" : libraries.length > 1 ? `library: ${libraryOf(u)?.name ?? ""}` : "", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at).replace(/^(To|Yester)day$/u, (d) => d.toLowerCase())}`].filter((x) => x !== "").join(" · ");
 
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
       ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
-      : `They will see and play the whole library${libraries.length > 1 ? ` “${(libraryOf(u) ?? libraries[0])?.name ?? ""}”` : ""}, like everybody who isn’t a guest.`;
+      : `They keep all they have, and may save files on this server: in a library of their own, or in the one they had before they were a guest. To let them have yours, choose Share in their menu.`;
     const lasts = typeof u.guest_by_group === "boolean" ? `\n\n${BY_GROUP}` : "";
-    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text: text + lasts, action: on ? "Make them a guest" : "Open the library" }))) return;
+    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Make ${u.name} a member?`, text: text + lasts, action: on ? "Make them a guest" : "Make them a member" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/guest", { ...at(u), body: { guest: on } }));
     await load();
   }
@@ -165,9 +172,9 @@
         act: () => { notices.attempt((async () => { must(await api.PUT("/api/admin/users/{user}/curate", { ...at(u), body: { curator: !u.curator } })); await load(); })()); },
       }]),
       ...(libraries.length > 0 && u.guest !== true && libraryOf(u) !== libraries[0] ? [] : [{ label: "A library of their own…", act: () => { notices.attempt(ownLibrary(u)); } }]),
-      ...(u.guest === true ? [] : libraries.filter((l) => l !== libraryOf(u)).map((l) => ({ label: `Give them “${l.name}”…`, act: () => { notices.attempt(useLibrary(u, l)); } }))),
+      ...(u.guest === true ? [] : libraries.filter((l) => l !== libraryOf(u)).map((l) => ({ label: `Share “${l.name}” with them…`, act: () => { notices.attempt(useLibrary(u, l)); } }))),
       ...(u.name === me ? [] : [
-        ...(u.admin || u.curator === true ? [] : [{ label: u.guest === true ? "Open the library to them…" : "Make them a guest…", act: () => { notices.attempt(setGuest(u)); } }]),
+        ...(u.admin || u.curator === true ? [] : [{ label: u.guest === true ? "Make them a member…" : "Make them a guest…", act: () => { notices.attempt(setGuest(u)); } }]),
         ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator…", act: () => { notices.attempt(setAdmin(u)); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
@@ -180,6 +187,7 @@
 <fieldset>
   <legend>People</legend>
   <Load {load}>
+    {#if problem !== undefined}<p role="alert">A library could not be made. {problem} Until it is, they stream and save no files here.</p>{/if}
     <ul>
       {#each users as u (u.id)}
         <li>
@@ -207,13 +215,13 @@
   <form onsubmit={(e) => { notices.submit(e, () => add()); }}>
     <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
     <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
-    <label class="choice kind"><input type="radio" name="kind" value="guest" bind:group={kind} /><span><b>A guest, for a friend</b><small>{GUEST_CAN} {GUEST_CANNOT} {GUEST_COSTS}</small></span></label>
-    <label class="choice kind"><input type="radio" name="kind" value="member" bind:group={kind} /><span><b>Somebody who shares your library</b><small>They see and play the whole library, with playlists, loves and a history of their own. They can’t change the library or the server until you let them.</small></span></label>
     <label class="choice kind"><input type="radio" name="kind" value="own" bind:group={kind} /><span><b>Somebody with a library of their own</b><small>{OWN_IS} A song both of you have takes its room once where the disk can share it.</small></span></label>
     {#if kind === "own"}
-      <label class="folder">Its folder on the server <input class="field" autocomplete="off" spellcheck="false" placeholder="/libraries/{name.trim() === "" ? "name" : name.trim()}" value={folder} oninput={(e) => { typed = e.currentTarget.value; }} /></label>
+      <label class="folder">Its folder on the server. Leave it empty for the usual one, made when they first sign in. <input class="field" autocomplete="off" spellcheck="false" placeholder={folderFor(name.trim() === "" ? "name" : name.trim())} bind:value={folder} /></label>
     {/if}
-    <button type="submit" class="quiet" disabled={name.trim() === "" || kind === undefined || (kind === "own" && folder.trim() === "")}>Add {name.trim() === "" ? "a person" : name.trim()}</button>
+    <label class="choice kind"><input type="radio" name="kind" value="member" bind:group={kind} /><span><b>Somebody who shares your library</b><small>They see and play the whole library, with playlists, loves and a history of their own. They can’t change the library or the server until you let them.</small></span></label>
+    <label class="choice kind"><input type="radio" name="kind" value="guest" bind:group={kind} /><span><b>A guest, for a friend</b><small>{GUEST_CAN} {GUEST_CANNOT} {GUEST_COSTS}</small></span></label>
+    <button type="submit" class="quiet" disabled={name.trim() === ""}>Add {name.trim() === "" ? "a person" : name.trim()}</button>
   </form>
   {#if added !== undefined}
     {@const them = added}
