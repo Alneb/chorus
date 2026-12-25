@@ -1,6 +1,7 @@
 <script lang="ts">
   // The program that fetches streams: how it is, and its own updates.
   import { api, type Schemas } from "../../api/client";
+  import { cookieFile } from "../../cookies";
   import { must, mustBeDone } from "../../data";
   import { ago } from "../../format";
   import { notices } from "../../notices.svelte";
@@ -8,6 +9,8 @@
   import Load from "../Load.svelte";
   let it: Schemas["ExtractorAdmin"] | undefined = $state.raw();
   let picker: HTMLInputElement | undefined = $state();
+  let pasting = $state(false);
+  let pasted = $state("");
 
   const load = async (): Promise<void> => { it = must(await api.GET("/api/admin/extractor")); };
 
@@ -28,6 +31,21 @@
       notices.say("A cookies file may have 1 MB at most.");
       return;
     }
+    await put(file);
+  }
+
+  async function paste(): Promise<void> {
+    const file = cookieFile(pasted, Date.now());
+    if (file === undefined) {
+      notices.say("There are no cookies of somebody signed in to YouTube in that.");
+      return;
+    }
+    await put(file);
+    pasted = "";
+    pasting = false;
+  }
+
+  async function put(file: File | string): Promise<void> {
     it = must(await api.PUT("/api/admin/extractor/cookies", { body: "", bodySerializer: () => file, headers: { "Content-Type": "text/plain" } }));
     notices.say("Uploaded");
   }
@@ -65,8 +83,21 @@
       {#if it.extractor !== null && it.extractor !== undefined}
         <p class="wide">YouTube cookies: {cookies(it.youtube_cookies)}<small class="under">Used only when YouTube refuses chorus. Use a spare account: YouTube can restrict it.</small></p>
         <button type="button" class="quiet small" onclick={() => { picker?.click(); }}>Upload…</button>
+        <button type="button" class="quiet small" aria-expanded={pasting} onclick={() => { pasting = !pasting; pasted = ""; }}>Paste…</button>
         <input type="file" accept=".txt,text/plain" hidden aria-label="YouTube cookies file" bind:this={picker} onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; notices.attempt(upload(file)); }} />
         {#if it.youtube_cookies !== null && it.youtube_cookies !== undefined}<button type="button" class="quiet small" onclick={() => { notices.attempt(remove()); }}>Remove</button>{/if}
+        {#if pasting}
+          <form class="wide" onsubmit={(e) => { notices.submit(e, () => paste()); }}>
+            <ol>
+              <li>Open a private window on a computer and sign in to <a href="https://www.youtube.com" target="_blank" rel="noopener">youtube.com</a> with the spare account.</li>
+              <li>Press F12, open <b>Network</b>, and reload the page.</li>
+              <li>Right-click the first line, <b>www.youtube.com</b>, and choose <b>Copy</b>, <b>Copy as cURL</b>. Paste it here.</li>
+              <li>Close that window without signing out.</li>
+            </ol>
+            <textarea class="field" rows="4" aria-label="YouTube cookies" placeholder="The copied request, or the text of a cookies.txt" autocomplete="off" spellcheck="false" autocapitalize="off" bind:value={pasted}></textarea>
+            <button type="submit" class="go" disabled={pasted.trim() === ""}>Use these</button>
+          </form>
+        {/if}
       {/if}
       {#if it.history.length > 0}
         <details><summary>Its updates</summary>

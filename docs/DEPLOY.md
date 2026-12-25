@@ -427,6 +427,8 @@ or download. Use a spare account: YouTube can restrict it.
    working; signing out ends them at once.
 5. On the Server page, under **Sources**, **Stream sources**, choose **Upload…** and pick the file. Then delete your copy.
 
+Without an extension: choose **Paste…** there instead, and follow the steps on the page.
+
 The file is a secret: whoever has it can use the account. chorus keeps only its youtube.com and google.com lines, under
 `extract/cache/youtube-cookies` in the data folder, where only its own account can read them. **Remove** deletes them. When
 the page says that YouTube no longer accepts them, export new ones.
