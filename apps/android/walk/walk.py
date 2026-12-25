@@ -972,6 +972,72 @@ def a_songs_radio_begins_with_it(p: Phone) -> None:
     p.gone("Radio · Drift")
 
 
+def on(p: Phone, title: str, wait: float) -> int:
+    """Wait until this song sounds; where it is."""
+    until = time.monotonic() + wait
+    while True:
+        at = p.playing_at()
+        if at is not None and p.song().startswith(title):
+            return at
+        if time.monotonic() > until:
+            raise Missing(f"“{title}” doesn’t play: it is “{p.song()}”, {'paused' if p.paused_at() is not None else 'playing' if at else 'stopped'}")
+        time.sleep(1)
+
+
+@step
+def the_network_goes_while_a_song_plays(p: Phone) -> None:
+    """A tunnel: what is here plays, a song that isn't is waited for, and it goes on by itself when the network is back."""
+    play_album(p, "Second Wind", "Morning")
+    on(p, "Morning", 12)
+    with no_network(p):
+        time.sleep(8)
+        look(p, "tunnel")
+        on(p, "Morning", 3)
+        p.shell("input keyevent 87")
+        time.sleep(15)
+        look(p, "tunnel-next")
+        if p.paused_at() is not None:
+            raise Missing(f"without a network it stands paused at “{p.song()}”")
+        asked = p.song()
+    p.gone("No network", 40)
+    on(p, asked, 30)
+
+
+@step
+def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
+    """Android takes the memory back: opened again, the same song stands where it was."""
+    play_album(p, "Second Wind", "Signal")
+    time.sleep(20)
+    at = on(p, "Signal", 12)
+    p.shell(f"run-as {APP} sh -c 'kill -9 $(pidof {APP})'")
+    time.sleep(3)
+    p.start()
+    p.see("Shuffle everything", 40)
+    p.see("Signal")
+    look(p, "after-the-kill")
+    p.tap("Play", last=True)
+    now = on(p, "Signal", 20)
+    if now < at - 12_000:
+        raise Missing(f"it was at {at} ms, and began again at {now} ms")
+
+
+@step
+def a_download_asked_for_without_a_network(p: Phone) -> None:
+    """It waits, and comes by itself."""
+    album(p, "Rust")
+    p.button("Download")
+    with no_network(p):
+        p.see("No network", 10)
+        p.tap("Download")
+        p.see("To this phone")
+        p.tap("To this phone")
+        time.sleep(4)
+        look(p, "download-waits")
+    p.gone("No network", 40)
+    p.see("Kept on this phone", 90)
+    look(p, "download-came")
+
+
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
     """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot

@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ private val KINDS = arrayOf(
 )
 
 /** This phone's own music, sent into the person's library: how to choose it, and how far it is. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Uploading() {
   val model = LocalModel.current

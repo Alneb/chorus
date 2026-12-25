@@ -5,6 +5,7 @@ use std::time::Duration;
 use reqwest::{Method, StatusCode};
 
 use super::{Api, Failure};
+use crate::line::stranger;
 
 /// A download's ceiling (an hour-long lossless mix over a thin connection).
 const LONG: Duration = Duration::from_secs(6 * 3600);
@@ -54,6 +55,11 @@ impl Api {
     /// signature is the credential. A 404 is `Ok(None)`.
     pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {
         let (status, headers, bytes) = self.request(self.line.client().get(self.resolve(url)?)).await?;
+        let kind = headers.get(reqwest::header::CONTENT_TYPE).and_then(|t| t.to_str().ok());
+        if let Some(why) = stranger(status, kind, &bytes) {
+            self.line.look();
+            return Err(Failure::Away(why));
+        }
         match status {
             StatusCode::NOT_FOUND => Ok(None),
             s if s.is_success() => Ok(Some(bytes)),
@@ -68,12 +74,21 @@ impl Api {
         if from > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
-        let resp = req.send().await.map_err(Failure::Unreachable)?;
+        let resp = req.send().await.map_err(|e| {
+            self.line.look();
+            Failure::Unreachable(e)
+        })?;
         let (status, headers) = (resp.status(), resp.headers().clone());
-        if status.is_success() {
+        let kind = headers.get(reqwest::header::CONTENT_TYPE).and_then(|t| t.to_str().ok());
+        if status.is_success() && stranger(status, kind, b"").is_none() {
             return Ok(resp);
         }
         let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
+        // A login page isn't the song, and a proxy that finds no server doesn't say the song is gone.
+        if let Some(why) = stranger(status, kind, &bytes) {
+            self.line.look();
+            return Err(Failure::Away(why));
+        }
         Err(Failure::refused(status, &headers, &bytes))
     }
 }

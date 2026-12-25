@@ -29,6 +29,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 use tokio::sync::{Mutex, OwnedMutexGuard};
+use tracing::warn;
 
 mod doc;
 mod genres;
@@ -37,6 +38,7 @@ pub(crate) mod moved;
 mod offline;
 mod pending;
 mod progress;
+mod salvage;
 mod search;
 
 pub use doc::{Doc, DocKey, DocKind, unsigned};
@@ -59,15 +61,22 @@ pub enum MirrorError {
     /// A row this crate wrote that it can't read back (a bug, or a hand-edited file).
     #[error("mirror row is corrupt: {0}")]
     Corrupt(String),
+    /// What SQLite's own look through the file found.
+    #[error("the mirror's file is damaged: {0}")]
+    Damaged(String),
 }
 
 pub type Result<T, E = MirrorError> = std::result::Result<T, E>;
 
+/// SQLite's answer, without what makes it special (`SQLITE_BUSY_SNAPSHOT` is `SQLITE_BUSY` too).
+fn primary_code(e: &sqlx::Error) -> Option<i32> {
+    let code = e.as_database_error()?.code()?;
+    code.parse::<i32>().ok().map(|code| code & 0xff)
+}
+
 /// Whether SQLite answered "database is locked" (`SQLITE_BUSY`, in any of its forms).
 fn is_locked(e: &sqlx::Error) -> bool {
-    e.as_database_error()
-        .and_then(sqlx::error::DatabaseError::code)
-        .is_some_and(|code| code.parse::<i32>().is_ok_and(|code| code & 0xff == 5))
+    primary_code(e) == Some(5)
 }
 
 /// The mirror database.
@@ -95,8 +104,21 @@ impl std::ops::Deref for Writing {
 
 impl Mirror {
     /// Open (or create) the mirror at `path` for `server` and `user`. A file that belongs to
-    /// another server or user is refused, never reused.
+    /// another server or user is refused, never reused; a damaged one is begun anew ([`salvage`]).
     pub async fn open(path: &Path, server: &str, user: &str) -> Result<Self> {
+        match Self::open_as_it_is(path, server, user).await {
+            Err(e) if salvage::is_damaged(&e) => {
+                warn!(error = %e, "the mirror's file is damaged; making a new one");
+                let old = salvage::put_aside(path).map_err(sqlx::Error::Io)?;
+                let new = Self::open_as_it_is(path, server, user).await?;
+                salvage::carry_over(&new, &old).await;
+                Ok(new)
+            }
+            opened => opened,
+        }
+    }
+
+    async fn open_as_it_is(path: &Path, server: &str, user: &str) -> Result<Self> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| MirrorError::Db(sqlx::Error::Io(e)))?;
         }
@@ -120,10 +142,19 @@ impl Mirror {
                 opened => break opened?,
             }
         };
-        MIGRATOR.run(&pool).await?;
         let mirror = Self { pool, turn: Arc::default() };
-        mirror.claim(server, user).await?;
+        if let Err(e) = mirror.prepare(path, server, user).await {
+            // The last to close it deletes the log beside it, by its name: not that of a file made after this.
+            mirror.pool.close().await;
+            return Err(e);
+        }
         Ok(mirror)
+    }
+
+    async fn prepare(&self, path: &Path, server: &str, user: &str) -> Result<()> {
+        self.check_when_doubted(path).await?;
+        MIGRATOR.run(&self.pool).await?;
+        self.claim(server, user).await
     }
 
     async fn claim(&self, server: &str, user: &str) -> Result<()> {

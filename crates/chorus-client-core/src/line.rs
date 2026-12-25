@@ -78,13 +78,20 @@ impl std::fmt::Display for Why {
 /// An answer, read to its end.
 pub(crate) type Answer = (StatusCode, HeaderMap, Vec<u8>);
 
+/// What a proxy written in Go says of a server it doesn't know (now).
+const NO_ROUTE: &[u8] = b"404 page not found";
+
 /// Whether the server itself said this: a 502, 503 or 504 of its own has the JSON body `{"error": "…"}`
 /// (a proxy for a dead server answers HTML or nothing), and it never answers the API with a web page.
+/// Traefik forgets a container that restarts, and answers 404 in words of its own ([`NO_ROUTE`]).
 pub fn stranger(status: StatusCode, content_type: Option<&str>, body: &[u8]) -> Option<Why> {
     if matches!(status.as_u16(), 502..=504) {
         let own = serde_json::from_slice::<serde_json::Value>(body)
             .is_ok_and(|v| v.get("error").is_some_and(serde_json::Value::is_string));
         return (!own).then_some(Why::NoAnswer);
+    }
+    if status == StatusCode::NOT_FOUND && body.trim_ascii() == NO_ROUTE {
+        return Some(Why::NoAnswer);
     }
     // A proxy refusing too many requests (429) stands before a server that is there.
     let page = content_type.is_some_and(|t| t.trim_start().to_ascii_lowercase().starts_with("text/html"));
@@ -252,8 +259,9 @@ impl Line {
                     None => self.answered(),
                     Some(why) => {
                         self.look();
-                        // A login page reads as a success; nobody may take it for the server's answer.
-                        if why == Why::LoginPage {
+                        // A login page reads as a success, and a proxy's 404 as "that is gone": nobody may take
+                        // them for the server's answer.
+                        if why == Why::LoginPage || *status == StatusCode::NOT_FOUND {
                             return Err(Failure::Away(why));
                         }
                     }
@@ -432,6 +440,9 @@ mod tests {
         assert_eq!(why(200, "text/html; charset=utf-8", "<html>Sign in"), Some(Why::LoginPage));
         assert_eq!(why(401, "Text/HTML", "<html>Sign in"), Some(Why::LoginPage));
         assert_eq!(why(429, "text/html", "<html>Too many"), None, "a proxy that counts stands before a server");
+        assert_eq!(why(404, "text/plain; charset=utf-8", "404 page not found\n"), Some(Why::NoAnswer));
+        assert_eq!(why(404, "text/plain", ""), None, "an older server without this route");
+        assert_eq!(why(404, "application/json", r#"{"error":"no such track"}"#), None);
         assert_eq!(stranger(StatusCode::NO_CONTENT, None, b""), None);
     }
 }

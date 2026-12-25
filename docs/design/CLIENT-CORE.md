@@ -94,6 +94,9 @@ The mirror is a SQLite copy of the server's library and of your own data, at
 `<data dir>/chorus/<host-port>/<user>/mirror.db`. It answers while the server can't. [MIRROR](MIRROR.md) describes its
 tables, reads and writes.
 
+A damaged file is replaced by a new one when the app starts. Unsent changes and plays, pins and the list of downloaded
+songs are carried over from it as far as they can be read; the library comes again from the server.
+
 Queries are checked at run time, not by `sqlx::query!`: the prepared query data in the repository belongs to the
 server's schema.
 
