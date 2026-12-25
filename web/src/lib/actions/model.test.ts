@@ -31,7 +31,7 @@ const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ ki
 
 void test("one song has the full song menu, in sections", () => {
   const got = actionsFor(songs([song(1)]), anybody);
-  assert.deepEqual(got, ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "refuseArtist", "hide", "goAlbum", "goArtist", "goSong", "hate", "rate", "copySongs", "copyLink", "saveFile"]);
+  assert.deepEqual(got, ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "refuseArtist", "hide", "goAlbum", "goArtist", "goSong", "hate", "rate", "saveFile", "copySongs", "copyLink"]);
   assert.equal(startsSection(got, got.indexOf("play"), "songs"), true);
   assert.equal(startsSection(got, got.indexOf("playNext"), "songs"), false);
 });

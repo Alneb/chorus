@@ -188,7 +188,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Discover home: new releases, artists for you, albums you don't have, albums magazines praise, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  | An article opens on the web only |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
-| An album or a playlist as one archive | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
+| An album or a playlist as one archive, a song as its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
 | The songs of the library an artist is named on that stand on other people's albums | `also_on` |  |  |

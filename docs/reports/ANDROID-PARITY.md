@@ -93,7 +93,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Play the audio CD in the computer's own drive (a phone has no drive; the desktop app shows the web pages)
 - Copy the audio CD in the computer's own drive into the library (a phone has no drive; the desktop app shows the web pages)
 - Bring what one bought on Bandcamp into one's library (the sign-in is copied from a browser on a computer; what comes is in the library everywhere)
-- An album or a playlist as one archive (a ZIP is for a computer; the phone keeps songs by itself)
+- An album or a playlist as one archive, a song as its file (a ZIP is for a computer; the phone keeps songs by itself)
 - Download folder, name pattern preview and format (administration stays on the web)
 - Write a song's words, or correct them, for oneself (long texts are written at a keyboard; the phone shows them)
 - Choose an artist's picture, and take it back (editing the library stays on the web)
