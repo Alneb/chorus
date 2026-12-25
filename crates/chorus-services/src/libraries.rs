@@ -1,12 +1,16 @@
 //! The libraries of a server [G-041]: an administrator makes one, gives it to somebody, says where its downloads go,
 //! and takes it away again. What a library keeps apart is in chorus-store `own_library`.
 
+use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use chorus_domain::id::{LibraryId, UserId};
 use chorus_domain::naming::NamePattern;
 use chorus_store::{LibraryChange, LibraryOverview, StoreError, within};
+use tracing::{info, warn};
 
 use crate::downloads::folder;
 use crate::error::{Result, ServiceError};
@@ -28,8 +32,16 @@ pub struct Change {
     pub space_limit: Option<u64>,
 }
 
-/// Where new libraries are looked for before anywhere else.
+/// Where each person's library is made, if the server has this folder.
 const LIBRARIES: &str = "/libraries";
+/// Else it is this one beside the database, which in a container is on a volume too.
+const BESIDE_DB: &str = "libraries";
+
+/// Two requests of somebody new at once make one library.
+static MAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Whose library couldn't be made, by the folder it was tried in: when, and why.
+static FAILED: LazyLock<Mutex<HashMap<(PathBuf, UserId), (Instant, String)>>> = LazyLock::new(Mutex::default);
+const TRY_AGAIN: Duration = Duration::from_mins(1);
 
 impl Libraries<'_> {
     pass! {
@@ -46,18 +58,70 @@ impl Libraries<'_> {
         fn remove_library(library: LibraryId) -> ();
     }
 
-    /// The folder to suggest a new library's in: `/libraries`, or the one the first music folder is in.
-    pub async fn beside(&self) -> Result<Option<String>> {
-        let first = self.first_folder().await?;
-        let look = move || {
-            let beside = first.as_deref().and_then(Path::parent).map(Path::to_path_buf);
-            [Some(PathBuf::from(LIBRARIES)), beside]
-                .into_iter()
-                .flatten()
-                .find(|at| at.parent().is_some() && at.is_dir() && lasts(at, first.as_deref()))
-                .map(|at| at.to_string_lossy().into_owned())
+    /// The folder new libraries are made in: `/libraries`, or the one beside the database. It may not be there yet.
+    pub async fn home(&self) -> Result<Option<PathBuf>> {
+        if tokio::fs::metadata(LIBRARIES).await.is_ok_and(|m| m.is_dir()) {
+            return Ok(Some(PathBuf::from(LIBRARIES)));
+        }
+        let db = self.store.database_file().await?;
+        Ok(db.as_deref().and_then(Path::parent).map(|dir| dir.join(BESIDE_DB)))
+    }
+
+    /// Make the library of somebody who has none yet, in a folder of their name. `false`: they wait for none, or it
+    /// can't be made, which [`Self::why_waiting`] tells. That is tried again after a while.
+    pub async fn made_for(&self, user: UserId) -> Result<bool> {
+        if self.store.waits_for_library(user).await?.is_none() {
+            return Ok(false);
+        }
+        let _one = MAKING.lock().await;
+        // Whoever held it may have made it.
+        let Some(name) = self.store.waits_for_library(user).await? else { return Ok(true) };
+        let Some(home) = self.home().await? else { return Ok(false) };
+        let key = (home.clone(), user);
+        if failed().get(&key).is_some_and(|(at, _)| at.elapsed() < TRY_AGAIN) {
+            return Ok(false);
+        }
+        match within(None, self.make_in(home, &name, user)).await {
+            Ok(folder) => {
+                info!(user = name, folder = %folder.display(), "a library of their own made");
+                failed().remove(&key);
+                Ok(true)
+            }
+            Err(e) => {
+                warn!(user = name, error = %e, "their library can't be made: they have no files here until it is");
+                failed().insert(key, (Instant::now(), e.to_string()));
+                Ok(false)
+            }
+        }
+    }
+
+    async fn make_in(&self, home: PathBuf, name: &str, user: UserId) -> Result<PathBuf> {
+        let taken: Vec<PathBuf> = self.store.library_dirs().await?.into_iter().map(|d| d.path.into()).collect();
+        let (at, called) = (home, name.to_owned());
+        let free = move || {
+            std::fs::create_dir_all(&at).map_err(|e| format!("`{}` can't be made: {e}", at.display()))?;
+            Ok::<_, String>(free_folder(&at, &called, &taken))
         };
-        Ok(tokio::task::spawn_blocking(look).await.unwrap_or_default())
+        let folder =
+            tokio::task::spawn_blocking(free).await.map_err(|_| broke_off())?.map_err(ServiceError::Refused)?;
+        self.make(name, &folder.to_string_lossy(), Some(user)).await?;
+        Ok(folder)
+    }
+
+    /// Why somebody has no library of their own, where making one failed.
+    pub async fn why_waiting(&self) -> Result<Option<String>> {
+        let Some(home) = self.home().await? else { return Ok(None) };
+        let failed: Vec<_> = failed()
+            .iter()
+            .filter(|((at, _), _)| *at == home)
+            .map(|((_, user), (_, why))| (*user, why.clone()))
+            .collect();
+        for (user, why) in failed {
+            if let Some(name) = self.store.waits_for_library(user).await? {
+                return Ok(Some(format!("{name}: {why}")));
+            }
+        }
+        Ok(None)
     }
 
     /// Make a library in the folder at `path`, which is made too if it isn't there, and give it to `person`.
@@ -68,7 +132,7 @@ impl Libraries<'_> {
         let (wanted, first) = (PathBuf::from(path.trim()), self.first_folder().await?);
         let made = tokio::task::spawn_blocking(move || Folder::at(&wanted, first.as_deref()))
             .await
-            .map_err(|_| ServiceError::Refused("making the folder broke off".to_owned()))?
+            .map_err(|_| broke_off())?
             .map_err(ServiceError::Refused)?;
         let at = made.path.to_string_lossy().into_owned();
         let label = made.path.file_name().map_or_else(|| at.clone(), |n| n.to_string_lossy().into_owned());
@@ -112,6 +176,27 @@ impl Libraries<'_> {
     async fn first_folder(&self) -> Result<Option<PathBuf>, StoreError> {
         Ok(self.store.library_dirs().await?.first().map(|d| PathBuf::from(&d.path)))
     }
+}
+
+fn broke_off() -> ServiceError {
+    ServiceError::Refused("making the folder broke off".to_owned())
+}
+
+fn failed() -> MutexGuard<'static, HashMap<(PathBuf, UserId), (Instant, String)>> {
+    FAILED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The folder in `home` for somebody called `name`: never one that holds something, which may be somebody else's.
+fn free_folder(home: &Path, name: &str, taken: &[PathBuf]) -> PathBuf {
+    // Hidden folders aren't read, and `..` is none.
+    let name: String = name.trim_start_matches('.').chars().map(|c| if c.is_control() { '_' } else { c }).collect();
+    let name = if name.trim().is_empty() { "person" } else { name.trim() };
+    let free = |at: &PathBuf| {
+        let empty = std::fs::read_dir(at).map_or(!at.exists(), |mut d| d.next().is_none());
+        empty && !taken.contains(at)
+    };
+    let mut names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name} ({n})")));
+    names.by_ref().map(|n| home.join(n)).find(free).unwrap_or_else(|| home.join(name))
 }
 
 /// A library's folder; one made for it goes again when nothing comes of the library.
@@ -181,6 +266,19 @@ mod tests {
         // One that is there already isn't touched.
         drop(Folder::at(&home.join("Ben"), Some(&home)).unwrap());
         assert!(home.join("Ben").is_dir());
+    }
+
+    #[test]
+    fn a_new_persons_folder_is_never_one_with_something_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        assert_eq!(free_folder(home, "Ben", &[]), home.join("Ben"));
+        std::fs::create_dir_all(home.join("Ben/Album")).unwrap();
+        std::fs::create_dir(home.join("Ben (2)")).unwrap();
+        assert_eq!(free_folder(home, "Ben", &[]), home.join("Ben (2)"), "an empty one is free");
+        assert_eq!(free_folder(home, "Ben", &[home.join("Ben (2)")]), home.join("Ben (3)"));
+        assert_eq!(free_folder(home, "..", &[]), home.join("person"));
+        assert_eq!(free_folder(home, ".hidden", &[]), home.join("hidden"));
     }
 
     #[test]

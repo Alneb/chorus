@@ -10,11 +10,15 @@ use clap::Subcommand;
 
 #[derive(Debug, Subcommand)]
 pub enum UserCmd {
-    /// Create a user.
+    /// Create a user. They get a library of their own when they first sign in; the first user of a server
+    /// has its first library.
     Add {
         name: String,
         #[arg(long)]
         admin: bool,
+        /// Share the server's first library with them instead.
+        #[arg(long)]
+        share: bool,
     },
     /// Set a user's password (for `--auth-mode local`): prompted twice without echo, or read
     /// from the first line of stdin with `--password-stdin`.
@@ -86,10 +90,11 @@ pub enum DeviceCmd {
 /// `chorusd user …`.
 pub async fn users(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
     match cmd {
-        UserCmd::Add { name, admin } => {
+        UserCmd::Add { name, admin, share } => {
             let name = chorus_domain::user::UserName::parse(&name)?;
             let mut tx = store.write().await?;
-            let id = tx.create_user(&name, admin).await.with_context(|| format!("creating user `{name}`"))?;
+            let made = if share { tx.create_user(&name, admin).await } else { tx.new_account(&name, admin).await };
+            let id = made.with_context(|| format!("creating user `{name}`"))?;
             tx.commit().await?;
             let uid = store.user_by_id(id).await?.with_context(|| format!("user `{name}` vanished"))?.uid;
             println!("user {name} created ({uid})");

@@ -8,7 +8,7 @@ use chorus_store::Says;
 pub struct RoleGroups {
     /// Members administer the server; nobody else does.
     pub admin: Option<String>,
-    /// Members have a library: the first one, or their own. Read only beside `guest`.
+    /// These are members, each with a library of their own. Read only beside `guest`.
     pub member: Option<String>,
     /// Members are guests (docs/design/GUESTS.md), and a new person starts as one unless a group says otherwise.
     pub guest: Option<String>,

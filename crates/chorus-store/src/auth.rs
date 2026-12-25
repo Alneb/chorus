@@ -107,19 +107,31 @@ impl RawUser {
 }
 
 impl WriteTx {
+    /// Make an account that shares the server's first library.
     pub async fn create_user(&mut self, name: &UserName, is_admin: bool) -> Result<Id<User>> {
         let now = self.now().0;
-        let (uuid, name) = (crate::library::public_id(), name.as_str());
-        let id = sqlx::query_scalar!(
-            r#"INSERT INTO user (uuid, name, created_at, is_admin) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-            uuid,
-            name,
-            now,
-            is_admin
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO user (uuid, name, created_at, is_admin, library_id)
+             VALUES (?, ?, ?, ?, (SELECT min(id) FROM library)) RETURNING id",
         )
+        .bind(crate::library::public_id())
+        .bind(name.as_str())
+        .bind(now)
+        .bind(is_admin)
         .fetch_one(self.conn())
         .await?;
         Ok(Id::from_raw(id))
+    }
+
+    /// Make an account with a library of its own, which is made when they first come
+    /// ([`Store::waits_for_library`]). The server's first account has the first library.
+    pub async fn new_account(&mut self, name: &UserName, is_admin: bool) -> Result<Id<User>> {
+        let id = self.create_user(name, is_admin).await?;
+        sqlx::query("UPDATE user SET library_id = NULL WHERE id = ?1 AND EXISTS (SELECT 1 FROM user WHERE id <> ?1)")
+            .bind(id.raw())
+            .execute(self.conn())
+            .await?;
+        Ok(id)
     }
 
     /// Set (or, with `None`, clear) a user's password hash: an argon2id PHC string from
@@ -434,7 +446,7 @@ impl WriteTx {
         if self.user_by_name_tx(new_name.as_str()).await?.is_some() {
             return Ok(OidcLink::NameTaken(new_name.to_string()));
         }
-        let id = self.create_user(new_name, false).await?;
+        let id = self.new_account(new_name, false).await?;
         self.link_identity(issuer, subject, id).await?;
         let user = self
             .user_by_name_tx(new_name.as_str())

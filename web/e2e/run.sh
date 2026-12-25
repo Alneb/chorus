@@ -50,7 +50,7 @@ run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$wor
 
 if [ -n "${CHORUS_E2E_WEB:-}" ]; then web=$((port + 1)); else web=$port; fi
 "${run[@]}" --rm --entrypoint chorusd "$image" user add tester --admin > /dev/null
-"${run[@]}" --rm --entrypoint chorusd "$image" user add friend > /dev/null
+"${run[@]}" --rm --entrypoint chorusd "$image" user add friend --share > /dev/null
 for who in tester friend; do
   echo "$who-password" | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd "$who" --password-stdin > /dev/null
 done

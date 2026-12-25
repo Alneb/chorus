@@ -46,6 +46,7 @@ services:
     volumes:
       - chorus-data:/data
       - /path/to/music:/music
+      - /path/to/libraries:/libraries   # the music of everybody else
     environment:
       CHORUS_PUBLIC_URL: https://music.example.org
 volumes:
@@ -56,7 +57,7 @@ Start it with `docker compose up -d`. The same without compose:
 
 ```sh
 docker run -d --name chorus --restart unless-stopped -p 4533:4533 \
-  -v chorus-data:/data -v /path/to/music:/music \
+  -v chorus-data:/data -v /path/to/music:/music -v /path/to/libraries:/libraries \
   -e CHORUS_PUBLIC_URL=https://music.example.org \
   ghcr.io/alneb/chorus:latest
 ```
@@ -106,6 +107,18 @@ the music folders** under **Server → Settings**, or runs
 
 To keep playlist files with a read-only music folder, leave the mode off and put them elsewhere:
 `docker exec chorus mkdir -p /data/playlists`, then set **Folder for playlist files** to `/data/playlists`.
+
+### Folders for everybody's music
+Your own music is `/music`. Every other member gets [a library of their own](guide/PEOPLE.md#separate-libraries), in a
+folder with their name. Mount a folder for those:
+
+```sh
+-v /path/to/libraries:/libraries
+```
+
+chorus makes `/libraries/<name>` when somebody first signs in. The folder must be writable for chorus's user. On btrfs or XFS,
+put it on the same disk as `/music`: a song two people have then takes its room once. Without `/libraries`, their music goes
+to `/data/libraries`.
 
 ### More music folders
 Mount the folder into the container, for example `-v /mnt/more:/music2`, then add `/music2` under
@@ -231,11 +244,11 @@ Groups at the provider can decide who may do what. Changes count at the person's
 | Variable | People in that group |
 |---|---|
 | `CHORUS_OIDC_ADMIN_GROUP` | run the server. When set, whoever isn't in it stops being an administrator |
-| `CHORUS_OIDC_MEMBER_GROUP` | have a library: the first one, or [their own](design/LIBRARIES.md) if you gave them one. Counts only when a guest group is set; without one, nobody is a guest |
+| `CHORUS_OIDC_MEMBER_GROUP` | are members: each has [a library of their own](design/LIBRARIES.md), unless you let them share one. Read only beside the guest group; without that, everybody is a member |
 | `CHORUS_OIDC_GUEST_GROUP` | are [guests](guide/PEOPLE.md#guests): their library is empty, and they save no files on the server |
 | `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all. Guests need to be in it too. Unset: everybody the provider lets in |
 
-Without a guest group, a new person gets the first library, and you can give them one of their own. With one:
+Without a guest group, everybody who signs in is a member. With one:
 
 - Administrator counts more than guest, and guest more than member.
 - A new person in none of the three starts as a guest. An account that exists already stays what it is.
@@ -349,14 +362,14 @@ secret, keep it to yourself with `chmod 600`.
 | `--oidc-client-secret-file` | `CHORUS_OIDC_CLIENT_SECRET_FILE` | none | File with the client's secret; leave out for a public client |
 | `--oidc-allowed-group` | `CHORUS_OIDC_ALLOWED_GROUP` | none | Only this group may sign in |
 | `--oidc-admin-group` | `CHORUS_OIDC_ADMIN_GROUP` | none | This group administers |
-| `--oidc-member-group` | `CHORUS_OIDC_MEMBER_GROUP` | none | This group has a library, the first one or their own |
+| `--oidc-member-group` | `CHORUS_OIDC_MEMBER_GROUP` | none | This group are members, each with a library of their own |
 | `--oidc-guest-group` | `CHORUS_OIDC_GUEST_GROUP` | none | This group are guests |
 | `--oidc-sign-in-again-days` | `CHORUS_OIDC_SIGN_IN_AGAIN_DAYS` | `7` | With a guest group: days until everybody signs in again; 0 for never |
 | `--oidc-link-existing` | `CHORUS_OIDC_LINK_EXISTING` | off | Join a first sign-in to the account of the same name |
 | `--oidc-device-client-id` | `CHORUS_OIDC_DEVICE_CLIENT_ID` | `chorus-tui` | The public client the terminal app signs in with |
 | `--trusted-proxy` | `CHORUS_TRUSTED_PROXIES` | none | `proxy-header` only: who may send `Remote-User` |
 | `--proxy-admin-group` | `CHORUS_PROXY_ADMIN_GROUP` | none | `proxy-header` only: this group administers |
-| `--proxy-member-group` | `CHORUS_PROXY_MEMBER_GROUP` | none | `proxy-header` only: this group has a library, the first one or their own |
+| `--proxy-member-group` | `CHORUS_PROXY_MEMBER_GROUP` | none | `proxy-header` only: this group are members, each with a library of their own |
 | `--proxy-guest-group` | `CHORUS_PROXY_GUEST_GROUP` | none | `proxy-header` only: this group are guests |
 
 ### Songs from streaming services

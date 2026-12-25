@@ -19,12 +19,12 @@ A guest uses the same pages, apps and operations as everybody. There are two dif
 | By a group the proxy names | `--proxy-guest-group` (`CHORUS_PROXY_GUEST_GROUP`) |
 
 With a guest group set, a person in none of the groups starts as a guest, and `--oidc-member-group` or
-`--proxy-member-group` names those who share the library. Administrator wins over guest, and guest over member. The rules
+`--proxy-member-group` names the members. Administrator wins over guest, and guest over member. The rules
 are in [Authentication](AUTH.md#groups).
 
 - A guest is never an administrator or a curator.
-- A guest who becomes a member keeps their playlists, loves and history. Their library is then the shared one,
-  or one of their own.
+- A guest who becomes a member keeps their playlists, loves and history. They get a
+  library of their own, or have the one again that they had before.
 - A member who becomes a guest starts with an empty queue. Their playlists and loves stay.
 
 `GET /api/me` answers `"standing": "guest"`.

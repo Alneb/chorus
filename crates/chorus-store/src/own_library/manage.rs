@@ -49,13 +49,10 @@ impl Store {
         )
         .fetch_all(&self.reader)
         .await?;
-        // Somebody whose library was never said has the first one, unless they are a guest.
-        let people: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT coalesce(library_id, (SELECT min(id) FROM library)), uuid FROM user
-             WHERE library_id IS NOT NULL OR guest = 0 ORDER BY id",
-        )
-        .fetch_all(&self.reader)
-        .await?;
+        let people: Vec<(i64, String)> =
+            sqlx::query_as("SELECT library_id, uuid FROM user WHERE library_id IS NOT NULL AND guest = 0 ORDER BY id")
+                .fetch_all(&self.reader)
+                .await?;
         rows.into_iter()
             .map(|(id, uuid, name, download_dir, download_pattern, limit)| {
                 let its = || dirs.iter().filter(|d| d.0 == id);

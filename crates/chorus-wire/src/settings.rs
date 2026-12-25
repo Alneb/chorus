@@ -272,10 +272,13 @@ pub struct LibraryDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LibrariesDto {
-    /// The first is the one of everybody who wasn't given another.
+    /// The server's first one, then those of others.
     pub libraries: Vec<LibraryDto>,
-    /// A folder on the server where a new library's folder may be made; `null`: chorus found none.
+    /// The folder on the server where each new member's library is made.
     pub beside: Option<String>,
+    /// Why somebody's own library couldn't be made; until it is, they stream and save no files.
+    #[serde(default)]
+    pub problem: Option<String>,
 }
 
 /// `POST /api/admin/libraries`: make a library.

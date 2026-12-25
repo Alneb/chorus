@@ -102,7 +102,7 @@ impl Accounts<'_> {
         logins.login(self.store, username, password, peer).await
     }
 
-    /// Create a user, with a first password hash when given, in one transaction (a refused name
+    /// Create a user with a library of their own, and a first password hash when given, in one transaction (a refused name
     /// creates nothing). A taken name is a unique violation ([`crate::ServiceError::is_unique_violation`]).
     pub async fn create_user(
         &self,
@@ -112,7 +112,7 @@ impl Accounts<'_> {
         phc: Option<&str>,
     ) -> Result<Id<User>> {
         write(self.store, async |tx| {
-            let id = tx.create_user(name, is_admin).await?;
+            let id = tx.new_account(name, is_admin).await?;
             if guest {
                 tx.set_guest(id, true).await?;
             }

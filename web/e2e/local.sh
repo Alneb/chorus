@@ -36,7 +36,7 @@ chorusd() {
     "$root/target/debug/chorusd" "$@"
 }
 (chorusd user add tester --admin) > /dev/null
-(chorusd user add friend) > /dev/null
+(chorusd user add friend --share) > /dev/null
 for who in tester friend; do echo "$who-password" | (chorusd user passwd "$who" --password-stdin) > /dev/null; done
 chorusd serve --scan > "$work/server.log" 2>&1 &
 server=$!

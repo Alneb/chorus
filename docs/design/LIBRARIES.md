@@ -3,8 +3,9 @@
 How several people on one server have a library each: what is apart, what is shared, and how it is enforced. It is for
 administrators who want to give somebody a library, and for developers who add a query or an operation.
 
-A server starts with one library, which all members share. An administrator can give a member a library of their own under
-People on the Server page. A [guest](GUESTS.md) has an empty library without a folder.
+Every member has a library of their own, with a folder on the server. An administrator can have people share one instead.
+The server's first account has the first library, the one in `CHORUS_LIBRARY`. A [guest](GUESTS.md) has no folder: their
+library holds only what they love, save and list.
 
 ## What is apart
 
@@ -20,12 +21,25 @@ People on the Server page. A [guest](GUESTS.md) has an empty library without a f
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 
-## Making one
+## How one is made
 
-1. Open **Server › People**. Add somebody as **Somebody with a library of their own**, or choose **A library of their
-   own…** in a member's menu.
-2. Confirm the folder. chorus suggests one beside the first library's folder, and makes it.
-3. In Docker, that folder must be on a volume, or the files are lost with the container. chorus refuses one that isn't.
+Whoever is added, signs in for the first time through a sign-in service, or stops being a guest, gets their library with
+their next request. Its folder has their name:
+
+| The server has | The folder is made in |
+|---|---|
+| a folder `/libraries` | `/libraries` |
+| none | `libraries`, beside the database |
+
+- In Docker, mount a disk with room at `/libraries`. Without it the music goes to the volume of `/data`.
+- A folder that holds something already is never taken: the new one is called “name (2)” then. To give somebody a folder with
+  music in it, type its path when you add them, or choose **A library of their own…** in their menu.
+- If the folder can't be made, **Server › People** says why. Until it is, they stream and save no files, and never see
+  another library.
+
+**To share a library**, choose **Share “…” with them…** in their menu under **Server › People**, add them as **Somebody who
+shares your library**, or use `chorusd user add <name> --share`. Who shared the first library before version 0.0.27 goes on
+sharing it.
 
 A folder belongs to one library and can't lie inside a folder of another. Taking a library away leaves its files where they
 are, and nobody may use it any more.
@@ -64,7 +78,8 @@ into the library of who copies it.
 
 ## In code
 
-- `library` and `library_dir.library_id` say which folder is whose, and `user.library_id` whose library a person uses.
+- `library` and `library_dir.library_id` say which folder is whose, and `user.library_id` whose library a person uses; NULL
+  is somebody whose own is still to be made (`Libraries::made_for`).
 - Each library has read connections of its own to the one database. Temporary views stand there in front of the tables
   that name files, so a query needs no condition of its own.
 - `chorus_store::within` sets who asks. Every request but those of administration runs in it. A task that a request starts

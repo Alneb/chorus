@@ -11,7 +11,7 @@ use std::fmt;
 crate::wire_enum! {
     /// What an account is to this server's owner.
     pub enum Standing {
-        /// Shares the library.
+        /// Has a library of their own, or shares one.
         Member = "member",
         /// Its library is empty; it streams and keeps lists of its own (docs/design/GUESTS.md).
         Guest = "guest",
