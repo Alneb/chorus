@@ -52,6 +52,22 @@ pub fn lay_out(plays: &[u32], me: &[u64], near: &[Vec<Near>], before: &[Option<(
     at.iter().zip(radius).zip(areas).map(|(((x, y), radius), area)| Spot { x: *x, y: *y, radius, area }).collect()
 }
 
+/// The free place nearest to `at` for one more circle, among those there (`x`, `y`, radius).
+pub fn beside(there: &[(f64, f64, f64)], at: (f64, f64), radius: f64) -> (f64, f64) {
+    let free = |x: f64, y: f64| there.iter().all(|(a, b, r)| (x - a).hypot(y - b) >= r + radius + GAP);
+    // Along a spiral whose steps are about as long as its arms are apart.
+    let mut turn = 0.0_f64;
+    for _ in 0..20_000 {
+        let out = 0.05 * turn;
+        let (x, y) = (out.mul_add(turn.cos(), at.0), out.mul_add(turn.sin(), at.1));
+        if free(x, y) {
+            return (x, y);
+        }
+        turn += 0.3 / out.max(0.3);
+    }
+    at
+}
+
 /// Each artist's ties, by both ways, 0 to 1.
 fn ties(me: &[u64], near: &[Vec<Near>]) -> Vec<BTreeMap<usize, f64>> {
     let place: BTreeMap<u64, usize> = me.iter().enumerate().map(|(i, m)| (*m, i)).collect();
@@ -294,6 +310,15 @@ mod tests {
 
     fn far(a: &Spot, b: &Spot) -> f64 {
         (a.x - b.x).hypot(a.y - b.y)
+    }
+
+    #[test]
+    fn one_more_finds_the_nearest_free_place() {
+        assert!((beside(&[], (3.0, 4.0), 0.4).0 - 3.0).abs() < 1e-9, "nobody is in the way");
+        let there = [(0.0, 0.0, 1.0), (2.5, 0.0, 1.0)];
+        let (x, y) = beside(&there, (0.0, 0.0), 0.4);
+        assert!(there.iter().all(|(a, b, r)| (x - a).hypot(y - b) >= r + 0.4 + GAP));
+        assert!(x.hypot(y) < 2.0, "{x} {y}");
     }
 
     #[test]

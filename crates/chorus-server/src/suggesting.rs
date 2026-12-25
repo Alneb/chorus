@@ -48,12 +48,28 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
         weeklies::keeping(api.clone(), sealer.clone()),
         suggesting(api.clone(), sealer),
         picturing(api.clone()),
+        mapping(api.clone()),
         parting(api.clone()),
     ];
     if outside {
         jobs.push(releasing(api.clone()));
     }
     jobs
+}
+
+/// Each person's music as a map, made again when they played something since [G-486].
+fn mapping(api: Arc<ApiState>) -> Job {
+    Job::new("music maps", Duration::from_secs(24 * 3600), move || {
+        let api = api.clone();
+        async move {
+            let recommend = api.svc().recommend();
+            for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+                recommend.make_taste_map(api.ports.radio.map.as_ref(), u.user.id).await?;
+            }
+            Ok(false)
+        }
+    })
+    .when_due()
 }
 
 /// The pictures of the artists people are suggested: found here, so that no page waits for them. What is kept or

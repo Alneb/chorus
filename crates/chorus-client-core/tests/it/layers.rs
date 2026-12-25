@@ -514,6 +514,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.look_at_disc(&de(disc)).await);
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
+    seen.note(&api.taste_map().await);
     seen.note(&api.related_artists(artist).await);
     seen.note(&api.artist_songs(&format!("chorus:{artist}")).await);
     seen.note(&api.found_artist_info(&format!("chorus:{artist}")).await);

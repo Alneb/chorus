@@ -4,7 +4,8 @@ A page that shows the artists somebody plays as places. Those the same people li
 It joins the history, the statistics and what there is to discover: one sees what one plays, how it changed, and what lies
 next to it, and plays from any place.
 
-Status: the layout is built (`chorus-domain/src/taste_map.rs`). The server's part and the pages are open [G-486].
+Status: the server makes the map and tells it (`GET /api/discover/map`; `chorus-services/src/taste_map.rs`, the layout in
+`chorus-domain/src/taste_map.rs`). The pages are open [G-486].
 
 ## What it shows
 
@@ -29,7 +30,8 @@ The map of music says who is near whom ([Discovery](DISCOVERY.md)). For the user
    between them than chance would give then become one.
 
 The same music gives the same map. A new map begins from the places of the one before, so nobody's world is turned around
-overnight: it is made in the background once a day, and only when enough changed.
+overnight: it is made in the background once a day, and only when something was played since. The plays of each year and the
+suggestions are read when it is opened. Without the map of music, what the sources said of the artists stands in for it.
 
 **Tried** on one library with 1,875 artists played: the map of music knows those of 99 % of the plays. With 300 places, 79 % of
 the five nearest of an artist are among the 15 that stand nearest to it; by chance it would be 5 %. It takes a few seconds, so it is never

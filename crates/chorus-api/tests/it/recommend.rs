@@ -90,6 +90,23 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(because["name"], "Burial");
     assert_eq!((&songs["songs"][0]["track"]["title"], &songs["songs"][0]["plays"]), (&json!("Archangel"), &json!(12)));
 
+    // The same as a map: nothing until it is made, then the place and who is suggested beside it.
+    assert_eq!(get(key, "/api/discover/map").await["made_at"], Value::Null);
+    let recommend = chorus_services::Services::new(&store).recommend();
+    assert!(recommend.make_taste_map(None, user).await.unwrap());
+    assert!(!recommend.make_taste_map(None, user).await.unwrap(), "nothing was played since");
+    let map = get(key, "/api/discover/map").await;
+    assert_eq!(map["places"][0]["artist"], *because);
+    assert_eq!(map["places"][0]["years"], json!([{"year": 2020, "plays": 12}]));
+    assert_eq!(map["areas"], json!([{"genre": null, "artists": ["Burial"]}]));
+    let fresh = map["fresh"].as_array().unwrap();
+    assert_eq!(
+        fresh.iter().map(|f| f["artist"]["name"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["Kode9", "The Spaceape"]
+    );
+    assert_eq!(fresh[0]["because"], json!([BURIAL]));
+    assert_eq!(get(theirs.expose(), "/api/discover/map").await["places"], json!([]));
+
     let burial = because["id"].as_str().unwrap();
     let related = get(key, &format!("/api/discover/artists/{burial}/related?limit=1")).await;
     assert_eq!(related[0]["artist"]["name"], "Kode9");

@@ -367,6 +367,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discover::providers))
         .routes(routes!(recommend::related_artists))
         .routes(routes!(recommend::home))
+        .routes(routes!(recommend::taste_map))
         .routes(routes!(recommend::dismiss_artist))
         .routes(routes!(whole::album))
         .routes(routes!(whole::artist))

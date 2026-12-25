@@ -63,6 +63,7 @@ pub mod songs_to_try;
 pub mod stream_status;
 pub mod suggestions;
 pub mod sync;
+pub mod taste_map;
 #[cfg(any(test, feature = "test-util"))]
 pub mod testutil;
 pub mod transcode;
