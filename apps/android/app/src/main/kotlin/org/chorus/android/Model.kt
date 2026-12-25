@@ -431,6 +431,7 @@ class Model(private val context: Context) : Listener {
   fun looked(at: Boolean) {
     open = at
     if (at) core.awake()
+    if (at) PlaybackService.catchUp(context)
     if (at && status.value.left > 0u) KeepJob.ask(context, open = true)
   }
 

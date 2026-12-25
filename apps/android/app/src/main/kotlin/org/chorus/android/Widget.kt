@@ -77,15 +77,12 @@ class Widget : AppWidgetProvider() {
         setContentDescription(R.id.toggle, context.getString(if (playing) R.string.pause else R.string.play))
         for ((button, action) in BUTTONS) {
           setInt(button, "setColorFilter", colours.ink.toArgb())
-          setOnClickPendingIntent(button, asks(context, action))
+          setOnClickPendingIntent(button, PlaybackService.asks(context, action))
         }
         setOnClickPendingIntent(R.id.whole, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
       }
     }
 
     private val BUTTONS = listOf(R.id.previous to PlaybackService.PREVIOUS, R.id.toggle to PlaybackService.TOGGLE, R.id.next to PlaybackService.NEXT)
-
-    private fun asks(context: Context, action: String): PendingIntent =
-      PendingIntent.getForegroundService(context, 2, Intent(context, PlaybackService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
   }
 }

@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -28,6 +29,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import android.view.KeyEvent
+import androidx.core.app.PendingIntentCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +93,7 @@ class PlaybackService : MediaBrowserService() {
       })
       setSessionActivity(open())
       if (Build.VERSION.SDK_INT >= 31) setMediaButtonBroadcastReceiver(ComponentName(this@PlaybackService, ButtonReceiver::class.java))
+      else buttonsBefore31(this)
     }
     sessionToken = session.sessionToken
     token.value = session.sessionToken
@@ -102,6 +105,13 @@ class PlaybackService : MediaBrowserService() {
     ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     running = this
     show(latest)
+  }
+
+  /** Who hears a headset's button once the service has gone, before Android 12. The system writes the key into it. */
+  @Suppress("DEPRECATION")
+  private fun buttonsBefore31(session: MediaSession) {
+    val pressed = Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this, ButtonReceiver::class.java)
+    session.setMediaButtonReceiver(PendingIntentCompat.getBroadcast(this, 3, pressed, 0, true))
   }
 
   /** Paused by the person: a call's end doesn't start it again. */
@@ -191,8 +201,8 @@ class PlaybackService : MediaBrowserService() {
   /** From outside, maybe with the app gone. */
   private fun asked(work: suspend () -> Unit) {
     ready(work)
-    // Should nothing come of it.
-    if (latest.state != State.PLAYING) main.postDelayed(leave, ENDED_AFTER_MS)
+    // Should nothing come of it. A paused song keeps its notification as long as after any pause.
+    if (latest.state != State.PLAYING) leaveLater(latest.state)
   }
 
   // ---- the sound is asked for, and given back ----
@@ -291,10 +301,15 @@ class PlaybackService : MediaBrowserService() {
     }
     // Forgotten on pause, the notification goes after a while; at the end of the queue, soon.
     if (shown?.state != now.state) {
-      main.removeCallbacks(leave)
-      if (!playing) main.postDelayed(leave, if (now.state == State.STOPPED) ENDED_AFTER_MS else LEAVE_AFTER_MS)
+      if (playing) main.removeCallbacks(leave) else leaveLater(now.state)
     }
     shown = now
+  }
+
+  /** The time until it leaves starts now. */
+  private fun leaveLater(state: State) {
+    main.removeCallbacks(leave)
+    main.postDelayed(leave, if (state == State.STOPPED) ENDED_AFTER_MS else LEAVE_AFTER_MS)
   }
 
   private val leave = object : Runnable {
@@ -305,8 +320,8 @@ class PlaybackService : MediaBrowserService() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    // Swiped away while paused: nothing left to hold the process for.
-    if (latest.state != State.PLAYING) letGo()
+    // Swiped away while paused: nothing left to hold the process for, unless a call's end brings the music back.
+    if (latest.state != State.PLAYING && !focus.waits) letGo()
   }
 
   override fun onDestroy() {
@@ -327,6 +342,7 @@ class PlaybackService : MediaBrowserService() {
 
   private fun notification(now: Now): Notification {
     val stop = PendingIntent.getService(this, 1, Intent(this, PlaybackService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+    val playing = now.state == State.PLAYING
     return Notification.Builder(this, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_chorus)
       .setContentTitle(now.title)
@@ -335,10 +351,17 @@ class PlaybackService : MediaBrowserService() {
       .setLargeIcon(Pictures.small(now.cover))
       .setContentIntent(open())
       .setDeleteIntent(stop)
-      .setOngoing(now.state == State.PLAYING)
-      .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
+      .setOngoing(playing)
+      // Android 13 draws the session's buttons itself; before it only these are there, on the lock screen too.
+      .addAction(button(R.drawable.widget_previous, R.string.previous, PREVIOUS))
+      .addAction(button(if (playing) R.drawable.widget_pause else R.drawable.widget_play, if (playing) R.string.pause else R.string.play, TOGGLE))
+      .addAction(button(R.drawable.widget_next, R.string.next, NEXT))
+      .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
       .build()
   }
+
+  private fun button(icon: Int, says: Int, action: String): Notification.Action =
+    Notification.Action.Builder(Icon.createWithResource(this, icon), getString(says), asks(this, action)).build()
 
   companion object {
     private const val CHANNEL = "playback"
@@ -382,9 +405,18 @@ class PlaybackService : MediaBrowserService() {
         val service = running
         service?.show(now)
         Widget.show(context, now)
-        if (service?.held != true && now.state == State.PLAYING) start(context, null)
+        catchUp(context)
       }
     }
+
+    /** What plays has its service: also what began while Android refused one, once the app is looked at. Main thread only. */
+    fun catchUp(context: Context) {
+      if (running?.held != true && latest.state == State.PLAYING) start(context, null)
+    }
+
+    /** A press of a button outside the app, which starts it when it is gone. */
+    fun asks(context: Context, action: String): PendingIntent =
+      PendingIntent.getForegroundService(context, 2, Intent(context, PlaybackService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     /** The queue as it was left. */
     fun carryOn(context: Context) = start(context, CARRY_ON)
@@ -395,7 +427,7 @@ class PlaybackService : MediaBrowserService() {
     }
 
     private fun start(context: Context, action: String?) {
-      // Android refuses it to an app nobody looks at: the next news tries again.
+      // Android refuses it to an app nobody looks at: the next news tries again, and so does opening the app.
       try {
         context.startForegroundService(Intent(context, PlaybackService::class.java).setAction(action))
       } catch (e: IllegalStateException) {
