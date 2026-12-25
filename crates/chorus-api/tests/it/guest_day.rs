@@ -93,7 +93,7 @@ async fn a_guest_has_a_day_like_anybody() {
         format!("/api/library/recordings/{recording}/playlists"),
         format!("/api/library/recordings/{recording}/versions"),
         "/api/me".to_owned(),
-        "/api/settings".to_owned(),
+        "/api/me/settings".to_owned(),
         "/api/queue".to_owned(),
         "/api/listens".to_owned(),
         "/api/listens/recap?year=2026".to_owned(),
