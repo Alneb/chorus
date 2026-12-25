@@ -89,6 +89,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("file_move", "curation: what the server does to its own files"),
     ("move_rules", "curation: what the server does to its own files"),
     ("methods", "login, before any mirror exists"),
+    ("bandcamp", "a shop's answers as they stand: what was bought and what is on its way, on the web"),
     ("me", "the account, read at login"),
     ("my_devices", "devices come live from Chorus Connect"),
     ("device_stream_quality", "a person's account setting, read live from a browser session"),
