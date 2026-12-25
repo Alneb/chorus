@@ -80,7 +80,7 @@ pub struct ServerSettingsDto {
     /// Seconds between the passes over every playlist file (1–86400), which read outside edits back.
     pub playlist_sync_secs: u32,
     /// The folder playlist files are written to (absolute, on the server); `null` is
-    /// `Playlists/` in the first library directory.
+    /// `Playlists/` in the first folder of each member's own library.
     pub playlist_dir: Option<String>,
     /// Read-only library mode: chorus writes nothing under a library directory (the playlist
     /// file mirror pauses; scans and playlist imports still read). `chorusd serve

@@ -93,7 +93,7 @@ crate::wire_enum! {
         /// Seconds between the passes over every playlist file, which read outside edits back.
         PlaylistSyncSecs = "playlist_sync_secs",
         /// The folder the playlist file mirror writes to; unset is
-        /// `Playlists/` in the first library directory.
+        /// `Playlists/` in the first folder of each member's own library.
         PlaylistDir = "playlist_dir",
         /// Read-only library mode ([`LibraryWrites`], stored as a flag): chorus writes nothing
         /// under a library directory (design/SETTINGS.md §Read-only library).
@@ -348,7 +348,7 @@ pub struct ServerSettings {
     pub outbox_interval_secs: u32,
     pub playlist_files: bool,
     pub playlist_sync_secs: u32,
-    /// Absolute; `None` = `Playlists/` in the first library directory.
+    /// Absolute; `None` = `Playlists/` in the first folder of each member's own library.
     pub playlist_dir: Option<String>,
     pub library_writes: LibraryWrites,
     /// Import the library's playlist files after each scan (on by default, as Navidrome's

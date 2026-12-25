@@ -98,7 +98,7 @@ pub enum Imported {
 
 /// The playlist files under `dir`, of those with one name in a folder the richest. A folder that can't be
 /// read (`lost+found`) is left out and logged: it says nothing about the others.
-fn files_under(dir: &Path, mirrors: &Path, report: &mut ImportReport) -> Result<Vec<(Format, PathBuf)>, SyncError> {
+fn files_under(dir: &Path, places: &Places, report: &mut ImportReport) -> Result<Vec<(Format, PathBuf)>, SyncError> {
     // (folder, lower-case stem) → the best file of that name.
     let mut best: BTreeMap<(PathBuf, String), (Format, PathBuf)> = BTreeMap::new();
     // As the scanner: what a tool hides (`.Trash-1000`, `.stversions`) isn't the library's.
@@ -113,7 +113,7 @@ fn files_under(dir: &Path, mirrors: &Path, report: &mut ImportReport) -> Result<
             Err(e) => return Err(SyncError::Io { path: dir.to_owned(), source: e.into() }),
         };
         let p = e.path();
-        if !e.file_type().is_file() || p.starts_with(mirrors) {
+        if !e.file_type().is_file() || places.playlist_folders().any(|f| p.starts_with(f)) {
             continue;
         }
         let Some(format) = Format::of_path(p) else { continue };
@@ -133,7 +133,7 @@ fn files_under(dir: &Path, mirrors: &Path, report: &mut ImportReport) -> Result<
 /// can't be read is skipped and logged.
 pub async fn import_dir(store: &Store, places: &Places, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
     let mut report = ImportReport::default();
-    let files = files_under(dir, places.playlists(), &mut report)?;
+    let files = files_under(dir, places, &mut report)?;
     let mut cache = FindCache::default();
     for (format, path) in files {
         let before = report;

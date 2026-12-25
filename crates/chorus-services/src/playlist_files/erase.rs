@@ -61,7 +61,9 @@ async fn remove_files(store: &Store, places: &Places, w: &LibraryWrite, user: Us
             dirs.extend(places.file(&row.location).and_then(|f| f.parent().map(PathBuf::from)));
         }
     }
-    prune(w, &dirs, places.playlists()).await;
+    for folder in places.playlist_folders() {
+        prune(w, &dirs, folder).await;
+    }
     Ok(())
 }
 

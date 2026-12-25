@@ -301,6 +301,19 @@ impl Store {
         .await?)
     }
 
+    /// Everybody's name, with the first folder of their own library: `None` for a guest, and for a member whose
+    /// library has none.
+    pub async fn playlist_homes(&self) -> Result<Vec<(String, Option<String>)>> {
+        Ok(sqlx::query_as(
+            "SELECT u.name, CASE WHEN u.guest = 0 THEN
+                 (SELECT d.path FROM library_dir d WHERE d.library_id = u.library_id AND d.role = 'library' ORDER BY d.id LIMIT 1)
+               END
+             FROM user u ORDER BY u.id",
+        )
+        .fetch_all(self.reader())
+        .await?)
+    }
+
     /// Every file chorus wrote, of every playlist.
     pub async fn mirror_files(&self) -> Result<Vec<PlaylistFileRow>> {
         let rows = sqlx::query_as!(

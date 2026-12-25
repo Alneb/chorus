@@ -68,7 +68,7 @@
       {@render turn("playlist_files", o)}
       {@render turn("playlist_import_at_scan", o)}
       <label class="choice">{NAMES.playlist_dir}
-        <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
+        <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in each member’s own library" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
       <PlaylistFiles />
     </fieldset>
     <fieldset>

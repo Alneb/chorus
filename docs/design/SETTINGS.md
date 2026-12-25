@@ -59,7 +59,7 @@ say their network and get the mobile preset. For such an app on a computer, set 
 | `library_read_only` | `false` | | See [Read-only library](#read-only-library) |
 | `scan_every_hours` | `0` | 0–8760 | Scan this long after the last scan began; `0` for never |
 | `playlist_files` | `true` | | Keep playlists as files too |
-| `playlist_dir` | unset | absolute path | Where those files are. Unset: `Playlists/` in the first library directory |
+| `playlist_dir` | unset | absolute path | Where those files are. Unset: `Playlists/` in the first folder of each member's own library; a guest's aren't written |
 | `playlist_sync_secs` | `60` | 1–86400 | How often all playlist files are compared |
 | `playlist_import_at_scan` | `true` | | Import playlist files that a scan finds |
 | `download_dir` | unset | absolute path inside a library directory | Where downloads go. Unset: the first library directory |

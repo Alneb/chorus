@@ -334,6 +334,7 @@ pub(super) async fn link_cached(
             if let Some(MbCached::Matched { hit, score, why }) = store.mb_cached(&k.key).await?
                 && !matching::score(&k.text, &hit.candidate()).another_version
                 && let Some(link) = library_link(store, &hit, score, &why).await?
+                && !resolve::is_not_heard_as(store, &k.text, link.found.target).await?
             {
                 let mut tx = store.write().await?;
                 if tx.link_key(user, &k.key, &link).await? {

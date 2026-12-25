@@ -231,10 +231,12 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
         rows.into_iter()
             .map(|r| {
                 let method = LinkMethod::parse(&r.method).ok_or_else(|| corrupt("listen_link", "method", &r.method))?;
-                let text = raw_text!(r).into_text("listen")?;
+                let mut text = raw_text!(r).into_text("listen")?;
+                text.duration = lengths.get(&r.messy_key).copied();
                 Ok(ReviewLink {
                     key: key_of(&r.messy_key)?,
                     text,
@@ -246,6 +248,28 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// The length `user`'s listens of each of these texts say most often, the newest first: one app says none and
+    /// another a video's, and what links a text must judge it by the same length as what takes the link back.
+    pub(crate) async fn usual_lengths(
+        &self,
+        user: UserId,
+        keys: impl Iterator<Item = &str>,
+    ) -> Result<HashMap<String, DurationMs>> {
+        let keys = serde_json::to_string(&keys.collect::<Vec<_>>()).unwrap_or_default();
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT messy_key, duration_ms FROM
+               (SELECT messy_key, duration_ms, ROW_NUMBER() OVER (PARTITION BY messy_key ORDER BY COUNT(*) DESC, MAX(id) DESC) AS nth
+                FROM listen WHERE user_id = ?1 AND duration_ms > 0 AND messy_key IN (SELECT value FROM json_each(?2))
+                GROUP BY messy_key, duration_ms)
+             WHERE nth = 1",
+        )
+        .bind(user.raw())
+        .bind(keys)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect())
     }
 
     /// A library recording's names (its own title first), length and MBID.
@@ -347,10 +371,12 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
         rows.into_iter()
             .map(|r| {
                 let key = key_of(&r.messy_key)?;
-                let text = raw_text!(r).into_text("listen")?;
+                let mut text = raw_text!(r).into_text("listen")?;
+                text.duration = lengths.get(&r.messy_key).copied();
                 Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()

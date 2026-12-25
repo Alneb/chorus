@@ -95,7 +95,7 @@ chorus writes to your music folders only for these:
 
 - downloads to the server, and copies of audio CDs;
 - tags you write into files, and files you move with **Tidy up**;
-- playlist files: every playlist as `.m3u8` and `.xspf`, in `Playlists/` in the first music folder.
+- playlist files: every playlist as `.m3u8` and `.xspf`, in `Playlists/` in the first folder of its owner's library (a guest's aren't written).
 
 For those, the folder must be writable by user id 10001. If you want none of them, mount it with `:ro` and switch
 on the read-only mode: `CHORUS_READ_ONLY_LIBRARY=true`. chorus then writes nothing there, and refuses to start if its
@@ -497,7 +497,7 @@ start on.
 | `transcode_cache_mib`, `art_cache_mib` | `2048`, `512` | Room for converted songs and for pictures |
 | `download_dir`, `download_pattern`, `download_format` | chorus's own | Where downloads go, how they are named, their format |
 | `playlist_files` | `true` | Keep every playlist as a file too |
-| `playlist_dir` | `Playlists/` in the first music folder | Where those files are |
+| `playlist_dir` | `Playlists/` in each member's own library | Where those files are |
 | `playlist_sync_secs` | `60` | Seconds between looks at them |
 | `playlist_import_at_scan` | `true` | Import the playlist files a scan finds |
 | `lyrics_lookup` | `true` | Look up lyrics the files don't have |

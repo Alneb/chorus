@@ -415,11 +415,13 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
         rows.into_iter()
             .map(|r| {
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
-                let text = raw_text!(r).into_text("listen")?;
+                let mut text = raw_text!(r).into_text("listen")?;
+                text.duration = lengths.get(&r.messy_key).copied();
                 Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()

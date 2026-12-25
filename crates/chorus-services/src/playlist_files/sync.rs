@@ -215,7 +215,8 @@ pub async fn sync_playlist(
 ) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
-    let mirrored = mirror_paths(store, playlist, &place).await?;
+    let mut mirrored = mirror_paths(store, playlist, &place).await?;
+    mirrored.retain(|(_, p)| places.writes(mirror_location(p).path()));
 
     // 1. Read back outside edits.
     let recorded = store.playlist_files(playlist).await?;
@@ -229,7 +230,7 @@ pub async fn sync_playlist(
     let wanted: HashSet<FileLocation> = mirrored.iter().map(|(_, p)| mirror_location(p)).collect();
     for (format, path) in &mirrored {
         let at = mirror_location(path);
-        let abs = places.playlists().join(at.path());
+        let abs = places.playlist_file(at.path());
         let doc = Doc {
             title: Some(place.name.clone()),
             identifier: place.source_uri.clone(),
@@ -245,6 +246,13 @@ pub async fn sync_playlist(
         } else {
             write_atomic(w, &abs, text.as_bytes()).await?;
             report.written += 1;
+            // Written there before its owner had a folder of their own.
+            if let Some(row) = recorded.iter().find(|r| r.location == at) {
+                let old = places.playlists().join(at.path());
+                if old != abs {
+                    remove_written(&old, row).await?;
+                }
+            }
         }
         // Written down already: no transaction for what is known.
         let known = |r: &PlaylistFileRow| r.location == at && r.hash == hash && r.revision == place.revision;
@@ -417,11 +425,18 @@ async fn write_atomic(permit: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result
 
 /// Delete a file chorus wrote, only if it still holds what chorus wrote.
 pub(super) async fn remove_if_ours(_: &LibraryWrite, places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
-    let Some(abs) = places.file(&row.location) else { return Ok(()) };
-    if let Some(b) = read_if_exists(&abs).await?
+    match places.file(&row.location) {
+        Some(abs) => remove_written(&abs, row).await,
+        None => Ok(()),
+    }
+}
+
+/// Delete the file at `abs`, only if it still holds what chorus wrote as `row`.
+async fn remove_written(abs: &Path, row: &PlaylistFileRow) -> Result<(), SyncError> {
+    if let Some(b) = read_if_exists(abs).await?
         && *blake3::hash(&b).as_bytes() == row.hash
     {
-        tokio::fs::remove_file(&abs).await.map_err(io(&abs))?;
+        tokio::fs::remove_file(abs).await.map_err(io(abs))?;
     }
     Ok(())
 }

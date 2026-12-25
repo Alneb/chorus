@@ -42,7 +42,7 @@ pub async fn relocate(
     w: &LibraryWrite,
 ) -> Result<RelocateReport, SyncError> {
     let mut report = RelocateReport::default();
-    if from.playlists() == to.playlists() {
+    if !from.moved_in(to) {
         return Ok(report);
     }
     let _one_at_a_time = SYNCING.lock().await;
@@ -55,7 +55,10 @@ pub async fn relocate(
                 continue; // an imported source stays where its owner keeps it
             }
             let rel = row.location.path();
-            let (src, dst) = (from.playlists().join(rel), to.playlists().join(rel));
+            let (src, dst) = (from.playlist_file(rel), to.playlist_file(rel));
+            if src == dst {
+                continue;
+            }
             if move_file(w, &src, &dst).await? {
                 report.moved += 1;
                 emptied.extend(src.parent().map(Path::to_owned));
@@ -64,7 +67,9 @@ pub async fn relocate(
             }
         }
     }
-    prune(w, &emptied, from.playlists()).await;
+    for folder in from.playlist_folders() {
+        prune(w, &emptied, folder).await;
+    }
     report.after = sync_all_held(store, to, w).await?;
     tracing::info!(moved = report.moved, absent = report.absent, "playlist files moved");
     Ok(report)

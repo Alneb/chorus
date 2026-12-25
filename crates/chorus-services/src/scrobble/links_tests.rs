@@ -682,6 +682,37 @@ async fn another_take_is_neither_linked_nor_asked_about() {
     assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 1);
 }
 
+/// One song's listens don't all say the same length. What links a text and what takes the link back judge it by the
+/// same one, and so does an answer MusicBrainz gave before: 33 links went and came back at every start (2026-12-25).
+#[tokio::test]
+async fn a_text_with_several_lengths_is_judged_once() {
+    let w = world().await;
+    let store = w.s.store();
+    let at = |nth: i64| 1_700_000_000_000 + nth * 1_000_000;
+    let near = store.recording_duration(w.near_dark).await.unwrap().unwrap().0 / 1000;
+    let video = near + 240;
+    for (nth, said) in [None, Some(video), Some(video)].into_iter().enumerate() {
+        listen(&w, at(i64::try_from(nth).unwrap()), "Burial", "Near Dark", said).await;
+    }
+    let key = ListenText::new("Burial", "Near Dark", None).unwrap().key();
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Near Dark", video, None)]);
+    w.s.judge_links_again().await.unwrap();
+    for pass in 0..2 {
+        resolve::link_unlinked_all(store, 100).await.unwrap();
+        sweep_user(store, &mb, w.user, 10).await.unwrap();
+        assert_eq!(store.link_of(w.user, &key).await.unwrap(), None, "pass {pass}: most say it is the video");
+        assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "pass {pass}: settled");
+    }
+
+    for nth in 3..6 {
+        listen(&w, at(nth), "Burial", "Near Dark", Some(near)).await;
+    }
+    listen(&w, at(6), "Burial", "Near Dark", Some(video)).await;
+    resolve::link_unlinked_all(store, 100).await.unwrap();
+    assert_eq!(store.link_of(w.user, &key).await.unwrap().map(|l| l.recording), Some(w.near_dark));
+    assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "one odd length takes nothing back");
+}
+
 /// Last.fm's loves, brought over: nobody here listened to them.
 #[tokio::test]
 async fn a_love_without_a_listen_is_looked_for_too() {
