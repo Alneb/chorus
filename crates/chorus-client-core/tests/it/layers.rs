@@ -342,6 +342,166 @@ async fn call_logins(server: &support::Server, seen: &mut Seen) {
     seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
 }
 
+async fn call_marks(
+    api: &chorus_client_core::api::Api,
+    seen: &mut Seen,
+    (rec, group, copy): (RecordingUid, ReleaseGroupUid, CopyUid),
+) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    // Personal marks and settings.
+    seen.note(&api.set_like(rec, Some(de(json!("love")))).await);
+    seen.note(&api.set_like(rec, None).await);
+    seen.note(&api.likes(10).await);
+    seen.note(&api.set_star(StarOn::ReleaseGroup(group), true).await);
+    seen.note(&api.set_star(StarOn::ReleaseGroup(group), false).await);
+    seen.note(&api.stars().await);
+    seen.note(&api.set_rating(MarkOn::Recording(rec), Some(de(json!(4)))).await);
+    seen.note(&api.set_rating(MarkOn::Recording(rec), None).await);
+    seen.note(&api.ratings().await);
+    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), true).await);
+    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), false).await);
+    seen.note(&api.exclusions(None).await);
+    seen.note(&api.my_journal(None, Some(5)).await);
+    seen.note(&api.undo_my_change(fake.cast()).await);
+    seen.note(&api.copy_pins().await);
+    seen.note(&api.set_copy_pin(rec, None, Some(copy)).await);
+    seen.note(&api.set_copy_pin(rec, None, None).await);
+    seen.note(&api.admin_library_dirs().await);
+    seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
+    seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
+    seen.note(&api.admin_remove_library_dir(fake.cast(), false).await);
+    seen.note(&api.tag_writes().await);
+    seen.note(&api.file_tags(&de(json!({"of": {"kind": "recording", "id": rec}, "fields": ["title"]}))).await);
+    let write = api.preview_tag_write(&de(json!({"of": {"kind": "recording", "id": rec}}))).await;
+    seen.note(&write);
+    let (write, plan) = write.map_or_else(|_| ("none".to_owned(), String::new()), |w| (w.id, w.plan_hash));
+    seen.note(&api.tag_write(&write, None).await);
+    seen.note(&api.apply_tag_write(&write, &de(json!({"plan_hash": plan}))).await);
+    seen.note(&api.undo_tag_write(&write).await);
+    seen.note(&api.undo_tag_write_files(&write, &de(json!({"files": [0]}))).await);
+    seen.note(&api.copy_rules().await);
+    let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
+    seen.note(&rule);
+    seen.note(&api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await);
+    seen.note(&api.my_settings().await);
+    seen.note(&api.set_my_settings(&de(json!({}))).await);
+    seen.note(&api.alerts().await);
+}
+
+async fn call_found(api: &chorus_client_core::api::Api, seen: &mut Seen, artist: ArtistUid) {
+    let found = api.discover_search("karma police", 5, 200).await;
+    seen.note(&found);
+    let hit = found.unwrap().hits.remove(0).hit.unwrap();
+    seen.note(&api.materialise(&hit).await);
+    let disc =
+        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
+    let disc = de(disc);
+    seen.note(&api.look_at_disc(&disc).await);
+    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
+    seen.note(&copy);
+    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    seen.note(&api.discover_providers().await);
+    seen.note(&api.discover_home().await);
+    seen.note(&api.taste_map().await);
+    seen.note(&api.related_artists(artist).await);
+    seen.note(&api.artist_songs(&format!("chorus:{artist}")).await);
+    seen.note(&api.found_artist_info(&format!("chorus:{artist}")).await);
+    seen.note(&api.found_album_info("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
+    seen.note(&api.dismiss_artist(de(json!("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")), true).await);
+    // The fixed source lists a song that isn't here, so it has to be found.
+    let full = api.full_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await;
+    seen.note(&full);
+    let song = full.unwrap().tracks.pop().unwrap().play;
+    let chorus_wire::whole::PlayWithDto::Find { id } = song else { panic!("{song:?}") };
+    seen.note(&api.find_song(&id).await);
+    seen.note(&api.full_artist(&format!("chorus:{artist}")).await);
+    seen.note(&api.save_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
+}
+
+async fn call_admin(server: &support::Server, api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    // A device key reads and sets its OWN device's stream-quality override (session 013).
+    seen.note(&api.set_device_stream_quality(server.device, None).await);
+    seen.note(&api.device_stream_quality(server.device).await);
+    seen.note(&api.admin_settings().await);
+    // The admin routes again as an admin's browser session: their 2xx bodies decode too.
+    let admin = server.admin_api();
+    seen.note(&admin.admin_settings().await);
+    seen.note(&admin.set_admin_settings(&de(json!({}))).await);
+    seen.note(&admin.admin_library_dirs().await);
+    seen.note(&admin.admin_extractor().await);
+    // And as a device granted `admin` (the owner, 2026-12-13: "admin in apps too"): a real
+    // folder added, changed and removed; a real setting changed and taken back.
+    let granted = chorus_client_core::api::Api::new(&server.url, server.admin_listed_key().await).unwrap();
+    let extra = server.dir.path().join("lib").join("extra");
+    std::fs::create_dir_all(&extra).unwrap();
+    let dirs = granted.admin_add_library_dir(&de(json!({"path": extra}))).await;
+    seen.note(&dirs);
+    let added = dirs.ok().and_then(|ds| ds.into_iter().find(|d| d.path.ends_with("extra")));
+    let added = added.expect("the granted key added a library folder");
+    seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
+    seen.note(&granted.admin_remove_library_dir(added.id, false).await);
+    seen.note(&granted.admin_overview().await);
+    seen.note(&granted.admin_storage().await);
+    seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
+    seen.note(&granted.admin_discs().await);
+    seen.note(&granted.admin_copy_disc_again(1).await);
+    seen.note(&granted.admin_sources().await);
+    seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
+    seen.note(&granted.admin_background().await);
+    seen.note(&granted.admin_run_background("housekeeping").await);
+    seen.note(&granted.admin_stop_background("housekeeping").await);
+    seen.note(&granted.preview_download_pattern(&de(json!({"pattern": "{artist}/{title}"}))).await);
+    let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
+    let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
+    seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);
+    seen.note(&api.set_extractor_hold(false, None).await);
+    seen.note(&api.check_extractor().await);
+    seen.note(&api.upload_youtube_cookies("none".into()).await);
+    seen.note(&api.remove_youtube_cookies().await);
+    seen.note(&api.set_admin_settings(&de(json!({}))).await);
+    seen.note(&api.undo_admin_setting(&fake.to_string()).await);
+}
+
+async fn call_playlists(api: &chorus_client_core::api::Api, seen: &mut Seen, rec: RecordingUid) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    // Playlists.
+    let made = api.create_playlist("Layers", None).await.unwrap();
+    let pl = made.id;
+    let loved: SmartRules = de(json!({"rules": [{"about": "loved", "yes": true}]}));
+    seen.note(&api.playlists().await);
+    seen.note(&api.playlist(pl).await);
+    seen.note(&api.patch_playlist(pl, &de(json!({}))).await);
+    seen.note(&api.preview_smart_playlist(&loved).await);
+    seen.note(&api.create_smart_playlist("Loved", loved).await);
+    seen.note(&api.copy_playlist(pl, &de(json!({}))).await);
+    let added = api.add_entries(pl, vec![rec], None).await.unwrap();
+    let entry = added.entries[0];
+    seen.note(&api.move_entry(pl, entry, None).await);
+    seen.note(&api.playlists_holding(rec).await);
+    seen.note(&api.like_all(pl, false).await);
+    seen.note(&api.match_entry(pl, entry, rec).await);
+    seen.note(&api.find_entry(pl, entry).await);
+    seen.note(&api.remove_entries(pl, vec![entry]).await);
+    seen.note(&api.playlist_history(pl, None, Some(5)).await);
+    seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);
+    seen.note(&api.set_member(pl, "nobody", None).await);
+    seen.note(&api.transfer_playlist(pl, "nobody").await);
+    // Without an account there, and with no address at all: nobody outside is asked.
+    seen.note(&api.put_on_listenbrainz(pl, false).await);
+    seen.note(&api.take_off_listenbrainz(pl, false).await);
+    seen.note(&api.follow_playlist("nowhere").await);
+    let folder = api.create_folder("Folder", None).await.unwrap().id;
+    seen.note(&api.patch_folder(folder, &de(json!({}))).await);
+    seen.note(&api.delete_folder(folder, de(json!("keep"))).await);
+    seen.note(&api.deleted_imports().await);
+    seen.note(&api.restore_import("nowhere.m3u8").await);
+    seen.note(&api.delete_playlist(pl).await);
+    seen.note(&api.deleted_playlists().await);
+    seen.note(&api.restore_playlist(pl).await);
+    seen.note(&api.delete_playlist(pl).await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -468,149 +628,10 @@ async fn call_every_method(server: &support::Server) -> Seen {
     // Boxed: this function's calls fill a test thread's stack in a debug build.
     Box::pin(call_scans(&api, &mut seen)).await;
 
-    // Personal marks and settings.
-    seen.note(&api.set_like(rec, Some(de(json!("love")))).await);
-    seen.note(&api.set_like(rec, None).await);
-    seen.note(&api.likes(10).await);
-    seen.note(&api.set_star(StarOn::ReleaseGroup(group), true).await);
-    seen.note(&api.set_star(StarOn::ReleaseGroup(group), false).await);
-    seen.note(&api.stars().await);
-    seen.note(&api.set_rating(MarkOn::Recording(rec), Some(de(json!(4)))).await);
-    seen.note(&api.set_rating(MarkOn::Recording(rec), None).await);
-    seen.note(&api.ratings().await);
-    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), true).await);
-    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), false).await);
-    seen.note(&api.exclusions(None).await);
-    seen.note(&api.my_journal(None, Some(5)).await);
-    seen.note(&api.undo_my_change(fake.cast()).await);
-    seen.note(&api.copy_pins().await);
-    seen.note(&api.set_copy_pin(rec, None, Some(copy)).await);
-    seen.note(&api.set_copy_pin(rec, None, None).await);
-    seen.note(&api.admin_library_dirs().await);
-    seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
-    seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
-    seen.note(&api.admin_remove_library_dir(fake.cast(), false).await);
-    seen.note(&api.tag_writes().await);
-    seen.note(&api.file_tags(&de(json!({"of": {"kind": "recording", "id": rec}, "fields": ["title"]}))).await);
-    let write = api.preview_tag_write(&de(json!({"of": {"kind": "recording", "id": rec}}))).await;
-    seen.note(&write);
-    let (write, plan) = write.map_or_else(|_| ("none".to_owned(), String::new()), |w| (w.id, w.plan_hash));
-    seen.note(&api.tag_write(&write, None).await);
-    seen.note(&api.apply_tag_write(&write, &de(json!({"plan_hash": plan}))).await);
-    seen.note(&api.undo_tag_write(&write).await);
-    seen.note(&api.undo_tag_write_files(&write, &de(json!({"files": [0]}))).await);
-    seen.note(&api.copy_rules().await);
-    let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
-    seen.note(&rule);
-    seen.note(&api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await);
-    seen.note(&api.my_settings().await);
-    seen.note(&api.set_my_settings(&de(json!({}))).await);
-    seen.note(&api.alerts().await);
-    let found = api.discover_search("karma police", 5, 200).await;
-    seen.note(&found);
-    let hit = found.unwrap().hits.remove(0).hit.unwrap();
-    seen.note(&api.materialise(&hit).await);
-    let disc =
-        json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
-    let disc = de(disc);
-    seen.note(&api.look_at_disc(&disc).await);
-    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
-    seen.note(&copy);
-    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
-    seen.note(&api.discover_providers().await);
-    seen.note(&api.discover_home().await);
-    seen.note(&api.taste_map().await);
-    seen.note(&api.related_artists(artist).await);
-    seen.note(&api.artist_songs(&format!("chorus:{artist}")).await);
-    seen.note(&api.found_artist_info(&format!("chorus:{artist}")).await);
-    seen.note(&api.found_album_info("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
-    seen.note(&api.dismiss_artist(de(json!("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")), true).await);
-    // The fixed source lists a song that isn't here, so it has to be found.
-    let full = api.full_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await;
-    seen.note(&full);
-    let song = full.unwrap().tracks.pop().unwrap().play;
-    let chorus_wire::whole::PlayWithDto::Find { id } = song else { panic!("{song:?}") };
-    seen.note(&api.find_song(&id).await);
-    seen.note(&api.full_artist(&format!("chorus:{artist}")).await);
-    seen.note(&api.save_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
-    // A device key reads and sets its OWN device's stream-quality override (session 013).
-    seen.note(&api.set_device_stream_quality(server.device, None).await);
-    seen.note(&api.device_stream_quality(server.device).await);
-    seen.note(&api.admin_settings().await);
-    // The admin routes again as an admin's browser session: their 2xx bodies decode too.
-    let admin = server.admin_api();
-    seen.note(&admin.admin_settings().await);
-    seen.note(&admin.set_admin_settings(&de(json!({}))).await);
-    seen.note(&admin.admin_library_dirs().await);
-    seen.note(&admin.admin_extractor().await);
-    // And as a device granted `admin` (the owner, 2026-12-13: "admin in apps too"): a real
-    // folder added, changed and removed; a real setting changed and taken back.
-    let granted = chorus_client_core::api::Api::new(&server.url, server.admin_listed_key().await).unwrap();
-    let extra = server.dir.path().join("lib").join("extra");
-    std::fs::create_dir_all(&extra).unwrap();
-    let dirs = granted.admin_add_library_dir(&de(json!({"path": extra}))).await;
-    seen.note(&dirs);
-    let added = dirs.ok().and_then(|ds| ds.into_iter().find(|d| d.path.ends_with("extra")));
-    let added = added.expect("the granted key added a library folder");
-    seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
-    seen.note(&granted.admin_remove_library_dir(added.id, false).await);
-    seen.note(&granted.admin_overview().await);
-    seen.note(&granted.admin_storage().await);
-    seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
-    seen.note(&granted.admin_discs().await);
-    seen.note(&granted.admin_copy_disc_again(1).await);
-    seen.note(&granted.admin_sources().await);
-    seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
-    seen.note(&granted.admin_background().await);
-    seen.note(&granted.admin_run_background("housekeeping").await);
-    seen.note(&granted.admin_stop_background("housekeeping").await);
-    seen.note(&granted.preview_download_pattern(&de(json!({"pattern": "{artist}/{title}"}))).await);
-    let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
-    let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
-    seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);
-    seen.note(&api.set_extractor_hold(false, None).await);
-    seen.note(&api.check_extractor().await);
-    seen.note(&api.upload_youtube_cookies("none".into()).await);
-    seen.note(&api.remove_youtube_cookies().await);
-    seen.note(&api.set_admin_settings(&de(json!({}))).await);
-    seen.note(&api.undo_admin_setting(&fake.to_string()).await);
-
-    // Playlists.
-    let made = api.create_playlist("Layers", None).await.unwrap();
-    let pl = made.id;
-    let loved: SmartRules = de(json!({"rules": [{"about": "loved", "yes": true}]}));
-    seen.note(&api.playlists().await);
-    seen.note(&api.playlist(pl).await);
-    seen.note(&api.patch_playlist(pl, &de(json!({}))).await);
-    seen.note(&api.preview_smart_playlist(&loved).await);
-    seen.note(&api.create_smart_playlist("Loved", loved).await);
-    seen.note(&api.copy_playlist(pl, &de(json!({}))).await);
-    let added = api.add_entries(pl, vec![rec], None).await.unwrap();
-    let entry = added.entries[0];
-    seen.note(&api.move_entry(pl, entry, None).await);
-    seen.note(&api.playlists_holding(rec).await);
-    seen.note(&api.like_all(pl, false).await);
-    seen.note(&api.match_entry(pl, entry, rec).await);
-    seen.note(&api.find_entry(pl, entry).await);
-    seen.note(&api.remove_entries(pl, vec![entry]).await);
-    seen.note(&api.playlist_history(pl, None, Some(5)).await);
-    seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);
-    seen.note(&api.set_member(pl, "nobody", None).await);
-    seen.note(&api.transfer_playlist(pl, "nobody").await);
-    // Without an account there, and with no address at all: nobody outside is asked.
-    seen.note(&api.put_on_listenbrainz(pl, false).await);
-    seen.note(&api.take_off_listenbrainz(pl, false).await);
-    seen.note(&api.follow_playlist("nowhere").await);
-    let folder = api.create_folder("Folder", None).await.unwrap().id;
-    seen.note(&api.patch_folder(folder, &de(json!({}))).await);
-    seen.note(&api.delete_folder(folder, de(json!("keep"))).await);
-    seen.note(&api.deleted_imports().await);
-    seen.note(&api.restore_import("nowhere.m3u8").await);
-    seen.note(&api.delete_playlist(pl).await);
-    seen.note(&api.deleted_playlists().await);
-    seen.note(&api.restore_playlist(pl).await);
-    seen.note(&api.delete_playlist(pl).await);
-
+    Box::pin(call_marks(&api, &mut seen, (rec, group, copy))).await;
+    Box::pin(call_found(&api, &mut seen, artist)).await;
+    Box::pin(call_admin(server, &api, &mut seen)).await;
+    Box::pin(call_playlists(&api, &mut seen, rec)).await;
     // Boxed, as `call_scans` above.
     Box::pin(call_the_queue(server, &api, &mut seen, (track, rec))).await;
     Box::pin(call_services(&api, &mut seen)).await;
