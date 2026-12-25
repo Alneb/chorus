@@ -26,6 +26,7 @@
 //! | [`matching`] | a fuzzy match accepted without a reason, or on names alone when the lengths say "another version" |
 //! | [`link`] | a scrobble linked to a recording without a reason, or a person's link overwritten by a guess |
 //! | [`outbox`] | resending an acknowledged listen; giving up on a listen because of a temporary outage; asking Last.fm to delete |
+//! | [`review`] | an interview taken for the review of an album; an album credited to a magazine's headline |
 //! | [`retry`] | an outside-service error that was never classified (tuna cached transient errors) |
 //! | [`secret`] | a token printed in a log |
 //! | [`scope`] | an API route without an authorisation requirement |
@@ -88,6 +89,7 @@ pub mod rating;
 pub mod recommend;
 pub mod release;
 pub mod retry;
+pub mod review;
 pub mod same_artist;
 pub mod scope;
 pub mod secret;

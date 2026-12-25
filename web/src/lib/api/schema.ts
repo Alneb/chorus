@@ -6261,6 +6261,8 @@ export interface components {
          */
         DiscoverHome: {
             no_songs?: components["schemas"]["NoSongs"] | null;
+            /** @description The magazines there are, for the shelf `praised`; none when an administrator turned them off. */
+            reviewers?: components["schemas"]["ReviewerDto"][];
             shelves: components["schemas"]["Shelf"][];
         };
         /** @description `GET /api/discover/search`. */
@@ -6838,6 +6840,22 @@ export interface components {
         /** @description `POST /api/discover/find`: the `id` of a song that plays with `find`. */
         FindSong: {
             id: string;
+        };
+        /** @description What makes an album that a magazine praises one for this user. */
+        FitsDto: {
+            /** @enum {string} */
+            kind: "artist";
+        } | {
+            /** @enum {string} */
+            kind: "near";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "genre";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "unknown";
         };
         FolderDto: {
             id: components["schemas"]["PlaylistFolderUid"];
@@ -8760,6 +8778,13 @@ export interface components {
          * @description A position inside a track.
          */
         Position: number;
+        /** @description A magazine's review of an album. */
+        PraiseDto: {
+            /** @description The magazine's name. */
+            by: string;
+            /** @description The article, on its own page. */
+            url: string;
+        };
         /** @description What a copy rule prefers among a track's copies. */
         PreferDto: {
             codec: components["schemas"]["Codec"];
@@ -9449,6 +9474,22 @@ export interface components {
          */
         ReviewUid: Brand<string, "ReviewUid">;
         /** @enum {string} */
+        Reviewer: "bandcamp_daily" | "stereogum" | "quietus" | "angry_metal_guy" | "heavy_blog" | "everything_is_noise" | "progressive_aspect";
+        /** @description A magazine whose praised albums can be suggested. */
+        ReviewerDto: {
+            /** @description What it writes about, in a few words. */
+            about: string;
+            /** @description Its list was asked for once; until then it can have nothing to show. */
+            asked: boolean;
+            /** @description The user chose it. */
+            chosen: boolean;
+            /** @description For the setting `reviewers`. Text here, so that a magazine newer than a client spoils no page. */
+            id: components["schemas"]["Reviewer"];
+            name: string;
+            /** @description Why its last list didn't come, as a sentence without its full stop. */
+            trouble?: string | null;
+        };
+        /** @enum {string} */
         Role: "viewer" | "editor";
         /** @description Who did what (composer, producer…). */
         RoleDto: {
@@ -9686,7 +9727,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "people_lookup" | "path_rules" | "path_rule_sets";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "people_lookup" | "magazine_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -9729,6 +9770,11 @@ export interface components {
              *     and length are sent).
              */
             lyrics_lookup?: boolean;
+            /**
+             * @description Read the review lists of the music magazines somebody chose, once a day (nothing is sent). Off: nobody can choose
+             *     one, and nothing they praise is shown.
+             */
+            magazine_lookup?: boolean;
             /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
@@ -9805,6 +9851,7 @@ export interface components {
             /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             lyrics_lookup?: boolean | null;
+            magazine_lookup?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
             /** @description All of them: one left out is forgotten. At most 20; each is checked (400 with the reason). */
@@ -9921,6 +9968,10 @@ export interface components {
             albums: components["schemas"]["SuggestedAlbumDto"][];
             /** @enum {string} */
             kind: "albums_for_you";
+        } | {
+            albums: components["schemas"]["SuggestedAlbumDto"][];
+            /** @enum {string} */
+            kind: "praised";
         } | {
             /** @enum {string} */
             kind: "songs_for_you";
@@ -10536,6 +10587,9 @@ export interface components {
             cover_url?: string | null;
             /** @description `1997`, `1997-05` or `1997-05-21`. */
             date?: string | null;
+            fits?: components["schemas"]["FitsDto"] | null;
+            /** @description The magazines that praise it (`praised` alone). */
+            praise?: components["schemas"]["PraiseDto"][];
             title: string;
             /** Format: int32 */
             tracks?: number | null;
@@ -11182,6 +11236,8 @@ export interface components {
             lb_weeklies?: boolean;
             /** @description Loving a streamed song also fetches its file into the library. Only for those who may curate. */
             like_owns?: boolean;
+            /** @description The magazines whose praised albums are suggested; none until the user chooses. */
+            reviewers?: components["schemas"]["Reviewer"][];
             /** @description Show hidden songs, albums and artists (those a person hid) in library reads. */
             show_hidden: boolean;
             /** @description The shuffler a client turns on when the user turns shuffle on (spread by default). */
@@ -11200,6 +11256,8 @@ export interface components {
             keep_playing?: boolean | null;
             lb_weeklies?: boolean | null;
             like_owns?: boolean | null;
+            /** @description All of them (the whole list). A name the server doesn't know is left out. */
+            reviewers?: components["schemas"]["Reviewer"][] | null;
             show_hidden?: boolean | null;
             shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
             songs_to_try?: components["schemas"]["WhoseSongs"] | null;
@@ -11524,6 +11582,7 @@ export type SchemaFileTagsDto = components['schemas']['FileTagsDto'];
 export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
+export type SchemaFitsDto = components['schemas']['FitsDto'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaFollowPlaylist = components['schemas']['FollowPlaylist'];
@@ -11704,6 +11763,7 @@ export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
 export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport'];
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
+export type SchemaPraiseDto = components['schemas']['PraiseDto'];
 export type SchemaPreferDto = components['schemas']['PreferDto'];
 export type SchemaPresence = components['schemas']['Presence'];
 export type SchemaPreviewPattern = components['schemas']['PreviewPattern'];
@@ -11776,6 +11836,8 @@ export type SchemaReviewOutcome = components['schemas']['ReviewOutcome'];
 export type SchemaReviewPage = components['schemas']['ReviewPage'];
 export type SchemaReviewState = components['schemas']['ReviewState'];
 export type SchemaReviewUid = components['schemas']['ReviewUid'];
+export type SchemaReviewer = components['schemas']['Reviewer'];
+export type SchemaReviewerDto = components['schemas']['ReviewerDto'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleDto = components['schemas']['RoleDto'];
 export type SchemaRomaniseIn = components['schemas']['RomaniseIn'];

@@ -43,6 +43,17 @@ fn to_compare(named: &[Record], refused: &[RecordRef], year: Option<i32>) -> Vec
     albums.into_iter().take(ALBUMS_READ).map(|(.., album)| album.clone()).collect()
 }
 
+/// An album found by its names alone.
+#[derive(Debug, Clone)]
+pub(crate) struct AlbumNamed {
+    pub(crate) album: RecordRef,
+    pub(crate) title: String,
+    pub(crate) artist: String,
+    /// Its first artist.
+    pub(crate) by: Option<RecordRef>,
+    pub(crate) date: Option<String>,
+}
+
 impl Metadata {
     /// The whole album `ours` is (or is a part of), with its tracks; `None` when no source says so surely.
     /// `by_name`: an album nobody linked is looked for by its names too ([`Self::album_by_name`]).
@@ -155,6 +166,32 @@ impl Metadata {
         let found = self.source(of.source)?.inside(of, MOST_LISTED).await?;
         self.lists.put(of.clone(), found.clone());
         Ok(found)
+    }
+
+    /// MusicBrainz's album of this title by the artist, a real album before a single or a collection of the same name.
+    /// Several artists together count as named when their credit has the same letters. `None` too without MusicBrainz.
+    pub(crate) async fn album_named(&self, artist: &str, title: &str) -> Result<Option<AlbumNamed>, MetadataError> {
+        let Ok(source) = self.source(Source::MusicBrainz) else { return Ok(None) };
+        let facts = Facts { title: Some(title.to_owned()), artists: vec![artist.to_owned()], ..Facts::default() };
+        let asked = Query { kind: RecordKind::Release, facts, tracks: Vec::new(), partial: false };
+        let letters = |s: &str| fold(s).chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+        let (wanted, by, together) = (album_key(title), NameKey::artist(artist), letters(artist));
+        let theirs = |hit: &Record| {
+            let named = hit.facts.artists.iter().any(|a| NameKey::artist(a) == by)
+                || hit.related(Related::CreditedArtist).any(|a| NameKey::artist(&a.name) == by);
+            named || letters(&hit.facts.artists.concat()) == together
+        };
+        let mut hits = source.find(&asked, NAMED_HITS).await?;
+        hits.retain(|h| h.facts.title.as_deref().is_some_and(|t| album_key(t) == wanted) && theirs(h));
+        let best = hits.iter().find(|h| is_plain_album(h) && h.group().is_some());
+        let Some(hit) = best.or_else(|| hits.iter().find(|h| h.group().is_some())) else { return Ok(None) };
+        Ok(hit.group().map(|group| AlbumNamed {
+            album: group.reference.clone(),
+            title: hit.facts.title.clone().unwrap_or_else(|| title.to_owned()),
+            artist: hit.facts.artists.join(", "),
+            by: hit.related(Related::CreditedArtist).next().map(|a| a.reference.clone()),
+            date: hit.facts.date.map(|d| d.to_string()),
+        }))
     }
 
     /// The catalogue's album with this song of the artist, for its cover: the one named `album` before any other.

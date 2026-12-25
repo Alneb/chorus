@@ -149,6 +149,9 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
       Weeklies(s, set)
       if (model.core.adds()) Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
     }
+    if (!guest) Subject("Magazines you trust", "The albums they praise that fit what you play appear under Search. They hear nothing of you.") {
+      s.magazines.forEachIndexed { i, m -> Toggle(m.name, m.about, m.on) { set(Setting.Magazine(i.toUInt(), it)) } }
+    }
     Subject("Streaming quality") {
       Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     }

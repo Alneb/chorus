@@ -372,6 +372,57 @@ pub struct SuggestedAlbumDto {
     pub tracks: Option<u32>,
     /// Its cover, served by chorusd.
     pub cover_url: Option<String>,
+    /// The magazines that praise it (`praised` alone).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub praise: Vec<PraiseDto>,
+    /// Why it is there for this user (`praised` alone); absent while too little is known of what they like.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fits: Option<FitsDto>,
+}
+
+/// What makes an album that a magazine praises one for this user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FitsDto {
+    /// They play the artist.
+    Artist,
+    /// The artist is near one of theirs.
+    Near { name: String },
+    /// They play this genre.
+    Genre { name: String },
+    /// Never sent: what a reason newer than this client reads as.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A magazine's review of an album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PraiseDto {
+    /// The magazine's name.
+    pub by: String,
+    /// The article, on its own page.
+    pub url: String,
+}
+
+/// A magazine whose praised albums can be suggested.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReviewerDto {
+    /// For the setting `reviewers`. Text here, so that a magazine newer than a client spoils no page.
+    #[cfg_attr(feature = "openapi", schema(value_type = chorus_domain::review::Reviewer))]
+    pub id: String,
+    pub name: String,
+    /// What it writes about, in a few words.
+    pub about: String,
+    /// The user chose it.
+    pub chosen: bool,
+    /// Its list was asked for once; until then it can have nothing to show.
+    pub asked: bool,
+    /// Why its last list didn't come, as a sentence without its full stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
 }
 
 /// One shelf of the Discover home.
@@ -388,6 +439,8 @@ pub enum Shelf {
     ComingReleases { albums: Vec<SuggestedAlbumDto> },
     /// Albums the library doesn't have, by artists the user plays; others every day.
     AlbumsForYou { albums: Vec<SuggestedAlbumDto> },
+    /// Albums that the magazines the user chose praise (`reviewers`), those by artists they like first.
+    Praised { albums: Vec<SuggestedAlbumDto> },
     /// Songs the user never played; others every day. They play like an album page's
     /// (`/api/discover/find`).
     SongsForYou { songs: Vec<FullTrackDto> },
@@ -407,6 +460,9 @@ pub struct DiscoverHome {
     /// Why the shelf `songs_for_you` isn't there; absent when it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_songs: Option<NoSongs>,
+    /// The magazines there are, for the shelf `praised`; none when an administrator turned them off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reviewers: Vec<ReviewerDto>,
 }
 
 /// Why there are no songs to try.

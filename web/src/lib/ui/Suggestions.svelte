@@ -13,12 +13,15 @@
   import Icon from "./Icon.svelte";
   import ListedSongs from "./ListedSongs.svelte";
   import Load from "./Load.svelte";
+  import Praised from "./Praised.svelte";
   import Shelf from "./Shelf.svelte";
   import SongTable from "./SongTable.svelte";
 
   type Suggested = Schemas["SuggestedArtistDto"];
   let shelves: Schemas["DiscoverHome"]["shelves"] = $state.raw([]);
   let noSongs: Schemas["DiscoverHome"]["no_songs"] = $state();
+  let reviewers: Schemas["ReviewerDto"][] = $state.raw([]);
+  const praised = $derived(shelves.flatMap((s) => (s.kind === "praised" ? s.albums : [])));
   type Whose = Schemas["UserSettingsDto"]["songs_to_try"];
   const WHOSE: readonly [NonNullable<Whose>, string][] = [["both", "As they come"], ["familiar", "Artists you play first"], ["new", "New artists first"]];
   let whose: Whose = $state();
@@ -26,8 +29,18 @@
 
   async function load(): Promise<void> {
     const [home, settings] = await Promise.all([api.GET("/api/discover/home"), api.GET("/api/me/settings")]);
-    ({ shelves, no_songs: noSongs } = must(home));
+    show(must(home));
     whose = settings.data?.songs_to_try;
+  }
+
+  function show(home: Schemas["DiscoverHome"]): void {
+    ({ shelves, no_songs: noSongs, reviewers = [] } = home);
+  }
+
+  /** The magazines whose praise counts. What they praise may take the server some minutes to read. */
+  async function trust(ids: Schemas["Reviewer"][]): Promise<void> {
+    mustBeDone(await api.PATCH("/api/me/settings", { body: { reviewers: ids } }));
+    show(must(await api.GET("/api/discover/home")));
   }
 
   /** The control between familiar and new: the day's list is put in another order at once. */
@@ -35,7 +48,7 @@
     const it = WHOSE.find(([w]) => w === to)?.[0];
     if (it === undefined) return;
     whose = must(await api.PATCH("/api/me/settings", { body: { songs_to_try: it } })).songs_to_try;
-    ({ shelves, no_songs: noSongs } = must(await api.GET("/api/discover/home")));
+    show(must(await api.GET("/api/discover/home")));
   }
 
   /** What people play named them, or a band's people and shared songs. */
@@ -72,7 +85,7 @@
         {#snippet corner(i)}
           {@const a = artists[i]}
           {#if a !== undefined}
-            <button type="button" class="round no" aria-label="Don’t suggest {a.artist.name}" title="Don’t suggest again" onclick={() => { notices.attempt(dismiss(a.artist, true)); }}><Icon name="close" size={15} /></button>
+            <button type="button" class="round corner" aria-label="Don’t suggest {a.artist.name}" title="Don’t suggest again" onclick={() => { notices.attempt(dismiss(a.artist, true)); }}><Icon name="close" size={15} /></button>
           {/if}
         {/snippet}
       </FoundCards>
@@ -97,6 +110,7 @@
       <SongTable {tracks} play={(i) => { learn(tracks); playLoose(tracks.map((t) => t.id), i); }} />
     {/if}
   {/each}
+  <Praised albums={praised} card={(a) => albumCard(a)} {reviewers} choose={trust} />
   {#if noSongs === "no_source"}
     <h2>Songs to try</h2>
     <p class="none">None yet. Add your ListenBrainz account <a href={href({ page: "settings", tab: "history" })}>in the settings</a>, or have the server’s owner add the list of songs to choose from.</p>
@@ -125,21 +139,5 @@
   .none {
     padding: 14px 28px;
     color: var(--ink-soft);
-  }
-  .no {
-    position: absolute;
-    top: 4px;
-    inset-inline-end: 4px;
-    background: var(--panel);
-    opacity: 0;
-  }
-  :global(.card):hover > .no,
-  .no:focus-visible {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .no {
-      opacity: 1;
-    }
   }
 </style>

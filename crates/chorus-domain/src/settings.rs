@@ -5,6 +5,7 @@ use crate::catalog::HiddenRows;
 use crate::download::DownloadFormat;
 use crate::naming::{NamePattern, PatternError};
 use crate::path_rules::{PathRuleSet, PathRules, RuleError, RuleSetError};
+use crate::review::Reviewers;
 
 crate::wire_enum! {
     /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
@@ -24,6 +25,8 @@ crate::wire_enum! {
         KeepPlaying = "keep_playing",
         /// Whose songs come first among the songs to try ([`WhoseSongs`], a string).
         SongsToTry = "songs_to_try",
+        /// The magazines whose praised albums are suggested ([`Reviewers`], a list of names).
+        Reviewers = "reviewers",
     }
 }
 
@@ -56,6 +59,8 @@ pub struct UserSettings {
     /// Similar songs are added when the queue reaches its last one.
     pub keep_playing: bool,
     pub songs_to_try: WhoseSongs,
+    /// Nobody is asked for reviews until somebody chooses.
+    pub reviewers: Reviewers,
 }
 
 impl UserSettings {
@@ -75,6 +80,7 @@ pub struct SettingsPatch {
     pub like_owns: Option<bool>,
     pub keep_playing: Option<bool>,
     pub songs_to_try: Option<WhoseSongs>,
+    pub reviewers: Option<Reviewers>,
 }
 
 crate::wire_enum! {
@@ -121,6 +127,8 @@ crate::wire_enum! {
         /// Invidious sites a YouTube song is asked of when YouTube refuses this server, in this order, one per line;
         /// unset is none (DISCOVERY.md §4).
         InvidiousSites = "invidious_sites",
+        /// Read what the music magazines praise that somebody chose (DISCOVERY.md §11).
+        MagazineLookup = "magazine_lookup",
         /// Where the library's files belong ([`PathRules`]), for the reorganiser a person starts;
         /// unset is [`crate::path_rules::DEFAULT_RULES`].
         PathRules = "path_rules",
@@ -255,7 +263,8 @@ impl ServerSettingKey {
             | Self::PlaylistImportAtScan
             | Self::LyricsLookup
             | Self::CoverLookup
-            | Self::PeopleLookup => ValueKind::Flag,
+            | Self::PeopleLookup
+            | Self::MagazineLookup => ValueKind::Flag,
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
             Self::InvidiousSites => ValueKind::Addresses,
@@ -364,6 +373,8 @@ pub struct ServerSettings {
     pub people_lookup: bool,
     /// One address per line, in the order to ask them.
     pub invidious_sites: Option<String>,
+    /// Nobody is asked while nobody chose a magazine.
+    pub magazine_lookup: bool,
     /// `None` = [`PathRules::default`].
     pub path_rules: Option<PathRules>,
     /// Checked ones.
@@ -393,6 +404,7 @@ impl Default for ServerSettings {
             cover_lookup: true,
             people_lookup: false,
             invidious_sites: None,
+            magazine_lookup: true,
             path_rules: None,
             path_rule_sets: Vec::new(),
         }
@@ -428,7 +440,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 19] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 20] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -450,6 +462,7 @@ impl ServerSettings {
             (ServerSettingKey::CoverLookup, SettingValue::Flag(self.cover_lookup)),
             (ServerSettingKey::PeopleLookup, SettingValue::Flag(self.people_lookup)),
             (ServerSettingKey::InvidiousSites, SettingValue::Text(self.invidious_sites.clone())),
+            (ServerSettingKey::MagazineLookup, SettingValue::Flag(self.magazine_lookup)),
             (ServerSettingKey::PathRules, SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned()))),
             (ServerSettingKey::PathRuleSets, SettingValue::Sets(self.path_rule_sets.clone())),
         ]
@@ -476,6 +489,19 @@ impl ServerSettings {
         })
     }
 
+    /// Where a key's flag is kept (`None`: it holds none, or not as a flag).
+    const fn flag(&mut self, key: ServerSettingKey) -> Option<&mut bool> {
+        Some(match key {
+            ServerSettingKey::PlaylistFiles => &mut self.playlist_files,
+            ServerSettingKey::PlaylistImportAtScan => &mut self.playlist_import_at_scan,
+            ServerSettingKey::LyricsLookup => &mut self.lyrics_lookup,
+            ServerSettingKey::CoverLookup => &mut self.cover_lookup,
+            ServerSettingKey::PeopleLookup => &mut self.people_lookup,
+            ServerSettingKey::MagazineLookup => &mut self.magazine_lookup,
+            _ => return None,
+        })
+    }
+
     /// Set one value by key.
     ///
     /// # Errors
@@ -483,18 +509,14 @@ impl ServerSettings {
     pub fn set(&mut self, key: ServerSettingKey, value: SettingValue) -> Result<(), BadSetting> {
         match (key, value) {
             (k, SettingValue::Number(n)) => *self.number(k).ok_or(k.wrong_kind())? = n,
-            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => self.playlist_files = b,
             (ServerSettingKey::PlaylistDir, SettingValue::Text(p)) => self.playlist_dir = p,
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
                 self.library_writes = LibraryWrites::from_read_only(b);
             }
-            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
+            (k, SettingValue::Flag(b)) => *self.flag(k).ok_or(k.wrong_kind())? = b,
             (ServerSettingKey::DownloadDir, SettingValue::Text(p)) => self.download_dir = p,
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
-            (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
-            (ServerSettingKey::CoverLookup, SettingValue::Flag(b)) => self.cover_lookup = b,
-            (ServerSettingKey::PeopleLookup, SettingValue::Flag(b)) => self.people_lookup = b,
             (ServerSettingKey::InvidiousSites, SettingValue::Text(t)) => self.invidious_sites = one_a_line(t),
             (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
                 self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
@@ -561,6 +583,7 @@ pub struct ServerSettingsPatch {
     pub cover_lookup: Option<bool>,
     pub people_lookup: Option<bool>,
     pub invidious_sites: Option<Option<String>>,
+    pub magazine_lookup: Option<bool>,
     /// As typed; checked when it is applied.
     pub path_rules: Option<Option<String>>,
     /// All of them; checked when it is applied.
@@ -581,7 +604,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 19] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 20] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -601,6 +624,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::CoverLookup, self.cover_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::PeopleLookup, self.people_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::InvidiousSites, self.invidious_sites.map(SettingValue::Text)),
+            (ServerSettingKey::MagazineLookup, self.magazine_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::PathRules, self.path_rules.map(SettingValue::Text)),
             (ServerSettingKey::PathRuleSets, self.path_rule_sets.map(SettingValue::Sets)),
         ]

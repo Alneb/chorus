@@ -5,16 +5,17 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::Artist;
-use chorus_domain::id::ArtistUid;
+use chorus_domain::id::{ArtistUid, UserId};
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::{MbSource, RecordKind, RecordRef, found_path, record_path};
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
+use chorus_services::reviews::{Fits, ReviewerNow};
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
 use chorus_services::whole::{AlbumAt, Whole};
 use chorus_wire::discover::{
-    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, NoSongs, RelatedArtistDto, RelatedBy, Shelf,
-    SuggestedAlbumDto, SuggestedArtistDto,
+    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, FitsDto, NoSongs, PraiseDto, RelatedArtistDto,
+    RelatedBy, ReviewerDto, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
 use chorus_wire::taste_map::{FreshPlace, MapArea, MapPlace, TasteMapDto, YearPlays};
@@ -103,7 +104,41 @@ async fn album_to_try_dto(state: &ApiState, urls: &Urls, a: AlbumToTry) -> Sugge
         artist: a.artist,
         date: a.date,
         tracks: a.tracks,
+        praise: Vec::new(),
+        fits: None,
     }
+}
+
+/// The albums magazines praise, and the magazines there are.
+async fn praised(
+    state: &ApiState,
+    urls: &Urls,
+    user: UserId,
+    now: UnixMs,
+) -> Result<(Vec<SuggestedAlbumDto>, Vec<ReviewerDto>), ApiError> {
+    if !state.server_settings.borrow().magazine_lookup {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let svc = state.svc().recommend();
+    let mut albums = Vec::new();
+    for p in svc.praised(state.ports.radio.map.as_ref(), user, now, SHELF).await.map_err(service_err)? {
+        let praise = p.by.into_iter().map(|b| PraiseDto { by: b.by.name().to_owned(), url: b.url }).collect();
+        let fits = p.fits.map(|f| match f {
+            Fits::Artist => FitsDto::Artist,
+            Fits::Near(name) => FitsDto::Near { name },
+            Fits::Genre(name) => FitsDto::Genre { name },
+        });
+        albums.push(SuggestedAlbumDto { praise, fits, ..album_to_try_dto(state, urls, p.album).await });
+    }
+    let one = |r: ReviewerNow| ReviewerDto {
+        id: r.is.as_str().to_owned(),
+        name: r.is.name().to_owned(),
+        about: r.is.about().to_owned(),
+        chosen: r.chosen,
+        asked: r.asked,
+        trouble: r.trouble,
+    };
+    Ok((albums, svc.reviewers(user).await.map_err(service_err)?.into_iter().map(one).collect()))
 }
 
 async fn albums_to_try_dto(state: &ApiState, urls: &Urls, albums: Vec<AlbumToTry>) -> Vec<SuggestedAlbumDto> {
@@ -188,6 +223,10 @@ pub async fn home(
     if !albums.is_empty() {
         shelves.push(Shelf::AlbumsForYou { albums: albums_to_try_dto(&state, &urls, albums).await });
     }
+    let (albums, reviewers) = praised(&state, &urls, user, now).await?;
+    if !albums.is_empty() {
+        shelves.push(Shelf::Praised { albums });
+    }
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
     let asked = svc.has_songs_from(state.ports.songs.as_ref(), user).await.map_err(service_err)?;
     let no_songs = songs.is_empty().then_some(if asked { NoSongs::NotYet } else { NoSongs::NoSource });
@@ -208,7 +247,7 @@ pub async fn home(
         });
         shelves.push(Shelf::Rediscover { songs: songs.collect() });
     }
-    Ok(Json(DiscoverHome { shelves, no_songs }))
+    Ok(Json(DiscoverHome { shelves, no_songs, reviewers }))
 }
 
 /// The caller's music as a map: the artists they play as places, those the same people listen to near each other, with

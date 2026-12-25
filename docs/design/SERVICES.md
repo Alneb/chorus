@@ -26,6 +26,7 @@ works.
 | [Invidious](https://invidious.io) sites that the operator lists | [YouTube's songs](DISCOVERY.md#4-providers-and-the-extractor-sidecar) when YouTube refuses the server | Video ids of what people play or download | no (`--invidious`) | none | 6 songs a minute, 40 downloads an hour | what a person keeps |
 | [SponsorBlock](https://sponsor.ajay.app) | The parts of a video that aren't music | The first characters of a hash of the video's id | no (`--sponsorblock`) | none | one question for such a song | no |
 | [PyPI](https://pypi.org) | New versions of the extractor's packages | Their names | with the extractor (`--extract-updates`) | none | once a day | the packages |
+| Music magazines: [Bandcamp Daily](https://daily.bandcamp.com), [Stereogum](https://www.stereogum.com), [The Quietus](https://thequietus.com), [Angry Metal Guy](https://www.angrymetalguy.com), [Heavy Blog Is Heavy](https://heavyblogisheavy.com), [Everything Is Noise](https://everythingisnoise.net), [The Progressive Aspect](https://theprogressiveaspect.net) | [Albums they praise](DISCOVERY.md#magazines), for the users who chose them | Nothing: their public lists are read | only those somebody chose; `magazine_lookup` turns all off | none | each list once a day; a Bandcamp column's page once, 3 seconds apart | artist, title, genre and address of a review, for 90 days |
 | Spotify's picture server | Pictures that a [catalogue file](CATALOGUE.md) names | The picture's id | with a catalogue file | none | 4 a second | yes |
 
 The catalogue file itself is on the server's disk, so nobody is asked when it is searched.
@@ -63,6 +64,9 @@ Keep each key in a file that only the server can read. Don't put one in a comman
 - **Last.fm:** no lasting copy of its data, so genres from it are forgotten after 30 days, and at once without an API
   account. Its terms are for non-commercial use.
 - **SponsorBlock:** its data is licensed CC BY-NC-SA, for non-commercial use, so it is off until you turn it on.
+- **Music magazines:** only names and the article's address are kept, never its text, and a page links to the article.
+  `robots.txt` is read before each list. Pitchfork, NME and Jenesaispop aren't among them: their terms forbid reading by
+  programs or keeping copies on a server. The seven had no such terms when they were chosen (2026-12-25).
 - **User-Agent:** MusicBrainz, LRCLIB, Wikimedia and ListenBrainz want to know who asks. chorus sends its own name and the
   contact you set, never a person who uses the server.
 - **"Wait":** a service that answers with `Retry-After` is left alone until then.

@@ -3,6 +3,7 @@
 
 use chorus_domain::id::EventUid;
 use chorus_domain::path_rules::PathRuleSet;
+use chorus_domain::review::Reviewers;
 use chorus_domain::settings::{ServerSettingKey, SettingValue, WhoseSongs};
 
 use crate::present;
@@ -34,6 +35,10 @@ pub struct UserSettingsDto {
     /// Whose songs come first among the songs to try.
     #[serde(default)]
     pub songs_to_try: WhoseSongs,
+    /// The magazines whose praised albums are suggested; none until the user chooses.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<chorus_domain::review::Reviewer>))]
+    pub reviewers: Reviewers,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -55,6 +60,10 @@ pub struct UserSettingsPatch {
     pub keep_playing: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub songs_to_try: Option<WhoseSongs>,
+    /// All of them (the whole list). A name the server doesn't know is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Vec<chorus_domain::review::Reviewer>>))]
+    pub reviewers: Option<Reviewers>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
@@ -123,6 +132,10 @@ pub struct ServerSettingsDto {
     /// order to ask them; `null` is none. They see which songs are played or downloaded through them.
     #[serde(default)]
     pub invidious_sites: Option<String>,
+    /// Read the review lists of the music magazines somebody chose, once a day (nothing is sent). Off: nobody can choose
+    /// one, and nothing they praise is shown.
+    #[serde(default = "crate::catalog::yes")]
+    pub magazine_lookup: bool,
     /// Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
     /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
     #[serde(default)]
@@ -196,6 +209,8 @@ pub struct ServerSettingsPatch {
     /// Checked (400 with the address and the reason); `null` is none.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub invidious_sites: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magazine_lookup: Option<bool>,
     /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub path_rules: Option<Option<String>>,

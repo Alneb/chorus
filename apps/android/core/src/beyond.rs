@@ -170,8 +170,14 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let home = live.session.client.api().discover_home().await.map_err(Trouble::of)?;
+            let praised = home.shelves.iter().any(|s| matches!(s, Offered::Praised { .. }));
             let shelves = home.shelves.into_iter().filter_map(|s| suggested(&live, s));
-            Ok(shelves.chain(home.no_songs.and_then(without_songs)).collect())
+            let mut shown: Vec<Suggested> = shelves.collect();
+            if !praised {
+                shown.extend(discover::no_praise(&home.reviewers).map(without_praise));
+            }
+            shown.extend(home.no_songs.and_then(without_songs));
+            Ok(shown)
         })
         .await
     }
@@ -482,6 +488,13 @@ fn without_songs(why: NoSongs) -> Option<Suggested> {
     Some(Suggested::Songs { title: "Songs to try".into(), note: note.into(), songs: Vec::new() })
 }
 
+/// The shelf of praised albums when there are none: it says why.
+fn without_praise(note: String) -> Suggested {
+    Suggested::Songs { title: PRAISED.into(), note, songs: Vec::new() }
+}
+
+const PRAISED: &str = "Praised by magazines";
+
 fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
     let things = |title: &str, cards, round| Suggested::Things { cards: Cards { title: title.into(), cards, round } };
     let songs = |title: &str, note: &str, songs| Suggested::Songs { title: title.into(), note: note.into(), songs };
@@ -505,6 +518,13 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
         Offered::AlbumsForYou { albums } => {
             let card = |a| album_to_try(a, |d| year(Some(d)).unwrap_or(d).to_owned());
             things("Albums you don’t have", albums.into_iter().map(card).collect(), false)
+        }
+        Offered::Praised { albums } => {
+            let card = |a: chorus_wire::discover::SuggestedAlbumDto| {
+                let note = discover::praise_line(&a);
+                Card { note, ..album_to_try(a, str::to_owned) }
+            };
+            things(PRAISED, albums.into_iter().map(card).collect(), false)
         }
         Offered::SongsForYou { songs: all } => {
             let one = |t: FullTrackDto| {

@@ -1,23 +1,29 @@
 //! The pictures of albums a list names that the library lacks: their record's (the Cover Art
 //! Archive's, the catalogue file's), a provider's only as the fallback (COVER-ART.md §Streams).
 
+use std::collections::HashMap;
+
+use chorus_domain::entity::Artist;
+use chorus_domain::id::Mbid;
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::stream::{AlbumRef, RemoteRef, TrackKind};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_providers::http::ProviderError;
 use chorus_providers::shops::{Row, Wanted};
-use chorus_providers::stream::Kinds;
+use chorus_providers::stream::{Kinds, RemoteHit};
 use tracing::debug;
 
-use super::{PlayWith, SEARCH_WAIT, Whole};
+use super::{AlbumAt, PlayWith, SEARCH_WAIT, Whole};
 use crate::discover::cover::Picture;
 use crate::discover::hits::{Wished, keep_hits, kept_hits, sign_found};
 use crate::discover::identify::Identified;
+use crate::error::Result;
 use crate::metadata::albums::album_key;
 use crate::recommend::SuggestedArtist;
-use crate::suggestions::SongToTry;
+use crate::reviews::Found;
+use crate::suggestions::{AlbumToTry, SongToTry};
 
 impl Whole<'_> {
     /// Whether `picture` can be shown: a provider's own, or a record's that a picture source has
@@ -134,16 +140,63 @@ impl Whole<'_> {
     /// closest match by title and artist, its page's own picture first. Nothing is stored: the
     /// caller keeps what it found (the day's suggestions).
     pub(crate) async fn provider_picture(&self, artist: &str, title: &str) -> Option<Picture> {
+        self.provider_album_named(artist, title).await?.1
+    }
+
+    /// A provider's album of this title by the artist, with its picture ([`Self::provider_picture`]).
+    pub(crate) async fn provider_album_named(
+        &self,
+        artist: &str,
+        title: &str,
+    ) -> Option<((AlbumRef, RemoteHit), Option<Picture>)> {
         let kinds = Kinds { tracks: false, albums: true, artists: false };
         let answer = self.discover.search(&format!("{artist} {title}"), kinds, 5, SEARCH_WAIT).await.ok()?;
         let hit = answer.hits.into_iter().find(|h| {
             album_key(&h.title) == album_key(title)
                 && h.artists.iter().any(|a| NameKey::artist(a) == NameKey::artist(artist))
         })?;
-        let RemoteRef::Album(at) = &hit.target else { return None };
-        let stated = self.discover.album(at).await.ok().and_then(|a| a.thumbnail);
-        stated.or_else(|| hit.thumbnail.clone()).map(|address| Picture::provider(at.provider(), address))
+        let RemoteRef::Album(at) = hit.target.clone() else { return None };
+        let stated = self.discover.album(&at).await.ok().and_then(|a| a.thumbnail);
+        let address = stated.or_else(|| hit.thumbnail.clone());
+        let picture = address.map(|address| Picture::provider(at.provider(), address));
+        Some(((at, hit), picture))
     }
+
+    /// The album of these names: MusicBrainz's, else a streaming service's; only one whose artist and title are the
+    /// same. An error: MusicBrainz couldn't be asked.
+    pub(crate) async fn album_named(&self, artist: &str, title: &str) -> Result<Option<Found>> {
+        let of_record = match self.metadata {
+            Some(m) => m.album_named(artist, title).await.map_err(super::unknown)?,
+            None => None,
+        };
+        if let Some(n) = of_record {
+            let picture = Picture::of_record(&n.album);
+            let thumbnail = match self.sight(picture.as_ref(), true).await {
+                Sight::Nowhere => self.provider_picture(&n.artist, &n.title).await,
+                Sight::There | Sight::Unknown => picture,
+            };
+            let at = AlbumAt::Record(n.album).to_string();
+            let album = AlbumToTry { at, title: n.title, artist: n.artist, date: n.date, tracks: None, thumbnail };
+            return Ok(Some(Found { album, artist: n.by.as_ref().and_then(mbid_of), genres: Vec::new() }));
+        }
+        let Some((hit, thumbnail)) = self.provider_album_named(artist, title).await else { return Ok(None) };
+        let (at, by) = (AlbumAt::Provider(hit.0).to_string(), hit.1.artists.join(", "));
+        let date = hit.1.year.map(|y| y.to_string());
+        let album = AlbumToTry { at, title: hit.1.title, artist: by, date, tracks: None, thumbnail };
+        Ok(Some(Found { album, artist: None, genres: Vec::new() }))
+    }
+
+    /// What these artists play, by MusicBrainz id; nothing when nobody can be asked.
+    pub(crate) async fn genres_of_artists(&self, ids: &[String]) -> Result<HashMap<String, Vec<String>>> {
+        match self.metadata {
+            Some(m) if !ids.is_empty() => Ok(m.genres_of_artists(ids).await.map_err(super::unknown)?),
+            _ => Ok(HashMap::new()),
+        }
+    }
+}
+
+fn mbid_of(artist: &RecordRef) -> Option<Mbid<Artist>> {
+    Mbid::parse(artist.external_id()).ok()
 }
 
 /// What is known of a picture before a page shows it.

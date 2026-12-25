@@ -881,3 +881,21 @@ input[type='checkbox'] {
 .these:hover {
   text-decoration: underline;
 }
+
+/* What stands at the corner of a card, on it when it is pointed at. */
+.card > .corner {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  background: var(--panel);
+  opacity: 0;
+}
+.card:hover > .corner,
+.card > .corner:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .card > .corner {
+    opacity: 1;
+  }
+}

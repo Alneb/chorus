@@ -15,6 +15,7 @@ use chorus_domain::time::UnixMs;
 use chorus_providers::fresh::{self, FreshRelease};
 use chorus_providers::http::ProviderError;
 use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz, TopRecording};
+use chorus_providers::reviews;
 use chorus_services::background::Job;
 use chorus_services::discover::cover::{MbSource, Picture, RecordKind, RecordRef};
 use chorus_services::suggestions::{SongToTry, SongVoice};
@@ -51,6 +52,7 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
         picturing(api.clone()),
         mapping(api.clone()),
         parting(api.clone()),
+        reviewing(api.clone()),
     ];
     if outside {
         jobs.push(releasing(api.clone()));
@@ -120,6 +122,29 @@ fn releasing(api: Arc<ApiState>) -> Job {
         }
     })
     .when_due()
+}
+
+/// What the magazines praise that somebody chose [G-184]: their lists once a day, then the albums on them. Nobody is
+/// asked while nobody chose any, or while an administrator has them off.
+fn reviewing(api: Arc<ApiState>) -> Job {
+    Job::new(chorus_services::background::REVIEWS, EVERY, move || {
+        let api = api.clone();
+        async move {
+            let (now, recommend) = (chorus_services::scrobble::now(), api.svc().recommend());
+            if !api.server_settings.borrow().magazine_lookup {
+                return Ok(false);
+            }
+            let chosen = recommend.reviewers_chosen().await?;
+            if chosen.is_empty() {
+                return Ok(false);
+            }
+            for by in recommend.reviewers_due(chosen, now).await? {
+                recommend.read_magazine(by, reviews::site(by), now).await?;
+            }
+            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+            Ok(recommend.find_reviewed(&whole, now).await?)
+        }
+    })
 }
 
 /// The day's lists for everybody.

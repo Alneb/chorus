@@ -9,9 +9,10 @@ use chorus_client_core::journal::{keys, mark_line, marks_joined, names_for, refu
 use chorus_domain::copy_rule::Network;
 use chorus_domain::id::EventUid;
 use chorus_domain::quality::{Quality, StreamQuality};
+use chorus_domain::review::Reviewer;
 use chorus_domain::settings::WhoseSongs;
 use chorus_domain::shuffle::Algorithm;
-use chorus_wire::settings::UserSettingsPatch;
+use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::SinkDto;
 
 use crate::app::Chorus;
@@ -33,6 +34,8 @@ pub struct Settings {
     pub whose_songs: Vec<String>,
     /// Whose come first among the songs to try.
     pub songs_to_try: u32,
+    /// The magazines whose praised albums can be suggested.
+    pub magazines: Vec<Magazine>,
     /// Hidden songs, albums and artists are shown all the same.
     pub show_hidden: bool,
     /// ListenBrainz's weekly playlists are brought here.
@@ -45,15 +48,46 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Setting {
-    Wifi { quality: u32 },
-    Mobile { quality: u32 },
-    Here { quality: Option<u32> },
-    Shuffler { which: u32 },
-    ShowHidden { on: bool },
-    Weeklies { on: bool },
-    LoveOwns { on: bool },
-    GoOn { on: bool },
-    SongsToTry { which: u32 },
+    Wifi {
+        quality: u32,
+    },
+    Mobile {
+        quality: u32,
+    },
+    Here {
+        quality: Option<u32>,
+    },
+    Shuffler {
+        which: u32,
+    },
+    ShowHidden {
+        on: bool,
+    },
+    Weeklies {
+        on: bool,
+    },
+    LoveOwns {
+        on: bool,
+    },
+    GoOn {
+        on: bool,
+    },
+    SongsToTry {
+        which: u32,
+    },
+    /// Trust a magazine (its place in [`Settings::magazines`]), or no longer.
+    Magazine {
+        which: u32,
+        on: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Magazine {
+    pub name: String,
+    /// What it writes about.
+    pub about: String,
+    pub on: bool,
 }
 
 /// An account listens are sent to.
@@ -113,7 +147,7 @@ impl Chorus {
                 let device = live.session.device_id;
                 account_settings::set_device_quality(client, device, quality).await.map_err(Trouble::of)?;
             } else {
-                let now = client.api().my_settings().await.map_err(Trouble::of)?.stream_quality;
+                let now = client.api().my_settings().await.map_err(Trouble::of)?;
                 account_settings::change(client, &patch(now, to)?).await.map_err(Trouble::of)?;
                 crate::playlists::pulled(&live).await;
                 live.playlists_changed().await;
@@ -260,6 +294,7 @@ async fn settings(live: &Live) -> Result<Settings, Trouble> {
         shuffler: number(shuffler.unwrap_or(0)),
         whose_songs: WHOSE_SONGS.iter().map(|(_, says)| (*says).to_owned()).collect(),
         songs_to_try: number(whose.unwrap_or(0)),
+        magazines: Reviewer::ALL.iter().map(|r| magazine(*r, mine.reviewers.has(*r))).collect(),
         show_hidden: mine.show_hidden,
         weeklies: mine.lb_weeklies,
         love_owns: mine.like_owns,
@@ -267,7 +302,12 @@ async fn settings(live: &Live) -> Result<Settings, Trouble> {
     })
 }
 
-fn patch(now: StreamQuality, to: Setting) -> Result<UserSettingsPatch, Trouble> {
+fn magazine(r: Reviewer, on: bool) -> Magazine {
+    Magazine { name: r.name().to_owned(), about: capital(r.about()), on }
+}
+
+fn patch(mine: UserSettingsDto, to: Setting) -> Result<UserSettingsPatch, Trouble> {
+    let now = mine.stream_quality;
     let none = UserSettingsPatch::default();
     Ok(match to {
         Setting::Wifi { quality } => {
@@ -288,6 +328,11 @@ fn patch(now: StreamQuality, to: Setting) -> Result<UserSettingsPatch, Trouble> 
             let one = usize::try_from(which).ok().and_then(|w| WHOSE_SONGS.get(w));
             let one = one.ok_or_else(|| Trouble::of("There is no such choice."))?;
             UserSettingsPatch { songs_to_try: Some(one.0), ..none }
+        }
+        Setting::Magazine { which, on } => {
+            let one = usize::try_from(which).ok().and_then(|w| Reviewer::ALL.get(w));
+            let one = one.ok_or_else(|| Trouble::of("There is no such magazine."))?;
+            UserSettingsPatch { reviewers: Some(mine.reviewers.with(*one, on)), ..none }
         }
         Setting::GoOn { on } => UserSettingsPatch { keep_playing: Some(on), ..none },
         Setting::Here { .. } => none,
@@ -327,7 +372,18 @@ mod tests {
 
     #[test]
     fn one_setting_changes_and_the_other_network_stays() {
-        let now = StreamQuality { wifi: Quality::Original, mobile: Quality::Low };
+        let quality = StreamQuality { wifi: Quality::Original, mobile: Quality::Low };
+        let now = UserSettingsDto {
+            stream_quality: quality,
+            reviewers: [Reviewer::Quietus].into_iter().collect(),
+            ..UserSettingsDto::default()
+        };
+        let both = patch(now, Setting::Magazine { which: 0, on: true }).unwrap().reviewers.unwrap();
+        assert_eq!(
+            both.iter().collect::<Vec<_>>(),
+            [Reviewer::BandcampDaily, Reviewer::Quietus],
+            "one more, not one alone"
+        );
         let to = Setting::Wifi { quality: place(Quality::High) };
         let changed = patch(now, to).unwrap();
         assert_eq!(changed.stream_quality, Some(StreamQuality { wifi: Quality::High, mobile: Quality::Low }));

@@ -8,9 +8,6 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 - **Matching:** more songs linked to MusicBrainz, fewer doubles and fewer questions [G-235].
 
 ## Next
-**Discovery**
-- **Suggestions from people:** Bandcamp, blogs and radio stations [G-184].
-
 **Your own music**
 - Separate libraries: moving songs from one library to another, not only copying them [G-041].
 - CDs in the computer's own drive: the desktop app plays them and copies them to the server [G-485].
