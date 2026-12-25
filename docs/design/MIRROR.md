@@ -105,6 +105,9 @@ A snapshot page costs the server the same few statements at any size, and a test
 
 A second start opens the library from the kept mirror and only fetches what changed.
 
+After that a UI reads the library again only when a pass changed something it shows (`PassReport::library`). The queue
+alone isn't that: it changes with every song, and the player has it already.
+
 ## Changes
 
 After the snapshot the client follows the change feed ([SYNC](SYNC.md)). Each kind of change has an action, in one

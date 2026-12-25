@@ -41,7 +41,7 @@ pub enum SyncStatus {
 pub struct SyncView {
     pub status: SyncStatus,
     /// Bumped after every pass that changed mirrored documents (not for skipped changes such as
-    /// listens), and during a snapshot after each
+    /// listens, nor for the queue alone), and during a snapshot after each
     /// catalogue kind it finished (a `watch` may skip states; a counter can't lose a change).
     pub generation: u64,
     /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
@@ -151,11 +151,9 @@ impl Syncing {
             QueueNews::Restored => self.adopt(Command::AdoptRestored).await,
         }
         let freshness = self.client.freshness().await.ok();
-        // Only a pass that changed mirrored documents moves `generation`: a listen,
-        // a device or a request change is skipped by the plan and touches nothing an
-        // app shows from the mirror, so it must not make the TUI re-read its whole
-        // library after every played track.
-        let changed = pass.snapshot || pass.refetched > 0;
+        // Only a pass that changed what an app shows from the mirror moves `generation`: a listen, a device, a
+        // request or the queue must not make it read its whole library again after every played song.
+        let changed = pass.snapshot || pass.library;
         self.failures = 0;
         (SyncStatus::Done { freshness }, changed, pass.alerts)
     }

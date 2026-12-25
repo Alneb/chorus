@@ -7,7 +7,7 @@ use chorus_client_core::api::Api;
 use chorus_client_core::mirror::{Doc, DocKey, DocKind, Mirror};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::reads::{ReadError, Reads};
-use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
+use chorus_client_core::sync::{QueueNews, SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{ReleaseUid, TrackUid};
@@ -123,7 +123,7 @@ async fn the_mirror_follows_the_server() {
     let api = server.api();
     api.edit_queue(QueueVersion(0), &QueueOp::Append { tracks: vec![server.tracks[1].0] }).await.unwrap();
     let r = engine.pass().await.unwrap();
-    assert_eq!(r.refetched, 2, "likes and queue, one request each: {r:?}");
+    assert_eq!((r.refetched, r.library), (2, true), "likes and queue, one request each: {r:?}");
     let likes = mirror.likes(10).await.unwrap();
     assert_eq!(
         likes.iter().map(|l| (l.recording, l.feeling)).collect::<Vec<_>>(),
@@ -131,6 +131,10 @@ async fn the_mirror_follows_the_server() {
     );
     let q = Reads::queue(&mirror).await.unwrap();
     assert_eq!((q.version, q.entries.len()), (QueueVersion(1), 1));
+    // The queue alone moves with every song: no reason to read the library again.
+    api.edit_queue(QueueVersion(1), &QueueOp::Append { tracks: vec![server.tracks[0].0] }).await.unwrap();
+    let r = engine.pass().await.unwrap();
+    assert_eq!((r.refetched, r.library, r.queue), (1, false, QueueNews::Changed), "{r:?}");
 
     // 5. The third file disappears from disk: its track stays on the album, not owned. Hidden by a
     // person, it leaves.

@@ -140,6 +140,9 @@ pub struct PassReport {
     pub changes: u32,
     /// Documents fetched again because a change named them (or something they show).
     pub refetched: u32,
+    /// Something a UI reads from the mirror changed. The queue alone isn't that: it moves with every song, and the
+    /// player has it ([`Self::queue`]).
+    pub library: bool,
     /// The cursor after the pass.
     pub cursor: i64,
     /// Whether the mirrored queue was replaced: hand it to the player.
@@ -249,6 +252,11 @@ struct Batch {
 }
 
 impl Batch {
+    /// Whether it holds anything but the queue.
+    fn beyond_the_queue(&self) -> bool {
+        !self.gone.is_empty() || !self.moved.is_empty() || self.put.iter().any(|d| !matches!(d, Doc::Queue(_)))
+    }
+
     /// What is gone or moved, and the documents of `put` not written before.
     async fn write_rest(&self, put: &[Doc], tx: &mut MirrorTx) -> Result<(), MirrorError> {
         for k in &self.gone {
@@ -423,7 +431,9 @@ impl SyncEngine {
                 && !far_behind
             {
                 // Where they are, and the log goes on from where it was: what changes during the copy is in it.
-                report.refetched += self.copy_again(which, Place::after(&page)).await?;
+                let copied = self.copy_again(which, Place::after(&page)).await?;
+                report.refetched += copied;
+                report.library |= copied > 0;
             }
             let outgrown = outgrown == Outgrown::Everything;
             if page.reset || far_behind || outgrown {
@@ -453,6 +463,7 @@ impl SyncEngine {
             let batch = self.refetch(&plan).await?;
             report.refetched +=
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
+            report.library |= batch.beyond_the_queue();
             if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
                 report.queue = report.queue.max(QueueNews::Changed);
             }
