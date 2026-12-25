@@ -257,7 +257,34 @@ async fn converted(
     offset_secs: Option<u32>,
 ) -> Result<Planned, TranscodeError> {
     let song = SongFile::of(media.transcoder, file).await?;
-    made_of(media, &song.path, song.key(), profile, offset_secs).await
+    match made_of(media, &song.path, song.key(), profile, offset_secs).await? {
+        Planned::Live { rx, content_type, watch } => {
+            Ok(Planned::Live { rx: once_it_sounds(rx).await?, content_type, watch })
+        }
+        whole => Ok(whole),
+    }
+}
+
+type Pieces = mpsc::Receiver<Result<Vec<u8>, std::io::Error>>;
+
+/// `rx` once its first piece is there. What ffmpeg can't read ends without one, and something else can still play.
+async fn once_it_sounds(mut rx: Pieces) -> Result<Pieces, TranscodeError> {
+    let first = match rx.recv().await {
+        Some(Ok(piece)) => piece,
+        Some(Err(e)) => return Err(TranscodeError::Remux(e.to_string())),
+        None => return Err(TranscodeError::Remux("nothing came of it".to_owned())),
+    };
+    let (tx, out) = mpsc::channel(16);
+    tokio::spawn(async move {
+        let mut next = Some(Ok(first));
+        while let Some(piece) = next {
+            if tx.send(piece).await.is_err() {
+                return;
+            }
+            next = rx.recv().await;
+        }
+    });
+    Ok(out)
 }
 
 /// Deliver what plays for `track`, its place on the board noted.
