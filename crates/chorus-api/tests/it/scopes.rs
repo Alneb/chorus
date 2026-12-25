@@ -33,6 +33,9 @@ pub struct Op {
     has_body: bool,
 }
 
+/// The id that [`operations`] puts into a path.
+pub const NOWHERE: &str = "00000000-0000-4000-8000-000000000001";
+
 /// Every operation that needs a credential. Public ones (`security: [{}]`) are skipped.
 pub fn operations(spec: &Value) -> Vec<Op> {
     let mut out = Vec::new();
@@ -68,7 +71,7 @@ fn fill(spec: &Value, path: &str, op: &Value) -> String {
         } else if schema["type"] == "integer" {
             "1".to_owned()
         } else {
-            "00000000-0000-4000-8000-000000000001".to_owned()
+            NOWHERE.to_owned()
         };
         path = path.replace(&format!("{{{name}}}"), &value);
     }
