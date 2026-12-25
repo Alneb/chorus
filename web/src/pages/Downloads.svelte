@@ -233,8 +233,7 @@
     text-decoration: underline;
   }
   @media (max-width: 720px) {
-    .in,
-    .files {
+    .in {
       padding-inline: 18px;
     }
     .live .row {
