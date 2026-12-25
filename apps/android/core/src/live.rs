@@ -351,7 +351,7 @@ impl Live {
                 };
                 Some(all.items.iter().filter(on).map(|d| d.recording).collect::<HashSet<_>>())
             }
-            // A guest, or somebody who may not add files.
+            // Who may not add files.
             Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
             Err(e) => {
                 tracing::debug!(error = %e, "what the server downloads couldn't be read");

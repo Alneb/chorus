@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.chorus.android.said
 import uniffi.chorus.Found
-import uniffi.chorus.GuestShelf
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
 import uniffi.chorus.Streams
@@ -67,8 +66,6 @@ fun SearchScreen() {
   var words by rememberSaveable { mutableStateOf("") }
   var kind by rememberSaveable { mutableStateOf(Among.ALL) }
   val away = LocalAway.current
-  val guest = LocalGuest.current
-  var mine by remember { mutableStateOf<GuestShelf?>(null) }
   // What was found stays until the next answer: no blank between two letters.
   var found by remember { mutableStateOf(model.sought.of(words).found) }
   var problem by remember { mutableStateOf<String?>(null) }
@@ -81,11 +78,7 @@ fun SearchScreen() {
     }
     delay(80)
     try {
-      val got = if (guest) {
-        val own = model.core.guestShelf(words.trim())
-        mine = own
-        model.core.search(words.trim()).copy(artists = emptyList(), albums = emptyList(), songs = own.songs)
-      } else model.core.search(words.trim())
+      val got = model.core.search(words.trim())
       found = got
       model.sought = model.sought.of(words).copy(found = got)
       problem = null
@@ -147,17 +140,17 @@ fun SearchScreen() {
     problem?.let { Soft(it) }
     if (words.isBlank()) {
       SearchedLately { words = it }
-      return if (LocalGuest.current) GuestStart() else Suggestions()
+      return Suggestions()
     }
     val f = found ?: return
     if (!isLink(words)) Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
-    Results(words, kind, f, mine.takeIf { guest }, streams, asking, unheard, if (away || refused) null else ({ tries++ })) { kind = Among.ALL }
+    Results(words, kind, f, streams, asking, unheard, if (away || refused) null else ({ tries++ })) { kind = Among.ALL }
   }
 }
 
 /** What was found, the library's own first. `asking`, `unheard` and `again`: as for [elsewhere]; `all`: looks for every kind. */
 @Composable
-private fun Results(words: String, kind: Among, found: Found, mine: GuestShelf?, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, all: () -> Unit) {
+private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, all: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val context = LocalContext.current
@@ -170,16 +163,13 @@ private fun Results(words: String, kind: Among, found: Found, mine: GuestShelf?,
   fun <T> List<T>.only(of: Among) = if (kind == Among.ALL || kind == of) this else emptyList()
   val (artists, albums) = found.artists.only(Among.ARTISTS) to found.albums.only(Among.ALBUMS)
   val (playlists, songs) = found.playlists.only(Among.PLAYLISTS) to found.songs.only(Among.SONGS)
-  val (theirs, saved) = mine?.artists.orEmpty().only(Among.ARTISTS) to mine?.albums.orEmpty().only(Among.ALBUMS)
-  val none = theirs.isEmpty() && saved.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
+  val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
   val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
   // Other words or another kind: from the top.
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
     if (none && !isLink(words)) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
     if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
-    itemsIndexed(theirs, { i, _ -> "my artist $i" }) { _, a -> Line(a.title, "Artist", { led { nav.follow(a.to) } }, lead = { Cover(a.cover, a.title, 52.dp, round = true) }) }
-    itemsIndexed(saved, { i, _ -> "my album $i" }) { _, a -> Line(a.title, "Album · ${a.note}", { led { nav.follow(a.to) } }, lead = { Cover(a.cover, a.title, 52.dp) }) }
     items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
     items(albums, { "g ${it.id}" }, { "album" }) { a ->
       val place = Place.Album(a.id)

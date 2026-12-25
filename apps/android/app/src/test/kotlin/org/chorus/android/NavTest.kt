@@ -1,6 +1,5 @@
 package org.chorus.android
 
-import org.chorus.android.ui.GUEST_PAGES
 import org.chorus.android.ui.Nav
 import org.chorus.android.ui.Screen
 import org.chorus.android.ui.Side
@@ -20,15 +19,6 @@ class NavTest {
       Screen.Discogs("master/7"), Screen.Discogs("search/Harbour Low Water"),
     )
     assertEquals(pages, pages.map { screen(it.text()) })
-  }
-
-  @Test fun aGuestGoesBackHome() {
-    val nav = Nav(emptyMap(), Screen.Home, GUEST_PAGES)
-    assertEquals(false, nav.deep)
-    nav.tab(Screen.Open(Place.Loved))
-    nav.back()
-    assertEquals(Screen.Home, nav.here)
-    assertEquals(GUEST_PAGES, GUEST_PAGES.map { screen(it.text()) })
   }
 
   @Test fun aPageThatTurnedOutToBeAnotherIsNotComeBackTo() {

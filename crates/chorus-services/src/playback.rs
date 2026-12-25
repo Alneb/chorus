@@ -18,7 +18,6 @@ use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
 use chorus_domain::stream_match::Aliases;
-use chorus_domain::user::Standing;
 use chorus_providers::stream::budget;
 use chorus_store::{CopyRow, PlaySource, PlayableFile, PlayableStream, Store, StoreError};
 use thiserror::Error;

@@ -20,7 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
@@ -110,7 +109,6 @@ private val QUIET = Player(
 private const val LINES = "albums as lines"
 private const val IN_FOLDERS = "playlists in folders"
 private const val WHERE = "part of the library"
-private const val GUEST = "guest account"
 private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
@@ -148,9 +146,6 @@ class Model(private val context: Context) : Listener {
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
 
-  /** The account is a guest's, as the server said last. */
-  val guest = MutableStateFlow(kept.getBoolean(GUEST, false))
-
   /** The app of the server's release, when this one is older. */
   val updates = Updates(context)
 
@@ -162,18 +157,15 @@ class Model(private val context: Context) : Listener {
       val who = core.who(BuildConfig.VERSION_NAME)
       askedWho = SystemClock.elapsedRealtime()
       updates.newer.value = who.newer
-      guest.value = who.guest
-      kept.edit { putBoolean(GUEST, guest.value) }
     } catch (e: Trouble) {
-      note("which account it is: ${e.said()}")
+      note("which release the server is: ${e.said()}")
     }
   }
 
   /** Which part of the library is listed, as it was left. */
   private val chosen = MutableStateFlow(Where.entries.find { it.name == kept.getString(WHERE, null) } ?: Where.ALL)
 
-  /** What is on this phone, as long as the server is away; `null` once another part was chosen meanwhile, and for a
-   *  guest, whose phone keeps nothing. */
+  /** What is on this phone, as long as the server is away; `null` once another part was chosen meanwhile. */
   private var away: Where? = null
   val where = MutableStateFlow(chosen.value)
 
@@ -296,9 +288,8 @@ class Model(private val context: Context) : Listener {
   fun signedIn() {
     network()
     scope.launch {
-      // First, so a guest doesn't see tabs that go again.
-      withTimeoutOrNull(3_000) { readWho() }
       core.account()?.let { _entry.value = Entry.In(it) }
+      launch { readWho() }
       read()
     }
   }
@@ -316,8 +307,6 @@ class Model(private val context: Context) : Listener {
     sought = Sought()
     answers.forget()
     Searched.forget(context)
-    guest.value = false
-    kept.edit { remove(GUEST) }
     updates.newer.value = null
     askedWho = 0
     _player.value = Heard(QUIET, 0)
@@ -461,7 +450,7 @@ class Model(private val context: Context) : Listener {
     val before = _status.value
     _status.value = status
     if ((before.reached == Reached.HERE) != (status.reached == Reached.HERE)) {
-      away = Where.PHONE.takeIf { status.reached != Reached.HERE && !guest.value }
+      away = Where.PHONE.takeIf { status.reached != Reached.HERE }
       where.value = away ?: chosen.value
       scope.launch { readPart() }
     }

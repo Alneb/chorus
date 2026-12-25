@@ -40,14 +40,12 @@ fun SettingsScreen() {
   val pages = LocalUriHandler.current
   val account = remember { model.core.account() }
   val menus = LocalMenus.current
-  // What a guest has no part in isn't offered.
-  val guest = LocalGuest.current
   val newer by model.updates.newer.collectAsStateWithLifecycle()
   val getting by model.updates.here.collectAsStateWithLifecycle()
   SettingsPage("Settings") {
     Subject("This phone") {
       newer?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
-      if (!guest) Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
+      Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }
     LookSettings()
@@ -59,11 +57,11 @@ fun SettingsScreen() {
       Subject("Playing") {
         Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
         Toggle("Go on as a radio when the queue ends", "With songs near the last ones", s.goOn) { set(Setting.GoOn(it)) }
-        if (!guest) Choose("Songs to try", s.whoseSongs, s.songsToTry.toInt()) { set(Setting.SongsToTry(it.toUInt())) }
+        Choose("Songs to try", s.whoseSongs, s.songsToTry.toInt()) { set(Setting.SongsToTry(it.toUInt())) }
       }
     }
     if (account != null) {
-      if (!guest) Subject("Your listening") {
+      Subject("Your listening") {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
@@ -77,7 +75,7 @@ fun SettingsScreen() {
       }
     }
     Subject("Everything else") {
-      Goes("More settings", if (guest) "This phone’s own quality, about chorus" else "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
+      Goes("More settings", "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }
 }
@@ -106,7 +104,7 @@ private fun LookSettings() {
     Choose("Light or dark", Hours.entries.map { it.says }, looks.hours.ordinal) { choose(looks.copy(hours = Hours.entries[it])) }
     Choose("Layout", Frame.entries.map { it.says }, looks.frame.ordinal) { choose(looks.copy(frame = Frame.entries[it])) }
     Toggle("Colours from covers", "On the player and on an album’s page", looks.coverColour) { choose(looks.copy(coverColour = it)) }
-    if (!LocalGuest.current) Goes("Home page", "Which shelves it has, and their order") { nav.go(Screen.Aside(Side.HOME)) }
+    Goes("Home page", "Which shelves it has, and their order") { nav.go(Screen.Aside(Side.HOME)) }
   }
 }
 
@@ -145,9 +143,8 @@ fun SoundScreen() = SettingsPage("Sound") {
 @Composable
 fun MoreSettingsScreen() = SettingsPage("More settings") {
   val model = LocalModel.current
-  val guest = LocalGuest.current
   ServerSettings { s, set ->
-    if (!guest) Subject("Your library") {
+    Subject("Your library") {
       Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
       Weeklies(s, set)
       Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
@@ -155,9 +152,9 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
     Subject("Streaming quality") {
       Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     }
-    if (!guest) Files()
+    Files()
   }
-  if (!guest) Subject("Your library in numbers") {
+  Subject("Your library in numbers") {
     Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
   }
   Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(GUTTER, 24.dp, GUTTER, 0.dp), style = Type.small, color = LocalColours.current.soft)

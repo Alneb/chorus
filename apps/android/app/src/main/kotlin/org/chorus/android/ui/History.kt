@@ -102,9 +102,7 @@ fun HistoryScreen() {
   val view = nav.past
   Column(Modifier.fillMaxSize()) {
     Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp).semantics { heading() }, style = Type.title)
-    // What it adds up to is made with the library: a guest has the plays, and what the radio learned from them.
-    val views = if (LocalGuest.current) listOf(0, LEARNED) else ORDER
-    Chips(views.map { VIEWS[it] }, views.indexOf(view), Modifier.padding(vertical = 8.dp)) { nav.past = views[it] }
+    Chips(ORDER.map { VIEWS[it] }, ORDER.indexOf(view), Modifier.padding(vertical = 8.dp)) { nav.past = ORDER[it] }
     when (view) {
       0 -> Played()
       1 -> StatisticsView()
@@ -153,12 +151,11 @@ private fun Played() {
   val forgotten by model.forgotten.collectAsStateWithLifecycle()
   val shown = if (seeking) found.copy(listens = found.listens.filter { it.id !in forgotten }) else past
   val problem = past.problem
-  val guest = LocalGuest.current
   when {
     seeking -> Unit
     !past.read -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Reading your history…", color = LocalColours.current.soft) }
     past.listens.isEmpty() && problem != null -> Message("Your history isn’t here", problem, "Try again") { scope.launch { model.readPast() } }
-    past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", if (guest) "Search for a song" else "Open your library") { nav.tab(if (guest) Screen.Search else Screen.Library) }
+    past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", "Search for a song") { nav.tab(Screen.Search) }
   }
   // One place for both lists: the field one types in stays.
   if (seeking || past.listens.isNotEmpty()) {

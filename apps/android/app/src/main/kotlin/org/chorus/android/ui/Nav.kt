@@ -90,7 +90,7 @@ internal fun screen(text: String): Screen {
 
 /** One stack for each tab: coming back to a tab finds it as it was left. */
 @Stable
-class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List<Screen> = TABS) {
+class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   var tab by mutableStateOf(tab)
     private set
   private var stacks by mutableStateOf(stacks)
@@ -107,7 +107,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List
 
   val stack: List<Screen> get() = stacks[tab] ?: listOf(tab)
   val here: Screen get() = stack.last()
-  val deep: Boolean get() = stack.size > 1 || tab != tabs.first()
+  val deep: Boolean get() = stack.size > 1 || tab != TABS.first()
 
   fun go(to: Screen) {
     if (to != here) stacks = stacks + (tab to stack + to)
@@ -121,7 +121,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List
   }
 
   fun back() {
-    if (stack.size > 1) stacks = stacks + (tab to stack.dropLast(1)) else tab = tabs.first()
+    if (stack.size > 1) stacks = stacks + (tab to stack.dropLast(1)) else tab = TABS.first()
   }
 
   /** Counts the presses on the tab one is on, at its first page already (`ToTop`). */
@@ -141,17 +141,17 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen, private val tabs: List
 
   companion object {
     val TABS = listOf(Screen.Home, Screen.Search, Screen.Library, Screen.History)
-    fun saver(tabs: List<Screen> = TABS) = Saver<Nav, List<String>>(
-      save = { nav -> listOf(nav.tab.text()) + tabs.map { t -> (nav.stacks[t] ?: listOf(t)).joinToString("\n") { it.text() } } },
+    val SAVER = Saver<Nav, List<String>>(
+      save = { nav -> listOf(nav.tab.text()) + TABS.map { t -> (nav.stacks[t] ?: listOf(t)).joinToString("\n") { it.text() } } },
       restore = { kept ->
-        Nav(tabs.zip(kept.drop(1)) { tab, stack -> tab to stack.split("\n").map(::screen) }.toMap(), screen(kept.first()), tabs)
+        Nav(TABS.zip(kept.drop(1)) { tab, stack -> tab to stack.split("\n").map(::screen) }.toMap(), screen(kept.first()))
       },
     )
   }
 }
 
 @Composable
-fun rememberNav(tabs: List<Screen> = Nav.TABS): Nav = rememberSaveable(tabs, saver = Nav.saver(tabs)) { Nav(emptyMap(), tabs.first(), tabs) }
+fun rememberNav(): Nav = rememberSaveable(saver = Nav.SAVER) { Nav(emptyMap(), Nav.TABS.first()) }
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no Nav") }
 

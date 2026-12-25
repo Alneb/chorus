@@ -301,7 +301,7 @@ impl Search {
 
     /// Songs with the query's words in their lyrics.
     pub async fn lyrics(&self, query: &str) -> chorus_store::Result<Vec<LyricsHit>> {
-        if !chorus_store::current_library().is_some() {
+        if chorus_store::current_library().is_none() {
             return self.store.tracks_by_lyrics(query, LYRICS).await;
         }
         let mut hits = self.store.tracks_by_lyrics(query, LYRICS_LOOKED_AT).await?;

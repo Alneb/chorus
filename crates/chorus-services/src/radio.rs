@@ -29,7 +29,7 @@ use self::world::{Here, Start, days_ago, first_song};
 use crate::discover::hits::Wished;
 use crate::discover::identify::Identified;
 use crate::error::{Result, ServiceError};
-use crate::library::{Library, fresh_seed};
+use crate::library::fresh_seed;
 use crate::playlists::Finder;
 use crate::queue::Queue as PlayQueue;
 use crate::recommend::Recommend;

@@ -1,5 +1,5 @@
-//! Who the login is to the server, and whether the server's release is newer than this app: both are published
-//! together, so nobody else has to be asked (docs/design/ANDROID.md).
+//! Whether the server's release is newer than this app: both are published together, so nobody else has to be asked
+//! (docs/design/ANDROID.md).
 
 use std::sync::Arc;
 
@@ -8,8 +8,6 @@ use crate::views::Trouble;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Who {
-    /// A guest's account, whose library is closed (docs/design/GUESTS.md).
-    pub guest: bool,
     /// The server's version, when this app is of an older one.
     pub newer: Option<String>,
 }
@@ -21,7 +19,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let me = live.session.client.api().me().await.map_err(Trouble::of)?;
-            Ok(Who { guest: me.standing.is_guest(), newer: me.version.as_deref().and_then(|v| newer(v, &app)) })
+            Ok(Who { newer: me.version.as_deref().and_then(|v| newer(v, &app)) })
         })
         .await
     }

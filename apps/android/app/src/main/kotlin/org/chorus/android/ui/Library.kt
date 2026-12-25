@@ -80,7 +80,6 @@ private fun ToDownloads(go: () -> Unit) {
 
 @Composable
 fun LibraryScreen() {
-  if (LocalGuest.current) return GuestLists()
   val model = LocalModel.current
   val menus = LocalMenus.current
   val nav = LocalNav.current
@@ -117,7 +116,8 @@ fun LibraryScreen() {
       // A page of its own, as the server keeps it.
       if (at != Where.PHONE) item("wanted") { Quiet("Wanted", glyph = Glyph.WANTED) { nav.go(Screen.Aside(Side.WANTED)) } }
     }
-    if (whole.empty) return@Column Empty()
+    // The first playlist is made there.
+    if (whole.empty && kind != PLAYLISTS) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
     val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
     if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
@@ -148,7 +148,7 @@ data class NoMusic(val title: String, val text: String, val does: String?)
 
 fun noMusic(copying: Copying, reached: Reached): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
-  copying == Copying.DONE && reached == Reached.HERE -> NoMusic("No music here yet", "Add a music folder on your server, or look for something to stream.", "Search for music")
+  copying == Copying.DONE && reached == Reached.HERE -> NoMusic("Your library is empty", "Look for any song, album or artist: a heart keeps it here. Whoever runs the server can add a music folder.", "Search for music")
   reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this phone once there is a connection.", "Try again")
   reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first.", "Sign in")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", "Try again")

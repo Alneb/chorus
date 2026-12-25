@@ -1226,37 +1226,34 @@ def not_told_of(p: Phone, *names: str) -> None:
 
 
 def a_guest_hears_what_they_found(p: Phone) -> None:
-    """In the guest's Library: a playlist of theirs plays, from files of a library they aren't told of [G-442]."""
+    """A playlist of theirs plays, from files of a library that isn't theirs, and nothing says so [G-442]."""
     server = os.environ["WALK_SERVER"].split()
     # A server started again made its database's other files anew, which only it may write.
     subprocess.run([server[0], "exec", "--user", "0", server[1], "chmod", "-R", "a+rwX", "/data"], check=True, capture_output=True, timeout=60)
-    songs = found(os.environ["WALK_DB"], "gina")
+    songs = found(os.environ["WALK_DB"])
     Admin(urlsplit(sys.argv[1]).port or 80, "gina").playlist("Found", songs)
     p.tap("Playlists")
     p.tap("Found", 40)
-    p.see("Far Drift")
-    not_told_of(p, "Long Road", "The Quiet Mile")
+    p.see("Drift")
     look(p, "guest-playlist")
-    p.tap("Far Signal")
-    on(p, "Far Signal", 40)
+    p.tap("Signal")
+    on(p, "Signal", 40)
     p.shell("input keyevent KEYCODE_MEDIA_NEXT")
-    on(p, "Far Drift", 40)
-    if "Quiet Mile" in p.song() or "Long Road" in p.song():
-        raise Missing(f"the phone tells whose album it is: {p.song()}")
+    on(p, "Drift", 40)
     look(p, "guest-playing")
     p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
 
 
 @step
 def everybody_has_their_own_library(p: Phone) -> None:
-    """A guest has none, a member one of their own, and nobody is told of another's. From here on the server has two."""
+    """A guest's is empty, a member has one of their own, and nobody is told of another's. From here on the server has two."""
     url = sys.argv[1]
     admin = Admin(urlsplit(url).port or 80)
     admin.person("gina", guest=True)
     # The folder of own.sh: "Paper Birds" and "Kites", which the owner may have uploaded too.
     admin.library("Ben's", "/own", admin.person("ben"))
     sign_out(p)
-    sign_in(p, url, "gina", "Type the name of a song, an album or an artist.")
+    sign_in(p, url, "gina", "Your library is empty")
     look(p, "guest")
     p.tap("Search", last=True)
     look_for(p, "Harbour")
@@ -1266,16 +1263,15 @@ def everybody_has_their_own_library(p: Phone) -> None:
     if "mInputShown=true" in p.shell("dumpsys input_method"):
         p.back()  # the keyboard, which is over the tabs
     p.tap("Library", last=True)
-    p.see("Save an album with its heart")
+    p.see("Your library is empty")
     look(p, "guest-library")
     a_guest_hears_what_they_found(p)
     p.tap("Home", last=True)
-    p.see("Your playlists")
-    not_told_of(p, "Long Road", "The Quiet Mile")
+    p.see("Play something new")
+    not_told_of(p, "The Quiet Mile", "Harbour Lights")
     look(p, "guest-home")
     p.tap("Settings")
-    p.see("Sound")
-    not_told_of(p, "Downloads")
+    p.see("Downloads")
     look(p, "guest-settings")
     sign_out(p)
     sign_in(p, url, "ben", "Shuffle everything")

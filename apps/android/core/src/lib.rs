@@ -35,7 +35,6 @@ mod discogs;
 mod fetched;
 mod folders;
 mod groups;
-mod guests;
 mod heard;
 mod holes;
 mod imports;

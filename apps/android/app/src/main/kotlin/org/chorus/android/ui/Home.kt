@@ -109,7 +109,6 @@ private fun plays(n: UInt): String = if (n == 1u) "1 play" else "$n plays"
 /** Music to put on, one tap away. There with the first frame: it is read from memory. */
 @Composable
 fun HomeScreen() {
-  if (LocalGuest.current) return GuestHome()
   val model = LocalModel.current
   val turn by model.turn.collectAsStateWithLifecycle()
   val lists by model.lists.collectAsStateWithLifecycle()
@@ -128,7 +127,8 @@ fun HomeScreen() {
       alerts = model.core.alerts().also { model.answers.keep("alerts", it) }
     }
   }
-  if (lists.empty) return Column(Modifier.fillMaxSize()) {
+  // Songs only played are in no list.
+  if (lists.empty && Shelf.entries.none { home.has(it) }) return Column(Modifier.fillMaxSize()) {
     Bar()
     Empty()
   }
@@ -315,10 +315,8 @@ private fun Again(albums: List<Album>) {
 @Composable
 fun YourWeek(week: Week) {
   val nav = LocalNav.current
-  // A guest has no statistics page: it is made with the library.
-  val guest = LocalGuest.current
   Headed("Your week") {
-    if (!guest) Link("Statistics") {
+    Link("Statistics") {
       nav.past = 1
       nav.tab(Screen.History)
     }

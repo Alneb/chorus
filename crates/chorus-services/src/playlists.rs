@@ -12,7 +12,7 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, UserId,
 };
-use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
+use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,

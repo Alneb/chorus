@@ -130,18 +130,15 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
-  val guest = LocalGuest.current
   fun more() = menus.open(
     if (screen.album) far.title else "Popular songs of ${far.title}", far.by.joinToString(", ") { it.name }, far.cover,
-    listOfNotNull(
+    listOf(
       Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
       Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
       Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { model.placeAll(far.songs) { menus.ask(Question.Which(far.title, it)) } },
-      wantChoice(if (screen.album) To.Album(far.at) else To.Artist(far.at), far.title, !screen.album, model).takeIf { !guest },
+      wantChoice(if (screen.album) To.Album(far.at) else To.Artist(far.at), far.title, !screen.album, model),
     ),
   )
-  // By its place, as the server keeps it.
-  val saved = if (guest && screen.album) guestShelf()?.albums?.any { (it.to as? To.Album)?.at == far.at } else null
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
     Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
@@ -153,8 +150,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       Text(far.facts, color = colours.soft)
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
       if (far.songs.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (screen.album && far.saved == null && !guest) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
-        if (saved != null) Press(Glyph.HEART, "Save to your library", { model.keepAlbum(far, !saved) }, Modifier.offset(x = (-12).dp), fill = saved, tint = if (saved) colours.accent else colours.ink, state = if (saved) "On" else "Off")
+        if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
         Press(Glyph.MORE, "More about ${far.title}", ::more, Modifier.offset(x = (-12).dp))
         Spacer(Modifier.weight(1f))
         Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) })

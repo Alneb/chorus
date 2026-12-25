@@ -51,7 +51,7 @@ fun Playlists(lists: Lists) {
   val folders = if (foldered) lists.folders.filter { it.within == here?.id } else emptyList()
   val forMe = remember(lists, foldered) { if (foldered) emptyList() else lists.playlists.filter { it.made } }
   // Also while there are none: the weekly ones are turned on there.
-  val madeToo = forMe.isNotEmpty() || !foldered && !LocalGuest.current
+  val madeToo = forMe.isNotEmpty() || !foldered
   val rows = remember(lists, here, foldered, made) { if (!foldered) lists.playlists.filter { it.made == made } else lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
   val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
   // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
@@ -106,11 +106,11 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
         nav.go(Screen.Aside(Side.RULES, it))
       }
     })
-  }.takeUnless { guest.value },
+  },
   // The server puts it in a folder of its own.
   Choice(Glyph.GLOBE, "Follow a ListenBrainz playlist") {
     menus.ask(Question.Name("Follow a ListenBrainz playlist", "Follow", "", "Address of a public playlist") { followPlaylist(it) { id -> nav.open(Place.Playlist(id)) } })
-  }.takeUnless { guest.value || within != null },
+  }.takeUnless { within != null },
   Choice(Glyph.FOLDER, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
 )
 
