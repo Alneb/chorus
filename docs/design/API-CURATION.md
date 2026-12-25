@@ -126,7 +126,7 @@ ignored. Links inside a library directory are not followed; a library directory 
 | Quiet time before a scan | 3 s | Many changes make one scan |
 | Longest wait | 15 min | A move between disks copies every file before it removes the first. A scan in the middle would take the copies for new files |
 | Check of the watched folders | every 60 s | Finds a folder that was replaced and a disk that was mounted again |
-| Stopping the server | 10 s for the watcher, 8 s for the scan | The server never hangs on them |
+| Stopping the server | 2 s for open answers, then 4 s for scan, watcher and jobs together | A container is killed 10 s after it was told to stop |
 
 - **Scans never overlap.** A change during a scan leads to exactly one more scan.
 - **Lost events are made up for.** When the kernel's event queue overflows, the directory is watched afresh and scanned.

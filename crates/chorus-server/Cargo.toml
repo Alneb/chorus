@@ -24,6 +24,8 @@ anyhow.workspace = true
 chorus-subsonic.workspace = true
 chorus-jellyfin.workspace = true
 hex.workspace = true
+# Names a Last.fm API account without telling its key.
+blake3.workspace = true
 chorus-auth.workspace = true
 chorus-api.workspace = true
 chorus-lb.workspace = true

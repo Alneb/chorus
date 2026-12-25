@@ -45,6 +45,13 @@ async fn mirror_pass(store: &Store) {
     let (_tx, rx) = tokio::sync::watch::channel(settings);
     let background = chorus_services::background::Background::new(store.clone());
     background.start(mirroring(store.clone(), rx));
+    // To its end: one that is told to stop leaves the other playlists out.
+    let ended = async {
+        while background.list().iter().any(|j| j.ended_at.is_none()) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), ended).await.expect("the mirror's pass never ended");
     background.stop().await;
 }
 

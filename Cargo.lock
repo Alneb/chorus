@@ -844,6 +844,7 @@ dependencies = [
  "chorus-wire",
  "flate2",
  "futures-util",
+ "log",
  "reqwest",
  "serde",
  "serde_json",
@@ -911,6 +912,7 @@ version = "0.0.26"
 dependencies = [
  "anyhow",
  "axum",
+ "blake3",
  "chorus-api",
  "chorus-auth",
  "chorus-domain",

@@ -775,17 +775,35 @@ impl Store {
             .collect()
     }
 
+    /// When a source last had nothing to say to this question ([`WriteTx::put_lookup`]).
+    pub async fn found_nothing_at(&self, source: Source, key: &str) -> Result<Option<UnixMs>> {
+        let at: Option<i64> = sqlx::query_scalar(
+            "SELECT looked_up_at FROM lookup_cache WHERE source = ? AND query_key = ? AND outcome = 'not_found'",
+        )
+        .bind(source.as_str())
+        .bind(key)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(at.map(UnixMs))
+    }
+
     /// Every kept record of one kind, every source's.
     pub async fn source_records(&self, kind: RecordKind) -> Result<Vec<(RecordRef, String)>> {
         let name = kind.as_str();
-        let rows =
-            sqlx::query!("SELECT source, external_id, payload FROM source_record WHERE kind = ? ORDER BY id", name)
-                .fetch_all(self.reader())
-                .await?;
+        // The sources are named for the index, which begins with them: without, every record of every kind was read.
+        let sources: Vec<&str> = Source::ALL.iter().map(|s| s.as_str()).collect();
+        let rows: Vec<(String, String, Vec<u8>)> = sqlx::query_as(
+            "SELECT source, external_id, payload FROM source_record
+              WHERE source IN (SELECT value FROM json_each(?)) AND kind = ? ORDER BY id",
+        )
+        .bind(serde_json::Value::from(sources).to_string())
+        .bind(name)
+        .fetch_all(self.reader())
+        .await?;
         rows.into_iter()
-            .map(|r| {
-                let text = crate::packed::unpack(&r.payload).ok_or_else(|| corrupt("source_record", &r.external_id))?;
-                Ok((record_ref(&r.source, name, r.external_id)?, text))
+            .map(|(source, id, payload)| {
+                let text = crate::packed::unpack(&payload).ok_or_else(|| corrupt("source_record", &id))?;
+                Ok((record_ref(&source, name, id)?, text))
             })
             .collect()
     }

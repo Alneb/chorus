@@ -115,14 +115,17 @@ pub async fn scan_dirs_and_relink(
         reports.push(scanner.scan().await?);
         done_dirs.push(root);
     }
-    if stop.is_cancelled() {
-        return Err(ScanError::Stopped.into());
-    }
-    import_playlists(store, &done_dirs).await;
-    let looked = relink_if_library_moved(store).await?;
-    let linked = looked.linked;
-    keep_found(store, &reports, looked).await?;
-    info!(dirs = reports.len(), linked, "scans done");
+    // Every transaction of it is whole, so it ends wherever it is: the listens alone take a minute, and a server
+    // that stopped meanwhile was killed.
+    let after = async {
+        import_playlists(store, &done_dirs).await;
+        let looked = relink_if_library_moved(store).await?;
+        let linked = looked.linked;
+        keep_found(store, &reports, looked).await?;
+        info!(dirs = reports.len(), linked, "scans done");
+        Ok::<_, ScanAndRelinkError>(linked)
+    };
+    let linked = stop.run_until_cancelled(after).await.unwrap_or(Err(ScanError::Stopped.into()))?;
     Ok((reports, linked))
 }
 
@@ -208,7 +211,7 @@ struct Inner {
 
 /// How long [`Scans::stop`] waits: a scan ends between two files or batches, but a merge of
 /// recordings can't be interrupted, and a server must stop anyway.
-const STOP_WAIT: Duration = Duration::from_secs(8);
+const STOP_WAIT: Duration = Duration::from_secs(4);
 
 impl Scans {
     pub fn new(store: Store) -> Self {
@@ -426,6 +429,19 @@ mod tests {
         assert_eq!(store.library_dirs().await.unwrap()[0].files, 2, "nothing swept");
         scan_dirs_and_relink(&store, None, &ears, &CancellationToken::new()).await.unwrap();
         assert_eq!(store.library_dirs().await.unwrap()[0].files, 1, "the next scan sees it gone");
+    }
+
+    /// What follows the files (playlists, listens, what was found) ends too: the server was killed while it waited
+    /// for a minute of it (2026-12-25).
+    #[tokio::test]
+    async fn a_scan_that_is_stopped_after_the_files_ends_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        // Without a directory there are no files to end between: only what follows them is left to hear of it.
+        let stop = CancellationToken::new();
+        stop.cancel();
+        let ended = scan_dirs_and_relink(&store, None, &Ears::default(), &stop).await;
+        assert!(matches!(ended, Err(ScanAndRelinkError::Scan(ScanError::Stopped))), "{ended:?}");
     }
 
     /// SETTINGS.md question 1 (owner, session 012): playlists found by a scan are the oldest

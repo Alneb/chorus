@@ -21,6 +21,8 @@ pub mod listenbrainz;
 pub mod music_map;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
+#[cfg(any(feature = "catalogue", feature = "map"))]
+mod read_only;
 /// Which songs the same people play, from a file.
 #[cfg(feature = "map")]
 pub mod song_map;

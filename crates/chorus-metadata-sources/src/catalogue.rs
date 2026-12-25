@@ -19,7 +19,7 @@ use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, Query, R
 use chorus_metadata::model::{RecordKind, RecordRef, Share, Source};
 use chorus_metadata::neighbours::{Neighbour, SharedSongs};
 use chorus_metadata::normal::{NameKey, Title};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
 
 use document::{Document, Row, album_record, isrc_number, spotify_bytes, spotify_id};
@@ -74,7 +74,7 @@ impl ImageOf {
 impl Catalogue {
     /// Open the file read-only and check its format.
     pub async fn open(path: &Path) -> Result<Self, SourceError> {
-        let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
+        let options = crate::read_only::options(path);
         let db = SqlitePoolOptions::new().max_connections(4).connect_with(options).await.map_err(|e| failed(&e))?;
         let mut c = Self { db, images: false };
         c.images = sqlx::query_scalar::<_, i64>(

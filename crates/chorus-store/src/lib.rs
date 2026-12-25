@@ -410,7 +410,12 @@ impl Store {
             .connect_with(read_only.clone())
             .await?;
         let behind =
-            SqlitePoolOptions::new().max_connections(opts.behind.max(1)).connect_with(read_only.clone()).await?;
+            // The jobs wait for each other by design, at a start above all: nothing to warn of.
+            SqlitePoolOptions::new()
+                .max_connections(opts.behind.max(1))
+                .acquire_slow_level(log::LevelFilter::Debug)
+                .connect_with(read_only.clone())
+                .await?;
 
         let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
             .fetch_one(&reader)

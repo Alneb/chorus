@@ -589,13 +589,14 @@ impl Forwarding {
         Self { stop, tasks: vec![("outbox", outbox), ("now playing", playing)] }
     }
 
-    /// Stop both tasks (waiting up to 10 s each). A delivery cut off mid-request is sent again
+    /// Stop both tasks (waiting up to 4 s). A delivery cut off mid-request is sent again
     /// after its lease.
     pub async fn stop(self) {
         let _ = self.stop.send(true);
+        let until = tokio::time::Instant::now() + Duration::from_secs(4);
         for (name, task) in self.tasks {
-            if tokio::time::timeout(Duration::from_secs(10), task).await.is_err() {
-                warn!(task = name, "did not stop within 10 s; leaving it");
+            if tokio::time::timeout_at(until, task).await.is_err() {
+                warn!(task = name, "did not stop in time: left behind");
             }
         }
     }

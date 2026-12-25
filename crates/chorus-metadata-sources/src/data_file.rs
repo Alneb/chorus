@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{PoisonError, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::SourceError;
 use chorus_metadata::model::Source;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
 
 /// Which file it is: another one put in its place has another time or size.
@@ -52,7 +52,7 @@ impl Kind {
     }
 
     async fn read(self, path: &Path) -> Result<SqlitePool, SourceError> {
-        let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
+        let options = crate::read_only::options(path);
         // All opened now and kept: one opened later would read whatever file lies there by then.
         let pool = SqlitePoolOptions::new().min_connections(self.at_once).max_connections(self.at_once);
         let pool = pool.idle_timeout(None).max_lifetime(None);

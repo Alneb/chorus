@@ -37,7 +37,7 @@ over a day ago and have no genre, then about artists, then about songs: up to 50
 - Its terms allow no lasting copy. What it said is forgotten after 30 days and asked again if still needed, and
   everything goes when the API account is removed.
 - It gives tags only to an API account whose owner has Last.fm Pro. When it refuses, the log says so and chorus asks again
-  a day later, or at once with another account.
+  a day later, also over a restart, or at once with another account or one entered anew.
 - It is sent the names of artists, albums and songs. No person's account is involved.
 
 ## The tables

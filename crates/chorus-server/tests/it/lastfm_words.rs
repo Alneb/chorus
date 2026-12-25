@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use chorus_auth::ServerKey;
+use chorus_auth::seal::Sealer;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_metadata::neighbours::Liked;
@@ -15,11 +17,15 @@ use chorus_server::sinks::SinkConfig;
 use crate::mock::{Mock, ok};
 
 fn asking(m: &Mock, key: Option<&str>, every: Duration) -> LastFmWords {
+    LastFmWords::paced(config(m, key), every)
+}
+
+fn config(m: &Mock, key: Option<&str>) -> Arc<SinkConfig> {
     let url = format!("{}/2.0", m.base);
     let secret = |s: &str| Secret::new(s.to_owned());
     let app = key.map(|k| Arc::new(LastFmApp::new(url.clone(), url.clone(), secret(k), secret("test-shared-secret"))));
     let lastfm = LastFmSlot::new(url.clone(), url, app);
-    LastFmWords::paced(Arc::new(SinkConfig { lb_url: m.base.clone(), lastfm }), every)
+    Arc::new(SinkConfig { lb_url: m.base.clone(), lastfm })
 }
 
 fn untrue() -> Named {
@@ -59,9 +65,20 @@ async fn without_a_key_it_says_so_and_asks_nobody() {
 async fn a_refused_key_rests() {
     let m =
         Mock::start(|_| (StatusCode::FORBIDDEN, Vec::new(), r#"{"error":33,"message":"Pro only"}"#.to_owned())).await;
-    let words = asking(&m, Some("test-api-key"), Duration::ZERO);
+    let (store, dir) = chorus_store::testutil::store().await;
+    let words = asking(&m, Some("test-api-key"), Duration::ZERO).remembering(store.clone());
     assert_eq!(words.words(&untrue()).await.unwrap_err().class, RetryClass::Auth);
     assert_eq!(words.standing(), Standing::Resting);
+
+    // Over a restart too: Last.fm had been asked again, and had refused, at every start. Another key is asked with.
+    let sealer = Sealer::for_sinks(&ServerKey::load_or_create(&dir.path().join("key")).unwrap());
+    let started = async |key: &str| {
+        let config = config(&m, Some(key));
+        config.lastfm.load(&store, &sealer).await.unwrap();
+        LastFmWords::new(config).standing()
+    };
+    assert_eq!(started("test-api-key").await, Standing::Resting);
+    assert_eq!(started("another-key").await, Standing::Ready);
 }
 
 #[tokio::test]
