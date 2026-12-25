@@ -357,7 +357,7 @@ impl Mirrors {
 
     /// The audio of the YouTube video `stream`. Only for what a person plays or downloads.
     pub async fn resolve(&self, stream: &StreamRef) -> Result<Resolved, NoMirror> {
-        self.within(stream, SONG + ALONE_SITE).await
+        self.within(stream, TURN + SONG + ALONE_SITE).await
     }
 
     /// [`Self::resolve`] where YouTube with uploaded cookies is asked next: a slow site isn't waited for.
@@ -378,14 +378,14 @@ impl Mirrors {
         // The songs before this one may have used up the minute, or the sites.
         shut()?;
         lock(&self.pace).count(now(), who);
-        let mut not_here = None;
+        let (first, mut not_here) = (Instant::now(), None);
         for mirror in self.sites().iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
             let left = || most.saturating_sub(began.elapsed());
-            if began.elapsed() > SONG.min(most) {
+            if first.elapsed() > SONG || left().is_zero() {
                 break;
             }
             let mut asked = self.ask_within(mirror, stream, video, left()).await;
-            if matches!(asked, Err(Trouble::Down(_))) && self.alone() && began.elapsed() < QUICK && left() > QUICK {
+            if matches!(asked, Err(Trouble::Down(_))) && self.alone() && first.elapsed() < QUICK && left() > QUICK {
                 tokio::time::sleep(ONCE_MORE_AFTER).await;
                 asked = self.ask_within(mirror, stream, video, left()).await;
             }
