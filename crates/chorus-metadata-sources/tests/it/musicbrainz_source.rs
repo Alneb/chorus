@@ -252,6 +252,25 @@ async fn an_artist_is_asked_for_by_the_id_known() {
     assert_eq!(m.seen()[0].param("query").unwrap(), asked);
 }
 
+/// The search of albums knows no other names of an artist; that of artists does.
+#[tokio::test]
+async fn an_artist_is_found_by_any_of_their_names() {
+    let m = Mock::start(|_| {
+        ok(&format!(
+            r#"{{"count":1,"offset":0,"artists":[{{"id":"{ID}","type":"Person","score":100,"name":"加藤花",
+              "sort-name":"Kato, Hana","aliases":[{{"sort-name":"Kato, Hana","name":"Hana Kato","locale":"en"}}]}}]}}"#
+        ))
+    })
+    .await;
+    let facts = Facts { title: Some("Hana Kato".into()), ..Facts::default() };
+    let q = Query { kind: RecordKind::Artist, facts, tracks: Vec::new(), partial: false };
+    let found = source(&m).candidates(&q, 5).await.unwrap();
+    assert_eq!(m.seen()[0].path, "/ws/2/artist");
+    assert_eq!(m.seen()[0].param("query").unwrap(), r#"alias:"Hana Kato" OR artist:"Hana Kato""#);
+    assert_eq!((found.len(), found[0].facts.title.as_deref()), (1, Some("加藤花")));
+    assert_eq!(found[0].values(FieldId::Artist(ArtistField::Alias)).collect::<Vec<_>>(), ["Hana Kato"]);
+}
+
 /// G-483: a disc id is on several releases; the disc's own barcode decides, else the official one with a cover.
 #[tokio::test]
 async fn an_audio_cd_is_found_by_its_disc_id() {

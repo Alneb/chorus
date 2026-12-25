@@ -40,6 +40,8 @@ struct Scripted {
     of_another: bool,
     /// What that somebody's own record says they are called too.
     called: Option<&'static str>,
+    /// The search finds the album by its artist's id only.
+    by_artist_id: bool,
     /// The question by our tracks' ids finds this many collections, never the album.
     collections: u32,
 }
@@ -122,7 +124,9 @@ impl MetadataSource for Scripted {
         Source::MusicBrainz
     }
     fn capabilities(&self) -> Capabilities {
-        Capabilities { kinds: &[RecordKind::Release], by_isrc: false, by_barcode: false, text_search: true }
+        let kinds: &'static [RecordKind] =
+            if self.by_artist_id { &[RecordKind::Release, RecordKind::Artist] } else { &[RecordKind::Release] };
+        Capabilities { kinds, by_isrc: false, by_barcode: false, text_search: true }
     }
     async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
         self.answer()?;
@@ -139,6 +143,12 @@ impl MetadataSource for Scripted {
     async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
         self.answer()?;
         self.searched.fetch_add(1, Ordering::Relaxed);
+        if q.kind == RecordKind::Artist {
+            return Ok(vec![self.artist()]);
+        }
+        if self.by_artist_id && q.facts.artist_mbids != [A] {
+            return Ok(vec![]);
+        }
         if self.collections > 0 && !q.tracks.is_empty() {
             let id = |n| format!("55555555-5555-4555-8555-{n:012}");
             return Ok((0..self.collections).map(|n| self.collection(&id(n))).collect());
@@ -148,6 +158,9 @@ impl MetadataSource for Scripted {
     async fn candidates_of_any(&self, _: &[Query]) -> Result<Option<Vec<Record>>, SourceError> {
         self.answer()?;
         self.together.fetch_add(1, Ordering::Relaxed);
+        if self.by_artist_id {
+            return Ok(Some(vec![]));
+        }
         Ok(Some(vec![Record { tracks: vec![], ..self.album() }]))
     }
 }
@@ -281,6 +294,27 @@ async fn an_artist_of_another_name_there_is_known_by_their_own_record() {
         assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 1 - linked), "{called}: {r:?}");
         let artist = store.source_links(EntityKind::Artist, 1).await.unwrap();
         assert_eq!(artist.first().map(|l| l.link.record.external_id()), (linked == 1).then_some(A), "{called}");
+    }
+}
+
+/// The search knows an album only by the name MusicBrainz writes its artist in: who else is called as ours is asked
+/// once, and the album found by their id. Nobody of our name is asked for twice.
+#[tokio::test]
+async fn an_album_is_found_by_an_artist_of_another_name_there() {
+    for (called, linked) in [("burial", 1), ("Burials", 0)] {
+        let (_, _, store, _dir) = setup(vec![]).await;
+        let source = Arc::new(Scripted {
+            tracks: same(),
+            of_another: true,
+            called: Some(called),
+            by_artist_id: true,
+            ..Scripted::default()
+        });
+        let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{called}: {r:?}");
+        let kept = store.lookup_is_kept(Source::MusicBrainz, "called:burial").await.unwrap();
+        assert_eq!(kept, linked == 0, "{called}: only a name nobody has is remembered");
     }
 }
 

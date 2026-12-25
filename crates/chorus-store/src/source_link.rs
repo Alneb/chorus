@@ -730,6 +730,19 @@ pub struct SourceCounts {
 }
 
 impl Store {
+    /// Whether what `source` answered to this question still holds: it isn't to be asked again yet.
+    pub async fn lookup_is_kept(&self, source: Source, key: &str) -> Result<bool> {
+        let kept = sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM lookup_cache WHERE source = ? AND query_key = ? AND (outcome <> 'not_found' OR check_again_at > ?)",
+        )
+        .bind(source.as_str())
+        .bind(key)
+        .bind(crate::now().0)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(kept.is_some())
+    }
+
     /// Links, refusals, kept records and open questions per source.
     pub async fn source_counts(&self) -> Result<Vec<SourceCounts>> {
         let rows = sqlx::query!(

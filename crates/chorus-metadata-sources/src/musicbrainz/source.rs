@@ -10,7 +10,7 @@ use chorus_metadata::rules::album_title::album_title;
 use chorus_providers::http::ProviderError;
 
 use super::document::{
-    Artist, DiscPage, DiscRelease, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage,
+    Artist, ArtistPage, DiscPage, DiscRelease, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage,
 };
 use super::ties::{artist_ties, recording_ties};
 use super::{MAX_PAGE, MusicBrainz, any_of, is_whole, phrase};
@@ -79,6 +79,12 @@ impl MetadataSource for MusicBrainz {
         if query.kind == RecordKind::Recording {
             return match recording_query(&query.facts) {
                 Some(q) => self.find_recordings(&q, limit).await,
+                None => Ok(Vec::new()),
+            };
+        }
+        if query.kind == RecordKind::Artist {
+            return match query.facts.title.as_deref() {
+                Some(name) => self.find_artists(name, limit).await,
                 None => Ok(Vec::new()),
             };
         }
@@ -282,6 +288,15 @@ impl MusicBrainz {
     async fn find_releases(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
         let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
         Ok(self.releases_page(query, limit).await?.releases.into_iter().filter_map(Release::record).collect())
+    }
+
+    /// The artists called so, by any of their names.
+    async fn find_artists(&self, name: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+        let query = format!("alias:{n} OR artist:{n}", n = phrase(name));
+        let page: ArtistPage =
+            super::parse(&self.find("artist", &query, limit).await.map_err(failed)?).map_err(failed)?;
+        Ok(page.artists.into_iter().filter_map(Artist::record).collect())
     }
 
     async fn releases_page(&self, query: &str, limit: u32) -> Result<ReleasePage, SourceError> {
