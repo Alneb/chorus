@@ -226,8 +226,7 @@ impl Worker {
             r = news.reach.changed() => {
                 r.ok()?;
                 if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
-                    self.paused = None;
-                    self.guest = None;
+                    self.server_is_back();
                 }
             }
             () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
@@ -236,6 +235,14 @@ impl Worker {
             }
         }
         Some(false)
+    }
+
+    /// What broke off with the connection goes on at once. A song its service refuses has the rest of its time.
+    fn server_is_back(&mut self) {
+        self.paused = None;
+        self.guest = None;
+        let soon = Instant::now() + PAUSE;
+        self.waiting.retain(|_, until| *until > soon);
     }
 
     /// Match the table with the directory: a row without its file, and a file without its row
@@ -719,6 +726,21 @@ mod tests {
         w.paused = None;
         w.finished(songs[3], answers("")).await;
         assert!(w.paused.is_some() && !w.waiting.contains_key(&songs[3]));
+    }
+
+    /// A phone back from a tunnel waited out the minute of the song that broke off in it.
+    #[tokio::test]
+    async fn a_song_that_broke_off_goes_on_when_the_server_is_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = worker(dir.path()).await;
+        let [cut, refused] = [1, 2].map(TrackUid::from_u128);
+        w.finished(cut, Err(DownloadError::Cut)).await;
+        let message = "YouTube refuses this song".to_owned();
+        let failure = Failure::Status { status: StatusCode::BAD_GATEWAY, message, retry_after: None };
+        w.finished(refused, Err(DownloadError::Api(failure))).await;
+        assert_eq!(w.waiting.len(), 2);
+        w.server_is_back();
+        assert!(!w.waiting.contains_key(&cut) && w.waiting.contains_key(&refused));
     }
 
     /// A phone that played with its screen off counted all its kept songs anew every second.
