@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -28,6 +27,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
+use crate::latest::Starts;
 use crate::orders::{self, Orders};
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
@@ -68,8 +68,8 @@ pub struct Live {
     listener: Arc<dyn Listener>,
     asks: mpsc::UnboundedSender<Ask>,
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
-    /// Moves when a list is started: an older one still being looked for stops.
-    pub started: Arc<AtomicU64>,
+    /// Tells a list or radio still being looked for that another was started.
+    pub starts: Starts,
     /// What the server downloads now, and how far it is in percent when that is known.
     pub arriving: Arc<Mutex<Option<Arriving>>>,
     /// When what was played was read last.
@@ -101,7 +101,7 @@ impl Live {
             listener,
             asks,
             tasks: Arc::default(),
-            started: Arc::default(),
+            starts: Starts::default(),
             arriving: Arc::default(),
             heard_at: Arc::default(),
             rest: Rest::default(),

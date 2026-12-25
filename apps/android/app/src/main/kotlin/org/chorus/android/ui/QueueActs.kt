@@ -58,15 +58,13 @@ fun Model.save(album: Far, then: () -> Unit) = attempt {
 }
 
 /** Play a radio around this song, album, artist, playlist or genre. */
-fun Model.radio(place: Place) = slowly("Looking for songs near it…") { said.value = begun(core.startRadio(place)) }
+fun Model.radio(place: Place) = slowly("Looking for songs near it…") { said.value = core.startRadio(place) }
 
 /** Play a radio among artists who belong together, an area of the map. */
-fun Model.radioAmong(artists: List<String>) = slowly("Looking for songs near them…") { said.value = begun(core.radioAmong(artists)) }
-
-private fun begun(around: String?): String = around?.let { "Radio: $it" } ?: "Too little is known around it for a radio."
+fun Model.radioAmong(artists: List<String>) = slowly("Looking for songs near them…") { said.value = core.radioAmong(artists) }
 
 /** Play a radio of music that is new to them, from every side of their taste. */
-fun Model.somethingNew() = slowly("Looking for something new…") { said.value = "Radio: ${core.somethingNew()}" }
+fun Model.somethingNew() = slowly("Looking for something new…") { said.value = core.somethingNew() }
 
 /** Into the queue, and a word that it is. */
 fun Model.enqueue(place: Place, next: Boolean, name: String) {

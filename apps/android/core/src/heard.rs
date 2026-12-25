@@ -141,8 +141,12 @@ impl Chorus {
     pub async fn take_app(self: Arc<Self>, device: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let device = device.parse().map_err(Trouble::of)?;
+        let start = live.starts.begin();
         self.on_core(async move {
             let taken = live.session.client.api().take_app(device).await.map_err(Trouble::of)?;
+            if !start.is_last() {
+                return Ok(());
+            }
             let queue = live.snapshots.borrow().queue.clone();
             let away = now::elsewhere(&live.snapshots.borrow(), &live.connect.borrow());
             let at = usize::try_from(taken.start).ok();

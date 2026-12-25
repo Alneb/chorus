@@ -63,7 +63,10 @@ fun Model.play(listen: Listen) {
   if (song != null) return play(Place.Song(song.id))
   said.value = "Looking for ${listen.title}…"
   attempt {
+    val start = core.looksFor()
     val found = core.findListen(listen.key)
+    // Something else was started before it was found.
+    if (!core.stillWanted(start)) return@attempt
     val problem = found?.let { core.play(Place.Song(it.song), null, false) }
     said.value = when {
       problem != null -> problem

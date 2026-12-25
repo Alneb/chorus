@@ -40,6 +40,7 @@ mod heard;
 mod holes;
 mod imports;
 mod kept;
+mod latest;
 mod listed;
 mod listen;
 mod listenbrainz;

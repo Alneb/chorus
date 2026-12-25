@@ -303,6 +303,7 @@ impl Chorus {
         let (list, at) = steer::fitting(&live, list, at, shuffled);
         let begun = steer::begin(&live, &list.tracks, at, shuffled);
         if !begun.nothing {
+            live.starts.begin();
             let at = begun.at.or_else(|| steer::opens(&live, &queue, &list.tracks, wanted));
             live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, at, wanted)));
         }

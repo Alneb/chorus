@@ -22,6 +22,7 @@ import { turned } from "../undoing";
 import { giving } from "../giving.svelte";
 import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
+import { begun } from "../player/latest";
 import { add, create, createSmart, move, remove } from "../playlists";
 import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
@@ -302,7 +303,10 @@ async function playAll(s: Subject, how: "play" | "shuffle" | "playNext" | "enque
     s.start();
     return;
   }
+  const starts = how === "play" || how === "shuffle";
+  const still = starts ? begun() : undefined;
   const ids = (await tracksOf(s)).map((t) => t.id);
+  if (still?.() === false) return;
   if (ids.length === 0) {
     notices.say("Nothing here can be played yet.");
     return;
@@ -320,15 +324,18 @@ async function playRadio(s: Subject): Promise<void> {
 
 /** A radio around a song, album, artist, playlist or genre, or without one of new music: the server keeps it going. */
 export async function playRadioAround(item?: string): Promise<void> {
-  begin(await startRadio(item));
+  await begin(startRadio(item));
 }
 
 /** A radio among artists who belong together, an area of the map. */
 export async function playRadioAmong(artists: Schemas["ArtistUid"][]): Promise<void> {
-  begin(await startRadioAmong(artists));
+  await begin(startRadioAmong(artists));
 }
 
-function begin({ of, tracks }: Schemas["RadioPlan"]): void {
+async function begin(plan: Promise<Schemas["RadioPlan"]>): Promise<void> {
+  const still = begun();
+  const { of, tracks } = await plan;
+  if (!still()) return;
   player.radio(tracks);
   notices.say(`Radio: ${of.name}`);
 }

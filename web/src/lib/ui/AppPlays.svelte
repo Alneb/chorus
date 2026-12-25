@@ -5,6 +5,7 @@
   import { clock } from "../format";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
+  import { begun } from "../player/latest";
   import Beat from "./Beat.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -18,8 +19,9 @@
   $effect(() => apps.watch());
   const steer = (order: Parameters<typeof apps.steer>[1]): void => { notices.attempt(apps.steer(app, order)); };
   async function goOn(): Promise<void> {
+    const still = begun();
     const q = await apps.take(app.device);
-    player.play(q.source, q.tracks, q.start, q.position_ms);
+    if (still()) player.play(q.source, q.tracks, q.start, q.position_ms);
     apps.open = false;
   }
 </script>

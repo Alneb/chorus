@@ -7,6 +7,7 @@
   import { notices } from "../lib/notices.svelte";
   import { offline } from "../lib/offline.svelte";
   import { player } from "../lib/player";
+  import { begun } from "../lib/player/latest";
   import { prefs } from "../lib/prefs.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -73,8 +74,9 @@
       player.play({ kind: "library" }, shuffled(shown.map((t) => t.id)));
       return;
     }
+    const still = begun();
     const all = await everything();
-    player.play(all.from, all.tracks);
+    if (still()) player.play(all.from, all.tracks);
   }
   function shuffled<T>(of: readonly T[]): T[] {
     return of.map((v) => ({ v, at: Math.random() })).toSorted((a, b) => a.at - b.at).map(({ v }) => v);
