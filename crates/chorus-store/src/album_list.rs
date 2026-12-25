@@ -48,6 +48,8 @@ pub struct ListedSong {
     /// `provider:key` of its stream, when a provider listed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
 }
 
 impl ListedSong {
@@ -565,6 +567,7 @@ mod tests {
             year: None,
             duration: Some(chorus_domain::time::DurationMs(420_000)),
             place: crate::TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();

@@ -380,6 +380,7 @@ mod tests {
                 people: Vec::new(),
                 genres: Vec::new(),
             },
+            explicit: false,
         }
     }
 

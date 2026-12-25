@@ -7,6 +7,7 @@
   import Cover from "./Cover.svelte";
   import { isGap, type Gap } from "./gap";
   import Heart from "./Heart.svelte";
+  import Explicit from "./Explicit.svelte";
   import Guess from "./Guess.svelte";
   import Icon from "./Icon.svelte";
   import Latin from "./Latin.svelte";
@@ -60,6 +61,7 @@
 <span class="names">
   <span class="first">
     <To to={songTo(t.recording)} cut><b class="title"><Title text={t.title} /></b></To>
+    <Explicit of={t.explicit} />
     {#if !has("format")}<Source streamed={t.streamed} also={t.also_streams} track={t.id} />{/if}
   </span>
   {#if has("artist") || has("cover")}

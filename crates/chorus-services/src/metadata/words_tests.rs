@@ -234,6 +234,7 @@ async fn a_song_page_that_was_read_gives_its_tags() {
         year: None,
         duration: None,
         place: TrackPlace::default(),
+        explicit: false,
     };
     let mut tx = store.write().await.unwrap();
     let made = tx.materialise_stream(&stream).await.unwrap();

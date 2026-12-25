@@ -184,6 +184,7 @@ mod tests {
             duration_ms: None,
             codec: Codec::Opus,
             codec_known: true,
+            explicit: false,
             bitrate_kbps: None,
             streamed: None,
             also_streams: None,

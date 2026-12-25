@@ -170,6 +170,7 @@ fn file(path: &str, title: &str, track: u32, bitrate: u32) -> NewLocalFile {
             people: Vec::new(),
             genres: Vec::new(),
         },
+        explicit: false,
     }
 }
 

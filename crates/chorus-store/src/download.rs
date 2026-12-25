@@ -566,6 +566,7 @@ mod tests {
                 year: None,
                 duration: None,
                 place: crate::TrackPlace::default(),
+                explicit: false,
             })
             .await
             .unwrap()

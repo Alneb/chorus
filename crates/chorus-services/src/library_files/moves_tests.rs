@@ -100,6 +100,7 @@ impl Bench {
             year: None,
             duration: None,
             place: TrackPlace::default(),
+            explicit: false,
         };
         let song = tx.materialise_stream(&stream).await.unwrap().recording;
         assert_eq!(tx.ask_downloads(self.user, &[song], None).await.unwrap(), 1);

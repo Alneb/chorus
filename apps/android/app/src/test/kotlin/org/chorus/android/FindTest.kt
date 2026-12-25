@@ -8,7 +8,7 @@ import uniffi.chorus.Own
 import uniffi.chorus.Song
 
 class FindTest {
-  private val song = Song("1", "Canción de cuna", "Björk & Co", "Todo", null, null, null, null, 1000u, false, false, null, null, Own.NO, false, null, false, 0u, false, "", false)
+  private val song = Song("1", "Canción de cuna", "Björk & Co", "Todo", null, null, null, null, 1000u, false, false, null, null, false, Own.NO, false, null, false, 0u, false, "", false)
 
   @Test fun everyWordCountsAndAccentsDont() {
     assertEquals(listOf(true, true, true, false), listOf("", "cancion bjork", "TODO cun", "cancion rock").map { hasWords(it, song) })

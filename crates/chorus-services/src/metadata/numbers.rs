@@ -39,6 +39,7 @@ fn songs_of(r: &Record) -> Vec<ListedSong> {
                 isrcs: t.isrcs.clone(),
                 mbid: t.mbid.clone().filter(|_| r.reference.source == Source::MusicBrainz),
                 stream: None,
+                explicit: false,
             })
         })
         .collect()

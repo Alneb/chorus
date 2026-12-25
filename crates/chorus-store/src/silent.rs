@@ -135,6 +135,7 @@ mod tests {
             year: None,
             duration: hints.duration_ms.map(DurationMs),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         let placed = tx.stream_known(&stream, song).await.unwrap();

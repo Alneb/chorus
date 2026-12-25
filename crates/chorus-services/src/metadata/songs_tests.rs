@@ -103,6 +103,7 @@ async fn streamed(store: &Store, id: &str, title: &str) -> i64 {
         year: None,
         duration: Some(DurationMs(115_000)),
         place: TrackPlace::default(),
+        explicit: false,
     })
     .await
     .unwrap();

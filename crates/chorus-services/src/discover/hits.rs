@@ -56,6 +56,9 @@ struct Claims {
     /// The ISRC the service tells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     r: Option<Isrc>,
+    /// The service marks it as explicit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    e: bool,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -114,6 +117,7 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         o: false,
         g: h.pages.clone(),
         r: h.isrc.clone(),
+        e: h.explicit,
         i: now.0,
     })
 }
@@ -145,7 +149,7 @@ pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
                 duration_ms: c.d,
                 year: c.y,
                 thumbnail: c.p,
-                explicit: false,
+                explicit: c.e,
                 isrc: c.r,
                 album_type: None,
                 plays: None,
@@ -168,6 +172,7 @@ pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
         year: claims.y,
         duration: claims.d.map(DurationMs),
         place: TrackPlace { disc: claims.c, number: claims.n },
+        explicit: claims.e,
     })
 }
 

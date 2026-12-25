@@ -176,6 +176,8 @@ pub struct FullTrack {
     pub title: String,
     pub artists: Vec<String>,
     pub duration_ms: Option<u64>,
+    /// Marked as explicit by its service, or by its file here [G-307].
+    pub explicit: bool,
     pub play: PlayWith,
 }
 
@@ -542,7 +544,10 @@ impl Whole<'_> {
                 (None, Some(id)) => PlayWith::Hit(id),
                 (None, None) => PlayWith::Find(self.wanted(song, listed)),
             };
-            tracks.push((i, full_track(song, listed, play)));
+            // The list tells of its own stream; a file here tells for itself.
+            let file = matches!(&play, PlayWith::Ours(row) if !matches!(row.source, RowSource::Stream(_)));
+            let marked = !file && hit.as_ref().is_some_and(|h| h.explicit);
+            tracks.push((i, full_track(song, listed, marked, play)));
         }
         tracks
     }
@@ -567,8 +572,8 @@ impl Whole<'_> {
         elsewhere.retain(|song| here.rows.values().any(|row| row.recording == *song));
         let left = facts.iter().zip(songs).filter_map(|(song, mine)| match mine? {
             Mine::Plays(row) if elsewhere.contains(&row.recording) => None,
-            Mine::Plays(row) => Some(full_track(song, listed, PlayWith::Ours(row))),
-            Mine::Gone => Some(full_track(song, listed, PlayWith::Find(self.wanted(song, listed)))),
+            Mine::Plays(row) => Some(full_track(song, listed, false, PlayWith::Ours(row))),
+            Mine::Gone => Some(full_track(song, listed, false, PlayWith::Find(self.wanted(song, listed)))),
             Mine::Hidden => None,
         });
         left.collect()
@@ -670,7 +675,7 @@ impl Whole<'_> {
 }
 
 /// A row of an album's page.
-fn full_track(song: &Facts, listed: &Listed, play: PlayWith) -> FullTrack {
+fn full_track(song: &Facts, listed: &Listed, marked: bool, play: PlayWith) -> FullTrack {
     let main = || listed.artists.first().map(|a| a.0.clone()).into_iter().collect();
     FullTrack {
         disc: song.disc,
@@ -678,6 +683,7 @@ fn full_track(song: &Facts, listed: &Listed, play: PlayWith) -> FullTrack {
         title: song.title.clone().unwrap_or_default(),
         artists: if song.artists.is_empty() { main() } else { song.artists.clone() },
         duration_ms: song.length.map(|l| l.ms),
+        explicit: marked || matches!(&play, PlayWith::Ours(row) if row.explicit),
         play,
     }
 }
@@ -767,7 +773,7 @@ impl Listed {
                     duration_ms: s.ms,
                     year: ours.date.map(PartialDate::year),
                     thumbnail: None,
-                    explicit: false,
+                    explicit: s.explicit,
                     isrc: None,
                     album_type: None,
                     plays: None,
@@ -802,6 +808,7 @@ impl Listed {
                 artists: f.artists.clone(),
                 ms: f.length.map(|l| l.ms),
                 stream,
+                explicit: hit.as_ref().is_some_and(|h| h.explicit),
                 ..ListedSong::default()
             })
         });
@@ -902,6 +909,7 @@ mod tests {
                 year: Some(2024),
                 duration: Some(DurationMs(secs * 1000)),
                 place: TrackPlace { disc: Some(1), number: Some(n) },
+                explicit: false,
             };
             crate::services::write(&store, async |tx| tx.materialise_stream(&stream).await).await.unwrap();
         }

@@ -51,6 +51,7 @@ pub(crate) fn track(n: u32) -> NewLocalFile {
             people: Vec::new(),
             genres: Vec::new(),
         },
+        explicit: false,
     }
 }
 

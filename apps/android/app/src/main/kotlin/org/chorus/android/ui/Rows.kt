@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -157,6 +158,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
     },
   ) {
     if (song.loved) Drawn(Glyph.HEART, "Loved", fill = true, size = 15.dp, tint = colours.accent)
+    if (song.explicit) Explicit()
     From(song)
     if (doubt == null) Text(said, style = Type.number, color = colours.soft)
     else Box(
@@ -165,6 +167,16 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
     ) { Text("?", Modifier.clearAndSetSemantics { contentDescription = "${song.title} is the best guess" }, style = Type.strong, color = colours.accent) }
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song, more) }, size = 20.dp, tint = colours.soft)
   } }
+}
+
+/** The mark of a song its service, or its file, calls explicit. */
+@Composable
+fun Explicit() {
+  val colours = LocalColours.current
+  Box(
+    Modifier.size(15.dp).background(colours.soft.copy(alpha = 0.22f), RoundedCornerShape(3.dp)).clearAndSetSemantics { contentDescription = "Explicit" },
+    Alignment.Center,
+  ) { Text("E", style = Type.strong.copy(fontSize = 10.sp, lineHeight = 10.sp), color = colours.soft) }
 }
 
 /** Where a song plays from: kept on this phone, and a file on the server or a streaming service. */

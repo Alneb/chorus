@@ -233,6 +233,8 @@ pub struct Child {
     starred: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     user_rating: Option<u8>,
+    /// OpenSubsonic: "explicit"; empty where nobody says so [G-307].
+    explicit_status: &'static str,
 }
 
 /// MIME type of a codec as stored (Opus and Vorbis live in Ogg containers).
@@ -307,6 +309,7 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         is_video: false,
         starred: starred(st.tracks.get(&t.id)),
         user_rating: st.track_ratings.get(&t.id).map(|s| s.get()),
+        explicit_status: if t.explicit { "explicit" } else { "" },
     }
 }
 
@@ -340,6 +343,7 @@ pub fn found(s: &FoundSong) -> Child {
         is_video: false,
         starred: None,
         user_rating: None,
+        explicit_status: if s.explicit { "explicit" } else { "" },
     }
 }
 

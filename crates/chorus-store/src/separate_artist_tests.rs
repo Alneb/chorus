@@ -27,6 +27,7 @@ fn stream(album: Option<&str>, n: u32, title: &str) -> NewStream {
         year: None,
         duration: Some(DurationMs(250_000)),
         place: crate::TrackPlace { disc: Some(1), number: Some(n) },
+        explicit: false,
     }
 }
 

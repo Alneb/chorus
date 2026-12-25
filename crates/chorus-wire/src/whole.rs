@@ -29,6 +29,9 @@ pub struct FullTrackDto {
     pub title: String,
     pub artists: Vec<String>,
     pub duration_ms: Option<u64>,
+    /// As a song's own `explicit`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     pub play: PlayWithDto,
     /// Its own cover, where the list is of songs of many albums.
     #[serde(default)]

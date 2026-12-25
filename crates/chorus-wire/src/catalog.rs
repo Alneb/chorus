@@ -146,6 +146,9 @@ pub struct EditionTrackDto {
     /// `false`: its file is gone and no stream of it is known.
     #[serde(default = "yes")]
     pub playable: bool,
+    /// What plays is marked as explicit [G-307].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     /// The provider it streams from; absent when a file here plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streamed: Option<ProviderId>,
@@ -299,7 +302,7 @@ pub struct RecordingPage {
 }
 
 /// One copy of a recording: a row of the format selector.
-#[allow(clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them")]
+#[allow(clippy::struct_excessive_bools, reason = "independent facts of a copy, as the API names them")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CopyDto {
@@ -311,6 +314,9 @@ pub struct CopyDto {
     /// provider's usual codec, a guess).
     #[serde(default = "yes")]
     pub codec_known: bool,
+    /// Marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     pub lossless: bool,
     pub bitrate_kbps: Option<u32>,
     pub sample_rate: Option<u32>,

@@ -98,6 +98,7 @@ fn song_dto(state: &ApiState, urls: &Urls, t: FullTrack, cover_url: Option<Strin
         title: t.title,
         artists: t.artists,
         duration_ms: t.duration_ms,
+        explicit: t.explicit,
         play,
         cover_url,
         because: None,

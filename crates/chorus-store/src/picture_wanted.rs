@@ -263,6 +263,7 @@ mod tests {
             year: None,
             duration: None,
             place: crate::TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         tx.materialise_stream(&new).await.unwrap();

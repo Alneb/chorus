@@ -77,6 +77,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(119_000)),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let pages = [(who.to_owned(), page.to_owned())];
         let mut tx = store.write().await.unwrap();
@@ -99,6 +100,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(200_000)),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         tx.materialise_stream(&old("aaaaaaaaaaa", "kensuke ushio")).await.unwrap();

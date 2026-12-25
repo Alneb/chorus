@@ -98,6 +98,7 @@ fn stream(title: &str) -> NewStream {
         year: None,
         duration: Some(DurationMs(201_000)),
         place: TrackPlace::default(),
+        explicit: false,
     }
 }
 

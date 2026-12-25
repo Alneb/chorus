@@ -40,6 +40,8 @@ pub struct NewStream {
     pub year: Option<i32>,
     pub duration: Option<DurationMs>,
     pub place: TrackPlace,
+    /// Its provider marks it as explicit [G-307].
+    pub explicit: bool,
 }
 
 /// Where an album's list has the song; unknown for a search's rows.
@@ -125,6 +127,9 @@ impl WriteTx {
         let read = self.read_stream_credit(s).await?;
         let s: &NewStream = &read;
         if let Some(known) = self.stream_copy(&s.stream).await? {
+            if s.explicit {
+                self.mark_explicit(&known).await?;
+            }
             let track = self.onto_listed(s, known.track, false, listed).await?;
             self.number_stream(s, track).await?;
             return Ok(Materialised { track, ..known });
@@ -590,6 +595,19 @@ impl WriteTx {
         Ok(sqlx::query_scalar!("SELECT uuid FROM recording WHERE id = ?", raw).fetch_one(self.conn()).await?)
     }
 
+    /// A stream that is here already turned out to be marked as explicit. A mark is never taken back: a row without one
+    /// is mostly one of a list that doesn't tell.
+    async fn mark_explicit(&mut self, known: &Materialised) -> Result<()> {
+        let copy = known.copy.raw();
+        let done = sqlx::query!("UPDATE copy SET explicit = 1 WHERE id = ? AND explicit = 0", copy)
+            .execute(self.conn())
+            .await?;
+        if done.rows_affected() > 0 {
+            self.record(Change::Assets { recording: known.recording });
+        }
+        Ok(())
+    }
+
     pub(crate) async fn stream_copy(&mut self, stream: &StreamRef) -> Result<Option<Materialised>> {
         stream_copy(self.conn(), stream).await
     }
@@ -609,8 +627,8 @@ impl WriteTx {
         let duration = s.duration.and_then(|d| i64::try_from(d.0).ok());
         let now = self.now().0;
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, codec_known, duration_ms, added_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, codec_known, duration_ms, added_at, explicit)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             rec,
             track,
@@ -620,7 +638,8 @@ impl WriteTx {
             provenance,
             codec,
             duration,
-            now
+            now,
+            s.explicit
         )
         .fetch_one(self.conn())
         .await?;
@@ -705,6 +724,7 @@ fn upload(provider: &str, key: &str, title: String, artist: String, duration_ms:
         year: None,
         duration: duration_ms.and_then(|d| u64::try_from(d).ok()).map(DurationMs),
         place: TrackPlace::default(),
+        explicit: false,
     })
 }
 

@@ -62,6 +62,9 @@ pub struct TrackDto {
     /// is its provider's usual one (a guess), so a client should not state it as fact.
     #[serde(default = "codec_known")]
     pub codec_known: bool,
+    /// What plays is marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     pub bitrate_kbps: Option<u32>,
     /// The provider it streams from; absent when a file here plays. Only such a track may have
     /// parts to skip (`GET /api/library/tracks/{id}/skips`).

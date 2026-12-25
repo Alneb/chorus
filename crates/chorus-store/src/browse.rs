@@ -94,6 +94,8 @@ pub struct TrackRow {
     /// The codec was read from the stream (`false`: the provider's usual codec, until it plays).
     pub codec_known: bool,
     pub bitrate_kbps: Option<u32>,
+    /// What plays is marked as explicit [G-307].
+    pub explicit: bool,
     pub loudness: Option<Loudness>,
     pub source: RowSource,
     /// The strongest first (at most five).
@@ -409,7 +411,7 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      c.codec AS "codec!: String", c.codec_known AS "codec_known!: i64", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
+                      c.codec AS "codec!: String", c.codec_known AS "codec_known!: i64", c.explicit AS "explicit!: bool", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
                       (SELECT o.provider FROM copy o WHERE o.recording_id = t.recording_id AND o.kind = 'remote' AND o.playable = 1
                        ORDER BY o.pick_rank DESC, o.id LIMIT 1) AS "streams?: String"
                FROM track t
@@ -445,6 +447,7 @@ impl Store {
                 duration_ms: r.duration_ms.map(u64_of),
                 codec: codec_of(r.codec)?,
                 codec_known: r.codec_known != 0,
+                explicit: r.explicit,
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
                 loudness: crate::loudness::loudness_of(r.loudness)?,
                 source: match (r.path, r.provider) {

@@ -85,6 +85,7 @@ pub async fn repair(store: &Store) -> Result<u32> {
             year: None,
             duration: s.duration,
             place: TrackPlace::default(),
+            explicit: false,
         };
         let moved = crate::services::write(store, async |tx| tx.replace_stream(&new).await).await?;
         done += u32::from(moved.is_some());
@@ -180,6 +181,7 @@ mod tests {
             year: None,
             duration: Some(chorus_domain::time::DurationMs(201_000)),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         let mut kept = Vec::new();

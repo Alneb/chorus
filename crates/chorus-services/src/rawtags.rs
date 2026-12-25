@@ -70,6 +70,8 @@ pub struct RawRead {
     pub lyrics: Vec<EmbeddedLyrics>,
     /// The CUE sheet in a `CUESHEET` field: the songs of a file that is a whole album.
     pub cue_sheet: Option<String>,
+    /// The file is marked as explicit [G-307].
+    pub explicit: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -266,6 +268,9 @@ const UNMAPPED: [(&str, ItemKey); 3] = [
     ("DATE", ItemKey::RecordingDate),
 ];
 
+/// The fields that rate a song, `rtng` being MP4's own: 1 and 4 say explicit, 2 a cleaned version.
+const ADVISORY: [&str; 3] = ["ITUNESADVISORY", "rtng", "----:com.apple.iTunes:ITUNESADVISORY"];
+
 /// `tagged`, its main tag completed with the [`UNMAPPED`] fields it has no value for.
 fn with_unmapped(mut tagged: TaggedFile, raw: &RawTags) -> TaggedFile {
     let tag = if tagged.primary_tag().is_some() { tagged.primary_tag_mut() } else { tagged.first_tag_mut() };
@@ -324,7 +329,8 @@ impl RawTags {
         let hash = *blake3::hash(json.as_bytes()).as_bytes();
         let lyrics = lyrics_of(&mut self);
         let cue_sheet = self.named("CUESHEET").next().cloned();
-        Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics, cue_sheet })
+        let explicit = ADVISORY.iter().any(|name| self.named(name).any(|v| matches!(v.trim(), "1" | "4")));
+        Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics, cue_sheet, explicit })
     }
 }
 
@@ -591,6 +597,26 @@ mod tests {
         mp4(&mut raw, Some(&ilst));
         let json = serde_json::to_string(&raw).unwrap();
         assert!(json.contains(r#""key":"©nam""#), "{json}");
+    }
+
+    /// 1 and 4 say so in MP4's own field and in everybody else's; a cleaned song (2) isn't one.
+    #[test]
+    fn a_file_says_it_is_explicit() {
+        let says = |put: &dyn Fn(&mut Items)| {
+            let mut items = Items(Vec::new());
+            put(&mut items);
+            RawTags { tags: vec![RawTag { format: "x", items: items.0 }], ..RawTags::default() }
+                .done()
+                .unwrap()
+                .explicit
+        };
+        assert!(says(&|i| i.text("ITUNESADVISORY", "1")));
+        assert!(says(&|i| i.text("rtng", "4")));
+        assert!(says(&|i| i.text("----:com.apple.iTunes:ITUNESADVISORY", "1")));
+        assert!(says(&|i| i.push("TXXX", Some("iTunesAdvisory"), None, Some("1"))));
+        assert!(!says(&|i| i.text("rtng", "2")));
+        assert!(!says(&|i| i.text("ITUNESADVISORY", "0")));
+        assert!(!says(&|i| i.text("TITLE", "1")));
     }
 
     #[test]

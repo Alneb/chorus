@@ -188,6 +188,7 @@ async fn streamed_songs_are_asked_about_together() {
             year: None,
             duration: Some(DurationMs(200_000)),
             place: chorus_store::TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();
@@ -255,6 +256,7 @@ async fn a_streamed_song_finds_its_album() {
                 year: None,
                 duration: Some(DurationMs(ms)),
                 place: chorus_store::TrackPlace::default(),
+                explicit: false,
             })
             .await
             .unwrap();
@@ -291,6 +293,7 @@ async fn a_streamed_album_is_found_by_the_catalogues_barcode() {
                 year: None,
                 duration: Some(DurationMs(200_000)),
                 place: chorus_store::TrackPlace::default(),
+                explicit: false,
             })
             .await
             .unwrap();

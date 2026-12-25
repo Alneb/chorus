@@ -105,6 +105,7 @@ async fn song(store: &Store, track: &str, who: &str) {
             year: None,
             duration: Some(DurationMs(115_000)),
             place: TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();

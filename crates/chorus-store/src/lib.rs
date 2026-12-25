@@ -616,6 +616,7 @@ pub mod testutil {
                 people: Vec::new(),
                 genres: Vec::new(),
             },
+            explicit: false,
         }
     }
 

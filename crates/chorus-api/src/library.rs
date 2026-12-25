@@ -240,6 +240,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         duration_ms: t.duration_ms,
         codec: t.codec,
         codec_known: t.codec_known,
+        explicit: t.explicit,
         bitrate_kbps: t.bitrate_kbps,
         streamed: match t.source {
             RowSource::File { .. } | RowSource::Disc => None,

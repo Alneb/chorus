@@ -129,6 +129,8 @@ pub struct EditionTrackRow {
     pub hidden: bool,
     /// `/stream/{track}` has a file to play for it.
     pub playable: bool,
+    /// What plays is marked as explicit [G-307].
+    pub explicit: bool,
     /// The provider it plays from; `None` when a file here does.
     pub streamed: Option<ProviderId>,
     /// The provider that has it too, when a file here plays.
@@ -540,7 +542,9 @@ impl Store {
                       EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool",
                       EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'local') AS "file_here!: bool",
                       (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'remote'
-                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streams?: String"
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streams?: String",
+                      ifnull((SELECT k.explicit FROM track_copy c JOIN copy k ON k.id = c.id WHERE c.track_id = t.id AND c.playable = 1
+                              ORDER BY c.kind = 'local' DESC, c.own DESC, c.pick_rank DESC, c.id LIMIT 1), 0) AS "explicit!: bool"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
@@ -579,6 +583,7 @@ impl Store {
                 duration_ms: r.duration.map(u64_of),
                 hidden: r.hidden,
                 playable: r.playable,
+                explicit: r.explicit,
                 streamed: streams.filter(|_| !r.file_here),
                 also_streams: streams.filter(|_| r.file_here),
             };

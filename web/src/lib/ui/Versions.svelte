@@ -17,7 +17,7 @@
 {#snippet rows(some: readonly Hit[])}
   <div class="song-box"><ul>
     {#each some as h (`${h.provider} ${h.provider_ref}`)}
-      <StreamRow title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={provider(h.provider)} cover={h.cover_url} length={h.duration_ms} fetch={() => placed(h.hit ?? "")} />
+      <StreamRow title={h.title} artists={h.artists} explicit={h.explicit} album={h.album} mark={h.provider} note={provider(h.provider)} cover={h.cover_url} length={h.duration_ms} fetch={() => placed(h.hit ?? "")} />
     {/each}
   </ul></div>
 {/snippet}

@@ -114,6 +114,8 @@ impl WriteTx {
                 tags: part.tags.clone(),
                 duration: part.duration,
                 has_lrc: false,
+                // A mark on the whole file says nothing of one of its songs.
+                explicit: false,
                 raw_tags: None,
                 ..f.clone()
             };
@@ -219,8 +221,8 @@ impl WriteTx {
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, service, origin_by, added_at,
                                codec, duration_ms, bitrate_kbps, sample_rate, channels, has_lrc, segment_start_ms,
-                               segment_end_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                               segment_end_ms, explicit)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(public_id())
         .bind(at.recording)
@@ -239,6 +241,7 @@ impl WriteTx {
         .bind(f.has_lrc)
         .bind(part.map(|p| u64_to_i64(p.start.0)))
         .bind(part.and_then(|p| p.end).map(|e| u64_to_i64(e.0)))
+        .bind(f.explicit)
         .fetch_one(self.conn())
         .await?;
         self.own_id("copy", id).await?;

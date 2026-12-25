@@ -256,6 +256,7 @@ async fn add_real_files(store: &Store, lib: &Path, root: &str) -> Result<()> {
                 people: Vec::new(),
                 genres: Vec::new(),
             },
+            explicit: false,
         };
         tx.upsert_local_file(&file, scan).await?;
     }

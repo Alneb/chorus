@@ -346,6 +346,7 @@ async fn song(
         // Without a copy to read it from, a guess, and marked as one.
         codec: plays.map_or(Codec::Opus, |c| c.codec),
         codec_known: plays.is_some_and(|c| c.codec_known),
+        explicit: plays.is_some_and(|c| c.explicit),
         bitrate_kbps: plays.and_then(|c| c.bitrate_kbps),
         streamed: plays.and_then(streamed),
         also_streams: plays

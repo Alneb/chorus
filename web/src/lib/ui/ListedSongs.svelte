@@ -77,7 +77,7 @@
     {@const choice = choices[at]}
     {@const disc = heads?.get(i)}
     {#if disc !== undefined}<li class="disc"><DiscHead {disc} /></li>{/if}
-    <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover} why={why(t)}
+    <StreamRow title={t.title} artists={t.artists} explicit={t.explicit} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover} why={why(t)}
       length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
     {#if choice?.open === true}
       <li>

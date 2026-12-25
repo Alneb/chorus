@@ -101,6 +101,7 @@ fun ListedLine(listed: Listed, playing: String?, number: Boolean = false, under:
       else Cover(listed.cover, listed.title, 46.dp)
     },
   ) {
+    if (listed.explicit) Explicit()
     Drawn(Glyph.STREAM, "Not in your library", size = 15.dp, tint = colours.soft)
     if (listed.durationMs > 0u) Text(clock(listed.durationMs.toLong()), style = Type.number, color = colours.soft)
     Press(Glyph.MORE, "More about ${listed.title}", menu, size = 20.dp, tint = colours.soft)

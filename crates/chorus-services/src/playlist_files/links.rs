@@ -46,6 +46,7 @@ fn song(h: &EntryHints, stream: StreamRef) -> Option<NewStream> {
         year: None,
         duration: h.duration_ms.map(DurationMs),
         place: TrackPlace::default(),
+        explicit: false,
     })
 }
 

@@ -68,6 +68,7 @@ pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDi
             people: Vec::new(),
             genres: vec!["Indietronica".into(), "House".into()],
         },
+        explicit: false,
     };
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
@@ -663,6 +664,7 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
             people: Vec::new(),
             genres: Vec::new(),
         },
+        explicit: false,
     };
     let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();

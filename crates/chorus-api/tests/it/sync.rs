@@ -257,6 +257,7 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
             year: None,
             duration: None,
             place: chorus_store::TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();

@@ -199,6 +199,7 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
                                 people: Vec::new(),
                                 genres: Vec::new(),
                             },
+                            explicit: false,
                         },
                     });
                 }

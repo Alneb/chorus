@@ -113,6 +113,7 @@ mod tests {
                 year: None,
                 duration: ms.map(DurationMs),
                 place: TrackPlace::default(),
+                explicit: false,
             })
             .await
             .unwrap();

@@ -210,6 +210,7 @@ mod tests {
                     duration_ms: None,
                     streamed: None,
                     also_streams: None,
+                    explicit: false,
                     edition: None,
                 },
             );

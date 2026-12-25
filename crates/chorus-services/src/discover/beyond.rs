@@ -93,6 +93,7 @@ pub struct FoundSong {
     pub album: Option<String>,
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
+    pub explicit: bool,
     /// Its place on the album it was opened with.
     pub number: Option<u32>,
     pub picture: Option<Picture>,
@@ -163,6 +164,7 @@ impl FoundSong {
             album: h.album.clone(),
             year: h.year,
             duration_ms: h.duration_ms,
+            explicit: h.explicit,
             number: None,
             picture: h.thumbnail.as_deref().map(|address| Picture::provider(h.provider(), address)),
         })

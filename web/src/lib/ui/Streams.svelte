@@ -105,7 +105,7 @@
     <div class="song-box">
     <ul>
       {#each songs as h, i (ref(h))}
-        <StreamRow rank={mine.length + i + 1} title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={[h.provider, ...new Set((h.also ?? []).map((a) => a.provider))].filter((p, i, all) => all.indexOf(p) === i).map(provider).join(", ")} cover={h.cover_url} length={h.duration_ms}
+        <StreamRow rank={mine.length + i + 1} title={h.title} artists={h.artists} explicit={h.explicit} album={h.album} mark={h.provider} note={[h.provider, ...new Set((h.also ?? []).map((a) => a.provider))].filter((p, i, all) => all.indexOf(p) === i).map(provider).join(", ")} cover={h.cover_url} length={h.duration_ms}
           fetch={() => placed(h.hit ?? "")} />
       {:else}
         {#if mine.length === 0 && !(isLink(q) && (r.hits.length > 0 || slow.length > 0 || failed(r).length > 0))}

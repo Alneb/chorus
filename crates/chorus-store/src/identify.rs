@@ -855,6 +855,7 @@ pub(crate) mod tests {
             year: Some(2016),
             duration: Some(DurationMs(333_000)),
             place: crate::TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();
@@ -984,6 +985,7 @@ pub(crate) mod tests {
             year: None,
             duration: Some(DurationMs(ms)),
             place: crate::TrackPlace::default(),
+            explicit: false,
         };
         for (id, ms, asked) in [("132761225", 169_000, 0), ("132761226", 241_000, 1)] {
             // Each beside the album alone: two uploads of one name would be one song (G-479).

@@ -175,6 +175,7 @@ mod tests {
                 duration_ms: None,
                 streamed: None,
                 also_streams: None,
+                explicit: false,
                 edition: None,
             },
         );
@@ -204,6 +205,7 @@ mod tests {
             duration_ms: None,
             codec: Codec::Opus,
             codec_known: true,
+            explicit: false,
             bitrate_kbps: None,
             streamed: None,
             also_streams: None,

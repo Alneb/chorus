@@ -145,6 +145,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(200_000 + u64::from(key.as_bytes()[0]) * 1_000)),
             place: crate::TrackPlace::default(),
+            explicit: false,
         };
         let track = tx.materialise_stream(&song).await.unwrap().track;
         let release: i64 = sqlx::query_scalar("SELECT release_id FROM track WHERE id = ?")

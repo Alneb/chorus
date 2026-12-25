@@ -237,6 +237,7 @@ async fn performing(store: &Store, works: &[&str]) -> Id<Recording> {
         year: None,
         duration: None,
         place: TrackPlace::default(),
+        explicit: false,
     };
     tx.materialise_stream(&new).await.unwrap();
     tx.commit().await.unwrap();

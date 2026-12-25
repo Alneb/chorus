@@ -382,6 +382,7 @@ mod tests {
             media: CopyMedia::Audio,
             codec: Codec::Flac,
             codec_known: true,
+            explicit: false,
             lossless: true,
             bitrate_kbps: Some(1011),
             sample_rate: Some(44_100),

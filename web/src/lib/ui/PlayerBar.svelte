@@ -14,6 +14,7 @@
   import { whereabouts } from "./devices";
   import { openPanel } from "./keys.svelte";
   import { albumTo, artistTo, songTo } from "./links";
+  import Explicit from "./Explicit.svelte";
   import Source from "./Source.svelte";
   import To from "./To.svelte";
   import Position from "./Position.svelte";
@@ -63,7 +64,7 @@
           <span class="title"><Glide><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></Glide></span>
           <small class="cut"><Glide><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></Glide></small>
           {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
-          {:else}<small class="cut faint"><StreamNotice><Source streamed={t.streamed} also={t.also_streams} track={t.id} /> {formatFrom(t)}</StreamNotice></small>{/if}
+          {:else}<small class="cut faint"><StreamNotice><Source streamed={t.streamed} also={t.also_streams} track={t.id} /> <Explicit of={t.explicit} /> {formatFrom(t)}</StreamNotice></small>{/if}
         </span>
         <ServerGet {t} /><Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}

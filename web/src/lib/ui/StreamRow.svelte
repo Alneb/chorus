@@ -12,6 +12,7 @@
   import { menu } from "./menu.svelte";
   import Cover from "./Cover.svelte";
   import Heart from "./Heart.svelte";
+  import Explicit from "./Explicit.svelte";
   import Guess from "./Guess.svelte";
   import Icon from "./Icon.svelte";
   import { albumTo, onLink, songTo } from "./links";
@@ -28,6 +29,8 @@
     mark: ComponentProps<typeof Source>["streamed"];
     note?: string;
     cover: string | null | undefined;
+    /** Its service calls it explicit. */
+    explicit?: boolean | undefined;
     length: number | null | undefined;
     /** Its place in the library; nothing when a person still has to choose. */
     fetch: () => Promise<Track | undefined>;
@@ -44,7 +47,7 @@
     /** It is the best guess: a “?” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
-  const { title, artists, album = "", mark, note, why, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
+  const { title, artists, album = "", mark, note, why, cover, explicit, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -88,6 +91,7 @@
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
+    <Explicit of={explicit ?? t?.explicit} />
     <span class="near"><Source streamed={mark} also={t?.also_streams} track={t?.id} /></span>
     </span>
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined}<Guess {title} open={doubt} />{/if}</small>

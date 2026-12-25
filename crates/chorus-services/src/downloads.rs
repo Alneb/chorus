@@ -836,6 +836,7 @@ mod tests {
             duration_ms: Some(8_000),
             codec: chorus_domain::audio::Codec::Opus,
             codec_known: false,
+            explicit: false,
             bitrate_kbps: None,
             loudness: None,
             source: chorus_store::RowSource::Stream(chorus_domain::stream::ProviderId::YtMusic),
@@ -886,6 +887,7 @@ mod tests {
                 year: None,
                 duration: None,
                 place: chorus_store::TrackPlace::default(),
+                explicit: false,
             };
             songs.push(tx.materialise_stream(&new).await.unwrap().recording);
         }

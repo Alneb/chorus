@@ -15,6 +15,7 @@ fn hit(id: &str, who: &str, title: &str, ms: u64) -> NewStream {
         year: Some(2007),
         duration: Some(DurationMs(ms)),
         place: TrackPlace::default(),
+        explicit: false,
     }
 }
 
@@ -270,4 +271,21 @@ async fn a_stream_found_by_its_names_in_another_language_is_the_same_song() {
             .unwrap();
         assert_eq!(count, there, "{table}");
     }
+}
+
+/// The mark comes with the stream, also to one that was here before it was told, and is never taken back.
+#[tokio::test]
+async fn a_streams_explicit_mark_is_kept() {
+    let (store, _dir) = store().await;
+    let plain = hit("4IJI6soiQhI", "Burial", "Archangel", 201_000);
+    let m = take(&store, &plain).await;
+    let marked = async || store.track(m.track).await.unwrap().unwrap().explicit;
+    assert!(!marked().await);
+    take(&store, &NewStream { explicit: true, ..plain.clone() }).await;
+    assert!(marked().await);
+    take(&store, &plain).await;
+    assert!(marked().await);
+    let of = store.track(m.track).await.unwrap().unwrap().recording;
+    let copies = store.recording_copies(of, chorus_domain::catalog::HiddenRows::Exclude, None).await.unwrap();
+    assert_eq!(copies.iter().map(|c| c.explicit).collect::<Vec<_>>(), [true]);
 }

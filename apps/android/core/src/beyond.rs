@@ -63,6 +63,8 @@ pub struct Listed {
     pub number: Option<u32>,
     pub duration_ms: u64,
     pub cover: Option<String>,
+    /// Its service marks it as explicit.
+    pub explicit: bool,
     /// It has its place here already.
     pub song: Option<Song>,
     /// What plays it, for [`Chorus::play_listed`] and [`Chorus::place_listed`].
@@ -587,6 +589,7 @@ pub fn placed(live: &Live, track: TrackDto) -> Listed {
         number: track.number,
         duration_ms: song.duration_ms,
         cover: song.cover.clone(),
+        explicit: song.explicit,
         song: Some(song),
         play,
         why: None,
@@ -605,6 +608,7 @@ fn listed(live: &Live, t: FullTrackDto) -> Listed {
         number: t.number,
         duration_ms: t.duration_ms.unwrap_or(0),
         cover: here.as_ref().and_then(|l| l.cover.clone()).or(t.cover_url),
+        explicit: t.explicit,
         song: here.and_then(|l| l.song),
         play,
         why: None,
@@ -620,6 +624,7 @@ pub fn offered(h: &RemoteHitDto) -> Option<Listed> {
         number: None,
         duration_ms: h.duration_ms.unwrap_or(0),
         cover: h.cover_url.clone(),
+        explicit: h.explicit,
         song: None,
         play,
         why: None,

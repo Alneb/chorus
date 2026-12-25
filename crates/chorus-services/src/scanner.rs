@@ -773,6 +773,7 @@ fn read_file(root: &LibRoot, f: &Found, sheet: Option<&Division>) -> Result<Read
         tags: facts_from_tag(tag, &f.rel),
         raw_tags: Some(raw.tags),
         path: f.rel.clone(),
+        explicit: raw.explicit,
     };
     let own = match (sheet, &raw.cue_sheet) {
         (None, Some(text)) => cues::embedded(text, &f.key).map_err(|e| format!("{}: its CUESHEET: {e}", f.key)),

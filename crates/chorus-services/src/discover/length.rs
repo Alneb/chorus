@@ -111,6 +111,7 @@ mod tests {
                     year: None,
                     duration: None,
                     place: TrackPlace::default(),
+                    explicit: false,
                 })
                 .await
                 .unwrap();

@@ -153,6 +153,7 @@ mod tests {
             year: None,
             duration: None,
             place: TrackPlace::default(),
+            explicit: false,
         };
         let m = tx.materialise_stream(&song).await.unwrap();
         tx.commit().await.unwrap();

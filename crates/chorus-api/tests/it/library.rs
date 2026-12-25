@@ -63,6 +63,7 @@ fn odessa() -> NewLocalFile {
             people: Vec::new(),
             genres: vec!["Indietronica".into()],
         },
+        explicit: false,
     }
 }
 

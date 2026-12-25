@@ -190,6 +190,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(200_000)),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         let made = tx.materialise_stream(&new).await.unwrap();

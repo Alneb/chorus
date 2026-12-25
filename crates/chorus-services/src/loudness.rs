@@ -189,6 +189,7 @@ mod tests {
             year: None,
             duration: Some(chorus_domain::time::DurationMs(200_000)),
             place: chorus_store::TrackPlace::default(),
+            explicit: false,
         })
         .await
         .unwrap();

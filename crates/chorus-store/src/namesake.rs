@@ -351,6 +351,7 @@ mod tests {
             year: Some(2024),
             duration: Some(DurationMs(201_000)),
             place: crate::TrackPlace { disc: Some(1), number: Some(n) },
+            explicit: false,
         }
     }
 

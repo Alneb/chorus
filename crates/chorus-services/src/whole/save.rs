@@ -233,6 +233,7 @@ impl Whole<'_> {
                 year: album.date.map(PartialDate::year),
                 duration: l.duration_ms.map(DurationMs),
                 place: TrackPlace { disc: t.disc, number: t.number },
+                explicit: false,
             });
         }
         Ok(out)

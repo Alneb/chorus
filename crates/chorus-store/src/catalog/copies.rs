@@ -37,6 +37,8 @@ pub struct CopyRow {
     pub codec: Codec,
     /// The codec was read from what plays (`false`: a stream's provider's usual codec, until it plays).
     pub codec_known: bool,
+    /// Marked as explicit by its tags or its service [G-307].
+    pub explicit: bool,
     pub lossless: bool,
     pub bitrate_kbps: Option<u32>,
     pub sample_rate: Option<u32>,
@@ -97,7 +99,7 @@ impl Store {
         let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
         let rows = sqlx::query!(
             r#"SELECT c.recording_id AS "rec!: i64", c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String",
-                      c.media AS "media!: String", c.codec AS "codec!: String", c.codec_known AS "codec_known!: bool", c.lossless AS "lossless!: bool", c.bitrate_kbps,
+                      c.media AS "media!: String", c.codec AS "codec!: String", c.codec_known AS "codec_known!: bool", c.explicit AS "explicit!: bool", c.lossless AS "lossless!: bool", c.bitrate_kbps,
                       c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String", c.service,
                       c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.provider_ref, c.playable AS "playable!: bool",
                       t.uuid AS "track_uid?: String", rel.uuid AS "release_uid?: String", c.added_at AS "added!: i64"
@@ -135,6 +137,7 @@ impl Store {
                 media: wire("copy", "media", r.media, CopyMedia::parse)?,
                 codec: wire("copy", "codec", r.codec, Codec::parse)?,
                 codec_known: r.codec_known,
+                explicit: r.explicit,
                 lossless: r.lossless,
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
                 sample_rate: r.sample_rate.map(u32_of),

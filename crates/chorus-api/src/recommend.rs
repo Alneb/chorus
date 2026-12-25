@@ -167,6 +167,7 @@ async fn song_to_try_dto(state: &ApiState, urls: &Urls, whole: &Whole<'_>, s: So
         title: s.title,
         artists: vec![s.artist],
         duration_ms: s.duration_ms,
+        explicit: matches!(&play, PlayWithDto::Ours { track } if track.explicit),
         play,
         cover_url,
         because: s.because.map(|b| BecauseSongDto { title: b.title, artist: b.artist }),

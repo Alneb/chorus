@@ -125,6 +125,8 @@ pub struct NewLocalFile {
     pub sample_rate: Option<u32>,
     pub channels: Option<u8>,
     pub has_lrc: bool,
+    /// Its tags mark it as explicit [G-307].
+    pub explicit: bool,
     pub tags: TagFacts,
     /// Every tag as written, when the scanner could read them (`file_tags`).
     pub raw_tags: Option<RawTagsJson>,
@@ -513,7 +515,7 @@ impl WriteTx {
         }
         let updated = sqlx::query!(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
-                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',
+                             sample_rate = ?, channels = ?, has_lrc = ?, explicit = ?, status = 'present',
                              -- Other audio, so measure it again (as one that couldn't be read); a retag keeps the level.
                              loudness = CASE WHEN codec = ? AND duration_ms IS ? AND loudness <> 'null' THEN loudness END
              WHERE file_id = ? AND segment_start_ms IS NULL",
@@ -525,6 +527,7 @@ impl WriteTx {
             rate,
             channels,
             f.has_lrc,
+            f.explicit,
             codec,
             duration,
             file

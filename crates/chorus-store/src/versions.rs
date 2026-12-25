@@ -765,6 +765,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(243_000)),
             place: crate::TrackPlace::default(),
+            explicit: false,
         };
         let mut tx = store.write().await.unwrap();
         let placed = tx.materialise_stream(&upload).await.unwrap();

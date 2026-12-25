@@ -167,6 +167,7 @@ mod tests {
             year: None,
             duration: Some(DurationMs(200_000)),
             place: TrackPlace::default(),
+            explicit: false,
         };
         let made = tx.materialise_stream(&new).await.unwrap();
         tx.keep_stream_says(says).await.unwrap();

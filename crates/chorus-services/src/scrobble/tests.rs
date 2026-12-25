@@ -76,6 +76,7 @@ async fn five_stars_own_a_streamed_song_as_a_heart_does() {
         year: None,
         duration: None,
         place: chorus_store::TrackPlace::default(),
+        explicit: false,
     };
     let streamed = tx.materialise_stream(&new).await.unwrap().recording;
     let owns = chorus_domain::settings::SettingsPatch { like_owns: Some(true), ..Default::default() };
@@ -324,6 +325,7 @@ async fn a_song_found_that_is_another_one_is_let_go_and_looked_up_again() {
                 year: None,
                 duration: Some(DurationMs(found_ms)),
                 place: chorus_store::TrackPlace::default(),
+                explicit: false,
             })
             .await
             .unwrap();

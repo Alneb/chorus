@@ -28,6 +28,8 @@ pub struct Song {
     pub streams: Option<String>,
     /// The service that has it too, when the server has a file of it.
     pub also_streams: Option<String>,
+    /// What plays is marked as explicit.
+    pub explicit: bool,
     /// Whether the server may be asked for its file.
     pub own: Own,
     /// It is kept on this phone by itself, not with an album or a playlist.
