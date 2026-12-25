@@ -1,5 +1,6 @@
 //! The sleep timer on the phone: client-core's rules ([`chorus_client_core::sleep`]), looked at while it is set.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,6 +19,8 @@ const LOOK: Duration = Duration::from_millis(250);
 pub struct Rest {
     timer: Arc<Mutex<SleepTimer>>,
     set: Arc<Notify>,
+    /// It said to pause since the last interruption began.
+    said_so: Arc<AtomicBool>,
 }
 
 impl Rest {
@@ -53,6 +56,22 @@ impl Chorus {
         let live = self.live()?;
         let timer = *live.rest.timer();
         said(&timer, live.session.clock.monotonic())
+    }
+
+    /// Pause for a call, or for another app that soon gives the sound back.
+    pub fn interrupt(&self) {
+        if let Some(live) = self.live() {
+            live.rest.said_so.store(false, Ordering::Relaxed);
+        }
+        self.pause();
+    }
+
+    /// The interruption is over: go on, unless the sleep timer ran out meanwhile.
+    pub fn go_on(&self) {
+        if self.live().is_some_and(|l| l.rest.said_so.swap(false, Ordering::Relaxed)) {
+            return;
+        }
+        self.resume_playing();
     }
 }
 
@@ -90,6 +109,9 @@ pub async fn watch(live: Live) {
         }
         tokio::time::sleep(LOOK).await;
         let due = live.rest.timer().due(live.session.clock.monotonic(), playing(&live));
+        if due {
+            live.rest.said_so.store(true, Ordering::Relaxed);
+        }
         if due && !now::elsewhere(&live.snapshots.borrow(), &live.connect.borrow()) {
             live.ask(Ask::Pause);
         }

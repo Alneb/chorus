@@ -207,6 +207,14 @@ class Model(private val context: Context) : Listener {
   /** The one it uses: on another one its address is another too. */
   @Volatile private var current: Network? = null
 
+  /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
+  internal val pages = Mutex()
+
+  private val readings = Readings { core.latin(it) }
+
+  /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
+  private val listing = Any()
+
   init {
     resume()
     val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -378,15 +386,10 @@ class Model(private val context: Context) : Listener {
   /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
   val forgotten = MutableStateFlow<Set<String>>(emptySet())
 
-  /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
-  internal val pages = Mutex()
-
   /** Play a place, from the row tapped if one was. What can't play now is said. */
   fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
     core.play(place, at, shuffle)?.let { said.value = it }
   }
-
-  private val readings = Readings { core.latin(it) }
 
   /** A name of another script in Latin letters, once it is known. */
   fun latin(text: String): String? = readings.of(text, scope)
@@ -396,9 +399,6 @@ class Model(private val context: Context) : Listener {
     remedy.value = Remedy(text, "Undo", undo)
     said.value = text
   }
-
-  /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
-  private val listing = Any()
 
   private fun sorted(list: Browsed) = sorting.value.getValue(list)
   private fun listed(at: Where) = Lists(

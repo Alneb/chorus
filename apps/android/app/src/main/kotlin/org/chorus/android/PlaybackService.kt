@@ -223,8 +223,8 @@ class PlaybackService : MediaBrowserService() {
   private val focus: Focus = Focus(
     ask = { audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
     giveBack = { audio.abandonAudioFocusRequest(request) },
-    pause = { core.pause() },
-    resume = { core.resumePlaying() },
+    pause = { core.interrupt() },
+    resume = { core.goOn() },
   )
 
   /** The headphones went: nobody wants it on the loudspeaker. */
