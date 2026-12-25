@@ -56,6 +56,7 @@ mod smart;
 mod sound;
 mod steer;
 mod taste_map;
+mod took_part;
 pub mod views;
 #[cfg(target_os = "android")]
 mod vm;

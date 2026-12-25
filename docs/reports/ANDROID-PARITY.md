@@ -59,7 +59,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - How often one song or artist was played, first and last — `played`
 - Most played artists, and listening statistics — `statistics`
 - One's music as a map: artists as places, areas, plays by year, the day's suggestions among them — `taste_map`
-- Who took part in an album and its songs, by Discogs' public file — `album_people`
+- Who took part in an album and its songs, by Discogs' public file — `took_part`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Another app's player (what it plays now; pause, next, volume from here; the queue there and back) — `steer_app`, `hand_app`, `take_app`

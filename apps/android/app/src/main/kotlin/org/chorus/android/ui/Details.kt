@@ -57,6 +57,8 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val playing = playingSong()
   var silent by remember(song) { mutableStateOf<String?>(null) }
   val versions = asked(song, Elsewhere(emptyList(), emptyList(), emptyList(), ""), "versions $song", { silent = it }) { model.core.versions(song) }
+  // Only the server knows them; without it the page is whole all the same.
+  val people = asked(song, emptyList<Did>(), "took part $song", {}) { model.core.tookPart(song) }
   val away = LocalAway.current
   var covers by remember(song) { mutableStateOf(false) }
   LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -79,6 +81,11 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     if (d.credits.isNotEmpty()) item("credits") {
       Section("Credits")
       Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { for (c in d.credits) By(c) }
+    }
+    if (people.isNotEmpty()) item("took part") {
+      Section("Who took part")
+      Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { for (p in people) By(p) }
+      Soft("As Discogs says.")
     }
     if (d.albums.isNotEmpty()) {
       item("on") { Section(if (d.albums.size == 1) "On the album" else "On these albums") }
