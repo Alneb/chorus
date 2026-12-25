@@ -5,8 +5,7 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::Artist;
-use chorus_domain::id::{ArtistUid, UserId};
-use chorus_domain::outbox::Sink;
+use chorus_domain::id::ArtistUid;
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::{MbSource, RecordKind, RecordRef, found_path, record_path};
@@ -24,7 +23,7 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Query};
 use crate::found::Found;
-use crate::library::{store_err, track_dto};
+use crate::library::track_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::whole::{play_dto, whole};
@@ -136,12 +135,6 @@ pub async fn related_artists(
     Ok(Json(found.into_iter().map(|r| related_dto(&shown, r)).collect()))
 }
 
-async fn why_no_songs(state: &ApiState, user: UserId) -> Result<NoSongs, ApiError> {
-    let accounts = state.store.sink_accounts(user).await.map_err(|e| store_err(&e))?;
-    let asked = state.ports.songs.is_some() || accounts.iter().any(|a| a.protocol == Sink::ListenBrainz);
-    Ok(if asked { NoSongs::NotYet } else { NoSongs::NoSource })
-}
-
 /// What to listen to next: shelves made from the user's own listens and marks, each thing with why
 /// it is there. Never a chart.
 #[utoipa::path(get, path = "/api/discover/home", tag = "discover", operation_id = "discover_home",
@@ -173,7 +166,8 @@ pub async fn home(
         shelves.push(Shelf::AlbumsForYou { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
     }
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
-    let no_songs = if songs.is_empty() { Some(why_no_songs(&state, user).await?) } else { None };
+    let asked = svc.has_songs_from(state.ports.songs.as_ref(), user).await.map_err(service_err)?;
+    let no_songs = songs.is_empty().then_some(if asked { NoSongs::NotYet } else { NoSongs::NoSource });
     if !songs.is_empty() {
         let (whole, urls) = (whole(&state), Urls::for_principal(&auth.principal));
         shelves.push(Shelf::SongsForYou {

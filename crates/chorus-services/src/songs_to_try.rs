@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::key::NameKey;
+use chorus_domain::outbox::Sink;
 use chorus_domain::recommend::{ArtistTaste, favourites, sides, vary};
 use chorus_domain::songs_near::{Artists, NearSong, mostly_new, near_songs};
 use chorus_domain::time::UnixMs;
@@ -24,9 +25,11 @@ pub type Songs = Arc<dyn SongMap>;
 
 type ArtistId = Mbid<Artist>;
 
-/// Songs of the user that are looked for in the file, and how many of those found say what they like.
-const LOOKED_FOR: u32 = 3000;
+/// Songs of the user that are looked for in the file, and how many of those found say what they like: the most played,
+/// from two plays on.
+const LOOKED_FOR: u32 = 30_000;
 const STRONGEST: usize = 200;
+const PLAYED: u32 = 2;
 /// Of [`ROW`] songs in a row, so many at most of one side of the taste, while there are others. With 4, as for artists,
 /// more of them were songs everybody knows.
 const OF_ONE_SIDE: usize = 8;
@@ -37,6 +40,13 @@ const ENOUGH: usize = 10;
 struct Own {
     song: FileSong,
     weight: f32,
+}
+
+/// What the user played, as the file has it.
+struct Played {
+    /// Every song of it.
+    heard: HashSet<i64>,
+    strongest: Vec<Own>,
 }
 
 /// The nearness of artists the map gives, seen from the user's favourites.
@@ -100,6 +110,11 @@ fn to_try(s: &FileSong, because: Option<&FileSong>, familiar: bool) -> SongToTry
 }
 
 impl Recommend<'_> {
+    /// Whether anybody could propose songs to the user: the song file, or their ListenBrainz account.
+    pub async fn has_songs_from(&self, songs: Option<&Songs>, user: UserId) -> Result<bool> {
+        Ok(songs.is_some() || self.store.sink_accounts(user).await?.iter().any(|a| a.protocol == Sink::ListenBrainz))
+    }
+
     /// Up to `most` songs the user may like and never played, the best first: two by artists they don't know, then one
     /// by an artist they do ([`SongToTry::familiar`]). They are spread over the sides of the user's taste, and each says
     /// which song of theirs speaks for it. Empty while the file has too few of the user's songs.
@@ -114,19 +129,20 @@ impl Recommend<'_> {
         most: usize,
     ) -> Result<Vec<SongToTry>> {
         let taste = self.artist_taste(user, now).await?;
-        let own = self.own_songs(songs, user, &taste).await?;
+        let played = self.played(songs, user, &taste).await?;
+        let own = &played.strongest;
         if own.len() < ENOUGH {
             return Ok(Vec::new());
         }
         let liked = favourites(&taste, Mbid::uuid, SEEDS);
         let around = around(&taste, &liked, &Self::near_on(map, &liked).await);
-        let (new, known) = Self::near_in_file(songs, &own, &taste, &around, most).await;
+        let (new, known) = Self::near_in_file(songs, &played, &taste, &around, most).await;
         let ids: Vec<i64> = new.iter().chain(&known).copied().collect();
         let rows: HashMap<i64, FileSong> = read(songs.songs(&ids)).await.into_iter().map(|s| (s.id, s)).collect();
         let list = |ids: Vec<i64>, familiar: bool| -> Vec<(Option<ArtistId>, SongToTry)> {
             let one = |id: i64| {
                 let s = rows.get(&id)?;
-                let because = reason(&own, s);
+                let because = reason(own, s);
                 let artist = Mbid::parse(&s.artist_mbid).ok()?;
                 let lead = around.lead.get(&artist).map(|l| l.1);
                 let lead = lead.or_else(|| Mbid::parse(&because?.artist_mbid).ok());
@@ -146,7 +162,7 @@ impl Recommend<'_> {
     }
 
     /// The user's most played songs, as the file has them. Those by artists they turned away say nothing.
-    async fn own_songs(&self, songs: &Songs, user: UserId, taste: &HashMap<ArtistId, ArtistTaste>) -> Result<Vec<Own>> {
+    async fn played(&self, songs: &Songs, user: UserId, taste: &HashMap<ArtistId, ArtistTaste>) -> Result<Played> {
         let mut plays: HashMap<(String, NameKey), u32> = HashMap::new();
         let mut artists = HashSet::new();
         for h in self.store.songs_heard(user, LOOKED_FOR).await? {
@@ -158,27 +174,30 @@ impl Recommend<'_> {
             artists.insert(artist);
         }
         let artists: Vec<String> = artists.into_iter().collect();
+        let mut heard = HashSet::new();
         let weighed = |song: FileSong| {
             let n = plays.remove(&(song.artist_mbid.clone(), Title::parse(&song.title).core_key()))?;
+            heard.insert(song.id);
             // No more than some thousands: exact in 32 bits.
             #[expect(clippy::cast_possible_truncation, reason = "a logarithm of a count")]
             let weight = f64::from(n).ln_1p() as f32;
-            Some(Own { song, weight })
+            (n >= PLAYED).then_some(Own { song, weight })
         };
         let mut own: Vec<Own> = read(songs.by_artists(&artists)).await.into_iter().filter_map(weighed).collect();
         own.sort_by(|a, b| b.weight.total_cmp(&a.weight).then_with(|| a.song.id.cmp(&b.song.id)));
         own.truncate(STRONGEST);
-        Ok(own)
+        Ok(Played { heard, strongest: own })
     }
 
     /// The file's best songs for the user, by artists they don't know and by those they do.
     async fn near_in_file(
         songs: &Songs,
-        own: &[Own],
+        played: &Played,
         taste: &HashMap<ArtistId, ArtistTaste>,
         around: &Around,
         most: usize,
     ) -> (Vec<i64>, Vec<i64>) {
+        let own = &played.strongest;
         let mut middle = vec![0.0; own.first().map_or(0, |o| o.song.place.len())];
         for o in own {
             for (m, v) in middle.iter_mut().zip(&o.song.place) {
@@ -202,7 +221,7 @@ impl Recommend<'_> {
             .iter()
             .map(|a| NearSong { song: a.song, artist: a.artist, share: a.share.into(), near: a.near.into() })
             .collect();
-        near_songs(&all, &of, most)
+        near_songs(&all, &played.heard, &of, most)
     }
 }
 
@@ -296,7 +315,6 @@ mod tests {
         }
         tx.dismiss_artist(who.0, id(5), true).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(store.sink_accounts(who.0).await.unwrap(), []);
         (store, dir, who.0)
     }
 
@@ -305,6 +323,8 @@ mod tests {
         let (store, _dir, me) = listener().await;
         let songs: Songs = Arc::new(File);
         let svc = Services::new(&store).recommend();
+        assert!(!svc.has_songs_from(None, me).await.unwrap(), "no account");
+        assert!(svc.has_songs_from(Some(&songs), me).await.unwrap());
         let list = svc.songs_for(&songs, None, me, NOW, 500).await.unwrap();
         assert!(list.len() > 40, "{}", list.len());
         let kinds: Vec<bool> = list.iter().take(6).map(|s| s.familiar).collect();

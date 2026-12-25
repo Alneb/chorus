@@ -238,12 +238,11 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
         proposed.push((SongVoice::SongFile, list));
     }
     // What the file proposes doesn't wait for ListenBrainz, whose failure is still told.
-    let told = match weeklies::account(&api.store, user).await? {
-        Some(account) => from_listenbrainz(api, sealer, &account, now).await.map(|more| proposed.extend(more)),
-        None => {
-            debug!(user = user.raw(), "no ListenBrainz account");
-            Ok(())
-        }
+    let told = if let Some(account) = weeklies::account(&api.store, user).await? {
+        from_listenbrainz(api, sealer, &account, now).await.map(|more| proposed.extend(more))
+    } else {
+        debug!(user = user.raw(), "no ListenBrainz account");
+        Ok(())
     };
     if proposed.iter().any(|p| !p.1.is_empty()) {
         let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);

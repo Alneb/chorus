@@ -121,13 +121,13 @@ impl Store {
             .collect())
     }
 
-    /// The songs the user played at least twice, the most played first, whether the library has them or not. A song is
+    /// The songs the user played, the most played first, whether the library has them or not. A song is
     /// there once for each way its listens name it.
     pub async fn songs_heard(&self, user: UserId, most: u32) -> Result<Vec<SongHeard>> {
         let rows: Vec<(String, Option<String>, i64)> = sqlx::query_as(
             "WITH heard AS (
                  SELECT messy_key, title, artist_mbids ->> 0 AS listed, count(*) AS n
-                 FROM listen WHERE user_id = ?1 GROUP BY messy_key HAVING count(*) > 1)
+                 FROM listen WHERE user_id = ?1 GROUP BY messy_key)
              SELECT h.title, coalesce(
                  (SELECT a.mbid FROM listen_link k JOIN recording c ON c.id = k.recording_id
                     JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
