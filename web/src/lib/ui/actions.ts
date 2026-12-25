@@ -210,6 +210,24 @@ async function saveFiles(s: Subject): Promise<void> {
   link.click();
 }
 
+const ENDINGS: Partial<Record<Track["codec"], string>> = { vorbis: "ogg", aac: "m4a", alac: "m4a", wavpack: "wv", wma_lossless: "wma", other: "audio" };
+
+/** The file of a song as it is on the server, which the browser downloads by itself. */
+async function saveFile(t: Track): Promise<void> {
+  const url = t.stream_url;
+  const none = "Its file isn’t on the server.";
+  if (url === null || url === undefined) { notices.say(none); return; }
+  const from = `${url}${url.includes("?") ? "&" : "?"}format=raw`;
+  // Asked first: a download that fails says nothing of why.
+  const asked = await fetch(from, { headers: { Range: "bytes=0-0" } });
+  await asked.body?.cancel().catch(() => undefined);
+  if (!asked.ok) { notices.say(asked.status === 404 ? none : "The server can't send it now."); return; }
+  const link = document.createElement("a");
+  link.href = from;
+  link.download = `${t.artist} - ${t.title}`.replace(/[\\/:*?"<>|]/gu, "_") + `.${ENDINGS[t.codec] ?? t.codec}`;
+  link.click();
+}
+
 async function copyLink(s: Subject): Promise<void> {
   const to = routeOf(s);
   if (to !== undefined) await copyAddress(to);
@@ -447,6 +465,11 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "pasteSongs":
       if (list !== undefined) attempt(add(list, clip.tracks));
       return;
+    case "saveFile": {
+      const one = songs?.tracks[0];
+      if (one !== undefined) attempt(saveFile(one), "Asking the server for the file…");
+      return;
+    }
     case "saveFiles":
       attempt(saveFiles(s), "Asking the server for the files…");
       return;

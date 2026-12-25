@@ -108,6 +108,7 @@ export const ACTIONS = {
   want: { label: "Add to Wanted", icon: "wanted", section: "library" },
   wantNew: { label: "Want their new albums", icon: "wanted", section: "library" },
   saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
+  saveFile: { label: "Save its file", icon: "get", section: "more" },
   give: { label: "Put into another library…", icon: "albums", section: "library", asks: true },
   coming: { label: "Downloading to the server: see how far", icon: "get", section: "library" },
   goAlbum: { label: "Go to the album", icon: "albums", section: "go" },
@@ -175,7 +176,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
     if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuseArtist");
     if (one.artist_id !== null && one.artist_id !== undefined) out.push("goArtist");
-    if (can.link) out.push("copyLink");
+    if (can.link) out.push("copyLink", ...((one.streamed ?? null) === null ? files(can, "saveFile") : []));
     if (can.curate) out.push("correct");
   }
   return out;

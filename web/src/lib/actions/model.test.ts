@@ -31,7 +31,7 @@ const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ ki
 
 void test("one song has the full song menu, in sections", () => {
   const got = actionsFor(songs([song(1)]), anybody);
-  assert.deepEqual(got, ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "refuseArtist", "hide", "goAlbum", "goArtist", "goSong", "hate", "rate", "copySongs", "copyLink"]);
+  assert.deepEqual(got, ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "refuseArtist", "hide", "goAlbum", "goArtist", "goSong", "hate", "rate", "copySongs", "copyLink", "saveFile"]);
   assert.equal(startsSection(got, got.indexOf("play"), "songs"), true);
   assert.equal(startsSection(got, got.indexOf("playNext"), "songs"), false);
 });
@@ -178,4 +178,11 @@ void test("a whole album, artist or playlist is downloaded from its menu, by who
     assert.deepEqual([having({}), having({ ownable: true }), having({ kept: false }), having({ kept: true })], [[], ["download"], ["keepHere"], ["dropHere"]], s.kind);
     assert.equal(actionsFor(s, { ...anybody, ownable: true }).includes("downloadAll"), s.kind === "artist");
   }
+});
+
+void test("a song here can be saved as its file, one that streams or a guest's can't", () => {
+  const saves = (track: Track, can: Can): boolean => actionsFor(songs([track]), can).includes("saveFile");
+  assert.ok(saves(song(1), anybody));
+  assert.ok(!saves({ ...song(1), streamed: "youtube" }, anybody));
+  assert.ok(!saves(song(1), { ...anybody, noFiles: true }));
 });
