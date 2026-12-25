@@ -84,6 +84,14 @@ macro_rules! raw_text {
 }
 pub(crate) use raw_text;
 
+/// Listens read as the first of an unlinked text, for [`Store::unlinked_texts`].
+macro_rules! first_texts {
+    ($rows:ident) => {
+        $rows.into_iter().map(|r| (r.id, r.messy_key, $crate::scrobble::raw_text!(r))).collect()
+    };
+}
+pub(crate) use first_texts;
+
 fn mbid<T>(table: &'static str, column: &'static str, v: Option<String>) -> Result<Option<Mbid<T>>> {
     v.map(|s| Mbid::parse(&s).map_err(|_| corrupt(table, column, s))).transpose()
 }
@@ -415,16 +423,7 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
-        rows.into_iter()
-            .map(|r| {
-                let key =
-                    MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
-                let mut text = raw_text!(r).into_text("listen")?;
-                text.duration = lengths.get(&r.messy_key).copied();
-                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
-            })
-            .collect()
+        self.unlinked_texts(user, first_texts!(rows)).await
     }
 
     /// One stored text of `user`'s listens with this key (a ListenBrainz MSID names a key).

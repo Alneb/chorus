@@ -100,7 +100,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:258 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:326 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:539 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:541 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -173,7 +173,7 @@ None.
 ### Files over 1000 lines (4)
 
 - `crates/chorus-store/src/library.rs 1289 lines`
-- `crates/chorus-store/src/scrobble.rs 1197 lines`
+- `crates/chorus-store/src/scrobble.rs 1198 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`
 - `crates/chorus-api/tests/it/edits.rs 1059 lines`
 
@@ -329,7 +329,7 @@ None.
 - `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:91-97 (7 lines)`
 - `crates/chorus-store/src/claim.rs:534-540 = crates/chorus-store/src/source_link.rs:772-778 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`
-- `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
+- `crates/chorus-api/src/accounts.rs:49-54 = crates/chorus-api/src/accounts.rs:81-86 (6 lines)`
 - `crates/chorus-api/src/apps.rs:76-81 = crates/chorus-api/src/apps.rs:95-100 (6 lines)`
 - `crates/chorus-api/src/genres.rs:135-140 = crates/chorus-api/src/genres.rs:150-155 (6 lines)`
 - `crates/chorus-api/src/moves.rs:148-153 = crates/chorus-api/src/tag_writes.rs:195-200 (6 lines)`

@@ -16,7 +16,7 @@ use chorus_domain::time::{DurationMs, UnixMs};
 
 use musicbrainz::mb_cached;
 
-use crate::scrobble::{corrupt, duration, raw_text};
+use crate::scrobble::{RawText, corrupt, duration, first_texts, raw_text};
 use crate::{RecordingNames, Result, Store, UnlinkedKey};
 
 mod decisions;
@@ -250,9 +250,25 @@ impl Store {
             .collect()
     }
 
+    /// Listens read as the first of an unlinked text, each with the length its text usually says.
+    pub(crate) async fn unlinked_texts(
+        &self,
+        user: UserId,
+        rows: Vec<(i64, String, RawText)>,
+    ) -> Result<Vec<UnlinkedKey>> {
+        let lengths = self.usual_lengths(user, rows.iter().map(|(_, key, _)| key.as_str())).await?;
+        rows.into_iter()
+            .map(|(id, key, raw)| {
+                let mut text = raw.into_text("listen")?;
+                text.duration = lengths.get(&key).copied();
+                Ok(UnlinkedKey { first: Id::from_raw(id), key: key_of(&key)?, text })
+            })
+            .collect()
+    }
+
     /// The length `user`'s listens of each of these texts say most often, the newest first: one app says none and
     /// another a video's, and what links a text must judge it by the same length as what takes the link back.
-    pub(crate) async fn usual_lengths(
+    async fn usual_lengths(
         &self,
         user: UserId,
         keys: impl Iterator<Item = &str>,
@@ -371,14 +387,6 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
-        rows.into_iter()
-            .map(|r| {
-                let key = key_of(&r.messy_key)?;
-                let mut text = raw_text!(r).into_text("listen")?;
-                text.duration = lengths.get(&r.messy_key).copied();
-                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
-            })
-            .collect()
+        self.unlinked_texts(user, first_texts!(rows)).await
     }
 }
