@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chorus_client_core::api::Failure;
 use chorus_client_core::connect::ConnectView;
@@ -41,6 +41,8 @@ const READ_EVERY: Duration = Duration::from_secs(2);
 const DRAW_EVERY: Duration = Duration::from_secs(1);
 /// Songs of the queue the library doesn't hold are asked for this many at a time.
 const STRANGERS: usize = 30;
+/// What was played is asked for again after this long, and before it only once another song sounds.
+const HEARD_EVERY: Duration = Duration::from_secs(10 * 60);
 /// A download that ended this lately may not be in the copy of the library yet.
 const JUST_CAME_MS: i64 = 10 * 60_000;
 
@@ -62,6 +64,8 @@ pub struct Live {
     pub started: Arc<AtomicU64>,
     /// What the server downloads now, and how far it is in percent when that is known.
     pub arriving: Arc<Mutex<Option<Arriving>>>,
+    /// When what was played was read last, and the song that sounded then.
+    heard_at: Arc<tokio::sync::Mutex<Option<(Instant, Option<String>)>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -90,6 +94,7 @@ impl Live {
             tasks: Arc::default(),
             started: Arc::default(),
             arriving: Arc::default(),
+            heard_at: Arc::default(),
             rest: Rest::default(),
             files,
         };
@@ -217,7 +222,21 @@ impl Live {
 
     /// What was played, asked of the server and kept for the next start.
     pub async fn read_heard(&self) -> Result<(), Failure> {
-        let heard = Box::pin(heard::read(self.session.client.api(), unix_now())).await?;
+        // Asked for by a screen that is drawn again and again as the app starts: one at a time.
+        let mut last = self.heard_at.lock().await;
+        let view = steer::view(self);
+        let sounds = view.song.filter(|_| view.playing || view.waiting).map(|s| s.id);
+        if let Some((at, before)) = &*last
+            && at.elapsed() < HEARD_EVERY
+            && (sounds.is_none() || sounds == *before)
+        {
+            return Ok(());
+        }
+        let known = self.shelf().heard;
+        let heard = Box::pin(heard::read(self.session.client.api(), &known, unix_now())).await?;
+        let before = last.take().and_then(|(_, song)| song);
+        *last = Some((Instant::now(), sounds.or(before)));
+        drop(last);
         if heard == *self.shelf().heard {
             return Ok(());
         }

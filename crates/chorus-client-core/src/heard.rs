@@ -21,6 +21,10 @@ const FAVOURITE: u32 = 3;
 const SHELF: usize = 24;
 /// The most listens the server answers at once.
 const LISTENS: u32 = 500;
+/// The newest of them, asked for to join those already known.
+const NEWEST: u32 = 30;
+/// All of it is asked for again after this long: a listen may have been taken out or brought in from elsewhere.
+const WHOLE_EVERY: i64 = DAY;
 const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -35,6 +39,8 @@ pub struct Heard {
     pub missed: Vec<HeardAlbum>,
     /// When something of whom was played, newest first.
     lately: Vec<(UnixMs, String)>,
+    /// When all of it was asked for last.
+    whole: Option<UnixMs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +60,38 @@ pub struct Day {
     pub songs: u32,
 }
 
-/// What the server knows of it now.
-pub async fn read(api: &Api, now: UnixMs) -> Result<Heard, Failure> {
+/// What the server knows of it now. `before`: what it said last, so that little is asked for after each song.
+pub async fn read(api: &Api, before: &Heard, now: UnixMs) -> Result<Heard, Failure> {
+    if before.whole.is_none_or(|at| !(0..WHOLE_EVERY).contains(&(now.0 - at.0))) {
+        return whole(api, now).await;
+    }
+    let (recent, month, songs, newest) = tokio::try_join!(
+        api.heard_albums(false, None, 6),
+        api.heard_albums(true, Some(30), 24),
+        api.heard_songs(true, Some(30), 50),
+        api.listens(None, Some(NEWEST)),
+    )?;
+    let Some(lately) = joined(&before.lately, newest.into_iter().map(|l| (l.at, l.artist)).collect()) else {
+        return whole(api, now).await;
+    };
+    Ok(Heard { recent, month, songs, missed: before.missed.clone(), lately, whole: before.whole })
+}
+
+/// The newest listens before those known from earlier; `None` when some between them are missing.
+fn joined(known: &[(UnixMs, String)], newest: Vec<(UnixMs, String)>) -> Option<Vec<(UnixMs, String)>> {
+    let size = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
+    if newest.len() < size(NEWEST) {
+        return Some(newest);
+    }
+    let from = newest.last()?.0;
+    if known.first()?.0 < from {
+        return None;
+    }
+    let older = known.iter().filter(|(at, _)| *at < from).cloned();
+    Some(newest.into_iter().chain(older).take(size(LISTENS)).collect())
+}
+
+async fn whole(api: &Api, now: UnixMs) -> Result<Heard, Failure> {
     let (recent, month, songs, ever, listens) = tokio::try_join!(
         api.heard_albums(false, None, 6),
         api.heard_albums(true, Some(30), 24),
@@ -64,7 +100,7 @@ pub async fn read(api: &Api, now: UnixMs) -> Result<Heard, Failure> {
         api.listens(None, Some(LISTENS)),
     )?;
     let lately = listens.into_iter().map(|l| (l.at, l.artist)).collect();
-    Ok(Heard { recent, month, songs, missed: missed(ever, now), lately })
+    Ok(Heard { recent, month, songs, missed: missed(ever, now), lately, whole: Some(now) })
 }
 
 impl Heard {
@@ -154,6 +190,18 @@ mod tests {
         let west = h.week(NOW, -60).unwrap();
         assert_eq!(days(&west).last(), Some(&("Mon".to_owned(), 3)));
         assert_eq!(lately(&[(8 * DAY, "Neu!")]).week(NOW, 0), None);
+    }
+
+    #[test]
+    fn the_newest_listens_join_those_already_known() {
+        let at = |minutes: std::ops::Range<i64>| minutes.map(|m| (UnixMs(NOW.0 - m * MINUTE), "Can".to_owned()));
+        let newest: Vec<_> = at(0..30).collect();
+        let all: Vec<_> = at(0..50).collect();
+        assert_eq!(joined(&all[10..], newest.clone()).as_ref(), Some(&all), "each one once");
+        assert_eq!(joined(&at(40..50).collect::<Vec<_>>(), newest.clone()), None, "some are missing between them");
+        assert_eq!(joined(&[], newest), None);
+        let few: Vec<_> = at(0..3).collect();
+        assert_eq!(joined(&all, few.clone()), Some(few), "the server has no more");
     }
 
     #[test]
