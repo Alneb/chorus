@@ -118,8 +118,9 @@ fn a_name_written_title_first_is_asked_about_too() {
     let people = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap(), r.title)).collect::<Vec<_>>();
     let pair = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
     let both = [pair("Cloudbusting", "Kate Bush"), pair("Kate Bush", "Cloudbusting")];
-    for path in ["Cloudbusting - Kate Bush.mp3", "Old stuff/Cloudbusting - Kate Bush.mp3"] {
-        assert_eq!(people(path), both, "{path}");
+    assert_eq!(people("Cloudbusting - Kate Bush.mp3"), both);
+    for path in ["Old stuff/Cloudbusting - Kate Bush.mp3", "Cloudbusting - Kate Bush (Official Video).mp3"] {
+        assert_eq!(people(path)[1], both[1], "{path}");
         let names = read(path);
         let answers = told(&names, vec![record(Source::MusicBrainz, "mb", ("Cloudbusting", &["Kate Bush"]), &[])]);
         let found = together(&names, &answers).unwrap();

@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use chorus_domain::tags::TagField;
-use chorus_domain::upload::{is_number, parts};
+use chorus_domain::upload::{is_number, parts, unposted};
 
 use crate::model::Facts;
 use crate::normal::{Length, NameKey, Title, disc_folder, every_name, fold, split_credit};
@@ -208,18 +208,20 @@ fn read(name: &str, number: Option<&Numbered<'_>>, place: &Place, out: &mut Vec<
             if place.artist.is_some() && !place.unsure && !whose(artist) {
                 out.push(by_folder(parts.join(" - ")));
             }
-            out.extend(turned(artist, rest, place).map(|(who, title)| by(who, title.to_owned())));
+            out.extend(turned(artist, rest, place).map(|(who, title)| by(&who, title.to_owned())));
         }
     }
 }
 
 /// The artist and the title of "Cloudbusting - Kate Bush", unless a folder names another artist.
-fn turned<'a>(title: &'a str, rest: &[&'a str], place: &Place) -> Option<(&'a str, &'a str)> {
+fn turned<'a>(title: &'a str, rest: &[&str], place: &Place) -> Option<(String, &'a str)> {
+    // Without what only tells of the video: "Cloudbusting - Kate Bush (Official Video)".
     let &[artist] = rest else { return None };
+    let artist = unposted(artist);
     let folder = place.artist.as_deref().map(NameKey::artist);
-    let may = place.unsure || folder.as_ref().is_none_or(|f| *f == NameKey::artist(artist));
+    let may = place.unsure || folder.as_ref().is_none_or(|f| *f == NameKey::artist(&artist));
     let known = folder.is_some_and(|f| f == NameKey::artist(title));
-    (may && !known && !is_silent(title) && !is_silent(artist)).then_some((artist, title))
+    (may && !known && !is_silent(title) && !is_silent(&artist)).then_some((artist, title))
 }
 
 /// A title a file name may hold, and the album named before it.
