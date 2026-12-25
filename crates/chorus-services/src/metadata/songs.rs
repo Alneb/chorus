@@ -26,7 +26,7 @@ use chorus_metadata::rules::recording::best_recording;
 use chorus_metadata::rules::{Evidence, RULE_SET, Verdict};
 use chorus_store::{Actor, Decision, LookupAnswer, RecordingToAsk, SourceLink};
 use serde_json::json;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::matching::{MatchReport, credited};
 use super::{AnySource, Hits, Metadata, MetadataError};
@@ -34,6 +34,10 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 /// Hits read per question, in one request. All that fit have to be seen: one alone among the first may have doubles
 /// further on.
 const MAX_HITS: usize = 100;
+
+/// How songs are asked about now. A new name here has every song that wasn't found asked about once more.
+/// 2: by length, and all that fit are read.
+const WAY: &str = "songs:2";
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 pub(super) const BY_CATALOGUE: f64 = 0.9;
@@ -100,6 +104,12 @@ impl Metadata {
             return Ok(());
         }
         self.lift_unfounded(source).await?;
+        if !self.store.lookup_is_kept(source, WAY).await? {
+            let mut tx = self.store.write().await?;
+            let songs = tx.ask_songs_anew(source, WAY).await?;
+            tx.commit().await?;
+            info!(%source, songs, "songs not found before are asked about in a better way");
+        }
         let due = self.store.songs_to_match(source, crate::scrobble::now(), limit).await?;
         if due.is_empty() {
             return Ok(());

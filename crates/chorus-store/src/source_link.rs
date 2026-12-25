@@ -388,6 +388,21 @@ impl WriteTx {
         Ok(())
     }
 
+    /// chorus asks `source` for songs in a better way than before, named `way`: those it didn't have are due again,
+    /// once. How often each was missed stays, and with it the wait after the next miss.
+    pub async fn ask_songs_anew(&mut self, source: Source, way: &str) -> Result<u64> {
+        let due = sqlx::query(
+            "UPDATE lookup_cache SET check_again_at = 0
+             WHERE source = ? AND outcome = 'not_found' AND query_key >= 'recording:' AND query_key < 'recording;'",
+        )
+        .bind(source.as_str())
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        self.put_lookup(source, way, LookupAnswer::Linked).await?;
+        Ok(due)
+    }
+
     // ───────────── rows ─────────────
 
     async fn link_event(&mut self, payload: &Value, why: &Decision) -> Result<i64> {

@@ -339,6 +339,30 @@ mod tests {
         assert_eq!(due().await, [0; 0], "it was asked with this one");
     }
 
+    /// The questions are put better than before: what was missed is asked again, but nothing twice.
+    #[tokio::test]
+    async fn a_better_question_is_asked_of_the_songs_not_found() {
+        let (store, _dir) = store().await;
+        let song = found(&store, "soundcloud:1", "Archangel", None).await.recording.raw();
+        let (mb, way) = (Source::MusicBrainz, "songs:2");
+        let due = async || store.songs_to_match(mb, crate::now(), 9).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for ask in due().await {
+            tx.put_lookup(mb, &ask.key, LookupAnswer::NotFound).await.unwrap();
+        }
+        tx.put_lookup(mb, "called:burial", LookupAnswer::NotFound).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(due().await.is_empty() && !store.lookup_is_kept(mb, way).await.unwrap());
+
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.ask_songs_anew(mb, way).await.unwrap(), 1, "songs only");
+        tx.commit().await.unwrap();
+        assert_eq!(due().await.iter().map(|a| a.recording).collect::<Vec<_>>(), [song]);
+        assert!(
+            store.lookup_is_kept(mb, way).await.unwrap() && store.lookup_is_kept(mb, "called:burial").await.unwrap()
+        );
+    }
+
     /// For each of thousands of songs asked in vain: none of the parts may read a whole table.
     #[tokio::test]
     async fn what_was_told_since_is_found_by_indexes() {
