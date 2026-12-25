@@ -70,6 +70,7 @@ say their network and get the mobile preset. For such an app on a computer, set 
 | `lyrics_lookup` | `true` | | Ask LRCLIB for lyrics a song lacks. `--lrclib false` turns it off regardless |
 | `cover_lookup` | `true` | | Ask the Cover Art Archive, Deezer and Apple for [covers](COVER-ART.md) nothing here has. `--cover-art-archive false` turns it off regardless |
 | `people_lookup` | `false` | | Read who took part in the albums out of [Discogs' public file](METADATA.md), once a month |
+| `magazine_lookup` | `true` | | Read what the [music magazines](DISCOVERY.md#magazines) somebody chose praise, once a day |
 | `stream_cache_gb` | `25` | 0–100000 | How much streamed music is kept, in GB; `0` keeps none |
 | `transcode_cache_mib` | `2048` | 0–100000000 | The cache of converted songs, in MiB |
 | `art_cache_mib` | `512` | 0–100000000 | The cache of covers, in MiB |

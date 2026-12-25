@@ -487,6 +487,7 @@ start on.
 | `lyrics_lookup` | `true` | Look up lyrics the files don't have |
 | `cover_lookup` | `true` | Look up covers that are missing |
 | `people_lookup` | `false` | Read who took part in the albums out of Discogs' public file, once a month (some 11 GB are read, not kept) |
+| `magazine_lookup` | `true` | Read the lists of the music magazines somebody chose, once a day |
 | `outbox_interval_secs` | `30` | Seconds between tries to send waiting listens |
 
 ## What chorus sends to other services
@@ -496,7 +497,7 @@ No service is sent your listens unless somebody connects an account for that.
 |---|---|---|
 | MusicBrainz | Artists, titles and recording codes of albums and of listens chorus can't place | By default |
 | MusicBrainz, AccurateRip | Where the songs of an audio CD begin, which tells the disc | When a CD is copied |
-| ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request. Once a day, a request for the list of new releases | By default |
+| ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request; of artists that chosen music magazines praise, up to 25 together. Once a day, a request for the list of new releases | By default |
 | Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |
 | Genius | Artist and title of songs that are looked at and have no lyrics elsewhere | By default |
@@ -509,6 +510,7 @@ No service is sent your listens unless somebody connects an account for that.
 | Discogs | The artist and title somebody looks up; with `--identify-untagged`, the artist and album in the folders' names of files without tags | With a token |
 | AcoustID | Fingerprints of songs somebody asks about; with `--identify-untagged`, of files without tags | With a key |
 | SponsorBlock | The first characters of a hash of a video's id | When switched on |
+| Music magazines, Bandcamp Daily among them | A request for the public list of reviews, once a day; for a Bandcamp column, its page | When somebody chose the magazine; an administrator can turn it off |
 | Last.fm, ListenBrainz | The listens of the people who connected an account | When connected |
 
 ## Backups

@@ -524,7 +524,7 @@ the album or the player's name says which recording is meant.
 | `coming_releases` | what those artists announced for the next three months |
 | `artists_for_you` | artists that people with the same artists play, and some near those the user likes in other ways |
 | `albums_for_you` | albums the library lacks, by artists the user plays |
-| `praised` | albums that the [music magazines](#magazines) the user chose praise |
+| `praised` | albums that the [music magazines](#magazines) the user chose praise, narrowed to their taste |
 | `songs_for_you` | songs from the [song file](#song-file), ListenBrainz's recommendations, and the best-known songs of suggested artists |
 | `rediscover` | songs played at least 5 times and not in the last 270 days, 2 of each artist at most |
 
@@ -541,20 +541,29 @@ user heard in any recording isn't there, nor one they don't want played. An arti
 at once.
 
 <a id="magazines"></a>
-**Praised by magazines.** Each user chooses whom they trust among ten magazines (`chorus_domain::review`), Bandcamp Daily
-among them, in the setting `reviewers`. Nobody is chosen at first, and a magazine nobody chose is never asked.
+**Praised by magazines.** Each user chooses whom they trust among seven magazines (`chorus_domain::review`), Bandcamp
+Daily among them, in the setting `reviewers`. Nobody is chosen at first, and a magazine nobody chose is never asked. An
+administrator turns all of them off with `magazine_lookup`.
 
-- **Reading.** The review list a magazine publishes for readers (RSS) is asked for once a day for the whole server, or
-  every 2 hours while it doesn't come. A new choice is read at once.
+- **Reading.** The list a magazine publishes for readers' programs (RSS) is asked for once a day for the whole server, or
+  every 2 hours while it doesn't come. A new choice is read at once. The site's `robots.txt` is read first each time,
+  and a list it closes isn't read.
+- **Columns.** Bandcamp Daily's list also names its columns on a genre ("The Best Jazz on Bandcamp, November 2026"). Their
+  albums stand only on the column's page, which is read once: 6 pages a day at most, 3 seconds apart.
 - **Which album.** Each magazine names albums in its own way, so there is a rule for each, and the list of magazines is
   fixed. The album is then looked for by exactly those names: at MusicBrainz, else at the streaming services. An article
-  about something else finds none and is left out. What wasn't found is looked for again every 5 days until its review is 90 days old.
-- **Order.** Artists the user follows, then the day's suggested artists, then the others. In each part what several of
-  the user's magazines praise comes first, then the newest. Reviews of the last 60 days count.
+  about something else finds none and is left out. What wasn't found is looked for again every 5 days until its review is
+  90 days old.
+- **For whom.** An album is shown when the user plays its artist, when the artist is near one of theirs (the related
+  artists and the map of music), or when it has one of the 20 genres their artists play most. `fits` says which. Its
+  genres are the column's own and those ListenBrainz has for the artist. What a user [said of a genre](RADIO.md) counts
+  too. While nothing is known of a user's taste, everything is shown, without a reason.
+- **Order.** Artists the user plays, then those near them, then genres. In each part what several of the user's magazines
+  praise comes first, then the newest. Reviews of the last 60 days count.
 - **Left out:** albums the library has, and artists the user turned away.
 - **Each album** names its magazines (`praise`), with the address of the article, which the web links to.
-- **When there is none** the page says why: the lists are still being read, a magazine doesn't answer (`trouble`), or it
-  praised nothing the user lacks.
+- **When there is none** the page says why: the lists are still being read, a magazine doesn't answer or closes its list
+  (`trouble`), or it praised nothing that fits.
 - **Privacy.** A magazine learns that this server read its list. The choice is never shown to other users, and what fits
   a user is worked out on the server when they look.
 
@@ -944,7 +953,7 @@ can't be had ends with the last such reason.
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
 | Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs`, `disc_song.rs`; `apps/chorus/src/disc.rs` |
 | Uploads | `crates/chorus-services/src/uploads.rs`, `landing.rs`; `web/src/lib/uploads.ts`, `zip.ts`, `uploading.svelte.ts`; the phone's `Uploads.kt`, `Unzip.kt` |
-| Praised by magazines | `chorus_domain::review`, `crates/chorus-providers/src/reviews.rs`, `crates/chorus-services/src/reviews.rs`, `crates/chorus-store/src/praise.rs` |
+| Praised by magazines | `chorus_domain::review`, `crates/chorus-providers/src/{reviews,robots}.rs`, `crates/chorus-services/src/reviews.rs`, `crates/chorus-store/src/praise.rs` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes
@@ -995,8 +1004,8 @@ Rules:
 - Missing songs and wanted albums aren't downloaded by themselves [G-175].
 - Albums and artists of the services can be found and opened in Subsonic and Jellyfin apps, but not loved there [G-179].
 - YouTube Music's related artists are known only of artists whose page was read for something else.
-- The magazines are a fixed list: a blog of one's own choice can't be added. What people collect on Bandcamp, and what radio
-  stations play, isn't read.
+- The magazines are a fixed list: a blog of one's own choice can't be added. What supporters collect on Bandcamp isn't read,
+  because its `robots.txt` closes that part to programs.
 - Songs to try need a ListenBrainz account, and the weekly playlists are ListenBrainz' own: the map has no say in those.
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
