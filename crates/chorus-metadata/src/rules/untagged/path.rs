@@ -8,7 +8,7 @@ use chorus_domain::tags::TagField;
 use chorus_domain::upload::{is_number, parts};
 
 use crate::model::Facts;
-use crate::normal::{Length, NameKey, fold, split_credit};
+use crate::normal::{Length, NameKey, every_name, fold, split_credit};
 
 /// More questions than this about one file aren't worth asking.
 const MOST: usize = 4;
@@ -224,11 +224,11 @@ impl Titled {
 
 /// The titles in the parts of a file name whose artist is known: what follows that name, or all of it.
 fn titles(parts: &[&str], artist: &str) -> impl Iterator<Item = Titled> {
-    let known = split_credit(artist, |_| false).parts;
-    let whose = |a: &str| {
-        let a = NameKey::artist(a);
-        a == NameKey::artist(artist) || known.iter().any(|p| NameKey::artist(&p.name) == a)
-    };
+    // "Earth, Wind & Fire feat. Ana" is by that band, and by whoever else may be named in it.
+    let sure = split_credit(artist, |_| false).parts.into_iter().map(|p| p.name);
+    let known: Vec<NameKey> =
+        sure.chain(every_name(artist)).chain([artist.to_owned()]).map(|n| NameKey::artist(&n)).collect();
+    let whose = |a: &str| known.contains(&NameKey::artist(a));
     let mut out = Vec::new();
     match parts {
         [first, rest @ ..] if !rest.is_empty() && whose(first) => {
