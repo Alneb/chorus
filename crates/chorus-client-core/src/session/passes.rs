@@ -145,6 +145,7 @@ impl Syncing {
     /// `None`: the server didn't take the key.
     async fn passed(&mut self, pass: Option<PassReport>) -> After {
         let Some(pass) = pass else { return (SyncStatus::HeldForCredentials, false, false) };
+        let _ = self.player.send(Command::ServerAnswers).await;
         match pass.queue {
             QueueNews::Same => {}
             QueueNews::Changed => self.adopt(Command::Adopt).await,

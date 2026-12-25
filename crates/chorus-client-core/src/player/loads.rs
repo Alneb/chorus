@@ -87,6 +87,19 @@ impl Actor {
         self.error = Some(why);
     }
 
+    /// The server is back: the song and the edits that would be tried again in a while are tried now.
+    pub(super) fn wait_no_more(&mut self) {
+        // Once found, the backend loads it already.
+        let sleeps = self.looking.as_ref().is_some_and(|l| !l.is_finished());
+        if sleeps && self.current.as_ref().is_some_and(|c| c.waits > 0 && !c.loaded) {
+            self.load_again(self.position(), Duration::ZERO);
+        }
+        if self.retry {
+            self.retry = false;
+            self.pump();
+        }
+    }
+
     /// The current song waits paused at `at`, with nothing loaded: play asks for it again ([`Actor::play`]).
     pub(super) fn rest(&mut self, at: Position) {
         let Some(cur) = self.current.as_mut() else { return };

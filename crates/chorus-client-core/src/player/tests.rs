@@ -833,6 +833,20 @@ async fn at_the_end_of_a_song_the_server_is_waited_for() {
     assert_eq!(r.plays().len(), 2);
 }
 
+/// Its waits grow to ten seconds: whoever knows that the server is back says so, and the music goes on at once.
+#[tokio::test]
+async fn a_song_that_waits_goes_on_as_soon_as_the_server_answers() {
+    let mut r = rig_at(true);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80]), start: 0 })).await;
+    r.until("it waits", |s| s.error.is_some()).await;
+    // The first try, after a second, finds nobody; the next one is two seconds off.
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    r.back.store(true, Ordering::SeqCst);
+    r.send(Command::ServerAnswers).await;
+    tokio::time::timeout(Duration::from_millis(1_400), r.playing(80)).await.expect("it goes on at once");
+    assert_eq!(r.snaps.borrow().error, None);
+}
+
 #[tokio::test]
 async fn a_song_that_breaks_off_goes_on_as_the_same_play() {
     let mut r = rig();

@@ -157,6 +157,8 @@ pub enum Command {
     /// The session: whether another endpoint is the active player. While it is and nothing plays
     /// here, edits only edit the queue (the active player follows it); `Play` still plays here.
     OtherPlayer(bool),
+    /// The session: the server answered. What waits for it is asked for now, not when its wait is over.
+    ServerAnswers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -718,6 +720,7 @@ impl Actor {
                 self.begin(at, play).await;
             }
             Command::OtherPlayer(other) => self.other_plays(other).await,
+            Command::ServerAnswers => self.wait_no_more(),
         }
         Ok(())
     }

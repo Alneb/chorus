@@ -78,7 +78,8 @@ Every failure is classified once, in `api::Failure`. Everything that sends somet
 | Away | it asks again after 2 s, doubling to 30 s |
 
 While the server is away, reads aren't sent. Changes are still tried or queued, so a wrong verdict loses nothing. When
-the server is back, the outboxes are sent and a sync runs at once.
+the server is back, the outboxes are sent and a sync runs at once. After it, a song and queue edits that waited for the
+server are tried without waiting any longer.
 
 **An app says whose trouble it is:** this device has no network, chorus can't be reached, only the proxy in front of it
 answers, a login page answers instead, or chorus is there and says itself what failed (a streaming service that limits
