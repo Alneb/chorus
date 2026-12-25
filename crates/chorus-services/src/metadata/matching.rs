@@ -352,6 +352,9 @@ impl Metadata {
     /// linked artists. Stops at the first passing failure; the next pass continues.
     pub async fn match_pass(&self, source: Source, limit: u32) -> Result<MatchReport, MetadataError> {
         let mut report = MatchReport::default();
+        if source == Source::MusicBrainz {
+            self.ask_anew(source).await?;
+        }
         let due = self.store.releases_to_ask(source, crate::scrobble::now(), limit).await?;
         if !due.is_empty() {
             let book = self.alias_book().await?;

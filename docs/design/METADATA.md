@@ -469,7 +469,7 @@ All passes stop with the server and continue where they were.
 |---|---|
 | A service says "wait" | Left alone for the time it names |
 | A service is down | The pass ends for that source; the others go on. Nothing is stored |
-| A service has nothing | Remembered in `lookup_cache`, asked again later; for songs also once when a new version asks better |
+| A service has nothing | Remembered in `lookup_cache`, asked again later; albums and songs also once when a new version asks better |
 | A record is gone | What it said stays |
 | A link is undone | The claims and pictures it brought go, and with them the links it led to |
 

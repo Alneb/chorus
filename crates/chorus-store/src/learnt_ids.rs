@@ -344,18 +344,20 @@ mod tests {
     async fn a_better_question_is_asked_of_the_songs_not_found() {
         let (store, _dir) = store().await;
         let song = found(&store, "soundcloud:1", "Archangel", None).await.recording.raw();
-        let (mb, way) = (Source::MusicBrainz, "songs:2");
+        let (mb, way) = (Source::MusicBrainz, "way:2");
         let due = async || store.songs_to_match(mb, crate::now(), 9).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for ask in due().await {
             tx.put_lookup(mb, &ask.key, LookupAnswer::NotFound).await.unwrap();
         }
-        tx.put_lookup(mb, "called:burial", LookupAnswer::NotFound).await.unwrap();
+        for key in ["called:burial", "release:x:1:1"] {
+            tx.put_lookup(mb, key, LookupAnswer::NotFound).await.unwrap();
+        }
         tx.commit().await.unwrap();
         assert!(due().await.is_empty() && !store.lookup_is_kept(mb, way).await.unwrap());
 
         let mut tx = store.write().await.unwrap();
-        assert_eq!(tx.ask_songs_anew(mb, way).await.unwrap(), 1, "songs only");
+        assert_eq!(tx.ask_anew(mb, way).await.unwrap(), 2, "the song and its album, no artist");
         tx.commit().await.unwrap();
         assert_eq!(due().await.iter().map(|a| a.recording).collect::<Vec<_>>(), [song]);
         assert!(

@@ -35,9 +35,9 @@ use super::{AnySource, Hits, Metadata, MetadataError};
 /// further on.
 const MAX_HITS: usize = 100;
 
-/// How songs are asked about now. A new name here has every song that wasn't found asked about once more.
+/// How albums and songs are asked about now. A new name here has all that weren't found asked about once more.
 /// 2: MusicBrainz by length, reading all that fit; the catalogue by every artist and either name of a title.
-const WAY: &str = "songs:2";
+const WAY: &str = "way:2";
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 pub(super) const BY_CATALOGUE: f64 = 0.9;
@@ -104,7 +104,6 @@ impl Metadata {
             return Ok(());
         }
         self.lift_unfounded(source).await?;
-        self.ask_anew(source).await?;
         let due = self.store.songs_to_match(source, crate::scrobble::now(), limit).await?;
         if due.is_empty() {
             return Ok(());
@@ -133,13 +132,13 @@ impl Metadata {
         Ok(())
     }
 
-    /// Songs not found before are due once more when they are asked about in a better way since.
+    /// Albums and songs not found before are due once more when they are asked about in a better way since.
     pub(super) async fn ask_anew(&self, source: Source) -> Result<(), MetadataError> {
         if !self.store.lookup_is_kept(source, WAY).await? {
             let mut tx = self.store.write().await?;
-            let songs = tx.ask_songs_anew(source, WAY).await?;
+            let due = tx.ask_anew(source, WAY).await?;
             tx.commit().await?;
-            info!(%source, songs, "songs not found before are asked about in a better way");
+            info!(%source, due, "albums and songs not found before are asked about in a better way");
         }
         Ok(())
     }
