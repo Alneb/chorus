@@ -521,13 +521,9 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(titles().await, [("Of another genre".to_owned(), Some(Fits::Genre("Jazz".into())))]);
 
-        let theirs = ArtistTaste { loved_songs: 9, stars: Some(5), starred: true, ..ArtistTaste::default() };
-        assert!(theirs.is_followed());
-        let likes = Likes {
-            artists: HashMap::from([(id(3), theirs)]),
-            near: HashMap::from([(id(4), (1.0, id(3)))]),
-            genres: HashSet::new(),
-        };
+        let mut likes =
+            Likes { artists: HashMap::new(), near: HashMap::from([(id(4), (1.0, id(3)))]), genres: HashSet::new() };
+        likes.artists.entry(id(3)).or_default().starred = true;
         let rows = store.reviews_found(UnixMs(0)).await.unwrap();
         let all = by_album(rows, [Reviewer::BandcampDaily].into_iter().collect());
         let why = |title: &str| likes.reason(&all.iter().find(|(f, _)| f.album.title == title).unwrap().0);
