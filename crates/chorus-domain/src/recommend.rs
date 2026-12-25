@@ -378,7 +378,7 @@ mod tests {
             firsts.insert(from[0]);
         }
         assert!(firsts.len() > 4, "it begins elsewhere another time: {firsts:?}");
-        assert_eq!(corners(&[], &side, 1, |k: i64| k, 4), []);
+        assert_eq!(corners(&[], &side, 1, |k: i64| k, 4), [] as [i64; 0]);
     }
 
     #[test]
