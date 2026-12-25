@@ -8,6 +8,7 @@ use chorus_client_core::search::{self, Mode};
 
 use crate::app::Chorus;
 use crate::browse::Sorting;
+use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
 use crate::views::{Album, At, Found, Part, Place, Song, Trouble, Where};
@@ -18,6 +19,10 @@ const TOP: &str = "top";
 const LONG: usize = 60;
 /// Albums on the first tab, of each kind.
 const FEW: usize = 12;
+/// How long spoken words wait for the stream providers.
+const STREAMS_WAIT_MS: u32 = 4_000;
+/// Said between a song and its artist or album, in a few languages.
+const JOINS: [&str; 7] = ["by", "from", "von", "di", "de", "par", "por"];
 
 /// A row of [`Chorus::car_rows`].
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -54,7 +59,8 @@ impl Chorus {
         Some(plays("last", song.title, song.artist, song.cover))
     }
 
-    /// "Play …", said to the phone or the car: the best hit. Without words, what was playing, else anything.
+    /// "Play …", said to the phone or the car: the best the library has, else the first song of the stream
+    /// providers. Without words, what was playing, else anything.
     pub async fn play_words(self: Arc<Self>, words: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let away = live.away();
@@ -66,23 +72,48 @@ impl Chorus {
             }
             return Ok(());
         }
-        let (me, start) = (self.clone(), live.starts.begin());
-        self.on_core(async move {
-            let mode = if away { Mode::Offline } else { Mode::Auto };
-            let shelf = live.shelf();
-            let answer =
-                search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
-            let best = answer.hits.into_iter().find_map(|hit| best(&shelf, hit, away));
-            // Another song was started while this one was looked for: that one plays on.
-            if !start.is_last() {
-                return Ok(());
-            }
-            let (place, at) = best.ok_or_else(|| Trouble::of(format!("Nothing found for “{words}”.")))?;
-            me.play(place, at, false);
-            Ok(())
-        })
-        .await
+        let (start, asked) = (live.starts.begin(), words.clone());
+        let ours = self.on_core(async move { named(&live, &asked, away).await }).await?;
+        let far = if ours.is_none() && !away {
+            Some(self.clone().search_streams(words.clone(), STREAMS_WAIT_MS).await?)
+        } else {
+            None
+        };
+        // Another song was started while this one was looked for: that one plays on.
+        if !start.is_last() {
+            return Ok(());
+        }
+        if let Some((place, at)) = ours {
+            self.play(place, at, false);
+            return Ok(());
+        }
+        let (song, silent) = far.map(|f| (f.songs.into_iter().next(), f.silent)).unwrap_or_default();
+        let Some(song) = song else {
+            return Err(Trouble::of(format!("Nothing found for “{words}”. {silent}").trim_end()));
+        };
+        self.play_listed(vec![song.play], Some(0), false, None).await.map(drop)
     }
+}
+
+/// What the library has under these words, as they were said; else without the words that only join a song and its
+/// artist ("… by …"), since every word counts in a search.
+async fn named(live: &Live, words: &str, away: bool) -> Result<Option<(Place, Option<At>)>, Trouble> {
+    let mode = if away { Mode::Offline } else { Mode::Auto };
+    let shelf = live.shelf();
+    for words in std::iter::once(words.to_owned()).chain(unjoined(words)) {
+        let answer = search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
+        if let Some(best) = answer.hits.into_iter().find_map(|hit| best(&shelf, hit, away)) {
+            return Ok(Some(best));
+        }
+    }
+    Ok(None)
+}
+
+/// The words without those of [`JOINS`]; `None` when that changes nothing or leaves nothing.
+fn unjoined(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let rest: Vec<&str> = all.iter().copied().filter(|w| !JOINS.contains(&w.to_lowercase().as_str())).collect();
+    (!rest.is_empty() && rest.len() < all.len()).then(|| rest.join(" "))
 }
 
 /// Where a hit plays from. A song goes on with its album; without the server, only what is here counts.
@@ -266,6 +297,13 @@ mod tests {
             Arc::new(shelf.library.albums.values().filter_map(|a| a.tracks.first().copied()).take(1).collect());
         assert_eq!(rows(&shelf, "home", true).len(), 2);
         assert_eq!(rows(&shelf, "albums", true).len(), 1);
+    }
+
+    #[test]
+    fn a_song_said_with_its_artist_is_searched_without_the_by() {
+        assert_eq!(unjoined("Some Song By Someone").as_deref(), Some("Some Song Someone"));
+        assert_eq!(unjoined("Some Song"), None);
+        assert_eq!(unjoined("by"), None);
     }
 
     #[test]

@@ -101,7 +101,7 @@ so a queue that changed meanwhile isn't scrambled.
 
 | Feature | Detail |
 |---|---|
-| Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
+| Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice, "… by …" too: from the library, else from the streaming services |
 | Widget | shows what plays, else the song the queue goes on with; with its buttons |
 | Home | What was played is kept on the phone and shown at once. The server is asked again when another song sounds, or after ten minutes, and then only for the newest listens; once a day for all of it |
 | Update | The server says its release (`GET /api/me`), and the app is published with it: an older app says so on the home page and in the settings, and on “Update” gets its APK from the GitHub release, checks it against SHA256SUMS and gives it to Android’s installer |
