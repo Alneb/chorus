@@ -77,14 +77,15 @@ pub async fn add(
     responses((status = 200, body = LibrariesDto), (status = 400, body = ErrorBody, description = "a folder outside the library, or a pattern that isn't one"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set(
-    _: Authed<AdminScope>,
+    auth: Authed<AdminScope>,
+    Found { id, uid }: Found<Library>,
     State(state): State<Arc<ApiState>>,
-    Found { id, .. }: Found<Library>,
     Json(body): Json<LibraryPatch>,
 ) -> Result<Json<LibrariesDto>, ApiError> {
     let LibraryPatch { name, download_dir, download_pattern } = body;
     let change = Change { name, download_dir, download_pattern };
     state.svc().libraries().change(id, change).await.map_err(service_err)?;
+    info!(admin = %auth.principal.user().name, library = %uid, "library changed");
     all(&state).await
 }
 

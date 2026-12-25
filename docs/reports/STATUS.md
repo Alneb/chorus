@@ -14,12 +14,12 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-300 operations.
+305 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
 | accounts | 10 | 9 | 1 | 0 | 0 |
-| admin | 40 | 40 | 0 | 0 | 0 |
+| admin | 45 | 45 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 11 | 11 | 0 | 0 | 0 |
 | curation | 53 | 51 | 2 | 0 | 0 |

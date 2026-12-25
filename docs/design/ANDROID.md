@@ -256,6 +256,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
+| Libraries, one's own for a person (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |
 
 ## Limitations
