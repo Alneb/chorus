@@ -102,6 +102,7 @@ pub mod stream;
 pub mod stream_evidence;
 pub mod stream_match;
 pub mod tags;
+pub mod taste_map;
 pub mod time;
 pub mod title;
 pub mod upload;
