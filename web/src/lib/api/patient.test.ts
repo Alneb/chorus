@@ -38,3 +38,17 @@ void test("the wait is the server's, else longer each time", () => {
   assert.equal(wait(1, null, 0), 500);
   assert.equal(wait(3, "soon", 0), 2000);
 });
+
+void test("a gateway that lost the server for a moment is asked again, what chorus says itself is not", async () => {
+  const page = (): Response => new Response("be right back", { status: 503, headers: { "content-type": "text/html" } });
+  const own = (): Response => Response.json({ error: "off" }, { status: 503 });
+  const tried = async (answers: Response[], method = "GET"): Promise<[number, number]> => {
+    let asked = 0;
+    const ask = patient(() => Promise.resolve(answers[asked++] ?? new Response(null, { status: 200 })), () => Promise.resolve());
+    return [(await ask(at("/a", method))).status, asked];
+  };
+  assert.deepEqual(await tried([page()]), [200, 2]);
+  assert.deepEqual(await tried([page(), page(), page(), page()]), [503, 3], "it is really away");
+  assert.deepEqual(await tried([own()]), [503, 1]);
+  assert.deepEqual(await tried([page()], "POST"), [503, 1]);
+});
