@@ -22,6 +22,7 @@ pub mod about;
 #[cfg(test)]
 mod about_tests;
 pub mod albums;
+mod asking;
 pub mod by_map;
 pub mod by_page;
 #[cfg(test)]

@@ -11,145 +11,30 @@
 //!    agree are linked. Short of that it is a question, and only when the titles agree or all our
 //!    tracks do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours, and
 //!    neither do six of nine (a collection has songs of every album; owner, 2026-12-24).
+//!    Where MusicBrainz has no lengths, all titles at their places are as good; where it has other titles or another
+//!    artist, all lengths at their places are ([`PROOF_LENGTHS`]).
 //! 3. [`decide`] looks at all judged records together, because MusicBrainz lists an album once per
 //!    edition: the sure ones name the **album** (release group), and more than half of them a recording; the edition is
 //!    chosen only when something tells editions apart (our MBID, a barcode, the exact date).
 //!    Of two albums both sure, the one more of our tracks agree with; then the one with exactly our
 //!    tracks; then the only one that is a plain album (not a single, not a collection). Else a question.
 
+mod align;
+
 use std::collections::BTreeSet;
 
 use super::album_title::album_title;
-use super::{ArtistAgreement, Evidence, Features, Judgement, LengthFit, LengthProfile, Purpose, Verdict};
+use super::{ArtistAgreement, Evidence, Features, Judgement, Purpose, Verdict};
 use crate::aliases::AliasBook;
 use crate::lookup::{Query, Record, Related};
 use crate::model::{Facts, FieldId, RecordRef, ReleaseField, ReleaseGroupField};
 use crate::normal::{RecordingVersion, Title, fold};
 
+pub use align::{Alignment, PROOF_LENGTHS, TrackFit, TrackPair, align};
+
 /// This many tracks agreeing, and none of ours left over, make an album of **another** name worth a
 /// question.
 pub const PROOF_TRACKS: usize = 3;
-
-/// How a pair of tracks was found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrackFit {
-    /// The same recording id or ISRC.
-    Id,
-    /// The same title and version, lengths within the Own profile.
-    Aligned,
-    /// The same title and version, but a length is unknown.
-    Unmeasured,
-    /// The same without a length, on a list that has all our titles at our places.
-    Placed,
-}
-
-/// One of our tracks and the record's (indexes into the two lists).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackPair {
-    pub ours: usize,
-    pub theirs: usize,
-    pub fit: TrackFit,
-}
-
-/// Two track lists compared.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Alignment {
-    /// In our order; our tracks without a partner are missing.
-    pub pairs: Vec<TrackPair>,
-    pub ours: usize,
-    pub theirs: usize,
-}
-
-impl Alignment {
-    /// Pairs that prove something (an unmeasured one doesn't).
-    pub fn agreeing(&self) -> usize {
-        self.pairs.iter().filter(|p| p.fit != TrackFit::Unmeasured).count()
-    }
-
-    fn by_id(&self) -> usize {
-        self.pairs.iter().filter(|p| p.fit == TrackFit::Id).count()
-    }
-
-    /// A list without lengths is proof where every one of our tracks has its title at the same place there.
-    fn prove_by_place(&mut self, ours: &[Facts], theirs: &[Facts]) {
-        let in_place = |p: &TrackPair| place(&ours[p.ours]) == place(&theirs[p.theirs]);
-        if self.pairs.len() == self.ours && self.ours >= PROOF_TRACKS && self.pairs.iter().all(in_place) {
-            for p in self.pairs.iter_mut().filter(|p| p.fit == TrackFit::Unmeasured) {
-                p.fit = TrackFit::Placed;
-            }
-        }
-    }
-
-    /// Every one of our tracks agrees.
-    pub fn is_full(&self) -> bool {
-        self.ours > 0 && self.agreeing() == self.ours
-    }
-
-    /// The same number of tracks, all agreeing.
-    fn is_exact(&self) -> bool {
-        self.is_full() && self.ours == self.theirs
-    }
-}
-
-/// Where a track is: its disc, and its place there.
-fn place(f: &Facts) -> (u32, Option<u32>) {
-    (f.disc.unwrap_or(1), f.track_position)
-}
-
-fn length_fit(profile: LengthProfile, a: &Facts, b: &Facts) -> Option<LengthFit> {
-    Some(profile.fit(a.length?, b.length?))
-}
-
-fn shares_id(a: &Facts, b: &Facts) -> bool {
-    if a.mbid.is_some() && a.mbid == b.mbid {
-        return true;
-    }
-    // One ISRC is one recording, but registries hold mistakes: 30 s apart it isn't believed.
-    let shared = a.isrcs.iter().any(|i| b.isrcs.contains(i));
-    shared && length_fit(LengthProfile::Listen, a, b) != Some(LengthFit::Far)
-}
-
-/// How two tracks' texts fit; `None` when they are different songs or versions.
-fn text_fit(a: &Facts, b: &Facts) -> Option<TrackFit> {
-    let (ta, tb) = (Title::parse(a.title.as_deref()?), Title::parse(b.title.as_deref()?));
-    let core = |t: &Title| fold(t.core_key().as_str());
-    if core(&ta).is_empty() || ta.version() != tb.version() {
-        return None;
-    }
-    let whole = core(&ta) == core(&tb);
-    match length_fit(LengthProfile::Own, a, b) {
-        // One name of a title in two scripts is enough where the lengths agree, as in the library.
-        Some(LengthFit::Same) if whole || ta.name_in_common(&tb).is_some() => Some(TrackFit::Aligned),
-        None if whole => Some(TrackFit::Unmeasured),
-        _ => None,
-    }
-}
-
-/// Pair our tracks with the record's, each used once: ids first over the whole list, so a text
-/// match never takes the partner an id names. Equal fits take the same position, then the first.
-pub fn align(ours: &[Facts], theirs: &[Facts]) -> Alignment {
-    let mut free: BTreeSet<usize> = (0..theirs.len()).collect();
-    let mut pairs: Vec<TrackPair> = Vec::with_capacity(ours.len());
-    for wanted in [TrackFit::Id, TrackFit::Aligned, TrackFit::Unmeasured] {
-        for (i, o) in ours.iter().enumerate() {
-            if pairs.iter().any(|p| p.ours == i) {
-                continue;
-            }
-            let fits = |j: &usize| match wanted {
-                TrackFit::Id => shares_id(o, &theirs[*j]),
-                by_text => text_fit(o, &theirs[*j]) == Some(by_text),
-            };
-            let found: Vec<usize> = free.iter().copied().filter(fits).collect();
-            let same_place = found.iter().copied().find(|j| place(&theirs[*j]) == place(o));
-            if let Some(j) = same_place.or(found.first().copied()) {
-                free.remove(&j);
-                pairs.push(TrackPair { ours: i, theirs: j, fit: wanted });
-            }
-        }
-    }
-    pairs.sort_unstable_by_key(|p| p.ours);
-    Alignment { pairs, ours: ours.len(), theirs: theirs.len() }
-}
 
 /// A record judged, with its alignment (the recordings a link also names).
 #[derive(Debug, Clone, PartialEq)]
@@ -216,6 +101,10 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
     if named {
         alignment.prove_by_place(&query.tracks, &record.tracks);
     }
+    let one_kind = one_title && ours.version() == theirs.version();
+    if one_kind {
+        alignment.prove_by_lengths(&query.tracks, &record.tracks);
+    }
     let tagged = query.facts.mbid.is_some() && query.facts.mbid.as_deref() == Some(record.reference.external_id());
     let coded = shares_barcode(query, record);
     let (agreeing, by_id) = (alignment.agreeing(), alignment.by_id());
@@ -242,6 +131,8 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 0.95 }
     } else if named && alignment.is_full() {
         Verdict::Merge { confidence: if agreeing >= PROOF_TRACKS { 0.95 } else { 0.9 } }
+    } else if one_kind && alignment.is_by_lengths() {
+        Verdict::Merge { confidence: 0.9 }
     } else if one_title
         && ((same_artists && (by_id > 0 || (tagged && agreeing > 0)))
             || half(by_id)
@@ -398,9 +289,10 @@ fn agreed_recordings(query: &Query, records: &[Record], judged: &[Judged], sure:
                 Some((records[*i].tracks[p.theirs].mbid.as_deref()?, p.fit))
             })
             .collect();
-        let by_id: Vec<_> = found.iter().filter(|(_, fit)| *fit == TrackFit::Id).copied().collect();
-        // An id beats a title: only its records have a say.
-        let votes = if by_id.is_empty() { found } else { by_id };
+        // An id beats a title, and a title beats a place: only the best records have a say.
+        let by = |wanted| found.iter().filter(|(_, fit)| *fit == wanted).copied().collect::<Vec<_>>();
+        let best = [TrackFit::Id, TrackFit::Aligned, TrackFit::Placed].into_iter().map(by).find(|v| !v.is_empty());
+        let votes = best.unwrap_or_default();
         let most = votes.iter().find(|(id, _)| votes.iter().filter(|(v, _)| v == id).count() * 2 > votes.len());
         if let Some((id, fit)) = most {
             out.push(RecordingLink { ours, external_id: (*id).to_owned(), fit: *fit });
@@ -642,6 +534,34 @@ mod tests {
         let two = query("Untrue", "Burial", untrue()[..2].to_vec());
         let short = record("a", "g", "Untrue", "Burial", unmeasured(untrue()));
         assert!(!matches!(run(&two, &[short]), Decision::Sure(_)), "two titles are too few");
+    }
+
+    /// A game's soundtrack: MusicBrainz has the Japanese titles, and the company as the artist.
+    #[test]
+    fn all_lengths_in_their_places_are_proof_with_other_titles_and_another_artist() {
+        let list = |name: &str, more: u32| -> Vec<Facts> {
+            let all = [322, 255, 287, 279, 326, 234];
+            (1u32..)
+                .zip(all)
+                .map(|(n, s)| track(n, &format!("{name} {n}"), if n == 6 { s + more } else { s }))
+                .collect()
+        };
+        let q = query("Hunters' Jazz", "Quintet", list("Song", 0));
+        let of = |title: &str, tracks| record("r", "g", title, "Sound Team", tracks);
+        let Decision::Sure(m) = run(&q, &[of("Hunters' Jazz", list("歌", 0))]) else { panic!() };
+        assert_eq!(m.recordings.len(), 6);
+
+        let sure = |r: Record| matches!(run(&q, &[r]), Decision::Sure(_));
+        assert!(!sure(of("Hunters' Jazz", list("歌", 5))), "one song is of another length");
+        assert!(!sure(of("Gatherers' Jazz", list("歌", 0))), "another album's title");
+        let mut instrumental = list("Song", 0);
+        instrumental.iter_mut().for_each(|t| t.title = t.title.take().map(|n| format!("{n} (Instrumental)")));
+        assert!(!sure(of("Hunters' Jazz", instrumental)), "the same lengths without the voice");
+        let mut unplaced = list("歌", 0);
+        unplaced.iter_mut().for_each(|t| t.track_position = None);
+        assert!(!sure(of("Hunters' Jazz", unplaced)));
+        let few = query("Hunters' Jazz", "Quintet", list("Song", 0)[..5].to_vec());
+        assert!(!matches!(run(&few, &[of("Hunters' Jazz", list("歌", 0)[..5].to_vec())]), Decision::Sure(_)));
     }
 
     /// Editions that give a song two recordings leave it unlinked while nothing tells which is ours.
