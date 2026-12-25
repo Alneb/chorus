@@ -98,7 +98,8 @@ fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &
     tokio::spawn(async move {
         let (playing, after) = next.split_at(next.len().min(1));
         for (tracks, ahead) in [(playing, Ahead::Playing), (after, Ahead::Guess)] {
-            match state.svc().library().streams_of(tracks, user).await {
+            let streams = state.svc().as_seen_by(user, state.svc().library().streams_of(tracks, user)).await;
+            match streams.map_err(|e| e.to_string()).and_then(|s| s.map_err(|e| e.to_string())) {
                 Ok(mut streams) => {
                     streams.retain(|s| !(looks_up && s.video().is_some()));
                     state.discover.prepare(streams, ahead);

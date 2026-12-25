@@ -100,7 +100,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:258 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:506 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:522 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -165,7 +165,7 @@ None.
 - `crates/chorus-api/src/lib.rs:183 documented (93 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
 - `crates/chorus-server/src/main.rs:324 serve (119 lines)`
-- `crates/chorus-subsonic/src/lib.rs:554 dispatch (94 lines)`
+- `crates/chorus-subsonic/src/lib.rs:561 dispatch (94 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
 
@@ -341,7 +341,7 @@ None.
 - `crates/chorus-api/src/whole.rs:242-247 = crates/chorus-api/src/whole.rs:257-262 (6 lines)`
 - `crates/chorus-api/src/whole.rs:247-252 = crates/chorus-api/src/whole.rs:262-267 (6 lines)`
 - `crates/chorus-client-core/src/mirror/doc.rs:4-9 = crates/chorus-client-core/src/reads.rs:16-21 (6 lines)`
-- `crates/chorus-domain/src/id.rs:131-136 = crates/chorus-domain/src/id.rs:242-247 (6 lines)`
+- `crates/chorus-domain/src/id.rs:132-137 = crates/chorus-domain/src/id.rs:244-249 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
@@ -403,7 +403,7 @@ None.
 - `Method::parse crates/chorus-subsonic/src/lib.rs:202 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:571 (CCN 56)`
 - `TagField::spec crates/chorus-domain/src/tags.rs:165 (CCN 52)`
-- `src::dispatch crates/chorus-subsonic/src/lib.rs:554 (CCN 44)`
+- `src::dispatch crates/chorus-subsonic/src/lib.rs:561 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:195 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:285 (CCN 35)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:195 (CCN 32)`
@@ -435,7 +435,7 @@ None.
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:292 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:239 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app/lists.rs:43 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:622 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:649 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:185 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:870 (CCN 16)`

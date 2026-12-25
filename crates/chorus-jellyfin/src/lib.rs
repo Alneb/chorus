@@ -122,39 +122,49 @@ async fn answer(app: &Arc<JellyfinState>, call: Call) -> Result<Response, Refuse
     }
     let device = account::device(app, &call).await?;
     call.own_user(&device)?;
+    app.svc().as_seen_by(device.user.id, to_device(app, call, &device, &path)).await?
+}
+
+/// What only a device that signed in is answered.
+async fn to_device(
+    app: &Arc<JellyfinState>,
+    call: Call,
+    device: &DeviceRow,
+    path: &[&str],
+) -> Result<Response, Refused> {
     let need = |scope: Scope| {
         if device.allows(scope) { Ok(()) } else { Err(Refused::Forbidden(format!("this device lacks `{scope}`"))) }
     };
-    match *path.as_slice() {
-        ["socket"] => socket::open(app, call, &device).await,
+    match *path {
+        ["socket"] => socket::open(app, call, device).await,
         ["system" | "users" | "userviews" | "sessions" | "displaypreferences" | "plugins", ..]
-            if !plays::is_report(&path) =>
+            if !plays::is_report(path) =>
         {
-            account::answer(app, &call, &device, &path).await
+            account::answer(app, &call, device, path).await
         }
         ["sessions", ..] => {
             need(Scope::Scrobble)?;
-            plays::answer(app, &call, &device, &path).await
+            plays::answer(app, &call, device, path).await
         }
         ["playlists", ..] | ["items", _] if path[0] == "playlists" || call.is("DELETE") => {
             need(Scope::Playlists)?;
-            playlists::answer(app, &call, &device, &path).await
+            playlists::answer(app, &call, device, path).await
         }
         ["userfavoriteitems" | "useritems", ..] => {
             need(Scope::Playlists)?;
-            marks::answer(app, &call, &device, &path).await
+            marks::answer(app, &call, device, path).await
         }
         ["audio", _, "lyrics"] | ["items", _, "playbackinfo"] => {
             need(Scope::Library)?;
-            media::about(app, &device, &path).await
+            media::about(app, device, path).await
         }
         ["audio", _, ..] | ["items", _, "file" | "download"] => {
             need(Scope::Stream)?;
-            media::stream(app, call, &device, &path).await
+            media::stream(app, call, device, path).await
         }
         _ => {
             need(Scope::Library)?;
-            items::answer(app, &call, &device, &path).await
+            items::answer(app, &call, device, path).await
         }
     }
 }

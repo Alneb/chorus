@@ -501,9 +501,36 @@ pub fn router(state: Arc<ApiState>) -> Router {
         let json = json.clone();
         async move { ([(header::CONTENT_TYPE, "application/json")], json) }
     });
-    let router = router.route("/api/openapi.json", spec_route).with_state(state);
+    let router = router
+        .route("/api/openapi.json", spec_route)
+        .layer(axum::middleware::from_fn_with_state(state.clone(), in_own_library))
+        .with_state(state);
     // What a batch reads from is this same router, without the means to batch again.
     router.clone().route_layer(axum::Extension(batch::Reads(router))).layer(axum::middleware::from_fn(own_pages_write))
+}
+
+/// Answer a request as its caller sees the server: with the files of their own library [G-041]. An administrator's
+/// pages about the server itself (`/api/admin/`) are about all of it.
+async fn in_own_library(
+    axum::extract::State(state): axum::extract::State<Arc<ApiState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if !state.svc().keeps_apart() || req.uri().path().starts_with("/api/admin/") {
+        return next.run(req).await;
+    }
+    let (parts, body) = req.into_parts();
+    let who = caller(&parts, &state).await;
+    let req = axum::extract::Request::from_parts(parts, body);
+    match who {
+        Ok(p) => match state.svc().as_seen_by(p.user().id, next.run(req)).await {
+            Ok(answer) => answer,
+            Err(e) => service_err(e).into_response(),
+        },
+        // Nobody: the handler says what is open to them (a signed address, signing in).
+        Err(ApiError::Unauthenticated) => next.run(req).await,
+        Err(e) => e.into_response(),
+    }
 }
 
 /// Refuse a change that a browser says another site's page asks for. The browser adds the session by

@@ -90,6 +90,7 @@ mod misplaced;
 mod nameless;
 mod namesake;
 mod origin;
+mod own_library;
 mod packed;
 mod past_queue;
 mod picture;
@@ -142,6 +143,8 @@ mod write;
 use std::panic::Location;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use chorus_domain::time::UnixMs;
@@ -219,6 +222,7 @@ pub use merge::{
     StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
+pub use own_library::{LibraryRow, current as current_library, pass_on, within};
 pub use past_queue::PastQueue;
 pub use picture::{KeptPicture, NewPicture, PictureOf};
 pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};
@@ -338,6 +342,11 @@ pub struct Store {
     writer: SqlitePool,
     reader: SqlitePool,
     behind: SqlitePool,
+    /// Read connections kept to one library each ([`own_library`]), and how those are opened.
+    narrowed: Arc<own_library::Pools>,
+    read_only: SqliteConnectOptions,
+    /// There is more than one library.
+    several: Arc<AtomicBool>,
     signals: write::Signals,
 }
 
@@ -382,20 +391,23 @@ impl Store {
 
         // Readers are opened up front (min = max): a lazily opened connection made the first API
         // request after start-up take ~1 s on the real library (measured 2026-12-08).
+        let read_only = base.read_only(true);
         let readers = opts.readers.max(1);
         let reader = SqlitePoolOptions::new()
             .max_connections(readers)
             .min_connections(readers)
-            .connect_with(base.clone().read_only(true))
+            .connect_with(read_only.clone())
             .await?;
         let behind =
-            SqlitePoolOptions::new().max_connections(opts.behind.max(1)).connect_with(base.read_only(true)).await?;
+            SqlitePoolOptions::new().max_connections(opts.behind.max(1)).connect_with(read_only.clone()).await?;
 
         let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
             .fetch_one(&reader)
             .await?;
         let signals = write::Signals { latest_seq: watch::Sender::new(seq), downloads: watch::Sender::new(0) };
-        Ok(Self { writer, reader, behind, signals })
+        let libraries: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM library").fetch_one(&reader).await?;
+        let several = Arc::new(AtomicBool::new(libraries > 1));
+        Ok(Self { writer, reader, behind, narrowed: Arc::default(), read_only, several, signals })
     }
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
@@ -430,8 +442,11 @@ impl Store {
         self.signals.downloads.subscribe()
     }
 
-    /// The read pool (repositories' read methods use it): the jobs' own inside [`behind`].
+    /// The read pool (repositories' read methods use it): one library's inside [`within`], the jobs' own inside [`behind`].
     pub(crate) fn reader(&self) -> &SqlitePool {
+        if let Some(library) = own_library::current() {
+            return self.narrowed.of(library, &self.read_only);
+        }
         if BEHIND.try_with(|()| ()).is_ok() { &self.behind } else { &self.reader }
     }
 
@@ -445,6 +460,7 @@ impl Store {
 
     /// Close the pools (flushes WAL, runs `PRAGMA optimize` on the writer).
     pub async fn close(&self) {
+        self.narrowed.close().await;
         self.behind.close().await;
         self.reader.close().await;
         self.writer.close().await;

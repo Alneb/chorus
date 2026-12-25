@@ -72,6 +72,6 @@ pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
 /// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.
-pub use chorus_store::Store;
+pub use chorus_store::{Store, pass_on};
 pub use error::ServiceError;
 pub use services::Services;

@@ -2,7 +2,7 @@
 //! Each scan walks one; a file row belongs to exactly one (`file.dir_id`). `chorusd --root`
 //! seeds the first one; the admin API manages the rest.
 
-use chorus_domain::id::{Id, LibraryDirId, LibraryDirUid, Uid};
+use chorus_domain::id::{Id, LibraryDirId, LibraryDirUid, LibraryId, Uid};
 use chorus_domain::path::{FileLoc, LibDirs, LibRoot};
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -95,19 +95,27 @@ impl Store {
 
 impl WriteTx {
     /// Add a directory (absolute; existence is the caller's to check). Refused when it is one already.
+    /// It belongs to the server's first library.
     pub async fn add_library_dir(&mut self, path: &str, label: &str) -> Result<LibraryDirId> {
+        self.add_dir_of(None, path, label).await
+    }
+
+    /// [`Self::add_library_dir`], to `library` (`None`: the first).
+    pub async fn add_dir_of(&mut self, library: Option<LibraryId>, path: &str, label: &str) -> Result<LibraryDirId> {
         if !path.starts_with('/') || path.len() < 2 {
             return Err(StoreError::Refused(format!("`{path}` is not an absolute directory")));
         }
-        let (now, uuid) = (self.now().0, crate::library::public_id());
-        let id = sqlx::query_scalar!(
-            r#"INSERT INTO library_dir (uuid, path, label, created_at) VALUES (?, ?, ?, ?)
-               ON CONFLICT (path) DO NOTHING RETURNING id AS "id!: i64""#,
-            uuid,
-            path,
-            label,
-            now
+        let now = self.now().0;
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO library_dir (uuid, path, label, created_at, library_id)
+             VALUES (?, ?, ?, ?, coalesce(?, (SELECT min(id) FROM library)))
+             ON CONFLICT (path) DO NOTHING RETURNING id",
         )
+        .bind(crate::library::public_id())
+        .bind(path)
+        .bind(label)
+        .bind(now)
+        .bind(library.map(LibraryId::raw))
         .fetch_optional(self.conn())
         .await?
         .ok_or_else(|| StoreError::Refused(format!("`{path}` is a library directory already")))?;

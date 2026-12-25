@@ -5,6 +5,7 @@
 //! module adds its accessor in its own `impl Services` block, so adding an area touches one file.
 //! The handle is a borrowed pointer: building one per request costs nothing.
 
+use chorus_domain::id::UserId;
 use chorus_store::{Store, StoreError, WriteTx};
 
 use crate::error::ServiceError;
@@ -17,6 +18,21 @@ pub struct Services<'a> {
 impl<'a> Services<'a> {
     pub const fn new(store: &'a Store) -> Self {
         Self { store }
+    }
+
+    /// There are several libraries here, so what is shown depends on who asks.
+    pub fn keeps_apart(self) -> bool {
+        self.store.has_libraries()
+    }
+
+    /// Run `work` as `user` sees the server: with their own library's files, and nobody else's [G-041]. All that is
+    /// read inside keeps to it (chorus-store `own_library`), but not in a task spawned there.
+    ///
+    /// # Errors
+    /// Whose library it is couldn't be read: then nothing is shown rather than too much.
+    pub async fn as_seen_by<F: Future>(self, user: UserId, work: F) -> Result<F::Output, ServiceError> {
+        let library = self.store.library_of(user).await?;
+        Ok(chorus_store::within(library, work).await)
     }
 }
 

@@ -1,0 +1,136 @@
+use chorus_domain::audio::Codec;
+use chorus_domain::id::{LibraryDirId, RecordingId};
+use chorus_domain::user::UserName;
+
+use super::*;
+use crate::testutil::{DIR, artist, file, owner, store};
+use crate::{AlbumOrder, Editions, ListScope, NewLocalFile, StoreOptions};
+
+fn song(title: &str, by: &str) -> NewLocalFile {
+    let mut f = file(&format!("{by}/{title}.flac"), title, 1, Codec::Flac);
+    (f.tags.album, f.tags.artists, f.tags.album_artists) = (format!("{title} LP"), vec![artist(by)], vec![artist(by)]);
+    f
+}
+
+async fn add_to(store: &Store, dir: LibraryDirId, f: &NewLocalFile) -> RecordingId {
+    let scan = store.begin_scan(dir).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let song = tx.upsert_local_file(f, scan).await.unwrap();
+    tx.settle_library().await.unwrap();
+    tx.commit().await.unwrap();
+    song
+}
+
+/// Two people: Ann has "Hers" and "Both", Ben "His" and "Both".
+struct Two {
+    store: Store,
+    ann: UserId,
+    ben: UserId,
+    bens: LibraryDirId,
+    hers: RecordingId,
+    both: RecordingId,
+    _dir: tempfile::TempDir,
+}
+
+impl Two {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        let ann = owner(&store).await;
+        let hers = add_to(&store, DIR, &song("Hers", "Ada")).await;
+        let both = add_to(&store, DIR, &song("Both", "Cleo")).await;
+        assert_eq!(store.library_of(ann).await.unwrap(), None, "one library: nothing to keep apart");
+
+        let library = store.add_library("Ben's").await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let ben = tx.create_user(&UserName::parse("ben").unwrap(), false).await.unwrap();
+        assert!(tx.use_library(ben, library).await.unwrap());
+        let bens = tx.add_dir_of(Some(library), "/libraries/ben", "Ben").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(add_to(&store, bens, &song("Both", "Cleo")).await, both, "one song, however many have it");
+        add_to(&store, bens, &song("His", "Dov")).await;
+        Self { store, ann, ben, bens, hers, both, _dir: dir }
+    }
+
+    /// The names of all that `user` finds in the library's lists.
+    async fn sees(&self, user: UserId) -> Vec<String> {
+        let store = &self.store;
+        within(store.library_of(user).await.unwrap(), async {
+            let mut names: Vec<String> = store.tracks_page(9, 0).await.unwrap().into_iter().map(|t| t.title).collect();
+            let albums = store.albums(AlbumOrder::Newest, Editions::Front, 0, 9).await.unwrap();
+            names.extend(albums.into_iter().map(|a| a.name));
+            names.extend(store.artists_page(9, 0).await.unwrap().into_iter().map(|a| a.name));
+            let scope = ListScope { streams: true, ..ListScope::default() };
+            names.extend(store.song_facts(&scope).await.unwrap().into_iter().map(|f| f.name));
+            names.sort();
+            names.dedup();
+            let n = store.counts().await.unwrap();
+            assert_eq!((n.recordings, n.releases, n.artists, n.files), (2, 2, 2, 2));
+            names
+        })
+        .await
+    }
+}
+
+#[tokio::test]
+async fn everybody_sees_their_own_library_alone() {
+    let t = Two::new().await;
+    assert_eq!(t.sees(t.ann).await, ["Ada", "Both", "Both LP", "Cleo", "Hers", "Hers LP"]);
+    assert_eq!(t.sees(t.ben).await, ["Both", "Both LP", "Cleo", "Dov", "His", "His LP"]);
+    assert_eq!(t.store.counts().await.unwrap().recordings, 3, "the server itself sees all");
+}
+
+/// The song both have is one file to each, and a folder is its library's alone.
+#[tokio::test]
+async fn files_and_folders_are_ones_own() {
+    let t = Two::new().await;
+    let library = t.store.library_of(t.ben).await.unwrap();
+    let seen = |song: RecordingId| {
+        let store = t.store.clone();
+        within(library, async move {
+            let copies: i64 = sqlx::query_scalar("SELECT count(*) FROM copy WHERE recording_id = ?")
+                .bind(song.raw())
+                .fetch_one(store.reader())
+                .await
+                .unwrap();
+            let playable: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM track_copy WHERE recording_id = ? AND playable = 1")
+                    .bind(song.raw())
+                    .fetch_one(store.reader())
+                    .await
+                    .unwrap();
+            (copies, playable)
+        })
+    };
+    assert_eq!((seen(t.hers).await, seen(t.both).await), ((0, 0), (1, 1)));
+    let dirs = within(library, t.store.library_dirs()).await.unwrap();
+    assert_eq!(dirs.iter().map(|d| d.id).collect::<Vec<_>>(), [t.bens]);
+}
+
+/// What one takes out of their library stays in the other's.
+#[tokio::test]
+async fn a_song_that_leaves_one_library_stays_in_the_other() {
+    let t = Two::new().await;
+    let mut tx = t.store.write().await.unwrap();
+    tx.remove_library_dir(t.bens, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let library = t.store.library_of(t.ben).await.unwrap();
+    assert_eq!(within(library, t.store.counts()).await.unwrap().recordings, 0);
+    assert_eq!(t.sees(t.ann).await, ["Ada", "Both", "Both LP", "Cleo", "Hers", "Hers LP"]);
+}
+
+/// A task of its own sees what its starter saw only when told to, and a server started again keeps them apart.
+#[tokio::test]
+async fn it_is_passed_on_and_survives_a_start() {
+    let t = Two::new().await;
+    let library = t.store.library_of(t.ben).await.unwrap();
+    assert!(library.is_some());
+    within(library, async {
+        assert_eq!(tokio::spawn(pass_on(async { current() })).await.unwrap(), library);
+        assert_eq!(tokio::spawn(async { current() }).await.unwrap(), None);
+    })
+    .await;
+    let at = t.store.database_file().await.unwrap().unwrap();
+    let again = Store::open(&at, &StoreOptions::default()).await.unwrap();
+    assert_eq!(again.library_of(t.ben).await.unwrap(), library);
+    assert_eq!(again.libraries().await.unwrap().len(), 2);
+}
