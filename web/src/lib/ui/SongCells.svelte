@@ -63,7 +63,7 @@
   </span>
   {#if has("artist") || has("cover")}
     <small class="cut">
-      <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<button type="button" class="doubt" tabindex="-1" title="This is the best guess. See what else it could be." aria-label="The best guess: see what else it could be" onclick={(e) => { e.stopPropagation(); doubt(e); }}>?</button>{/if}
+      <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<button type="button" class="doubt" tabindex="-1" title="Chorus is not sure that this is the right song. Press to say which one it is." aria-label="The best guess: see what else it could be" onclick={(e) => { e.stopPropagation(); doubt(e); }}>Guess</button>{/if}
     </small>
   {/if}
 </span>
@@ -85,12 +85,12 @@
 
 <style>
   .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
+    margin-inline-start: 6px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.4;
   }
   .soft {
     color: var(--ink-soft);

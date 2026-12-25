@@ -89,7 +89,7 @@
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
     <span class="near"><Source streamed={mark} also={t?.also_streams} track={t?.id} /></span>
     </span>
-    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
+    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="Chorus is not sure that this is the right song. Press to say which one it is." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>Guess</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{:else if why !== undefined}<span class="soft cut album" title={why.all}>{why.says}</span>{/if}
   <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} also={t?.also_streams} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
@@ -132,12 +132,12 @@
     position: relative;
   }
   .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
+    margin-inline-start: 6px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.4;
   }
   .number {
     display: grid;
