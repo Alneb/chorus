@@ -507,8 +507,7 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
         }
         Offered::Praised { albums } => {
             let card = |a: chorus_wire::discover::SuggestedAlbumDto| {
-                let by: Vec<_> = a.praise.iter().map(|p| p.by.clone()).collect();
-                let note = std::iter::once(a.artist.clone()).chain(by).collect::<Vec<_>>().join(" · ");
+                let note = discover::praise_line(&a);
                 Card { note, ..album_to_try(a, str::to_owned) }
             };
             things(PRAISED, albums.into_iter().map(card).collect(), false)

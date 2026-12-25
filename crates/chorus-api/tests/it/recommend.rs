@@ -177,18 +177,20 @@ async fn a_chosen_magazine_makes_a_shelf_of_what_it_praises() {
         url: url.into(),
         artist: "Burial".into(),
         album: "Untrue".into(),
+        genre: None,
         published: now,
         found: None,
     };
-    tx.put_reviews(&[row]).await.unwrap();
+    tx.put_reviews(std::slice::from_ref(&row)).await.unwrap();
     let found = json!({"album": {"at": "musicbrainz:x", "title": "Untrue", "artist": "Burial", "date": "2007"}, "artist": BURIAL});
-    tx.found_review(Reviewer::Quietus, url, Some(&found.to_string()), now).await.unwrap();
+    tx.found_review(&row, Some(&found.to_string()), now).await.unwrap();
     let away = ReviewerAsked { at: now, trouble: Some("The Quietus doesn't answer".into()) };
     tx.note_reviewer(Reviewer::Quietus, &away).await.unwrap();
     tx.commit().await.unwrap();
     let mine = register_device(&store, me, "phone", DeviceKind::ChorusApp).await.unwrap().api_key;
     let theirs = register_device(&store, other, "phone", DeviceKind::ChorusApp).await.unwrap().api_key;
-    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let state = Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false));
+    let app = router(state.clone());
     let ask = async |method: &str, uri: &str, key: &str, body: Option<&Value>| -> Value {
         let (status, body) = common::call(&app, req(method, uri, key, body)).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
@@ -212,6 +214,14 @@ async fn a_chosen_magazine_makes_a_shelf_of_what_it_praises() {
 
     let home = ask("GET", "/api/discover/home", theirs.expose(), None).await;
     assert_eq!(home["shelves"], json!([]), "a choice is one person's own");
+    // An administrator turns them off: nothing is offered, and a choice is refused in words.
+    state.server_settings.send_modify(|s| s.magazine_lookup = false);
+    let home = ask("GET", "/api/discover/home", mine.expose(), None).await;
+    assert_eq!((&home["shelves"], home.get("reviewers")), (&json!([]), None));
+    let (status, why) = common::call(&app, req("PATCH", "/api/me/settings", mine.expose(), Some(&choice))).await;
+    assert!(status == StatusCode::BAD_REQUEST && why.contains("turned music magazines off"), "{why}");
+    state.server_settings.send_modify(|s| s.magazine_lookup = true);
+
     let no = json!({"mbid": BURIAL, "dismissed": true});
     common::call(&app, req("POST", "/api/discover/dismiss", mine.expose(), Some(&no))).await;
     assert_eq!(

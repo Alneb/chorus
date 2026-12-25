@@ -16,13 +16,18 @@
   const { albums, card, reviewers, choose }: Props = $props();
   const mine = $derived(reviewers.filter((r) => r.chosen));
   const silent = $derived(mine.filter((r) => r.trouble !== undefined && r.trouble !== null));
-  const cards = $derived(albums.map((a): FoundCard => ({ ...card(a), note: [a.artist, ...(a.praise ?? []).map((p) => p.by)].join(" · ") })));
+  const cards = $derived(albums.map((a): FoundCard => ({ ...card(a), note: [a.artist, ...(a.praise ?? []).map((p) => p.by), ...why(a)].join(" · ") })));
+  function why({ fits }: Schemas["SuggestedAlbumDto"]): string[] {
+    if (fits?.kind === "artist") return ["you play them"];
+    if (fits?.kind === "near") return [`near ${fits.name}`];
+    return fits?.kind === "genre" ? [fits.name] : [];
+  }
   /** Why there is nothing, when it isn't a magazine's silence. */
   const none = $derived.by(() => {
     if (albums.length > 0) return "";
-    if (mine.length === 0) return "Choose music magazines you trust, and the albums they praise appear here.";
+    if (mine.length === 0) return "Choose music magazines you trust, and the albums they praise that fit what you play appear here.";
     if (mine.some((r) => !r.asked)) return "Chorus is reading their reviews. The albums appear here in some minutes.";
-    return silent.length === mine.length ? "" : "They praised nothing these two months that you don’t have already.";
+    return silent.length === mine.length ? "" : "They praised nothing these two months that fits what you play and isn’t here already.";
   });
 
   function turn(box: HTMLInputElement, r: Reviewer): void {
@@ -34,7 +39,7 @@
 {#if reviewers.length > 0}
   <section aria-label="Praised by magazines">
     {#if cards.length > 0}
-      <FoundCards title="Praised by magazines" note="those you chose; albums by artists you like first" {cards} row>
+      <FoundCards title="Praised by magazines" note="from those you chose, what fits what you play" {cards} row>
         {#snippet corner(i)}
           {@const a = albums[i]}
           {@const first = a?.praise?.[0]}

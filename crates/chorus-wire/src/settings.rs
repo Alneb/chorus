@@ -128,6 +128,10 @@ pub struct ServerSettingsDto {
     /// 11 GB are read and not kept; nothing is sent).
     #[serde(default)]
     pub people_lookup: bool,
+    /// Read the review lists of the music magazines somebody chose, once a day (nothing is sent). Off: nobody can choose
+    /// one, and nothing they praise is shown.
+    #[serde(default = "crate::catalog::yes")]
+    pub magazine_lookup: bool,
     /// Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
     /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
     #[serde(default)]
@@ -198,6 +202,8 @@ pub struct ServerSettingsPatch {
     pub cover_lookup: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people_lookup: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magazine_lookup: Option<bool>,
     /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub path_rules: Option<Option<String>>,

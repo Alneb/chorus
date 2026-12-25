@@ -1,6 +1,6 @@
 //! What the music magazines praised (tables `reviewer` and `review`) [G-184].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::review::Reviewer;
 use chorus_domain::time::UnixMs;
@@ -23,20 +23,22 @@ pub struct ReviewRow {
     /// As the magazine names them.
     pub artist: String,
     pub album: String,
+    /// What the magazine files it under.
+    pub genre: Option<String>,
     pub published: UnixMs,
     /// The album that was found, as JSON.
     pub found: Option<String>,
 }
 
-type Row = (String, String, String, String, i64, Option<String>);
+type Row = (String, String, String, String, Option<String>, i64, Option<String>);
 
 fn bad(column: &'static str, value: &str) -> StoreError {
     StoreError::Corrupt { table: "review", column, value: value.to_owned() }
 }
 
-fn review((by, url, artist, album, published, found): Row) -> Result<ReviewRow> {
+fn review((by, url, artist, album, genre, published, found): Row) -> Result<ReviewRow> {
     let by = Reviewer::parse(&by).ok_or_else(|| bad("reviewer", &by))?;
-    Ok(ReviewRow { by, url, artist, album, published: UnixMs(published), found })
+    Ok(ReviewRow { by, url, artist, album, genre, published: UnixMs(published), found })
 }
 
 impl WriteTx {
@@ -58,12 +60,14 @@ impl WriteTx {
     pub async fn put_reviews(&mut self, all: &[ReviewRow]) -> Result<()> {
         for r in all {
             sqlx::query(
-                "INSERT OR IGNORE INTO review (reviewer, url, artist, album, published_at) VALUES (?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO review (reviewer, url, artist, album, genre, published_at)
+                 VALUES (?, ?, ?, ?, ?, ?)",
             )
             .bind(r.by.as_str())
             .bind(&r.url)
             .bind(&r.artist)
             .bind(&r.album)
+            .bind(&r.genre)
             .bind(r.published.0)
             .execute(self.conn())
             .await?;
@@ -72,14 +76,18 @@ impl WriteTx {
     }
 
     /// The album a review is about was looked for.
-    pub async fn found_review(&mut self, by: Reviewer, url: &str, found: Option<&str>, now: UnixMs) -> Result<()> {
-        sqlx::query("UPDATE review SET looked_at = ?, found = ? WHERE reviewer = ? AND url = ?")
-            .bind(now.0)
-            .bind(found)
-            .bind(by.as_str())
-            .bind(url)
-            .execute(self.conn())
-            .await?;
+    pub async fn found_review(&mut self, of: &ReviewRow, found: Option<&str>, now: UnixMs) -> Result<()> {
+        sqlx::query(
+            "UPDATE review SET looked_at = ?, found = ? WHERE reviewer = ? AND url = ? AND artist = ? AND album = ?",
+        )
+        .bind(now.0)
+        .bind(found)
+        .bind(of.by.as_str())
+        .bind(&of.url)
+        .bind(&of.artist)
+        .bind(&of.album)
+        .execute(self.conn())
+        .await?;
         Ok(())
     }
 
@@ -105,7 +113,7 @@ impl Store {
     /// Reviews whose album was not looked for yet, or was looked for in vain before `again`, the newest first.
     pub async fn reviews_to_find(&self, again: UnixMs, most: u32) -> Result<Vec<ReviewRow>> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT reviewer, url, artist, album, published_at, found FROM review INDEXED BY review_by_day
+            "SELECT reviewer, url, artist, album, genre, published_at, found FROM review INDEXED BY review_by_day
               WHERE looked_at IS NULL OR (found IS NULL AND looked_at < ?)
               ORDER BY published_at DESC LIMIT ?",
         )
@@ -116,10 +124,19 @@ impl Store {
         rows.into_iter().map(review).collect()
     }
 
+    /// The articles of a magazine that are kept.
+    pub async fn articles_of(&self, by: Reviewer) -> Result<HashSet<String>> {
+        let urls: Vec<String> = sqlx::query_scalar("SELECT DISTINCT url FROM review WHERE reviewer = ?")
+            .bind(by.as_str())
+            .fetch_all(self.reader())
+            .await?;
+        Ok(urls.into_iter().collect())
+    }
+
     /// Every review since then whose album was found, the newest first.
     pub async fn reviews_found(&self, since: UnixMs) -> Result<Vec<ReviewRow>> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT reviewer, url, artist, album, published_at, found FROM review
+            "SELECT reviewer, url, artist, album, genre, published_at, found FROM review
               WHERE published_at >= ? AND found IS NOT NULL ORDER BY published_at DESC",
         )
         .bind(since.0)
@@ -142,6 +159,7 @@ mod tests {
             url: url.into(),
             artist: "Qasu".into(),
             album: "Serpent".into(),
+            genre: Some("Metal".into()),
             published: UnixMs(day),
             found: None,
         };
@@ -163,14 +181,20 @@ mod tests {
         assert_eq!(due(0).await, ["b", "a"]);
 
         let mut tx = store.write().await.unwrap();
-        tx.found_review(Reviewer::Quietus, "a", Some("{}"), UnixMs(100)).await.unwrap();
-        tx.found_review(Reviewer::Quietus, "b", None, UnixMs(100)).await.unwrap();
+        tx.found_review(&of("a", 10), Some("{}"), UnixMs(100)).await.unwrap();
+        tx.found_review(&of("b", 20), None, UnixMs(100)).await.unwrap();
         // The same list again changes nothing.
         tx.put_reviews(&[of("a", 10), of("b", 20)]).await.unwrap();
+        // A column names several albums.
+        let second = ReviewRow { album: "Another".into(), ..of("a", 10) };
+        tx.put_reviews(std::slice::from_ref(&second)).await.unwrap();
+        tx.found_review(&second, None, UnixMs(200)).await.unwrap();
         tx.commit().await.unwrap();
+        assert_eq!(store.articles_of(Reviewer::Quietus).await.unwrap(), ["a", "b"].map(String::from).into());
         assert_eq!(due(100).await, Vec::<String>::new());
         assert_eq!(due(101).await, ["b"]);
-        assert_eq!(store.reviews_found(UnixMs(10)).await.unwrap().len(), 1);
+        let found = store.reviews_found(UnixMs(10)).await.unwrap();
+        assert_eq!(found, [ReviewRow { found: Some("{}".into()), ..of("a", 10) }]);
         let mut tx = store.write().await.unwrap();
         tx.drop_reviews_before(UnixMs(20)).await.unwrap();
         tx.commit().await.unwrap();

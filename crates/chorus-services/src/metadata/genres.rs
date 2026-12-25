@@ -3,6 +3,8 @@
 //! ([`super::words`]) for what is still without any. Each source's word stays its own claim. Discogs is only shown
 //! live: its terms allow keeping nothing of its API.
 
+use std::collections::HashMap;
+
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Mbid;
 use chorus_domain::retry::RetryClass;
@@ -64,6 +66,27 @@ impl Metadata {
             info!(source = %SOURCE, kind = kind.as_str(), asked = due.len(), named, "genres");
         }
         Ok(due.len() == limit as usize)
+    }
+
+    /// What people say these artists play (MusicBrainz ids), the strongest five words each; nothing is kept here.
+    pub(crate) async fn genres_of_artists(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<String>>, MetadataError> {
+        let Ok(source) = self.source(Source::ListenBrainz) else { return Ok(HashMap::new()) };
+        let mut out = HashMap::new();
+        for some in ids.chunks(TOGETHER) {
+            let said = match source.genres_of(RecordKind::Artist, some).await {
+                Err(e) if e.class == RetryClass::Permanent => Vec::new(),
+                said => said?,
+            };
+            out.extend(said.into_iter().map(|(id, genres)| {
+                // One vote among twenty is a joke or a mistake.
+                let strong = genres.into_iter().filter(|(_, share)| share.get() >= 0.25);
+                (id, strong.map(|(name, _)| name).take(5).collect())
+            }));
+        }
+        Ok(out)
     }
 
     /// The catalogue knows artists by their Spotify page, which MusicBrainz names.

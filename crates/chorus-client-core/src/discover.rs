@@ -12,8 +12,8 @@ use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::stream::{ProviderId, RemoteKind};
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::discover::{
-    DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto, ReviewerDto,
-    SearchOutcome, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
+    DiscoverHome, DiscoverSearch, FitsDto, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto,
+    ReviewerDto, SearchOutcome, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::{FullTrackDto, PlayWithDto};
@@ -197,6 +197,19 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
     rows
 }
 
+/// Under a praised album: its artist, who praises it, and why it is there for this user.
+pub fn praise_line(a: &SuggestedAlbumDto) -> String {
+    let mut says = vec![a.artist.clone()];
+    says.extend(a.praise.iter().map(|p| p.by.clone()));
+    says.extend(match &a.fits {
+        Some(FitsDto::Artist) => Some("you play them".to_owned()),
+        Some(FitsDto::Near { name }) => Some(format!("near {name}")),
+        Some(FitsDto::Genre { name }) => Some(name.clone()),
+        Some(FitsDto::Unknown) | None => None,
+    });
+    says.join(" · ")
+}
+
 /// Why no album is praised by the magazines the user chose; `None`: they chose none.
 pub fn no_praise(all: &[ReviewerDto]) -> Option<String> {
     let mine: Vec<_> = all.iter().filter(|r| r.chosen).collect();
@@ -209,7 +222,7 @@ pub fn no_praise(all: &[ReviewerDto]) -> Option<String> {
     } else if mine.iter().any(|r| !r.asked) {
         "Chorus is reading their reviews. The albums appear here in some minutes.".to_owned()
     } else {
-        "They praised nothing these two months that you don’t have already.".to_owned()
+        "They praised nothing these two months that fits what you play and isn’t here already.".to_owned()
     })
 }
 
@@ -306,6 +319,15 @@ mod tests {
         assert_eq!(no_praise(&[one(false, true, None)]), None, "nobody was chosen");
         assert!(no_praise(&[one(true, false, None)]).unwrap().contains("is reading"));
         assert!(no_praise(&[one(true, true, None)]).unwrap().contains("praised nothing"));
+        let album = |fits: serde_json::Value| -> SuggestedAlbumDto {
+            let by = serde_json::json!([{"by": "NME", "url": "https://x"}, {"by": "Uncut", "url": "https://y"}]);
+            let album =
+                serde_json::json!({"at": "x", "title": "Untrue", "artist": "Burial", "praise": by, "fits": fits});
+            serde_json::from_value(album).unwrap()
+        };
+        let near = album(serde_json::json!({"kind": "near", "name": "Kode9"}));
+        assert_eq!(praise_line(&near), "Burial · NME · Uncut · near Kode9");
+        assert_eq!(praise_line(&album(serde_json::json!({"kind": "later"}))), "Burial · NME · Uncut");
         let silent = no_praise(&[one(true, true, Some("NME doesn't answer")), one(true, true, None)]).unwrap();
         assert_eq!(silent, "NME doesn't answer. Chorus asks again within two hours.");
     }

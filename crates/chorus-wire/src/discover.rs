@@ -355,6 +355,25 @@ pub struct SuggestedAlbumDto {
     /// The magazines that praise it (`praised` alone).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub praise: Vec<PraiseDto>,
+    /// Why it is there for this user (`praised` alone); absent while too little is known of what they like.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fits: Option<FitsDto>,
+}
+
+/// What makes an album that a magazine praises one for this user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FitsDto {
+    /// They play the artist.
+    Artist,
+    /// The artist is near one of theirs.
+    Near { name: String },
+    /// They play this genre.
+    Genre { name: String },
+    /// Never sent: what a reason newer than this client reads as.
+    #[serde(other)]
+    Unknown,
 }
 
 /// A magazine's review of an album.
@@ -420,7 +439,7 @@ pub struct DiscoverHome {
     /// Why the shelf `songs_for_you` isn't there; absent when it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_songs: Option<NoSongs>,
-    /// The magazines there are, for the shelf `praised`.
+    /// The magazines there are, for the shelf `praised`; none when an administrator turned them off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reviewers: Vec<ReviewerDto>,
 }

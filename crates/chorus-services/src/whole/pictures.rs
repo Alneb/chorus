@@ -1,6 +1,8 @@
 //! The pictures of albums a list names that the library lacks: their record's (the Cover Art
 //! Archive's, the catalogue file's), a provider's only as the fallback (COVER-ART.md §Streams).
 
+use std::collections::HashMap;
+
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Mbid;
 use chorus_domain::playlist::EntryHints;
@@ -175,13 +177,21 @@ impl Whole<'_> {
             };
             let at = AlbumAt::Record(n.album).to_string();
             let album = AlbumToTry { at, title: n.title, artist: n.artist, date: n.date, tracks: None, thumbnail };
-            return Ok(Some(Found { album, artist: n.by.as_ref().and_then(mbid_of) }));
+            return Ok(Some(Found { album, artist: n.by.as_ref().and_then(mbid_of), genres: Vec::new() }));
         }
         let Some((hit, thumbnail)) = self.provider_album_named(artist, title).await else { return Ok(None) };
         let (at, by) = (AlbumAt::Provider(hit.0).to_string(), hit.1.artists.join(", "));
         let date = hit.1.year.map(|y| y.to_string());
         let album = AlbumToTry { at, title: hit.1.title, artist: by, date, tracks: None, thumbnail };
-        Ok(Some(Found { album, artist: None }))
+        Ok(Some(Found { album, artist: None, genres: Vec::new() }))
+    }
+
+    /// What these artists play, by MusicBrainz id; nothing when nobody can be asked.
+    pub(crate) async fn genres_of_artists(&self, ids: &[String]) -> Result<HashMap<String, Vec<String>>> {
+        match self.metadata {
+            Some(m) if !ids.is_empty() => Ok(m.genres_of_artists(ids).await?),
+            _ => Ok(HashMap::new()),
+        }
     }
 }
 

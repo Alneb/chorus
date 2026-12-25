@@ -10,12 +10,12 @@ use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::{MbSource, RecordKind, RecordRef, found_path, record_path};
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
-use chorus_services::reviews::ReviewerNow;
+use chorus_services::reviews::{Fits, ReviewerNow};
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
 use chorus_services::whole::{AlbumAt, Whole};
 use chorus_wire::discover::{
-    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, NoSongs, PraiseDto, RelatedArtistDto, RelatedBy,
-    ReviewerDto, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
+    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, FitsDto, NoSongs, PraiseDto, RelatedArtistDto,
+    RelatedBy, ReviewerDto, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
 use chorus_wire::taste_map::{FreshPlace, MapArea, MapPlace, TasteMapDto, YearPlays};
@@ -105,6 +105,7 @@ async fn album_to_try_dto(state: &ApiState, urls: &Urls, a: AlbumToTry) -> Sugge
         date: a.date,
         tracks: a.tracks,
         praise: Vec::new(),
+        fits: None,
     }
 }
 
@@ -115,11 +116,19 @@ async fn praised(
     user: UserId,
     now: UnixMs,
 ) -> Result<(Vec<SuggestedAlbumDto>, Vec<ReviewerDto>), ApiError> {
+    if !state.server_settings.borrow().magazine_lookup {
+        return Ok((Vec::new(), Vec::new()));
+    }
     let svc = state.svc().recommend();
     let mut albums = Vec::new();
-    for p in svc.praised(user, now, SHELF).await.map_err(service_err)? {
+    for p in svc.praised(state.ports.radio.map.as_ref(), user, now, SHELF).await.map_err(service_err)? {
         let praise = p.by.into_iter().map(|b| PraiseDto { by: b.by.name().to_owned(), url: b.url }).collect();
-        albums.push(SuggestedAlbumDto { praise, ..album_to_try_dto(state, urls, p.album).await });
+        let fits = p.fits.map(|f| match f {
+            Fits::Artist => FitsDto::Artist,
+            Fits::Near(name) => FitsDto::Near { name },
+            Fits::Genre(name) => FitsDto::Genre { name },
+        });
+        albums.push(SuggestedAlbumDto { praise, fits, ..album_to_try_dto(state, urls, p.album).await });
     }
     let one = |r: ReviewerNow| ReviewerDto {
         id: r.is.as_str().to_owned(),

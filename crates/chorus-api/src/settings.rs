@@ -70,6 +70,10 @@ pub async fn patch(
         songs_to_try: body.songs_to_try,
         reviewers: body.reviewers,
     };
+    // What was chosen before stays, for when they are turned on again.
+    if body.reviewers.is_some_and(|r| !r.is_empty()) && !state.server_settings.borrow().magazine_lookup {
+        return Err(ApiError::Invalid("an administrator turned music magazines off on this server".into()));
+    }
     let before = state.svc().settings().user_settings(user).await.map_err(service_err)?;
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     if s.lb_weeklies && !before.lb_weeklies {
@@ -105,6 +109,7 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         lyrics_lookup: s.lyrics_lookup,
         cover_lookup: s.cover_lookup,
         people_lookup: s.people_lookup,
+        magazine_lookup: s.magazine_lookup,
         path_rules: s.path_rules.map(|r| r.as_str().to_owned()),
         path_rule_sets: s.path_rule_sets,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
@@ -197,11 +202,15 @@ pub async fn server_patch(
         lyrics_lookup: body.lyrics_lookup,
         cover_lookup: body.cover_lookup,
         people_lookup: body.people_lookup,
+        magazine_lookup: body.magazine_lookup,
         path_rules: body.path_rules,
         path_rule_sets: body.path_rule_sets,
     };
     state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
+    if body.magazine_lookup == Some(true) {
+        state.background.run_now(chorus_services::background::REVIEWS);
+    }
     Ok(Json(server_page(&state).await?))
 }
 
