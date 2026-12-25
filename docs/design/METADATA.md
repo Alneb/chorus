@@ -200,7 +200,8 @@ they hold our tracks under another title: a famous song is on dozens of collecti
 | Nothing | No candidate fits | Asked again later, with a longer wait each time |
 
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
-tells the editions apart.
+tells the editions apart; then it alone names the recordings. While it isn't known, a song that two editions give
+different recordings stays without one.
 
 Two titles are compared, and looked for, without their decorations, without the format a shop prints ("- Single", "EP")
 and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack".

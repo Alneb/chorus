@@ -268,7 +268,7 @@ pub struct SureMatch {
     pub basis: usize,
     /// Whether the basis is also the **edition** we have, not only the album.
     pub edition: bool,
-    /// The recordings every sure record of the album agrees on.
+    /// The recordings of the edition we have; while that isn't known, those every sure record of the album agrees on.
     pub recordings: Vec<RecordingLink>,
 }
 
@@ -312,11 +312,13 @@ pub fn decide(query: &Query, records: &[Record], judged: &[Judged]) -> Decision 
     }
     if let (1, Some(group)) = (groups(&sure).len(), sure.iter().find_map(group_of)) {
         let (basis, edition) = edition(query, records, judged, &sure);
+        // The edition we have tells its songs by itself.
+        let of_songs = if edition { vec![basis] } else { sure };
         return Decision::Sure(SureMatch {
             group,
             basis,
             edition,
-            recordings: agreed_recordings(query, records, judged, &sure),
+            recordings: agreed_recordings(query, records, judged, &of_songs),
         });
     }
     let mut open: Vec<usize> =
@@ -586,14 +588,23 @@ mod tests {
         assert!(matches!(run(&q, &[wrong]), Decision::Review(_)));
     }
 
-    /// Editions that give a song two recordings leave it unlinked; the rest are linked.
+    /// Editions that give a song two recordings leave it unlinked while nothing tells which is ours.
     #[test]
     fn only_recordings_every_edition_agrees_on_are_linked() {
         let q = query("Untrue", "Burial", untrue());
         let a = record("a", "g", "Untrue", "Burial", untrue());
         let mut b = record("b", "g", "Untrue", "Burial", untrue());
         b.tracks[3].mbid = Some("another".into());
-        let Decision::Sure(m) = run(&q, &[a, b]) else { panic!() };
+        let both = [a, b];
+        let Decision::Sure(m) = run(&q, &both) else { panic!() };
         assert_eq!(m.recordings.iter().map(|r| r.ours).collect::<Vec<_>>(), [0, 1, 2]);
+
+        // Once the barcode says which edition is ours, the other one has no say.
+        let [a, mut b] = both;
+        b.facts.barcode = Some("0666017173023".into());
+        let coded = Query { facts: Facts { barcode: Some("666017173023".into()), ..q.facts.clone() }, ..q };
+        let Decision::Sure(m) = run(&coded, &[a, b]) else { panic!() };
+        assert_eq!((m.edition, m.recordings.len()), (true, 4));
+        assert_eq!(m.recordings[3].external_id, "another");
     }
 }
