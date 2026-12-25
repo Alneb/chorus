@@ -2,6 +2,8 @@
 
 use std::io::Write as _;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
 use axum::http::{HeaderMap, StatusCode, Uri};
@@ -27,8 +29,9 @@ fn album(dir: &Path) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// Bandcamp, with one album of this account; `cookie`: the sign-in it knows.
-async fn shop(cookie: &'static str, album: Vec<u8>) -> String {
+/// Bandcamp, with one album of this account; `cookie`: the sign-in it knows; `downloads`: how it answers whoever comes
+/// for one.
+async fn shop(cookie: &'static str, album: Vec<u8>, downloads: Arc<AtomicU16>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let at = base.clone();
@@ -41,7 +44,9 @@ async fn shop(cookie: &'static str, album: Vec<u8>) -> String {
         let who = known.then(|| serde_json::json!({"isLoggedIn": true, "fanUsername": "some-one"}));
         let sale =
             serde_json::json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides"});
+        let refused = StatusCode::from_u16(downloads.load(Ordering::Relaxed)).unwrap();
         let body = match uri.path() {
+            "/download" if !refused.is_success() => return std::future::ready((refused, Vec::new())),
             "/" => page("HomepageApp", serde_json::json!({"pageContext": {"identity": who}})),
             "/some-one" => page(
                 "pagedata",
@@ -85,25 +90,32 @@ fn songs_in(dir: &Path) -> usize {
         .sum()
 }
 
-#[tokio::test]
-async fn a_purchase_comes_into_the_library_when_it_is_asked_for() {
-    let (store, dir) = chorus_store::testutil::store_with_lib().await;
-    let ann = new_user(&store).await;
-    let base = shop("7%09abc", album(dir.path())).await;
-    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
-    let spool = dir.path().join("spool");
-    let bandcamp = Purchases::new(
+const SIGN_IN: &str = "7%09abc-of-a-browser";
+
+/// The purchases of `store`, at a pretend Bandcamp.
+async fn purchases(store: &Store, dir: &Path, downloads: Arc<AtomicU16>) -> Purchases {
+    let base = shop(SIGN_IN, album(dir), downloads).await;
+    let key = ServerKey::load_or_create(&dir.join("server.key")).unwrap();
+    Purchases::new(
         store.clone(),
         Uploads::new(store.clone(), Scans::new(store.clone())),
         BandcampBuys::new(&base, Duration::ZERO).unwrap(),
         Sealer::for_sinks(&key),
-        spool.clone(),
-    );
+        dir.join("spool"),
+    )
+}
+
+#[tokio::test]
+async fn a_purchase_comes_into_the_library_when_it_is_asked_for() {
+    let (store, dir) = chorus_store::testutil::store_with_lib().await;
+    let ann = new_user(&store).await;
+    let bandcamp = purchases(&store, dir.path(), Arc::new(AtomicU16::new(200))).await;
+    let spool = dir.path().join("spool");
     assert!(matches!(bandcamp.want(ann, None).await, Err(BandcampError::NotConnected)));
-    assert!(matches!(bandcamp.connect(ann, "8%09other").await, Err(BandcampError::SignedOut(_))));
+    assert!(matches!(bandcamp.connect(ann, "8%09another-browser").await, Err(BandcampError::SignedOut(_))));
     assert!(bandcamp.of(ann).await.unwrap().is_none(), "a sign-in that isn't known isn't kept");
 
-    assert_eq!(bandcamp.connect(ann, "7%09abc").await.unwrap(), "some-one");
+    assert_eq!(bandcamp.connect(ann, SIGN_IN).await.unwrap(), "some-one");
     bandcamp.pass().await.unwrap();
     let (account, sales) = bandcamp.of(ann).await.unwrap().unwrap();
     assert_eq!(account.failure, None);
@@ -120,4 +132,43 @@ async fn a_purchase_comes_into_the_library_when_it_is_asked_for() {
     assert_eq!(songs_in(&lib), 2);
     assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "nothing is left behind");
     assert_eq!(bandcamp.want(ann, None).await.unwrap(), 0, "it is here");
+}
+
+/// What goes wrong is said where it can be read, and what waits comes once Bandcamp answers again.
+#[tokio::test]
+async fn a_bandcamp_that_refuses_is_left_alone_and_a_lost_sign_in_is_told() {
+    let (store, dir) = chorus_store::testutil::store_with_lib().await;
+    let ann = new_user(&store).await;
+    let downloads = Arc::new(AtomicU16::new(429));
+    let bandcamp = purchases(&store, dir.path(), downloads.clone()).await;
+    bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    bandcamp.pass().await.unwrap();
+    bandcamp.want(ann, None).await.unwrap();
+    bandcamp.pass().await.unwrap();
+    let (account, sales) = bandcamp.of(ann).await.unwrap().unwrap();
+    assert!(account.failure.unwrap().contains("wants a pause"));
+    assert!(account.due_at.is_some(), "it goes on by itself");
+    assert_eq!((sales[0].state, sales[0].attempts), (SaleState::Waiting, 0), "no fault of the purchase");
+    downloads.store(200, Ordering::Relaxed);
+    bandcamp.pass().await.unwrap();
+    assert_eq!(bandcamp.of(ann).await.unwrap().unwrap().1[0].state, SaleState::Waiting, "not before its time");
+
+    downloads.store(401, Ordering::Relaxed);
+    bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    bandcamp.pass().await.unwrap();
+    let (account, sales) = bandcamp.of(ann).await.unwrap().unwrap();
+    assert!(account.failure.unwrap().contains("connect the account again"));
+    assert_eq!((account.due_at, sales[0].state), (None, SaleState::Waiting));
+
+    downloads.store(404, Ordering::Relaxed);
+    bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    bandcamp.pass().await.unwrap();
+    let (account, sales) = bandcamp.of(ann).await.unwrap().unwrap();
+    assert_eq!((account.failure, sales[0].state), (None, SaleState::Failed));
+    assert_eq!(sales[0].reason.as_deref(), Some("Bandcamp answered 404 Not Found"));
+
+    downloads.store(200, Ordering::Relaxed);
+    bandcamp.want(ann, None).await.unwrap();
+    bandcamp.pass().await.unwrap();
+    assert_eq!(bandcamp.of(ann).await.unwrap().unwrap().1[0].state, SaleState::Done);
 }

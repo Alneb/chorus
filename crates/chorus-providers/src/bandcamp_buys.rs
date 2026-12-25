@@ -237,7 +237,8 @@ impl BandcampBuys {
             StatusCode::TOO_MANY_REQUESTS | StatusCode::FORBIDDEN => {
                 let now = now();
                 let wait = UnixMs(now.0 + DEFAULT_RATE_LIMIT_WAIT_MS);
-                ProviderError::rate_limited(retry_after(answer.headers(), now).unwrap_or(wait), said)
+                let why = format!("Bandcamp was asked too much and wants a pause ({status})");
+                ProviderError::rate_limited(retry_after(answer.headers(), now).unwrap_or(wait), why)
             }
             s if s.is_client_error() => ProviderError::permanent(said),
             _ => ProviderError::transient(said),

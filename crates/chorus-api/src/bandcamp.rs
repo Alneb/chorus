@@ -40,6 +40,7 @@ async fn mine(state: &ApiState, user: chorus_domain::id::UserId) -> Result<Json<
             SaleState::Done => PurchaseState::Done,
             SaleState::Failed => PurchaseState::Failed,
         },
+        next_try_at: s.next_at.filter(|_| s.reason.is_some()).map(|t| t.0),
         reason: s.reason,
     };
     Ok(Json(BandcampDto {

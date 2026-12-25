@@ -3801,6 +3801,332 @@
         ]
       }
     },
+    "/api/bandcamp": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The caller's account at Bandcamp and what they bought there.",
+        "operationId": "bandcamp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandcampDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "none is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Connect the caller's account at Bandcamp, or connect it again. What they own there is listed soon after; it is only\nfetched when they ask for it.",
+        "operationId": "connect_bandcamp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectBandcamp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandcampDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "that is no such cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Bandcamp doesn't know that sign-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bandcamp didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Forget the caller's account at Bandcamp. The music that came from there stays.",
+        "operationId": "disconnect_bandcamp",
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "none is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Whether what the caller buys at Bandcamp from now on comes into their library by itself.",
+        "operationId": "set_bandcamp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBandcamp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandcampDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "none is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/bandcamp/fetch": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Bring purchases into the caller's library, in the background.",
+        "operationId": "fetch_purchases",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetchPurchases"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandcampDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no account is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/batch": {
       "post": {
         "tags": [
@@ -22073,6 +22399,54 @@
           }
         }
       },
+      "BandcampDto": {
+        "type": "object",
+        "description": "The caller's account at Bandcamp.",
+        "required": [
+          "name",
+          "automatic",
+          "purchases"
+        ],
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the list couldn't be read."
+          },
+          "looked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its list was last read (ms)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name there."
+          },
+          "next_look_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it is read again. None: once the account is connected again."
+          },
+          "purchases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseDto"
+            },
+            "description": "The last found first."
+          }
+        }
+      },
       "BaseUrl": {
         "type": "string",
         "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address,\nso this is what tells listenbrainz.org from a Koito server.",
@@ -22727,6 +23101,19 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "ConnectBandcamp": {
+        "type": "object",
+        "description": "`PUT /api/bandcamp`: connect the caller's account there.",
+        "required": [
+          "cookie"
+        ],
+        "properties": {
+          "cookie": {
+            "type": "string",
+            "description": "The value of the cookie `identity` of a browser that is signed in at Bandcamp."
           }
         }
       },
@@ -26571,6 +26958,22 @@
           "love",
           "hate"
         ]
+      },
+      "FetchPurchases": {
+        "type": "object",
+        "description": "`POST /api/bandcamp/fetch`.",
+        "properties": {
+          "purchases": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "These purchases, those that came before included; without it, all that aren't here yet."
+          }
+        }
       },
       "FieldSources": {
         "type": "object",
@@ -30503,11 +30906,11 @@
           "person": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UserUid",
                 "description": "Give it to this person; a guest is one no more."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -32910,6 +33313,55 @@
             }
           }
         }
+      },
+      "PurchaseDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "artist",
+          "title",
+          "state"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next_try_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it is tried again (ms), after a reason not to have arrived yet."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it didn't arrive, or not yet."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PurchaseState"
+          },
+          "title": {
+            "type": "string",
+            "description": "Empty when Bandcamp's list doesn't say."
+          }
+        }
+      },
+      "PurchaseState": {
+        "type": "string",
+        "description": "How far a purchase is.",
+        "enum": [
+          "there",
+          "waiting",
+          "done",
+          "failed"
+        ]
       },
       "Push": {
         "oneOf": [
@@ -36172,6 +36624,19 @@
         "properties": {
           "admin": {
             "type": "boolean"
+          }
+        }
+      },
+      "SetBandcamp": {
+        "type": "object",
+        "description": "`PATCH /api/bandcamp`.",
+        "required": [
+          "automatic"
+        ],
+        "properties": {
+          "automatic": {
+            "type": "boolean",
+            "description": "What is bought from now on comes by itself."
           }
         }
       },
@@ -40240,27 +40705,11 @@
         }
       },
       "UploadState": {
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "sending"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "It is in the library, once the scan that follows has read it.",
-            "enum": [
-              "added"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "The library has this very file already.",
-            "enum": [
-              "here"
-            ]
-          }
+        "type": "string",
+        "enum": [
+          "sending",
+          "added",
+          "here"
         ]
       },
       "UseClaimIn": {

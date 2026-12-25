@@ -43,14 +43,16 @@ pub struct Sale {
     pub state: SaleState,
     pub attempts: u32,
     pub reason: Option<String>,
+    /// When one that waits is fetched.
+    pub next_at: Option<UnixMs>,
     pub found_at: UnixMs,
 }
 
 type AccountRow = (i64, String, Vec<u8>, bool, Option<i64>, Option<i64>, Option<String>);
-type SaleRow = (String, String, String, String, i64, Option<String>, i64);
+type SaleRow = (String, String, String, String, i64, Option<String>, Option<i64>, i64);
 
 const ACCOUNT: &str = "SELECT user_id, fan, sealed, automatic, looked_at, due_at, failure FROM bandcamp_account";
-const SALE: &str = "SELECT sale, artist, title, state, attempts, reason, found_at FROM bandcamp_sale";
+const SALE: &str = "SELECT sale, artist, title, state, attempts, reason, next_at, found_at FROM bandcamp_sale";
 
 fn account((user, fan, sealed, automatic, looked_at, due_at, failure): AccountRow) -> BandcampAccount {
     BandcampAccount {
@@ -64,12 +66,13 @@ fn account((user, fan, sealed, automatic, looked_at, due_at, failure): AccountRo
     }
 }
 
-fn sale((sale, artist, title, state, attempts, reason, found_at): SaleRow) -> Result<Sale> {
+fn sale((sale, artist, title, state, attempts, reason, next_at, found_at): SaleRow) -> Result<Sale> {
     Ok(Sale {
         listed: Listed { sale, artist, title },
         state: crate::catalog::wire("bandcamp_sale", "state", state, SaleState::parse)?,
         attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
         reason,
+        next_at: next_at.map(UnixMs),
         found_at: UnixMs(found_at),
     })
 }
@@ -83,10 +86,11 @@ impl Store {
         Ok(row.map(account))
     }
 
-    /// Accounts whose list is to be read at `now`, or that have a purchase to fetch.
+    /// Accounts whose list is to be read at `now`, or that have a purchase to fetch. One that failed is left alone until
+    /// its time, whatever waits.
     pub async fn bandcamp_due(&self, now: UnixMs) -> Result<Vec<BandcampAccount>> {
         let rows: Vec<AccountRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{ACCOUNT} a WHERE a.due_at IS NOT NULL AND (a.due_at <= ?1 OR EXISTS (
+            "{ACCOUNT} a WHERE a.due_at IS NOT NULL AND (a.due_at <= ?1 OR a.failure IS NULL AND EXISTS (
                 SELECT 1 FROM bandcamp_sale s WHERE s.user_id = a.user_id AND s.state = 'waiting' AND s.next_at <= ?1))
              ORDER BY a.user_id"
         )))
@@ -297,6 +301,11 @@ mod tests {
 
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.want_bandcamp_sales(user, None).await.unwrap(), 2, "all that aren't here");
+        tx.bandcamp_failed(user, "too many questions", Some(UnixMs(far.0 - 1))).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.bandcamp_due(UnixMs(far.0 - 2)).await.unwrap().is_empty(), "it wants to be left alone");
+        assert_eq!(store.bandcamp_due(far).await.unwrap().len(), 1);
+        let mut tx = store.write().await.unwrap();
         tx.bandcamp_failed(user, "signed out", None).await.unwrap();
         tx.commit().await.unwrap();
         assert!(store.bandcamp_due(far).await.unwrap().is_empty(), "nothing is asked without a sign-in");

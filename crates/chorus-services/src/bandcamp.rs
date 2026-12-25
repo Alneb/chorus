@@ -63,24 +63,24 @@ impl From<ProviderError> for BandcampError {
 struct Failed {
     why: String,
     passing: bool,
-    /// Bandcamp wants no more questions before then.
-    until: Option<UnixMs>,
+    /// Bandcamp wants no more questions for now, or doesn't know the sign-in any more: nothing else is asked either.
+    ends: Option<ProviderError>,
 }
 
 impl Failed {
     fn now(why: impl Into<String>) -> Self {
-        Self { why: why.into(), passing: true, until: None }
+        Self { why: why.into(), passing: true, ends: None }
     }
 
     fn for_good(why: impl Into<String>) -> Self {
-        Self { why: why.into(), passing: false, until: None }
+        Self { why: why.into(), passing: false, ends: None }
     }
 }
 
 impl From<ProviderError> for Failed {
     fn from(e: ProviderError) -> Self {
-        let until = if let RetryClass::RateLimited { until } = e.class { Some(until) } else { None };
-        Self { passing: e.class != RetryClass::Permanent, why: e.message, until }
+        let ends = matches!(e.class, RetryClass::RateLimited { .. } | RetryClass::Auth);
+        Self { passing: e.class != RetryClass::Permanent, why: e.message.clone(), ends: ends.then_some(e) }
     }
 }
 
@@ -212,21 +212,19 @@ impl Purchases {
                 Some(bought) => self.bring(account.user, &session, bought).await,
                 None => Err(Failed::for_good("Bandcamp doesn't list it any more")),
             };
+            if let Err(Failed { ends: Some(e), .. }) = ended {
+                // It still waits. The account says why.
+                return Err(e);
+            }
             let failed = ended.err();
-            let until = failed.as_ref().and_then(|f| f.until);
             // An hour, then two, four …
             let wait = HOUR_MS << sale.attempts.min(5);
-            let again = failed
-                .as_ref()
-                .filter(|f| f.passing && (f.until.is_some() || sale.attempts + 1 < TRIES))
-                .map(|_| UnixMs(now().0 + wait).max(until.unwrap_or(UnixMs(0))));
+            let again = failed.as_ref().filter(|f| f.passing && sale.attempts + 1 < TRIES);
+            let again = again.map(|_| UnixMs(now().0 + wait));
             let why = failed.map(|f| f.why);
             let mut tx = self.0.store.write().await.map_err(ours)?;
             tx.bandcamp_fetched(account.user, &sale.listed.sale, why.as_deref(), again).await.map_err(ours)?;
             tx.commit().await.map_err(ours)?;
-            if until.is_some() {
-                break;
-            }
         }
         Ok(())
     }
@@ -235,7 +233,7 @@ impl Purchases {
     async fn bring(&self, user: UserId, session: &Session, bought: &Bought) -> Result<(), Failed> {
         let offers = self.0.shop.offers(session, bought).await?;
         if offers.is_empty() {
-            return Err(Failed::now("Bandcamp offers no file of it (yet)"));
+            return Err(Failed::now("Bandcamp offers no music file of it: it may not be out yet"));
         }
         tokio::fs::create_dir_all(&self.0.spool).await?;
         for offer in offers {
@@ -268,12 +266,12 @@ impl Purchases {
             }
             let sent = Sent { name: file.name, size: file.size, beside: song.filter(|_| !file.song) };
             let mut reached = self.0.uploads.begin(user, &sent).await?;
-            let mut from = tokio::fs::File::open(&file.at).await.map_err(unread)?;
+            let mut from = tokio::fs::File::open(&file.at).await.map_err(|e| unread(&e))?;
             while reached.at < file.size {
                 let mut piece = Vec::with_capacity(PIECE);
-                (&mut from).take(PIECE as u64).read_to_end(&mut piece).await.map_err(unread)?;
+                (&mut from).take(PIECE as u64).read_to_end(&mut piece).await.map_err(|e| unread(&e))?;
                 if piece.is_empty() {
-                    return Err(unread(std::io::ErrorKind::UnexpectedEof.into()));
+                    return Err(unread(&std::io::ErrorKind::UnexpectedEof.into()));
                 }
                 reached = self.0.uploads.take(user, reached.id, reached.at, piece).await?;
             }
@@ -286,7 +284,7 @@ impl Purchases {
     }
 }
 
-fn unread(e: std::io::Error) -> UploadError {
+fn unread(e: &std::io::Error) -> UploadError {
     UploadError::Refused(format!("the download can't be read: {e}"))
 }
 

@@ -3,7 +3,7 @@
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must, mustBeDone, Refused } from "../lib/data";
-  import { ago, count } from "../lib/format";
+  import { ago, count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { ask } from "../lib/ui/ask.svelte";
   import DownloadTabs from "../lib/ui/DownloadTabs.svelte";
@@ -48,7 +48,12 @@
   }
 
   const busy = (m: Mine): boolean => m.purchases.some((p) => p.state === "waiting" && (p.reason ?? null) === null) || ((m.looked_at ?? null) === null && (m.failure ?? null) === null);
-  const said = (p: Purchase): string => [SAID[p.state], p.reason ?? ""].filter((x) => x !== "").join(": ");
+  const again = (at: number | null | undefined): string => (at === null || at === undefined ? "" : at - Date.now() < 60_000 ? " chorus tries again soon." : ` chorus tries again in ${span(at - Date.now())}.`);
+  function said(p: Purchase): string {
+    const why = p.reason ?? "";
+    if (why === "") return SAID[p.state];
+    return p.state === "waiting" ? `Not yet: ${why}.${again(p.next_try_at)}` : `${SAID[p.state]}: ${why}`;
+  }
 
   function watch(m: Mine): () => void {
     const timer = busy(m) ? setTimeout(() => { turn++; }, AGAIN) : undefined;
@@ -85,7 +90,7 @@
             <button type="button" class="quiet small" onclick={() => { notices.attempt(disconnect(mine.name)); }}>Disconnect</button>
           </p>
           {#if mine.failure !== null && mine.failure !== undefined}
-            <p role="status" class="warn">Your purchases can’t be read: {mine.failure}</p>
+            <p role="status" class="warn">Nothing comes from Bandcamp now: {mine.failure}.{again(mine.next_look_at)}</p>
             {#if mine.next_look_at === null || mine.next_look_at === undefined}{@render form("Connect again")}{/if}
           {:else if mine.looked_at === null || mine.looked_at === undefined}
             <p role="status">Reading your purchases…</p>

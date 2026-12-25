@@ -60,6 +60,8 @@ pub struct PurchaseDto {
     pub state: PurchaseState,
     /// Why it didn't arrive, or not yet.
     pub reason: Option<String>,
+    /// When it is tried again (ms), after a reason not to have arrived yet.
+    pub next_try_at: Option<i64>,
 }
 
 /// How far a purchase is.
