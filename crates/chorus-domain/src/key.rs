@@ -60,6 +60,11 @@ impl NameKey {
         &self.0
     }
 
+    /// Without its word breaks: "big foot" as "bigfoot".
+    pub fn joined(&self) -> String {
+        self.0.replace(' ', "")
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

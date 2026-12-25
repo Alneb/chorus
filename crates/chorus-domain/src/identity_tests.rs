@@ -86,7 +86,6 @@ fn a_guest_joins_nothing_that_is_another_take_or_another_guests() {
     assert_eq!(verdict(&known(&file, "a"), &known(&stream, "b")), Verdict::Distinct, "MusicBrainz has two");
 }
 
-/// A singer's old recording under a new orchestra runs as long: only a person can tell.
 /// "(with B)" behind the name is B's credit; a title that only says "with" is not.
 #[test]
 fn with_a_guest_behind_the_title_is_the_credited_song() {
@@ -103,6 +102,15 @@ fn with_a_guest_behind_the_title_is_the_credited_song() {
     assert_eq!(less_guest(&with(rec("Dance (With You)", None), &[(2, "Ana Ríos")])), None);
 }
 
+#[test]
+fn a_title_in_one_word_or_in_two_is_one_song() {
+    let one = on("Bigfoot", Some(200_000), "Tracks");
+    assert!(matches!(verdict(&one, &on("Big Foot", Some(201_000), "Harbour")), Verdict::Merge { .. }));
+    assert_eq!(verdict(&one, &on("Big Foot", Some(204_000), "Harbour")), Verdict::Distinct, "another length");
+    assert_eq!(verdict(&one, &on("Big Foot (Live)", Some(200_000), "Harbour")), Verdict::Distinct, "another take");
+    assert_eq!(verdict(&one, &rec("Big Foot", None)), Verdict::Distinct, "nobody knows how long");
+}
+
 /// What an album's track list or a code told of one, the other's tag says.
 #[test]
 fn a_tag_and_a_found_record_are_one_musicbrainz_recording() {
@@ -112,6 +120,7 @@ fn a_tag_and_a_found_record_are_one_musicbrainz_recording() {
     assert_eq!(verdict(&tagged, &found("m2")), Verdict::Distinct);
 }
 
+/// A singer's old recording under a new orchestra runs as long: only a person can tell.
 #[test]
 fn more_people_on_another_album_are_a_question() {
     let orchestra = with(on("Paper Moon", Some(240_000), "Symphonic"), &[(2, "City Orchestra")]);

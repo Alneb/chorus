@@ -415,6 +415,14 @@ fn guest_behind<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameK
     (name == theirs.unwrap_or_else(|| b.title.core_key())).then_some(name)
 }
 
+/// One writes in two words what the other writes in one ("Big Foot", "Bigfoot"): the plain take, as long.
+fn broken_otherwise<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original);
+    let name = a.title.core_key();
+    let one = !name.is_empty() && name.joined() == b.title.core_key().joined();
+    (one && plain && within_length(a, b)).then_some(name)
+}
+
 fn within_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
     delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS)
 }
@@ -449,7 +457,10 @@ fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Optio
 
 /// The same title core and version, by the same artists (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
-    let name = one_title(a, b).or_else(|| album_behind(a, b)).or_else(|| guest_behind(a, b))?;
+    let name = one_title(a, b)
+        .or_else(|| album_behind(a, b))
+        .or_else(|| guest_behind(a, b))
+        .or_else(|| broken_otherwise(a, b))?;
     if !same_version(a, b) {
         return None;
     }

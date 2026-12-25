@@ -94,6 +94,7 @@ The rules are tried in this order. The first that applies decides.
 - A guest named in only one of the two titles or credits doesn't keep them apart when the lengths are within 2 s. Two
   different guests do. A guest goes by every name that is known for them, and "Song (with B)" is "Song" when its credit
   names B: "(With You)" stays a title.
+- "Bigfoot" and "Big Foot" are one title when the lengths are within 2 s.
 - **Uploads that name no album:** uploads of one artist and title are one song when their lengths are within 5 s. One
   without a length joins the song that is there.
 - **What an upload is called:** the text looked for, else the channel, tells the artist from the song in "X - Y". A track's

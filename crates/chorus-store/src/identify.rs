@@ -258,6 +258,7 @@ pub(crate) async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Rea
             buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
         }
         for name in f.title.names().into_iter().chain(f.less_album.clone()).chain(less_guest(f)) {
+            let name = name.joined();
             buckets.entry(format!("text\u{1f}{:?}\u{1f}{name}", f.artists)).or_default().push(i);
             // One credit may name a guest another leaves out.
             if let Some(lead) = f.lead {
