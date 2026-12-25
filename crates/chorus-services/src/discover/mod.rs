@@ -39,6 +39,7 @@ pub use chorus_providers::extract::update::layout::EnvName;
 pub use chorus_providers::extract::update::state::StateStore;
 pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
 pub use chorus_providers::extract::{Counters, Extractor, Launch, Sandbox, Status as ExtractorStatus};
+use chorus_providers::shops::Shops;
 pub use chorus_providers::stream::canned::Canned;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
@@ -82,6 +83,8 @@ struct Inner {
     beyond: beyond::Memory,
     albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
+    /// The music shops asked for covers nobody else has; unset: none.
+    shops: OnceLock<Shops>,
     /// The HTTP client for audio, made on first use.
     audio: OnceLock<fetch::Client>,
     /// Who tells what else a song is called; unset: nobody.
@@ -216,6 +219,7 @@ impl Discover {
                 beyond: beyond::Memory::default(),
                 albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
+                shops: OnceLock::new(),
                 audio: OnceLock::new(),
                 names: OnceLock::new(),
                 kept: OnceLock::new(),
@@ -239,6 +243,15 @@ impl Discover {
     pub(crate) fn note_nobody_lists(&self, album: chorus_domain::id::Id<chorus_domain::entity::Release>) {
         let mut all = self.inner.unlisted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         all.insert(album.raw(), std::time::Instant::now());
+    }
+
+    /// Ask these shops for covers from now on (once, at the server's start).
+    pub fn ask_shops(&self, shops: Shops) {
+        let _ = self.inner.shops.set(shops);
+    }
+
+    pub(crate) fn shops(&self) -> Option<&Shops> {
+        self.inner.shops.get()
     }
 
     /// Keep played songs in `cache` from now on (once, at the server's start).

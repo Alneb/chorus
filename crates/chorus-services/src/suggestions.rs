@@ -239,7 +239,7 @@ impl Recommend<'_> {
         for s in &mut all {
             let Ok(mut album) = serde_json::from_str::<AlbumToTry>(&s.shown) else { continue };
             if whole.sight(album.thumbnail.as_ref(), false).await == Sight::Nowhere
-                && let Some(found) = whole.provider_picture(&album.artist, &album.title).await
+                && let Some(found) = whole.album_picture(&album.artist, &album.title).await
             {
                 album.thumbnail = Some(found);
                 s.shown = serde_json::to_string(&album).unwrap_or_default();
@@ -336,7 +336,7 @@ impl Recommend<'_> {
                 song.thumbnail.is_some().then(|| serde_json::to_string(&song))
             } else {
                 let Ok(mut album) = serde_json::from_str::<AlbumToTry>(&s.shown) else { continue };
-                album.thumbnail = whole.provider_picture(&album.artist, &album.title).await;
+                album.thumbnail = whole.album_picture(&album.artist, &album.title).await;
                 album.thumbnail.is_some().then(|| serde_json::to_string(&album))
             };
             let Some(Ok(shown)) = shown else { continue };

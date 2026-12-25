@@ -111,7 +111,8 @@ pub struct ServerSettingsDto {
     /// and length are sent).
     #[serde(default = "crate::catalog::yes")]
     pub lyrics_lookup: bool,
-    /// Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent).
+    /// Fetch covers nothing here has: from the Cover Art Archive (the albums' MusicBrainz ids are sent), and for suggestions
+    /// from Deezer and Apple too (artist and title are sent).
     #[serde(default = "crate::catalog::yes")]
     pub cover_lookup: bool,
     /// Read who played on, produced and recorded the library's albums out of Discogs' public file, once a month (some

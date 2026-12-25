@@ -114,7 +114,7 @@ impl Recommend<'_> {
             *n += 1;
             let picture = Picture::of_record(&record);
             let thumbnail = match whole.sight(picture.as_ref(), true).await {
-                Sight::Nowhere if services => whole.provider_picture(&r.artist, &r.title).await,
+                Sight::Nowhere if services => whole.album_picture(&r.artist, &r.title).await,
                 Sight::Nowhere => None,
                 Sight::There | Sight::Unknown => picture,
             };

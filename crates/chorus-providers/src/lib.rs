@@ -25,4 +25,5 @@ pub mod lastfm;
 pub mod listenbrainz;
 pub mod lrclib;
 pub mod scrobble;
+pub mod shops;
 pub mod stream;
