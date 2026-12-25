@@ -47,7 +47,8 @@
   const load = async (): Promise<void> => {
     const [people, all] = await Promise.all([api.GET("/api/admin/users"), api.GET("/api/admin/libraries")]);
     users = must(people);
-    shown(must(all));
+    // A server from before libraries has no such list, and its people are here all the same.
+    if (all.data !== undefined || all.response.status !== 404) shown(must(all));
   };
   const at = (u: User): { params: { path: { user: User["id"] } } } => ({ params: { path: { user: u.id } } });
 
@@ -103,9 +104,11 @@
   const LEAVING_FOR = 30 * 86_400_000;
 
   async function remove(u: User): Promise<void> {
+    const own = libraryOf(u);
     const text = [
       `Now: ${u.name} is signed out everywhere and can’t sign in, and nothing more is sent to their ListenBrainz or Last.fm.`,
       `On ${date(Date.now() + LEAVING_FOR)}: their playlists, loves, history and settings are erased, and the keys to those services. A playlist they share goes to somebody in it.`,
+      ...(own?.people.length === 1 && libraries.length > 1 ? [`The library “${own.name}” and its files stay, for nobody to see until you give it to somebody.`] : []),
       "Until then you can bring them back. What they already sent to ListenBrainz or Last.fm stays there.",
     ].join("\n\n");
     if (!(await ask.sure({ title: `Delete ${u.name}’s account?`, text, action: "Delete the account" }))) return;

@@ -10,7 +10,7 @@ use chorus_wire::whole::GuestAlbumDto;
 
 use crate::app::Chorus;
 use crate::beyond::{Card, To};
-use crate::views::{News, Place, Song, Trouble};
+use crate::views::{Place, Song, Trouble};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct GuestShelf {
@@ -42,7 +42,7 @@ impl Chorus {
             } else {
                 api.remove_guest_album(&at).await.map_err(Trouble::of)?;
             }
-            live.listener.news(News::Library);
+            live.library_changed();
             Ok(())
         })
         .await
