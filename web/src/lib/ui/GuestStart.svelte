@@ -1,22 +1,26 @@
 <script lang="ts">
   // A guest's Home, and their Search before they type: what they played last and their playlists, or how it works to
-  // somebody who has neither yet. Nothing here is of the library (docs/design/GUESTS.md).
+  // somebody who has nothing of their own yet. Nothing here is of the library (docs/design/GUESTS.md).
   import { playLoose } from "../loose";
   import { changes } from "../changes.svelte";
-  import { heardLately, playlists } from "../data";
+  import { api } from "../api/client";
+  import { heardLately, must, playlists } from "../data";
+  import { guestAlbums } from "../guestAlbums";
   import Load from "./Load.svelte";
   import PlaylistCard from "./PlaylistCard.svelte";
   import SongTable from "./SongTable.svelte";
 
   const SONGS = 8;
   const load = async () => {
-    const [songs, lists] = await Promise.all([heardLately(SONGS), playlists()]);
-    return { songs, lists: lists.playlists.slice(0, 12) };
+    const [songs, lists, albums, loved] = await Promise.all([
+      heardLately(SONGS), playlists(), guestAlbums(), api.GET("/api/likes", { params: { query: { limit: 1, brief: true } } }),
+    ]);
+    return { songs, lists: lists.playlists.slice(0, 12), fresh: songs.length + lists.playlists.length + albums.length + must(loved).length === 0 };
   };
 </script>
 
-<Load on={changes.history + changes.playlists} {load}>
-  {#snippet children({ songs, lists })}
+<Load on={changes.history + changes.playlists + changes.library} {load}>
+  {#snippet children({ songs, lists, fresh })}
     {#if songs.length > 0}
       <h2>Played lately</h2>
       <SongTable tracks={songs} play={(i) => { playLoose(songs.map((t) => t.id), i); }} />
@@ -25,7 +29,7 @@
       <h2>Your playlists</h2>
       <div class="lists">{#each lists as p (p.id)}<PlaylistCard playlist={p} size={138} />{/each}</div>
     {/if}
-    {#if songs.length === 0 && lists.length === 0}
+    {#if fresh}
       <ul class="how">
         <li><b>Find</b> any song, album or artist by typing its name in Search. It plays from YouTube Music and other streaming services.</li>
         <li><b>Love</b> a song with its heart, and it is under Loved songs. The heart of an album saves it under Albums.</li>

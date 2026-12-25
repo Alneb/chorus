@@ -88,7 +88,8 @@ fun GuestHome() {
   val forgotten by model.forgotten.collectAsStateWithLifecycle()
   val owner = LocalLifecycleOwner.current
   val playing = playingSong()
-  val saved = guestShelf()?.albums.orEmpty()
+  val shelf = guestShelf()
+  val saved = shelf?.albums.orEmpty()
   fun read() = model.core.home(0uL, utcOffset())
   var home by remember { mutableStateOf(read()) }
   LaunchedEffect(heard.player.song?.id) {
@@ -138,7 +139,7 @@ fun GuestHome() {
           items(saved.take(HOME_CARDS)) { card -> CardTile(card, tile, false) { nav.follow(card.to) } }
         }
       }
-      if (songs.isEmpty() && lists.playlists.isEmpty() && saved.isEmpty()) item("how") { GuestStart() }
+      if (songs.isEmpty() && lists.playlists.isEmpty() && saved.isEmpty() && shelf?.songs.isNullOrEmpty()) item("how") { GuestStart() }
     }
   }
 }

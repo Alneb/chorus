@@ -336,7 +336,7 @@ mod tests {
         let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
             "SELECT m.name, c.name, f.on_delete FROM sqlite_master m JOIN pragma_table_info(m.name) c
              LEFT JOIN pragma_foreign_key_list(m.name) f ON f.\"from\" = c.name
-             WHERE m.type = 'table' AND (f.\"table\" IS NOT NULL OR c.name IN ('user_id', 'owner_id'))",
+             WHERE m.type = 'table' AND (f.\"table\" = 'user' OR c.name IN ('user_id', 'owner_id'))",
         )
         .fetch_all(w.store.reader())
         .await

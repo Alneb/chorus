@@ -1,7 +1,6 @@
 //! What a guest is told of songs they never reached (docs/design/GUESTS.md §What a guest is not told): the same as of
 //! songs that are nowhere. And that what is theirs stays theirs when others touch the same rows.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Router;
