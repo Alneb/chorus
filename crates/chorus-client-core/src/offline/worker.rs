@@ -36,6 +36,10 @@ use crate::session::SyncView;
 const AT_ONCE: usize = 2;
 /// How long to wait after a failure that isn't one song's; the server coming back ends it.
 const PAUSE: Duration = Duration::from_secs(60);
+/// How long a song is left alone that the server is there for and can't get (its streaming service refuses it).
+const REFUSED: Duration = Duration::from_secs(10 * 60);
+/// After so many of those in a row it isn't about the songs: everything rests for [`PAUSE`].
+const REFUSED_AT_MOST: u32 = 3;
 /// What is here of a song nobody asked for again goes after this long.
 const PARTS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 
@@ -45,6 +49,8 @@ enum Verdict {
     Pause,
     /// Leave this song for a while; the others go on.
     Wait,
+    /// The same for longer, and for all of them where it goes on so.
+    Refused,
     /// Only this song: skip it until the library changes.
     Skip,
 }
@@ -54,6 +60,7 @@ impl DownloadError {
         match self {
             // The server is there and fails at this one: a file it can't read held up every song after it.
             Self::Api(Failure::Status { status, .. }) if *status == StatusCode::INTERNAL_SERVER_ERROR => Verdict::Wait,
+            Self::Api(f) if f.is_not_now() => Verdict::Refused,
             Self::Api(f) => match f.admission() {
                 Admission::Retry | Admission::HoldForCredentials => Verdict::Pause,
                 Admission::Refused => Verdict::Skip,
@@ -115,6 +122,8 @@ struct Worker {
     skipped: BTreeMap<TrackUid, String>,
     /// Songs that failed by themselves, and until when each is left alone.
     waiting: HashMap<TrackUid, Instant>,
+    /// Songs in a row that the server couldn't get.
+    refused: u32,
     paused: Option<Instant>,
     problem: Option<String>,
     jobs: JoinSet<Finished>,
@@ -136,6 +145,7 @@ impl Worker {
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
             waiting: HashMap::new(),
+            refused: 0,
             paused: None,
             problem: None,
             jobs: JoinSet::new(),
@@ -485,6 +495,7 @@ impl Worker {
                 debug!(%track, bytes = f.bytes, "offline: kept");
                 self.here.insert(track, f);
                 self.problem = None;
+                self.refused = 0;
             }
             Err(e) => {
                 warn!(%track, error = %e, "offline: a download failed");
@@ -494,6 +505,14 @@ impl Worker {
                     Verdict::Pause => self.paused = Some(Instant::now() + PAUSE),
                     Verdict::Wait => {
                         self.waiting.insert(track, Instant::now() + PAUSE);
+                    }
+                    Verdict::Refused => {
+                        self.waiting.insert(track, Instant::now() + REFUSED);
+                        self.refused += 1;
+                        if self.refused >= REFUSED_AT_MOST {
+                            self.refused = 0;
+                            self.paused = Some(Instant::now() + PAUSE);
+                        }
                     }
                     Verdict::Skip => {
                         self.skipped.insert(track, e.why());
@@ -600,23 +619,50 @@ mod tests {
     use crate::mirror::Mirror;
     use crate::offline::Files;
 
+    async fn worker(dir: &Path) -> Worker {
+        let api = Api::new("http://127.0.0.1:1", "chk_x".into()).unwrap();
+        let parts = Parts {
+            mirror: Mirror::open(&dir.join("m.db"), "http://127.0.0.1:1", "owner").await.unwrap(),
+            files: Files::new(dir.join("songs")),
+            covers: Covers::new(api.clone(), dir.join("covers")),
+            lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
+            look_ups: LookUps::new(),
+            api,
+        };
+        let mut w = Worker::new(parts, watch::channel(OfflineView::default()).0);
+        w.open().await.unwrap();
+        w
+    }
+
+    /// Two songs that YouTube refused the server stood first in a playlist, and were all that was ever asked for.
+    #[tokio::test]
+    async fn a_song_its_service_refuses_holds_up_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = worker(dir.path()).await;
+        let answers = |message: &str| {
+            let failure =
+                Failure::Status { status: StatusCode::BAD_GATEWAY, message: message.to_owned(), retry_after: None };
+            Err(DownloadError::Api(failure))
+        };
+        let songs = [1, 2, 3, 4].map(TrackUid::from_u128);
+        for song in &songs[..2] {
+            w.finished(*song, answers("YouTube refuses this song")).await;
+        }
+        assert!(w.paused.is_none() && w.waiting.len() == 2, "the others go on");
+        w.finished(songs[2], answers("YouTube is limiting this server")).await;
+        assert!(w.paused.is_some(), "it isn't about the songs");
+        // chorus itself is away: that says nothing of the song.
+        w.paused = None;
+        w.finished(songs[3], answers("")).await;
+        assert!(w.paused.is_some() && !w.waiting.contains_key(&songs[3]));
+    }
+
     /// The song nobody played for longest goes first, by plays since this began too: not the one that
     /// has just been downloaded, nor one that was old and is played again.
     #[tokio::test]
     async fn the_longest_unplayed_goes_first() {
         let dir = tempfile::tempdir().unwrap();
-        let api = Api::new("http://127.0.0.1:1", "chk_x".into()).unwrap();
-        let parts = Parts {
-            mirror: Mirror::open(&dir.path().join("m.db"), "http://127.0.0.1:1", "owner").await.unwrap(),
-            files: Files::new(dir.path().join("songs")),
-            covers: Covers::new(api.clone(), dir.path().join("covers")),
-            lyrics: LyricsStore::new(api.clone(), dir.path().join("lyrics")),
-            look_ups: LookUps::new(),
-            api,
-        };
-        let (tx, _view) = watch::channel(OfflineView::default());
-        let mut w = Worker::new(parts, tx);
-        w.open().await.unwrap();
+        let mut w = worker(dir.path()).await;
         let songs = [1, 2, 3].map(TrackUid::from_u128);
         for track in songs {
             std::fs::write(w.parts.files.path(track), [0; 10]).unwrap();

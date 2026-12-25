@@ -127,6 +127,11 @@ impl Failure {
         matches!(self, Self::Status { status, message, .. } if message.is_empty() && matches!(status.as_u16(), 502..=504))
     }
 
+    /// The server is there and can't get this now: a streaming service refuses it, or is left alone.
+    pub(crate) fn is_not_now(&self) -> bool {
+        matches!(self, Self::Status { status, .. } if matches!(status.as_u16(), 502..=504)) && !self.is_a_proxys()
+    }
+
     /// The server failed at what was asked (500): it is there, and may well do something else.
     pub(crate) fn is_its_fault(&self) -> bool {
         matches!(self, Self::Status { status: StatusCode::INTERNAL_SERVER_ERROR, .. })
