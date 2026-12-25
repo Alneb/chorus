@@ -20,6 +20,7 @@ use chorus_domain::radio::{self, Controls, FIXED, GenreWent, Known, Pick, RadioF
 use chorus_domain::time::UnixMs;
 use chorus_metadata::map::{MapArtist, MusicMap};
 use chorus_store::{HiddenThing, Named, PlayedThrough, RadioArtist, Store, StoredQueue};
+use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
@@ -638,12 +639,17 @@ impl Radio<'_> {
     /// Look for the best known song of each artist. Whether any was found.
     async fn found(&self, user: UserId, guest: bool, artists: &[MapArtist], with: Finder<'_>) -> Result<bool> {
         let mut found = false;
-        for a in artists {
-            let Some(song) = a.songs.first() else { continue };
+        let songs: Vec<_> = artists.iter().filter_map(|a| Some((a, a.songs.first()?))).collect();
+        // All at once: somebody may be waiting for the first, and a service that is silent costs its whole time.
+        let answers = join_all(songs.iter().map(async |(a, song)| {
             let hints =
                 EntryHints { title: Some(song.title.clone()), artist: Some(a.name.clone()), ..EntryHints::default() };
+            with.discover.identify(self.store, &hints).await
+        }))
+        .await;
+        for ((a, song), answer) in songs.into_iter().zip(answers) {
             // Only a sure one: a wrong song in a radio is worse than one song less.
-            match with.discover.identify(self.store, &hints).await {
+            match answer {
                 Ok(Identified::Sure(hit)) => {
                     let wanted = Wished { title: &song.title, artist: &a.name };
                     if !guest {

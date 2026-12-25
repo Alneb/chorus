@@ -4,7 +4,7 @@
 //! to [`MAX_ITEM`] (a line up to [`MAX_LINE`]): anything bigger is read past and reported.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Seek};
 use std::path::Path;
 
 use serde_json::value::RawValue;
@@ -16,6 +16,25 @@ pub fn open(path: &Path) -> std::io::Result<(BufReader<File>, bool)> {
     let mut r = BufReader::new(File::open(path)?);
     let zipped = r.fill_buf()?.starts_with(b"PK\x03\x04");
     Ok((r, zipped))
+}
+
+/// Hand over every file of a zip archive whose name is `wanted`, in the archive's order.
+pub fn each_zipped<R: Read + Seek>(
+    r: R,
+    wanted: impl Fn(&Path) -> bool,
+    each: &mut dyn FnMut(&str, &mut dyn BufRead) -> Result<(), ImportError>,
+) -> Result<(), ImportError> {
+    let archive = |e: zip::result::ZipError| ImportError::Archive(e.to_string());
+    let mut zip = zip::ZipArchive::new(r).map_err(archive)?;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).map_err(archive)?;
+        // A name that is not valid text is not one of an export's files.
+        let Ok(name) = entry.name().map(std::borrow::Cow::into_owned) else { continue };
+        if entry.is_file() && wanted(Path::new(&name)) {
+            each(&name, &mut BufReader::new(entry))?;
+        }
+    }
+    Ok(())
 }
 
 /// The first non-whitespace byte (after a UTF-8 BOM), without consuming it.

@@ -7,11 +7,12 @@
   import { notices } from "../../notices.svelte";
   import { ask } from "../ask.svelte";
   import Load from "../Load.svelte";
+  import ExportSteps from "./ExportSteps.svelte";
   type Account = Schemas["SinkDto"];
   type Import = Schemas["ImportStatus"];
   type Format = Schemas["ImportFormat"];
   const NAMES: Record<Account["protocol"], string> = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" };
-  const FORMATS: [Format, string][] = [["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["spotify", "Spotify"], ["youtube_music", "YouTube Music"], ["maloja", "Maloja"]];
+  const FORMATS: [Format, string][] = [["spotify", "Spotify"], ["youtube_music", "YouTube Music"], ["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["maloja", "Maloja"]];
 
   const { admin }: { admin: boolean } = $props();
 
@@ -22,7 +23,7 @@
   let appSecret = $state("");
   let opened: string | undefined = $state();
   let imports: Import[] = $state.raw([]);
-  let format: Format = $state("listenbrainz");
+  let format: Format = $state("spotify");
   let files: FileList | undefined = $state();
   let sending = $state(false);
   let forward = $state(false);
@@ -183,20 +184,18 @@
     {:else}{@render byToken()}{/if}
   </fieldset>
   <fieldset>
-    <details>
-    <summary>Bring in your history <small>from Last.fm, Spotify, YouTube Music and others</small></summary>
-    <p>What you heard before chorus, from an export of another service. What is already here is not added twice.</p>
+    <legend>Bring in your history</legend>
+    <p>What you heard before chorus counts here too: in your statistics, and in what is suggested to you. What is already here is not added twice.</p>
+    <div class="segments" role="group" aria-label="Where it comes from">{#each FORMATS as [f, name] (f)}<button type="button" aria-pressed={format === f} onclick={() => { format = f; }}>{name}</button>{/each}</div>
+    <ExportSteps of={format} />
     <form onsubmit={(e) => { notices.submit(e, () => bring()); }}>
-      <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
       <label class="choice"><input type="checkbox" bind:checked={forward} /><span>Send them to your connected accounts too<small> only what they don’t have from elsewhere: an account they came from would get them twice</small></span></label>
       <button type="submit" class="quiet" disabled={sending || files === undefined || files.length === 0}>{sending ? "Reading…" : "Import"}</button>
     </form>
-    {#if format === "youtube_music"}<p><small>Ask takeout.google.com for “YouTube and YouTube Music”, only the history, and choose JSON for it instead of HTML. The zip it gives you goes here as it is.</small></p>{/if}
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}
-    </details>
   </fieldset>
 </Load>
 

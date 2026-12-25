@@ -64,7 +64,8 @@ menu there and it can no longer sign in.
 Bring in what you played before chorus, so that statistics and suggestions know it.
 
 1. Open **Settings → Scrobbling & history** and go to **Bring in your history**.
-2. Choose where the history comes from: ListenBrainz, Last.fm, Spotify, YouTube Music or Maloja.
+2. Choose where the history comes from: Spotify, YouTube Music, ListenBrainz, Last.fm or Maloja. The page then says how
+   to get the files.
 3. Choose the files of the export and press **Import**.
 
 On Android, open **Settings**, then **Bring in your listens**, and tap **Choose the files**.

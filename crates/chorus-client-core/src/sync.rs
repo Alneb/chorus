@@ -43,10 +43,10 @@ pub const LIST_PAGE: u32 = 500;
 /// Documents written in one transaction: what else is written here waits for no more than these.
 const AT_ONCE: usize = 100;
 /// A mirror this many changes behind takes a fresh snapshot instead of replaying them: each change
-/// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A day
-/// offline on the real library is about 60,000 changes; a busy proxy's per-IP rate limit turns
-/// that replay into a long series of 429s.)
-const RESNAPSHOT_OVER: i64 = 2000;
+/// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A busy
+/// proxy's per-IP rate limit turns a replay of 60,000 changes into a long series of 429s; but 2,700
+/// of an ordinary morning are far less than a library, and the phone is slow while it copies one.)
+const RESNAPSHOT_OVER: i64 = 10_000;
 /// But not within this long of the last full copy: a server at work (a scan, the loudness job) can
 /// make changes faster than a phone copies the library, and copying it again for being behind
 /// again would never end. Replaying does.

@@ -81,8 +81,48 @@ pub const fn format_label(f: ImportFormat) -> &'static str {
         ImportFormat::ListenBrainz => "ListenBrainz export (zip or JSONL)",
         ImportFormat::LastFm => "Last.fm export",
         ImportFormat::Maloja => "Maloja backup",
-        ImportFormat::Spotify => "Spotify extended streaming history (the folder)",
+        ImportFormat::Spotify => "Spotify extended streaming history",
         ImportFormat::YouTubeMusic => "YouTube Music, from Google Takeout (as JSON)",
+    }
+}
+
+/// How to get the file out of the other service, step by step, and the page where it begins.
+pub const fn export_steps(f: ImportFormat) -> (Option<&'static str>, &'static [&'static str]) {
+    match f {
+        ImportFormat::Spotify => (
+            Some("https://www.spotify.com/account/privacy/"),
+            &[
+                "Open your privacy page at Spotify and go down to “Download your data”.",
+                "Tick only “Extended streaming history”. “Account data” holds a single year and can’t be read here.",
+                "Press “Request data”, and confirm it in the mail Spotify sends you.",
+                "Wait: Spotify takes up to 30 days, often fewer. A second mail then has the download.",
+                "Choose the zip here as it is.",
+            ],
+        ),
+        ImportFormat::YouTubeMusic => (
+            Some("https://takeout.google.com/"),
+            &[
+                "Open Google Takeout with the account you listen with, and press “Deselect all”.",
+                "Tick “YouTube and YouTube Music”, far down the list.",
+                "Under it press “Multiple formats” and change History from HTML to JSON.",
+                "Press “All YouTube data included”, deselect all and tick only “history”.",
+                "Press “Next step”, then “Create export”. Google sends a mail when it is ready.",
+                "Choose the zip here as it is.",
+            ],
+        ),
+        ImportFormat::ListenBrainz => (
+            Some("https://listenbrainz.org/settings/export/"),
+            &["Open the export page of ListenBrainz and ask for your data.", "Choose the zip here as it is."],
+        ),
+        ImportFormat::LastFm => (
+            None,
+            &[
+                "Last.fm has no download of its own. An export tool that saves the answers of its user.getRecentTracks as JSON makes the file.",
+            ],
+        ),
+        ImportFormat::Maloja => {
+            (None, &["Export your scrobbles in Maloja’s admin pages, and choose the maloja_export file here."])
+        }
     }
 }
 

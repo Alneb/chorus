@@ -31,6 +31,7 @@
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import Alerts from "./lib/ui/Alerts.svelte";
+  import AndroidApp from "./lib/ui/AndroidApp.svelte";
   import Offline from "./lib/ui/Offline.svelte";
   import Press from "./lib/ui/Press.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
@@ -167,6 +168,7 @@
   {:else if !phone && !whole}<aside class="left ground"><SideBar {me} /></aside>{/if}
   <main class="view" class:playing={phone && playing} class:ground={whole} class:tinted={whole} {@attach whole && deep} data-view bind:this={view}>
     <Offline />
+    <AndroidApp />
     <Alerts manage={me.manage === true} />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
     {:else if route.page === "home"}{#if me.standing === "guest"}<GuestHome {me} />{:else}<Home {me} />{/if}

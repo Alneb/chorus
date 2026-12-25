@@ -18,7 +18,7 @@ chorusd import lastfm alice history.json --forward       # also send them to the
 | `listenbrainz` | The export zip from listenbrainz.org, a `.jsonl` file, or the older single JSON array |
 | `lastfm` | Pages of `user.getRecentTracks` as JSON: one page, or an array of pages |
 | `maloja` | `maloja_export_<date>.json` |
-| `spotify` | The Extended Streaming History, `Streaming_History_Audio_*.json` |
+| `spotify` | The zip of the Extended Streaming History, or its `Streaming_History_Audio_*.json` |
 | `youtube_music` | Google Takeout's zip, or the history from it, exported as **JSON** |
 
 - **Importing twice is harmless.** A listen that is there already is recognised, also when two exports overlap or a

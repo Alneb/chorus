@@ -151,8 +151,7 @@ impl ListenImports for Imports {
         Box::pin(async move {
             // A Spotify download holds video and podcast histories too: only the audio ones are
             // listens (what `chorusd import` reads from a folder).
-            if format == ImportFormat::Spotify && !chorus_providers::import::spotify::is_audio_history(Path::new(name))
-            {
+            if format == ImportFormat::Spotify && !chorus_providers::import::spotify::is_history(Path::new(name)) {
                 return Ok(ImportFileReport { name: name.to_owned(), ignored: true, ..ImportFileReport::default() });
             }
             let r = import_file(&self.0, user, format, path, forward).await.map_err(|e| format!("{e:#}"))?;

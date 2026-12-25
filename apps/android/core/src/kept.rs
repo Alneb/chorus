@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chorus_client_core::account_settings::quality_label;
-use chorus_client_core::offline::{BUDGETS, Kept, OPUS, OfflineSettings, OfflineView, size_label};
+use chorus_client_core::offline::{BUDGETS, Kept, OPUS, OfflineSettings, OfflineView, Pin, size_label};
 
 use crate::app::Chorus;
 use crate::shelf::{self, Shelf, count};
@@ -17,6 +17,8 @@ pub struct Downloads {
     pub line: String,
     pub songs: u32,
     pub kept: Vec<KeptHere>,
+    /// Every loved song is asked for: from the press on, while `kept` waits for the downloads' next look.
+    pub loved: bool,
     /// The size of what nobody asked to keep: songs played lately and the next ones.
     pub loose: String,
     /// They are kept at all, and up to how much.
@@ -116,6 +118,7 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
         line: v.line(),
         songs: count(v.files),
         kept: v.kept.iter().map(one).collect(),
+        loved: shelf.pins.contains(&Pin::Loved),
         loose: size_label(v.loose_bytes),
         smart: settings.smart,
         limits: BUDGETS.iter().map(|b| size_label(*b)).collect(),
@@ -129,10 +132,20 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
 
 #[cfg(test)]
 mod tests {
-    use chorus_client_core::offline::Pin;
     use chorus_domain::id::Uid;
 
     use super::*;
+
+    /// The owner's switch stayed off after the press, though every loved song was coming.
+    #[test]
+    fn the_switch_of_the_loved_songs_moves_with_the_press() {
+        let mut shelf = crate::shelf::tests::shelf();
+        let loved = |s: &Shelf| shown(s, &OfflineView::default()).loved;
+        shelf.pin(&[Pin::Loved], true);
+        assert!(loved(&shelf));
+        shelf.pin(&[Pin::Loved], false);
+        assert!(!loved(&shelf));
+    }
 
     #[test]
     fn what_is_kept_has_its_page_and_what_failed_its_name() {

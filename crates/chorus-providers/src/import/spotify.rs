@@ -1,6 +1,6 @@
 //! Spotify's Extended Streaming History, from the account-privacy download (no API, no Premium:
-//! owner decision). Files `Streaming_History_Audio_<years>_<n>.json`, each one JSON array of
-//! rows; the `Streaming_History_Video_*` files are not music and are not read.
+//! owner decision): the zip as it comes, or the files in it. `Streaming_History_Audio_<years>_<n>.json`
+//! is one JSON array of rows; the `Streaming_History_Video_*` files are not music and are not read.
 //!
 //! A row (field names as in public tooling such as Koito's importer and Spotify community
 //! threads; Spotify's own "Understanding my data" page describes them only in prose, and says the
@@ -24,14 +24,15 @@
 //! **Privacy:** `ip_addr`, `ip_addr_decrypted`, `user_agent_decrypted` and `username` are
 //! removed from the kept original row.
 
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
 use chorus_domain::time::{DurationMs, UnixMs};
+use chrono::DateTime;
 use serde_json::Value;
 
-use super::json_stream::each_in_array;
+use super::json_stream::{self, each_in_array, each_zipped};
 use super::{
     ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, SpotifyPlay, base, require_text,
     text, uint,
@@ -53,6 +54,44 @@ pub fn is_audio_history(path: &Path) -> bool {
     path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
         n.starts_with("Streaming_History_Audio_")
             && Path::new(n).extension().is_some_and(|e| e.eq_ignore_ascii_case("json"))
+    })
+}
+
+/// Whether the file of this name is read: an audio history, or the download itself (`my_spotify_data.zip`).
+pub fn is_history(path: &Path) -> bool {
+    is_audio_history(path) || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// The download itself, or an audio history out of it.
+pub fn parse_path(
+    path: &Path,
+    opts: Options,
+    emit: &mut dyn FnMut(ExternalListen),
+) -> Result<ImportReport, ImportError> {
+    let (r, zipped) = json_stream::open(path)?;
+    if zipped { parse_zip(r, opts, emit) } else { parse_reader(r, opts, emit) }
+}
+
+/// Every audio history in a download, as one file.
+fn parse_zip<R: Read + Seek>(
+    r: R,
+    opts: Options,
+    emit: &mut dyn FnMut(ExternalListen),
+) -> Result<ImportReport, ImportError> {
+    let mut report = ImportReport::default();
+    let mut found = false;
+    each_zipped(r, is_audio_history, &mut |_, file| {
+        found = true;
+        each_in_array(file, &mut |item| report.take_item(item, |json| row(json, opts), emit))
+    })?;
+    if found {
+        return Ok(report);
+    }
+    Err(ImportError::Format {
+        expected: "Spotify's extended streaming history",
+        why: "no Streaming_History_Audio_….json in the archive; Spotify has to be asked for the extended streaming \
+              history, which is not the account data"
+            .into(),
     })
 }
 
@@ -95,8 +134,7 @@ fn row(json: &str, opts: Options) -> RowResult {
         return Err((SkipReason::TooShortToCount, format!("{played} ms of {title}")));
     }
     let ts = v["ts"].as_str().ok_or((SkipReason::NoTime, "no ts".to_owned()))?;
-    let end =
-        chrono::DateTime::parse_from_rfc3339(ts.trim()).map_err(|e| (SkipReason::BadTime, format!("ts {ts}: {e}")))?;
+    let end = DateTime::parse_from_rfc3339(ts.trim()).map_err(|e| (SkipReason::BadTime, format!("ts {ts}: {e}")))?;
     let mut l =
         base(ImportSource::Spotify, ListenTime::Ended(UnixMs(end.timestamp_millis())), artist, title, v.to_string());
     l.release = text(&v["master_metadata_album_album_name"]);
@@ -161,8 +199,39 @@ mod tests {
         assert_eq!(ls[1].played, Some(DurationMs(4_000)));
     }
 
+    fn zipped(names: &[&str]) -> (tempfile::TempDir, std::path::PathBuf) {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("my_spotify_data.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for name in names {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(FILE.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn the_download_is_read_as_it_comes() {
+        let folder = "Spotify Extended Streaming History";
+        let (one, two) = (
+            format!("{folder}/Streaming_History_Audio_2021-2023_0.json"),
+            format!("{folder}/Streaming_History_Audio_2023_1.json"),
+        );
+        let (_dir, path) = zipped(&[&one, &format!("{folder}/Streaming_History_Video_2023.json"), &two]);
+        let mut n = 0;
+        let r = parse_path(&path, Options::default(), &mut |_| n += 1).unwrap();
+        assert_eq!((r.rows, r.listens, n), (14, 4, 4), "both audio files, not the videos");
+
+        let (_dir, account) = zipped(&["Spotify Account Data/StreamingHistory_music_0.json"]);
+        let e = parse_path(&account, Options::default(), &mut |_| ()).unwrap_err();
+        assert!(e.to_string().contains("extended streaming history"), "{e}");
+    }
+
     #[test]
     fn only_audio_history_files_are_read() {
+        assert!(is_history(Path::new("my_spotify_data.zip")) && !is_history(Path::new("ReadMeFirst.pdf")));
         assert!(is_audio_history(Path::new("x/Streaming_History_Audio_2021-2023_3.json")));
         assert!(!is_audio_history(Path::new("Streaming_History_Video_2023.json")));
         assert!(!is_audio_history(Path::new("StreamingHistory_music_0.json")));
