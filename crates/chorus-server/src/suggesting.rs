@@ -145,7 +145,7 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Lists)>
             api.svc().wanted().new_albums(u.user.id, &fresh.out).await?;
             recommend.prepare_releases(&whole, u.user.id, now, &fresh.out).await
         };
-        api.svc().as_seen_by(u.user.id, theirs).await??;
+        api.svc().as_seen_by(u.user.id, Box::pin(theirs)).await??;
     }
     Ok(())
 }
@@ -165,7 +165,7 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
     // A guest has no Discover page.
     for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
-        api.svc().as_seen_by(u.user.id, suggest(api, sealer, failing, u.user.id)).await??;
+        api.svc().as_seen_by(u.user.id, Box::pin(suggest(api, sealer, failing, u.user.id))).await??;
     }
     Ok(())
 }

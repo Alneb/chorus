@@ -1056,7 +1056,8 @@ def upload_the_music_folder(p: Phone) -> None:
         time.sleep(1)
     look(p, "upload-folder")
     p.tap(use)
-    p.tap("Allow" if p.find("Allow") else "ALLOW")
+    # The button; the question above it begins with the same word.
+    p.tap("ALLOW" if any(n.says == "ALLOW" for n in p.settled()) else "Allow")
 
 
 @step
