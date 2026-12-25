@@ -294,7 +294,13 @@ impl Library<'_> {
 
     /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
     pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
-        let Some(PlaySource::File(file)) = self.source_of(track, Some(user)).await? else { return Ok(Vec::new()) };
+        let file = match self.source_of(track, Some(user)).await? {
+            Some(PlaySource::File(file)) => Some(file),
+            // A guest hears the library's file of it, where there is one.
+            Some(PlaySource::Stream(_)) => self.store.guest_file(user, track).await?,
+            None => None,
+        };
+        let Some(file) = file else { return Ok(Vec::new()) };
         let drawn = async {
             let song = SongFile::of(transcoder, &file).await?;
             transcoder.waveform(&song.path, song.key()).await

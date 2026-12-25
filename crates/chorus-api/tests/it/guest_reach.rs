@@ -307,6 +307,9 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
     for tells in [header::LAST_MODIFIED, header::ETAG, header::CONTENT_DISPOSITION] {
         assert!(!headers.contains_key(&tells), "{tells}");
     }
+    let at = format!("/api/library/tracks/{}/waveform", held["id"].as_str().unwrap());
+    let drawn = w.ok(&w.guest, "GET", &at, None).await;
+    assert_eq!(drawn, w.ok(&w.owner, "GET", &at, None).await, "drawn as for anybody");
     assert!(w.kept.kept(&"ytmusic:4IJI6soiQhI".parse().unwrap()).is_none(), "the provider wasn't asked");
     assert_eq!(play(&w, &held, None).await.2, bytes, "made once");
 
