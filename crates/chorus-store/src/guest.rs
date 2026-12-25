@@ -2,7 +2,7 @@
 //! guest.
 
 use chorus_domain::entity::{Copy, Track};
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::Id;
 use chorus_domain::identity::SAME_LENGTH_MS;
 
 use crate::browse::{PlaySource, PlayableFile};

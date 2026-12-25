@@ -36,6 +36,8 @@ enum Site {
     /// Its proxy fails for Opus.
     NoOpus,
     Down,
+    /// It fails the first time only.
+    Hiccup,
     /// It wants a person.
     BotCheck,
     /// It says when to come back.
@@ -58,10 +60,11 @@ struct Seen {
 }
 
 async fn api(State(seen): State<Seen>, Path(id): Path<String>) -> Answered {
-    seen.videos.fetch_add(1, Ordering::SeqCst);
+    let before = seen.videos.fetch_add(1, Ordering::SeqCst);
     assert_eq!(id, "4IJI6soiQhI");
     match seen.does {
         Site::Down => StatusCode::BAD_GATEWAY.into_response(),
+        Site::Hiccup if before == 0 => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         Site::BotCheck => axum::response::Html("<p>Are you a person?</p>").into_response(),
         Site::Busy => (StatusCode::TOO_MANY_REQUESTS, [(RETRY_AFTER, "3600")]).into_response(),
         Site::NoSuchSong => {
@@ -75,7 +78,7 @@ async fn api(State(seen): State<Seen>, Path(id): Path<String>) -> Answered {
             };
             (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({ "error": why }))).into_response()
         }
-        Site::Works | Site::NoOpus | Site::Cut => {
+        Site::Works | Site::Hiccup | Site::NoOpus | Site::Cut => {
             let listed = if seen.does == Site::Cut { SONG_LEN + 1 } else { SONG_LEN };
             axum::Json(serde_json::json!({
                 "lengthSeconds": 4,
@@ -254,6 +257,19 @@ async fn a_song_comes_from_the_first_site_that_has_it() {
     m.resolve(&video()).await.unwrap();
     assert_eq!(asked_down.videos.load(Ordering::SeqCst), 1);
     assert_eq!((asked.videos.load(Ordering::SeqCst), asked.audio.load(Ordering::SeqCst)), (2, 2));
+}
+
+#[tokio::test]
+async fn the_only_site_is_asked_twice_before_it_is_left_alone() {
+    let (base, _) = site(Site::Hiccup).await;
+    let m = Mirrors::at(&[base]);
+    assert!(m.resolve(&video()).await.is_ok(), "one failure says little");
+    let (base, seen) = site(Site::Down).await;
+    let m = Mirrors::at(&[base]);
+    for _ in 0..2 {
+        assert!(matches!(m.resolve(&video()).await, Err(NoMirror::NotNow(_))));
+    }
+    assert_eq!(seen.videos.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

@@ -158,7 +158,7 @@ the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
   played. It is kept like any other address, at most 6 hours.
 - **Limits.** One song at a time; 6 a minute, 3 for work nobody waits for, and 40 an hour of those. A song asks at most 3
   sites. The counts are in memory, so a restart resets them.
-- **A site that fails is left alone:** after an error or no answer for 2, 10 and 30 minutes, then 2 hours; after "too many
+- **A site that fails is left alone:** after an error or no answer for 20 seconds, 2, 10 and 30 minutes, then 2 hours (the only site is first asked a second time, a second later); after "too many
   requests" for at least 10 minutes, or as long as it says; after a bot check, a login page or a refusal of its API for 12
   hours. **Why so long:** such a page says that programs aren't welcome, and chorus never tries to get past one.
 - **Safety.** Requests go over https to public addresses only, redirects included. A page in place of the sound is never

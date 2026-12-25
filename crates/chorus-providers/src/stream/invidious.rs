@@ -6,7 +6,7 @@
 //! * **Only what somebody plays or downloads** ([`Mirrors::resolve`] is asked for nothing else), one song at a time,
 //!   [`A_MINUTE`] a minute, fewer when nobody waits. No search and no look-up.
 //! * **At most [`MOST_ASKED`] sites for a song**, one after another. One that is down, too slow or asks for less is
-//!   left alone for a while, longer each time ([`AGAIN_AFTER`]); one that shows a page where its answer should be (a
+//!   left alone for a while, longer each time ([`AGAIN_AFTER`]), the only one after a second try; one that shows a page where its answer should be (a
 //!   bot check, a login) or has its API switched off, for [`TURNED_AWAY`]. Nothing tries to get past such a page.
 //! * **Only the public API** every Invidious has: `/api/v1/videos/{id}` lists the formats, `/latest_version` leads to
 //!   the audio. Requests go to the site and where it redirects, over https and to public addresses only.
@@ -38,7 +38,8 @@ pub const UNATTENDED_AN_HOUR: usize = 40;
 /// Sites asked for one song.
 pub const MOST_ASKED: usize = 3;
 /// How long a site is left alone after the first, second… time in a row it gave no answer.
-pub const AGAIN_AFTER: [Duration; 4] = [
+pub const AGAIN_AFTER: [Duration; 5] = [
+    Duration::from_secs(20),
     Duration::from_secs(2 * 60),
     Duration::from_secs(10 * 60),
     Duration::from_secs(30 * 60),
@@ -54,6 +55,10 @@ const ANSWER: Duration = Duration::from_secs(8);
 const SITE: Duration = Duration::from_secs(12);
 /// No further site is asked for a song after this long.
 const SONG: Duration = Duration::from_secs(15);
+/// The only site there is gets a second chance after this, where its first answer came within [`QUICK`]: one failure
+/// says little, and somebody waits for the song.
+const ONCE_MORE_AFTER: Duration = Duration::from_secs(1);
+const QUICK: Duration = Duration::from_secs(5);
 /// How long a song waits for the one before it.
 const TURN: Duration = Duration::from_secs(20);
 /// Formats of a song tried at one site.
@@ -348,11 +353,11 @@ impl Mirror {
             return;
         };
         health::failed(&self.name, RetryClass::RateLimited { until }, why);
-        let minutes = until.0.saturating_sub(now().0) / MINUTE_MS;
+        let seconds = until.0.saturating_sub(now().0) / 1000;
         if matches!(trouble, Trouble::TurnedAway(_)) {
-            tracing::warn!(site = %self.host, why, minutes, "an Invidious site turns chorus away: it is left alone");
+            tracing::warn!(site = %self.host, why, seconds, "an Invidious site turns chorus away: it is left alone");
         } else {
-            tracing::warn!(site = %self.host, why, minutes, "an Invidious site gives no answer: it is left alone");
+            tracing::warn!(site = %self.host, why, seconds, "an Invidious site gives no answer: it is left alone");
         }
     }
 }
@@ -480,8 +485,12 @@ impl Mirrors {
             if began.elapsed() > SONG {
                 break;
             }
-            let asked = tokio::time::timeout(SITE, self.ask(mirror, stream, video)).await;
-            match asked.unwrap_or_else(|_| Err(Trouble::too_slow())) {
+            let mut asked = self.ask_within(mirror, stream, video).await;
+            if matches!(asked, Err(Trouble::Down(_))) && self.sites.len() == 1 && began.elapsed() < QUICK {
+                tokio::time::sleep(ONCE_MORE_AFTER).await;
+                asked = self.ask_within(mirror, stream, video).await;
+            }
+            match asked {
                 Ok(there) => {
                     *lock(&mirror.rest) = Rest::default();
                     tracing::info!(%stream, site = %mirror.host, format = there.format_id, "an Invidious site has the song");
@@ -499,6 +508,10 @@ impl Mirrors {
             Some(why) => NoMirror::NotThisSong(why),
             None => NoMirror::NotNow(self.shut(who).unwrap_or_else(|| after(now(), ANSWER))),
         })
+    }
+
+    async fn ask_within(&self, mirror: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {
+        tokio::time::timeout(SITE, self.ask(mirror, stream, id)).await.unwrap_or_else(|_| Err(Trouble::too_slow()))
     }
 
     /// The audio of the song there: its best format that opens.

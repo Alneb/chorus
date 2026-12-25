@@ -8,6 +8,9 @@ use crate::browse::id_list;
 use crate::remote::{Materialised, NewStream, Placed};
 use crate::{Result, Store, StoreError, WriteTx};
 
+/// A song's title, artists, album, length and ISRC.
+type Named = (String, Option<String>, String, Option<i64>, Option<String>);
+
 impl Store {
     /// Whether nothing plays `recording` for whoever asks, though another library may have a file of it.
     pub async fn is_silent_here(&self, recording: RecordingId) -> Result<bool> {
@@ -16,7 +19,7 @@ impl Store {
 
     /// What a known song is to be looked for by. Whoever keeps it, whether it plays for them or not, knows as much.
     pub async fn song_hints(&self, recording: RecordingId) -> Result<Option<EntryHints>> {
-        let row: Option<(String, Option<String>, String, Option<i64>, Option<String>)> = sqlx::query_as(
+        let row: Option<Named> = sqlx::query_as(
             "SELECT t.title,
                     (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
                        FROM artist_credit_part c WHERE c.credit_id = t.credit_id),
