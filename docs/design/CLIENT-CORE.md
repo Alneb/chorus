@@ -191,6 +191,7 @@ Every edit is applied to `local` at once, and one edit at a time is sent to `POS
   are renamed, and playback goes on.
 - **A restart keeps the pending edits:** they are in the mirror's `queue_pending` row.
 - **An edit whose answer was lost** counts as confirmed when the server's queue already holds its songs.
+- **An edit refused because the sign-in ended** waits, and goes out as soon as the server lets the queue be read again.
 
 ## AudioBackend
 

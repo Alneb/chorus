@@ -368,7 +368,7 @@ struct Actor {
     /// A newer server queue that arrived while an intent was in flight (adopting it then could
     /// replay an intent the server had already applied).
     stash: Option<Queue>,
-    /// The server refused our credentials: stop sending until restart.
+    /// The server refused our credentials: nothing is sent until it has let us read its queue again.
     hold: bool,
     /// Whether a retry of the queue's edits is scheduled.
     retry: bool,

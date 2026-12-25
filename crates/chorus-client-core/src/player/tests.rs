@@ -14,6 +14,7 @@ use crate::audio::Source;
 use crate::audio::fake::{FakeControl, fake};
 use crate::clock::ManualClock;
 
+mod held;
 mod pauses;
 
 const T0: UnixMs = UnixMs(1_800_000_000_000);
