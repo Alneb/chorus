@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 
 use crate::key::NameKey;
 use crate::matching::fold;
-use crate::words::{Says, Text};
+use crate::words::{Says, Text, is_remaster};
 
 crate::wire_enum! {
     /// What kind of recording this is (`recording.version`). A remaster is not one of them.
@@ -63,7 +63,7 @@ pub enum Decoration {
     Edition,
     /// "feat. X": a credit, not part of the name.
     Featuring,
-    /// "including Mirrors", "from the film X", "incl. …": an annotation.
+    /// "including Mirrors", "from the film X", "incl. …", "Album Version": an annotation.
     Note,
 }
 
@@ -361,7 +361,7 @@ fn parts_in_one_way(s: &str, figures: bool) -> String {
 /// Whether a text says "remaster" anywhere ("Remastered Original Album Mix", "Remasterizado"),
 /// not only in a trailing decoration: album titles bury it mid-bracket.
 pub fn mentions_remaster(s: &str) -> bool {
-    fold(s).split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with("remaster"))
+    fold(s).split(|c: char| !c.is_alphanumeric()).any(is_remaster)
 }
 
 /// Whether a title names a concert: a "(Live)" decoration, or "… Live at …", "Live in Paris",
@@ -560,6 +560,9 @@ fn strip_guests(s: &str) -> Option<(String, Decoration)> {
 pub(crate) fn classify(text: &str) -> Option<Decoration> {
     let said = Text::of(text);
     let words = said.words();
+    if said.is_plain_take() {
+        return Some(Decoration::Note);
+    }
     // A version wins over everything else: a live remaster is live.
     match said.says() {
         Some(Says::Version(v)) => return Some(Decoration::Version(v)),
@@ -614,6 +617,23 @@ mod tests {
 
     fn core(s: &str) -> String {
         Title::parse(s).core_key().into_string()
+    }
+
+    #[test]
+    fn the_albums_own_version_is_the_song() {
+        for t in [
+            "Paper Moon (Album Version)",
+            "Paper Moon - LP Version",
+            "Paper Moon [Versión original]",
+            "Paper Moon (Original Mix)",
+        ] {
+            let title = Title::parse(t);
+            assert_eq!((title.core(), title.version()), ("Paper Moon", RecordingVersion::Original), "{t}");
+        }
+        assert_eq!(Title::parse("Paper Moon (Kite Original Mix)").version(), RecordingVersion::Remix);
+        assert_eq!(Title::parse("Paper Moon (Live, Album Version)").version(), RecordingVersion::Live);
+        assert_eq!(Title::parse("Paper Moon (Rimasterizzato 2011)").core(), "Paper Moon");
+        assert!(mentions_remaster("Luna di carta (Versione rimasterizzata)"));
     }
 
     #[test]

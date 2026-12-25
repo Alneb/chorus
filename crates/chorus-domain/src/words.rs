@@ -65,7 +65,7 @@ const TABLE: &[(Says, Words)] = &[
     (Says::Version(Is::ACappella), &["a cappella", "a capella", "acapella", "acappella", "а капелла", "アカペラ", "아카펠라"]),
     (Says::Version(Is::Karaoke), &["karaoke", "караоке", "カラオケ", "노래방"]),
     (Says::Version(Is::ReRecording), &[
-        "rerecord*", "re record*", "taylor s version", "taylors version", "regrabado", "regrabada", "regravado",
+        "rerecord*", "re record*", "taylor s version", "taylors version", "regraba*", "regrava*",
         "neuaufnahme",
     ]),
     // Different mixes; the word "mix" in them is not a remix.
@@ -76,8 +76,9 @@ const TABLE: &[(Says, Words)] = &[
         "slowed", "reverb", "reverbed", "sped up", "speed up", "nightcore", "daycore", "pitched", "raised pitch",
         "8d audio", "bass boosted",
     ]),
-    (Says::Version(Is::Edit), &["edit", "radio version", "single version", "version radio", "version single", "radioversion"]),
-    (Says::Remaster, &["remaster*", "ремастер*", "リマスター", "리마스터"]),
+    (Says::Version(Is::Edit), &["edit", "radio version", "single version", "version radio", "version single", "radioversion",
+        "versione radio", "versione singolo", "version sencillo", "versao single", "versao radio"]),
+    (Says::Remaster, &["remaster*", "rimaster*", "ремастер*", "リマスター", "리마스터"]),
     (Says::Edition, &[
         "deluxe", "edition", "edicion", "edicio", "edicao", "edizione", "editie", "expanded", "anniversary",
         "aniversario", "aniversari", "anniversario", "anniversaire", "jubilaum*", "bonus", "reissue", "reedicion",
@@ -118,11 +119,37 @@ const GOES_ON: Words = &[
 /// Beside "bootleg" they tell of a concert somebody taped or of a series, and not of a remix.
 const TAPED: &[&str] = &["official", "series"];
 
+/// The song as its album has it, all of a decoration: it says only that others exist.
+const PLAIN: Words = &[
+    "album version",
+    "original album version",
+    "lp version",
+    "original version",
+    "original mix",
+    "albumversion",
+    "originalversion",
+    "version original",
+    "version album",
+    "version del album",
+    "version originale",
+    "versione originale",
+    "versione album",
+    "versione dell album",
+    "versao original",
+    "versao album",
+    "versao do album",
+];
+
 /// Words around a take's kind that don't tell one from another: "Single Version", "Live at the …".
 const BESIDE_A_TAKE: Words = &[
     "version", "ver", "single", "radio", "take", "track", "full", "the", "a", "an", "at", "in", "from", "on", "of",
     "to", "en", "el", "la", "de", "del", "by",
 ];
+
+/// "remastered", "remasterizado", "rimasterizzato", from a folded text.
+pub(crate) fn is_remaster(word: &str) -> bool {
+    word.starts_with("remaster") || word.starts_with("rimaster")
+}
 
 fn is_year(word: &str) -> bool {
     word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit())
@@ -195,7 +222,7 @@ impl Text {
     /// "remastered" is the remaster's.
     pub(crate) fn telling(&self) -> BTreeSet<String> {
         let words = self.words();
-        let remastered = words.iter().any(|w| w.starts_with("remaster"));
+        let remastered = words.iter().any(|w| is_remaster(w));
         let of_table = |word: &str| {
             let alone = Self { plain: format!(" {word} "), marked: format!(" {word} ") };
             word == "flip" || TABLE.iter().any(|(_, words)| words.iter().any(|w| alone.has(w)))
@@ -263,6 +290,11 @@ impl Text {
         any
     }
 
+    /// Whether it says no more than that this is the plain take: "Album Version".
+    pub(crate) fn is_plain_take(&self) -> bool {
+        PLAIN.contains(&self.plain.trim())
+    }
+
     /// Whether one of its words is "official", in some language.
     pub(crate) fn says_official(&self) -> bool {
         OFFICIAL.iter().any(|w| self.has(w))
@@ -318,6 +350,8 @@ mod tests {
             ("Maqueta", Is::Demo),
             ("Strumentale", Is::Instrumental),
             ("Remezcla", Is::Remix),
+            ("Versione singolo", Is::Edit),
+            ("Regrabación 2020", Is::ReRecording),
             ("カラオケ", Is::Karaoke),
             ("a cappella", Is::ACappella),
         ] {

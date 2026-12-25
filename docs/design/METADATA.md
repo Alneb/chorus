@@ -205,6 +205,7 @@ tells the editions apart.
 Two titles are compared, and looked for, without their decorations, without the format a shop prints ("- Single", "EP")
 and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack".
 "Vol. 2" and "Volume II" are one, as "Pt. 1" and "Part One" are.
+"(Album Version)", "(Original Mix)" and the like, in several languages, say only that this is the plain take.
 
 Artists are looked for by name and by their MusicBrainz ids where they are known. When an album agrees with ours but is
 by somebody of another name, that artist's own record is read: if it lists our name, the two are one artist written in
