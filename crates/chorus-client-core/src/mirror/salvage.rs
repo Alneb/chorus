@@ -160,7 +160,7 @@ mod tests {
         let path = dir.path().join("mirror.db");
         std::fs::write(&path, vec![7_u8; 8192]).unwrap();
         let m = open(&path).await;
-        assert!(m.pins().await.unwrap().is_empty());
+        assert_eq!(m.pins().await.unwrap(), Vec::<Pin>::new());
         m.set_pin(Pin::Loved, true).await.unwrap();
         m.pool().close().await;
         assert_eq!(open(&path).await.pins().await.unwrap(), vec![Pin::Loved], "and stays");

@@ -73,7 +73,8 @@ fn answered(status: StatusCode, message: &str, wait: Option<Duration>) -> String
 /// An error answer in words, for those who read it themselves (the player).
 pub(crate) fn words(status: StatusCode, content_type: Option<&str>, headers: &HeaderMap, body: &[u8]) -> String {
     match stranger(status, content_type, body) {
-        Some(Why::LoginPage) => Why::LoginPage.to_string(),
+        // A page that refuses outright is a firewall's: signing in changes nothing there.
+        Some(Why::LoginPage) if status != StatusCode::FORBIDDEN => Why::LoginPage.to_string(),
         _ => Failure::refused(status, headers, body).to_string(),
     }
 }
