@@ -709,6 +709,19 @@ def the_shortcuts_of_the_icon(p: Phone) -> None:
 
 
 @step
+def a_song_asked_for_by_voice(p: Phone) -> None:
+    """As the assistant hands it over, with the "by" that is in no song."""
+    p.shell(f"am start -a android.media.action.MEDIA_PLAY_FROM_SEARCH --es query 'Lantern by Harbour Lights' -n {APP}/org.chorus.android.MainActivity")
+    until = time.monotonic() + 25
+    # Two of their albums have it.
+    while not p.song().startswith("Lantern, Harbour Lights"):
+        if time.monotonic() > until:
+            raise Missing(f"“Lantern by Harbour Lights” doesn’t play: it is “{p.song()}”")
+        time.sleep(0.5)
+    playing(p)
+
+
+@step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
     look_for(p, "Lantern")
