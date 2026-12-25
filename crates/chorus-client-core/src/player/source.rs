@@ -67,7 +67,8 @@ pub trait TrackSource: Send + Sync + Debug {
 /// Why the server gave no stream, for the listener.
 async fn no_stream(api: &Api, e: Failure) -> String {
     let why = match &e {
-        Failure::Away(why) => Some(*why),
+        // It may be news to the line: until that says so the song counts as a bad one.
+        Failure::Away(why) => api.line().verdict().await.or(Some(*why)),
         Failure::Unreachable(_) => api.line().verdict().await,
         // Else the next songs, refused as fast, would be run through while the server restarts, and the music stop.
         e if e.is_a_proxys() => api.line().verdict().await,
