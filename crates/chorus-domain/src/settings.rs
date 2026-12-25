@@ -417,7 +417,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 18] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 19] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -578,7 +578,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 18] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 19] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),

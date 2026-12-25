@@ -166,7 +166,7 @@ impl Whole<'_> {
     /// same. An error: MusicBrainz couldn't be asked.
     pub(crate) async fn album_named(&self, artist: &str, title: &str) -> Result<Option<Found>> {
         let of_record = match self.metadata {
-            Some(m) => m.album_named(artist, title).await?,
+            Some(m) => m.album_named(artist, title).await.map_err(super::unknown)?,
             None => None,
         };
         if let Some(n) = of_record {
@@ -189,7 +189,7 @@ impl Whole<'_> {
     /// What these artists play, by MusicBrainz id; nothing when nobody can be asked.
     pub(crate) async fn genres_of_artists(&self, ids: &[String]) -> Result<HashMap<String, Vec<String>>> {
         match self.metadata {
-            Some(m) if !ids.is_empty() => Ok(m.genres_of_artists(ids).await?),
+            Some(m) if !ids.is_empty() => Ok(m.genres_of_artists(ids).await.map_err(super::unknown)?),
             _ => Ok(HashMap::new()),
         }
     }
