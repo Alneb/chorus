@@ -1078,6 +1078,7 @@ def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     p.see("Shuffle everything", 40)
     p.see("Signal")
     look(p, "after-the-kill")
+    p.button("Play")
     p.tap("Play", last=True)
     now = on(p, "Signal", 20)
     if now < at - 12_000:
