@@ -51,6 +51,7 @@ pub mod radio;
 pub mod rawtags;
 pub mod recommend;
 pub mod releases;
+pub mod reviews;
 pub mod romanise;
 pub mod scanner;
 pub mod scans;

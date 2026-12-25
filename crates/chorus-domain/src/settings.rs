@@ -5,6 +5,7 @@ use crate::catalog::HiddenRows;
 use crate::download::DownloadFormat;
 use crate::naming::{NamePattern, PatternError};
 use crate::path_rules::{PathRuleSet, PathRules, RuleError, RuleSetError};
+use crate::review::Reviewers;
 
 crate::wire_enum! {
     /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
@@ -24,6 +25,8 @@ crate::wire_enum! {
         KeepPlaying = "keep_playing",
         /// Whose songs come first among the songs to try ([`WhoseSongs`], a string).
         SongsToTry = "songs_to_try",
+        /// The magazines whose praised albums are suggested ([`Reviewers`], a list of names).
+        Reviewers = "reviewers",
     }
 }
 
@@ -56,6 +59,8 @@ pub struct UserSettings {
     /// Similar songs are added when the queue reaches its last one.
     pub keep_playing: bool,
     pub songs_to_try: WhoseSongs,
+    /// Nobody is asked for reviews until somebody chooses.
+    pub reviewers: Reviewers,
 }
 
 impl UserSettings {
@@ -75,6 +80,7 @@ pub struct SettingsPatch {
     pub like_owns: Option<bool>,
     pub keep_playing: Option<bool>,
     pub songs_to_try: Option<WhoseSongs>,
+    pub reviewers: Option<Reviewers>,
 }
 
 crate::wire_enum! {

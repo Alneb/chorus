@@ -31,6 +31,9 @@ const AFTER_PANIC: Duration = Duration::from_secs(30);
 /// The job that brings the playlists ListenBrainz makes for people: turning them on runs it.
 pub const WEEKLIES: &str = "weekly playlists";
 
+/// The job that reads the magazines people chose: a new choice runs it.
+pub const REVIEWS: &str = "album reviews";
+
 /// Something to do again and again.
 pub struct Job {
     name: &'static str,

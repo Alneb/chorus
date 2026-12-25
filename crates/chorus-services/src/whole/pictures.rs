@@ -2,11 +2,11 @@
 //! Archive's, the catalogue file's), a provider's only as the fallback (COVER-ART.md §Streams).
 
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::stream::{AlbumRef, RemoteRef, TrackKind};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
-use chorus_providers::stream::Kinds;
+use chorus_providers::stream::{Kinds, RemoteHit};
 use tracing::debug;
 
 use super::{PlayWith, SEARCH_WAIT, Whole};
@@ -99,15 +99,26 @@ impl Whole<'_> {
     /// closest match by title and artist, its page's own picture first. Nothing is stored: the
     /// caller keeps what it found (the day's suggestions).
     pub(crate) async fn provider_picture(&self, artist: &str, title: &str) -> Option<Picture> {
+        self.provider_album_named(artist, title).await?.1
+    }
+
+    /// A provider's album of this title by the artist, with its picture ([`Self::provider_picture`]).
+    pub(crate) async fn provider_album_named(
+        &self,
+        artist: &str,
+        title: &str,
+    ) -> Option<((AlbumRef, RemoteHit), Option<Picture>)> {
         let kinds = Kinds { tracks: false, albums: true, artists: false };
         let answer = self.discover.search(&format!("{artist} {title}"), kinds, 5, SEARCH_WAIT).await.ok()?;
         let hit = answer.hits.into_iter().find(|h| {
             album_key(&h.title) == album_key(title)
                 && h.artists.iter().any(|a| NameKey::artist(a) == NameKey::artist(artist))
         })?;
-        let RemoteRef::Album(at) = &hit.target else { return None };
-        let stated = self.discover.album(at).await.ok().and_then(|a| a.thumbnail);
-        stated.or_else(|| hit.thumbnail.clone()).map(|address| Picture::provider(at.provider(), address))
+        let RemoteRef::Album(at) = hit.target.clone() else { return None };
+        let stated = self.discover.album(&at).await.ok().and_then(|a| a.thumbnail);
+        let address = stated.or_else(|| hit.thumbnail.clone());
+        let picture = address.map(|address| Picture::provider(at.provider(), address));
+        Some(((at, hit), picture))
     }
 }
 

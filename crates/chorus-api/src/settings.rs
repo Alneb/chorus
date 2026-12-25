@@ -33,6 +33,7 @@ const fn dto(s: UserSettings) -> UserSettingsDto {
         like_owns: s.like_owns,
         keep_playing: s.keep_playing,
         songs_to_try: s.songs_to_try,
+        reviewers: s.reviewers,
     }
 }
 
@@ -67,11 +68,15 @@ pub async fn patch(
         like_owns: body.like_owns,
         keep_playing: body.keep_playing,
         songs_to_try: body.songs_to_try,
+        reviewers: body.reviewers,
     };
     let before = state.svc().settings().user_settings(user).await.map_err(service_err)?;
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     if s.lb_weeklies && !before.lb_weeklies {
         state.background.run_now(chorus_services::background::WEEKLIES);
+    }
+    if s.reviewers != before.reviewers {
+        state.background.run_now(chorus_services::background::REVIEWS);
     }
     if body.keep_playing == Some(true) {
         crate::radio::follow(&state, user);

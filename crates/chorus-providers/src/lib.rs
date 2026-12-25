@@ -24,5 +24,6 @@ pub mod import;
 pub mod lastfm;
 pub mod listenbrainz;
 pub mod lrclib;
+pub mod reviews;
 pub mod scrobble;
 pub mod stream;

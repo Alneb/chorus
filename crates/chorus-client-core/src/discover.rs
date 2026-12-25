@@ -191,7 +191,7 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
                 }));
             }
             // The terminal app gets no new shelves (docs/design/CAPABILITIES.md).
-            Shelf::ComingReleases { .. } | Shelf::Unknown => {}
+            Shelf::ComingReleases { .. } | Shelf::Praised { .. } | Shelf::Unknown => {}
         }
     }
     rows

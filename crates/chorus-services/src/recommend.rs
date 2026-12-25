@@ -184,7 +184,7 @@ impl Recommend<'_> {
     }
 
     /// Whom the user never wants suggested: dismissed, left out of recommendations, or with a single star.
-    async fn refused_artists(&self, user: UserId) -> Result<HashSet<Mbid<Artist>>> {
+    pub(crate) async fn refused_artists(&self, user: UserId) -> Result<HashSet<Mbid<Artist>>> {
         let mut refused: HashSet<_> = self.store.dismissed_artists(user).await?.into_iter().collect();
         let marks = self.store.artist_marks(user).await?;
         refused.extend(marks.iter().filter(|m| m.excluded || m.stars == Some(1)).map(|m| m.artist));

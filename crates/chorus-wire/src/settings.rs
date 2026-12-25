@@ -3,6 +3,7 @@
 
 use chorus_domain::id::EventUid;
 use chorus_domain::path_rules::PathRuleSet;
+use chorus_domain::review::Reviewers;
 use chorus_domain::settings::{ServerSettingKey, SettingValue, WhoseSongs};
 
 use crate::present;
@@ -34,6 +35,10 @@ pub struct UserSettingsDto {
     /// Whose songs come first among the songs to try.
     #[serde(default)]
     pub songs_to_try: WhoseSongs,
+    /// The magazines whose praised albums are suggested; none until the user chooses.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<chorus_domain::review::Reviewer>))]
+    pub reviewers: Reviewers,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -55,6 +60,10 @@ pub struct UserSettingsPatch {
     pub keep_playing: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub songs_to_try: Option<WhoseSongs>,
+    /// All of them (the whole list). A name the server doesn't know is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Vec<chorus_domain::review::Reviewer>>))]
+    pub reviewers: Option<Reviewers>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
