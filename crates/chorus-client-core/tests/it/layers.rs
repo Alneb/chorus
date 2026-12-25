@@ -520,6 +520,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.release(release).await);
     seen.note(&api.album_people(release).await);
     seen.note(&api.recording(rec).await);
+    seen.note(&api.recording_info(rec).await);
     seen.note(&api.recording_versions(rec).await);
     let copies = api.recording_copies(rec).await.unwrap();
     let copy = copies.copies[0].id;

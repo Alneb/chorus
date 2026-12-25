@@ -311,6 +311,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::spare_files))
         .routes(routes!(info::artist_info))
         .routes(routes!(info::release_group_info))
+        .routes(routes!(info::recording_info))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
         .routes(routes!(catalog::release_groups))

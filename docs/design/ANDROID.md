@@ -190,6 +190,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
 | Play one chosen copy of a song | `choose_copy` |  |  |
 | Cover art | `cover` |  |  |
+| The story of a song | `about` |  |  |
 | Artist and album information | `about` |  |  |
 | Discogs' pages of an album, an edition, an artist or a label | `discogs`, `discogs_list` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |

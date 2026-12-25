@@ -120,14 +120,14 @@ private const val FEW = 5
  *  `labels`: of an album of the library, known without the server too. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutIt(about: About?, name: String, labels: List<String> = emptyList()) {
+fun AboutIt(about: About?, name: String, labels: List<String> = emptyList(), title: String = "About") {
   val pages = LocalUriHandler.current
   val nav = LocalNav.current
   val colours = LocalColours.current
   var whole by remember { mutableStateOf(false) }
   // A phone may have no browser.
   fun open(url: String) = runCatching { pages.openUri(url) }.onFailure { note("no page opened: $it") }
-  Section("About")
+  Section(title)
   Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
     if (about != null && about.text != "") {
       Text(about.text, Modifier.clickable(onClickLabel = if (whole) "Show less" else "Show all of it") { whole = !whole }, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)

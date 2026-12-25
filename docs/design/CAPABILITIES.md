@@ -100,6 +100,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | `Songs`, `Now` | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | `Song` (chosen for good, not once) | G-201 |
 | Cover art | `cover`, `artist_image`, `found_cover`, `playlist_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
+| The story of a song | `recording_info` | n/a (no such call) | `recording_info` | n/a (frozen) | `Song` | G-489 |
 | Artist and album information | `artist_info`, `release_group_info`, `discover_artist_info`, `discover_album_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `found_artist_info`, `found_album_info`, `info_lines` | `Info` | `Artist`, `Album`, `FoundArtist`, `Found` | G-200, G-333, G-373 |
 | Discogs' pages of an album, an edition, an artist or a label | `discogs_page`, `discogs_list`, `discogs_search` | n/a (no such call) | `discogs_page`, `discogs_list`, `discogs_search` | n/a (frozen) | `Discogs` | G-333 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |

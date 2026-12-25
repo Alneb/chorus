@@ -149,6 +149,11 @@ export const groupInfo = kept("library", async (id: Schemas["ReleaseGroupUid"]) 
   { lasting: "groupInfo" },
 );
 
+/** The story of a song; empty for most. */
+export const songInfo = kept("library", async (id: Schemas["RecordingUid"]) =>
+  must(await api.GET("/api/library/recordings/{id}/info", { params: { path: { id } } })),
+);
+
 export const profile = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/profile", { params: { path: { id } } })),
   { lasting: "profile" },

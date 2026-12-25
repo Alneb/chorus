@@ -493,6 +493,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `artist_appears_on` | `GET /api/library/artists/{id}/appears-on` | online | `artist_appears_on` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
+| `recording_info` | `GET /api/library/recordings/{id}/info` | online | `recording_info` (the story of a song) |
 | `release_group_genres` | `GET /api/library/release-groups/{id}/genres` | online | `release_group_genres` (only the page that corrects them asks) |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |

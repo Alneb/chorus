@@ -3,7 +3,7 @@
   import type { Schemas } from "../api/client";
   import { href } from "../router.svelte";
   /** `name`: what to look for at Discogs when nobody says which page is this. */
-  const { info, name: called }: { info: Schemas["InfoDto"]; name: string } = $props();
+  const { info, name: called, title = "About" }: { info: Schemas["InfoDto"]; name: string; title?: string } = $props();
   const discogs = $derived(info.discogs === "search" ? `search/${called}` : info.discogs ?? undefined);
   const links = $derived(info.links.filter((l) => discogs === undefined || l.kind !== "discogs"));
   let open = $state(false);
@@ -23,7 +23,7 @@
 
 {#if text !== "" || labels.length > 0 || series.length > 0 || links.length > 0 || discogs !== undefined}
   <section bind:this={block}>
-    <h2>About</h2>
+    <h2>{title}</h2>
     {#if text !== ""}
       <div class="text" class:short={long && !open}>
         {#each text.split("\n").filter((p) => p.trim() !== "") as p, i (i)}<p>{p}</p>{/each}

@@ -131,6 +131,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("artist_appears_on", "for the web's artist page; a client with a mirror can read the credits of its songs"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
+    ("recording_info", "see artist_info"),
     ("track_ids", "the library in the server's order, for a long queue: online-only"),
     ("shuffled", "the library in the server's shuffled order: online-only"),
     ("mix_around", "a mix around something is drawn from the whole library by the server: online-only"),

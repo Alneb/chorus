@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.chorus.android.Model
+import uniffi.chorus.About
 import uniffi.chorus.Did
 import uniffi.chorus.Details
 import uniffi.chorus.Elsewhere
@@ -59,6 +60,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val versions = asked(song, Elsewhere(emptyList(), emptyList(), emptyList(), ""), "versions $song", { silent = it }) { model.core.versions(song) }
   // Only the server knows them; without it the page is whole all the same.
   val people = asked(song, emptyList<Did>(), "took part $song", {}) { model.core.tookPart(song) }
+  val story = asked<About?>(song, null, "about $song", {}) { model.core.about(Place.Song(song)) }
   val away = LocalAway.current
   var covers by remember(song) { mutableStateOf(false) }
   LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -73,6 +75,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
       }
     }
     item("facts") { Facts(d.facts) }
+    story?.let { item("story") { AboutIt(it, d.title, title = "The story of the song") } }
     val others = listOf(Made("Other versions here", d.versions)).filter { it.songs.isNotEmpty() }
     for (made in others + d.related) {
       item("made ${made.title}") { Section(made.title) }

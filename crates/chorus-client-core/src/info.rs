@@ -13,6 +13,11 @@ impl Api {
         self.get(&format!("api/library/artists/{artist}/info")).await
     }
 
+    /// The story of a song; empty for most.
+    pub async fn recording_info(&self, song: chorus_domain::id::RecordingUid) -> Result<InfoDto, Failure> {
+        self.get(&format!("api/library/recordings/{song}/info")).await
+    }
+
     /// An album's description and links.
     pub async fn release_group_info(&self, album: ReleaseGroupUid) -> Result<InfoDto, Failure> {
         self.get(&format!("api/library/release-groups/{album}/info")).await
