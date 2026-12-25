@@ -10,6 +10,7 @@ mod acoustid;
 mod catalogue;
 mod discogs;
 mod listenbrainz;
+mod monthly;
 mod musicbrainz_client;
 mod musicbrainz_source;
 mod pictures;

@@ -14,7 +14,7 @@
     library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "Room for streamed songs, in GB (0: keep none)",
     transcode_cache_mib: "Room for converted songs, in MB", art_cache_mib: "Room for covers, in MB", scan_every_hours: "Scan the library every … hours (0: only when files change)",
     playlist_sync_secs: "Look at the playlist files every … seconds", outbox_interval_secs: "Send scrobbles every … seconds",
-    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", cover_lookup: "Look up covers that are missing", path_rules: "Rules for where files belong", path_rule_sets: "Rules saved under a name",
+    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", cover_lookup: "Look up covers that are missing", people_lookup: "Look up who played on the albums", path_rules: "Rules for where files belong", path_rule_sets: "Rules saved under a name",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
 
@@ -42,7 +42,7 @@
 {#snippet number(key: "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
   {#if now !== undefined}<label class="choice">{NAMES[key]}<input class="field" type="number" min={key.endsWith("_secs") ? 1 : 0} {max} value={now} onchange={(e) => { notices.save(e.currentTarget, now, change({ [key]: whole(e.currentTarget.value) })); }} /></label>{/if}
 {/snippet}
-{#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan" | "lyrics_lookup" | "cover_lookup", o: Options)}
+{#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan" | "lyrics_lookup" | "cover_lookup" | "people_lookup", o: Options)}
   {@const flag = lock(o, key)}
   <label class="choice"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, change({ [key]: e.currentTarget.checked })); }} /><span>{NAMES[key]}{#if flag !== undefined}<small> held by <code>{flag}</code></small>{/if}</span></label>
 {/snippet}
@@ -69,6 +69,11 @@
       <legend>Covers</legend>
       {@render turn("cover_lookup", o)}
       <small>At the Cover Art Archive, a free collection: for albums without one, new releases and suggestions. It is sent the album’s MusicBrainz id. Suggestions get theirs when the day’s list is made.</small>
+    </fieldset>
+    <fieldset>
+      <legend>Musicians</legend>
+      {@render turn("people_lookup", o)}
+      <small>Who played, produced and recorded each album and song, as Discogs says. Once a month the server reads their public file, some 11 GB, and keeps only what is about your albums. Nothing is sent.</small>
     </fieldset>
     <fieldset>
       <legend>Lyrics</legend>

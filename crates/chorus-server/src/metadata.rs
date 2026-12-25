@@ -213,6 +213,17 @@ impl SourceArgs {
         Ok(Some(Discogs::new(discogs::DEFAULT_BASE_URL, &token, agent, discogs::INTERVAL)?))
     }
 
+    /// The monthly reading of Discogs' public file; the setting `people_lookup` turns it on.
+    pub fn crediting(
+        &self,
+        store: &Store,
+        agent: &str,
+        settings: watch::Receiver<ServerSettings>,
+    ) -> anyhow::Result<Job> {
+        let monthly = discogs::monthly::Monthly::new(discogs::monthly::DEFAULT_URL, agent)?;
+        Ok(crate::discogs::crediting(store.clone(), monthly, settings))
+    }
+
     /// Discogs' pages, for a person who reads them.
     pub fn discogs_pages(&self, agent: &str) -> anyhow::Result<Option<Arc<dyn DiscogsPages>>> {
         Ok(self.discogs(agent)?.map(|d| -> Arc<dyn DiscogsPages> { Arc::new(crate::discogs::Pages(d)) }))
