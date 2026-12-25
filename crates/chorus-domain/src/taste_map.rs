@@ -245,18 +245,18 @@ fn areas(ties: &[BTreeMap<usize, f64>]) -> Vec<usize> {
             break;
         }
     }
-    settled(ties, joined(ties, of))
+    settled(ties, &joined(ties, of))
 }
 
 /// Whoever is left alone goes where most of their ties go: someone near to a bit of everything belongs to no group by
 /// more than chance, and is no area by themselves.
-fn settled(ties: &[BTreeMap<usize, f64>], of: Vec<usize>) -> Vec<usize> {
+fn settled(ties: &[BTreeMap<usize, f64>], of: &[usize]) -> Vec<usize> {
     let mut many: BTreeMap<usize, usize> = BTreeMap::new();
-    for g in &of {
+    for g in of {
         *many.entry(*g).or_default() += 1;
     }
     let with = |g: &usize| many.get(g).is_some_and(|n| *n > 1);
-    let mut out = of.clone();
+    let mut out = of.to_vec();
     for (i, g) in out.iter_mut().enumerate().filter(|(_, g)| !with(g)) {
         let mut said: BTreeMap<usize, f64> = BTreeMap::new();
         for (j, s) in ties[i].iter().filter(|(j, _)| with(&of[**j])) {
@@ -399,7 +399,7 @@ mod tests {
             to(&[(0, 0.2), (2, 0.3)]),
             to(&[]),
         ];
-        assert_eq!(settled(&ties, vec![0, 0, 2, 2, 4, 5]), [0, 0, 2, 2, 2, 5]);
+        assert_eq!(settled(&ties, &[0, 0, 2, 2, 4, 5]), [0, 0, 2, 2, 2, 5]);
     }
 
     #[test]
