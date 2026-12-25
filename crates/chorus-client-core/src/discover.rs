@@ -12,7 +12,7 @@ use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::stream::{ProviderId, RemoteKind};
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::discover::{
-    DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto,
+    DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto, ReviewerDto,
     SearchOutcome, Shelf, SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::library::TrackDto;
@@ -197,6 +197,22 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
     rows
 }
 
+/// Why no album is praised by the magazines the user chose; `None`: they chose none.
+pub fn no_praise(all: &[ReviewerDto]) -> Option<String> {
+    let mine: Vec<_> = all.iter().filter(|r| r.chosen).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    let silent: Vec<_> = mine.iter().filter_map(|r| r.trouble.as_deref()).collect();
+    Some(if !silent.is_empty() {
+        format!("{}. Chorus asks again within two hours.", silent.join(". "))
+    } else if mine.iter().any(|r| !r.asked) {
+        "Chorus is reading their reviews. The albums appear here in some minutes.".to_owned()
+    } else {
+        "They praised nothing these two months that you don’t have already.".to_owned()
+    })
+}
+
 /// An album from outside with as much of its date as `date` characters say: 4 for the year, 10 for the day.
 fn album_row(a: SuggestedAlbumDto, date: usize) -> HomeRow {
     let when = a.date.as_deref().map(|d| format!(" · {}", d.get(..date).unwrap_or(d)));
@@ -276,6 +292,23 @@ pub async fn providers(api: &Api) -> Result<String, Failure> {
 mod tests {
     use super::*;
     use chorus_wire::discover::RemoteHitDto;
+
+    #[test]
+    fn a_shelf_without_praise_says_why() {
+        let one = |chosen: bool, asked: bool, trouble: Option<&str>| ReviewerDto {
+            id: "nme".into(),
+            name: "NME".into(),
+            about: String::new(),
+            chosen,
+            asked,
+            trouble: trouble.map(Into::into),
+        };
+        assert_eq!(no_praise(&[one(false, true, None)]), None, "nobody was chosen");
+        assert!(no_praise(&[one(true, false, None)]).unwrap().contains("is reading"));
+        assert!(no_praise(&[one(true, true, None)]).unwrap().contains("praised nothing"));
+        let silent = no_praise(&[one(true, true, Some("NME doesn't answer")), one(true, true, None)]).unwrap();
+        assert_eq!(silent, "NME doesn't answer. Chorus asks again within two hours.");
+    }
 
     #[test]
     fn a_song_to_try_names_the_artist_or_their_other_song() {

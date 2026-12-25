@@ -13,12 +13,15 @@
   import Icon from "./Icon.svelte";
   import ListedSongs from "./ListedSongs.svelte";
   import Load from "./Load.svelte";
+  import Praised from "./Praised.svelte";
   import Shelf from "./Shelf.svelte";
   import SongTable from "./SongTable.svelte";
 
   type Suggested = Schemas["SuggestedArtistDto"];
   let shelves: Schemas["DiscoverHome"]["shelves"] = $state.raw([]);
   let noSongs: Schemas["DiscoverHome"]["no_songs"] = $state();
+  let reviewers: Schemas["ReviewerDto"][] = $state.raw([]);
+  const praised = $derived(shelves.flatMap((s) => (s.kind === "praised" ? s.albums : [])));
   type Whose = Schemas["UserSettingsDto"]["songs_to_try"];
   const WHOSE: readonly [NonNullable<Whose>, string][] = [["both", "As they come"], ["familiar", "Artists you play first"], ["new", "New artists first"]];
   let whose: Whose = $state();
@@ -26,8 +29,18 @@
 
   async function load(): Promise<void> {
     const [home, settings] = await Promise.all([api.GET("/api/discover/home"), api.GET("/api/me/settings")]);
-    ({ shelves, no_songs: noSongs } = must(home));
+    show(must(home));
     whose = settings.data?.songs_to_try;
+  }
+
+  function show(home: Schemas["DiscoverHome"]): void {
+    ({ shelves, no_songs: noSongs, reviewers = [] } = home);
+  }
+
+  /** The magazines whose praise counts. What they praise may take the server some minutes to read. */
+  async function trust(ids: string[]): Promise<void> {
+    mustBeDone(await api.PATCH("/api/me/settings", { body: { reviewers: ids } }));
+    show(must(await api.GET("/api/discover/home")));
   }
 
   /** The control between familiar and new: the day's list is put in another order at once. */
@@ -35,7 +48,7 @@
     const it = WHOSE.find(([w]) => w === to)?.[0];
     if (it === undefined) return;
     whose = must(await api.PATCH("/api/me/settings", { body: { songs_to_try: it } })).songs_to_try;
-    ({ shelves, no_songs: noSongs } = must(await api.GET("/api/discover/home")));
+    show(must(await api.GET("/api/discover/home")));
   }
 
   /** What people play named them, or a band's people and shared songs. */
@@ -97,6 +110,7 @@
       <SongTable {tracks} play={(i) => { learn(tracks); playLoose(tracks.map((t) => t.id), i); }} />
     {/if}
   {/each}
+  <Praised albums={praised} card={(a) => albumCard(a)} {reviewers} choose={trust} />
   {#if noSongs === "no_source"}
     <h2>Songs to try</h2>
     <p class="none">There are none: this server has no song file to choose them from, and you have no ListenBrainz account <a href={href({ page: "settings", tab: "history" })}>in your settings</a>. Either is enough.</p>
