@@ -99,7 +99,7 @@
   {/each}
   {#if noSongs === "no_source"}
     <h2>Songs to try</h2>
-    <p class="none">There are none: this server has no song file to choose them from, and you have no ListenBrainz account <a href={href({ page: "settings", tab: "history" })}>in your settings</a>. Either is enough.</p>
+    <p class="none">None yet. Add your ListenBrainz account <a href={href({ page: "settings", tab: "history" })}>in the settings</a>, or have the server’s owner add the list of songs to choose from.</p>
   {:else if noSongs === "not_yet"}
     <h2>Songs to try</h2>
     <p class="none">None yet. They are chosen once a day from the songs you play more than once.</p>

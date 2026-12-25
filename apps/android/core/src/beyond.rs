@@ -463,8 +463,8 @@ async fn popular(live: &Live, at: &str) -> Result<Vec<Listed>, Failure> {
 fn without_songs(why: NoSongs) -> Option<Suggested> {
     let note = match why {
         NoSongs::NoSource => {
-            "There are none: this server has no song file to choose them from, and you have no ListenBrainz account in \
-             your settings. Either is enough."
+            "None yet. Add your ListenBrainz account in the settings, or have the server's owner add the list of songs \
+             to choose from."
         }
         NoSongs::NotYet => "None yet. They are chosen once a day from the songs you play more than once.",
         NoSongs::Unknown => return None,
