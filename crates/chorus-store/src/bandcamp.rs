@@ -308,7 +308,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.connect_bandcamp(user, "another", &sealed).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(states().await.is_empty());
+        assert_eq!(states().await, []);
         let mut tx = store.write().await.unwrap();
         assert!(tx.disconnect_bandcamp(user).await.unwrap());
         tx.commit().await.unwrap();
