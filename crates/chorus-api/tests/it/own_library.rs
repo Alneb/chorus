@@ -1,6 +1,7 @@
 //! Two people with a library each on one server [G-041]: what is in one appears in nothing the other is shown,
 //! found by walking the OpenAPI document, so a new operation is looked at the moment it is described.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Router;
@@ -14,7 +15,9 @@ use chorus_domain::user::UserName;
 use chorus_services::search::Search;
 use chorus_store::testutil::{add_file, artist, file, store};
 use chorus_store::{NewLocalFile, Store};
+use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
+use tower::ServiceExt as _;
 
 use crate::common::{self, json_of, req};
 use crate::scopes;
@@ -30,7 +33,7 @@ struct Two {
     /// Their device keys.
     anns: String,
     bens: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn song(title: &str, by: &str) -> NewLocalFile {
@@ -64,7 +67,7 @@ impl Two {
         let bens = scopes::key(&store, ben, "Ben's phone", Scope::ALL).await;
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
         state.search = Search::once(store.clone()).await.unwrap();
-        Self { app: router(Arc::new(state)), store, ben, anns, bens, _dir: dir }
+        Self { app: router(Arc::new(state)), store, ben, anns, bens, dir }
     }
 
     async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
@@ -130,6 +133,92 @@ async fn a_song_of_another_library_has_no_file_to_play() {
     if let Some(at) = json_of(&page)["stream_url"].as_str() {
         assert_eq!(common::call_bytes(&t.app, req("GET", at, &t.anns, None)).await.0, StatusCode::NOT_FOUND);
     }
+}
+
+/// The words anywhere in `v` that are such.
+fn words_in(v: &Value, such: fn(&str) -> bool, out: &mut BTreeSet<String>) {
+    match v {
+        Value::String(s) if such(s) => _ = out.insert(s.clone()),
+        Value::Array(all) => all.iter().for_each(|v| words_in(v, such, out)),
+        Value::Object(all) => all.values().for_each(|v| words_in(v, such, out)),
+        _ => {}
+    }
+}
+
+/// What an answer holds, up to where it breaks off: an archive of songs whose files aren't there does.
+async fn sent(app: &Router, who: &str, uri: &str) -> (StatusCode, Vec<u8>) {
+    let answer = app.clone().oneshot(req("GET", uri, who, None)).await.unwrap();
+    let (status, mut body, mut all) = (answer.status(), answer.into_body(), Vec::new());
+    while let Some(Ok(frame)) = body.frame().await {
+        all.extend(frame.into_data().unwrap_or_default());
+    }
+    (status, all)
+}
+
+/// Every address with the ids of what Ann has, also of what both have: Ben may read what a song is called, never where
+/// her file of it is, nor what is in it.
+#[tokio::test]
+async fn a_page_opened_by_its_address_names_no_file_of_another_library() {
+    let t = Two::new().await;
+    let (_, text) = t.ask(&t.anns, "GET", "/api/library/tracks", None).await;
+    let mut ids = BTreeSet::new();
+    words_in(&json_of(&text), |s| uuid::Uuid::parse_str(s).is_ok(), &mut ids);
+    assert!(ids.len() >= 6, "two songs, their albums and artists: {text}");
+    let folder = t.dir.path().to_string_lossy().into_owned();
+    let places = [folder, format!("{BY}/{HERS}.flac")];
+    // Only her files are there. Ben's own of what both have isn't, so nothing stands in for it.
+    let bytes = "what is in Ann's file";
+    for place in [format!("{BY}/{HERS}.flac"), "Both/Common.flac".to_owned()] {
+        let file = t.dir.path().join(place);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let ops: Vec<String> = scopes::operations(&spec)
+        .into_iter()
+        .filter(|op| op.method == "GET" && op.path.contains(scopes::NOWHERE) && !op.path.starts_with("/api/admin/"))
+        .map(|op| op.path)
+        .collect();
+    let (mut bens, mut anns, mut heard) = (0, 0, BTreeSet::new());
+    // The addresses each is given to play songs at.
+    let (mut to_play, mut hers_to_play) = (BTreeSet::new(), BTreeSet::new());
+    let playable = |text: &str, out: &mut BTreeSet<String>| {
+        words_in(&serde_json::from_str(text).unwrap_or_default(), |s| s.starts_with("/stream/"), out);
+    };
+    for op in &ops {
+        for id in &ids {
+            let uri = op.replace(scopes::NOWHERE, id);
+            let names = async |who: &str| {
+                let (status, body) = sent(&t.app, who, &uri).await;
+                let text = String::from_utf8_lossy(&body).into_owned();
+                (status.is_success(), places.iter().any(|p| text.contains(p.as_str())), text)
+            };
+            let (answered, leaks, text) = names(&t.bens).await;
+            assert!(!leaks, "{uri} says where Ann's file is: {text}");
+            assert!(!text.contains(bytes), "{uri} sends Ann's file: {text}");
+            playable(&text, &mut to_play);
+            bens += u32::from(answered);
+            let (_, told, text) = names(&t.anns).await;
+            playable(&text, &mut hers_to_play);
+            anns += u32::from(told);
+            if text.contains(bytes) {
+                heard.insert(op.replace(scopes::NOWHERE, "…"));
+            }
+        }
+    }
+    assert!(bens > 20, "only {bens} pages opened: does the walk still ask rightly?");
+    assert!(anns > 0, "Ann is told where hers are, or this shows nothing");
+    assert!(heard.contains("/api/library/albums/…/archive"), "Ann is sent her files, or this shows nothing: {heard:?}");
+    assert!(!to_play.is_empty(), "Ben has a song that Ann has too");
+    for uri in &to_play {
+        let text = String::from_utf8_lossy(&sent(&t.app, &t.bens, uri).await.1).into_owned();
+        assert!(!text.contains(bytes), "{uri} plays Ann's file for Ben");
+    }
+    let mut played = 0;
+    for uri in &hers_to_play {
+        played += u32::from(String::from_utf8_lossy(&sent(&t.app, &t.anns, uri).await.1).contains(bytes));
+    }
+    assert!(played >= 2, "Ann hears her two songs, or this shows nothing: {played} of {}", hers_to_play.len());
 }
 
 /// A phone's copy of the library holds its person's music, and what they loved elsewhere.
