@@ -2668,7 +2668,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Make a user a guest (they stream and keep lists of their own, and never see the library), or a\nmember again. Their open pages and apps are asked to sign in afresh.",
+        "summary": "Make a user a guest (they stream and keep lists of their own, and their library is empty), or a\nmember again. Their open pages and apps are asked to sign in afresh.",
         "operationId": "admin_set_guest",
         "parameters": [
           {
@@ -4621,6 +4621,7 @@
             }
           },
           "404": {
+            "description": "none of the caller's rules",
             "content": {
               "application/json": {
                 "schema": {
@@ -28258,14 +28259,21 @@
               "string",
               "null"
             ],
-            "description": "A folder on the server where a new library's folder may be made; `null`: chorus found none."
+            "description": "The folder on the server where each new member's library is made."
           },
           "libraries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryDto"
             },
-            "description": "The first is the one of everybody who wasn't given another."
+            "description": "The server's first one, then those of others."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why somebody's own library couldn't be made; until it is, they stream and save no files."
           }
         }
       },
@@ -30861,7 +30869,7 @@
           },
           "guest": {
             "type": "boolean",
-            "description": "A guest from the start (they never see the library); not together with `admin`."
+            "description": "A guest from the start (their library is empty); not together with `admin`."
           },
           "name": {
             "type": "string"
@@ -40634,7 +40642,7 @@
           },
           "guest": {
             "type": "boolean",
-            "description": "Streams and keeps lists of its own, and never sees the library."
+            "description": "A normal account whose library is empty: it streams, and saves no files on the server."
           },
           "guest_by_group": {
             "type": [

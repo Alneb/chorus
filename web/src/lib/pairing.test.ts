@@ -51,7 +51,8 @@ void test("the address says whose network it is", () => {
 void test("each refusal says what to do", () => {
   assert.match(refusalWords(404, "unknown code"), /No device is waiting/);
   assert.match(refusalWords(409, ""), /already approved or denied/);
-  assert.match(refusalWords(429, ""), /Wait ten minutes/);
+  assert.match(refusalWords(429, "too many wrong codes; wait 10 minutes and check the code on the device"), /Wait ten minutes/);
+  assert.match(refusalWords(429, undefined), /Your code is fine: try again in a minute/, "a gateway's limit, not a wrong code");
   assert.match(refusalWords(401, ""), /sign in again/);
   assert.equal(refusalWords(500, "the database is locked"), "the database is locked");
   assert.equal(refusalWords(502, ""), "chorus answered 502.");

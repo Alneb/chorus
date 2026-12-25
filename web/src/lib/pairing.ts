@@ -65,8 +65,9 @@ export function placeWords(address: string | null | undefined): string {
   return home ? `your own network (${a})` : `the internet address ${a}`;
 }
 
-/** What went wrong, in words: the server's own text is kept as the detail. */
-export function refusalWords(status: number, said: string): string {
+/** What went wrong, in words: the server's own text is kept as the detail. `said` is missing where something in front
+    of chorus answered instead. */
+export function refusalWords(status: number, said: string | undefined): string {
   switch (status) {
     case 401:
       return "You were signed out. Reload the page and sign in again.";
@@ -77,8 +78,9 @@ export function refusalWords(status: number, said: string): string {
     case 409:
       return "This code was already approved or denied. Start again on the device for a new one.";
     case 429:
-      return "Too many wrong codes. Wait ten minutes, then check the code on the device.";
+      if (said?.startsWith("too many wrong codes") === true) return "Too many wrong codes. Wait ten minutes, then check the code on the device.";
+      return "Too many requests from here at once. Your code is fine: try again in a minute.";
     default:
-      return said === "" ? `chorus answered ${String(status)}.` : said;
+      return said === undefined || said === "" ? `chorus answered ${String(status)}.` : said;
   }
 }

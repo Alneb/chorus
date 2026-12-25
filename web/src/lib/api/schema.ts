@@ -626,7 +626,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Make a user a guest (they stream and keep lists of their own, and never see the library), or a
+         * Make a user a guest (they stream and keep lists of their own, and their library is empty), or a
          *     member again. Their open pages and apps are asked to sign in afresh.
          */
         put: operations["admin_set_guest"];
@@ -7284,10 +7284,12 @@ export interface components {
         };
         /** @description `GET /api/admin/libraries`. */
         LibrariesDto: {
-            /** @description A folder on the server where a new library's folder may be made; `null`: chorus found none. */
+            /** @description The folder on the server where each new member's library is made. */
             beside?: string | null;
-            /** @description The first is the one of everybody who wasn't given another. */
+            /** @description The server's first one, then those of others. */
             libraries: components["schemas"]["LibraryDto"][];
+            /** @description Why somebody's own library couldn't be made; until it is, they stream and save no files. */
+            problem?: string | null;
         };
         /** @description A library directory: a folder on the server chorus scans. */
         LibraryDirDto: {
@@ -8143,7 +8145,7 @@ export interface components {
         /** @description Create a user (admin). */
         NewUser: {
             admin?: boolean;
-            /** @description A guest from the start (they never see the library); not together with `admin`. */
+            /** @description A guest from the start (their library is empty); not together with `admin`. */
             guest?: boolean;
             name: string;
             /** @description Optional first password (mode `local`); without one the user signs in another way. */
@@ -11159,7 +11161,7 @@ export interface components {
             /** @description An admin disabled the account: no sign-in works; the data is kept. */
             disabled?: boolean;
             erase_at?: components["schemas"]["UnixMs"] | null;
-            /** @description Streams and keeps lists of its own, and never sees the library. */
+            /** @description A normal account whose library is empty: it streams, and saves no files on the server. */
             guest?: boolean;
             /** @description The same for `guest`. */
             guest_by_group?: boolean | null;
@@ -15214,6 +15216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description none of the caller's rules */
             404: {
                 headers: {
                     [name: string]: unknown;
