@@ -23528,28 +23528,11 @@
         }
       },
       "DiscSongState": {
-        "oneOf": [
-          {
-            "type": "string",
-            "description": "The song goes on.",
-            "enum": [
-              "more"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "Nobody else's copy is like it: read it once more, from its beginning.",
-            "enum": [
-              "again"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "It is copied.",
-            "enum": [
-              "done"
-            ]
-          }
+        "type": "string",
+        "enum": [
+          "more",
+          "again",
+          "done"
         ]
       },
       "DiscogsFact": {

@@ -5976,6 +5976,7 @@ export interface components {
             /** @description Other people's copies have the very same sound (AccurateRip). */
             verified: boolean;
         };
+        /** @enum {string} */
         DiscSongState: "more" | "again" | "done";
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
