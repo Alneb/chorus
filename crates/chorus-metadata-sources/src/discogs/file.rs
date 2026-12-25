@@ -144,7 +144,7 @@ fn people(list: &str) -> impl Iterator<Item = (Person, Option<String>)> + '_ {
 }
 
 /// The numbers under the bars, as digits alone.
-fn barcodes(release: &str) -> Vec<String> {
+pub(super) fn barcodes(release: &str) -> Vec<String> {
     let of = |tag: &str| {
         let value = tag.split_once(" value=\"")?.1.split('"').next()?;
         let digits: String = value.chars().filter(char::is_ascii_digit).collect();
