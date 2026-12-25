@@ -1,8 +1,8 @@
 //! What two titles have in common: the forms a title is compared in, and what an upload adds to one.
 
 use super::text_key;
-use crate::title::{Decoration, Title, classify};
-use crate::upload::without_noise;
+use crate::title::{Decoration, RecordingVersion, Title, classify};
+use crate::upload::{quoted, without_noise};
 
 pub(super) fn sim(a: &str, b: &str) -> f64 {
     if a.is_empty() || b.is_empty() {
@@ -70,7 +70,7 @@ fn is_part_of(group: &str, album: &str) -> bool {
 #[derive(Debug, Default)]
 struct Forms {
     /// The title: its core, also without the segments that name an artist or the album ("The Clash" of "Rock
-    /// the Casbah - The Clash"), and the same without its upload wrapper ([`without_wrapper`]) and without a
+    /// the Casbah - The Clash") or are quoted beside one ("Rei「星」"), and the same without its upload wrapper ([`without_wrapper`]) and without a
     /// trailing source-name group ([`without_source_group`]).
     whole: Vec<String>,
     /// The same with every decoration: only ever compared for equality, or two songs of one concert would be
@@ -99,6 +99,7 @@ fn title_forms(t: &str, artists: &[String]) -> Forms {
             }
         }
     }
+    f.whole.extend(in_quotes(clean.unwrap_or(t), artists).map(|song| core(&song, artists)));
     for part in piped(t, artists) {
         f.parts.extend([Some(part), without_track_number(part)].into_iter().flatten().map(|v| core(v, artists)));
     }
@@ -126,6 +127,14 @@ impl Forms {
         };
         self.pairs(other).any(|(a, b)| same_key(a, b)) || printed(self, other) || printed(other, self)
     }
+}
+
+/// The song an upload quotes beside one of `artists`. Nothing where it names another version: a row's own
+/// version is often unknown, and a concert would pass for the song.
+fn in_quotes(t: &str, artists: &[String]) -> Option<String> {
+    let known: Vec<&str> = artists.iter().map(String::as_str).collect();
+    let song = quoted(t, &known)?.title;
+    (Title::parse(&song).version() == RecordingVersion::Original).then_some(song)
 }
 
 /// Below this no title is another's misspelling.

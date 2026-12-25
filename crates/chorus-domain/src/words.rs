@@ -92,7 +92,7 @@ const TABLE: &[(Says, Words)] = &[
         "lyric", "lyrics", "letra", "letras", "lletra", "hitzak", "testo", "paroles", "songtext", "songtekst", "текст",
         "歌詞", "가사", "sozleri", "sözleri", "στίχοι", "στιχοι", "legendado", "subtitulado", "subtitulada", "subtitulos",
         "visualizer", "visualiser", "visualizador",
-        "hd", "hq", "4k", "8k", "uhd", "1080p", "720p", "2160p", "60fps",
+        "hd", "hq", "4k", "8k", "uhd", "360p", "480p", "720p", "1080p", "1440p", "2160p", "60fps",
     ]),
     (Says::Beside, &[
         "music", "musical", "musicale", "visual", "with", "con", "com", "avec", "mit", "met", "med", "amb", "и", "с", "y", "and",
@@ -108,7 +108,7 @@ const OFFICIAL: Words = &[
 ];
 
 /// Picture and sound quality: never a name, wherever it stands.
-const QUALITY: Words = &["hd", "hq", "4k", "8k", "uhd", "1080p", "720p", "2160p", "60fps"];
+const QUALITY: Words = &["hd", "hq", "4k", "8k", "uhd", "360p", "480p", "720p", "1080p", "1440p", "2160p", "60fps"];
 
 /// Behind "live" or "directo" they make a sentence of it: "Live and Let Die", "Directo al corazón".
 const GOES_ON: Words = &[
@@ -268,8 +268,9 @@ impl Text {
             let word = Self { plain: format!(" {word} "), marked: format!(" {word} ") };
             TABLE.iter().filter(|(s, _)| *s == says).any(|(_, words)| words.iter().any(|w| word.has(w)))
         };
-        // "M/V" is two words here.
-        let marked = self.marked.replace(" m v ", " mv ");
+        // "M/V" is two words here. "Free Download" is about the upload; "Free" and "Download" are songs.
+        let marked =
+            [" m v ", " free download ", " free dl "].iter().fold(self.marked.clone(), |t, w| t.replace(w, " mv "));
         let mut any = false;
         for w in marked.split_whitespace() {
             if unspaced(w) {
@@ -403,6 +404,9 @@ mod tests {
             "4K HD",
             "Lyric Video",
             "Official Visual Video",
+            "FREE DOWNLOAD",
+            "Free DL",
+            "Official Video 1440p",
         ] {
             assert!(Text::of(t).is_about_upload(), "{t}");
         }
@@ -412,6 +416,8 @@ mod tests {
             "HD Remaster",
             "Con Te Partirò",
             "New",
+            "Free",
+            "Download",
             "Visual",
             "公式ライブ映像",
             "Video Killed the Radio Star",

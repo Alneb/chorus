@@ -29,6 +29,15 @@ fn demojibake(s: &str) -> std::borrow::Cow<'_, str> {
 
 /// Words that number a part: "Pt. II" = "Part Two" = "part 2".
 const NUMBER_WORDS: [&str; 10] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/// What such a number stands behind: "Volume II", "Teil II", "Partie II".
+const PART_WORDS: [&str; 4] = ["part", "volume", "teil", "partie"];
+
+/// The number a folded word gives a part: "two", "ii".
+fn part_number(w: &str) -> Option<usize> {
+    let written = NUMBER_WORDS.iter().position(|x| *x == w).map(|p| p + 1);
+    written.or_else(|| roman(&w.to_uppercase()).and_then(|n| usize::try_from(n).ok()))
+}
+
 /// Catalogue prefixes whose number is dropped (classical rows carry them, listens often don't).
 const CATALOGUES: [&str; 5] = ["op", "opus", "bwv", "hwv", "kv"];
 
@@ -51,18 +60,16 @@ fn numbered(words: &[&str]) -> Vec<String> {
             }
             continue;
         }
+        // "Vol de nuit" is a flight.
+        let of_volume = w == "vol" && words.get(i + 1).is_some_and(|n| is_num(n) || part_number(n).is_some());
         let w = if w == "pt" { "part" } else { w };
-        if out.last().is_some_and(|p| p == "part") {
-            let n = NUMBER_WORDS
-                .iter()
-                .position(|x| *x == w)
-                .map(|p| p + 1)
-                .or_else(|| roman(&w.to_uppercase()).and_then(|n| usize::try_from(n).ok()));
-            if let Some(n) = n {
-                out.push(n.to_string());
-                i += 1;
-                continue;
-            }
+        let w = if of_volume { "volume" } else { w };
+        if out.last().is_some_and(|p| PART_WORDS.contains(&p.as_str()))
+            && let Some(n) = part_number(w)
+        {
+            out.push(n.to_string());
+            i += 1;
+            continue;
         }
         out.push(w.to_owned());
         i += 1;

@@ -125,6 +125,10 @@ fn lost_slashes_bilingual_titles_credit_groups_and_numbers() {
     assert!(same_title("Silver Harbour", "The Silver Harbour", &none));
     assert!(same_title("Long Song (Part 2)", "Long Song (Pt. II) [2001 Remaster]", &none));
     assert!(same_title("Open Door (Part Two)", "Open Door, Pt. 2", &none));
+    assert!(same_title("Harbour Songs, Vol. 2", "Harbour Songs Volume II", &none));
+    assert!(same_title("Die Reise, Teil II", "Die Reise (Teil 2)", &none));
+    assert!(!same_title("Harbour Songs, Vol. 2", "Harbour Songs, Vol. 3", &none));
+    assert_ne!(text_key("Vol de nuit"), text_key("Volume de nuit"));
     assert!(!same_title("Part 1", "Part 2", &none));
     assert!(same_title("El jard\u{c3}\u{ad}n de luz", "El jard\u{ed}n de Luz", &none));
     assert!(same_title("Garden Suite : 1. Jig: Vivace", "Garden Suite, Op. 29 No. 2, H 118 - 1. Jig: Vivace", &none));
@@ -550,4 +554,21 @@ fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
     );
     // The matcher's own choice is the live take too.
     assert_eq!(rank(&w, &offers)[0].0, 2);
+}
+
+#[test]
+fn a_song_quoted_beside_its_artist_is_that_song() {
+    let artists = ["Moth Choir".to_owned()];
+    for t in ["Moth Choir「目覚め」Official Music Video", "Moth Choir 「目覚め」【MV】", "「目覚め」Moth Choir"]
+    {
+        assert!(same_title("目覚め", t, &artists), "{t}");
+    }
+    for t in [
+        "Moth Choir「目覚め」Live at Tide Hall",
+        "Moth Choir「目覚め」covered by Paper Lung",
+        "Moth Choir「夜明け」Official Music Video",
+        "Paper Lung「目覚め」",
+    ] {
+        assert!(!same_title("目覚め", t, &artists), "{t}");
+    }
 }

@@ -322,7 +322,7 @@ fun YourWeek(week: Week) {
     }
   }
   Column(Modifier.padding(horizontal = GUTTER)) {
-    val mostly = week.mostly?.let { ", mostly $it" }.orEmpty()
+    val mostly = week.mostly?.let { if (week.songs == 1u) ", by $it" else ", mostly $it" }.orEmpty()
     Text("${if (week.more) "More than " else ""}${songs(week.songs.toInt())}$mostly.", Modifier.padding(bottom = 10.dp))
     Bars(week.days.map { Stave(it.name, it.name, it.songs.toInt()) }, 72.dp, "song")
   }

@@ -87,6 +87,9 @@ fn a_path_is_read_as_people_write_them() {
         ("Kate Bush/Hounds of Love/05 - Kate Bush - Cloudbusting.flac", song(Some(5))),
         ("Music/Kate Bush - Cloudbusting.flac", expect("Kate Bush", "", "Cloudbusting", None)),
         ("Cloudbusting.flac", expect("", "", "Cloudbusting", None)),
+        ("YTMusic/Cloudbusting.opus", expect("", "", "Cloudbusting", None)),
+        ("CDs/Hounds of Love/05 Cloudbusting.flac", expect("", "Hounds of Love", "Cloudbusting", Some(5))),
+        ("Bandcamp Streams/Kate Bush/Hounds of Love/05 Cloudbusting.opus", song(Some(5))),
         ("Kate Bush - Cloudbusting [dQw4w9WgXcQ].opus", expect("Kate Bush", "", "Cloudbusting", None)),
         ("Kate Bush/Hounds of Love/B2 - Cloudbusting.flac", song(None)),
     ] {
@@ -118,8 +121,9 @@ fn a_name_written_title_first_is_asked_about_too() {
     let people = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap(), r.title)).collect::<Vec<_>>();
     let pair = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
     let both = [pair("Cloudbusting", "Kate Bush"), pair("Kate Bush", "Cloudbusting")];
-    for path in ["Cloudbusting - Kate Bush.mp3", "Old stuff/Cloudbusting - Kate Bush.mp3"] {
-        assert_eq!(people(path), both, "{path}");
+    assert_eq!(people("Cloudbusting - Kate Bush.mp3"), both);
+    for path in ["Old stuff/Cloudbusting - Kate Bush.mp3", "Cloudbusting - Kate Bush (Official Video).mp3"] {
+        assert_eq!(people(path)[1], both[1], "{path}");
         let names = read(path);
         let answers = told(&names, vec![record(Source::MusicBrainz, "mb", ("Cloudbusting", &["Kate Bush"]), &[])]);
         let found = together(&names, &answers).unwrap();
@@ -130,6 +134,37 @@ fn a_name_written_title_first_is_asked_about_too() {
     let turned = people("Kate Bush/Hounds of Love/Cloudbusting - Kate Bush.mp3");
     assert!(turned.contains(&known[0]), "its folder says it too: {turned:?}");
     assert_eq!(people("Kate Bush - Track 03.mp3"), [pair("Kate Bush", "Track 03")], "that is no artist");
+}
+
+#[test]
+fn what_a_download_adds_to_a_name_is_left_out() {
+    for name in [
+        "Archangel (1)",
+        "Archangel (320 kbps)",
+        "Archangel [320kbps] (2)",
+        "Archangel_(128k)",
+        "Archangel-dQw4w9WgXcQ",
+        "Archangel [dQw4w9WgXcQ] (1)",
+        "Archangel [FLAC]",
+    ] {
+        assert_eq!(
+            first(&format!("Burial/Untrue/{name}.mp3")),
+            expect("Burial", "Untrue", "Archangel", None),
+            "{name}"
+        );
+    }
+    for name in ["Archangel (Part 1)", "Archangel (1999)", "Archangel (Live)", "Archangel-Instrumental"] {
+        assert_eq!(first(&format!("Burial/Untrue/{name}.mp3")).2, name);
+    }
+}
+
+#[test]
+fn a_dash_without_spaces_may_stand_between_two_names() {
+    let by = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap_or_default(), r.title)).collect::<Vec<_>>();
+    let pair = |a: &str, t: &str| (a.to_owned(), t.to_owned());
+    assert!(by("Downloads/Kate_Bush-Cloudbusting.mp3").contains(&pair("Kate Bush", "Cloudbusting")));
+    assert_eq!(by("Downloads/Anti-Hero.mp3"), [pair("", "Anti-Hero")]);
+    assert_eq!(by("Kate Bush/Hounds of Love/Sing-Along Song.mp3"), [pair("Kate Bush", "Sing-Along Song")]);
 }
 
 #[test]

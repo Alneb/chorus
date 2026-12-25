@@ -23,7 +23,7 @@ use crate::mirror::MirrorError;
 
 /// No bytes for this long ends an attempt.
 const STALL: Duration = Duration::from_secs(30);
-/// Attempts at one file, each continuing where the last stopped.
+/// Attempts in a row that bring a file no further.
 const TRIES: u32 = 4;
 
 #[derive(Debug, Error)]
@@ -203,10 +203,13 @@ pub(super) fn remove(path: &Path) -> std::io::Result<()> {
 /// still serves the same bytes (same `ETag`, or same total length without one).
 pub(super) async fn from_server(parts: &Parts, url: &str, track: TrackUid) -> Result<u64, DownloadError> {
     let mut begun = Begun::earlier(parts, track).unwrap_or_default();
-    for attempt in 1..=TRIES {
-        let mut resp = match parts.api.open_signed(url, begun.got).await {
+    let mut fruitless = 0;
+    while fruitless < TRIES {
+        let before = begun.got;
+        fruitless += 1;
+        let mut resp = match parts.api.open_signed(url, before).await {
             Ok(r) => r,
-            Err(e) if attempt < TRIES && e.admission() == Admission::Retry && begun.got > 0 => continue,
+            Err(e) if fruitless < TRIES && e.admission() == Admission::Retry && before > 0 => continue,
             Err(e) => return Err(e.into()),
         };
         let resumed = resp.status() == StatusCode::PARTIAL_CONTENT;
@@ -215,7 +218,11 @@ pub(super) async fn from_server(parts: &Parts, url: &str, track: TrackUid) -> Re
         if into.fill(&mut resp).await? {
             return Ok(into.got);
         }
-        debug!(attempt, got = into.got, "offline: a download was cut; continuing");
+        // One that began anew is no further, however much it brought: it would begin anew forever.
+        if resumed && into.got > before {
+            fruitless = 0;
+        }
+        debug!(fruitless, got = into.got, "offline: a download was cut; continuing");
     }
     Err(DownloadError::Cut)
 }
@@ -253,8 +260,8 @@ mod tests {
 
     const SONG: &[u8] = b"OggS: every byte of this song has its place in it";
 
-    /// Serves [`SONG`] with ranges. Each answer ends after `most` bytes; the ranges asked for are noted.
-    async fn server(most: Arc<AtomicU64>, asked: Arc<Mutex<Vec<u64>>>) -> String {
+    /// Serves [`SONG`] with ranges, five bytes an answer and none behind `wall`; the ranges asked for are noted.
+    async fn server(wall: Arc<AtomicU64>, asked: Arc<Mutex<Vec<u64>>>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -270,7 +277,8 @@ mod tests {
                     Some(f) => format!("206 Partial Content\r\ncontent-range: bytes {f}-{}/{whole}", whole - 1),
                     None => "200 OK".to_owned(),
                 };
-                let sent = usize::try_from(most.load(Ordering::SeqCst)).unwrap().min(whole - start);
+                let wall = usize::try_from(wall.load(Ordering::SeqCst)).unwrap();
+                let sent = wall.saturating_sub(start).min(5);
                 let head = format!(
                     "HTTP/1.1 {status}\r\netag: \"one\"\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
                     whole - start
@@ -294,8 +302,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_song_cut_off_goes_on_where_it_stopped_after_a_restart() {
-        let (most, asked) = (Arc::new(AtomicU64::new(5)), Arc::new(Mutex::new(Vec::new())));
-        let url = server(most.clone(), asked.clone()).await;
+        let (wall, asked) = (Arc::new(AtomicU64::new(20)), Arc::new(Mutex::new(Vec::new())));
+        let url = server(wall.clone(), asked.clone()).await;
         let dir = tempfile::tempdir().unwrap();
         let parts = || async {
             let api = Api::new(&url, "chk_x".into()).unwrap();
@@ -311,12 +319,14 @@ mod tests {
         let song = TrackUid::from_u128(1);
         let first = from_server(&parts().await, "/stream", song).await;
         assert!(matches!(first, Err(DownloadError::Cut)), "{first:?}");
-        assert_eq!(*asked.lock().unwrap(), [0, 5, 10, 15]);
+        assert_eq!(*asked.lock().unwrap(), [0, 5, 10, 15, 20, 20, 20, 20], "given up once nothing more comes");
 
-        most.store(1_000, Ordering::SeqCst);
+        // Cut five more times, and whole: each answer brought something.
+        asked.lock().unwrap().clear();
+        wall.store(SONG.len() as u64, Ordering::SeqCst);
         let again = parts().await;
         assert_eq!(from_server(&again, "/stream", song).await.unwrap(), SONG.len() as u64);
-        assert_eq!(asked.lock().unwrap().last(), Some(&20), "what was here isn't asked for again");
+        assert_eq!(*asked.lock().unwrap(), [20, 25, 30, 35, 40, 45], "what was here isn't asked for again");
         assert_eq!(std::fs::read(again.files.part(song)).unwrap(), SONG);
 
         // Another file by now (a new master): from its start.

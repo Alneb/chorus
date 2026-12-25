@@ -150,11 +150,40 @@ fn in_brackets(part: &str) -> bool {
     first.and_then(shut).is_some_and(|c| last == Some(c)) && !inside.as_str().contains(['(', ')', '[', ']', '【', '】'])
 }
 
+/// A text without a dash that puts the song in quotes, "YOASOBI「アイドル」Official Music Video" or the artist behind
+/// them, where one of `known` is exactly who stands beside them. What else is said stays with the song: it may be
+/// a cover or a concert.
+pub fn quoted(text: &str, known: &[&str]) -> Option<Named> {
+    const QUOTES: [(char, char); 4] = [('「', '」'), ('『', '』'), ('“', '”'), ('"', '"')];
+    let from = text.find(QUOTES.map(|(open, _)| open))?;
+    let open = text[from..].chars().next()?;
+    let (_, shut) = QUOTES.into_iter().find(|(o, _)| *o == open)?;
+    let (song, behind) = text[from + open.len_utf8()..].split_once(shut)?;
+    let (before, song, behind) = (text[..from].trim(), song.trim(), behind.trim());
+    let (artist, said) = if before.is_empty() {
+        known.iter().find_map(|k| Some((*k, after(behind, k)?)))?
+    } else {
+        (known.iter().find(|k| is_called(k, before)).copied()?, behind)
+    };
+    if song.is_empty() {
+        return None;
+    }
+    let said = said.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | '|' | '/'));
+    let title = if said.is_empty() || Text::of(said).is_about_upload() {
+        song.to_owned()
+    } else if said.starts_with(['(', '[', '【']) {
+        format!("{song} {said}")
+    } else {
+        format!("{song} ({said})")
+    };
+    Some(Named { artist: artist.trim().to_owned(), title })
+}
+
 /// `text` as the song `title` by `artist` that was looked for; `None` when it doesn't name both.
 pub fn as_wanted(text: &str, title: &str, artist: &str) -> Option<Named> {
     let (parts, _) = without_number(parts(text), &[artist]);
     if parts.len() < 2 {
-        return None;
+        return quoted(text, &[artist]).filter(|n| is_titled(&n.title, title));
     }
     let (at, rest) = parts.iter().enumerate().find_map(|(i, p)| after(p, artist).map(|rest| (i, rest)))?;
     let others = if at == 0 { &parts[1..] } else { &parts[..at] };
@@ -206,7 +235,7 @@ pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) 
     let tail = take_tail(&mut parts, numbered);
     let with = |song: &[&str]| song.iter().chain(&tail).copied().collect::<Vec<_>>().join(" - ");
     let [first, .., last] = parts[..] else {
-        return if numbered { of_nobody(with(&parts), channel, wanted) } else { None };
+        return if numbered { of_nobody(with(&parts), channel, wanted) } else { quoted(text, &known) };
     };
     let own =
         |p: &str| channel.iter().any(|c| is_called(c, p)) || wanted.is_some_and(|(_, artist)| is_called(artist, p));
@@ -480,6 +509,27 @@ mod tests {
         assert_eq!(of("Jethro Tull - Thick As A Brick", "Somebody"), pair("Jethro Tull", "Thick As A Brick"));
         assert_eq!(of("Push (2019 - Remaster)", "Dio"), None);
         assert_eq!(of("- what", "x"), None);
+    }
+
+    #[test]
+    fn a_song_in_quotes_is_told_from_its_artist() {
+        for (text, want) in [
+            ("Moth Choir「目覚め」Official Music Video", Some("目覚め")),
+            ("「目覚め」 Moth Choir", Some("目覚め")),
+            ("Moth Choir \"目覚め\" (Live)", Some("目覚め (Live)")),
+            // Another's take of it says so still.
+            ("Moth Choir「目覚め」covered by Paper Lung", Some("目覚め (covered by Paper Lung)")),
+            ("Moth Choir「夜明け」", None),
+            ("A Show「目覚め」", None),
+            ("Moth Choir「目覚め", None),
+        ] {
+            let want = want.map(|t| ("Moth Choir".to_owned(), t.to_owned()));
+            assert_eq!(wanted(text, "目覚め", "Moth Choir"), want, "{text}");
+        }
+        let of = |text: &str, channel: &str| as_written(text, &[channel.to_owned()], None).map(|n| (n.artist, n.title));
+        let pair = |a: &str, t: &str| Some((a.to_owned(), t.to_owned()));
+        assert_eq!(of("Moth Choir「目覚め」 - Live", "Moth Choir"), pair("Moth Choir", "目覚め (Live)"));
+        assert_eq!(of("A Show「目覚め」", "Moth Choir"), None, "the show made no song");
     }
 
     #[test]

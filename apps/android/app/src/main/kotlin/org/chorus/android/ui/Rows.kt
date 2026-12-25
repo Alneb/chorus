@@ -104,16 +104,19 @@ fun Line(title: String, under: String, onClick: (() -> Unit)?, modifier: Modifie
   }
 }
 
-/** A name, and beside one of another script how it reads in Latin letters. */
+/** A name, or several between dots, and beside those of another script how they read in Latin letters. */
 @Composable
 fun withLatin(name: String): AnnotatedString {
-  val latin = LocalModel.current.latin(name) ?: return AnnotatedString(name)
+  val latin = LocalModel.current.latin(foreignParts(name)) ?: return AnnotatedString(name)
   val soft = LocalColours.current.soft
   return buildAnnotatedString {
     append(name)
     withStyle(SpanStyle(color = soft, fontSize = 0.82.em, fontWeight = FontWeight.Normal)) { append("  $latin") }
   }
 }
+
+/** What there is to read in Latin letters of a line of several things: "東京カーブ" of "東京カーブ · 2015". */
+fun foreignParts(line: String): String = line.split(" · ").filter(::foreign).joinToString(" · ")
 
 /** It has letters of another script: how it reads in Latin ones may come under it. */
 fun foreign(text: String): Boolean = text.codePoints().anyMatch {

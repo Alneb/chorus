@@ -3,6 +3,8 @@
 //! Measured on a real library (2026-12-24): of 1,358 artists whose MusicBrainz id was known otherwise, all got that
 //! one. Of the 532 without an id that got one, one was wrong: "Nico" with a dozen songs went to an unknown Nico who
 //! covered one of them. So a lesser known namesake needs half of our songs.
+//!
+//! That count is older than the rule that many shared songs outweigh a few, which links some that were left open.
 
 use std::collections::BTreeSet;
 
@@ -28,19 +30,27 @@ fn cores<'a>(titles: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
 /// What a file without an artist is filed under. A band is called so too.
 pub(super) const NOBODY: [&str; 2] = ["unknown artist", "unknown"];
 
-/// The one of `called` with a song of `ours`, and how many; none when two have one, or when it isn't the best known
-/// of the name (the first) and has less than half of our songs.
+/// So many songs in common, and so many times those of any other of the name, are no chance: a namesake covered one.
+const MANY: usize = 3;
+
+/// The one of `called` with a song of `ours`, and how many; none when another has nearly as many ([`MANY`]), or
+/// when it isn't the best known of the name (the first) and has less than half of our songs.
 fn the_one<'a>(ours: &UnknownArtist, called: &'a [MapArtist]) -> Option<(&'a str, usize)> {
     if NOBODY.contains(&ours.key.as_str()) {
         return None;
     }
     let songs = cores(ours.songs.iter());
-    let mut found = called.iter().enumerate().filter_map(|(place, a)| {
-        let common = cores(a.songs.iter().map(|s| &s.title)).intersection(&songs).count();
-        Some((place, a.mbid.as_deref()?, common)).filter(|(.., n)| *n > 0)
-    });
-    let (place, mbid, common) = found.next()?;
-    let alone = found.next().is_none();
+    let mut found: Vec<_> = called
+        .iter()
+        .enumerate()
+        .filter_map(|(place, a)| {
+            let common = cores(a.songs.iter().map(|s| &s.title)).intersection(&songs).count();
+            Some((place, a.mbid.as_deref()?, common)).filter(|(.., n)| *n > 0)
+        })
+        .collect();
+    found.sort_by_key(|(.., common)| std::cmp::Reverse(*common));
+    let (place, mbid, common) = *found.first()?;
+    let alone = found.get(1).is_none_or(|(.., other)| common >= MANY && common >= other * MANY);
     (alone && (place == 0 || common * 2 >= songs.len())).then_some((mbid, common))
 }
 
@@ -53,7 +63,7 @@ fn link(ours: &UnknownArtist, called: &[MapArtist]) -> Option<(SourceLink, Decis
         actor: Actor::Auto,
         evidence: vec![Evidence::Text { core: ours.key.clone() }, Evidence::SharedRecordings { count }],
         confidence: Some(SURE),
-        scorer: Some("music-map-2"),
+        scorer: Some("music-map-3"),
         features: None,
     };
     Some((SourceLink { entity, id, record, method: LinkMethod::Alignment, confidence: SURE }, why))
@@ -218,5 +228,25 @@ mod tests {
         assert_eq!(the_one(&ours("nico", &all[..2]), &nico), Some((LARCH, 1)));
         assert_eq!(the_one(&ours("nico", &["These Days", "Sunday Morning", "Heroin"]), &nico), Some((OTHER, 1)));
         assert_eq!(the_one(&ours("unknown artist", &["These Days"]), &nico), None);
+    }
+
+    #[test]
+    fn a_namesake_who_covered_one_song_leaves_no_doubt_about_who_has_many() {
+        let on_the_map = |mbid: &str, songs: &[&str]| MapArtist {
+            mbid: Some(mbid.to_owned()),
+            songs: songs.iter().map(|t| MapSong { title: (*t).to_owned() }).collect(),
+            ..MapArtist::default()
+        };
+        let songs = ["Needles", "Bark", "Resin", "Cone"];
+        let ours = |n: usize| UnknownArtist {
+            artist: chorus_domain::id::Id::from_raw(1),
+            key: "larch".to_owned(),
+            songs: songs[..n].iter().map(|t| (*t).to_owned()).collect(),
+        };
+        let larches = [on_the_map(OTHER, &["Needles"]), on_the_map(LARCH, &songs)];
+        assert_eq!(the_one(&ours(3), &larches), Some((LARCH, 3)));
+        assert_eq!(the_one(&ours(2), &larches), None, "two against one may be chance");
+        let close = [on_the_map(OTHER, &["Needles", "Bark"]), on_the_map(LARCH, &songs)];
+        assert_eq!(the_one(&ours(4), &close), None);
     }
 }

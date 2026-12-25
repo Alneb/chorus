@@ -277,7 +277,8 @@
   <h4 aria-level="3">Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
-{#if round.length === 0}<div class="on switched"><GoOn /></div>{/if}
+<!-- A radio and a queue that repeats have no end. -->
+{#if round.length === 0 && radio.now === undefined}<div class="on switched"><GoOn /></div>{/if}
 {#if picks.picking || picks.chosen.length > 1}<PickedBar subject={subject(picks.chosen)} all={picks.all} close={picks.stop} />{/if}
 </div>
 

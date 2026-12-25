@@ -4,7 +4,6 @@
   import { count } from "../format";
   import { week } from "../listening";
   import Load from "./Load.svelte";
-
 </script>
 
 <Load extra on={changes.history} load={week}>
@@ -13,7 +12,7 @@
       {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
       <section class="week">
         <h2>Your week <a class="these" href="/stats">Statistics</a></h2>
-        <p>{w.whole ? "" : "More than "}{count(w.total, "song")}{#if w.most !== undefined}, mostly {w.most}{/if}</p>
+        <p>{w.whole ? "" : "More than "}{count(w.total, "song")}{#if w.most !== undefined}{w.total === 1 ? ", by" : ", mostly"} {w.most}{/if}</p>
         <ol class="days">
           {#each w.days as d, i (i)}
             <li aria-label="{d.name}: {count(d.songs, "song")}" title={count(d.songs, "song")}>
