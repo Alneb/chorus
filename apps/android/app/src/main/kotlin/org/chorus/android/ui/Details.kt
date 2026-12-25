@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -129,12 +131,22 @@ private fun By(c: Did) {
   }
 }
 
+/** What is known, a line each. One with a page elsewhere opens it in the browser. */
 @Composable
 fun Facts(facts: List<Told>, inset: Dp = GUTTER) {
+  val model = LocalModel.current
+  val pages = LocalUriHandler.current
   Column(Modifier.fillMaxWidth().padding(inset, 6.dp), Arrangement.spacedBy(8.dp)) {
-    for (f in facts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(f.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
-      Text(f.value, Modifier.weight(1f), style = Type.small)
+    for (f in facts) {
+      val to = f.link
+      val tap = if (to == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open its page in the browser") {
+        runCatching { pages.openUri(to) }.onFailure { model.said.value = "No browser opened." }
+      }.heightIn(min = 48.dp)
+      Row(Modifier.fillMaxWidth().then(tap), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(f.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
+        Text(f.value, Modifier.weight(1f), style = Type.small, color = if (to == null) Color.Unspecified else LocalColours.current.accent)
+        if (to != null) Drawn(Glyph.GLOBE, null, size = 16.dp, tint = LocalColours.current.accent)
+      }
     }
   }
 }

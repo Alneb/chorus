@@ -52,7 +52,7 @@ pub struct CopyRow {
     /// The library file, for local and cached copies.
     pub path: Option<String>,
     pub provider: Option<String>,
-    /// A stream's public page, when its id alone tells it.
+    /// A stream's public page; for SoundCloud its player's, as an id doesn't tell the song's own.
     pub web_url: Option<String>,
     /// The track (and its release) whose tags named this copy.
     pub found_on: Option<(Uid<Track>, Uid<Release>)>,
@@ -64,7 +64,11 @@ pub struct CopyRow {
 }
 
 fn web_page(provider: Option<&str>, key: Option<&str>) -> Option<String> {
-    StreamRef::parse(ProviderId::parse(provider?)?, key?).ok()?.web_url()
+    let stream = StreamRef::parse(ProviderId::parse(provider?)?, key?).ok()?;
+    // SoundCloud's own page of a song has a name nobody knows from the id. Its player's page plays it and leads there.
+    let player =
+        || format!("https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/{}", stream.key());
+    stream.web_url().or_else(|| (stream.provider() == ProviderId::SoundCloud).then(player))
 }
 
 impl Store {
@@ -228,10 +232,11 @@ mod tests {
             ("youtube", "4IJI6soiQhI", "https://www.youtube.com/watch?v=4IJI6soiQhI"),
             ("ytmusic", "4IJI6soiQhI", "https://music.youtube.com/watch?v=4IJI6soiQhI"),
             ("bandcamp", "https://a.bandcamp.com/track/b", "https://a.bandcamp.com/track/b"),
+            ("soundcloud", "123456", "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/123456"),
         ] {
             assert_eq!(page(provider, key).as_deref(), Some(at));
         }
-        assert_eq!(page("soundcloud", "123456"), None, "its id tells no page");
+        assert_eq!(page("soundcloud", "x"), None, "no id of theirs");
         assert_eq!(web_page(None, None), None, "a file");
     }
 }

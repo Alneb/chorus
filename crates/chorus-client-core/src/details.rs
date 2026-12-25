@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
 use chorus_domain::catalog::{CreditRole, FactSource};
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, OtherVersion, RecordingPage, RoleDto};
@@ -23,10 +24,20 @@ use crate::reads::{ReadError, Reads};
 pub struct Fact {
     pub label: String,
     pub value: String,
+    /// The page that tells more, at the service that says it.
+    pub link: Option<String>,
 }
 
 fn fact(label: impl Into<String>, value: impl Into<String>) -> Fact {
-    Fact { label: label.into(), value: value.into() }
+    Fact { label: label.into(), value: value.into(), link: None }
+}
+
+/// The id at MusicBrainz, and its page there; `kind`: "recording", "release", "artist".
+fn push_musicbrainz(out: &mut Vec<Fact>, kind: &str, id: Option<&String>) {
+    if let Some(id) = id.filter(|id| !id.is_empty()) {
+        let link = Some(format!("https://musicbrainz.org/{kind}/{id}"));
+        out.push(Fact { link, ..fact("MusicBrainz", id.clone()) });
+    }
 }
 
 /// Wire names read as words: `rip_verified` → "rip verified".
@@ -57,7 +68,7 @@ pub fn recording_facts(r: &RecordingPage) -> Vec<Fact> {
     push(&mut out, "Length", r.duration_ms.map(clock));
     push(&mut out, "Version", r.version.and_then(version_said));
     push(&mut out, "ISRC", r.isrc.clone());
-    push(&mut out, "MusicBrainz", r.mbid.clone());
+    push_musicbrainz(&mut out, "recording", r.mbid.as_ref());
     if !r.owned {
         out.push(fact("In the library", "no file of it is here"));
     }
@@ -96,7 +107,7 @@ pub fn edition_facts(e: &EditionDto) -> Vec<Fact> {
         "In the library",
         format!("{} of {} tracks have a copy{lossless}", e.rank.present_copies, e.rank.tracks),
     ));
-    push(&mut out, "MusicBrainz", e.mbid.clone());
+    push_musicbrainz(&mut out, "release", e.mbid.as_ref());
     if e.hidden {
         out.push(fact("Hidden", "yes"));
     }
@@ -116,7 +127,7 @@ pub fn artist_facts(p: &ArtistProfile) -> Vec<Fact> {
         .map(|a| format!("{} ({}, {})", a.text, words(a.kind.as_str()), words(a.source.as_str())))
         .collect();
     push(&mut out, "Also known as", Some(aliases.join(" · ")));
-    push(&mut out, "MusicBrainz", p.mbid.clone());
+    push_musicbrainz(&mut out, "artist", p.mbid.as_ref());
     for r in &p.relations {
         let kind = words(r.kind.as_str());
         let label = if r.outgoing { kind } else { format!("{kind} (of this artist)") };
@@ -188,7 +199,10 @@ pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
         out.push(fact("Status", words(c.status.as_str())));
     }
     push(&mut out, "File", c.path.clone());
-    push(&mut out, "Provider", c.provider.clone());
+    if let Some(p) = c.provider.as_deref() {
+        let name = ProviderId::parse(p).map_or(p, ProviderId::display_name);
+        out.push(Fact { link: c.web_url.clone(), ..fact("Provider", name) });
+    }
     if let (Some(s), Some(e)) = (c.segment_start_ms, c.segment_end_ms) {
         out.push(fact("Segment", format!("{}–{} of the file", clock(s), clock(e))));
     }
@@ -406,6 +420,22 @@ mod tests {
         assert_eq!(value(&f, "Plays"), Some("this one"));
         assert_eq!(value(&f, "Status"), None, "a present copy says nothing about its status");
         assert_eq!(value(&f, "Provider"), None, "empty facts are left out");
+    }
+
+    #[test]
+    fn a_stream_and_a_song_lead_to_their_pages_elsewhere() {
+        let at = "https://a.bandcamp.com/track/b";
+        let c = CopyDto { provider: Some("bandcamp".into()), web_url: Some(at.into()), ..copy() };
+        let facts = copy_facts(&c);
+        let provider = facts.iter().find(|f| f.label == "Provider").unwrap();
+        assert_eq!((provider.value.as_str(), provider.link.as_deref()), ("Bandcamp", Some(at)));
+        assert!(facts.iter().filter(|f| f.label != "Provider").all(|f| f.link.is_none()));
+
+        let mut out = Vec::new();
+        push_musicbrainz(&mut out, "recording", None);
+        push_musicbrainz(&mut out, "recording", Some(&"r1".to_owned()));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].link.as_deref(), Some("https://musicbrainz.org/recording/r1"));
     }
 
     #[test]

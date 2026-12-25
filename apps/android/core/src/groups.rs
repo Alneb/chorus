@@ -130,7 +130,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let s = live.session.client.api().library_stats().await.map_err(Trouble::of)?;
-            let told = |label: &str, n: u64| Told { label: label.to_owned(), value: n.to_string() };
+            let told = |label: &str, n: u64| Told { label: label.to_owned(), value: n.to_string(), link: None };
             let all = [("Artists", s.artists), ("Albums", s.releases), ("Songs", s.recordings), ("Files", s.files)];
             let kinds = s.by_codec.iter().map(|c| told(&format!("in {}", c.codec.to_uppercase()), c.files));
             Ok(all.into_iter().map(|(label, n)| told(label, n)).chain(kinds).collect())
