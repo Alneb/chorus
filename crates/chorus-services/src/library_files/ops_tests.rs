@@ -11,7 +11,7 @@ use chorus_domain::split::NamePart;
 use chorus_domain::tags::{TagField, TagSet};
 use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
-use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
+use chorus_store::{Actor, Edit, FileScope, ListScope, Store, TrackOrder, TrackRow};
 use lofty::picture::PictureType;
 
 use super::covers::{Cover, Shelf};
@@ -534,7 +534,16 @@ async fn what_is_done_in_one_library_leaves_the_file_of_another() {
     both().await;
     let has = async |user| {
         let asker = b.store.asker(user).await.unwrap();
-        chorus_store::within(asker, b.store.tracks_page(10, 0)).await.unwrap().len()
+        chorus_store::within(asker, async {
+            let n = b.store.tracks_page(10, 0).await.unwrap().len();
+            for order in [TrackOrder::Newest, TrackOrder::ByTitle, TrackOrder::ByArtist] {
+                assert_eq!(b.store.tracks_ordered(order, 10, 0).await.unwrap().len(), n, "{order:?}");
+            }
+            assert_eq!(b.store.tracks_after(0, 10).await.unwrap().items.len(), n);
+            assert_eq!(b.store.song_facts(&ListScope::default()).await.unwrap().len(), n);
+            n
+        })
+        .await
     };
     // The song they share is on an album of hers and one of his: each is told of their own.
     assert_eq!((has(b.user).await, has(ben).await), (2, 1));
