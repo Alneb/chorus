@@ -82,6 +82,7 @@ async fn a_guest_has_a_day_like_anybody() {
     let (track, recording) = (id(&song["id"]).to_owned(), id(&song["recording"]).to_owned());
     w.ok(&w.guest, "PUT", &format!("/api/likes/{recording}"), Some(json!({"feeling": "love"}))).await;
 
+    w.state.search.refresh().await.unwrap();
     let found = get("/api/search?q=karma").await;
     assert_eq!(found["tracks"][0]["title"], "Karma Police", "what they love is in their search: {found}");
     for uri in [

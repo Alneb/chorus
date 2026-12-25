@@ -13,7 +13,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::scope::Scope;
 use chorus_domain::user::UserName;
 use chorus_services::search::Search;
-use chorus_store::testutil::{add_file, artist, file, store};
+use chorus_store::testutil::{add_file, artist, file, store_with_lib};
 use chorus_store::{NewLocalFile, Store};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ fn song(title: &str, by: &str) -> NewLocalFile {
 impl Two {
     /// Ann has [`HERS`] and "Common", Ben "Common" and "Marrow".
     pub async fn new() -> Self {
-        let (store, dir) = store().await;
+        let (store, dir) = store_with_lib().await;
         add_file(&store, &song(HERS, BY)).await;
         add_file(&store, &song("Common", "Both")).await;
         let library = store.add_library("Ben's").await.unwrap();

@@ -520,7 +520,8 @@ mod tests {
             Canned { id: ProviderId::YtMusic, ..Canned::ytmusic(&[("4IJI6soiQhJ", "Lucky", "Radiohead", 259)]) };
         let two = Discover::new(vec![slow.clone(), Arc::new(quick)], None);
         let a = two.search("lucky", Kinds::ALL, 5, soon).await.unwrap();
-        assert_eq!((a.hits.len(), &a.providers[0].status), (1, &SearchStatus::Late), "the quick one's rows at once");
+        let late = a.providers.iter().filter(|p| p.status == SearchStatus::Late).count();
+        assert_eq!((a.hits.len(), late), (1, 1), "the quick one's rows at once");
         let a = two.search("lucky", Kinds::ALL, 5, Wait { answered: Some(1), ..soon }).await.unwrap();
         assert_eq!(a.hits.len(), 2, "then as soon as the other has answered");
         assert_eq!(slow.searches.load(std::sync::atomic::Ordering::Relaxed), 2);

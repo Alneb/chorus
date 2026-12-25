@@ -30,7 +30,7 @@ use crate::{discover, scopes};
 /// The owner's library (one song of it is at the provider too) and a guest beside it.
 pub struct World {
     app: Router,
-    state: Arc<ApiState>,
+    pub state: Arc<ApiState>,
     pub store: Store,
     pub owner: String,
     pub guest: String,
