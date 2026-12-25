@@ -96,8 +96,13 @@ pub enum Chosen {
     Here,
     Pair,
     Idp,
-    Password { user: String, password: String },
-    Key { key: String },
+    Password {
+        user: String,
+        password: String,
+    },
+    Key {
+        key: String,
+    },
 }
 
 impl From<Chosen> for Way {
