@@ -1268,7 +1268,8 @@ def everybody_has_their_own_library(p: Phone) -> None:
     a_guest_hears_what_they_found(p)
     p.tap("Home", last=True)
     p.see("Play something new")
-    not_told_of(p, "The Quiet Mile", "Harbour Lights")
+    # "The Quiet Mile" is what they just played, and stands in the player.
+    not_told_of(p, "Harbour Lights", "Marrow", "Tin Orchard")
     look(p, "guest-home")
     p.tap("Settings")
     p.see("Downloads")

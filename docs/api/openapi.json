@@ -1875,7 +1875,7 @@
             }
           },
           "400": {
-            "description": "a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one",
+            "description": "a value out of range, a playlist or download folder that does not exist, a download pattern that is not one, or an Invidious site chorus can't ask",
             "content": {
               "application/json": {
                 "schema": {
@@ -4749,7 +4749,7 @@
             }
           },
           "403": {
-            "description": "a device key, or a cross-site request",
+            "description": "a device key, a cross-site request, or a guest's app that plays files",
             "content": {
               "application/json": {
                 "schema": {
@@ -36304,6 +36304,7 @@
           "lyrics_lookup",
           "cover_lookup",
           "people_lookup",
+          "invidious_sites",
           "magazine_lookup",
           "path_rules",
           "path_rule_sets"
@@ -36350,6 +36351,13 @@
           "download_pattern_default": {
             "type": "string",
             "description": "The pattern in force while `download_pattern` is `null`."
+          },
+          "invidious_sites": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Invidious sites that a YouTube song is asked of while YouTube refuses this server: one address per line, in the\norder to ask them; `null` is none. They see which songs are played or downloaded through them."
           },
           "library_read_only": {
             "type": "boolean",
@@ -36399,7 +36407,7 @@
               "string",
               "null"
             ],
-            "description": "The folder playlist files are written to (absolute, on the server); `null` is\n`Playlists/` in the first library directory."
+            "description": "The folder playlist files are written to (absolute, on the server); `null` is\n`Playlists/` in the first folder of each member's own library."
           },
           "playlist_files": {
             "type": "boolean",
@@ -36496,6 +36504,13 @@
               "null"
             ],
             "description": "Checked (400 with the reason); `null` goes back to the default."
+          },
+          "invidious_sites": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Checked (400 with the address and the reason); `null` is none."
           },
           "library_read_only": {
             "type": [

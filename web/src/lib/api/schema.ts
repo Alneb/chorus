@@ -9727,7 +9727,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "people_lookup" | "magazine_lookup" | "path_rules" | "path_rule_sets";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "people_lookup" | "invidious_sites" | "magazine_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -9754,6 +9754,11 @@ export interface components {
             download_pattern?: string | null;
             /** @description The pattern in force while `download_pattern` is `null`. */
             download_pattern_default?: string;
+            /**
+             * @description Invidious sites that a YouTube song is asked of while YouTube refuses this server: one address per line, in the
+             *     order to ask them; `null` is none. They see which songs are played or downloaded through them.
+             */
+            invidious_sites?: string | null;
             /**
              * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
              *     file mirror pauses; scans and playlist imports still read). `chorusd serve
@@ -9794,7 +9799,7 @@ export interface components {
             people_lookup?: boolean;
             /**
              * @description The folder playlist files are written to (absolute, on the server); `null` is
-             *     `Playlists/` in the first library directory.
+             *     `Playlists/` in the first folder of each member's own library.
              */
             playlist_dir?: string | null;
             /**
@@ -9848,6 +9853,8 @@ export interface components {
             download_format?: components["schemas"]["DownloadFormat"] | null;
             /** @description Checked (400 with the reason); `null` goes back to the default. */
             download_pattern?: string | null;
+            /** @description Checked (400 with the address and the reason); `null` is none. */
+            invidious_sites?: string | null;
             /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             lyrics_lookup?: boolean | null;
@@ -13334,7 +13341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServerSettingsPage"];
                 };
             };
-            /** @description a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one */
+            /** @description a value out of range, a playlist or download folder that does not exist, a download pattern that is not one, or an Invidious site chorus can't ask */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15393,7 +15400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description a device key, or a cross-site request */
+            /** @description a device key, a cross-site request, or a guest's app that plays files */
             403: {
                 headers: {
                     [name: string]: unknown;
