@@ -1362,6 +1362,12 @@ def sign_in(p: Phone, url: str, name: str = "owner", then: str = "Newly added") 
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
+    until = time.monotonic() + 60
+    while not p.find("Name and password") and time.monotonic() < until:
+        # An emulator that has just started may have no network yet.
+        if p.find("Nothing answers"):
+            p.tap("Continue")
+        time.sleep(1)
     with_password(p, name, then)
     look(p, "home" if name == "owner" else f"home-{name}")
 
