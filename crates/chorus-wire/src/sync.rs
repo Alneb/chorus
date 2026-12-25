@@ -19,7 +19,15 @@ pub struct ChangeDto {
     pub at: i64,
     #[serde(flatten)]
     pub change: SyncChange,
+    /// It is about something this account isn't told of (any more), as of another library on the server: what is held of
+    /// it goes, and what isn't held needs no look.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub away: bool,
 }
+
+/// A mirror asks for its documents with this header: one its person isn't told of is then not there (404), though a page
+/// opened by its address shows it.
+pub const KEEPS: &str = "x-chorus-keeps";
 
 /// What changed, as a client sees it: `chorus_domain::change::Change` with library entities
 /// named by their public uuids, and without the user (a client only ever sees its own user's

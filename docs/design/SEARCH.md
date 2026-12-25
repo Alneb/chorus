@@ -122,6 +122,12 @@ The service `Search` in `chorus-services` rebuilds the whole index when the libr
 
 Measured times and memory are in [PERF](PERF.md).
 
+## Several libraries
+
+There is one index for the whole server. Where people have libraries of their own, the service asks it for more than it
+needs and leaves out what the asker isn't told of (`Store::told_of`), and asks for more again while too few are left. An
+answer has at most 4,096 candidates looked at, so a very common word may show fewer matches than there are.
+
 ## In the code
 
 | Part | Where |

@@ -33,6 +33,7 @@ mod listenbrainz;
 mod metadata;
 mod modes;
 mod openapi;
+mod own_library;
 mod ownership;
 mod pairing;
 mod password;

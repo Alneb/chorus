@@ -9,3 +9,4 @@ mod http;
 // The adapters reach the store only through chorus-services: the same check as chorus-api's.
 #[path = "../../../chorus-api/tests/it/layers.rs"]
 mod layers;
+mod own_library;

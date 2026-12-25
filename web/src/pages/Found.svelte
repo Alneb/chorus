@@ -5,6 +5,7 @@
   import { foundAlbumInfo, fullAlbum } from "../lib/data";
   import { count, source, span } from "../lib/format";
   import { downloadAlbum, onFile, playListed, remembered, saveAlbum } from "../lib/found";
+  import { guestAlbums, saveForGuest } from "../lib/guestAlbums";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { href, router } from "../lib/router.svelte";
@@ -53,7 +54,11 @@
       {:else if a.saving === "nothing"}<p class="soft" role="status">None of its songs could be found for sure, so it isn’t saved yet. Choose them below.</p>{/if}
       {#snippet acts()}
         <PlayButtons play={(shuffled: boolean) => playListed(songs, { shuffled: shuffled || player.shuffled })} />
-        {#if a.saving !== "looking" && !standing.guest}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
+        {#if standing.guest}<Load extra on={changes.library} load={guestAlbums}>{#snippet children(mine)}
+          {@const on = mine.some((m) => m.at === a.at)}
+          <button type="button" class="round" aria-label="Save {a.title}" aria-pressed={on} title={on ? "In your library" : "Save the album"} onclick={() => { notices.attempt(saveForGuest(a.at, !on)); }}><Icon name="heart" size={24} fill={on} /></button>
+        {/snippet}</Load>
+        {:else if a.saving !== "looking"}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
         <Fetch title={a.title} songs={a.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={a.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(a.at, format)} />
         <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.title}" onclick={(e) => { foundMenu(e, { page: "found", what: "album", at }, a.title, songs); }}><Icon name="more" /></button>
       {/snippet}

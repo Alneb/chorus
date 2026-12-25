@@ -1,0 +1,54 @@
+//! Libraries and what is sent into them, for `call_every_method`.
+
+use chorus_client_core::api::Api;
+use chorus_domain::id::Uid;
+use serde_json::json;
+
+use super::{Seen, de};
+use crate::support;
+
+/// By a key that may not; and a guest's albums.
+pub(super) async fn call_libraries(api: &Api, seen: &mut Seen) {
+    let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
+    seen.note(&api.admin_libraries().await);
+    seen.note(&api.admin_add_library(&de(json!({"name": "Ben's", "path": "/nonexistent-chorus-dir/ben"}))).await);
+    seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
+    seen.note(&api.admin_remove_library(fake.cast()).await);
+    seen.note(&api.admin_use_library(fake.cast(), &de(json!({"library": fake}))).await);
+    let far = "musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+    seen.note(&api.add_guest_album(far).await);
+    seen.note(&api.guest_albums().await);
+    seen.note(&api.remove_guest_album(far).await);
+}
+
+/// A disc and a file, sent in pieces.
+pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
+    let songs = json!([{"start": 0, "audio": true}, {"start": 9000, "audio": true}]);
+    let disc = de(json!({"first": 1, "tracks": songs, "end": 20_000}));
+    seen.note(&api.look_at_disc(&disc).await);
+    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
+    seen.note(&copy);
+    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    let song = chorus_wire::uploads::NewUpload { name: "a.flac".into(), size: 9, beside: None };
+    let begun = api.begin_upload(&song).await;
+    seen.note(&begun);
+    let upload = begun.unwrap().id;
+    seen.note(&api.send_upload(upload, 0, vec![0; 4]).await);
+    seen.note(&api.give_up_upload(upload).await);
+}
+
+/// A library beside the first, renamed and taken away: the files of a folder stay.
+pub(super) async fn call_a_library(server: &support::Server, granted: &Api, seen: &mut Seen) {
+    let bens = server.dir.path().join("bens");
+    let libraries = granted.admin_add_library(&de(json!({"name": "Ben's", "path": bens}))).await;
+    seen.note(&libraries);
+    let id = libraries.unwrap().libraries.pop().unwrap().id;
+    seen.note(&granted.admin_libraries().await);
+    let named = granted.admin_set_library(id, &de(json!({"name": "Ben's music"}))).await;
+    seen.note(&named);
+    assert_eq!(named.unwrap().libraries[1].name, "Ben's music");
+    let left = granted.admin_remove_library(id).await;
+    seen.note(&left);
+    assert_eq!(left.unwrap().libraries.len(), 1);
+    assert!(bens.is_dir());
+}

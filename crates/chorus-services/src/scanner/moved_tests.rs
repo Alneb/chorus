@@ -87,3 +87,23 @@ async fn a_file_moved_to_another_directory_keeps_its_row() {
     assert_eq!(left.len(), 1, "{left:?}");
     assert!(left[0].1.ends_with("Two.wav"), "the copied one stays where it was: {left:?}");
 }
+
+/// A file that leaves one library and stands in another wasn't moved there: each has its own [G-041].
+#[tokio::test]
+async fn a_file_of_another_library_is_no_moved_one() {
+    let (store, dir) = store_with_lib().await;
+    let (lib, bens) = (dir.path().join("lib"), dir.path().join("bens"));
+    wav(&lib.join("A/One.wav"));
+    scan(&store, &lib).await;
+    let one = files(&store).await.remove(0).0;
+    std::fs::create_dir_all(&bens).unwrap();
+    std::fs::rename(lib.join("A/One.wav"), bens.join("One.wav")).unwrap();
+    let library = store.add_library("Ben's").await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let there = tx.add_dir_of(Some(library), bens.to_str().unwrap(), "Ben").await.unwrap();
+    tx.commit().await.unwrap();
+    scan(&store, &bens).await;
+    let his = store.vanished_files(there, &HashSet::new()).await.unwrap();
+    assert_eq!(his.len(), 1);
+    assert_ne!(his[0].file, one, "a file of its own");
+}

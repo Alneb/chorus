@@ -364,7 +364,8 @@ answers it once. Administrators see the streams of all users.
 
 ### Owning a song
 
-A download makes a tagged file in the library. It needs the `curate` scope, because the library belongs to everybody. It
+A download makes a tagged file in the library of who asks. It needs the `curate` scope, because several people may share
+that library; a member with [a library of their own](LIBRARIES.md) needs none. It
 starts when a person asks for it. With the user setting `like_owns`, which is off by default, loving a streamed song asks
 too.
 
@@ -394,6 +395,22 @@ The fields are `source`, `albumartist`, `artist`, `album`, `title`, `year`, `dis
 number, and a part in `[…]` is left out when its field is empty. `source` is `YTMusic`, `YouTube`, `SoundCloud` or
 `Bandcamp Streams`. An album that already has downloads keeps its folder. `POST /api/downloads/preview` shows an example or
 says why a pattern can't be used.
+
+### Uploads
+
+Music from somebody's own computer or phone goes into their own library, for whoever may add files to it; guests can't.
+
+- A file comes in pieces of at most 1 MiB, so that a lost connection goes on where it was. It waits in a hidden folder on the
+  music disk, as a CD being copied does. One without a new piece for a day is given up, and so are all when the server
+  restarts.
+- When it is whole it is read. What isn't music is refused. A file the library has to the last byte isn't kept twice.
+- It is named by its tags with the download pattern, with `Uploads` as `source`. Without an artist and an album it goes to
+  `Uploads/Unsorted`. The file itself isn't changed. A scan adds it a few seconds after the last one.
+- Lyrics, a CUE sheet, a rip's log and the cover are sent after a song and lie beside it. What is there already stays.
+- A ZIP archive, as Bandcamp sends an album, is opened by the app, which sends the songs in it: the server never unpacks
+  anything. The web reads the archive's list and takes out one song at a time; the phone unpacks it into its cache while
+  there is room. Hidden files and those behind a password are left out. Each folder in it is an album with its cover.
+- A file another library has too shares its space where the disk can, and nobody is told.
 
 ### Formats
 
@@ -840,6 +857,7 @@ Exact fields are in the [OpenAPI document](OPENAPI.md).
 | `GET`, `POST /api/wanted`; `DELETE /api/wanted/{id}` | `playlists` | the music to get (§13); adds an album; takes one off |
 | `POST /api/wanted/artists`; `DELETE /api/wanted/artists/{id}` | `playlists` | follows an artist; no longer |
 | `GET /api/admin/discs`; `POST /api/admin/discs/{id}/again` | `admin` | the CD drives and the discs copied (§13); copies one again |
+| `POST /api/uploads`; `POST`, `DELETE /api/uploads/{id}` | `curate`, or a library of one's own | begins an upload; its next piece, giving it up (§7) |
 
 `at` in the album and artist routes is an address that the server gave: a thing of the library, of a service or of a metadata
 source. Lists mark a service with a short badge, such as `YT`, `SC` or `BC`. Pictures always come from chorusd, so clients
@@ -906,6 +924,7 @@ can't be had ends with the last such reason.
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |
 | Audio CDs | `crates/chorus-services/src/discs.rs`, `discs/`; `crates/chorus-store/src/disc.rs`, `disc_song.rs`; `apps/chorus/src/disc.rs` |
+| Uploads | `crates/chorus-services/src/uploads.rs`, `landing.rs`; `web/src/lib/uploads.ts`, `zip.ts`, `uploading.svelte.ts`; the phone's `Uploads.kt`, `Unzip.kt` |
 | Flags and background jobs | `crates/chorus-server/src/discover.rs`, `weeklies.rs` |
 
 ## 20. Privacy and legal notes

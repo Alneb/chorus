@@ -1,0 +1,167 @@
+//! Libraries of one's own [G-041]. One database holds everybody's songs, albums and artists; a file belongs to
+//! the library its folder is in, and a person is only ever told of their own library's files.
+//!
+//! That isn't left to each query: inside [`within`] a read goes over a connection of that library (`narrowed.rs`).
+//!
+//! With one library on the server nothing of this happens: [`Store::asker`] answers `None`, and reads go
+//! over the connections there always were. Background jobs and writes work on the whole.
+
+use std::future::Future;
+use std::path::Path;
+use std::sync::atomic::Ordering;
+
+use chorus_domain::id::{Id, LibraryDirId, LibraryId, UserId};
+
+use crate::{LibraryDirRow, Result, Store, StoreError, WriteTx};
+
+mod manage;
+
+pub use manage::{LibraryChange, LibraryOverview};
+
+/// Who is answered, and the library they use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asker {
+    /// `None`: work done for the library itself, as a download.
+    pub user: Option<UserId>,
+    pub library: LibraryId,
+}
+
+tokio::task_local! {
+    static WITHIN: Option<Asker>;
+}
+
+/// Run `work` as `asker` sees the server; `None` leaves everything as it is.
+/// A task marker, which isn't passed on to a task spawned inside: [`pass_on`].
+pub async fn within<F: Future>(asker: Option<Asker>, work: F) -> F::Output {
+    match asker {
+        Some(_) => WITHIN.scope(asker, work).await,
+        None => work.await,
+    }
+}
+
+/// `work` for a task of its own, seeing what the task that starts it sees.
+pub fn pass_on<F: Future>(work: F) -> impl Future<Output = F::Output> {
+    within(here(), work)
+}
+
+/// Run `work` over the files of every library: for what the answer doesn't tell.
+pub(crate) async fn over_all<F: Future>(work: F) -> F::Output {
+    WITHIN.scope(None, work).await
+}
+
+/// Who is answered here, on a server with several libraries.
+pub(crate) fn here() -> Option<Asker> {
+    WITHIN.try_with(|a| *a).ok().flatten()
+}
+
+/// The library reads are kept to here.
+pub fn current() -> Option<LibraryId> {
+    here().map(|a| a.library)
+}
+
+/// One library.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryRow {
+    pub id: LibraryId,
+    pub uid: chorus_domain::id::LibraryUid,
+    pub name: String,
+}
+
+impl Store {
+    /// Whether there is more than one library.
+    pub fn has_libraries(&self) -> bool {
+        self.several.load(Ordering::Relaxed)
+    }
+
+    /// `user` with the library they are kept to; `None`: there is only one, or they are a guest, who is told of no
+    /// library at all.
+    pub async fn asker(&self, user: UserId) -> Result<Option<Asker>> {
+        if !self.has_libraries() {
+            return Ok(None);
+        }
+        let id: Option<i64> = sqlx::query_scalar(
+            "SELECT coalesce(u.library_id, (SELECT min(id) FROM library)) FROM user u WHERE u.id = ? AND u.guest = 0",
+        )
+        .bind(user.raw())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
+    }
+
+    /// For work done for `library` itself. `None`: there is only one.
+    pub fn work_of(&self, library: LibraryId) -> Option<Asker> {
+        self.has_libraries().then_some(Asker { user: None, library })
+    }
+
+    /// For work done for the server's first library, which is there from the start and stays: what a CD drive copies.
+    pub fn work_of_first(&self) -> Option<Asker> {
+        self.work_of(Id::from_raw(1))
+    }
+
+    /// Every library, the server's first one first.
+    pub async fn libraries(&self) -> Result<Vec<LibraryRow>> {
+        let rows: Vec<(i64, String, String)> =
+            sqlx::query_as("SELECT id, uuid, name FROM library ORDER BY id").fetch_all(self.reader()).await?;
+        rows.into_iter()
+            .map(|(id, uuid, name)| {
+                Ok(LibraryRow { id: Id::from_raw(id), uid: crate::browse::uid_of("library", uuid)?, name })
+            })
+            .collect()
+    }
+
+    /// Said before a second library is there for anybody: never a moment in which two are read as one.
+    fn keep_apart(&self) {
+        self.several.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Store {
+    /// The folders of the library `dir` is in: a file that left one may be in another.
+    pub async fn dirs_beside(&self, dir: LibraryDirId) -> Result<Vec<LibraryDirRow>> {
+        let beside: Vec<i64> = sqlx::query_scalar(
+            "SELECT o.id FROM library_dir d JOIN library_dir o ON o.library_id IS d.library_id AND o.id <> d.id WHERE d.id = ?",
+        )
+        .bind(dir.raw())
+        .fetch_all(self.reader())
+        .await?;
+        Ok(self.library_dirs().await?.into_iter().filter(|d| beside.contains(&d.id.raw())).collect())
+    }
+}
+
+impl WriteTx {
+    /// The library this is written for: the one it is kept to here, or the first.
+    pub(crate) async fn library(&mut self) -> Result<LibraryId> {
+        if let Some(library) = current() {
+            return Ok(library);
+        }
+        Ok(Id::from_raw(sqlx::query_scalar("SELECT min(id) FROM library").fetch_one(self.conn()).await?))
+    }
+
+    /// The library `user` adds to.
+    pub(crate) async fn library_of(&mut self, user: UserId) -> Result<LibraryId> {
+        let id = sqlx::query_scalar(
+            "SELECT coalesce((SELECT library_id FROM user WHERE id = ?), (SELECT min(id) FROM library))",
+        )
+        .bind(user.raw())
+        .fetch_one(self.conn())
+        .await?;
+        Ok(Id::from_raw(id))
+    }
+
+    /// Refuse a folder that lies in another library's, or around one: its files would be in both.
+    pub(crate) async fn not_in_anothers(&mut self, library: LibraryId, path: &str) -> Result<()> {
+        let others: Vec<String> =
+            sqlx::query_scalar("SELECT path FROM library_dir WHERE library_id IS NOT NULL AND library_id <> ?")
+                .bind(library.raw())
+                .fetch_all(self.conn())
+                .await?;
+        let path = Path::new(path);
+        match others.iter().find(|o| path.starts_with(o) || Path::new(o).starts_with(path)) {
+            Some(other) => Err(StoreError::Refused(format!("`{other}` belongs to another library"))),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

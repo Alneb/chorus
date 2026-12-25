@@ -30,7 +30,7 @@
         {#if drive.tell !== undefined}<p><a href={drive.tell} target="_blank" rel="noreferrer">Name this CD on MusicBrainz</a></p>{/if}
       </div>
       <button type="button" class="go" onclick={() => { notices.attempt(drive.play()); }}><Icon name="play" fill />Play</button>
-      {#if drive.copying === null && curation.allowed && !drive.copied}
+      {#if drive.copying === null && curation.adds && !drive.copied}
         <button type="button" class="quiet" title="Copy it into the library" onclick={() => { notices.attempt(copy()); }}>Copy</button>
       {/if}
       <button type="button" class="quiet" aria-expanded={open} onclick={() => { open = !open; }}>Songs</button>

@@ -47,6 +47,26 @@ impl Store {
         Ok(out)
     }
 
+    /// [`Self::server_settings`], with the folder and the names of the downloads of the library reads are kept to here.
+    /// The server's own are the first library's; one that sets no names has the server's.
+    pub async fn library_settings(&self) -> Result<ServerSettings> {
+        let mut out = self.server_settings().await?;
+        let Some(library) = crate::current_library() else { return Ok(out) };
+        let own: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT download_dir, download_pattern FROM library WHERE id = ? AND id <> (SELECT min(id) FROM library)",
+        )
+        .bind(library.raw())
+        .fetch_optional(self.reader())
+        .await?;
+        if let Some((dir, pattern)) = own {
+            out.download_dir = dir;
+            if let Some(pattern) = pattern {
+                fill(&mut out, ServerSettingKey::DownloadPattern.as_str(), &json!(pattern).to_string())?;
+            }
+        }
+        Ok(out)
+    }
+
     /// The settings held by the flags of the last `chorusd serve` start.
     pub async fn server_setting_locks(&self) -> Result<Vec<SettingLock>> {
         let rows = sqlx::query_scalar!(r#"SELECT lock AS "lock!: String" FROM server_setting_lock ORDER BY lock"#)

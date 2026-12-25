@@ -62,6 +62,9 @@ pub enum Review {}
 /// A user's rule for which copy plays (`copy_rule`, design/COPY-RULES.md).
 #[derive(Debug)]
 pub enum CopyRule {}
+/// A library: whose music a folder holds (`library`).
+#[derive(Debug)]
+pub enum Library {}
 /// A library directory (`library_dir`): a folder chorus scans.
 #[derive(Debug)]
 pub enum LibraryDir {}
@@ -106,6 +109,7 @@ entities!(
     Event,
     Review,
     CopyRule,
+    Library,
     LibraryDir,
     ScrobbleAccount,
     ImportJob,

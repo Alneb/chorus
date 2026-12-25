@@ -99,6 +99,13 @@ const NO_COMMAND: &[(&str, &str)] = &[
         "the Server page's live preview while typing; `chorusd settings set download_pattern` checks the pattern",
     ),
     ("set_lastfm_app", "admin is browser-only"),
+    // A running server keeps people apart from the moment it makes the second library: one made beside it, by another
+    // process, would show everybody everything until the next start.
+    ("admin_libraries", "the running server makes them"),
+    ("admin_add_library", "the running server keeps people apart from then on"),
+    ("admin_set_library", "goes with `admin_add_library`"),
+    ("admin_remove_library", "goes with `admin_add_library`"),
+    ("admin_use_library", "goes with `admin_add_library`"),
     ("admin_extractor_set_cookies", "the file comes from the browser it was exported in"),
     ("admin_extractor_remove_cookies", "goes with `admin_extractor_set_cookies`"),
 ];

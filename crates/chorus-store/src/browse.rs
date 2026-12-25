@@ -531,13 +531,19 @@ impl Store {
         Ok(self.track_rows(&[id.raw()]).await?.into_iter().next())
     }
 
-    /// One page of every track, by id (what Subsonic clients sync with an empty `search3`).
+    /// One page of every track, by id (what Subsonic clients sync with an empty `search3`). A song's place on an
+    /// album that only another library has isn't one of them [G-041]: here it has no copy.
     pub async fn tracks_page(&self, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
         let (limit, offset) = (i64::from(limit), i64::from(offset));
-        let ids =
-            sqlx::query_scalar!(r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?1 OFFSET ?2"#, limit, offset)
-                .fetch_all(self.reader())
-                .await?;
+        let ids = sqlx::query_scalar!(
+            r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
+               WHERE rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id))
+               ORDER BY t.id LIMIT ?1 OFFSET ?2"#,
+            limit,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
         self.track_rows(&ids).await
     }
 
@@ -577,7 +583,8 @@ impl Store {
         let limit = i64::from(limit);
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
-               WHERE t.id > ?1 AND rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?2"#,
+               WHERE t.id > ?1 AND rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id))
+               ORDER BY t.id LIMIT ?2"#,
             after,
             limit
         )

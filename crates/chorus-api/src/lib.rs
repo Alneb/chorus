@@ -29,11 +29,13 @@ pub mod extract;
 mod feeds;
 pub mod found;
 mod genres;
+mod guest_albums;
 mod guests;
 mod heard;
 pub mod imports;
 mod info;
 mod labels;
+mod libraries;
 pub mod library;
 mod library_dirs;
 pub mod likes;
@@ -67,6 +69,7 @@ pub mod sync;
 mod tag_writes;
 #[cfg(feature = "test-util")]
 pub mod testutil;
+mod uploads;
 mod wanted;
 pub mod whole;
 
@@ -75,7 +78,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -83,7 +86,7 @@ use axum::routing::get;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::scope::{RequiredScope, Scope, presets};
-use chorus_services::model::{DeviceRow, Says, UserRow};
+use chorus_services::model::{DeviceRow, Reached, Says, UserRow};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
@@ -94,6 +97,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::mode::Deployment;
+use crate::service_call::service_err;
 
 /// The session cookie's name. `__Host-` (when secure) pins it to this host, path `/`, HTTPS only.
 const COOKIE_SECURE: &str = "__Host-chorus_session";
@@ -138,6 +142,8 @@ pub struct ApiState {
     pub discover: chorus_services::discover::Discover,
     /// Lists in the orders that are worked out rather than read from an index (year, length, plays, stars).
     pub lists: chorus_services::listing::Lists,
+    /// Music people send into their libraries.
+    pub uploads: chorus_services::uploads::Uploads,
     /// What the server does by itself, and how each job last went.
     pub background: chorus_services::background::Background,
 }
@@ -378,6 +384,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(whole::album_info))
         .routes(routes!(whole::find))
         .routes(routes!(whole::save_album))
+        .routes(routes!(guest_albums::list, guest_albums::add, guest_albums::remove))
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))
@@ -434,6 +441,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discs::look))
         .routes(routes!(discs::copy))
         .routes(routes!(discs::copy_song))
+        .routes(routes!(uploads::begin))
+        .routes(routes!(uploads::send, uploads::give_up))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
         .routes(routes!(status::background))
@@ -448,6 +457,9 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::restore_user))
         .routes(routes!(accounts::all_devices))
         .routes(routes!(accounts::admin_revoke_device))
+        .routes(routes!(libraries::list, libraries::add))
+        .routes(routes!(libraries::set, libraries::remove))
+        .routes(routes!(libraries::give))
         .routes(routes!(library_dirs::list, library_dirs::add))
         .routes(routes!(library_dirs::set, library_dirs::remove))
         .routes(routes!(sinks::list))
@@ -504,9 +516,67 @@ pub fn router(state: Arc<ApiState>) -> Router {
         let json = json.clone();
         async move { ([(header::CONTENT_TYPE, "application/json")], json) }
     });
-    let router = router.route("/api/openapi.json", spec_route).with_state(state);
+    let router = router
+        .route("/api/openapi.json", spec_route)
+        .layer(axum::middleware::from_fn_with_state(state.clone(), in_own_library))
+        .with_state(state);
     // What a batch reads from is this same router, without the means to batch again.
     router.clone().route_layer(axum::Extension(batch::Reads(router))).layer(axum::middleware::from_fn(own_pages_write))
+}
+
+/// Answer a request as its caller sees the server: with the files of their own library [G-041]. An administrator's
+/// pages about the server itself (`/api/admin/`) are about all of it.
+async fn in_own_library(
+    axum::extract::State(state): axum::extract::State<Arc<ApiState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if !state.svc().keeps_apart() || req.uri().path().starts_with("/api/admin/") {
+        return next.run(req).await;
+    }
+    let (parts, body) = req.into_parts();
+    // A signed address is its signer's, whoever's browser asks; whether the signature is right is the route's to say.
+    let who = match media::signer_of(&state, &parts.uri).await {
+        Ok(Some(user)) => Ok(user),
+        Ok(None) => caller(&parts, &state).await.map(|p| p.user().id),
+        Err(e) => Err(e),
+    };
+    let mirrored = parts.headers.contains_key(chorus_wire::sync::KEEPS).then(|| document(parts.uri.path())).flatten();
+    let req = axum::extract::Request::from_parts(parts, body);
+    match who {
+        Ok(user) => {
+            let answer = async {
+                match mirrored {
+                    Some((kind, uid)) if !state.svc().catalog().told_of_uid(kind, uid).await? => {
+                        Ok(ApiError::NotFound("document").into_response())
+                    }
+                    _ => Ok(next.run(req).await),
+                }
+            };
+            state
+                .svc()
+                .as_seen_by(user, answer)
+                .await
+                .and_then(|r| r)
+                .unwrap_or_else(|e| service_err(e).into_response())
+        }
+        // Nobody: the handler says what is open to them (signing in).
+        Err(ApiError::Unauthenticated) => next.run(req).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+/// The catalogue document `path` is of: `/api/library/recordings/{id}` and what is under it.
+fn document(path: &str) -> Option<(Reached, uuid::Uuid)> {
+    let mut parts = path.strip_prefix("/api/library/")?.split('/');
+    let kind = match parts.next()? {
+        "release-groups" => Reached::ReleaseGroup,
+        "releases" => Reached::Release,
+        "recordings" => Reached::Recording,
+        "artists" => Reached::Artist,
+        _ => return None,
+    };
+    Some((kind, parts.next()?.parse().ok()?))
 }
 
 /// Refuse a change that a browser says another site's page asks for. The browser adds the session by
@@ -552,19 +622,43 @@ impl Principal {
     /// [`Self::allows`], for guests too.
     fn holds(&self, scope: Scope) -> bool {
         let user = self.user();
-        let carried = match self {
-            Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
-            // Admin on a device only when granted (asked for at sign-in, or set from a browser),
-            // and only while its user is an admin (below). The owner, 2026-12-13, replacing
-            // session 007's "admin is browser-only": "admin in apps too".
-            Self::Device(d) => d.carries(scope),
-        };
-        carried
+        self.carries(scope)
             && match scope {
                 Scope::Admin => user.is_admin,
                 Scope::Curate => user.curates(),
                 Scope::Library | Scope::Stream | Scope::Playlists | Scope::Scrobble | Scope::Capture => true,
             }
+    }
+
+    /// The credential has `scope`, whatever its user may do.
+    fn carries(&self, scope: Scope) -> bool {
+        match self {
+            Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
+            // Admin on a device only when granted (asked for at sign-in, or set from a browser),
+            // and only while its user is an admin (below). The owner, 2026-12-13, replacing
+            // session 007's "admin is browser-only": "admin in apps too".
+            Self::Device(d) => d.carries(scope),
+        }
+    }
+
+    /// May they put songs in the library as files? Who curates may, and who has a library of their own: that adds
+    /// nothing to anybody else's.
+    fn adds(&self, state: &ApiState) -> bool {
+        let own = state.svc().library_here() > 0;
+        !self.user().standing.is_guest() && self.carries(Scope::Curate) && (own || self.user().curates())
+    }
+}
+
+/// A request by somebody who may put songs in the library as files ([`Principal::adds`]).
+#[derive(Debug)]
+pub(crate) struct Adder(pub Principal);
+
+impl FromRequestParts<Arc<ApiState>> for Adder {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
+        let who = caller(parts, state).await?;
+        if who.adds(state) { Ok(Self(who)) } else { Err(ApiError::Forbidden(Scope::Curate)) }
     }
 }
 
@@ -831,12 +925,13 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
 #[utoipa::path(get, path = "/api/me", tag = "auth",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Me), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-async fn me(auth: Open<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
+async fn me(auth: Open<chorus_domain::scope::LibraryScope>, State(state): State<Arc<ApiState>>) -> axum::Json<Me> {
     let p = &auth.principal;
     axum::Json(Me {
         user: p.user().name.clone(),
         admin: p.user().is_admin,
         curate: p.allows(Scope::Curate),
+        adds: p.adds(&state),
         manage: p.allows(Scope::Admin),
         standing: p.user().standing,
         via: match p {

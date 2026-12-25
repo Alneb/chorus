@@ -18,6 +18,10 @@ pub struct AskDownloads {
     /// What the files are made as; left out: the server's setting when their turn comes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<DownloadFormat>,
+    /// The library they go into, for an administrator who gives somebody songs; left out: one's own. A file another
+    /// library has is copied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<chorus_domain::id::LibraryUid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,7 +149,7 @@ pub struct DownloadsDto {
     /// What a download is made as when it doesn't say.
     #[serde(default)]
     pub format: DownloadFormat,
-    /// Free where the files go.
+    /// Free where the files go, or left of what the library may take where that is less.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_bytes: Option<u64>,
     /// How long a song takes, by the last that came; left out until there were a few.

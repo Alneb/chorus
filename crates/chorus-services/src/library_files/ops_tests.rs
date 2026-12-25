@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use chorus_domain::id::UserId;
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::path::LibRoot;
+use chorus_domain::path_rules::PathRules;
 use chorus_domain::settings::{LibraryWrites, ServerSettingsPatch};
 use chorus_domain::split::NamePart;
 use chorus_domain::tags::{TagField, TagSet};
 use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
-use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
+use chorus_store::{Actor, Edit, FileScope, ListScope, Store, TrackOrder, TrackRow};
 use lofty::picture::PictureType;
 
 use super::covers::{Cover, Shelf};
@@ -480,4 +481,76 @@ async fn a_file_of_several_songs_is_never_written_to() {
     let [row] = held(&b.store, &[FileScope::Everything], &[TagField::Title]).await.unwrap().try_into().unwrap();
     assert!(row.note.unwrap().contains("several songs"), "nor offered in the table");
     assert!(std::fs::read(&b.file).unwrap() == was, "untouched");
+}
+
+/// The same song in two libraries [G-041]: new tags and a new place in one leave the other's file as it is.
+#[tokio::test]
+async fn what_is_done_in_one_library_leaves_the_file_of_another() {
+    let Some(b) = Bench::new().await else { return };
+    let theirs = b.root.with_file_name("bens");
+    std::fs::create_dir_all(theirs.join("Burial")).unwrap();
+    let same = theirs.join("Burial/one.flac");
+    std::fs::copy(&b.file, &same).unwrap();
+    let was = std::fs::read(&same).unwrap();
+    let library = b.store.add_library("Ben's").await.unwrap();
+    let mut tx = b.store.write().await.unwrap();
+    tx.add_dir_of(Some(library), theirs.to_str().unwrap(), "Ben").await.unwrap();
+    let ben = tx.create_user(&UserName::parse("ben").unwrap(), false).await.unwrap();
+    assert!(tx.use_library(ben, library).await.unwrap());
+    tx.commit().await.unwrap();
+    let both = async || {
+        b.scan().await;
+        Scanner::new(b.store.clone(), LibRoot::new(&theirs).unwrap()).scan().await.unwrap();
+    };
+    both().await;
+
+    let ann = b.store.asker(b.user).await.unwrap();
+    assert!(ann.is_some(), "there are two libraries now");
+    chorus_store::within(ann, async {
+        let p = b.renamed("Archangel").await;
+        assert_eq!(p.counts.planned, 1, "her file alone");
+        assert_eq!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
+    })
+    .await;
+    // A written file is moved once it was read again; `{root}` is the folder at the top, "Burial".
+    both().await;
+    chorus_store::within(ann, async {
+        let rules = PathRules::parse("when always:\n  path {root}/Sorted/{title}\n").unwrap();
+        let p = super::moves::plan(&b.store, b.user, &[], &rules).await.unwrap();
+        assert_eq!(p.counts.planned, 1);
+        assert_eq!(super::moves::apply(&b.store, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
+    })
+    .await;
+    assert!(!b.file.exists() && b.root.join("Burial/Sorted/Archangel.flac").exists());
+    assert_eq!(std::fs::read(&same).unwrap(), was);
+
+    // Another song, so that her folder isn't empty afterwards, as a disk that isn't there.
+    let sorted = b.root.join("Burial/Sorted/Archangel.flac");
+    let two = b.root.join("Burial/Sorted/two.flac");
+    std::fs::copy(&sorted, &two).unwrap();
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set(TagField::Title, &["Other".to_owned()]).unwrap();
+    tags.save(&two).unwrap();
+    both().await;
+    let has = async |user| {
+        let asker = b.store.asker(user).await.unwrap();
+        chorus_store::within(asker, async {
+            let n = b.store.tracks_page(10, 0).await.unwrap().len();
+            for order in [TrackOrder::Newest, TrackOrder::ByTitle, TrackOrder::ByArtist] {
+                assert_eq!(b.store.tracks_ordered(order, 10, 0).await.unwrap().len(), n, "{order:?}");
+            }
+            assert_eq!(b.store.tracks_after(0, 10).await.unwrap().items.len(), n);
+            assert_eq!(b.store.song_facts(&ListScope::default()).await.unwrap().len(), n);
+            n
+        })
+        .await
+    };
+    // The song they share is on an album of hers and one of his: each is told of their own.
+    assert_eq!((has(b.user).await, has(ben).await), (2, 1));
+
+    // Hers goes for good; his is still his song.
+    std::fs::remove_file(&sorted).unwrap();
+    both().await;
+    assert_eq!((has(b.user).await, has(ben).await), (1, 1));
+    assert_eq!(std::fs::read(&same).unwrap(), was);
 }

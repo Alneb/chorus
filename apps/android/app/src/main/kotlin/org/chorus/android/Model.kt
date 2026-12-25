@@ -116,6 +116,8 @@ private const val GUEST = "guest account"
 class Model(private val context: Context) : Listener {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   val core = Chorus(context.filesDir.path, "device", this)
+  /** This phone's own music on its way into the library. */
+  val uploads = Uploads(context, scope, core) { said.value = it }
 
   private val _entry = MutableStateFlow<Entry>(Entry.Starting)
   val entry: StateFlow<Entry> = _entry
@@ -237,6 +239,7 @@ class Model(private val context: Context) : Listener {
   private fun online(on: Boolean) {
     online = on
     core.online(on)
+    if (on) uploads.goOn()
   }
 
   /** What the phone said of its network before there was a core to hear it. */
@@ -255,6 +258,7 @@ class Model(private val context: Context) : Listener {
       }
       if (_entry.value is Entry.In) {
         network()
+        uploads.goOn()
         read()
         readGuest()
       }
@@ -285,6 +289,7 @@ class Model(private val context: Context) : Listener {
     // Whoever signs in next isn't let in at a login page as this person.
     if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
     core.signOut()
+    uploads.forget()
     readings.clear()
     _lists.value = Lists()
     _part.value = Portion(Where.ALL, Lists())
@@ -419,6 +424,16 @@ class Model(private val context: Context) : Listener {
     _player.value = Heard(player, SystemClock.elapsedRealtime())
   }
 
+  /** The app is on the screen. */
+  @Volatile private var open = false
+
+  /** It came to the screen, or left it. */
+  fun looked(at: Boolean) {
+    open = at
+    if (at) core.awake()
+    if (at && status.value.left > 0u) KeepJob.ask(context, open = true)
+  }
+
   override fun status(status: Status) {
     val before = _status.value
     _status.value = status
@@ -427,7 +442,7 @@ class Model(private val context: Context) : Listener {
       where.value = away ?: chosen.value
       scope.launch { readPart() }
     }
-    if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
+    if (before.left == 0u && status.left > 0u) KeepJob.ask(context, open)
     val what = awaited
     if (what != null && before.left > 0u && status.left == 0u) {
       awaited = null

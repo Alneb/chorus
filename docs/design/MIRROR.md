@@ -51,7 +51,7 @@ The mirror stores what the API returns: each answer is one JSON document, a row 
 | `queue`, `settings`, `copy_rules` | the queue, your settings and your rules for which copy plays |
 
 - **One mirror per server and user.** An answer that depends on who asks is stored as that user sees it.
-- **Every client has the full catalogue.** What you keep on a device decides only which music is stored.
+- **Every client has its person's full catalogue** ([SYNC](SYNC.md) says what that is with several libraries). What you keep on a device decides only which music is stored.
 - **URLs are stored without their signature.** Signatures expire. A client asks for a fresh URL when it plays, and a
   cover is found by the unsigned one.
 - **An upgrade copies only what it must.** The mirror remembers the shape of each kind, and fetches again only the kinds

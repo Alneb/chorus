@@ -50,6 +50,7 @@ has_uid!(
     chorus_domain::entity::Device => "device", false;
     chorus_domain::entity::Listen => "listen", false;
     chorus_domain::entity::CopyRule => "copy_rule", false;
+    chorus_domain::entity::Library => "library", false;
     chorus_domain::entity::LibraryDir => "library_dir", false;
     chorus_domain::entity::Genre => "genre", true;
 );

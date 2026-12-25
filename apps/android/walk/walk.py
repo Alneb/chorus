@@ -10,6 +10,8 @@ Exit 1 when a step failed or the app crashed.
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -19,6 +21,7 @@ from urllib.parse import urlsplit
 
 from gate import Gate
 from phone import APP, Missing, Phone
+from server import Admin
 
 Step = Callable[[Phone], None]
 STEPS: list[tuple[str, Step]] = []
@@ -151,6 +154,17 @@ def no_network(p: Phone) -> Iterator[None]:
         yield
     finally:
         p.shell("svc wifi enable; svc data enable")
+
+
+@contextmanager
+def no_server() -> Iterator[None]:
+    """Stopped as for an update, and started again (run.sh says how)."""
+    server = os.environ["WALK_SERVER"].split()
+    subprocess.run([server[0], "stop", "-t", "10", server[1]], check=True, capture_output=True, timeout=60)
+    try:
+        yield
+    finally:
+        subprocess.run([server[0], "start", server[1]], check=True, capture_output=True, timeout=60)
 
 
 @step
@@ -433,7 +447,11 @@ def a_playlist(p: Phone) -> None:
             look(p, "add-to-playlist")
             p.tap("New playlist")
             p.type("Name", "Walked")
+            # Each half said by itself: the name came into its field, and the question went.
+            p.see("Walked")
             p.tap("Make it")
+            p.gone("Make it")
+            look(p, "playlist-made")
         else:
             p.tap("Walked")
         home(p)
@@ -1006,6 +1024,57 @@ def the_network_goes_while_a_song_plays(p: Phone) -> None:
     on(p, asked, 30)
 
 
+def another(p: Phone, than: str, wait: float) -> str:
+    """Wait until a song other than this one sounds; which it is."""
+    until = time.monotonic() + wait
+    while (now := p.song()) == than or p.playing_at() is None:
+        if time.monotonic() > until:
+            raise Missing(f"nothing follows “{than}”: it is “{now}”, {'paused' if p.paused_at() is not None else 'not paused'}")
+        time.sleep(2)
+    return now
+
+
+@step
+def it_plays_on_with_the_screen_off(p: Phone) -> None:
+    """In a pocket, while Android saves what it can: one song after another, and none waits for the screen."""
+    play_album(p, "Long Road", "Morning")
+    song = p.song()
+    p.shell("dumpsys battery unplug; input keyevent 223")
+    try:
+        said = p.shell("dumpsys deviceidle force-idle")
+        if "idle mode" not in said or "Unable" in said:
+            raise Missing(f"the phone doesn't doze: {said.strip()}")
+        for _ in range(2):
+            # A song is a minute long.
+            song = another(p, song, 80)
+    finally:
+        p.shell("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent 224; wm dismiss-keyguard")
+    time.sleep(2)
+    look(p, "after-the-pocket")
+    on(p, song, 5)
+
+
+@step
+def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
+    """It is gone for a while. What is on the phone plays on, also the next songs, and the app finds the server again by
+    itself. (The songs of the album are fetched ahead: waiting for one that isn't here is not seen in this.)"""
+    play_album(p, "Bone Dry", "Morning")
+    with no_server():
+        time.sleep(5)
+        on(p, "Morning", 3)
+        p.shell("input keyevent 87")
+        time.sleep(1)
+        p.shell("input keyevent 87")
+        time.sleep(12)
+        look(p, "server-gone")
+        if p.paused_at() is not None:
+            raise Missing(f"without the server it stands paused at “{p.song()}”")
+    # It is asked for again every 30 s at the latest, and the server needs a moment to start.
+    p.gone("Your server doesn’t answer", 60)
+    look(p, "server-back")
+    playing(p)
+
+
 @step
 def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     """Android takes the memory back: opened again, the same song stands where it was."""
@@ -1018,6 +1087,7 @@ def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     p.see("Shuffle everything", 40)
     p.see("Signal")
     look(p, "after-the-kill")
+    p.button("Play")
     p.tap("Play", last=True)
     now = on(p, "Signal", 20)
     if now < at - 12_000:
@@ -1039,6 +1109,111 @@ def a_download_asked_for_without_a_network(p: Phone) -> None:
     p.gone("No network", 40)
     p.see("Kept on this phone", 90)
     look(p, "download-came")
+
+
+def upload_the_music_folder(p: Phone) -> None:
+    """In Android's own page of files, which opens where it was last."""
+    p.tap("Upload a folder")
+    until = time.monotonic() + 30
+    while True:
+        said = {n.says for n in p.nodes()}
+        use = next((s for s in said if s.lower() == "use this folder"), None)
+        if use and "Paper Birds" in said:
+            break
+        if time.monotonic() > until:
+            look(p, "upload-folder-FAILED")
+            raise Missing("the phone's Music folder doesn't open")
+        if use and "Music" in said:
+            p.tap("Music")
+        time.sleep(1)
+    look(p, "upload-folder")
+    p.tap(use)
+    # The button; the question above it begins with the same word.
+    p.tap("ALLOW" if any(n.says == "ALLOW" for n in p.settled()) else "Allow")
+
+
+@step
+def ones_own_music_goes_into_the_library(p: Phone) -> None:
+    """A folder of this phone; and once more without a network, where it waits and goes on by itself."""
+    p.shell("mkdir -p /sdcard/Music && cp -r '/data/local/tmp/Paper Birds' /sdcard/Music/")
+    library(p)
+    p.tap("Downloads")
+    p.tap("The server")
+    p.see("Upload a folder", 30)
+    look(p, "upload")
+    upload_the_music_folder(p)
+    p.see("2 songs added", 90)
+    look(p, "upload-done")
+    p.shell("cp -r /data/local/tmp/Kites /sdcard/Music/")
+    with no_network(p):
+        upload_the_music_folder(p)
+        p.see("Waiting for the server", 150)
+        look(p, "upload-waits")
+    p.see("1 song added", 200)
+    look(p, "upload-came")
+    album(p, "Paper Birds")
+    p.see("Crease")
+    look(p, "upload-album")
+
+
+def sign_out(p: Phone) -> None:
+    p.tap("Settings", last=True)
+    p.scroll_tap("Sign out")
+    p.tap("Sign out", last=True)
+    p.see("Server address")
+
+
+def not_told_of(p: Phone, *names: str) -> None:
+    said = [n.says for n in p.settled()]
+    if seen := [s for s in said if any(name in s for name in names)]:
+        raise Missing(f"another library's music is on the screen: {seen}")
+
+
+@step
+def everybody_has_their_own_library(p: Phone) -> None:
+    """A guest has none, a member one of their own, and nobody is told of another's. From here on the server has two."""
+    url = sys.argv[1]
+    admin = Admin(urlsplit(url).port or 80)
+    admin.person("gina", guest=True)
+    # The folder of own.sh: "Paper Birds" and "Kites", which the owner may have uploaded too.
+    admin.library("Ben's", "/own", admin.person("ben"))
+    sign_out(p)
+    sign_in(p, url, "gina", "Type the name of a song, an album or an artist.")
+    look(p, "guest")
+    look_for(p, "Harbour")
+    time.sleep(4)  # the server's own answer, and the streaming services' refusal
+    not_told_of(p, "Harbour Lights", "Second Wind")
+    look(p, "guest-search")
+    if "mInputShown=true" in p.shell("dumpsys input_method"):
+        p.back()  # the keyboard, which is over the tabs
+    p.tap("Library", last=True)
+    p.see("Save an album with its heart")
+    look(p, "guest-library")
+    p.tap("Settings", last=True)
+    p.see("Sound")
+    not_told_of(p, "Downloads")
+    look(p, "guest-settings")
+    sign_out(p)
+    sign_in(p, url, "ben", "Shuffle everything")
+    album(p, "Kites")
+    look(p, "own-album")
+    p.tap("String")
+    playing(p)
+    library(p)
+    p.tap("Albums")
+    p.see("Paper Birds")
+    not_told_of(p, "Bone Dry", "First Light", "Rust")
+    look(p, "own-library")
+    p.tap("Search", last=True)
+    look_for(p, "Lantern")
+    p.see("Not in your library.", 20)
+    not_told_of(p, "Marrow", "Tin Orchard")
+    look(p, "own-search")
+    home(p)
+    sign_out(p)
+    # With songs played, what is new begins below the screen.
+    sign_in(p, url, then="Shuffle everything")
+    album(p, "Bone Dry")
 
 
 @step
@@ -1116,29 +1291,36 @@ def taps_all_over(p: Phone) -> None:
                 raise Missing(f"series {seed}: " + " | ".join(said[at:].splitlines()[:6]))
 
 
-def sign_in(p: Phone, url: str) -> None:
+def sign_in(p: Phone, url: str, name: str = "owner", then: str = "Newly added") -> None:
+    """`then`: what the first page says."""
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
-    with_password(p)
-    # Later on, what was played stands above it.
-    p.see("Newly added", 40)
-    look(p, "home")
+    with_password(p, name, then)
+    look(p, "home" if name == "owner" else f"home-{name}")
 
 
-def with_password(p: Phone) -> None:
+def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything") -> None:
     p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
-    p.type("User name", "owner")
+    p.type("User name", name)
     look(p, "sign-in")
-    p.type("Password", "demo-password", last=True)
+    p.type("Password", "demo-password" if name == "owner" else f"{name}-password", last=True)
     p.tap("Sign in", last=True)
-    p.see("Shuffle everything", 40)
+    p.see(then, 40)
 
 
 def part(which: int, of: int) -> list[str]:
-    """The steps of one emulator of several, neighbours together: the folder step needs the playlist's."""
-    each = -(-len(STEPS) // of)
-    return [name for name, _ in STEPS[(which - 1) * each : which * each]]
+    """The steps of one emulator of several, neighbours together."""
+    names = [name for name, _ in STEPS]
+    each = -(-len(names) // of)
+    # The steps between these need the playlist the first of them makes.
+    first, last = names.index("a_playlist"), names.index("a_folder")
+
+    def cut(n: int) -> int:
+        at = min(n * each, len(names))
+        return first if first < at <= last else at
+
+    return names[cut(which - 1) : cut(which)]
 
 
 def main() -> int:
@@ -1158,7 +1340,7 @@ def main() -> int:
             if name not in ("sign_in", "taps_all_over"):
                 home(p)
             f(p)
-        except (Missing, TimeoutError, OSError, ValueError) as e:
+        except (Missing, TimeoutError, OSError, ValueError, subprocess.SubprocessError) as e:
             why = str(e) or type(e).__name__
             look(p, f"FAILED-{name}")
         if crash := p.crash():

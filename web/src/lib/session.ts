@@ -6,6 +6,9 @@ import { forgetLasting, lastingFor } from "./lasting";
 import { readStored, SEARCHED, writeStored } from "./stored";
 
 export type Me = Schemas["Me"];
+
+/** Whether they may put songs in the library; a server from before libraries of one's own says only who corrects it. */
+export const adds = (me: Me): boolean => me.adds ?? me.curate;
 export type AuthMethods = Schemas["AuthMethods"];
 
 /** What the page shows (or does) next. */
@@ -55,10 +58,10 @@ const LAST = "chorus.me";
 /** Who was signed in the last time. The app opens as them at once and without the server, which is asked
     all the same; a browser waits, as its session may be somebody else's by now. */
 export function lastSignedIn(): Me | undefined {
-  const { user, admin, curate, manage, standing, device } = readStored(LAST);
+  const { user, admin, curate, adds: own, manage, standing, device } = readStored(LAST);
   if (typeof user !== "string") return undefined;
   void lastingFor(user);
-  return { user, via: "device", admin: admin === true, curate: curate === true, manage: manage === true, standing: standing === "guest" ? "guest" : "member", device: typeof device === "string" ? device : null };
+  return { user, via: "device", admin: admin === true, curate: curate === true, adds: (own ?? curate) === true, manage: manage === true, standing: standing === "guest" ? "guest" : "member", device: typeof device === "string" ? device : null };
 }
 
 /** Find out who is signed in, or what to do about it; a login comes back to `returnTo`. */

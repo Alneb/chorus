@@ -15,10 +15,12 @@ use crate::mode::Deployment;
 /// providers; the search index is empty.
 pub fn state(db: Store, dir: &Path) -> ApiState {
     std::fs::create_dir_all(dir.join("lib")).unwrap();
+    let scans = chorus_services::scans::Scans::new(db.clone());
     ApiState {
         search: chorus_services::search::Search::empty(db.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(db.clone()),
-        scans: chorus_services::scans::Scans::new(db.clone()),
+        uploads: chorus_services::uploads::Uploads::new(db.clone(), scans.clone()),
+        scans,
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(db.clone()),
         store: db,

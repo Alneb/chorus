@@ -8,7 +8,8 @@ use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_store::{
-    AlbumPeople, ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, MediumRow, RecordingDetail,
+    AlbumPeople, ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, MediumRow, Reached,
+    RecordingDetail,
 };
 
 use crate::services::{area, pass};
@@ -44,5 +45,8 @@ impl Catalog<'_> {
         fn catalog_ids_after(kind: CatalogKind, after: i64, limit: u32, hidden: HiddenRows) -> Keyset<i64>;
         /// How many of `kind` that walk sees in all (a snapshot's progress total).
         fn catalog_count(kind: CatalogKind, hidden: HiddenRows) -> u32;
+        /// Those of these ids that whoever is asking may be told of, where there are several libraries [G-041].
+        fn told_of(kind: Reached, ids: Vec<i64>) -> Vec<i64>;
+        fn told_of_uid(kind: Reached, uid: uuid::Uuid) -> bool;
     }
 }

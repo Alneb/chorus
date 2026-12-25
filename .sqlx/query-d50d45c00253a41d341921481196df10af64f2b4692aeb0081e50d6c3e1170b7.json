@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.id > ?1 AND rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?2",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.id > ?1 AND rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id))\n               ORDER BY t.id LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "7a0fdae4efddf195b3cf5527a33c0408676e17a43ef373593a24b21e934f3cfb"
+  "hash": "d50d45c00253a41d341921481196df10af64f2b4692aeb0081e50d6c3e1170b7"
 }

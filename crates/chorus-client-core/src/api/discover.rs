@@ -89,6 +89,24 @@ impl Api {
         self.send(Method::POST, "api/discover/save", Some(&body)).await
     }
 
+    /// The albums a guest saved, the last one first.
+    pub async fn guest_albums(&self) -> Result<Vec<chorus_wire::whole::GuestAlbumDto>, Failure> {
+        self.send::<(), _>(Method::GET, "api/guest/albums", None).await
+    }
+
+    /// Save an album into a guest's own library (`at` as in [`Self::full_album`]).
+    pub async fn add_guest_album(&self, at: &str) -> Result<chorus_wire::whole::GuestAlbumDto, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.send(Method::POST, "api/guest/albums", Some(&body)).await
+    }
+
+    /// Take one out of it.
+    pub async fn remove_guest_album(&self, at: &str) -> Result<(), Failure> {
+        let mut url = self.at("api/guest/albums")?;
+        url.query_pairs_mut().append_pair("at", at);
+        self.call::<()>(Method::DELETE, url, None).await.map(drop)
+    }
+
     /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
     /// playlisted like any track [G-165]. Online only.
     pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
@@ -123,5 +141,28 @@ impl Api {
     ) -> Result<chorus_wire::discs::DiscSongHeard, Failure> {
         let path = format!("api/discs/copies/{copy}/songs/{number}?from={from}&errors={errors}");
         self.send_sound(&path, sound).await
+    }
+
+    /// Begin to send a file into the library; [`Self::send_upload`] sends its bytes. Online only.
+    pub async fn begin_upload(
+        &self,
+        new: &chorus_wire::uploads::NewUpload,
+    ) -> Result<chorus_wire::uploads::UploadDto, Failure> {
+        self.send(Method::POST, "api/uploads", Some(new)).await
+    }
+
+    /// The next piece of it: at most [`PIECE`](chorus_wire::uploads::PIECE) bytes, `from` on.
+    pub async fn send_upload(
+        &self,
+        id: i64,
+        from: u64,
+        bytes: Vec<u8>,
+    ) -> Result<chorus_wire::uploads::UploadDto, Failure> {
+        self.send_sound(&format!("api/uploads/{id}?from={from}"), bytes).await
+    }
+
+    /// Give it up; what is in the library already stays.
+    pub async fn give_up_upload(&self, id: i64) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/uploads/{id}"), None).await
     }
 }

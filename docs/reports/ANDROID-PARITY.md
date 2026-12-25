@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 71 done, 0 partial, 0 missing, of 71; and 39 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 73 done, 0 partial, 0 missing, of 73; and 40 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (71)
+## Done (73)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -36,8 +36,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Search the library — `search`
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`
+- Upload music from a computer or phone into one's library, with covers and lyrics — `begin_upload`, `send_upload`, `add`
 - Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
+- A guest's own library: albums they saved, songs they love, their artists — `guest_shelf`, `keep_guest_album`, `GuestLists`
 - Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
 - How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
 - The songs of the library an artist is named on that stand on other people's albums — `also_on`
@@ -85,7 +87,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (39)
+## Left to the web (40)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -125,4 +127,5 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) (administration stays on the web)
 - What the server does by itself: each job, how it last went, run it now, stop it (admin) (administration stays on the web)
 - Server settings, with undo (admin) (administration stays on the web)
+- Libraries, one's own for a person (admin) (administration stays on the web)
 - Library folders (admin) (administration stays on the web)

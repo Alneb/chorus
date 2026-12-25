@@ -12,10 +12,10 @@ const streams = (t: Track): boolean => t.streamed !== null && t.streamed !== und
 
 /** Those of these songs somebody could own: streamed, not here as a file, and not on their way already. */
 export const ownable = (tracks: readonly Track[]): Track[] =>
-  curation.allowed && !downloading.readOnly ? tracks.filter((t) => streams(t) && !downloading.going.has(t.recording) && !downloading.came.has(t.recording)) : [];
+  curation.adds && !downloading.readOnly ? tracks.filter((t) => streams(t) && !downloading.going.has(t.recording) && !downloading.came.has(t.recording)) : [];
 
 /** Whether one of these songs is on its way into the library. */
-export const coming = (tracks: readonly Track[]): boolean => curation.allowed && tracks.some((t) => streams(t) && downloading.going.has(t.recording));
+export const coming = (tracks: readonly Track[]): boolean => curation.adds && tracks.some((t) => streams(t) && downloading.going.has(t.recording));
 
 /** Ask for these songs' files, made as `format` (left out: the server's setting). How many weren't on their way. */
 export async function ask(tracks: readonly Track[], format?: Format): Promise<number> {

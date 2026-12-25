@@ -85,7 +85,7 @@ impl Folder {
     }
 
     /// `file`, written in this folder, as a scan will name it, and where its sound is from.
-    pub(super) fn filed(&self, file: &Path, service: Service) -> Result<FiledAt, Trouble> {
+    pub(super) fn filed(&self, file: &Path, service: Option<Service>) -> Result<FiledAt, Trouble> {
         let file = self.named(file)?;
         let path = self.library.join(&file).to_string_lossy().into_owned();
         Ok(FiledAt { dir: self.dir, file, path, service })
@@ -303,7 +303,7 @@ mod tests {
         symlink(music.path(), &link).unwrap();
         let through = folder(&[dir(&link, true)], None).unwrap();
         let file = through.make(Path::new("A/B")).unwrap().path().join("1.opus");
-        let at = through.filed(&file, Service::YouTube).unwrap();
+        let at = through.filed(&file, Some(Service::YouTube)).unwrap();
         assert_eq!(at.file.as_path(), Path::new("A/B/1.opus"));
         assert_eq!(Path::new(&at.path), link.join("A/B/1.opus"));
     }

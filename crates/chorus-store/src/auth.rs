@@ -298,6 +298,7 @@ impl WriteTx {
         if done == 1 {
             // Their devices ask again, and hear that they may hold something else now.
             self.record(Change::Settings { user });
+            self.carry_guest_albums(user).await?;
             return Ok(true);
         }
         let there = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM user WHERE id = ?"#, u)

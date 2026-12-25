@@ -19,15 +19,16 @@ pub use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, Credited, KnownRelea
 pub use chorus_store::KnownArtist;
 // accounts
 pub use chorus_store::{
-    DeviceRow, Disabled, Followed, GuestTrack, PasswordRow, Says, SessionMethod, SessionRow, UserRow, UserSummary,
+    DeviceRow, Disabled, Followed, GuestAlbum, GuestTrack, PasswordRow, Says, SessionMethod, SessionRow, UserRow,
+    UserSummary,
 };
 // catalogue
 pub use chorus_store::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
-    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow, VersionHere,
+    EditionTrackRow, GroupRow, MediumRow, Reached, RecordingDetail, RelationRow, RoleRow, VersionHere,
 };
 // settings and the journal's actor
-pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
+pub use chorus_store::{Actor, LibraryDirRow, LibraryOverview, Removed, SettingEvent};
 // tags written into files
 pub use chorus_store::{FileScope, OpItem, OpRow};
 // curation and edits

@@ -324,7 +324,7 @@ impl Scanner {
         let unseen = known.keys().filter(|k| unread.iter().any(|place| walk::is_in(k, place)));
         let there: HashSet<String> = found.iter().map(|f| &f.key).chain(unseen).cloned().collect();
         let mut lost = Lost::new(self.store.vanished_files(dir, &there).await?);
-        for other in self.store.library_dirs().await?.into_iter().filter(|d| d.id != dir) {
+        for other in self.store.dirs_beside(dir).await? {
             lost.or_from(Path::new(&other.path), self.store.vanished_files(other.id, &HashSet::new()).await?);
         }
         Ok(lost)

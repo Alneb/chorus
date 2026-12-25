@@ -87,9 +87,31 @@ fn hash(path: &Path) -> std::io::Result<blake3::Hash> {
     Ok(h.finalize())
 }
 
+/// Whether two files are the same to the last byte.
+pub(crate) fn is_same(a: &Path, b: &Path) -> std::io::Result<bool> {
+    Ok(std::fs::metadata(a)?.len() == std::fs::metadata(b)?.len() && hash(a)? == hash(b)?)
+}
+
 /// Make a new name in the folder of `path` last through a power cut.
 pub(crate) fn keep_name(path: &Path) -> std::io::Result<()> {
     path.parent().map_or(Ok(()), |dir| std::fs::File::open(dir)?.sync_all())
+}
+
+/// Copy `from` as the new file `to`, sharing its space where the disk can. Whether it does.
+pub(crate) fn copy_sharing(from: &Path, to: &Path) -> std::io::Result<bool> {
+    let source = std::fs::File::open(from)?;
+    let meta = source.metadata()?;
+    let copy = std::fs::File::create(to)?;
+    // Another disk, or one that can't.
+    let shares = rustix::fs::ioctl_ficlone(&copy, &source).is_ok();
+    if !shares {
+        if to.parent().is_some_and(|folder| !has_room(folder, meta.len())) {
+            return Err(ErrorKind::StorageFull.into());
+        }
+        std::io::copy(&mut &source, &mut &copy)?;
+    }
+    copy.set_modified(meta.modified()?)?;
+    Ok(shares)
 }
 
 /// To another disk: copied (as `copy` until it is whole), read back and compared, and its name made

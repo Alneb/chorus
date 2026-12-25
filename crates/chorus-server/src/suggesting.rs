@@ -81,10 +81,9 @@ fn picturing(api: Arc<ApiState>) -> Job {
             let now = chorus_services::scrobble::now();
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
             for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
-                let recommend = api.svc().recommend();
-                let artists =
-                    recommend.artists_to_try(api.ports.radio.map.as_ref(), u.user.id, now, ARTISTS_SHOWN).await?;
-                whole.picture_artists(&artists).await;
+                let (recommend, map) = (api.svc().recommend(), api.ports.radio.map.as_ref());
+                let theirs = recommend.artists_to_try(map, u.user.id, now, ARTISTS_SHOWN);
+                whole.picture_artists(&api.svc().as_seen_by(u.user.id, theirs).await??).await;
             }
             Ok(false)
         }
@@ -156,10 +155,13 @@ async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Lists)>
             },
         };
         let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
-        // First, as the day counts as done once the new ones are kept.
-        recommend.prepare_coming(&whole, u.user.id, now, &fresh.to_come).await?;
-        api.svc().wanted().new_albums(u.user.id, &fresh.out).await?;
-        recommend.prepare_releases(&whole, u.user.id, now, &fresh.out).await?;
+        let theirs = async {
+            // First, as the day counts as done once the new ones are kept.
+            recommend.prepare_coming(&whole, u.user.id, now, &fresh.to_come).await?;
+            api.svc().wanted().new_albums(u.user.id, &fresh.out).await?;
+            recommend.prepare_releases(&whole, u.user.id, now, &fresh.out).await
+        };
+        api.svc().as_seen_by(u.user.id, Box::pin(theirs)).await??;
     }
     Ok(())
 }
@@ -177,24 +179,29 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 }
 
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
-    let now = chorus_services::scrobble::now();
-    let recommend = api.svc().recommend();
     // A guest has no Discover page.
     for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
-        let user = u.user.id;
-        if !recommend.is_prepared(user, SuggestionKind::Artist, now).await? {
-            recommend.prepare_artists(api.ports.radio.map.as_ref(), user, now).await?;
-        }
-        // Before the albums, each of whose artists waits for MusicBrainz: with that out of reach the songs came
-        // most of an hour later.
-        if !recommend.is_prepared(user, SuggestionKind::Song, now).await? {
-            // One person's refused token is no reason to skip the others.
-            tell(failing, user, songs(api, sealer, user, now).await, now);
-        }
-        if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
-            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
-            recommend.prepare_albums(&whole, user, now).await?;
-        }
+        api.svc().as_seen_by(u.user.id, Box::pin(suggest(api, sealer, failing, u.user.id))).await??;
+    }
+    Ok(())
+}
+
+/// What one person is suggested today.
+async fn suggest(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>, user: UserId) -> anyhow::Result<()> {
+    let now = chorus_services::scrobble::now();
+    let recommend = api.svc().recommend();
+    if !recommend.is_prepared(user, SuggestionKind::Artist, now).await? {
+        recommend.prepare_artists(api.ports.radio.map.as_ref(), user, now).await?;
+    }
+    // Before the albums, each of whose artists waits for MusicBrainz: with that out of reach the songs came
+    // most of an hour later.
+    if !recommend.is_prepared(user, SuggestionKind::Song, now).await? {
+        // One person's refused token is no reason to skip the others.
+        tell(failing, user, songs(api, sealer, user, now).await, now);
+    }
+    if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
+        let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+        recommend.prepare_albums(&whole, user, now).await?;
     }
     Ok(())
 }

@@ -14,14 +14,15 @@ work=$(mktemp -d)
 cleanup() {
   "$engine" logs "$name" > "$here/shots/server.log" 2>&1 || true
   "$engine" rm -f "$name" > /dev/null 2>&1 || true
-  "$engine" run --rm -v "$work:/work" --security-opt label=disable --user 0 --entrypoint rm "$image" -rf /work/data /work/music > /dev/null 2>&1 || true
+  "$engine" run --rm -v "$work:/work" --security-opt label=disable --user 0 --entrypoint rm "$image" -rf /work/data /work/music /work/own > /dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
-mkdir -p "$work/music" "$work/data" "$here/shots"
-chmod 777 "$work" "$work/music" "$work/data"
+mkdir -p "$work/music" "$work/data" "$work/own" "$here/shots"
+chmod 777 "$work" "$work/music" "$work/data" "$work/own"
 run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
 "${run[@]}" --rm -v "$here/library.sh:/library.sh:ro" --entrypoint sh "$image" /library.sh /music
+"${run[@]}" --rm -v "$here/own.sh:/own.sh:ro" -v "$work/own:/own" --entrypoint sh "$image" /own.sh /own
 "${run[@]}" --rm --entrypoint chorusd "$image" user add owner --admin > /dev/null
 echo demo-password | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd owner --password-stdin > /dev/null
 # Some plays of long ago, of songs that aren't here: the history has something to look through, the other pages don't change.
@@ -34,7 +35,7 @@ done > "$work/plays.jsonl"
 # A small map of music (docs/design/RADIO.md), so that a radio is one: everybody of the library, and one more band.
 python3 "$here/../../../docs/scripts/small-map.py" "$work/map.db" "Harbour Lights" "The Quiet Mile" 東京カーブ Marrow "Tin Orchard" "Glass Ferry"
 chmod 644 "$work/map.db"
-"${run[@]}" -d --name "$name" -v "$work/map.db:/map.db:ro" -e CHORUS_MUSIC_MAP=/map.db -p "127.0.0.1:$port:4533" \
+"${run[@]}" -d --name "$name" -v "$work/own:/own" -v "$work/map.db:/map.db:ro" -e CHORUS_MUSIC_MAP=/map.db -p "127.0.0.1:$port:4533" \
   -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://10.0.2.2:$port" \
   -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false -e CHORUS_GENIUS=false \
   -e CHORUS_DISCOVER=false "$image" > /dev/null
@@ -51,4 +52,7 @@ adb shell settings put secure show_ime_with_hard_keyboard 0
 adb uninstall org.chorus.android.debug > /dev/null 2>&1 || true
 adb install "$apk"
 adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATIONS || true
+for album in "Paper Birds" Kites; do adb push "$work/own/$album" /data/local/tmp/; done
+# What stops and starts the server, for the step in which it is updated.
+export WALK_SERVER="$engine $name"
 python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"

@@ -11,6 +11,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::scope::Scope;
 use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover};
+use chorus_store::GuestAlbum;
 use chorus_store::testutil::{add_file, file, store};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -23,8 +24,9 @@ use crate::scopes::{self, Cred};
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs, albums and artists at the providers and playing them, their own
 /// playlists, loves, queue, history and players, and what changed in those.
-const OPEN: [&str; 66] = [
+const OPEN: [&str; 69] = [
     "DELETE /api/exclusions/recording/00000000-0000-4000-8000-000000000001",
+    "DELETE /api/guest/albums",
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
@@ -40,6 +42,7 @@ const OPEN: [&str; 66] = [
     "GET /api/discover/search",
     "GET /api/events",
     "GET /api/exclusions",
+    "GET /api/guest/albums",
     "GET /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/look-up",
@@ -72,6 +75,7 @@ const OPEN: [&str; 66] = [
     "POST /api/device/sign-out",
     "POST /api/discover/find",
     "POST /api/discover/materialise",
+    "POST /api/guest/albums",
     "POST /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics/fetch",
     "POST /api/playlist-folders",
     "POST /api/playlists",
@@ -156,6 +160,41 @@ async fn a_member_becomes_a_guest_and_back_and_never_with_rights_over_the_librar
     assert_eq!(call(&admin, "POST", "/api/admin/users", new("both", true)).await.0, StatusCode::BAD_REQUEST);
     let (_, all) = call(&admin, "GET", "/api/admin/users", None).await;
     assert!(!all.to_string().contains("both"), "refused, so nobody was made: {all}");
+}
+
+#[tokio::test]
+async fn two_guests_never_see_each_others_albums() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let mut guests = Vec::new();
+    for name in ["ann", "ben"] {
+        let guest = tx.create_user(&UserName::parse(name).unwrap(), false).await.unwrap();
+        tx.set_guest(guest, true).await.unwrap();
+        guests.push(guest);
+    }
+    let album = |title: &str| GuestAlbum {
+        at: "ytmusic:MPREb_1".into(),
+        title: title.into(),
+        artists: vec!["Burial".into()],
+        year: Some(2007),
+        picture: None,
+    };
+    tx.add_guest_album(guests[0], &album("Untrue")).await.unwrap();
+    tx.add_guest_album(guests[1], &album("Untrue (Deluxe)")).await.unwrap();
+    tx.commit().await.unwrap();
+    let (ann, ben) = (common::session(&store, guests[0]).await, common::session(&store, guests[1]).await);
+    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let titles = async |who: &str| {
+        let (status, text) = common::call(&app, req("GET", "/api/guest/albums", who, None)).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let albums = common::json_of(&text);
+        albums.as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&ann).await, ["Untrue"]);
+    let gone = common::call(&app, req("DELETE", "/api/guest/albums?at=ytmusic:MPREb_1", &ann, None)).await;
+    assert_eq!(gone.0, StatusCode::NO_CONTENT);
+    assert_eq!(titles(&ann).await, [""; 0]);
+    assert_eq!(titles(&ben).await, ["Untrue (Deluxe)"], "each has their own");
 }
 
 /// The owner has the song, under the same names: to the guest it is the provider's stream like any

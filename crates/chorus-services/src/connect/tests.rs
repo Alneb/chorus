@@ -387,6 +387,33 @@ fn a_phone_that_does_not_come_back_is_dropped() {
     assert_eq!((p.active, p.playing, p.position_ms), (None, false, 4_000));
 }
 
+/// Android took the app's memory back, and it is opened again: it is a new one of the same sign-in and name.
+#[test]
+fn an_app_that_died_and_is_opened_again_does_not_see_itself_play() {
+    let hub = Hub::new();
+    let (phone, mut desk, epoch) = phone_plays(&hub);
+    phone.report(&hub, epoch, true, 20_000, 2_000);
+    hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000));
+    let again = |name: &str| ClientMsg::Announce {
+        name: name.into(),
+        can_play: true,
+        instance: Some(InstanceId("a new one".into())),
+    };
+
+    // Another device's coming changes nothing: the phone may only be between two networks.
+    let (other, _rx) = hub.join(U, Some(Uid::from_u128(10)), UnixMs(6_000));
+    hub.handle(U, other, again("kitchen"), UnixMs(6_000)).unwrap();
+    assert!(view(&hub, 6_000).active.is_some());
+    hub.leave(U, other, Departure::Closed, UnixMs(6_500));
+
+    desk.drain();
+    let (conn, _rx) = hub.join(U, Some(Uid::from_u128(10)), UnixMs(7_000));
+    hub.handle(U, conn, again("phone"), UnixMs(7_000)).unwrap();
+    let now = view(&hub, 7_000);
+    assert_eq!((now.active, now.playing), (None, false));
+    assert!(desk.drain().iter().any(|m| matches!(m, ConnectOut::Player(p) if p.active.is_none())), "the desk is told");
+}
+
 #[test]
 fn a_phone_back_after_playback_moved_on_is_stopped() {
     let hub = Hub::new();

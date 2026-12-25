@@ -138,7 +138,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
-| G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
+| G-041 | partial | M1 | F | Members can have a library of their own. An administrator can copy songs into another library. Missing: taking them out of the first one. | [LIBRARIES](design/LIBRARIES.md) |
 | G-045 | missing | — | F | Library folders must be local paths; web and WebDAV locations are not supported. | [STORE](design/STORE.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2 and browser sign-in for Last.fm clients are not served. | [SCROBBLES](design/SCROBBLES.md) |
 | G-069 | partial | M9 | F | On the web and the phone a playlist can be kept at ListenBrainz, and a public ListenBrainz playlist followed. This was not tried against the real ListenBrainz, and the terminal app only shows a followed one. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
@@ -155,12 +155,13 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
 | G-485 | partial | M12 | F | The desktop app plays the CD in the computer's own drive and copies it to the server. Not tried with a real drive yet. | [ROADMAP](ROADMAP.md) |
+| G-488 | done | M12 | F | Music is uploaded into one's library in every app: files, folders and ZIP archives, with covers and lyrics (`crates/chorus-services/src/uploads.rs`, `web/src/lib/uploads.ts`, `apps/android/app/src/main/kotlin/org/chorus/android/Uploads.kt`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-486 | done | M14 | F | A page shows one's music as a map: artists as places, areas, time, what lies next to them, and plays from any place. The server makes it, the web and the phone show it. | [TASTE-MAP](design/TASTE-MAP.md) |
 | G-487 | done | M14 | F | Album and song pages name who played, produced and recorded them, by Discogs' public file, read once a month when a setting says so. The web and the phone show it. | [METADATA](design/METADATA.md#94-discogs) |
 | G-489 | done | M14 | F | A song's page tells the story of the song: the article about the work it performs, from Wikipedia. The web and the phone show it. | [ARTIST-INFO](design/ARTIST-INFO.md#the-story-of-a-song) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
-| G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
+| G-442 | partial | M1 | F | Playing music with a guest account has not been tested on the phone, nor guest accounts in the desktop app. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
@@ -465,12 +466,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 23 | 10 | 19 | 52 |
-| **all** | 302 | 40 | 30 | 372 |
+| F: later | 24 | 11 | 18 | 53 |
+| **all** | 303 | 41 | 29 | 373 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 47 | 5 | 3 | 55 |
+| M1 | 47 | 6 | 2 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 52 | 7 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
@@ -481,7 +482,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 5 | 2 | 1 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 4 | 2 | 5 | 11 |
+| M12 | 5 | 2 | 5 | 12 |
 | M14 | 7 | 1 | 5 | 13 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

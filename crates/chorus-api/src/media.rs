@@ -139,6 +139,21 @@ pub(crate) struct SignedFor {
     guest: bool,
 }
 
+/// Who the signed address `uri` says it was signed for, unchecked. `None`: it is none.
+pub(crate) async fn signer_of(state: &ApiState, uri: &axum::http::Uri) -> Result<Option<UserId>, ApiError> {
+    if uri.path().starts_with("/api/") {
+        return Ok(None);
+    }
+    let tag = uri.query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("s="));
+    Ok(match tag.and_then(SignerTag::parse) {
+        Some(SignerTag::User(user)) => Some(user),
+        Some(SignerTag::Device(id)) => {
+            state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.map(|d| d.user.id)
+        }
+        None => None,
+    })
+}
+
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
 pub(crate) async fn check_signed(

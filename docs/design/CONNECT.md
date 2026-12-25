@@ -132,6 +132,8 @@ Idle ──claim──► Active{who, epoch} ──transfer──► Handing{fro
   once, so playback never goes to and fro.
 - **A device is its `instance`, not its socket.** When a connection breaks, the device shows as `reconnecting` and stays
   the player for a while. A client that closes its socket has left.
+- **An app that died and starts again is a new `instance`.** What was lost under the same sign-in and name is then dropped
+  at once, or the app would see its former self play.
 - **No message is skipped.** A client that reads too slowly is disconnected and starts again from the full state.
 
 ### Limits

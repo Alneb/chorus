@@ -50,6 +50,8 @@ pub struct Api {
     /// This app gets its streams by itself just now ([`crate::lookup`]): the server is told, and resolves
     /// none ahead.
     looks_up: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// What is read is kept here: nothing this account isn't told of ([`chorus_wire::sync::KEEPS`]).
+    keeps: bool,
 }
 
 /// `?before=…&limit=…`, with only what is given.
@@ -75,7 +77,13 @@ impl Api {
             base.set_path(&format!("{}/", base.path()));
         }
         let line = Line::new(gate).map_err(Failure::Unreachable)?;
-        Ok(Self { base, line, key: std::sync::Arc::new(Secret::new(key)), looks_up: std::sync::Arc::default() })
+        let key = std::sync::Arc::new(Secret::new(key));
+        Ok(Self { base, line, key, looks_up: std::sync::Arc::default(), keeps: false })
+    }
+
+    /// The same connection, for a mirror.
+    pub(crate) fn for_keeping(self) -> Self {
+        Self { keeps: true, ..self }
     }
 
     /// The login gate's header, for connections not made through this client (the event
@@ -100,7 +108,10 @@ impl Api {
 
     /// A request with the device's key.
     fn asking(&self, method: Method, url: Url) -> reqwest::RequestBuilder {
-        let req = self.line.client().request(method, url).bearer_auth(self.key.expose());
+        let mut req = self.line.client().request(method, url).bearer_auth(self.key.expose());
+        if self.keeps {
+            req = req.header(chorus_wire::sync::KEEPS, "1");
+        }
         if self.looks_up.load(std::sync::atomic::Ordering::Relaxed) {
             return req.header(chorus_wire::library::LOOKS_UP_HEADER, "1");
         }

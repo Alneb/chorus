@@ -19,6 +19,8 @@ With a guest group set, a person in none of the groups starts as a guest, and `-
 are in [Authentication](AUTH.md#groups).
 
 - A guest is never an administrator or a curator.
+- A guest who becomes a member keeps their playlists, loves and history. The albums they saved are looked for in the
+  background and then are among their loved albums, usually within minutes.
 - A member who becomes a guest starts with an empty queue. Their playlists and loves keep the library's songs, unseen,
   until they are a member again. Music kept on their devices is deleted the next time a device reaches the server.
 
@@ -33,6 +35,7 @@ Every operation is refused to guests with `403` unless it is opened for them.
 | Account | Their profile, settings, password, devices, pairing |
 | Finding | Search, albums and artists at the stream providers, without any mark that the server has them |
 | Playing | Streams, covers, lyrics from the providers |
+| Their library | Albums they saved, under the provider's names, the songs they love and the artists of both |
 | Their own things | Playlists and folders, deleted playlists for 30 days, loves, history, the queue and past queues |
 | [Radio](RADIO.md) | A radio from a song or a playlist, made of songs they reached; new ones are found for them. What it learned, and "Don't play this again" |
 | Connect | Remote control between their own devices |
@@ -94,11 +97,12 @@ many of them make a provider refuse the server.
 
 ## The pages
 
-The web, desktop and Android apps show a guest Search, Playlists, Loved, History, the player and Settings. Before anything is
+The web, desktop and Android apps show a guest Search, their library, Playlists, Loved, History, the player and Settings. Before anything is
 typed, Search shows what they played last and their playlists. Menus leave out everything the server would refuse, and an
 artist's name leads to the artist's page at the providers. A radio starts from a song or a playlist, and
 the history has the page of what it learned.
 
 ## Limitations
 
-- The desktop and Android apps need more testing with guest accounts [G-442].
+- On the phone, a guest's Search, Library and Settings are tested. Playing music as a guest there isn't, nor is the desktop
+  app with a guest's account [G-442].

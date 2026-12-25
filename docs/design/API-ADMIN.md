@@ -103,6 +103,22 @@ These need the `admin` scope, as everything below. `{user}` is a UUID, so renami
 - Deleting switches the account off at once and erases it after 30 days
   ([Authentication](AUTH.md#disabling-and-deleting-an-account)).
 
+## Libraries
+
+| Route | What it does |
+|---|---|
+| `GET /api/admin/libraries` | Every library: its folders, what they hold, who uses it; and where a new one's folder may be made |
+| `POST /api/admin/libraries` | Makes one: `name`, `path` (made if it isn't there), and optionally the `person` it is for |
+| `PATCH /api/admin/libraries/{id}` | Changes the name, or where its downloads go and how they are named |
+| `DELETE /api/admin/libraries/{id}` | Forgets one that nobody uses. Its files stay |
+| `PUT /api/admin/users/{user}/library` | Gives somebody another library |
+
+- From the second library on, everybody is told of their own library's files only.
+- The first library is everybody's who wasn't given another. It stays, and its downloads follow the server's settings.
+- A folder inside another library's, or around one, is refused. So is making one on a container's own disk.
+- Whoever has a library of their own adds songs to it (`Me.adds`) without the right to correct shared names.
+- There is no `chorusd` command: only the running server can keep people apart from the moment a library is there.
+
 ## Library directories
 
 | Route | What it does | `chorusd` |

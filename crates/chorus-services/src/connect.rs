@@ -318,6 +318,9 @@ impl Room {
         {
             (old.tx, old.device) = (None, None);
         }
+        if known.is_none() {
+            self.started_again(&device);
+        }
         self.devices.insert(id, device);
         if let Some(c) = self.conns.get_mut(&conn) {
             c.device = Some(id);
@@ -331,6 +334,24 @@ impl Room {
             self.order(id, id, Command::Remote(Remote::PlayEntry { entry }));
         }
         Ok(())
+    }
+
+    /// `device` is new here. An app that died and was opened again would see itself as another device that plays, and
+    /// its buttons would go there: what is lost under the same sign-in and name isn't waited for. Did it only lose
+    /// its connection, it takes playback back by its sound.
+    fn started_again(&mut self, device: &Device) {
+        let before = |d: &Device| match d.link {
+            Link::Down { since }
+                if d.registered.is_some() && d.registered == device.registered && d.name == device.name =>
+            {
+                Some(since)
+            }
+            Link::Up(_) | Link::Down { .. } => None,
+        };
+        let lost: Vec<_> = self.devices.iter().filter_map(|(&id, d)| Some((id, before(d)?))).collect();
+        for (id, since) in lost {
+            self.forget(id, since);
+        }
     }
 
     /// The queue's `entry` was picked for the device that plays.

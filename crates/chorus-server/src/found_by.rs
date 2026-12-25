@@ -21,6 +21,13 @@ pub struct FoundByArgs {
     pub jellyfin_discovery: bool,
 }
 
+impl FoundByArgs {
+    /// Where Jellyfin apps that ask are sent, if they are answered at all.
+    pub fn address(&self, public_url: &str) -> Option<String> {
+        self.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')))
+    }
+}
+
 /// Listen for apps that ask, and tell them `address`; without one nobody listens.
 ///
 /// # Errors

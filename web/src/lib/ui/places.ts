@@ -19,7 +19,12 @@ export function mainPlaces(): Place[] {
 const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
 
 /** The playlists are last: in the side bar they stand under their place. */
-export const libraryPlaces = (): Place[] => standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"], PLAYLISTS] : [
+export const libraryPlaces = (): Place[] => standing.guest ? [
+  [{ page: "albums" }, "Albums", "albums"],
+  [{ page: "artists" }, "Artists", "artists"],
+  [{ page: "loved" }, "Loved songs", "heart"],
+  PLAYLISTS,
+] : [
   [{ page: "albums" }, "Albums", "albums"],
   [{ page: "artists" }, "Artists", "artists"],
   [{ page: "songs" }, "Songs", "songs"],
