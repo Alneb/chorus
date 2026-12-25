@@ -77,7 +77,7 @@ The list of copies is what a format selector shows. Its fields:
 | Fields | Content |
 |---|---|
 | `kind`, `status`, `provider`, `service`, `provenance` | A local file or a stream, whether it is there, and where it came from |
-| `media`, `codec`, `codec_known`, `lossless`, `bitrate_kbps`, `sample_rate`, `bit_depth`, `channels`, `duration_ms` | The audio |
+| `media`, `codec`, `codec_known`, `explicit`, `lossless`, `bitrate_kbps`, `sample_rate`, `bit_depth`, `channels`, `duration_ms` | The audio |
 | `path` | The file's path relative to its library directory |
 | `segment_start_ms`, `segment_end_ms` | The part of a longer file this copy is, or `null`. `codec` is that of the file; the part is sent as FLAC |
 | `found_on_track`, `found_on_edition` | The track and edition whose tags named the file |

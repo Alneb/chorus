@@ -64,7 +64,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | partial | M8 | B | A person connects their Bandcamp account and what they bought comes into their library (`crates/chorus-services/src/bandcamp.rs`, `web/src/pages/Bandcamp.svelte`). Not tried with a real account yet. | [DISCOVERY](design/DISCOVERY.md#bandcamp-purchases) |
-| G-307 | partial | M8 | B | A stream's explicit mark is lost, as songs have no field for it, and metadata gives the stream search no list of a song's versions. | [METADATA](design/METADATA.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album goes onto the album its listens or playlists name (`crates/chorus-store/src/heard_album.rs`). One that nothing stored names an album for is a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
@@ -173,6 +172,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
+| G-307 | done | M8 | B | A song marked as explicit has an E beside it, from its streaming service or its file's tags (`crates/chorus-store/migrations/0089_explicit.sql`). Which version a found song is, is read from its own title, so no list of versions is needed. | [METADATA](design/METADATA.md) |
 | G-004 | done | M5 | E | A running scan can be cancelled, and each kind of background work keeps its own records, so it goes on after a restart; one general jobs table would add nothing. | [API-ADMIN](design/API-ADMIN.md) |
 | G-014 | done | M6 | D | The queue names its songs by id, so the answer to an edit stays small; clients read the songs 64 at a time, or from their own copy. | [CONNECT](design/CONNECT.md) |
 | G-018 | done | M4 | E | How artists belong together comes from MusicBrainz and by hand, and a radio can play the whole family (`crates/chorus-store/src/relate.rs`). | [IDENTITY](design/IDENTITY.md) |
@@ -462,12 +462,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 51 | 10 | 2 | 63 |
+| B: discovery and streaming | 52 | 9 | 2 | 63 |
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
 | F: later | 24 | 12 | 17 | 53 |
-| **all** | 304 | 42 | 27 | 373 |
+| **all** | 305 | 41 | 27 | 373 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -478,7 +478,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 19 | 1 | 2 | 22 |
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 48 | 11 | 2 | 61 |
+| M8 | 49 | 10 | 2 | 61 |
 | M9 | 6 | 1 | 1 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

@@ -32,19 +32,11 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     fixture_over(Discover::none()).await
 }
 
-/// [`fixture_with_scrobbles`] on a server with these stream providers.
-pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDir, String, String, Scrobbles) {
-    let dir = tempfile::tempdir().unwrap();
-    let lib = dir.path().join("lib");
-    std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
-    std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![7_u8; 4096]).unwrap();
-    std::fs::write(lib.join("Sync/Caribou/Swim/cover.png"), b"\x89PNG fake").unwrap();
-    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
-    chorus_store::testutil::seed_lib(&store, &lib).await;
-    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+/// "Odessa" as a file of `album`.
+fn odessa(path: &str, album: &str) -> NewLocalFile {
     let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
-    let f = NewLocalFile {
-        path: LibPath::existing("Sync/Caribou/Swim/01.opus").unwrap(),
+    NewLocalFile {
+        path: LibPath::existing(path).unwrap(),
         codec: Codec::Opus,
         size: 4096,
         mtime: UnixMs(1),
@@ -57,7 +49,7 @@ pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDi
         tags: TagFacts {
             title: "Odessa".into(),
             artists: a.clone(),
-            album: "Swim".into(),
+            album: album.into(),
             album_artists: a,
             disc: Some(1),
             track: Some(1),
@@ -69,7 +61,20 @@ pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDi
             genres: vec!["Indietronica".into(), "House".into()],
         },
         explicit: false,
-    };
+    }
+}
+
+/// [`fixture_with_scrobbles`] on a server with these stream providers.
+pub async fn fixture_over(discover: Discover) -> (axum::Router, tempfile::TempDir, String, String, Scrobbles) {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![7_u8; 4096]).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/cover.png"), b"\x89PNG fake").unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &lib).await;
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+    let f = odessa("Sync/Caribou/Swim/01.opus", "Swim");
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
@@ -638,34 +643,8 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
     let (_, swim, _) = ids(&app, &auth).await;
     let store = scrobbles.store();
-    let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
-    let deluxe = NewLocalFile {
-        path: LibPath::existing("Sync/Caribou/Swim (Deluxe)/01.opus").unwrap(),
-        codec: Codec::Opus,
-        size: 4096,
-        mtime: UnixMs(1),
-        duration: Some(DurationMs(305_000)),
-        bitrate_kbps: Some(160),
-        sample_rate: None,
-        channels: None,
-        has_lrc: false,
-        raw_tags: None,
-        tags: TagFacts {
-            title: "Odessa".into(),
-            artists: a.clone(),
-            album: "Swim (Deluxe)".into(),
-            album_artists: a,
-            disc: Some(1),
-            track: Some(1),
-            edition: EditionFacts::dated(2010),
-            recording_mbid: None,
-            release_mbid: None,
-            isrcs: Vec::new(),
-            people: Vec::new(),
-            genres: Vec::new(),
-        },
-        explicit: false,
-    };
+    let mut deluxe = odessa("Sync/Caribou/Swim (Deluxe)/01.opus", "Swim (Deluxe)");
+    deluxe.tags.genres.clear();
     let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&deluxe, scan).await.unwrap();

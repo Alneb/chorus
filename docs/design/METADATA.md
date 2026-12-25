@@ -506,8 +506,9 @@ A name in another script can be shown in Latin letters beside the original.
 
 ## Limitations
 
-- Explicit marks of streams are lost: no field of a song holds one, neither from a stream nor from a file [G-307].
-- Metadata gives discovery no expected list of a song's versions [G-307]. A row's version is read from its own title and
+- A mark for explicit songs comes from the stream's service, or from a file's own `ITUNESADVISORY` (`rtng` in MP4). A song
+  that streamed before chorus kept the mark gets it when its service lists it again.
+- Metadata gives discovery no expected list of a song's versions. A row's version is read from its own title and
   compared with the version that is wanted, which needs no list. MusicBrainz's list would take at least one more request
   for each song, and says too seldom which of its recordings is which version.
 - The rule files are not yet moved into `chorus-metadata`, and `mb_lookup` and `lyrics_lookup` are not yet part of

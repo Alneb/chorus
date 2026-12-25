@@ -135,13 +135,9 @@ impl Shelf {
                 duration_ms: t.duration_ms.unwrap_or(0),
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
-                streams: t.streamed.map(service),
-                also_streams: t.also_streams.map(service),
-                explicit: t.explicit,
-                own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
                 kept_with: self.covered.get(&id).map(ToString::to_string),
-                ..self.marked(t.recording)
+                ..self.marked(t.recording, (t.streamed, t.also_streams), t.explicit)
             });
         }
         self.strangers.get(&id).map(|t| self.stranger(t))
@@ -165,13 +161,9 @@ impl Shelf {
             duration_ms: t.duration_ms.unwrap_or(0),
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
-            streams: t.streamed.map(service),
-            also_streams: t.also_streams.map(service),
-            explicit: t.explicit,
-            own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
             kept_with: self.covered.get(&t.id).map(ToString::to_string),
-            ..self.marked(t.recording)
+            ..self.marked(t.recording, (t.streamed, t.also_streams), t.explicit)
         }
     }
 
@@ -227,10 +219,15 @@ impl Shelf {
         }
     }
 
-    /// A song's own marks; the rest of the row is filled by the caller.
-    fn marked(&self, recording: RecordingUid) -> Song {
+    /// A song's own marks and where it plays `from` (the service it streams from, and the one that has it too); the
+    /// rest of the row is filled by the caller.
+    fn marked(&self, recording: RecordingUid, from: (Option<ProviderId>, Option<ProviderId>), explicit: bool) -> Song {
         let on = TargetRef::Recording(recording);
         Song {
+            streams: from.0.map(service),
+            also_streams: from.1.map(service),
+            explicit,
+            own: self.own(recording, from.0.is_some()),
             hated: self.hated.contains(&recording),
             stars: self.marks.ratings.get(&on).map_or(0, |s| s.get()),
             hidden: self.marks.hidden.contains(&on),

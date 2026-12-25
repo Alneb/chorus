@@ -847,7 +847,7 @@ pub(crate) mod tests {
         let (store, _dir) = store().await;
         let fools = || vec![artist("Still Fools")];
         let mut tx = store.write().await.unwrap();
-        tx.materialise_stream(&crate::NewStream {
+        let song = crate::NewStream {
             stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
             title: "Lord of Light".into(),
             artists: fools(),
@@ -856,9 +856,8 @@ pub(crate) mod tests {
             duration: Some(DurationMs(333_000)),
             place: crate::TrackPlace::default(),
             explicit: false,
-        })
-        .await
-        .unwrap();
+        };
+        tx.materialise_stream(&song).await.unwrap();
         tx.commit().await.unwrap();
         for (n, title, ms) in [(1, "Lord Of Light", 332_000), (2, "Higher Into The Fire", 344_000)] {
             let mut f = file(&format!("Bought/Still Fools/{n}.flac"), title, n, Codec::Flac);
@@ -976,9 +975,8 @@ pub(crate) mod tests {
     /// of it, is not asked about; one as long as the album's song is.
     #[tokio::test]
     async fn an_upload_called_like_an_album_is_asked_about_only_when_it_may_be_its_song() {
-        use chorus_domain::stream::{ProviderId, StreamRef};
         let upload = |id: &str, ms| crate::NewStream {
-            stream: StreamRef::parse(ProviderId::SoundCloud, id).unwrap(),
+            stream: format!("soundcloud:{id}").parse().unwrap(),
             title: "Paper Moon".into(),
             artists: vec![artist("Kate Bush")],
             album: None,
