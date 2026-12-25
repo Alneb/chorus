@@ -6113,6 +6113,17 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "answered",
+            "in": "query",
+            "description": "How many providers the caller has the answer of already (all that weren't `late`). Then the reply comes as soon\nas one more has answered, not at the deadline: rows can be shown as they arrive. Left out, all are waited for.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {

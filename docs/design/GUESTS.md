@@ -98,8 +98,8 @@ many of them make a provider refuse the server.
 ## The pages
 
 The web, desktop and Android apps show a guest Home, Search, their library, Playlists, Loved, History, the player and
-Settings. They open on Home, which is made only of the guest's own things: what they played last, their playlists, the
-albums they saved, and a radio that goes on from their last song. Before anything is typed, Search on the web shows what
+Settings. They open on Home, which is everybody's Home made only of the guest's own things: what they played last, their
+songs of the month and their week, their playlists, the albums they saved, and a radio that goes on from their last song. Before anything is typed, Search on the web shows what
 they played last and their playlists. Menus leave out everything the server would refuse, and an artist's name leads to
 the artist's page at the providers. A radio starts from a song or a playlist, and
 the history has the page of what it learned.

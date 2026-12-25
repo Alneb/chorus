@@ -391,7 +391,7 @@ async fn call_marks(
 }
 
 async fn call_found(api: &chorus_client_core::api::Api, seen: &mut Seen, artist: ArtistUid) {
-    let found = api.discover_search("karma police", 5, 200).await;
+    let found = api.discover_search("karma police", 5, 200, Some(0)).await;
     seen.note(&found);
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);

@@ -49,7 +49,7 @@ pub use chorus_providers::stream::{
 };
 use chorus_providers::stream::{budget, fetch, invidious};
 pub use extractor_state::DbState;
-pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
+pub use search::{ProviderOutcome, SearchAnswer, SearchStatus, Wait};
 
 pub use stream_cache::{Kept, StreamCache};
 

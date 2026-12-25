@@ -3,7 +3,7 @@
   // the library (docs/design/GUESTS.md).
   import { MediaQuery } from "svelte/reactivity";
   import { changes } from "../lib/changes.svelte";
-  import { heardLately } from "../lib/data";
+  import { heardLately, monthsSongs } from "../lib/data";
   import { albumCard, guestAlbums } from "../lib/guestAlbums";
   import { notices } from "../lib/notices.svelte";
   import type { Me } from "../lib/session";
@@ -13,6 +13,8 @@
   import GuestStart from "../lib/ui/GuestStart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import MostPlayed from "../lib/ui/MostPlayed.svelte";
+  import YourWeek from "../lib/ui/YourWeek.svelte";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
 
@@ -36,6 +38,15 @@
 
 <GuestStart />
 
+<div class="pair">
+  <Load extra on={changes.history} load={monthsSongs}>
+    {#snippet children(songs)}
+      {#if songs.length > 0}<MostPlayed title="Most played this month" {songs} alone />{/if}
+    {/snippet}
+  </Load>
+  <YourWeek statistics={false} />
+</div>
+
 <Load extra on={changes.library} load={guestAlbums}>
   {#snippet children(albums)}
     {#if albums.length > 0}
@@ -49,7 +60,14 @@
   h2 {
     padding: 14px 28px 8px;
   }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px 44px;
+    padding: 14px 28px;
+  }
   @media (max-width: 720px) {
+    .pair,
     h2 {
       padding-inline: 18px;
     }

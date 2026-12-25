@@ -24,21 +24,24 @@
   import StreamRow from "./StreamRow.svelte";
 
   type Hit = Schemas["RemoteHitDto"];
+  /** A service that said nothing for this long isn't waited for. */
+  const SLOW_MS = 18_000;
   /** `mine`: the library's answers to the same words, which stand above and aren't repeated here: these
    *  songs go on in that list. */
   const { q, mine = [], artists = [], choice = OWN, share }: { /** Takes the albums and artists, to stand among the library's own. */ share?: (found: Shared) => void; q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
   const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
   type Found = Schemas["DiscoverSearch"];
-  const ask = async (words: string, wait_ms: number): Promise<Found> => {
-    const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12, wait_ms } } }));
+  /** Answered as soon as one more of the services has, than the `answered` that had. */
+  const ask = async (words: string, answered: number): Promise<Found> => {
+    const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12, wait_ms: 6000, answered } } }));
     if (words === q) share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist"), songs: r.hits.filter(fresh).length });
     return r;
   };
   const load = async (): Promise<Found> => {
     const words = q;
-    const r = await ask(words, 500);
-    if (late(r).length > 0) void wait(words);
+    const r = await ask(words, 0);
+    if (late(r).length > 0) void wait(words, r);
     return r;
   };
 
@@ -51,12 +54,15 @@
   let gone = false;
   onDestroy(() => { gone = true; });
   /** The server goes on asking the slow ones and keeps what they say: the same question gets it. */
-  async function wait(words: string): Promise<void> {
+  async function wait(words: string, first: Found): Promise<void> {
     waiting = true;
-    for (const wait_ms of [1500, 3000, 5000, 8000]) {
+    const since = Date.now();
+    let had = first;
+    while (Date.now() - since < SLOW_MS) {
       if (gone || words !== q) return;
-      const found = await ask(words, wait_ms).catch(() => undefined);
+      const found = await ask(words, had.providers.length - late(had).length).catch(() => undefined);
       if (words !== q || found === undefined) break;
+      had = found;
       fuller = { words, found };
       if (late(found).length === 0) break;
     }

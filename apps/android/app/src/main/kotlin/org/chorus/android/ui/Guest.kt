@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import uniffi.chorus.Card
 import uniffi.chorus.Far
@@ -69,10 +73,11 @@ fun Model.keepAlbum(album: Far, on: Boolean) = attempt {
   said.value = if (on) "Saved." else "Not in your library any more."
 }
 
-private const val HOME_SONGS = 8
+private const val HOME_SONGS = 6
 private const val HOME_CARDS = 12
 
-/** A guest's start page: what they played, collected and saved themselves, and a radio from it. */
+/** Everybody's Home, of a guest's own things alone: the shelves made from what they played, then their playlists and
+ *  the albums they saved in place of the library's. */
 @Composable
 fun GuestHome() {
   val model = LocalModel.current
@@ -84,8 +89,14 @@ fun GuestHome() {
   val owner = LocalLifecycleOwner.current
   val playing = playingSong()
   val saved = guestShelf()?.albums.orEmpty()
+  fun read() = model.core.home(0uL, utcOffset())
+  var home by remember { mutableStateOf(read()) }
   LaunchedEffect(heard.player.song?.id) {
-    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.readPast() }
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      launch { model.readPast() }
+      model.readHeard()
+      home = withContext(Dispatchers.Default) { read() }
+    }
   }
   val songs = remember(past, forgotten) {
     past.listens.filter { it.id !in forgotten }.mapNotNull { it.song }.distinctBy { it.id }.take(HOME_SONGS)
@@ -103,6 +114,7 @@ fun GuestHome() {
             if (last == null) model.said.value = "Play a song first: the radio starts from what you played last."
             else model.radio(Place.Song(last.id))
           })
+          Press(Glyph.SHUFFLE, "Shuffle the songs you love", { model.play(Place.Loved, null, true) })
           Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
         }
         Newer()
@@ -111,6 +123,11 @@ fun GuestHome() {
         item("lately") { Section("Played lately") }
         items(songs, { "song ${it.id}" }) { SongLine(it, playing == it.id, { model.play(Place.Song(it.id)) }) }
       } else past.problem?.let { why -> item("problem") { Soft(why) } }
+      if (home.songs.isNotEmpty()) {
+        item("often") { MonthHead() }
+        itemsIndexed(home.songs, { _, s -> "often ${s.song.id}" }) { i, s -> OftenLine(s, i) }
+      }
+      home.week?.let { week -> item("week") { YourWeek(week) } }
       if (lists.playlists.isNotEmpty()) {
         item("lists") { Section("Your playlists") }
         items(lists.playlists.take(HOME_CARDS), { "list ${it.id}" }) { p -> PlaylistLine(p) { nav.open(Place.Playlist(p.id)) } }

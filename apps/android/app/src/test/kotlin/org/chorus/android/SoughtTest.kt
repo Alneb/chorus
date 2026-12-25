@@ -8,7 +8,7 @@ import uniffi.chorus.Listed
 import uniffi.chorus.Streams
 
 class SoughtTest {
-  private val had = Sought("dover", streams = Streams(emptyList(), emptyList(), emptyList(), false, "", true))
+  private val had = Sought("dover", streams = Streams(emptyList(), emptyList(), emptyList(), false, 1u, "", true))
 
   @Test
   fun `the answers stay with their words, and are not shown for others`() {

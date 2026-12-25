@@ -120,7 +120,7 @@ impl Answer {
 
 /// Search the stream providers (through the server) and shape the answer for drawing.
 pub async fn search(api: &Api, query: &str) -> Result<Answer, Failure> {
-    let s = api.discover_search(query, LIMIT, WAIT_MS).await?;
+    let s = api.discover_search(query, LIMIT, WAIT_MS, None).await?;
     Ok(Answer::of(&s))
 }
 

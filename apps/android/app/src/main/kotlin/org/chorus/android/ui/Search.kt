@@ -57,6 +57,9 @@ import uniffi.chorus.Trouble
 /** What a search may be kept to: one sort of thing has the whole list then. */
 private enum class Among(val says: String) { ALL("All"), SONGS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
 
+/** A service that said nothing for this long isn't waited for. */
+private const val SLOW_NS = 18_000_000_000L
+
 @Composable
 fun SearchScreen() {
   val model = LocalModel.current
@@ -123,8 +126,9 @@ fun SearchScreen() {
     if (words != pressed) delay(500)
     try {
       // The quick ones are shown while the slow ones are waited for.
-      for (wait in listOf(500u, 1_500u, 3_000u, 5_000u, 8_000u)) {
-        val got = grown(streams, model.core.searchStreams(words.trim(), wait))
+      val since = System.nanoTime()
+      while (System.nanoTime() - since < SLOW_NS) {
+        val got = grown(streams, model.core.searchStreams(words.trim(), 6_000u, streams?.answered ?: 0u))
         streams = got
         model.sought = model.sought.of(words).copy(streams = got)
         if (!got.slow) break

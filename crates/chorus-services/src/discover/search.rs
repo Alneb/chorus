@@ -7,6 +7,8 @@
 //!   provider ([`SearchStatus`]);
 //! * a late provider keeps running; when it answers, its rows go into the answer cache, so the
 //!   same search a moment later shows them; asked again before that, it waits for the same answer;
+//! * who shows rows as they come says how many answers they have ([`Wait::answered`]), and gets the next one as
+//!   soon as it is there;
 //! * the rows come in the owner's provider order (YouTube Music, SoundCloud, Bandcamp, YouTube),
 //!   each provider's own order kept.
 
@@ -19,6 +21,8 @@ use chorus_domain::stream::{ProviderId, RemoteRef, is_link};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::budget::{self, Who};
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
+use futures_util::StreamExt as _;
+use futures_util::stream::FuturesUnordered;
 use tokio::sync::oneshot;
 use tracing::{debug, info};
 
@@ -30,6 +34,23 @@ use crate::error::{Result, ServiceError};
 pub const DEFAULT_DEADLINE: Duration = Duration::from_millis(1500);
 /// The longest a caller may ask to wait (a cold extractor start takes a few seconds).
 pub const MAX_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Several answers that come together are one: a list that grows twice in a blink only moves under the finger.
+const TOGETHER: Duration = Duration::from_millis(80);
+
+/// How long a search waits.
+#[derive(Debug, Clone, Copy)]
+pub struct Wait {
+    pub at_most: Duration,
+    /// No longer than until more providers than this have answered. `None`: for all of them.
+    pub answered: Option<usize>,
+}
+
+impl From<Duration> for Wait {
+    fn from(at_most: Duration) -> Self {
+        Self { at_most, answered: None }
+    }
+}
 
 /// How one provider did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,12 +199,19 @@ fn asks(text: &str) -> Result<Asks<'_>> {
 impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind. A link is asked for at the provider it leads to.
-    pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+    pub async fn search(
+        &self,
+        text: &str,
+        kinds: Kinds,
+        limit: u8,
+        deadline: impl Into<Wait> + Send,
+    ) -> Result<SearchAnswer> {
+        let deadline = deadline.into();
         match asks(text)? {
             Asks::Words => self.search_at(|_| true, text, kinds, limit, deadline).await,
             Asks::Page(at) => self.search_at(|p| p == at.provider(), text.trim(), kinds, limit, deadline).await,
             Asks::SpotifySong(id) => {
-                let found = self.spotify_song(id, limit, deadline).await?;
+                let found = self.spotify_song(id, limit, deadline.at_most).await?;
                 let hits = if kinds.tracks { found.hits } else { Vec::new() };
                 Ok(SearchAnswer { query: text.trim().to_owned(), hits, ..found })
             }
@@ -197,10 +225,10 @@ impl Discover {
         text: &str,
         kinds: Kinds,
         limit: u8,
-        deadline: Duration,
+        deadline: impl Into<Wait> + Send,
     ) -> Result<SearchAnswer> {
         let q = query(text, limit)?;
-        self.ask(at, q, kinds, deadline).await
+        self.ask(at, q, kinds, deadline.into()).await
     }
 
     /// The songs YouTube Music has for `text`, with their names in `tongue`. No other service translates names.
@@ -212,7 +240,7 @@ impl Discover {
         deadline: Duration,
     ) -> Result<SearchAnswer> {
         let q = query(text, limit)?;
-        self.ask(|p| p == ProviderId::YtMusic, q.told_in(tongue), Kinds::TRACKS, deadline).await
+        self.ask(|p| p == ProviderId::YtMusic, q.told_in(tongue), Kinds::TRACKS, deadline.into()).await
     }
 
     async fn ask(
@@ -220,26 +248,39 @@ impl Discover {
         at: impl Fn(ProviderId) -> bool + Send,
         q: SearchQuery,
         kinds: Kinds,
-        deadline: Duration,
+        wait: Wait,
     ) -> Result<SearchAnswer> {
-        let until = Instant::now() + deadline.min(MAX_DEADLINE);
-        // Start everything first, so the providers run in parallel.
-        let mut started: Vec<(ProviderId, Started)> = Vec::new();
+        let mut until = Instant::now() + wait.at_most.min(MAX_DEADLINE);
+        // Everything is started first, so the providers run in parallel.
+        let mut answers: Vec<(ProviderId, SearchStatus, Vec<RemoteHit>)> = Vec::new();
+        let mut running = FuturesUnordered::new();
         for p in self.inner.providers.iter().filter(|p| at(p.id())) {
-            started.push((p.id(), self.start(p, &q, kinds)));
+            let (i, id) = (answers.len(), p.id());
+            answers.push(match self.start(p, &q, kinds) {
+                Started::Cached(rows) => (id, SearchStatus::Ok { took: Duration::ZERO, cached: true }, rows),
+                Started::Running(rx) => {
+                    running.push(async move { (i, rx.await) });
+                    (id, SearchStatus::Late, Vec::new())
+                }
+            });
+        }
+        let mut enough = false;
+        while !running.is_empty() {
+            if !enough && wait.answered.is_some_and(|had| answers.len() - running.len() > had) {
+                enough = true;
+                until = until.min(Instant::now() + TOGETHER);
+            }
+            let Ok(Some((i, said))) = tokio::time::timeout_at(until.into(), running.next()).await else { break };
+            let (_, status, rows) = &mut answers[i];
+            (*status, *rows) = match said {
+                Ok((Ok(rows), took)) => (SearchStatus::Ok { took, cached: false }, rows),
+                Ok((Err(e), _)) => (stopped(&e), Vec::new()),
+                Err(_) => (SearchStatus::Failed { reason: "the search task ended".into() }, Vec::new()),
+            };
         }
         let mut hits = Vec::new();
-        let mut providers = Vec::with_capacity(started.len());
-        for (provider, s) in started {
-            let (status, rows) = match s {
-                Started::Cached(rows) => (SearchStatus::Ok { took: Duration::ZERO, cached: true }, rows),
-                Started::Running(rx) => match tokio::time::timeout_at(until.into(), rx).await {
-                    Ok(Ok((Ok(rows), took))) => (SearchStatus::Ok { took, cached: false }, rows),
-                    Ok(Ok((Err(e), _))) => (stopped(&e), Vec::new()),
-                    Ok(Err(_)) => (SearchStatus::Failed { reason: "the search task ended".into() }, Vec::new()),
-                    Err(_) => (SearchStatus::Late, Vec::new()),
-                },
-            };
+        let mut providers = Vec::with_capacity(answers.len());
+        for (provider, status, rows) in answers {
             providers.push(ProviderOutcome { provider, status, hits: rows.len() });
             hits.extend(rows);
         }
@@ -458,6 +499,7 @@ mod tests {
     /// The page asks again while a provider is late: that provider isn't sent the same question twice.
     #[tokio::test]
     async fn a_question_asked_again_waits_for_the_answer_under_way() {
+        use chorus_providers::stream::canned::Canned;
         let ms = Duration::from_millis;
         let slow = Arc::new(Fake {
             id: ProviderId::YouTube,
@@ -473,7 +515,14 @@ mod tests {
         let (a, b) = tokio::join!(ask("karma police", 5000), ask("karma police", 5000));
         assert_eq!((a.unwrap().hits.len(), b.unwrap().hits.len()), (1, 1));
         assert_eq!(slow.searches.load(std::sync::atomic::Ordering::Relaxed), 1);
-        ask("lucky", 5000).await.unwrap();
+        let soon = Wait { at_most: ms(5000), answered: Some(0) };
+        let quick =
+            Canned { id: ProviderId::YtMusic, ..Canned::ytmusic(&[("4IJI6soiQhJ", "Lucky", "Radiohead", 259)]) };
+        let two = Discover::new(vec![slow.clone(), Arc::new(quick)], None);
+        let a = two.search("lucky", Kinds::ALL, 5, soon).await.unwrap();
+        assert_eq!((a.hits.len(), &a.providers[0].status), (1, &SearchStatus::Late), "the quick one's rows at once");
+        let a = two.search("lucky", Kinds::ALL, 5, Wait { answered: Some(1), ..soon }).await.unwrap();
+        assert_eq!(a.hits.len(), 2, "then as soon as the other has answered");
         assert_eq!(slow.searches.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 

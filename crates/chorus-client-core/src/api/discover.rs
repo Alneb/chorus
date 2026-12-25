@@ -7,14 +7,17 @@ use super::{Api, Failure};
 
 impl Api {
     /// Search the stream providers through the server (YouTube Music, YouTube; online only).
-    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`).
+    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`);
+    /// with `answered`, how many of them the caller has heard already, only until one more has answered.
     pub async fn discover_search(
         &self,
         query: &str,
         limit: u8,
         wait_ms: u32,
+        answered: Option<u32>,
     ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
-        let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        let mut params = vec![("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        params.extend(answered.map(|n| ("answered", n.to_string())));
         self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
     }
 

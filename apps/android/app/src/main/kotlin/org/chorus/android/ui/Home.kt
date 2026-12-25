@@ -255,7 +255,7 @@ private fun Link(says: String, onClick: () -> Unit) =
   }
 
 @Composable
-private fun MonthHead() {
+fun MonthHead() {
   val model = LocalModel.current
   val nav = LocalNav.current
   Headed("Most played this month") {
@@ -266,7 +266,7 @@ private fun MonthHead() {
 
 /** It plays by itself and goes on as a radio around it. Without the server there is none: then the others follow. */
 @Composable
-private fun OftenLine(often: Often, at: Int) {
+fun OftenLine(often: Often, at: Int) {
   val model = LocalModel.current
   val away = LocalAway.current
   val song = often.song
@@ -313,10 +313,12 @@ private fun Again(albums: List<Album>) {
 }
 
 @Composable
-private fun YourWeek(week: Week) {
+fun YourWeek(week: Week) {
   val nav = LocalNav.current
+  // A guest has no statistics page: it is made with the library.
+  val guest = LocalGuest.current
   Headed("Your week") {
-    Link("Statistics") {
+    if (!guest) Link("Statistics") {
       nav.past = 1
       nav.tab(Screen.History)
     }

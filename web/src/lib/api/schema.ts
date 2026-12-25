@@ -16239,6 +16239,11 @@ export interface operations {
                  *     later shows its rows.
                  */
                 wait_ms?: number;
+                /**
+                 * @description How many providers the caller has the answer of already (all that weren't `late`). Then the reply comes as soon
+                 *     as one more has answered, not at the deadline: rows can be shown as they arrive. Left out, all are waited for.
+                 */
+                answered?: number;
             };
             header?: never;
             path?: never;

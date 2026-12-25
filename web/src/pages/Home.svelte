@@ -3,7 +3,7 @@
   import { api } from "../lib/api/client";
   import { albumShelf, everything, heardAlbums, monthsSongs, must, type Album } from "../lib/data";
   import { ago, count } from "../lib/format";
-  import { missed, week } from "../lib/listening";
+  import { missed } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -16,6 +16,7 @@
   import Load from "../lib/ui/Load.svelte";
   import MostPlayed from "../lib/ui/MostPlayed.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
+  import YourWeek from "../lib/ui/YourWeek.svelte";
   import { openMenu, playRadioAround } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
@@ -72,24 +73,7 @@
       {/if}
     {/snippet}
   </Load>
-  <Load extra on={changes.history} load={week}>
-    {#snippet children(w)}
-      {#if w.total > 0}
-        {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
-        <section class="week">
-          <h2>Your week <a class="these" href="/stats">Statistics</a></h2>
-          <p>{w.whole ? "" : "More than "}{count(w.total, "song")}{#if w.most !== undefined}, mostly {w.most}{/if}</p>
-          <ol class="days">
-            {#each w.days as d, i (i)}
-              <li aria-label="{d.name}: {count(d.songs, "song")}" title={count(d.songs, "song")}>
-                <i class:today={i === 6} style:height="{(d.songs / top) * 100}%"></i><small>{i === 6 ? "Today" : d.name}</small>
-              </li>
-            {/each}
-          </ol>
-        </section>
-      {/if}
-    {/snippet}
-  </Load>
+  <YourWeek />
 </div>
 <Load extra on={changes.history} load={() => heardAlbums("month")} last={() => heardAlbums.last("month")}>
   {#snippet children(heard)}<Shelf title="This month’s albums" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")} />{/snippet}
@@ -154,34 +138,6 @@
     gap: 20px 44px;
     padding: 14px 28px;
   }
-  .week p {
-    margin-bottom: 16px;
-    color: var(--ink-soft);
-  }
-  .days {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 8px;
-    height: 140px;
-  }
-  .days li {
-    display: grid;
-    grid-template-rows: 1fr auto;
-    align-items: end;
-    text-align: center;
-  }
-  .days i {
-    display: block;
-    min-height: 3px;
-    border-radius: 5px;
-    background: color-mix(in oklab, var(--ink) 20%, var(--panel));
-  }
-  .days .today {
-    background: var(--fill);
-  }
-  .days small {
-    margin-top: 5px;
-  }
   /* The last albums, a tap away. */
   .tiles {
     display: grid;
@@ -215,9 +171,6 @@
   @media (max-width: 720px) {
     .pair {
       padding-inline: 18px;
-    }
-    .days {
-      height: 96px;
     }
   }
 </style>

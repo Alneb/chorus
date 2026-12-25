@@ -24,7 +24,7 @@ use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::once::once;
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
-    SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
+    SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, Wait, set_hold,
 };
 use chorus_services::model::RowSource;
 use chorus_services::playback::{self, http::Keep};
@@ -59,6 +59,9 @@ pub struct DiscoverQuery {
     /// provider still running at the deadline is reported `late`; repeating the search a moment
     /// later shows its rows.
     pub wait_ms: Option<u32>,
+    /// How many providers the caller has the answer of already (all that weren't `late`). Then the reply comes as soon
+    /// as one more has answered, not at the deadline: rows can be shown as they arrive. Left out, all are waited for.
+    pub answered: Option<u8>,
 }
 
 /// `tracks,albums,artists` (any subset; unknown words refused).
@@ -94,6 +97,7 @@ pub async fn search(
 ) -> Result<Json<DiscoverSearch>, ApiError> {
     let kinds = kinds(q.kinds.as_deref())?;
     let wait = Duration::from_millis(u64::from(q.wait_ms.unwrap_or(1500).clamp(100, 10_000)));
+    let wait = Wait { at_most: wait, answered: q.answered.map(usize::from) };
     let limit = q.limit.unwrap_or(20);
     let answer = state.discover.search(&q.q, kinds, limit, wait).await.map_err(service_err)?;
     let now = UnixMs(crate::now_ms());
