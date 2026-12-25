@@ -48,8 +48,11 @@ import uniffi.chorus.PlayedTimes
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
-private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated", "What it learned")
+private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated", "What it learned", "Your map")
 private const val LEARNED = 4
+private const val MAP = 5
+/** As they stand on the page. */
+private val ORDER = listOf(0, 1, MAP, 2, 3, LEARNED)
 /** Older listens are asked for when this many rows are left. */
 private const val AHEAD = 25
 /** The history is asked once the typing rests. */
@@ -100,13 +103,14 @@ fun HistoryScreen() {
   Column(Modifier.fillMaxSize()) {
     Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp).semantics { heading() }, style = Type.title)
     // What it adds up to is made with the library: a guest has the plays, and what the radio learned from them.
-    val views = if (LocalGuest.current) listOf(0, LEARNED) else VIEWS.indices.toList()
+    val views = if (LocalGuest.current) listOf(0, LEARNED) else ORDER
     Chips(views.map { VIEWS[it] }, views.indexOf(view), Modifier.padding(vertical = 8.dp)) { nav.past = views[it] }
     when (view) {
       0 -> Played()
       1 -> StatisticsView()
       2 -> RecapView()
       LEARNED -> LearnedView()
+      MAP -> MapView()
       else -> MyChanges()
     }
   }
