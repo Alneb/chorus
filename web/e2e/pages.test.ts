@@ -226,6 +226,10 @@ for (const [screen, size] of Object.entries(SCREENS)) {
         await look("player", theme);
       }
       if (screen === "phone") assert.match(await page.getByRole("region", { name: "Now playing" }).innerText(), /from the playlist\s+Morning/i);
+      await page.goto("/now/more");
+      at = "/now/more";
+      await page.getByText("Next from Morning").first().waitFor();
+      await look("queue");
       assert.deepEqual(wrong, []);
     } finally {
       await context.close();

@@ -88,7 +88,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-068 | done | M3 | C | Every test suite starts the same in-process server (`crates/chorus-api/src/testutil.rs`). | [TUI](design/TUI.md) |
 | G-070 | missing | M3 | C | The columns of the terminal app's queue cannot be configured. | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | Lines of lyrics cannot be selected and copied in the terminal app. | [TUI](design/TUI.md) |
-| G-113 | partial | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; some client views are not complete. | [CONNECT](design/CONNECT.md) |
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -454,6 +453,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-015 | done | M3 | C | The queue is shuffled by several algorithms, on the server and in the apps, with and without a connection. | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | done | M3 | C | A shuffle made offline knows whose the songs are, what was said of them, and what was heard and skipped (`GET /api/listens/counts`, asked twice a day). | [SHUFFLE](design/SHUFFLE.md) |
 | G-483 | done | M5 | E | An audio CD put into a drive of the server is copied into the library by itself: checked against other people's copies, named by MusicBrainz, and shown on the Server page. | [DISCOVERY](design/DISCOVERY.md) |
+| G-113 | done | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; every client says what the rest comes from ("Next from Morning"), the browser too. | [CONNECT](design/CONNECT.md) |
 
 ## Totals
 
@@ -463,17 +463,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 52 | 9 | 2 | 63 |
-| C: terminal app and shared client | 59 | 7 | 3 | 69 |
+| C: terminal app and shared client | 60 | 6 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
 | F: later | 24 | 12 | 17 | 53 |
-| **all** | 305 | 41 | 27 | 373 |
+| **all** | 306 | 40 | 27 | 373 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 6 | 2 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 52 | 7 | 2 | 61 |
+| M3 | 53 | 6 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
 | M5 | 19 | 1 | 2 | 22 |
 | M6 | 46 | 1 | 1 | 48 |

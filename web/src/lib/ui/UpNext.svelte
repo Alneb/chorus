@@ -24,6 +24,7 @@
   import QueueSong from "./QueueSong.svelte";
   import { Reorder } from "./reorder.svelte";
   import RadioBar from "./RadioBar.svelte";
+  import { playingFrom } from "./playingFrom.svelte";
   import { swipe } from "./swipe";
   /** `titled`: nothing above says what this is. */
   const { titled }: { titled: boolean } = $props();
@@ -202,6 +203,10 @@
     ev.stopPropagation();
     letGo(i, Math.max(1, Math.min(rows.length - 1, i + by)));
   }
+
+  const from = playingFrom();
+  /** A radio is named above the list, by its bar. */
+  const next = $derived(from.now === undefined || from.now.loose === true || radio.now !== undefined ? "Next" : `Next from ${from.now.name}`);
 </script>
 
 {#snippet ofAll()}
@@ -239,7 +244,7 @@
       {#if "head" in row}
         <div class="head over" class:first={i === 0} role="row" aria-rowindex={i + 1} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
           <div class="cell" role="gridcell">
-          <h3 class:hidden={!titled && i === 0 && row.head !== "queued"} aria-level="2">{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
+          <h3 class="cut" class:hidden={!titled && i === 0 && row.head !== "queued" && next === "Next"} aria-level="2">{row.head === "queued" ? "In your queue" : next}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}
             {@render ofAll()}
@@ -345,7 +350,13 @@
   .first {
     padding-top: 0;
   }
+  /* In a narrow pane the count of songs gives way before the name. */
+  .head h3 {
+    min-width: 0;
+  }
   .head span {
+    flex: 0 100 auto;
+    min-width: 0;
     color: var(--ink-soft);
     margin-inline: 8px auto;
     font-size: var(--size-small);

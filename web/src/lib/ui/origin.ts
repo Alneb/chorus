@@ -8,6 +8,8 @@ export interface Origin {
   line: string;
   name: string;
   to: Route | undefined;
+  /** Only where the song is from: the list itself is loose songs or a mix. */
+  loose?: true;
 }
 
 type Song = Pick<Schemas["TrackDto"], "album" | "album_id">;
@@ -25,6 +27,6 @@ export function originOf(source: Source | undefined, song: Song, radio: string |
     case "artist":
     case "mix":
     case "tracks":
-    case undefined: return { line: "On the album", name: song.album, to: albumTo(song.album_id) };
+    case undefined: return { line: "On the album", name: song.album, to: albumTo(song.album_id), loose: true };
   }
 }

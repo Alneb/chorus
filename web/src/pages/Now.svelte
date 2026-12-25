@@ -4,12 +4,11 @@
   // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
   // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
   // what comes next, and the cover goes aside to the next or the last song.
-  import { flushSync, untrack } from "svelte";
+  import { flushSync } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { player } from "../lib/player";
   import { prefs, type Panel } from "../lib/prefs.svelte";
-  import { radio } from "../lib/radio.svelte";
   import { router } from "../lib/router.svelte";
   import { openMenu, pickDevice } from "../lib/ui/actions";
   import Cover from "../lib/ui/Cover.svelte";
@@ -26,8 +25,7 @@
   import { swipe, type Pull } from "../lib/ui/swipe";
   import Transport from "../lib/ui/Transport.svelte";
   import { artistTo, songTo } from "../lib/ui/links";
-  import { originOf, type Origin } from "../lib/ui/origin";
-  import { named } from "../lib/ui/originNamed";
+  import { playingFrom } from "../lib/ui/playingFrom.svelte";
   import Stage from "../lib/ui/Stage.svelte";
   import Source from "../lib/ui/Source.svelte";
   import To from "../lib/ui/To.svelte";
@@ -39,16 +37,7 @@
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   followRadio();
-  /** The playlist or artist that plays, once its name is here. */
-  let origin: Origin | undefined = $state.raw();
-  const from = $derived(radio.now === undefined ? player.source : undefined);
-  const key = $derived(JSON.stringify(from));
-  $effect(() => {
-    const asked = key;
-    origin = undefined;
-    // Without its name (offline, or gone) the album is said instead.
-    named(untrack(() => from)).then((o) => { if (asked === key) origin = o; }, () => undefined);
-  });
+  const from = playingFrom();
 
   /** Back where the player was opened from; home when it was opened by its address. */
   function close(): void {
@@ -96,10 +85,9 @@
       <header class="bar">
         <button type="button" class="round" aria-label="Close the player" onclick={close}><span class="down"><Icon name="back" size={24} /></span></button>
         <span class="from">
-          {#if t !== undefined}
-            {@const from = origin ?? originOf(player.source, t, radio.now?.of.name)}
-            <small>{from.line}</small>
-            <span>{#key from.name}<Glide><To to={from.to}>{from.name}</To></Glide>{/key}</span>
+          {#if from.now !== undefined}
+            <small>{from.now.line}</small>
+            <span>{#key from.now.name}<Glide><To to={from.now.to}>{from.now.name}</To></Glide>{/key}</span>
           {/if}
         </span>
         <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" disabled={t === undefined}
