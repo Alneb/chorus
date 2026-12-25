@@ -5,7 +5,7 @@
 
 Each step begins at Home and says what it does and what must then be there. A step that fails is photographed,
 the app is started again and the next one goes on. Every screen's picture and words are kept in SHOTS_DIR.
-Exit 1 when a step failed or the app crashed.
+Exit 1 when a step failed, the app crashed, or it asked the server for something that isn't there.
 """
 
 from __future__ import annotations
@@ -1419,6 +1419,8 @@ def main() -> int:
         if crash := p.crash():
             (shots / f"CRASH-{name}.txt").write_text(crash)
             why = f"{why}; the app crashed: " + " | ".join(crash.strip().splitlines()[2:6])
+        if asked := p.unknown():
+            why = f"{why}; the app asked for what isn't there: {asked}"
         print(f"{'FAILED' if why else 'ok':6} {time.monotonic() - began:5.0f} s  {name.replace('_', ' ')}{': ' + why if why else ''}", flush=True)
         if why:
             print(f"::error title=Android walk::{name.replace('_', ' ')}: {why[:300]}", flush=True)
