@@ -114,6 +114,25 @@ fn a_number_or_a_dash_that_may_be_the_titles_own_is_read_both_ways() {
 }
 
 #[test]
+fn a_name_written_title_first_is_asked_about_too() {
+    let people = |path: &str| read(path).into_iter().map(|r| (r.artist.unwrap(), r.title)).collect::<Vec<_>>();
+    let pair = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
+    let both = [pair("Cloudbusting", "Kate Bush"), pair("Kate Bush", "Cloudbusting")];
+    for path in ["Cloudbusting - Kate Bush.mp3", "Old stuff/Cloudbusting - Kate Bush.mp3"] {
+        assert_eq!(people(path), both, "{path}");
+        let names = read(path);
+        let answers = told(&names, vec![record(Source::MusicBrainz, "mb", ("Cloudbusting", &["Kate Bush"]), &[])]);
+        let found = together(&names, &answers).unwrap();
+        assert_eq!(value(&found, TagField::Artist).as_deref(), Some("Kate Bush"), "{path}");
+    }
+    let known = [pair("Kate Bush", "Cloudbusting")];
+    assert_eq!(people("Kate Bush/Kate Bush - Cloudbusting.mp3"), known, "its folder says who it is");
+    let turned = people("Kate Bush/Hounds of Love/Cloudbusting - Kate Bush.mp3");
+    assert!(turned.contains(&known[0]), "its folder says it too: {turned:?}");
+    assert_eq!(people("Kate Bush - Track 03.mp3"), [pair("Kate Bush", "Track 03")], "that is no artist");
+}
+
+#[test]
 fn a_title_that_says_nothing_asks_nothing() {
     for path in ["Ana/Mar/Track 03.mp3", "Ana/Mar/03.mp3", "Ana/Mar/Pista 1.mp3", "Ana/Mar/Unknown.mp3"] {
         assert!(read(path).iter().all(|r| r.facts(LONG).is_none()), "{path}");

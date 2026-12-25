@@ -322,7 +322,7 @@ and undone as described above. In a read-only library no file is looked up.
 
 A name is read as people and programs write them: "05 - Song", "2-05 Song", "B2 - Song" from a record's side, "Artist -
 Album - 05 - Song", "Song [video id]" as yt-dlp names it, with or without a folder for each disc. Where it can be read in
-two ways, both are asked about.
+two ways, both are asked about; so is "Song - Artist", unless a folder names another artist.
 
 The sources are asked in this order, and later ones only when the ones before know nothing:
 
