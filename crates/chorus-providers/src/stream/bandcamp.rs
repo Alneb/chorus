@@ -31,6 +31,7 @@ use chorus_domain::title::{RecordingVersion, Title};
 use serde::Deserialize;
 use serde_json::json;
 
+use super::said::Cause;
 use super::sidecar::resolve_item;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
@@ -67,6 +68,9 @@ pub enum PageError {
     Shape(String),
     #[error("not found")]
     NotFound,
+    /// The song's page is there, without a way to hear it: not out yet, or for sale only.
+    #[error("Bandcamp plays this song to nobody")]
+    NotPlayed,
 }
 
 impl PageError {
@@ -75,6 +79,7 @@ impl PageError {
             Self::Transport(m) => StreamError::Unavailable(ID, m),
             Self::Shape(m) => StreamError::Broken(ID, m),
             Self::NotFound => StreamError::NotFound,
+            Self::NotPlayed => StreamError::Withheld(ID, Cause::NotPlayed),
         }
     }
 }
@@ -218,8 +223,9 @@ struct Tralbum {
     artist: Option<String>,
     art_id: Option<u64>,
     current: Option<Current>,
-    /// A page may hold `null` where a song was: the others are still read.
-    #[serde(default, deserialize_with = "present")]
+    /// A page holds `null` for a song it plays to nobody: the others are still read. Never left out: a page without
+    /// this isn't the shape known here.
+    #[serde(deserialize_with = "present")]
     trackinfo: Vec<TrackInfo>,
     /// From the page around it ([`page_tags`]).
     #[serde(skip)]
@@ -496,9 +502,8 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
     if t.item_type != "track" {
         return Err(PageError::Shape(format!("a {} page where a track was expected", t.item_type)));
     }
-    let ti = t.trackinfo.first().ok_or_else(|| PageError::Shape("no trackinfo".into()))?;
-    // A track without a stream (unreleased, or sold only) is not playable: not found.
-    let url = ti.file.as_ref().and_then(|f| f.get(FORMAT)).cloned().ok_or(PageError::NotFound)?;
+    let ti = t.trackinfo.first().ok_or(PageError::NotPlayed)?;
+    let url = ti.file.as_ref().and_then(|f| f.get(FORMAT)).cloned().ok_or(PageError::NotPlayed)?;
     if !is_at(&url, SOUND) {
         return Err(PageError::Shape("a stream that isn't on Bandcamp's servers".into()));
     }
@@ -658,6 +663,16 @@ mod tests {
         };
         let left = |tracks: &str| parse_tralbum(&page(tracks)).unwrap().trackinfo.len();
         assert_eq!((left("[null,{'title':'Raver'}]"), left("[null]"), left("null")), (1, 0, 0));
+        // The page of such a song: nothing is broken, and yt-dlp would find no more.
+        let s = StreamRef::Bandcamp(BandcampItemUrl::parse("https://a.bandcamp.com/track/slow").unwrap());
+        for song in ["[null]", "[{'title':'Slow','file':null}]"] {
+            let t = parse_tralbum(&page(song).replace("album", "track")).unwrap();
+            assert_eq!(resolved_of(&s, &t), Err(PageError::NotPlayed), "{song}");
+        }
+        let said = PageError::NotPlayed.into_stream().said();
+        assert_eq!(said, "Bandcamp doesn't let this song be played, only bought if at all");
+        let changed = "<p data-tralbum=\"{&quot;item_type&quot;:&quot;track&quot;}\">";
+        assert!(matches!(parse_tralbum(changed), Err(PageError::Shape(_))));
     }
 
     #[test]
@@ -685,7 +700,7 @@ mod tests {
     fn a_band_with_one_record_has_that_one() {
         let root = "https://kaimoreno.bandcamp.com";
         let r = ArtistRef::parse(ID, root).unwrap();
-        let html = "<meta property=\"og:title\" content=\"Star Quest, by Kai Moreno\"><script data-tralbum=\"{&quot;item_type&quot;:&quot;album&quot;,&quot;url&quot;:&quot;https://kaimoreno.bandcamp.com/album/star-quest&quot;,&quot;artist&quot;:&quot;Kai Moreno&quot;,&quot;current&quot;:{&quot;title&quot;:&quot;Star Quest&quot;}}\">";
+        let html = "<meta property=\"og:title\" content=\"Star Quest, by Kai Moreno\"><script data-tralbum=\"{&quot;item_type&quot;:&quot;album&quot;,&quot;url&quot;:&quot;https://kaimoreno.bandcamp.com/album/star-quest&quot;,&quot;artist&quot;:&quot;Kai Moreno&quot;,&quot;trackinfo&quot;:[],&quot;current&quot;:{&quot;title&quot;:&quot;Star Quest&quot;}}\">";
         let a = artist_of(&r, root, html).unwrap();
         assert_eq!((a.name.as_str(), a.albums.len(), a.albums[0].title.as_str()), ("Kai Moreno", 1, "Star Quest"));
         assert!(matches!(artist_of(&r, root, "<html></html>"), Err(PageError::Shape(_))));

@@ -23,6 +23,8 @@ pub enum Cause {
     OwnApps,
     /// A premiere, a live event to come.
     NotYet,
+    /// Its page is there, without a way to hear it.
+    NotPlayed,
     /// No answer from it, or not in time.
     NoAnswer,
     /// It failed itself (HTTP 5xx).
@@ -85,7 +87,7 @@ impl Cause {
 
     /// Whether it is about this one song: asking again won't help.
     pub(super) const fn is_the_songs(self) -> bool {
-        matches!(self, Self::Country | Self::Account | Self::OwnApps | Self::NotYet)
+        matches!(self, Self::Country | Self::Account | Self::OwnApps | Self::NotYet | Self::NotPlayed)
     }
 
     /// The sentence, without its end.
@@ -99,6 +101,7 @@ impl Cause {
             Self::Account => format!("{service} only plays this song to people who are signed in there"),
             Self::OwnApps => format!("{service} lets only its own apps play this song"),
             Self::NotYet => format!("this song isn't out yet on {service}"),
+            Self::NotPlayed => format!("{service} doesn't let this song be played, only bought if at all"),
             Self::NoAnswer => format!("the server gets no answer from {service}"),
             Self::Down => format!("{service} has a problem of its own"),
             Self::Refused => format!("{service} refused to send this song"),

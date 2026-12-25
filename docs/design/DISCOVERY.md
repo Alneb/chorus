@@ -117,6 +117,8 @@ keeps the lengths, since two songs of one name are told apart by them. A page wi
 A Bandcamp artist may use a domain of their own, so a link can name any site. The server therefore reads such a page from
 public addresses only, takes a stream only from Bandcamp's own servers, and hands a page it can't read to yt-dlp only when
 it is on bandcamp.com.
+yt-dlp needs the look of a browser there (`curl-cffi`), or Bandcamp refuses it. A song whose page has nothing to play isn't
+an unreadable page: the app says that Bandcamp doesn't let it be played, and another service's copy is looked for.
 
 **One service never breaks the others.**
 
