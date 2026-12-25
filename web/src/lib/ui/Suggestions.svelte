@@ -38,7 +38,7 @@
   }
 
   /** The magazines whose praise counts. What they praise may take the server some minutes to read. */
-  async function trust(ids: string[]): Promise<void> {
+  async function trust(ids: Schemas["Reviewer"][]): Promise<void> {
     mustBeDone(await api.PATCH("/api/me/settings", { body: { reviewers: ids } }));
     show(must(await api.GET("/api/discover/home")));
   }

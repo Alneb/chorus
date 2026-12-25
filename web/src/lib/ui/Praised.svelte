@@ -11,7 +11,7 @@
     albums: readonly Schemas["SuggestedAlbumDto"][];
     card: (a: Schemas["SuggestedAlbumDto"]) => FoundCard;
     reviewers: readonly Reviewer[];
-    choose: (ids: string[]) => Promise<void>;
+    choose: (ids: Reviewer["id"][]) => Promise<void>;
   }
   const { albums, card, reviewers, choose }: Props = $props();
   const mine = $derived(reviewers.filter((r) => r.chosen));

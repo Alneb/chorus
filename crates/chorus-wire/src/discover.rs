@@ -390,7 +390,8 @@ pub struct PraiseDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ReviewerDto {
-    /// For the setting `reviewers`.
+    /// For the setting `reviewers`. Text here, so that a magazine newer than a client spoils no page.
+    #[cfg_attr(feature = "openapi", schema(value_type = chorus_domain::review::Reviewer))]
     pub id: String,
     pub name: String,
     /// What it writes about, in a few words.

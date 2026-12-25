@@ -24683,6 +24683,13 @@
               }
             ]
           },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewerDto"
+            },
+            "description": "The magazines there are, for the shelf `praised`; none when an administrator turned them off."
+          },
           "shelves": {
             "type": "array",
             "items": {
@@ -26698,6 +26705,79 @@
             "type": "string"
           }
         }
+      },
+      "FitsDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "They play the artist.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The artist is near one of theirs.",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "near"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "They play this genre.",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "genre"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Never sent: what a reason newer than this client reads as.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What makes an album that a magazine praises one for this user."
       },
       "FolderDto": {
         "type": "object",
@@ -30503,11 +30583,11 @@
           "person": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UserUid",
                 "description": "Give it to this person; a guest is one no more."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -32545,6 +32625,24 @@
         "format": "int64",
         "description": "A position inside a track.",
         "minimum": 0
+      },
+      "PraiseDto": {
+        "type": "object",
+        "description": "A magazine's review of an album.",
+        "required": [
+          "by",
+          "url"
+        ],
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The magazine's name."
+          },
+          "url": {
+            "type": "string",
+            "description": "The article, on its own page."
+          }
+        }
       },
       "PreferDto": {
         "oneOf": [
@@ -34947,6 +35045,57 @@
         "format": "uuid",
         "description": "A Review's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "Reviewer": {
+        "type": "string",
+        "enum": [
+          "bandcamp_daily",
+          "stereogum",
+          "quietus",
+          "angry_metal_guy",
+          "heavy_blog",
+          "everything_is_noise",
+          "progressive_aspect"
+        ]
+      },
+      "ReviewerDto": {
+        "type": "object",
+        "description": "A magazine whose praised albums can be suggested.",
+        "required": [
+          "id",
+          "name",
+          "about",
+          "chosen",
+          "asked"
+        ],
+        "properties": {
+          "about": {
+            "type": "string",
+            "description": "What it writes about, in a few words."
+          },
+          "asked": {
+            "type": "boolean",
+            "description": "Its list was asked for once; until then it can have nothing to show."
+          },
+          "chosen": {
+            "type": "boolean",
+            "description": "The user chose it."
+          },
+          "id": {
+            "$ref": "#/components/schemas/Reviewer",
+            "description": "For the setting `reviewers`. Text here, so that a magazine newer than a client spoils no page."
+          },
+          "name": {
+            "type": "string"
+          },
+          "trouble": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its last list didn't come, as a sentence without its full stop."
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -35853,6 +36002,7 @@
           "lyrics_lookup",
           "cover_lookup",
           "people_lookup",
+          "magazine_lookup",
           "path_rules",
           "path_rule_sets"
         ]
@@ -35875,7 +36025,7 @@
           },
           "cover_lookup": {
             "type": "boolean",
-            "description": "Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent)."
+            "description": "Fetch covers nothing here has: from the Cover Art Archive (the albums' MusicBrainz ids are sent), and for suggestions\nfrom Deezer and Apple too (artist and title are sent)."
           },
           "download_dir": {
             "type": [
@@ -35913,6 +36063,10 @@
           "lyrics_lookup": {
             "type": "boolean",
             "description": "Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album\nand length are sent)."
+          },
+          "magazine_lookup": {
+            "type": "boolean",
+            "description": "Read the review lists of the music magazines somebody chose, once a day (nothing is sent). Off: nobody can choose\none, and nothing they praise is shown."
           },
           "outbox_interval_secs": {
             "type": "integer",
@@ -36049,6 +36203,12 @@
             "description": "Refused (409) while `--read-only-library` locks it on."
           },
           "lyrics_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "magazine_lookup": {
             "type": [
               "boolean",
               "null"
@@ -36457,6 +36617,28 @@
                 "type": "string",
                 "enum": [
                   "albums_for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Albums that the magazines the user chose praise (`reviewers`), those by artists they like first.",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "praised"
                 ]
               }
             }
@@ -38290,6 +38472,24 @@
               "null"
             ],
             "description": "`1997`, `1997-05` or `1997-05-21`."
+          },
+          "fits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FitsDto",
+                "description": "Why it is there for this user (`praised` alone); absent while too little is known of what they like."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "praise": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PraiseDto"
+            },
+            "description": "The magazines that praise it (`praised` alone)."
           },
           "title": {
             "type": "string"
@@ -40240,27 +40440,11 @@
         }
       },
       "UploadState": {
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "sending"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "It is in the library, once the scan that follows has read it.",
-            "enum": [
-              "added"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "The library has this very file already.",
-            "enum": [
-              "here"
-            ]
-          }
+        "type": "string",
+        "enum": [
+          "sending",
+          "added",
+          "here"
         ]
       },
       "UseClaimIn": {
@@ -40386,6 +40570,13 @@
             "type": "boolean",
             "description": "Loving a streamed song also fetches its file into the library. Only for those who may curate."
           },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reviewer"
+            },
+            "description": "The magazines whose praised albums are suggested; none until the user chooses."
+          },
           "show_hidden": {
             "type": "boolean",
             "description": "Show hidden songs, albums and artists (those a person hid) in library reads."
@@ -40425,6 +40616,16 @@
               "boolean",
               "null"
             ]
+          },
+          "reviewers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Reviewer"
+            },
+            "description": "All of them (the whole list). A name the server doesn't know is left out."
           },
           "show_hidden": {
             "type": [

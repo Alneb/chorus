@@ -484,7 +484,7 @@ mod tests {
             let url = format!("https://example.org/{album}");
             let row = PraiseRow {
                 by: Reviewer::BandcampDaily,
-                url: url.clone(),
+                url,
                 artist: artist.into(),
                 album: album.into(),
                 genre: Some(genre.into()),
