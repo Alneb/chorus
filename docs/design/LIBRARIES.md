@@ -4,7 +4,7 @@ How several people on one server have a library each: what is apart, what is sha
 administrators who want to give somebody a library, and for developers who add a query or an operation.
 
 A server starts with one library, which all members share. An administrator can give a member a library of their own under
-People on the Server page. Guests have no files; [Guest accounts](GUESTS.md) says what they keep.
+People on the Server page. A [guest](GUESTS.md) has an empty library without a folder.
 
 ## What is apart
 
@@ -67,10 +67,10 @@ into the library of who copies it.
 - `library` and `library_dir.library_id` say which folder is whose, and `user.library_id` whose library a person uses.
 - Each library has read connections of its own to the one database. Temporary views stand there in front of the tables
   that name files, so a query needs no condition of its own.
-- `chorus_store::within` sets who asks. Every request but the administrator's runs in it. A task that a request starts
+- `chorus_store::within` sets who asks. Every request but those of administration runs in it. A task that a request starts
   passes it on with `pass_on`.
 - `crates/chorus-api/tests/it/own_library.rs` walks the OpenAPI document as a member whose neighbour has another library.
-  An answer that names the neighbour's song fails the test, also for a new operation.
+  An answer that names the neighbour's song fails the test, also for a new operation. A guest walks the same way.
 
 ## Limitations
 

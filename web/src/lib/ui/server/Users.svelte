@@ -137,7 +137,7 @@
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
-      ? `${GUEST_CAN} ${GUEST_CANNOT} ${GUEST_COSTS}`
+      ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
       : `They will see and play the whole library${libraries.length > 1 ? ` “${(libraryOf(u) ?? libraries[0])?.name ?? ""}”` : ""}, like everybody who isn’t a guest.`;
     const lasts = typeof u.guest_by_group === "boolean" ? `\n\n${BY_GROUP}` : "";
     if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text: text + lasts, action: on ? "Make them a guest" : "Open the library" }))) return;

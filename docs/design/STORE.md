@@ -73,7 +73,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 
 | Group | Main tables | Rebuilt by a scan |
 |---|---|---|
-| Accounts | `user`, `oidc_identity`, `session`, `device`, `api_key`, `guest_song` | no |
+| Accounts | `user`, `oidc_identity`, `session`, `device`, `api_key` | no |
 | Settings | `server_setting`, `server_setting_lock`, `user_setting`, `device_setting`, `server_secret` | no |
 | Artists | `artist`, `artist_alias`, `artist_credit`, `artist_credit_part`, `artist_relation` | yes, except edits |
 | Albums | `release_group`, `release`, `release_alias`, `medium`, `track`, `label`, `release_label` | yes, except edits |

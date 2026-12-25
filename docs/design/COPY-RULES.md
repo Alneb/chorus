@@ -19,7 +19,7 @@ Every playable copy of a recording can play on any track of that recording. A tr
 **Why:** the same recording on an album and on a compilation is one song, so a file on one of them serves both.
 An edition that has its own file still sounds like that edition.
 
-A guest is only served streams ([GUESTS](GUESTS.md)).
+A guest is only offered streams ([GUESTS](GUESTS.md)).
 
 ## How the copy is chosen
 

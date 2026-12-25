@@ -79,7 +79,7 @@ A scope is only half of a right; the person must hold the other half:
 - `curate` works only while the person is a curator or an administrator.
 - `admin` is in no kind's scopes. A device gets it only when an administrator asks for it at sign-in, or turns it on for
   their own device in a browser. No device key can give it to itself or to another.
-- A guest is refused every operation that is not explicitly open to guests ([Guests](GUESTS.md)).
+- A guest may do what a member may who adds no files, on a library that is empty ([Guests](GUESTS.md)).
 
 Rights are read with every request, so a change counts at once in every session and app.
 
@@ -256,7 +256,7 @@ chorusd user logout alice
 
 ## Rules for contributors
 
-- Every handler takes `Authed<Scope>`, `Open<Scope>` (also for guests) or `Person` (a browser session only). There is no
+- Every handler takes `Authed<Scope>` or `Person` (a browser session only). There is no
   handler without a decision.
 - Each OpenSubsonic method states its access in an exhaustive `match`.
 - Secrets are wrapped in `Secret<T>`, which cannot be printed. Request logs hold the path without the query string,

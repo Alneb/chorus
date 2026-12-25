@@ -763,8 +763,6 @@ Each user has a list of music to get (`GET /api/wanted`) [G-035].
 - **Where to buy:** the album's own Bandcamp page where its address is one, else a search at Bandcamp; and searches at
   Qobuz and Discogs. These are links for the browser: chorus asks the shops nothing and buys nothing.
 
-A guest account has no such list in the apps.
-
 <a id="audio-cds"></a>
 ### Audio CDs
 

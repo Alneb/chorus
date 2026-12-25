@@ -36,7 +36,7 @@ a change, the app takes it back and says so.
 
 The Kotlin app has a Downloads screen and a filter, "On this phone". The desktop app has the page "On this device",
 which takes the home page's place while the server is away. Both show what is kept, what is still to come and what
-failed. A guest account can't keep music ([GUESTS](GUESTS.md)).
+failed.
 
 ## Documents
 

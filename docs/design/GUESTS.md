@@ -1,10 +1,14 @@
 # Guest accounts
 
-What a guest account can do, what it never learns, and how the server enforces it. It is for administrators who want to
-let somebody listen without sharing their library, and for developers who add an operation.
+How a guest account works: an ordinary account with an empty library, which saves no files on the server. It is for
+administrators who want to let somebody listen without sharing their library, and for developers.
 
-A guest is an account on the same server that searches the stream providers, plays songs, and keeps playlists, loves, a
-queue and a history of its own. It does not see the library, writes no file to the server and takes none from it.
+A guest uses the same pages, apps and operations as everybody. There are two differences:
+
+1. **Their library starts empty and holds no files.** It fills with the songs and albums they love, save and put into
+   playlists, which stream. This is a [separate library](LIBRARIES.md) without a folder.
+2. **They add no files to the server:** no downloads to it, uploads, CDs or Bandcamp purchases. They can keep songs on
+   their own phone or computer.
 
 ## Making someone a guest
 
@@ -19,92 +23,53 @@ With a guest group set, a person in none of the groups starts as a guest, and `-
 are in [Authentication](AUTH.md#groups).
 
 - A guest is never an administrator or a curator.
-- A guest who becomes a member keeps their playlists, loves and history. The albums they saved are looked for in the
-  background and then are among their loved albums, usually within minutes.
-- A member who becomes a guest starts with an empty queue. Their playlists and loves keep the library's songs, unseen,
-  until they are a member again. Music kept on their devices is deleted the next time a device reaches the server.
+- A guest who becomes a member keeps their playlists, loves and history. Their library is then the shared one,
+  or one of their own.
+- A member who becomes a guest starts with an empty queue. Their playlists and loves stay.
 
 `GET /api/me` answers `"standing": "guest"`.
 
-## What is open
+## What they can't do
 
-Every operation is refused to guests with `403` unless it is opened for them.
-
-| Area | What a guest gets |
+| Refused | Why |
 |---|---|
-| Account | Their profile, settings, password, devices, pairing |
-| Finding | Search, albums and artists at the stream providers, without any mark that the server has them |
-| Playing | Streams, covers, lyrics. Those of a file on the server are shown without a word of where they are from |
-| Their library | Albums they saved, under the provider's names, the songs they love and the artists of both |
-| Their own things | Playlists and folders, deleted playlists for 30 days, loves, history, the queue and past queues |
-| [Radio](RADIO.md) | A radio from a song or a playlist, made of songs they reached; new ones are found for them. What it learned, and "Don't play this again" |
-| Connect | Remote control between their own devices |
-| Live updates | Changes to their own playlists, loves, listens, queue, devices and settings |
+| Downloads to the server, uploads, CDs, Bandcamp purchases | They have no folder to put files in |
+| Correcting the library, administration | These are a curator's and an administrator's |
+| OpenSubsonic and Jellyfin apps | Those apps play files |
 
-**Closed:** the library's lists, search, statistics and genres; the start page of Discover, which is made from the
-library; song pages, stars and ratings; shared playlists; listening statistics and scrobble accounts;
-downloads and archives; curation and administration; and OpenSubsonic apps.
-
-In code, a handler takes `Authed<Scope>` and is thereby closed, or `Open<Scope>` and is told which kind of account asks. A
-new operation is closed until someone opens it. The test `crates/chorus-api/tests/it/guests.rs` walks the OpenAPI document
-as a guest and compares what answers with the list of open operations.
+These answer `403`, as they do to a member without the right. No operation has a rule for guests alone: the test
+`crates/chorus-api/tests/it/guests.rs` walks the OpenAPI document and compares what a guest and such a member are refused.
 
 ## What a guest is not told
 
-Songs are shared rows: a song a guest streams may be one the library has. Two rules keep that from showing.
+The rules are those of [separate libraries](LIBRARIES.md#what-is-apart). Lists, search, counts and statistics hold only
+what is the guest's. The walk in `own_library.rs` checks it for every operation, for a guest too.
 
-1. **Songs by id.** A guest may ask only about songs they reached themselves, through a search or an album at a provider.
-   Any other id answers `404`, in the same words as one that does not exist, and also when it was merged into another.
-   The songs reached are kept in the table `guest_song`.
-2. **What a song says of itself.** To a guest every song is a provider's stream. Title, artist, length and cover are those
-   of the provider, not the library's corrected ones. No answer names a file, a folder, an origin, a quality or an album
-   of the library.
+A song they open plays as a stream, and its page names the service it comes from, such as YouTube Music. Nothing says that
+the server has the file.
 
 ## The library's files
 
-When the library has a file of a song the guest found, the guest hears that file, but only as a stream that looks like the
-provider's:
+When a library on the server has a file of the song, the guest hears that file, as somebody with another library does:
 
-- **Only a song they reached**, and only a file whose length differs by at most 2 seconds from the one they were shown.
-  Songs over 15 minutes come from the provider.
+- Only a file whose length differs by at most 2 seconds from the stream's. Songs over 15 minutes come from the provider.
 - **Never the file itself.** It is converted to Opus, without tags, pictures or chapters, and plays while it is being
-  converted. The result is kept in the cache of converted songs.
-- **No date and no version** in the headers of a file or a stream, and `no-store`, so that a browser keeps no copy.
+  converted. What they keep on their phone is this copy.
+- **No date and no version** in the headers, so they don't say how long the song has been here.
 - If the file cannot be read, the provider's stream plays.
+- The words in the file are shown as lyrics that were found.
 
-No page and no app shows where a song came from. Somebody who examines the traffic with tools can still find signs that a
-song was already on the server, such as the date in its id or the format its sound arrives in.
-
-## No downloads
-
-- **On the server**, originals, chosen copies, archives and download requests are refused.
-- **In the apps**, nothing is kept on a guest's device: neither songs they would choose to keep nor the ones played last.
-  The app asks what kind of account it has before it stores anything. Without a connection, a guest's app plays nothing.
-- The player still reads ahead in the current and the next song, because that is part of playing.
-
-Nobody can prevent a person from recording what they hear. These rules keep the apps from doing it. Invite people you
-trust.
+Somebody who examines the traffic with tools can still find signs that a song was already on the server, such as the
+format its sound arrives in. Invite people you trust.
 
 ## What it costs
 
 A guest's streams pass through the server, and each new song is a question to the provider from the server's address. Too
 many of them make a provider refuse the server.
 
-- A guest can open 60 songs an hour that they never opened before. Beyond that the answer is `409`. Songs they opened
-  before do not count.
 - A song the library has as a file asks the provider nothing; it is converted once.
 - The apps ask YouTube themselves where that works ([Lookups from clients](CLIENT-LOOKUPS.md)). A browser cannot.
 
-## The pages
-
-The web, desktop and Android apps show a guest Home, Search, their library, Playlists, Loved, History, the player and
-Settings. They open on Home, which is everybody's Home made only of the guest's own things: what they played last, their
-songs of the month and their week, their playlists, the albums they saved, and a radio that goes on from their last song. Before anything is typed, Search on the web shows what
-they played last and their playlists. Menus leave out everything the server would refuse, and an artist's name leads to
-the artist's page at the providers. A radio starts from a song or a playlist, and
-the history has the page of what it learned.
-
 ## Limitations
 
-- On the phone, a guest's Home, Search, Library, Settings and playing a playlist of theirs are tested on an emulator. The desktop
-  app with a guest's account isn't tested [G-442].
+- The browser and the phone app are tested with a guest's account, the phone on an emulator. The desktop app isn't [G-442].

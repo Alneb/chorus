@@ -92,7 +92,7 @@ playlists, marks, queue and settings). A client stores the numbers it copied wit
 the client was upgraded, the client copies that kind again, in place, and goes on from its cursor.
 
 `sees` stands for what this person and key may see. When it changes, only a fresh snapshot is right. Someone who becomes a
-guest thereby loses the library from their devices at the next pull, and someone who becomes a member gets it.
+guest thereby gets an empty library on their devices at the next pull, and someone who becomes a member the shared one.
 
 ### A library of one's own
 

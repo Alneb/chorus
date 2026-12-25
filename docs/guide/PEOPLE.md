@@ -22,8 +22,8 @@ If your server signs people in through another service, accounts are made at the
 |---|---|---|---|---|
 | Search and play from the streaming services | yes | yes | yes | yes |
 | Own loves, playlists and history | yes | yes | yes | yes |
-| Play the library, share playlists, keep music on a phone | | yes | yes | yes |
-| Statistics, ListenBrainz and Last.fm, other music apps | | yes | yes | yes |
+| Share playlists, keep music on a phone, statistics, ListenBrainz and Last.fm | yes | yes | yes | yes |
+| Play the shared library, use other music apps | | yes | yes | yes |
 | Download to the server, correct the library, write tags, move files | | | yes | yes |
 | Folders, people and settings of the server | | | | yes |
 
@@ -39,14 +39,14 @@ An app doesn't get these rights by itself. To manage the server from the desktop
 it too** when it signs in, or choose **Let it manage the server** in its menu under **Settings → Apps & passwords**.
 
 ## Guests
-A guest is a friend who may use your server without seeing your music. They search the streaming services, play and love
-songs, and keep playlists and a history of their own.
+A guest is a friend who may use your server without seeing your music. They have the same pages as you, with a library of
+their own that starts empty and fills with what they love and save from the streaming services.
 
-- Their **Library** page has the albums they save, the songs they love and their artists. They keep it all when they become
-  members.
-- They can't see or play your library, download to the server, or join shared playlists.
-- They can't connect scrobbling services or apps other than chorus's own.
-- What they play goes through your server, so it uses your connection: at most 60 new songs an hour.
+- They don't see your library, and nothing they do changes it. You can share a playlist with them.
+- They can't save files on your server. In the chorus app they can keep songs on their phone or computer.
+- They can't connect apps other than chorus's own.
+- They keep everything when they become members.
+- What they play goes through your server, so it uses your connection.
 
 ## Separate libraries
 Somebody with a library of their own has their own music, search, statistics and downloads on your server. They don't see

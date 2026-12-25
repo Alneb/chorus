@@ -161,7 +161,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-489 | done | M14 | F | A song's page tells the story of the song: the article about the work it performs, from Wikipedia. The web and the phone show it. | [ARTIST-INFO](design/ARTIST-INFO.md#the-story-of-a-song) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
-| G-442 | partial | M1 | F | Guest accounts have not been tested in the desktop app. On the phone they are, on an emulator. | [GUESTS](design/GUESTS.md) |
+| G-442 | partial | M1 | F | Guest accounts have not been tested in the desktop app. In the browser and on the phone they are, the phone on an emulator. | [GUESTS](design/GUESTS.md) |
 | G-448 | partial | M11 | F | The Kotlin app has not yet replaced the older Android app, because it needs more testing on real phones. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | Speed and offline behaviour of the Android apps need more testing on real phones. | [PERF](design/PERF.md) |
 | G-450 | partial | M8 | F | Apps can look up streams at YouTube by themselves, but this was not tried on many devices and networks. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |

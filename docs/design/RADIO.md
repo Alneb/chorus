@@ -88,9 +88,6 @@ When few unknown songs are left, the server looks for the best known song of up 
 no song of, all at once. Only a sure match is taken. It is done in the background: the controls and the stop button don't
 wait for it. The song streams, like any song [found](DISCOVERY.md) at a service.
 
-**A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit
-([Guests](GUESTS.md)). It never plays or names what only the library has.
-
 ## New music from the whole taste
 
 Without an `item`, the radio starts from what the listener likes (`radio/taste.rs`):
@@ -142,8 +139,7 @@ If Discogs doesn't answer, the map is made without them.
 
 **An artist nobody knows:** when fewer than 20 of the library's artists are around the start, with or without the map,
 two more ways fill it up. One is the artists the listener played within twenty minutes of it, at two times or more. The
-other is the artists whose songs have the same genres; a rare genre counts more than a common one. A guest's radio uses
-only the first.
+other is the artists whose songs have the same genres; a rare genre counts more than a common one.
 
 ## Where it is kept
 

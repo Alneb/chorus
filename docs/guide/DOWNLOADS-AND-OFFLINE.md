@@ -1,7 +1,7 @@
 # Downloads and offline use
 
 How to turn streamed songs into files on the server, and how to keep music on your phone or computer for when there is no
-connection. For everybody who shares the library; guests can't download, and downloading to the server is for
+connection. Keeping music on a device is for everybody; downloading to the server is for
 administrators and people who [may tidy the library](PEOPLE.md#what-each-person-may-do).
 
 There are two kinds of download, and they are independent:

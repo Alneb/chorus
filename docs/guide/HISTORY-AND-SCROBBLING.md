@@ -1,7 +1,7 @@
 # History and scrobbling
 
 What chorus records of your listening, the statistics it makes of it, and how to exchange it with ListenBrainz, Last.fm
-and other apps. For everybody with an account. A guest has a history, but no statistics and no scrobbling.
+and other apps. For everybody with an account.
 
 ## Your history
 Open **History**. **Played** lists what you heard, the newest first, from every app connected to chorus.
