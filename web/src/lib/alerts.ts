@@ -8,9 +8,9 @@ const SERVICE: Record<Schemas["Sink"], string> = { listenbrainz: "ListenBrainz",
 
 const EXTRACTOR: Record<Schemas["ExtractorUpdateEvent"], string> = {
   broken: `Songs from ${provider("youtube")} can’t play right now. The server tries again by itself.`,
-  canary_failed: "An update of what reads the streaming services failed its test: the old one stays.",
-  rolled_back: "An update of what reads the streaming services was taken back.",
-  held: "What reads the streaming services isn’t updated: an admin holds it.",
+  canary_failed: "The part that gets songs from YouTube and the others has a new version, which failed its test here. The one you have stays in use. Nothing to do.",
+  rolled_back: "The part that gets songs from YouTube and the others was updated, and the new version didn’t work well here. The one before it is in use again. Nothing to do.",
+  held: "The part that gets songs from YouTube and the others is no longer updated, because an administrator stopped it.",
 };
 
 /** One of them in words, and the settings page where something can be done. */
