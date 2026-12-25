@@ -18,6 +18,7 @@ use chorus_wire::radio::{
     HiddenDto, RadioDto, RadioOfDto, RadioPlan, RadioSongDto, RadioStart, RadioState, SayGenreIn, SayIn, TasteArtist,
     TasteDto, TasteGenre,
 };
+use uuid::Uuid;
 
 use crate::extract::{Json, Path};
 use crate::found::{live, uid_map};
@@ -25,6 +26,9 @@ use crate::guests::guest;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, ErrorBody, Open};
+
+/// Artists a radio may be begun among: more than the map has places.
+const AREA: usize = 500;
 
 /// What the radio needs beside the database.
 #[derive(Debug, Default)]
@@ -161,7 +165,7 @@ pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>)
     state_of(&state, auth.principal.user().id).await
 }
 
-/// Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
+/// Plan a radio around something or among `artists`, or without either one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
 /// keeps songs coming, and those after the next three follow what is heard and skipped.
 #[utoipa::path(post, path = "/api/radio", tag = "connect", operation_id = "start_radio", request_body = RadioStart,
     security(("device_key" = ["playlists"]), ("session" = [])),
@@ -175,10 +179,22 @@ pub async fn start(
     let desk = &state.ports.radio;
     let turns = desk.turns(user);
     let _mine = turns.plan.lock().await;
-    let plan = state.svc().radio().plan(desk.map.as_ref(), user, body.item, body.controls, finder(&state)).await;
-    let plan = plan.map_err(service_err)?.ok_or_else(|| match body.item {
-        Some(_) => ApiError::NotFound("music around it"),
-        None => ApiError::Conflict(NO_TASTE.to_owned()),
+    if body.artists.len() > AREA {
+        return Err(ApiError::BadRequest("too many artists"));
+    }
+    let (radio, map, among) = (state.svc().radio(), desk.map.as_ref(), !body.artists.is_empty());
+    let plan = if among {
+        let artists: Vec<Uuid> = body.artists.iter().map(|a| a.uuid()).collect();
+        radio.plan_among(map, user, &artists, body.controls, finder(&state)).await
+    } else {
+        radio.plan(map, user, body.item, body.controls, finder(&state)).await
+    };
+    let plan = plan.map_err(service_err)?.ok_or_else(|| {
+        if among || body.item.is_some() {
+            ApiError::NotFound("music around it")
+        } else {
+            ApiError::Conflict(NO_TASTE.to_owned())
+        }
     })?;
     Ok(Json(RadioPlan { of: of(plan.of), controls: plan.controls, tracks: plan.tracks }))
 }

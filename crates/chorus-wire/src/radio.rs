@@ -26,6 +26,10 @@ pub struct RadioStart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "openapi", schema(value_type = Option<String>))]
     pub item: Option<Uuid>,
+    /// Instead of `item`, artists who belong together (an area of the map): it begins from some of them, others each
+    /// time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<ArtistUid>,
     /// Absent: as the last radio had them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls: Option<Controls>,

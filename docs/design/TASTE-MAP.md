@@ -5,8 +5,8 @@ It joins the history, the statistics and what there is to discover: one sees wha
 next to it, and plays from any place.
 
 Status: the server makes the map and tells it (`GET /api/discover/map`; `chorus-services/src/taste_map.rs`, the layout in
-`chorus-domain/src/taste_map.rs`). The web (`/map`) and the phone show it under History.
-Open [G-486]: a radio around a whole area.
+`chorus-domain/src/taste_map.rs`). The web (`/map`) and the phone show it under History
+[G-486 done].
 
 ## What it shows
 

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.chorus.android.said
 import uniffi.chorus.MapSpot
+import uniffi.chorus.Place
 import uniffi.chorus.TasteMap
 import uniffi.chorus.Trouble
 
@@ -79,6 +80,7 @@ fun MapView() {
 
 @Composable
 private fun Mapped(map: TasteMap) {
+  val model = LocalModel.current
   val nav = LocalNav.current
   val years = remember(map) { mapYears(map.spots) }
   var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,7 +104,13 @@ private fun Mapped(map: TasteMap) {
     }
     for ((name, its) in parts) {
       if (its.isEmpty()) continue
-      item("area $name") { Section(name) }
+      item("area $name") {
+        val ours = its.mapNotNull { (it.place as? Place.Artist)?.id }
+        Column {
+          Section(name)
+          if (its[0].area != null && ours.isNotEmpty()) Quiet("Start radio", Modifier.padding(horizontal = GUTTER), glyph = Glyph.MIX) { model.radioAmong(ours) }
+        }
+      }
       items(its, { it.id }) { s -> Line(s.name, s.says(year), { nav.go(s.screen()) }) }
     }
   }

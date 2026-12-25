@@ -17,7 +17,12 @@ impl Api {
     /// Plan a radio around a song, album, artist, playlist or genre. Its songs played as a mix, the server keeps
     /// it going. [`Failure`] "not found" when too little is known around it.
     pub async fn start_radio(&self, item: Option<Uuid>) -> Result<RadioPlan, Failure> {
-        self.send(Method::POST, "api/radio", Some(&RadioStart { item, controls: None })).await
+        self.send(Method::POST, "api/radio", Some(&RadioStart { item, artists: Vec::new(), controls: None })).await
+    }
+
+    /// [`Self::start_radio`] among artists who belong together, an area of the map.
+    pub async fn start_radio_among(&self, artists: Vec<ArtistUid>) -> Result<RadioPlan, Failure> {
+        self.send(Method::POST, "api/radio", Some(&RadioStart { item: None, artists, controls: None })).await
     }
 
     pub async fn turn_radio(&self, controls: Controls) -> Result<RadioState, Failure> {

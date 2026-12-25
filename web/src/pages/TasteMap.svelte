@@ -9,7 +9,7 @@
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { areaName, hueOf, named, playsOf, sizes, under, whole, yearsOf, zoomed, type View } from "../lib/tasteMap";
-  import { playRadioAround } from "../lib/ui/actions";
+  import { playRadioAmong, playRadioAround } from "../lib/ui/actions";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -110,6 +110,8 @@
   };
 
   const radio = (a: Artist): void => { if (a.id !== null && a.id !== undefined) notices.attempt(playRadioAround(a.id), "Looking for songs near it…"); };
+  const ours = (all: readonly Spot[]): Schemas["ArtistUid"][] => all.flatMap((s) => s.artist.id ?? []);
+  const among = (all: readonly Spot[]): void => { notices.attempt(playRadioAmong(ours(all)), "Looking for songs near them…"); };
   const byArea = $derived(map.areas.map((a, i) => ({ area: a, i, its: spots.filter((s) => s.area === i) })));
 </script>
 
@@ -160,6 +162,7 @@
     {#each byArea as { area, i, its } (i)}
       <details>
         <summary><i style:--hue={hueOf(i)}></i>{areaName(area)} <small>{count(its.length, "artist")}</small></summary>
+        {#if ours(its).length > 0}<button type="button" class="quiet small" onclick={() => { among(its); }}><Icon name="mix" />Start radio</button>{/if}
         {@render artists(its)}
       </details>
     {/each}

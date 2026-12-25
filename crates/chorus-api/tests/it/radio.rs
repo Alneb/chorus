@@ -225,6 +225,26 @@ async fn a_radio_begins_around_an_album_or_an_artist() {
     }
 }
 
+/// "Start radio" on an area of the map.
+#[tokio::test]
+async fn a_radio_begins_among_artists_who_belong_together() {
+    let s = Server::start(false).await;
+    let mut artists = Vec::new();
+    for name in ["Alder", "Cedar", "Elm"] {
+        let song = s.ok("GET", &format!("/api/library/tracks/{}", s.track(&format!("{name} 1")).await), None).await;
+        artists.push(song["artist_id"].clone());
+    }
+    let plan = s.ok("POST", "/api/radio", Some(json!({"artists": artists}))).await;
+    assert_eq!(plan["of"]["kind"], "artist", "{plan}");
+    assert!(artists.contains(&plan["of"]["item"]), "{plan}");
+    assert!(plan["of"]["name"].as_str().unwrap().ends_with(" and more"), "{plan}");
+    assert!(!plan["tracks"].as_array().unwrap().is_empty());
+    let nobody = json!({"artists": [uuid::Uuid::now_v7()]});
+    assert_eq!(s.ask("POST", "/api/radio", Some(nobody)).await.0, StatusCode::NOT_FOUND);
+    let guest = Server::start(true).await;
+    assert_ne!(guest.ask("POST", "/api/radio", Some(json!({"artists": artists}))).await.0, StatusCode::OK);
+}
+
 /// Owner, 2026-12-24: a radio for finding music that isn't around any song.
 #[tokio::test]
 async fn a_radio_of_new_music_begins_from_the_whole_taste() {
