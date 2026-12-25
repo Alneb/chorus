@@ -21,7 +21,7 @@ use chorus_domain::lyrics::{ASK_AGAIN_AFTER_MS, LookupOutcome, Lyrics, LyricsKin
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_store::Store;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::error::Result;
 use crate::services::write;
@@ -142,7 +142,12 @@ pub async fn lookup_now<L: LyricsLookup>(store: &Store, lookup: &L, rec: Id<Reco
             Fetched::NotFound
         }
         Err(e) => {
-            warn!(source = %source, error = %e.message, "on-demand lyrics lookup failed");
+            if matches!(e.class, RetryClass::RateLimited { .. }) {
+                // Every song that plays asks meanwhile; the source said once in the log that it pauses.
+                debug!(source = %source, error = %e.message, "on-demand lyrics lookup has to wait");
+            } else {
+                warn!(source = %source, error = %e.message, "on-demand lyrics lookup failed");
+            }
             return Ok(LookupNow::Unavailable(e.message));
         }
     };
