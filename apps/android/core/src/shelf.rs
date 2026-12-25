@@ -93,7 +93,7 @@ impl Shelf {
         self.marks = Arc::new(library.marks.clone());
         self.library = Arc::new(library);
         self.albums = Arc::new(self.albums_at(Where::All));
-        self.songs = Arc::new(self.songs_of(Where::All, &self.albums));
+        self.songs = Arc::new(self.on_albums(Where::All, &self.albums));
     }
 
     fn shown(&self) -> Shown<'_, std::hash::RandomState> {
@@ -105,11 +105,11 @@ impl Shelf {
     }
 
     fn songs_at(&self, at: Where) -> Vec<TrackUid> {
-        self.songs_of(at, &self.albums_at(at))
+        self.on_albums(at, &self.albums_at(at))
     }
 
     /// `albums`: those of this part, by title.
-    fn songs_of(&self, at: Where, albums: &[ReleaseGroupUid]) -> Vec<TrackUid> {
+    fn on_albums(&self, at: Where, albums: &[ReleaseGroupUid]) -> Vec<TrackUid> {
         let songs = self.shown().songs(at.into(), albums);
         by_title(songs.into_iter().filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
     }
