@@ -447,7 +447,11 @@ def a_playlist(p: Phone) -> None:
             look(p, "add-to-playlist")
             p.tap("New playlist")
             p.type("Name", "Walked")
+            # Each half said by itself: the name came into its field, and the question went.
+            p.see("Walked")
             p.tap("Make it")
+            p.gone("Make it")
+            look(p, "playlist-made")
         else:
             p.tap("Walked")
         home(p)
@@ -1304,9 +1308,17 @@ def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything
 
 
 def part(which: int, of: int) -> list[str]:
-    """The steps of one emulator of several, neighbours together: the folder step needs the playlist's."""
-    each = -(-len(STEPS) // of)
-    return [name for name, _ in STEPS[(which - 1) * each : which * each]]
+    """The steps of one emulator of several, neighbours together."""
+    names = [name for name, _ in STEPS]
+    each = -(-len(names) // of)
+    # The steps between these need the playlist the first of them makes.
+    first, last = names.index("a_playlist"), names.index("a_folder")
+
+    def cut(n: int) -> int:
+        at = min(n * each, len(names))
+        return first if first < at <= last else at
+
+    return names[cut(which - 1) : cut(which)]
 
 
 def main() -> int:
