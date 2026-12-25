@@ -135,7 +135,7 @@ source or a file uses is kept as an alias.
 | One page at YouTube Music for both | One when the names are in different scripts or alike, else a question |
 | One MusicBrainz id otherwise, and the names aren't alike | A question |
 
-**Credits.** Strong separators (`;`, ` / `, `feat.`) split a printed credit into artists. Weak ones (`&`, `,`, `and`)
+**Credits.** Strong separators (`;`, ` / `, `feat.`) split a printed credit into artists. Weak ones (`&`, `+`, `,`, `and`, `con`, `、`)
 don't, because "Earth, Wind & Fire" is one artist. When the library knows each of the names on its own, a credit rule is
 made for that text. It is in the journal and can be undone. [Credit rules](MANUAL-EDITS.md#credit-rules) can be written
 by hand too.

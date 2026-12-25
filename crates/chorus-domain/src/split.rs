@@ -5,7 +5,7 @@
 //! 2. **Strong separators** outside brackets: `;`, ` / `, `feat.`/`ft.`/`featuring` (also as
 //!    "(feat. …)"). Always split: no band name contains them in the owner's library, and the
 //!    Spotify downloads write every collaboration as "A; B" in one field (114 files).
-//! 3. **Weak separators** (`, `, ` & `, ` and `, ` y `, ` x `, ` × `, ` with `, ` vs `): only when
+//! 3. **Weak separators** (`, `, ` & `, ` + `, ` and `, ` y `, ` x `, ` with `, `、`, …): only when
 //!    the piece is *not* a known artist as a whole and it divides into pieces that *all* are. So
 //!    "Earth, Wind & Fire", "Fito y Fitipaldis" and "Black Country, New Road" stay whole; when a
 //!    weak separator is found but the split can't be proven, the piece stays whole and the result
@@ -61,7 +61,8 @@ const STRONG: &[&str] = &[
     " [ft. ",
     " [featuring ",
 ];
-const WEAK: &[&str] = &[", ", " & ", " and ", " y ", " x ", " × ", " with ", " vs. ", " vs "];
+const WEAK: &[&str] =
+    &[", ", " & ", " + ", " and ", " y ", " e ", " x ", " × ", " with ", " con ", " vs. ", " vs ", "、", "，", "＆"];
 
 /// Split a printed credit. `known` says whether a name is a known artist (by [`NameKey`]).
 pub fn split_credit(display: &str, known: impl Fn(&NameKey) -> bool) -> SplitCredit {
@@ -322,6 +323,17 @@ mod tests {
         let s = split_credit("Extrechinato y Tu; Fito y Fitipaldis", none);
         assert_eq!(names(&s), ["Extrechinato y Tu", "Fito y Fitipaldis"]);
         assert!(s.doubtful, "' y ' inside unknown names is a doubt, not a split");
+    }
+
+    #[test]
+    fn known_artists_are_told_apart_however_they_are_joined() {
+        for joined in ["Ana + Leo", "Ana con Leo", "Ana e Leo", "Ana、Leo", "Ana，Leo", "Ana ＆ Leo", "Ana＆Leo"] {
+            let s = split_credit(joined, known(&["Ana", "Leo"]));
+            assert_eq!(names(&s), ["Ana", "Leo"], "{joined}");
+            assert_eq!(s.display(), joined, "what is printed stays");
+            assert_eq!(names(&split_credit(joined, known(&["Ana"]))), [joined], "nobody knows the other");
+        }
+        assert_eq!(names(&split_credit("Ana + the Tide", known(&["Ana + the Tide", "Ana"]))), ["Ana + the Tide"]);
     }
 
     #[test]
