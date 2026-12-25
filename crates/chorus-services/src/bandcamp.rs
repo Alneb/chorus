@@ -153,7 +153,8 @@ impl Purchases {
     pub async fn set_automatic(&self, user: UserId, automatic: bool) -> Result<(), BandcampError> {
         let mut tx = self.0.store.write().await?;
         tx.set_bandcamp_automatic(user, automatic).await?;
-        Ok(tx.commit().await?)
+        tx.commit().await?;
+        Ok(())
     }
 
     pub async fn of(&self, user: UserId) -> Result<Option<(BandcampAccount, Vec<BandcampSale>)>, BandcampError> {
@@ -328,7 +329,7 @@ fn unpack(file: &Path, work: &Path, name: &str) -> Result<Vec<Unpacked>, Failed>
     let (mut songs, mut beside, mut room) = (Vec::new(), Vec::new(), UNPACKED);
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(broken)?;
-        let name = entry.name().to_owned();
+        let name = entry.name().map_err(broken)?.into_owned();
         let song = matches!(LibraryFile::of_path(Path::new(&name)), Some(LibraryFile::Audio));
         let cover = ["jpg", "jpeg", "png"]
             .iter()
