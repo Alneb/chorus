@@ -1139,7 +1139,8 @@ def everybody_has_their_own_library(p: Phone) -> None:
     look(p, "own-search")
     home(p)
     sign_out(p)
-    sign_in(p, url)
+    # With songs played, what is new begins below the screen.
+    sign_in(p, url, then="Shuffle everything")
     album(p, "Bone Dry")
 
 

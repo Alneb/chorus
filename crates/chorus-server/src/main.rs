@@ -391,7 +391,6 @@ async fn serve(
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), (&art, &settings), &ears).await?;
     discover.know_names(Arc::new(metadata.clone()));
     let public_url = oidc.public_url.clone();
-    let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -409,7 +408,7 @@ async fn serve(
         secure_cookies: !insecure_cookies,
         public_origin,
         logouts: tokio::sync::watch::Sender::new(0),
-        device_login: DeviceLogin::new(Some(public_url), idp_device),
+        device_login: DeviceLogin::new(Some(public_url.clone()), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer(&key_file)?, &scrobbles, spool)
@@ -424,7 +423,7 @@ async fn serve(
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
     });
-    chorus_server::found_by::start(told, api.server_id()).await?;
+    chorus_server::found_by::start(found_by.address(&public_url), api.server_id()).await?;
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
