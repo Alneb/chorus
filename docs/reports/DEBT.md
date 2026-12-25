@@ -121,7 +121,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/audio/test_audio.rs:19 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/test_audio.rs:21 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:347 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/layers.rs:507 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/parity.rs:481 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`

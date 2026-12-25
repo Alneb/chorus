@@ -61,16 +61,20 @@ impl Store {
         Ok(sqlx::query_scalar("SELECT max(file) FROM album_people").fetch_one(self.reader()).await?)
     }
 
-    /// Who took part in an album.
+    /// Who took part in an album and in those of its songs that are here.
     pub async fn album_people(&self, release: Id<Release>) -> Result<Option<AlbumPeople>> {
-        let edition: Option<i64> = sqlx::query_scalar("SELECT discogs_id FROM album_people WHERE release_id = ?")
-            .bind(release.raw())
-            .fetch_optional(self.reader())
-            .await?;
+        let edition: Option<i64> = sqlx::query_scalar(
+            "SELECT p.discogs_id FROM album_people p JOIN release r ON r.id = p.release_id
+             WHERE p.release_id = ? AND r.owned = 1",
+        )
+        .bind(release.raw())
+        .fetch_optional(self.reader())
+        .await?;
         let Some(edition) = edition else { return Ok(None) };
         let rows: Vec<StoredPerson> = sqlx::query_as(
             "SELECT r.uuid, p.discogs_id, p.name, p.credited_as, p.role, p.what FROM album_person p
-             LEFT JOIN recording r ON r.id = p.recording_id WHERE p.release_id = ? ORDER BY p.id",
+             LEFT JOIN recording r ON r.id = p.recording_id
+             WHERE p.release_id = ? AND (p.recording_id IS NULL OR r.owned = 1) ORDER BY p.id",
         )
         .bind(release.raw())
         .fetch_all(self.reader())

@@ -10007,6 +10007,65 @@
         ]
       }
     },
+    "/api/library/releases/{id}/people": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Who took part in an album and its songs, as Discogs' public file says.",
+        "operationId": "album_people",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumPeopleDto"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/releases/{id}/split": {
       "post": {
         "tags": [
@@ -20300,6 +20359,38 @@
           }
         }
       },
+      "AlbumPeopleDto": {
+        "type": "object",
+        "description": "`GET /api/library/releases/{id}/people`: who took part in an album and its songs, as Discogs' public file says\n(the setting `people_lookup`). What the files and MusicBrainz say stands in [`RecordingPage::roles`].",
+        "required": [
+          "album",
+          "songs"
+        ],
+        "properties": {
+          "album": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonDto"
+            },
+            "description": "Said of the whole album."
+          },
+          "discogs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The edition's number at Discogs (`https://www.discogs.com/release/…`); `null`: nothing is known.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongPeopleDto"
+            }
+          }
+        }
+      },
       "AlbumSaved": {
         "type": "object",
         "required": [
@@ -30368,6 +30459,47 @@
           }
         }
       },
+      "PersonDto": {
+        "type": "object",
+        "description": "What one person or group did. Most are no artists of the library.",
+        "required": [
+          "name",
+          "role"
+        ],
+        "properties": {
+          "artist": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtistUid",
+                "description": "The artist here, when the album names them already."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credited_as": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the cover prints the name, where that is another."
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/CreditRole"
+          },
+          "what": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the role leaves out, in Discogs' words: \"electric guitar\"."
+          }
+        }
+      },
       "PictureDto": {
         "type": "object",
         "description": "A fetched picture, to show with its author and licence.",
@@ -34678,6 +34810,7 @@
           "download_format",
           "lyrics_lookup",
           "cover_lookup",
+          "people_lookup",
           "path_rules",
           "path_rule_sets"
         ]
@@ -34758,6 +34891,10 @@
               "null"
             ],
             "description": "Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);\n`null` is the rules chorus comes with (`GET /api/moves/rules`)."
+          },
+          "people_lookup": {
+            "type": "boolean",
+            "description": "Read who played on, produced and recorded the library's albums out of Discogs' public file, once a month (some\n11 GB are read and not kept; nothing is sent)."
           },
           "playlist_dir": {
             "type": [
@@ -34899,6 +35036,12 @@
               "null"
             ],
             "description": "Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with."
+          },
+          "people_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "playlist_dir": {
             "type": [
@@ -36326,6 +36469,25 @@
           }
         ],
         "description": "Which song a named row is."
+      },
+      "SongPeopleDto": {
+        "type": "object",
+        "description": "Who took part in one song of an album.",
+        "required": [
+          "recording",
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonDto"
+            }
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          }
+        }
       },
       "SongPlays": {
         "type": "object",
