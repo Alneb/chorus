@@ -384,6 +384,23 @@ pub enum Shelf {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DiscoverHome {
     pub shelves: Vec<Shelf>,
+    /// Why the shelf `songs_for_you` isn't there; absent when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_songs: Option<NoSongs>,
+}
+
+/// Why there are no songs to try.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum NoSongs {
+    /// Nobody could propose any: the server has no song file, and the user no `ListenBrainz` account.
+    NoSource,
+    /// None were found yet: the user played too little, or the day's list isn't made.
+    NotYet,
+    /// Never sent: what a reason newer than this client reads as.
+    #[serde(other)]
+    Unknown,
 }
 
 /// `POST /api/discover/dismiss`: never suggest this artist again (`dismissed: false` takes it back).

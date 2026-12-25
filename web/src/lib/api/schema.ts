@@ -5959,6 +5959,7 @@ export interface components {
          *     skips a `kind` it doesn't know: more are coming.
          */
         DiscoverHome: {
+            no_songs?: components["schemas"]["NoSongs"] | null;
             shelves: components["schemas"]["Shelf"][];
         };
         /** @description `GET /api/discover/search`. */
@@ -7725,6 +7726,11 @@ export interface components {
             /** @description Optional first password (mode `local`); without one the user signs in another way. */
             password?: string | null;
         };
+        /**
+         * @description Why there are no songs to try.
+         * @enum {string}
+         */
+        NoSongs: "no_source" | "not_yet" | "unknown";
         /** @description What plays now. */
         Now: {
             /** @enum {string} */
@@ -11097,6 +11103,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
+export type SchemaNoSongs = components['schemas']['NoSongs'];
 export type SchemaNow = components['schemas']['Now'];
 export type SchemaNowOut = components['schemas']['NowOut'];
 export type SchemaOnListenBrainz = components['schemas']['OnListenBrainz'];

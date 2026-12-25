@@ -2,20 +2,17 @@
 //! listening data, opened read-only, absent on most servers.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
-use std::time::{Duration, SystemTime};
+use std::path::Path;
 
-use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::SourceError;
 use chorus_metadata::map::{
     MapArtist, MapFuture, MapName, MapNear, MapSong, MusicMap, NamesFuture, NearFuture, Surroundings,
 };
-use chorus_metadata::model::Source;
 use futures_util::future::{try_join_all, try_join3};
 use serde::Serialize;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
-use tracing::{info, warn};
+use sqlx::sqlite::SqlitePool;
+
+use crate::data_file::{DataFile, Kind};
 
 /// An artist's number, MusicBrainz id, key, name, genres and languages.
 type ArtistRow = (i64, Option<String>, String, String, String, String);
@@ -23,7 +20,7 @@ type ArtistRow = (i64, Option<String>, String, String, String, String);
 /// Artists, songs by their artist, and pairs with how near they are.
 type Told = (Vec<ArtistRow>, Vec<(i64, String)>, Vec<(i64, i64, f64)>);
 
-const SCHEMA_VERSION: &str = "1";
+const KIND: Kind = Kind { name: "map file", version: "1" };
 /// Artists nearest to the start that lead to others, and how many each leads to.
 const LEADING: i64 = 25;
 const LED_TO: i64 = 25;
@@ -31,27 +28,11 @@ const LED_TO: i64 = 25;
 /// after the other the first reads of a radio took seconds.
 const AT_ONCE: usize = 4;
 
-/// Which file it is: another one put in its place has another time or size.
-type Stamp = (SystemTime, u64);
-
 #[derive(Debug)]
-pub struct MapFile {
-    path: PathBuf,
-    now: RwLock<(Stamp, SqlitePool)>,
-}
-
-fn stamp(path: &Path) -> std::io::Result<Stamp> {
-    let m = std::fs::metadata(path)?;
-    Ok((m.modified()?, m.len()))
-}
+pub struct MapFile(DataFile);
 
 fn failed(e: &sqlx::Error) -> SourceError {
-    refused(format!("map file: {e}"))
-}
-
-fn refused(message: String) -> SourceError {
-    // Its data are ListenBrainz's.
-    SourceError { origin: Source::ListenBrainz, class: RetryClass::Permanent, message }
+    KIND.failed(e)
 }
 
 fn words(json: &str) -> Vec<String> {
@@ -71,46 +52,9 @@ where
     Ok(try_join_all(parts).await?.into_iter().flatten().collect())
 }
 
-async fn read(path: &Path) -> Result<SqlitePool, SourceError> {
-    let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
-    // Opened once and kept: opened again later, it would be whatever file lies there by then.
-    let pool = SqlitePoolOptions::new().min_connections(2).max_connections(6).idle_timeout(None).max_lifetime(None);
-    let db = pool.connect_with(options).await.map_err(|e| failed(&e))?;
-    let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
-        .fetch_all(&db)
-        .await
-        .map_err(|e| failed(&e))?
-        .into_iter()
-        .collect();
-    let version = meta.get("schema_version").map_or("", String::as_str);
-    if version != SCHEMA_VERSION {
-        return Err(refused(format!("the map file has format {version:?}, this chorus reads {SCHEMA_VERSION}")));
-    }
-    let of = |k: &str| meta.get(k).cloned().unwrap_or_default();
-    info!(path = %path.display(), artists = of("artists"), listeners = of("listeners"), "music map opened");
-    Ok(db)
-}
-
 impl MapFile {
     pub async fn open(path: &Path) -> Result<Self, SourceError> {
-        let when = stamp(path).map_err(|e| refused(format!("map file: {e}")))?;
-        Ok(Self { path: path.to_owned(), now: RwLock::new((when, read(path).await?)) })
-    }
-
-    /// The map as it is on the disk now: a new one is taken up without a restart. One that can't be read leaves
-    /// the old one in use.
-    async fn db(&self) -> SqlitePool {
-        let (was, db) = self.now.read().unwrap_or_else(PoisonError::into_inner).clone();
-        let Some(when) = stamp(&self.path).ok().filter(|w| *w != was) else { return db };
-        let new = match read(&self.path).await {
-            Ok(new) => new,
-            Err(e) => {
-                warn!(error = %e, "the new music map can't be read: the old one stays");
-                db
-            }
-        };
-        *self.now.write().unwrap_or_else(PoisonError::into_inner) = (when, new.clone());
-        new
+        Ok(Self(DataFile::open(KIND, path).await?))
     }
 
     async fn ids(db: &SqlitePool, names: &[MapName]) -> Result<Vec<i64>, sqlx::Error> {
@@ -148,7 +92,7 @@ impl MapFile {
     }
 
     async fn named(&self, key: &str) -> Result<Vec<MapArtist>, sqlx::Error> {
-        let db = &self.db().await;
+        let db = &self.0.db().await;
         // In an older map a joint credit stands for one of its artists.
         if !Self::has_other_names(db).await? {
             return Ok(Vec::new());
@@ -174,7 +118,7 @@ impl MapFile {
     }
 
     async fn near(&self, artists: &[String]) -> Result<Vec<MapNear>, sqlx::Error> {
-        let db = &self.db().await;
+        let db = &self.0.db().await;
         let ask = |part: &[String]| {
             sqlx::query_as(
                 "SELECT a.mbid, a.name, b.mbid, b.name, n.share FROM json_each(?) j JOIN artist a ON a.mbid = j.value
@@ -216,7 +160,7 @@ impl MapFile {
     }
 
     async fn look(&self, names: &[MapName], most: usize) -> Result<Surroundings, sqlx::Error> {
-        let db = &self.db().await;
+        let db = &self.0.db().await;
         let start = Self::ids(db, names).await?;
         if start.is_empty() {
             return Ok(Surroundings::default());
@@ -283,6 +227,8 @@ impl MusicMap for MapFile {
 
 #[cfg(test)]
 mod tests {
+    use sqlx::sqlite::SqliteConnectOptions;
+
     use super::*;
 
     const FILE: &str = "

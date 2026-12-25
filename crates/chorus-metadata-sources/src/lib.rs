@@ -8,6 +8,8 @@ pub mod acoustid;
 pub mod catalogue;
 #[cfg(feature = "coverart")]
 pub mod coverart;
+#[cfg(feature = "map")]
+mod data_file;
 #[cfg(feature = "discogs")]
 pub mod discogs;
 #[cfg(feature = "fanart")]
@@ -19,6 +21,9 @@ pub mod listenbrainz;
 pub mod music_map;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
+/// Which songs the same people play, from a file.
+#[cfg(feature = "map")]
+pub mod song_map;
 #[cfg(feature = "web")]
 pub mod web;
 #[cfg(feature = "wikidata")]

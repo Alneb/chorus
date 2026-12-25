@@ -95,6 +95,7 @@ pub mod settings;
 pub mod shuffle;
 pub mod skip;
 pub mod smart;
+pub mod songs_near;
 pub mod source;
 pub mod split;
 pub mod stream;

@@ -7,6 +7,7 @@
   import { albumShelf, learn, must, mustBeDone } from "../data";
   import { ago, released } from "../format";
   import { notices } from "../notices.svelte";
+  import { href } from "../router.svelte";
   import { artistCard, type FoundCard } from "../found";
   import FoundCards from "./FoundCards.svelte";
   import Icon from "./Icon.svelte";
@@ -17,6 +18,7 @@
 
   type Suggested = Schemas["SuggestedArtistDto"];
   let shelves: Schemas["DiscoverHome"]["shelves"] = $state.raw([]);
+  let noSongs: Schemas["DiscoverHome"]["no_songs"] = $state();
   type Whose = Schemas["UserSettingsDto"]["songs_to_try"];
   const WHOSE: readonly [NonNullable<Whose>, string][] = [["both", "As they come"], ["familiar", "Artists you play first"], ["new", "New artists first"]];
   let whose: Whose = $state();
@@ -24,7 +26,7 @@
 
   async function load(): Promise<void> {
     const [home, settings] = await Promise.all([api.GET("/api/discover/home"), api.GET("/api/me/settings")]);
-    shelves = must(home).shelves;
+    ({ shelves, no_songs: noSongs } = must(home));
     whose = settings.data?.songs_to_try;
   }
 
@@ -33,7 +35,7 @@
     const it = WHOSE.find(([w]) => w === to)?.[0];
     if (it === undefined) return;
     whose = must(await api.PATCH("/api/me/settings", { body: { songs_to_try: it } })).songs_to_try;
-    shelves = must(await api.GET("/api/discover/home")).shelves;
+    ({ shelves, no_songs: noSongs } = must(await api.GET("/api/discover/home")));
   }
 
   /** What people play named them, or a band's people and shared songs. */
@@ -95,6 +97,13 @@
       <SongTable {tracks} play={(i) => { learn(tracks); playLoose(tracks.map((t) => t.id), i); }} />
     {/if}
   {/each}
+  {#if noSongs === "no_source"}
+    <h2>Songs to try</h2>
+    <p class="none">There are none: this server has no song file to choose them from, and you have no ListenBrainz account <a href={href({ page: "settings", tab: "history" })}>in your settings</a>. Either is enough.</p>
+  {:else if noSongs === "not_yet"}
+    <h2>Songs to try</h2>
+    <p class="none">None yet. They are chosen once a day from the songs you play more than once.</p>
+  {/if}
 </Load>
 <Load load={() => albumShelf("random")}>
   {#snippet children(albums)}<Shelf title="You have these too" note="picked at random from your library" {albums} />{/snippet}

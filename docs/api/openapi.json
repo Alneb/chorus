@@ -23444,6 +23444,17 @@
           "shelves"
         ],
         "properties": {
+          "no_songs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoSongs",
+                "description": "Why the shelf `songs_for_you` isn't there; absent when it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shelves": {
             "type": "array",
             "items": {
@@ -29051,6 +29062,15 @@
             "description": "Optional first password (mode `local`); without one the user signs in another way."
           }
         }
+      },
+      "NoSongs": {
+        "type": "string",
+        "description": "Why there are no songs to try.",
+        "enum": [
+          "no_source",
+          "not_yet",
+          "unknown"
+        ]
       },
       "Now": {
         "oneOf": [

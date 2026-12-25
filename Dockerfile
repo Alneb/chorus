@@ -85,7 +85,7 @@ RUN cd /tmp/extract \
  && VIRTUAL_ENV=/usr/lib/chorus/extract/env uv pip install --no-cache --require-hashes -r requirements.txt \
  && rm -rf /tmp/extract
 # What makes the optional data files (docs/design/DATA-FILES.md). Their Python packages come on the first run.
-COPY docs/scripts/music-map.py docs/scripts/catalogue-prepare.py /usr/share/chorus/data/
+COPY docs/scripts/music-map.py docs/scripts/song-map.py docs/scripts/catalogue-prepare.py /usr/share/chorus/data/
 COPY --chmod=755 docs/scripts/chorus-data /usr/local/bin/chorus-data
 COPY --from=build /usr/local/bin/chorusd /usr/local/bin/chorusd
 COPY --from=web /web/dist /usr/share/chorus/web

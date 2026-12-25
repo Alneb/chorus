@@ -89,7 +89,7 @@ const VOICES: [(Proposer, f64); 6] = [
     (Proposer::Source(Source::YouTubeMusic), 0.5),
 ];
 /// Of so many suggestions in a row, so many at most of one side of the user's taste.
-const ROW: usize = 20;
+pub(crate) const ROW: usize = 20;
 const OF_ONE_SIDE: usize = 4;
 /// Artists each of them may propose.
 const PROPOSED: usize = 100;

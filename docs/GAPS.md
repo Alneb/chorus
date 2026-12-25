@@ -61,7 +61,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | done | M9 | B | Related artists come from MusicBrainz, ListenBrainz, the catalogue's shared credits, Last.fm (with an API account) and the YouTube Music pages that are read anyway. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | done | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. The radio and the songs to try have a control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
-| G-184 | partial | M9 | B | Artists are suggested by listeners with similar taste. Songs to try need a ListenBrainz account; Bandcamp, music blogs and radio stations are not used. | [DISCOVERY](design/DISCOVERY.md) |
+| G-184 | partial | M9 | B | Artists and songs are suggested by listeners with similar taste, without any account where the server has a song file. Bandcamp, music blogs and radio stations are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |

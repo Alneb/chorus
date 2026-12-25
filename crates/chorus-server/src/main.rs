@@ -257,20 +257,22 @@ fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
 }
 
-/// Whose `X-Forwarded-For` is believed: the listed peers plus the trusted proxies (a proxy trusted
+/// The trusted proxies, and whose `X-Forwarded-For` is believed: the listed peers plus the trusted proxies (a proxy trusted
 /// to vouch for a person is trusted to report the client's address too; `validate` allowed
 /// --trusted-proxy in proxy-header only).
-fn forwarded_for(
+fn believed(
+    trusted_proxies: Vec<std::net::IpAddr>,
     from: Vec<std::net::IpAddr>,
-    trusted_proxies: &[std::net::IpAddr],
-) -> anyhow::Result<chorus_api::client_addr::ForwardedFor> {
+) -> anyhow::Result<(Vec<std::net::IpAddr>, chorus_api::client_addr::ForwardedFor)> {
+    // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
+    let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
     let forwarded_for =
         chorus_api::client_addr::ForwardedFor::new(from.into_iter().chain(trusted_proxies.iter().copied()))
             .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
     if !forwarded_for.proxies().is_empty() {
         tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
     }
-    Ok(forwarded_for)
+    Ok((trusted_proxies, forwarded_for))
 }
 
 /// What seals the accounts' secrets for the services songs are reported to.
@@ -356,9 +358,7 @@ async fn serve(
         discover,
     } = args;
     let public_origin = check_flags(auth_mode, &oidc, &trusted_proxies, insecure_cookies, listen)?;
-    // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
-    let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
-    let forwarded_for = forwarded_for(forwarded_for_from, &trusted_proxies)?;
+    let (trusted_proxies, forwarded_for) = believed(trusted_proxies, forwarded_for_from)?;
     seed_root(store, &LibRoot::new(root).context("the library root must be an absolute path")?).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
     let (waits, mib) = ((outbox_interval_secs, playlist_sync_secs), (transcode_cache_mib, art_cache_mib));
@@ -416,7 +416,8 @@ async fn serve(
             .with_metadata(metadata.clone())
             .with_discs(discs.copier(store, &metadata, &scans))
             .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
-            .with_map(map.clone()),
+            .with_map(map.clone())
+            .with_songs(sources.songs().await),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
