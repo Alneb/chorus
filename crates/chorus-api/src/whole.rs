@@ -28,7 +28,7 @@ use crate::info::info_dto;
 use crate::library::track_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -240,7 +240,7 @@ pub async fn artist_songs(
     responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
 pub async fn artist_info(
-    auth: Authed<LibraryScope>,
+    _: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {
@@ -255,7 +255,7 @@ pub async fn artist_info(
     responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
 pub async fn album_info(
-    auth: Authed<LibraryScope>,
+    _: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {

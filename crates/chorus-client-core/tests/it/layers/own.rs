@@ -15,7 +15,6 @@ pub(super) async fn call_libraries(api: &Api, seen: &mut Seen) {
     seen.note(&api.admin_set_library(fake.cast(), &de(json!({}))).await);
     seen.note(&api.admin_remove_library(fake.cast()).await);
     seen.note(&api.admin_use_library(fake.cast(), &de(json!({"library": fake}))).await);
-    let far = "musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da";
 }
 
 /// A disc and a file, sent in pieces.

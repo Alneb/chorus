@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use chorus_domain::entity::Artist;
 use chorus_domain::id::{ArtistUid, Id, UserId};
 use chorus_domain::radio::Controls;
 use chorus_domain::scope::PlaylistsScope;

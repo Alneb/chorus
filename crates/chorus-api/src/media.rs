@@ -25,7 +25,6 @@ use crate::found::{self, live};
 use crate::library::store_err;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
-use chorus_services::model::UserRow;
 
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
 /// (a shared link, a log) stops working soon.

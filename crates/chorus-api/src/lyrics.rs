@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, RecordingUid};
-use chorus_domain::lyrics::{LookupOutcome, Lyrics, LyricsSource, LyricsSync};
+use chorus_domain::lyrics::{LookupOutcome, LyricsSource};
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::lyrics_fetch::LookupNow;

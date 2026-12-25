@@ -552,7 +552,6 @@ async fn words_of_a_shared_song(w: &World, hit: &Value) {
     let mut tx = store.write().await.unwrap();
     tx.replace_fetched_lyrics(w.archangel, LyricsSource::User, &[words("typed by the owner")]).await.unwrap();
     tx.commit().await.unwrap();
-    let fetch = format!("{lyrics}/fetch");
 
     let placed = w.call("POST", "/api/discover/materialise", Some(json!({ "hit": hit }))).await;
     assert_eq!(placed["track"]["recording"], json!(uid), "the owner's song, or this shows nothing");

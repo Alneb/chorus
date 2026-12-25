@@ -42,7 +42,7 @@ use crate::extract::Json;
 use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// What to search for.
 #[derive(Debug, Deserialize, IntoParams)]
