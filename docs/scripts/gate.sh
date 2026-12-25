@@ -66,6 +66,8 @@ fi
 if [[ "$only" == all || "$only" == rust ]]; then
   stage "rustfmt (formatting is not a matter of taste here)"
   run cargo fmt --all -- --check
+  run cargo fmt --manifest-path apps/chorus/Cargo.toml -- --check
+  run cargo fmt --manifest-path apps/android/Cargo.toml --all -- --check
   stage "clippy, all targets, pedantic, warnings are errors"
   run cargo clippy --workspace --all-targets ${GATE_ALL:+--keep-going} -- -D warnings
   stage "tests (unit + property tests)"
