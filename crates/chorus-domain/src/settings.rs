@@ -465,6 +465,19 @@ impl ServerSettings {
         })
     }
 
+    /// Where a key's flag is kept (`None`: it holds none, or not as a flag).
+    const fn flag(&mut self, key: ServerSettingKey) -> Option<&mut bool> {
+        Some(match key {
+            ServerSettingKey::PlaylistFiles => &mut self.playlist_files,
+            ServerSettingKey::PlaylistImportAtScan => &mut self.playlist_import_at_scan,
+            ServerSettingKey::LyricsLookup => &mut self.lyrics_lookup,
+            ServerSettingKey::CoverLookup => &mut self.cover_lookup,
+            ServerSettingKey::PeopleLookup => &mut self.people_lookup,
+            ServerSettingKey::MagazineLookup => &mut self.magazine_lookup,
+            _ => return None,
+        })
+    }
+
     /// Set one value by key.
     ///
     /// # Errors
@@ -472,19 +485,14 @@ impl ServerSettings {
     pub fn set(&mut self, key: ServerSettingKey, value: SettingValue) -> Result<(), BadSetting> {
         match (key, value) {
             (k, SettingValue::Number(n)) => *self.number(k).ok_or(k.wrong_kind())? = n,
-            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => self.playlist_files = b,
             (ServerSettingKey::PlaylistDir, SettingValue::Text(p)) => self.playlist_dir = p,
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
                 self.library_writes = LibraryWrites::from_read_only(b);
             }
-            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
+            (k, SettingValue::Flag(b)) => *self.flag(k).ok_or(k.wrong_kind())? = b,
             (ServerSettingKey::DownloadDir, SettingValue::Text(p)) => self.download_dir = p,
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
-            (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
-            (ServerSettingKey::CoverLookup, SettingValue::Flag(b)) => self.cover_lookup = b,
-            (ServerSettingKey::PeopleLookup, SettingValue::Flag(b)) => self.people_lookup = b,
-            (ServerSettingKey::MagazineLookup, SettingValue::Flag(b)) => self.magazine_lookup = b,
             (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
                 self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
             }
