@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **312**
-- called by client-core: **265 of 312 (85 %)**
-- reached from the TUI (through client-core): **116 of 312 (37 %)** certain, at most 137 counting ambiguous names
-- called by the web: **302 of 312 (97 %)**
-- client-core public functions the TUI reaches: **405 of 977 (41 %)** certain, at most 702
-- client code: client-core 33,000 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
-- ambiguous names (214: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **319**
+- called by client-core: **270 of 319 (85 %)**
+- reached from the TUI (through client-core): **118 of 319 (37 %)** certain, at most 139 counting ambiguous names
+- called by the web: **309 of 319 (97 %)**
+- client-core public functions the TUI reaches: **405 of 985 (41 %)** certain, at most 703
+- client code: client-core 33,691 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- ambiguous names (217: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -81,6 +81,11 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/auth/methods` | `methods` | `Line::watch`, `Server::methods`, `Server::offers` | yes | yes |
 | `POST /api/auth/oidc/device-exchange` | `oidc_device_exchange` | `Server::idp_exchange` | yes | yes |
 | `POST /api/auth/token` | `token` | `Server::password_token` | yes | yes |
+| `DELETE /api/bandcamp` | `disconnect_bandcamp` | `Api::disconnect_bandcamp` | — | yes |
+| `GET /api/bandcamp` | `bandcamp` | `Api::bandcamp` | — | yes |
+| `PATCH /api/bandcamp` | `set_bandcamp` | `Api::set_bandcamp` | — | yes |
+| `PUT /api/bandcamp` | `connect_bandcamp` | `Api::connect_bandcamp` | — | yes |
+| `POST /api/bandcamp/fetch` | `fetch_purchases` | `Api::fetch_purchases` | — | yes |
 | `POST /api/batch` | `batch` | `Api::read_many` | yes | yes |
 | `GET /api/composers` | `composers` | `Api::composers` | maybe | yes |
 | `GET /api/composers/{id}/tracks` | `composer_tracks` | `Api::composer_tracks` | maybe | yes |
@@ -135,8 +140,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/genres/{id}/albums` | `genre_albums` | `Api::genre_albums`, `Api::genre_index` | yes | yes |
 | `GET /api/genres/{id}/tracks` | `genre_tracks` | `Api::genre_tracks`, `Api::genre_index` | yes | yes |
 | `DELETE /api/guest/albums` | `remove_guest_album` | — | — | yes |
-| `GET /api/guest/albums` | `guest_albums` | `Api::guest_albums`, `Api::remove_guest_album` | — | yes |
-| `POST /api/guest/albums` | `add_guest_album` | `Api::add_guest_album` | — | yes |
+| `GET /api/guest/albums` | `guest_albums` | — | — | yes |
+| `POST /api/guest/albums` | `add_guest_album` | — | — | yes |
 | `GET /api/history` | `list_history` | `Api::history` | yes | yes |
 | `POST /api/history/{id}/undo` | `undo_event` | `Api::undo_event` | yes | yes |
 | `GET /api/imports` | `import_list` | `Api::start_import`, `Api::imports` | yes | yes |
@@ -167,6 +172,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::shuffled`, `Api::recording`, `Api::recording_copies`, `fetch::path` | yes | yes |
 | `POST /api/library/recordings/{id}/copies/split` | `split_copies` | `Api::split_copies` | — | yes |
 | `GET /api/library/recordings/{id}/genres` | `recording_genres` | `Api::shuffled`, `Api::recording`, `Api::recording_genres`, `fetch::path` | yes | yes |
+| `GET /api/library/recordings/{id}/info` | `recording_info` | `Api::shuffled`, `Api::recording`, `Api::recording_info`, `fetch::path` | yes | yes |
 | `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::shuffled`, `Api::recording`, `Api::recording_lyrics`, `fetch::path` | yes | yes |
 | `PUT /api/library/recordings/{id}/lyrics` | `say_recording_lyrics` | `Api::say_recording_lyrics` | yes | yes |
 | `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
@@ -184,6 +190,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/library/release-groups/{id}/split` | `split_release_group` | `Api::split_release_group` | — | yes |
 | `GET /api/library/releases/{id}` | `get_release` | `Api::shuffled`, `Api::release`, `fetch::path` | yes | yes |
 | `PATCH /api/library/releases/{id}` | `edit_release` | `Api::edit_release` | — | yes |
+| `GET /api/library/releases/{id}/people` | `album_people` | `Api::shuffled`, `Api::release`, `Api::album_people`, `fetch::path` | yes | yes |
 | `POST /api/library/releases/{id}/split` | `split_release` | `Api::split_release` | — | yes |
 | `GET /api/library/shuffled` | `shuffled` | `Api::shuffled` | — | yes |
 | `GET /api/library/spare` | `spare_files` | `Api::shuffled`, `Api::spare_files` | — | yes |

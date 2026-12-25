@@ -77,9 +77,8 @@ pub async fn delete(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<CopyRule>,
 ) -> Result<StatusCode, ApiError> {
-    let user = auth.principal.user().id;
     // Someone else's rule answers 404 too: its existence is theirs.
-    if state.svc().copies().delete_copy_rule(user, id).await.map_err(service_err)? {
+    if state.svc().copies().delete_copy_rule(auth.principal.user().id, id).await.map_err(service_err)? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound("copy rule"))

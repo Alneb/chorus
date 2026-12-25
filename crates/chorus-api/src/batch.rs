@@ -39,7 +39,7 @@ pub(crate) struct Reads(pub(crate) Router);
     responses((status = 200, body = BatchAnswer<serde_json::Value>, content_type = "application/x-ndjson", description = "one line per path"),
         (status = 400, body = ErrorBody)))]
 pub async fn batch(
-    _open: Authed<LibraryScope>,
+    _auth: Authed<LibraryScope>,
     Extension(Reads(reads)): Extension<Reads>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,

@@ -240,7 +240,7 @@ pub async fn artist_songs(
     responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
 pub async fn artist_info(
-    _: Authed<LibraryScope>,
+    _auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {
@@ -255,7 +255,7 @@ pub async fn artist_info(
     responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
 pub async fn album_info(
-    _: Authed<LibraryScope>,
+    _auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<InfoDto>, ApiError> {
@@ -270,7 +270,7 @@ pub async fn album_info(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = SongFound), (status = 400, body = ErrorBody, description = "not a song this server listed")))]
 pub async fn find(
-    _open: Authed<LibraryScope>,
+    _auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<FindSong>,
 ) -> Result<Json<SongFound>, ApiError> {

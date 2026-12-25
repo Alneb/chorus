@@ -90,7 +90,7 @@ pub(crate) fn looks_up(headers: &HeaderMap) -> bool {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = DiscoverSearch), (status = 400, body = ErrorBody)))]
 pub async fn search(
-    _open: Authed<LibraryScope>,
+    _auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<DiscoverQuery>,
 ) -> Result<Json<DiscoverSearch>, ApiError> {

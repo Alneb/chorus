@@ -21,19 +21,13 @@ use chorus_services::scrobble::likes::LikeResult;
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut, ListenDeleted};
 use chorus_wire::sinks::AccountAt;
 use serde::Deserialize;
-use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
 use crate::media::Urls;
-use crate::service_call::service_err;
+use crate::service_call::{internal, service_err};
 use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
-
-fn internal(e: &ScrobbleError) -> ApiError {
-    warn!(error = %e, "likes/deletes failed");
-    ApiError::Internal
-}
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -59,10 +53,12 @@ pub async fn list(
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
     let limit = q.limit.unwrap_or(500).min(10_000);
-    let rows = state.svc().per_user().likes_after(auth.principal.user().id, q.offset, limit).await.map_err(|e| {
-        warn!(error = %e, "reading likes failed");
-        ApiError::Internal
-    })?;
+    let rows = state
+        .svc()
+        .per_user()
+        .likes_after(auth.principal.user().id, q.offset, limit)
+        .await
+        .map_err(|e| internal("reading likes failed")(&e))?;
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
     let wanted = if q.brief { &[][..] } else { &recordings[..] };
@@ -97,7 +93,7 @@ async fn set(
     match state.scrobbles.set_like(auth.principal.user().id, LikeTarget::Recording(recording), f).await {
         Ok(r) => Ok(like_out(uid, r)),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),
-        Err(e) => Err(internal(&e)),
+        Err(e) => Err(internal("likes/deletes failed")(&e)),
     }
 }
 
@@ -151,6 +147,6 @@ pub async fn delete_listen(
             Ok(Json(ListenDeleted { id, deleting_at: at(d.deleting_at), kept_at: at(d.kept_at) }))
         }
         Ok(None) => Err(ApiError::NotFound("listen")),
-        Err(e) => Err(internal(&e)),
+        Err(e) => Err(internal("likes/deletes failed")(&e)),
     }
 }

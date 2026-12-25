@@ -302,11 +302,6 @@ impl Live {
         });
     }
 
-    /// Have the app read what it shows of the library again.
-    pub fn library_changed(&self) {
-        self.listener.news(News::Library);
-    }
-
     /// Playlists, read again after one was changed here.
     pub async fn playlists_changed(&self) {
         self.read_library().await;
