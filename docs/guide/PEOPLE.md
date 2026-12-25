@@ -3,12 +3,13 @@
 How to give people access to your server and decide what they may do. For administrators. The page is
 **Server → People & apps**, in the web app and the desktop app.
 
-Everybody has their own history, loves, ratings, playlists and settings. The library itself is shared.
+Everybody has their own history, loves, ratings, playlists and settings. They all share one library, until you give
+somebody [a library of their own](#separate-libraries).
 
 ## Add a person
 1. Open **Server → People & apps** and go to **Add a person**.
 2. Enter a **Name** and a **Password**.
-3. Choose **Somebody who shares your library** or **A guest, for a friend**.
+3. Choose **Somebody who shares your library**, **Somebody with a library of their own** or **A guest, for a friend**.
 4. Press **Add**.
 5. Press **Copy address and name** and send it to them. Give them the password separately; they can change it under
    **Settings → Account**.
@@ -41,9 +42,31 @@ it too** when it signs in, or choose **Let it manage the server** in its menu un
 A guest is a friend who may use your server without seeing your music. They search the streaming services, play and love
 songs, and keep playlists and a history of their own.
 
+- Their **Library** page has the albums they save, the songs they love and their artists. They keep it all when they become
+  members.
 - They can't see or play your library, download to the server, or join shared playlists.
 - They can't connect scrobbling services or apps other than chorus's own.
 - What they play goes through your server, so it uses your connection: at most 60 new songs an hour.
+
+## Separate libraries
+Somebody with a library of their own has their own music, search, statistics and downloads on your server. They don't see
+what you have, and you don't see theirs in your lists. They may upload and download music into it.
+
+**To give somebody one**, choose **A library of their own…** in their menu, and confirm the folder that chorus suggests. In
+Docker the folder has to be on a mounted volume; chorus refuses one that isn't.
+
+| To | Do this |
+|---|---|
+| Copy music into somebody's library | **Put into another library…** in the menu of a song, album, artist or playlist (web and desktop). Nothing is deleted |
+| Limit how much it may hold | **Space limit…** in the library's menu, under **Libraries** on the same page |
+| Choose where its downloads go | **Where downloads go…** in the same menu |
+
+- A song that somebody else here has too is copied and not downloaded again. A disk with btrfs or XFS keeps the sound of
+  both files once.
+- Names of songs, albums and artists are the server's: a correction shows for everybody.
+- An administrator can read every file on the server's disk.
+
+[Separate libraries](../design/LIBRARIES.md) has the details.
 
 ## Forgotten passwords, lost devices
 | To | Do this |
@@ -77,4 +100,4 @@ Apps get a key of their own when they sign in, in every method. It works until y
 person out, or delete the account.
 
 ## Limitations
-- Everybody who isn't a guest shares the whole library. Separate libraries for each person don't exist yet [G-041].
+- Songs can be copied into another library, but not moved: chorus doesn't delete the first files [G-041].
