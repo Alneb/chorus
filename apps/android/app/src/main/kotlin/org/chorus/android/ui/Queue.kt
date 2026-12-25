@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import uniffi.chorus.Again
 import uniffi.chorus.Part
 import uniffi.chorus.PastQueue
 import uniffi.chorus.Place
@@ -116,7 +117,8 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       if (read >= 0 && lines.none { it.toCome() }) item("last") {
         Soft("Nothing is queued after this song.")
       }
-      item("on") { GoOn() }
+      // A radio and a queue that repeats have no end.
+      if (radio.now == null && player.again == Again.OFF) item("on") { GoOn() }
     }
   }
 }
