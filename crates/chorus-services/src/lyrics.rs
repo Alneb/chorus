@@ -61,6 +61,10 @@ impl Lyrics<'_> {
             return Err(ServiceError::NotFound("recording"));
         }
         let mut stored = self.store.lyrics_of(recording).await?;
+        if chorus_store::current_library().is_some() {
+            // What a person here wrote down is nobody's outside the first library; the caller's own come below.
+            stored.retain(|s| s.source != LyricsSource::User);
+        }
         let Some(user) = user else { return Ok(order(stored)) };
         stored.extend(self.store.own_lyrics(user, recording).await?);
         Ok(as_said(order(stored), &self.store.lyrics_says(user, recording).await?))

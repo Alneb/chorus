@@ -106,7 +106,8 @@ impl Libraries<'_> {
         };
         let folder =
             tokio::task::spawn_blocking(free).await.map_err(|_| broke_off())?.map_err(ServiceError::Refused)?;
-        self.make(name, &folder.to_string_lossy(), Some(user)).await?;
+        // It lasts as long as the database beside it, or was mounted for this.
+        self.make_at(name, folder.clone(), None, Some(user)).await?;
         Ok(folder)
     }
 
@@ -131,7 +132,18 @@ impl Libraries<'_> {
     /// # Errors
     /// `Refused`: the folder can't be one, or lies in another library's.
     pub async fn make(&self, name: &str, path: &str, person: Option<UserId>) -> Result<LibraryId> {
-        let (wanted, first) = (PathBuf::from(path.trim()), self.first_folder().await?);
+        let first = self.first_folder().await?;
+        self.make_at(name, PathBuf::from(path.trim()), first, person).await
+    }
+
+    /// `first`: the server's first music folder, to tell a place that goes with the container; `None`: this one lasts.
+    async fn make_at(
+        &self,
+        name: &str,
+        wanted: PathBuf,
+        first: Option<PathBuf>,
+        person: Option<UserId>,
+    ) -> Result<LibraryId> {
         let made = tokio::task::spawn_blocking(move || Folder::at(&wanted, first.as_deref()))
             .await
             .map_err(|_| broke_off())?
