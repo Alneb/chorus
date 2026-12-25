@@ -33,6 +33,7 @@ use crate::transcode::Transcoder;
 use chorus_auth::ServerKey;
 use chorus_domain::link::StreamLookup;
 use chorus_store::{KeptGuess, RetryBefore};
+use tracing::warn;
 
 use crate::art::ArtCache;
 use crate::guess::{best_guess, place, voice, wished};
