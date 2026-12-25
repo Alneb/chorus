@@ -94,7 +94,7 @@ mod tests {
     #[ignore = "reads 11 GB from discogs.com, for the library at CHORUS_TRY_DB"]
     async fn the_real_file_names_a_librarys_people() {
         let db = std::env::var("CHORUS_TRY_DB").expect("the path of a copy");
-        let store = Store::open(std::path::Path::new(&db)).await.unwrap();
+        let store = Store::open(std::path::Path::new(&db), &chorus_store::StoreOptions::default()).await.unwrap();
         let monthly = Monthly::new(DEFAULT_URL, "chorus-test", Patience::default()).unwrap();
         credit(&store, &monthly).await.unwrap();
         assert!(store.album_people_file().await.unwrap().is_some());
