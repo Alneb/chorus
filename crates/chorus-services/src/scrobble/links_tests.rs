@@ -215,6 +215,7 @@ async fn cached_matches_are_checked_to_the_last_page() {
     assert_eq!(sweep_user(store, &mb, w.user, 10).await.unwrap().matched, 2);
     let mut f = file("Sync/kindred.opus", "Kindred", 3, Codec::Opus);
     f.tags.recording_mbid = Some(Mbid::parse(KINDRED).unwrap());
+    f.duration = Some(DurationMs(690_000));
     let (kindred, _) = add_file(store, &f).await;
     let mut r = SweepReport::default();
     link_cached(store, w.user, 1, &mut r).await.unwrap();
@@ -704,10 +705,10 @@ async fn a_text_with_several_lengths_is_judged_once() {
         assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "pass {pass}: settled");
     }
 
-    for nth in 3..6 {
+    for nth in 3..7 {
         listen(&w, at(nth), "Burial", "Near Dark", Some(near)).await;
     }
-    listen(&w, at(6), "Burial", "Near Dark", Some(video)).await;
+    listen(&w, at(7), "Burial", "Near Dark", Some(video)).await;
     resolve::link_unlinked_all(store, 100).await.unwrap();
     assert_eq!(store.link_of(w.user, &key).await.unwrap().map(|l| l.recording), Some(w.near_dark));
     assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "one odd length takes nothing back");
