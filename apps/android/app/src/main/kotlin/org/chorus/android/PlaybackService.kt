@@ -95,6 +95,7 @@ class PlaybackService : MediaBrowserService() {
     sessionToken = session.sessionToken
     token.value = session.sessionToken
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chorus:playback")
+    awake.setReferenceCounted(false) // Each song takes it anew, and its time starts again.
     @Suppress("DEPRECATION") // Its successor does nothing while the screen is off, and Android 14 puts that in its place by itself.
     val mode = WifiManager.WIFI_MODE_FULL_HIGH_PERF
     wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "chorus:playback")
@@ -279,7 +280,7 @@ class PlaybackService : MediaBrowserService() {
     if (held) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
     // The locks and the sound only while it plays here: a paused phone, or a remote control, sleeps.
     if (playsHere()) {
-      if (!awake.isHeld) awake.acquire(HOLD_AT_MOST_MS)
+      awake.acquire(HOLD_AT_MOST_MS)
       if (!wifi.isHeld) wifi.acquire()
       if (!focus.heard(true)) ChorusApp.model.said.value = "Another app has the sound now, such as a call."
     } else {
@@ -352,7 +353,7 @@ class PlaybackService : MediaBrowserService() {
     /** What a media browser starts from; every other key is the core's. */
     private const val ROOT = "root"
     private const val LAST = "last"
-    /** A wake lock is never held longer than this without being taken again. */
+    /** A wake lock is never held longer than this without news of what plays. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L
     private const val LEAVE_AFTER_MS = 10 * 60 * 1000L
     /** Longer than the moment between two songs. */
