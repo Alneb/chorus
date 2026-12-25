@@ -31,6 +31,7 @@ use serde::Deserialize;
 
 use crate::web::Web;
 
+pub mod file;
 mod pages;
 
 pub const DEFAULT_BASE_URL: &str = "https://api.discogs.com";
