@@ -46,6 +46,10 @@ async fn a_shared_playlist_plays_for_a_guest() {
     assert_eq!((&found["outcome"], &found["track"]["title"]), (&json!("found"), &json!("Ghost Hardware")), "{found}");
     let seen = entry(&w.guest).await;
     assert_eq!((&seen["song"]["kind"], &seen["track"]["streamed"]), (&json!("sure"), &json!("ytmusic")), "{seen}");
+    w.words_in_file("Sync/Burial/Untrue/04.opus", "[00:01.00] the words").await;
+    let words = format!("/api/library/recordings/{}/lyrics", id(&seen["track"]["recording"]));
+    let words = w.ok(&w.guest, "GET", &words, None).await;
+    assert!(words.to_string().contains("the words"), "the owner's file holds them: {words}");
     let hers = entry(&w.owner).await;
     assert_eq!(hers["recording"], before["entries"][0]["recording"]);
     assert_eq!(hers["track"].get("streamed").unwrap_or(&Value::Null), &Value::Null, "hers is her file: {hers}");

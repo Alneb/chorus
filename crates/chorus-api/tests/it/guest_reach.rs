@@ -104,6 +104,15 @@ impl World {
         (done.tried, done.found)
     }
 
+    /// The owner's file at `path` holds these lyrics.
+    pub async fn words_in_file(&self, path: &str, words: &str) {
+        let words = Version::from_text(words, LyricsKind::Original, None).unwrap();
+        let scan = self.store.begin_scan(DIR).await.unwrap();
+        let mut tx = self.store.write().await.unwrap();
+        tx.replace_embedded_lyrics(scan, &file(path, "", 1, Codec::Opus).path, &[words]).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     /// `who` opens the song called `title`: its track.
     pub async fn open(&self, who: &str, title: &str) -> Value {
         let hit = self.hit(who, title).await;
@@ -206,12 +215,7 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
 #[tokio::test]
 async fn a_guest_reads_the_words_of_the_owners_file() {
     let w = World::new().await;
-    let words = |t: &str| Version::from_text(t, LyricsKind::Original, None).unwrap();
-    let scan = w.store.begin_scan(DIR).await.unwrap();
-    let mut tx = w.store.write().await.unwrap();
-    let path = file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus).path;
-    tx.replace_embedded_lyrics(scan, &path, &[words("[00:01.00] holding you")]).await.unwrap();
-    tx.commit().await.unwrap();
+    w.words_in_file("Sync/Burial/Untrue/02.opus", "[00:01.00] holding you").await;
     let song = w.open(&w.guest, "Archangel").await["recording"].as_str().unwrap().to_owned();
     let at = format!("/api/library/recordings/{song}/lyrics");
     w.ok(&w.owner, "PUT", &format!("{at}/own"), Some(json!({"text": "my own words"}))).await;
