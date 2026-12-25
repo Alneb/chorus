@@ -197,3 +197,19 @@ async fn a_new_account_waits_for_a_library_of_its_own() {
     store.found_library("ben", "/libraries/ben", "ben", Some(ben)).await.unwrap();
     assert_eq!((waits(ben).await, songs(ben).await, songs(ann).await), (None, 0, 1));
 }
+
+/// `chorusd` is another process: what it makes while the server runs counts from the next request on.
+#[tokio::test]
+async fn a_library_made_by_another_process_is_seen() {
+    let (server, dir) = store().await;
+    let ann = crate::testutil::owner(&server).await;
+    assert!(server.asker(ann).await.unwrap().is_none(), "one library: nothing to keep apart");
+    let other = Store::open(&dir.path().join("chorus.db"), &crate::StoreOptions::default()).await.unwrap();
+    let library = other.add_library("Ben's").await.unwrap();
+    let mut tx = other.write().await.unwrap();
+    let ben = tx.create_user(&chorus_domain::user::UserName::parse("ben").unwrap(), false).await.unwrap();
+    assert!(tx.use_library(ben, library).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(server.asker(ben).await.unwrap().unwrap().library, library);
+    assert!(server.asker(ann).await.unwrap().is_some());
+}

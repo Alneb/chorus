@@ -81,15 +81,20 @@ impl Store {
 
     /// `user` with the library they are kept to: a guest, and whose own is still to be made, to
     /// [`NOBODYS`]. `None`: they use the only one there is.
-    /// Read each time: `chorusd user guest` changes it from another process.
+    /// Read each time: `chorusd` changes it from another process, and may have made the second library.
     pub async fn asker(&self, user: UserId) -> Result<Option<Asker>> {
-        let id: Option<i64> =
-            sqlx::query_scalar("SELECT iif(u.guest = 1, ?2, coalesce(u.library_id, ?2)) FROM user u WHERE u.id = ?1")
-                .bind(user.raw())
-                .bind(NOBODYS)
-                .fetch_optional(self.reader())
-                .await?;
-        let kept = id.filter(|l| *l == NOBODYS || self.has_libraries());
+        let row: Option<(i64, bool)> = sqlx::query_as(
+            "SELECT iif(u.guest = 1, ?2, coalesce(u.library_id, ?2)), (SELECT count(*) > 1 FROM library)
+             FROM user u WHERE u.id = ?1",
+        )
+        .bind(user.raw())
+        .bind(NOBODYS)
+        .fetch_optional(self.reader())
+        .await?;
+        if row.is_some_and(|(_, several)| several) {
+            self.several.store(true, Ordering::Relaxed);
+        }
+        let kept = row.map(|r| r.0).filter(|l| *l == NOBODYS || self.has_libraries());
         Ok(kept.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
     }
 
