@@ -238,7 +238,7 @@ async fn a_radio_begins_among_artists_who_belong_together() {
     assert_eq!(plan["of"]["kind"], "artist", "{plan}");
     assert!(artists.contains(&plan["of"]["item"]), "{plan}");
     assert!(plan["of"]["name"].as_str().unwrap().ends_with(" and more"), "{plan}");
-    assert!(!plan["tracks"].as_array().unwrap().is_empty());
+    assert!(plan["tracks"].as_array().is_some_and(|t| !t.is_empty()), "{plan}");
     let nobody = json!({"artists": [uuid::Uuid::now_v7()]});
     assert_eq!(s.ask("POST", "/api/radio", Some(nobody)).await.0, StatusCode::NOT_FOUND);
     let guest = Server::start(true).await;
