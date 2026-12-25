@@ -169,9 +169,9 @@ impl Provenance {
     }
 
     /// Whether this value can only have come from a path's shape, so a later look at the path may
-    /// correct it. Chorus's own facts (a verified rip, an upload, a capture, a stream) are kept.
+    /// correct it. Chorus's own facts (a verified rip, a capture, a stream) are kept.
     pub const fn from_path(self) -> bool {
-        matches!(self, Self::Rip | Self::Transcode | Self::Download | Self::Purchase | Self::Unknown)
+        matches!(self, Self::Rip | Self::Transcode | Self::Download | Self::Purchase | Self::Upload | Self::Unknown)
     }
 }
 
@@ -231,32 +231,42 @@ enum Source {
     Download(Option<Service>),
     Purchase(Option<Service>),
     Disc,
+    /// Sent by somebody of the library ([`Provenance::Upload`]).
+    Upload,
 }
 
 impl Source {
+    /// What folders are called, as [`Self::of`] reads them.
+    const NAMES: [(&str, Self); 21] = [
+        ("spotify", Self::Download(Some(Service::Spotify))),
+        ("ytmusic", Self::Download(Some(Service::YouTubeMusic))),
+        ("youtubemusic", Self::Download(Some(Service::YouTubeMusic))),
+        ("youtube", Self::Download(Some(Service::YouTube))),
+        ("soundcloud", Self::Download(Some(Service::SoundCloud))),
+        ("deezer", Self::Download(Some(Service::Deezer))),
+        ("tidal", Self::Download(Some(Service::Tidal))),
+        ("download", Self::Download(None)),
+        ("listenbrainzrecommendation", Self::Download(None)),
+        // chorus's own downloads of Bandcamp's free streams (`download::source_folder`): a stream, never a purchase
+        ("bandcampstream", Self::Download(Some(Service::Bandcamp))),
+        ("bandcamp", Self::Purchase(Some(Service::Bandcamp))),
+        ("qobuz", Self::Purchase(Some(Service::Qobuz))),
+        ("itune", Self::Purchase(Some(Service::ITunes))),
+        ("purchase", Self::Purchase(None)),
+        ("store", Self::Purchase(None)),
+        ("bought", Self::Purchase(None)),
+        ("cd", Self::Disc),
+        ("rip", Self::Disc),
+        ("cdrip", Self::Disc),
+        ("vinyl", Self::Disc),
+        ("upload", Self::Upload),
+    ];
+
     /// By shape: the folder's letters and digits, lower-cased, without a trailing "s".
     fn of(name: &str) -> Option<Self> {
         let word: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
         let word = word.strip_suffix('s').unwrap_or(&word);
-        let download = |s| Some(Self::Download(Some(s)));
-        match word {
-            "spotify" => download(Service::Spotify),
-            "ytmusic" | "youtubemusic" => download(Service::YouTubeMusic),
-            "youtube" => download(Service::YouTube),
-            "soundcloud" => download(Service::SoundCloud),
-            "deezer" => download(Service::Deezer),
-            "tidal" => download(Service::Tidal),
-            "download" | "listenbrainzrecommendation" => Some(Self::Download(None)),
-            // chorus's own downloads of Bandcamp's free streams (`download::source_folder`): a
-            // stream, never a purchase
-            "bandcampstream" => download(Service::Bandcamp),
-            "bandcamp" => Some(Self::Purchase(Some(Service::Bandcamp))),
-            "qobuz" => Some(Self::Purchase(Some(Service::Qobuz))),
-            "itune" => Some(Self::Purchase(Some(Service::ITunes))),
-            "purchase" | "store" | "bought" => Some(Self::Purchase(None)),
-            "cd" | "rip" | "cdrip" | "vinyl" => Some(Self::Disc),
-            _ => None,
-        }
+        Self::NAMES.iter().find(|(name, _)| *name == word).map(|(_, source)| *source)
     }
 
     const fn origin(self, lossless: bool) -> Origin {
@@ -265,6 +275,7 @@ impl Source {
             Self::Purchase(s) => (Provenance::Purchase, s),
             Self::Disc if lossless => (Provenance::Rip, None),
             Self::Disc => (Provenance::Transcode, None),
+            Self::Upload => (Provenance::Upload, None),
         };
         Origin { provenance, service }
     }
@@ -314,6 +325,7 @@ mod tests {
         assert_eq!(origin("YTMusic/A/B (2020)/01.opus", opus), ytm);
         let spotify = o(Provenance::Download, Some(Service::Spotify));
         assert_eq!(origin("Spotify/A/B (2020)/01.ogg", Codec::Vorbis), spotify);
+        assert_eq!(origin("Uploads/A/B (2020)/01.mp3", Codec::Mp3), o(Provenance::Upload, None));
         assert_eq!(origin("Imports/A/B/01.flac", Codec::Flac), Origin::UNKNOWN);
         // The outermost source decides: an artist or an album named like one is not a source.
         assert_eq!(origin("Spotify/Tidal/Vinyl (1999)/01.ogg", Codec::Vorbis), spotify);
@@ -341,6 +353,8 @@ mod tests {
         let verified = o(Provenance::RipVerified, None);
         assert_eq!(verified.moved_to(o(Provenance::Rip, None)), verified);
         assert_eq!(o(Provenance::Unknown, None).moved_to(generic), generic);
+        let bought = o(Provenance::Purchase, None);
+        assert_eq!(o(Provenance::Upload, None).moved_to(bought), bought, "Uploads/ → Bought/");
     }
 
     /// Review 2026-12-15 (watcher-origin B1): with the default pattern, a song chorus downloads

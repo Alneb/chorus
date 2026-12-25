@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **305**
-- called by client-core: **259 of 305 (85 %)**
-- reached from the TUI (through client-core): **116 of 305 (38 %)** certain, at most 137 counting ambiguous names
-- called by the web: **295 of 305 (97 %)**
-- client-core public functions the TUI reaches: **401 of 961 (42 %)** certain, at most 696
-- client code: client-core 32,604 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- API operations: **308**
+- called by client-core: **261 of 308 (85 %)**
+- reached from the TUI (through client-core): **116 of 308 (38 %)** certain, at most 137 counting ambiguous names
+- called by the web: **298 of 308 (97 %)**
+- client-core public functions the TUI reaches: **401 of 964 (42 %)** certain, at most 696
+- client code: client-core 32,627 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (213: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -312,6 +312,9 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `DELETE /api/taste/artists/{id}` | `forget_artist` | `Api::forget_artist` | — | yes |
 | `PUT /api/taste/artists/{id}` | `say_artist` | `Api::say_artist` | — | yes |
 | `PUT /api/taste/genres` | `say_genre` | `Api::say_genre` | — | yes |
+| `POST /api/uploads` | `begin_upload` | `Api::begin_upload` | — | yes |
+| `DELETE /api/uploads/{id}` | `give_up_upload` | `Api::give_up_upload` | — | yes |
+| `POST /api/uploads/{id}` | `send_upload` | — | — | yes |
 | `GET /api/wanted` | `wanted` | `Api::wanted` | — | yes |
 | `POST /api/wanted` | `want_album` | `Api::want_album` | — | yes |
 | `POST /api/wanted/artists` | `follow_artist` | `Api::follow_artist` | — | yes |

@@ -119,4 +119,27 @@ impl Api {
         let path = format!("api/discs/copies/{copy}/songs/{number}?from={from}&errors={errors}");
         self.send_sound(&path, sound).await
     }
+
+    /// Begin to send a file into the library; [`Self::send_upload`] sends its bytes. Online only.
+    pub async fn begin_upload(
+        &self,
+        new: &chorus_wire::uploads::NewUpload,
+    ) -> Result<chorus_wire::uploads::UploadDto, Failure> {
+        self.send(Method::POST, "api/uploads", Some(new)).await
+    }
+
+    /// The next piece of it: at most [`PIECE`](chorus_wire::uploads::PIECE) bytes, `from` on.
+    pub async fn send_upload(
+        &self,
+        id: i64,
+        from: u64,
+        bytes: Vec<u8>,
+    ) -> Result<chorus_wire::uploads::UploadDto, Failure> {
+        self.send_sound(&format!("api/uploads/{id}?from={from}"), bytes).await
+    }
+
+    /// Give it up; what is in the library already stays.
+    pub async fn give_up_upload(&self, id: i64) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/uploads/{id}"), None).await
+    }
 }

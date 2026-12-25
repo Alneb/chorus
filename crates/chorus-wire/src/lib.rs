@@ -47,6 +47,7 @@ pub mod status;
 pub mod streams;
 pub mod sync;
 pub mod tag_writes;
+pub mod uploads;
 pub mod wanted;
 pub mod whole;
 

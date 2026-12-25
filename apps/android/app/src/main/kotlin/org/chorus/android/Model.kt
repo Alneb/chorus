@@ -116,6 +116,8 @@ private const val GUEST = "guest account"
 class Model(private val context: Context) : Listener {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   val core = Chorus(context.filesDir.path, "device", this)
+  /** This phone's own music on its way into the library. */
+  val uploads = Uploads(context, scope, core) { said.value = it }
 
   private val _entry = MutableStateFlow<Entry>(Entry.Starting)
   val entry: StateFlow<Entry> = _entry

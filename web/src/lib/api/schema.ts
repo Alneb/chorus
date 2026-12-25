@@ -4657,6 +4657,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin to send a file into the caller's library; its bytes follow in pieces. Songs first, then what belongs to them. */
+        post: operations["begin_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A piece of an upload: at most a MiB, in order. The last one puts the file into the library, so its answer takes a
+         *     little longer.
+         */
+        post: operations["send_upload"];
+        /** Give an upload up. What is in the library already stays there. */
+        delete: operations["give_up_upload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/wanted": {
         parameters: {
             query?: never;
@@ -7896,6 +7934,21 @@ export interface components {
             name: string;
             rules?: components["schemas"]["SmartRules"] | null;
         };
+        /** @description `POST /api/uploads`: a file to send. */
+        NewUpload: {
+            /**
+             * Format: int64
+             * @description For a cover, lyrics, a CUE sheet or a rip's log: the finished upload of the song it belongs to.
+             */
+            beside?: number | null;
+            /** @description What it is called. Its ending says what it is, and without tags it names the song. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+        };
         /** @description Create a user (admin). */
         NewUser: {
             admin?: boolean;
@@ -10808,6 +10861,18 @@ export interface components {
             ok: boolean;
             stage: components["schemas"]["UpdateStage"];
         };
+        /** @description How far an upload is. */
+        UploadDto: {
+            /**
+             * Format: int64
+             * @description Bytes that are here: the next piece begins there.
+             */
+            at: number;
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["UploadState"];
+        };
+        UploadState: "sending" | "added" | "here";
         /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
         UseClaimIn: {
             source: components["schemas"]["Source"];
@@ -11298,6 +11363,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewLibrary = components['schemas']['NewLibrary'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
+export type SchemaNewUpload = components['schemas']['NewUpload'];
 export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaNoSongs = components['schemas']['NoSongs'];
 export type SchemaNow = components['schemas']['Now'];
@@ -11551,6 +11617,8 @@ export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
 export type SchemaUpdateHoldDto = components['schemas']['UpdateHoldDto'];
 export type SchemaUpdateStage = components['schemas']['UpdateStage'];
 export type SchemaUpdateStepDto = components['schemas']['UpdateStepDto'];
+export type SchemaUploadDto = components['schemas']['UploadDto'];
+export type SchemaUploadState = components['schemas']['UploadState'];
 export type SchemaUseClaimIn = components['schemas']['UseClaimIn'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
@@ -23898,6 +23966,178 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    begin_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such upload to put it beside */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description chorus can't use such a file, or has no room for it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    send_upload: {
+        parameters: {
+            query: {
+                /** @description Its first byte in the file. */
+                from: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadDto"];
+                };
+            };
+            /** @description not the next piece */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such upload is going on: begin again */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it is here whole and can't be put into the library */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    give_up_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such upload is going on */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -7,16 +7,16 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/reports/DEBT.md); long functions (lines) are a separate metric there.
 
-**9839 functions; 43 over 15.**
+**11276 functions; 44 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 8462 |
-| 6–10 | 1002 |
-| 11–15 | 332 |
-| 16–25 | 31 |
+| 1–5 | 9739 |
+| 6–10 | 1140 |
+| 11–15 | 353 |
+| 16–25 | 32 |
 | 26–50 | 8 |
 | 51–… | 4 |
 
@@ -28,24 +28,24 @@ that nests decisions is the real target.
 | CCN | Function | Where | Lines |
 |---|---|---|---|
 | 99 | `App::run` | `crates/chorus-tui/src/app.rs:914` | 102 |
-| 58 | `Method::parse` | `crates/chorus-subsonic/src/lib.rs:203` | 61 |
+| 58 | `Method::parse` | `crates/chorus-subsonic/src/lib.rs:202` | 61 |
 | 56 | `App::on_event` | `crates/chorus-tui/src/app.rs:571` | 74 |
-| 52 | `TagField::spec` | `crates/chorus-domain/src/tags.rs:161` | 79 |
-| 44 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:555` | 90 |
-| 36 | `release::judge_release` | `crates/chorus-metadata/src/rules/release.rs:193` | 62 |
-| 34 | `matching::score` | `crates/chorus-domain/src/matching.rs:284` | 62 |
+| 52 | `TagField::spec` | `crates/chorus-domain/src/tags.rs:165` | 79 |
+| 44 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:561` | 94 |
+| 36 | `release::judge_release` | `crates/chorus-metadata/src/rules/release.rs:195` | 62 |
+| 35 | `matching::score` | `crates/chorus-domain/src/matching.rs:285` | 62 |
 | 32 | `ops::library_value` | `crates/chorus-services/src/library_files/ops.rs:195` | 49 |
 | 29 | `App::activate` | `crates/chorus-tui/src/app.rs:1324` | 63 |
 | 27 | `Key::parse` | `crates/chorus-tui/src/action.rs:377` | 46 |
 | 26 | `MusicBrainz::send` | `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236` | 80 |
 | 26 | `views::server_setting` | `crates/chorus-tui/src/ui/views.rs:535` | 46 |
-| 24 | `sync::sync_change` | `crates/chorus-api/src/sync.rs:204` | 46 |
+| 24 | `sync::sync_change` | `crates/chorus-api/src/sync.rs:250` | 46 |
 | 24 | `Edit::label` | `crates/chorus-store/src/edit.rs:143` | 27 |
 | 21 | `Scanner::value` | `crates/chorus-providers/src/import/json_stream.rs:129` | 55 |
 | 21 | `m3u8::read` | `crates/chorus-services/src/playlist_files/m3u8.rs:133` | 47 |
-| 21 | `rawtags::id3v2` | `crates/chorus-services/src/rawtags.rs:413` | 46 |
+| 21 | `rawtags::id3v2` | `crates/chorus-services/src/rawtags.rs:415` | 46 |
 | 20 | `journal::kind_phrase` | `crates/chorus-client-core/src/journal.rs:218` | 23 |
-| 20 | `Actor::command` | `crates/chorus-client-core/src/player.rs:729` | 32 |
+| 20 | `Actor::command` | `crates/chorus-client-core/src/player.rs:703` | 32 |
 | 20 | `Scanner::object` | `crates/chorus-providers/src/import/json_stream.rs:221` | 56 |
 | 20 | `Key::label` | `crates/chorus-tui/src/action.rs:424` | 31 |
 | 20 | `App::change_setting` | `crates/chorus-tui/src/app/settings.rs:61` | 58 |
@@ -57,16 +57,17 @@ that nests decisions is the real target.
 | 18 | `Facts::value` | `crates/chorus-domain/src/naming.rs:243` | 27 |
 | 18 | `run::run` | `crates/chorus-tui/src/run.rs:22` | 43 |
 | 17 | `Actor::queue_msg` | `crates/chorus-client-core/src/player/edits.rs:54` | 58 |
-| 17 | `Queue::edit` | `crates/chorus-domain/src/queue.rs:551` | 37 |
+| 17 | `Queue::edit` | `crates/chorus-domain/src/queue.rs:523` | 37 |
 | 17 | `split::cut` | `crates/chorus-domain/src/split.rs:140` | 58 |
-| 17 | `items::wish` | `crates/chorus-jellyfin/src/items.rs:223` | 55 |
-| 17 | `Metadata::match_pass` | `crates/chorus-services/src/metadata/matching.rs:294` | 42 |
+| 17 | `items::wish` | `crates/chorus-jellyfin/src/items.rs:329` | 55 |
+| 17 | `Metadata::match_pass` | `crates/chorus-services/src/metadata/matching.rs:292` | 42 |
 | 17 | `payload::content_type` | `crates/chorus-subsonic/src/payload.rs:239` | 21 |
 | 17 | `App::overlay_list` | `crates/chorus-tui/src/app/lists.rs:43` | 56 |
-| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:605` | 35 |
+| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:709` | 38 |
 | 16 | `TrackDecoder::next_block` | `crates/chorus-client-core/src/audio/decode.rs:156` | 55 |
-| 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:184` | 56 |
-| 16 | `Queue::validate` | `crates/chorus-domain/src/queue.rs:898` | 36 |
+| 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:185` | 56 |
+| 16 | `Source::of` | `crates/chorus-domain/src/asset.rs:240` | 24 |
+| 16 | `Queue::validate` | `crates/chorus-domain/src/queue.rs:870` | 36 |
 | 16 | `synth::plan` | `crates/chorus-perf/src/synth.rs:127` | 84 |
 | 16 | `Edit::place` | `crates/chorus-store/src/edit.rs:172` | 80 |
 | 16 | `queue::plan` | `crates/chorus-subsonic/src/queue.rs:38` | 29 |

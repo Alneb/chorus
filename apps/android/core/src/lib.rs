@@ -12,6 +12,7 @@
 //! * [`imports`]: a listening history from another service's files;
 //! * [`kept`]: the music kept on this phone, and what still arrives;
 //! * [`fetched`]: what the server downloads for its library;
+//! * [`uploaded`]: this phone's own music, sent into the library;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
 //! * [`listed`]: playing a list whose songs may not be here;
@@ -55,6 +56,7 @@ mod sign_in;
 mod smart;
 mod sound;
 mod steer;
+mod uploaded;
 pub mod views;
 #[cfg(target_os = "android")]
 mod vm;

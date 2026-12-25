@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 68 done, 0 partial, 0 missing, of 68; and 40 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 69 done, 0 partial, 0 missing, of 69; and 40 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (68)
+## Done (69)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -36,6 +36,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Search the library — `search`
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`
+- Upload music from a computer or phone into one's library, with covers and lyrics — `begin_upload`, `send_upload`, `add`
 - Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
 - Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`

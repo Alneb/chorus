@@ -19195,6 +19195,253 @@
         ]
       }
     },
+    "/api/uploads": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Begin to send a file into the caller's library; its bytes follow in pieces. Songs first, then what belongs to them.",
+        "operationId": "begin_upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload to put it beside",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "chorus can't use such a file, or has no room for it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/uploads/{id}": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A piece of an upload: at most a MiB, in order. The last one puts the file into the library, so its answer takes a\nlittle longer.",
+        "operationId": "send_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Its first byte in the file.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not the next piece",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload is going on: begin again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it is here whole and can't be put into the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Give an upload up. What is in the library already stays there.",
+        "operationId": "give_up_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such upload is going on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/wanted": {
       "get": {
         "tags": [
@@ -29860,6 +30107,34 @@
           }
         }
       },
+      "NewUpload": {
+        "type": "object",
+        "description": "`POST /api/uploads`: a file to send.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "beside": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a cover, lyrics, a CUE sheet or a rip's log: the finished upload of the song it belongs to."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called. Its ending says what it is, and without tags it names the song."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
       "NewUser": {
         "type": "object",
         "description": "Create a user (admin).",
@@ -39354,6 +39629,54 @@
             "$ref": "#/components/schemas/UpdateStage"
           }
         }
+      },
+      "UploadDto": {
+        "type": "object",
+        "description": "How far an upload is.",
+        "required": [
+          "id",
+          "at",
+          "state"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes that are here: the next piece begins there.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UploadState"
+          }
+        }
+      },
+      "UploadState": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "sending"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "It is in the library, once the scan that follows has read it.",
+            "enum": [
+              "added"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "The library has this very file already.",
+            "enum": [
+              "here"
+            ]
+          }
+        ]
       },
       "UseClaimIn": {
         "type": "object",

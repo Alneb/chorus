@@ -520,6 +520,12 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
     seen.note(&copy);
     seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    let song = chorus_wire::uploads::NewUpload { name: "a.flac".into(), size: 9, beside: None };
+    let upload = api.begin_upload(&song).await;
+    seen.note(&upload);
+    let upload = upload.unwrap().id;
+    seen.note(&api.send_upload(upload, 0, vec![0; 4]).await);
+    seen.note(&api.give_up_upload(upload).await);
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);

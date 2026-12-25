@@ -35,6 +35,7 @@
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import TopPlaces from "./lib/ui/TopPlaces.svelte";
+  import { filesDropped, filesOver } from "./lib/ui/fileDrop";
   import { DEEP } from "./lib/tint";
   import { tint } from "./lib/ui/tint.svelte";
   import Album from "./pages/Album.svelte";
@@ -154,7 +155,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} />
+<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} ondragover={filesOver} ondrop={filesDropped} />
 <svelte:head>
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>

@@ -102,6 +102,7 @@ so a queue that changed meanwhile isn't scrambled.
 |---|---|
 | Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
 | Widget | shows what plays, with its buttons |
+| Your own music | “Upload music” under Downloads → The server, or shared from another app, goes into your library, with the lyrics chosen beside it |
 | Icon, held | offers Search, with the keyboard open, and Shuffle everything |
 | Swiping a row | to the right plays the song next, to the left adds it to the end of the queue |
 | Lists | orders that a second tap turns round, a heart filter, albums as covers or lines, letters along the edge of long lists |
@@ -177,6 +178,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
+| Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `add` |  |  |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |

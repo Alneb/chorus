@@ -398,6 +398,7 @@ async fn serve(
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
+        uploads: chorus_services::uploads::Uploads::new(store.clone(), scans.clone()),
         scans: scans.clone(),
         transcoder,
         art: art.clone(),

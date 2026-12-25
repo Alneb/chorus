@@ -44,6 +44,14 @@
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="text/plain" />
       </intent-filter>
+      <!-- Songs shared from a file manager or another app: they go into the library. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="audio/*" />
+        <data android:mimeType="application/ogg" />
+      </intent-filter>
     </activity>
 
     <!-- Open to others for the library's lists: it answers only this app and what came with the phone. -->
@@ -89,6 +97,11 @@
 
     <service
       android:name=".KeepJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+
+    <service
+      android:name=".UploadJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
   </application>

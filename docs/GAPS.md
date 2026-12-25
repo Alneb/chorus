@@ -155,6 +155,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
 | G-485 | partial | M12 | F | The desktop app plays the CD in the computer's own drive and copies it to the server. Not tried with a real drive yet. | [ROADMAP](ROADMAP.md) |
+| G-486 | partial | M12 | F | Music is uploaded into one's library in every app. The phone sends no covers and forgets what waits when its process ends, and a ZIP isn't unpacked. | [DISCOVERY](design/DISCOVERY.md) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
@@ -462,8 +463,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 20 | 10 | 19 | 49 |
-| **all** | 299 | 40 | 30 | 369 |
+| F: later | 20 | 11 | 19 | 50 |
+| **all** | 299 | 41 | 30 | 370 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -478,7 +479,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M9 | 5 | 2 | 1 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
-| M12 | 4 | 2 | 5 | 11 |
+| M12 | 4 | 3 | 5 | 12 |
 | M14 | 4 | 1 | 5 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 

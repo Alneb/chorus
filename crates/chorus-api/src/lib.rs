@@ -68,6 +68,7 @@ pub mod sync;
 mod tag_writes;
 #[cfg(feature = "test-util")]
 pub mod testutil;
+mod uploads;
 mod wanted;
 pub mod whole;
 
@@ -140,6 +141,8 @@ pub struct ApiState {
     pub discover: chorus_services::discover::Discover,
     /// Lists in the orders that are worked out rather than read from an index (year, length, plays, stars).
     pub lists: chorus_services::listing::Lists,
+    /// Music people send into their libraries.
+    pub uploads: chorus_services::uploads::Uploads,
     /// What the server does by itself, and how each job last went.
     pub background: chorus_services::background::Background,
 }
@@ -433,6 +436,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discs::look))
         .routes(routes!(discs::copy))
         .routes(routes!(discs::copy_song))
+        .routes(routes!(uploads::begin))
+        .routes(routes!(uploads::send, uploads::give_up))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
         .routes(routes!(status::background))

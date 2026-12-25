@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_domain::settings::ServerSettings;
 use chorus_providers::accuraterip::AccurateRip;
 use chorus_store::{DiscFile, DiscRow, DiscState, NewDisc, Store};
 use chorus_wire::discs::{DiscContents, DiscCopy, DiscCopyState, DiscDrive, Discs, DriveState};
@@ -14,9 +13,9 @@ use tokio::task::{AbortHandle, JoinSet};
 use tracing::{info, warn};
 
 use crate::downloads::filing::settle;
-use crate::downloads::{Folder, Looked, Trouble, folder};
-use crate::library_files::disk::has_room;
-use crate::library_writes::{LibraryWrite, permit, replace};
+use crate::downloads::{Looked, Trouble, folder};
+use crate::landing::{NoLanding, Place, Workshop};
+use crate::library_writes::{permit, replace};
 use crate::metadata::{Metadata, MetadataError};
 use crate::scans::Scans;
 
@@ -129,46 +128,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// How the names of the folders discs are copied into begin.
 const WORKSHOP: &str = ".chorus-cd-";
-
-/// The folder a disc is copied into, hidden from scans. It goes with what is left in it.
-#[derive(Debug)]
-struct Workshop(PathBuf);
-
-impl Workshop {
-    fn open(folder: &Folder, drive: &str) -> std::io::Result<Self> {
-        let it = Self(folder.path().join(format!("{WORKSHOP}{drive}")));
-        // A server that was stopped left it.
-        it.clear();
-        std::fs::create_dir(&it.0)?;
-        Ok(it)
-    }
-
-    /// Clear those a server that was stopped left behind.
-    fn clear_left(folder: &Path) -> std::io::Result<()> {
-        for there in std::fs::read_dir(folder)? {
-            let there = there?;
-            let is_ours = there.file_name().to_str().is_some_and(|name| name.starts_with(WORKSHOP));
-            if is_ours && there.file_type()?.is_dir() {
-                Self(there.path()).clear();
-            }
-        }
-        Ok(())
-    }
-
-    fn clear(&self) {
-        if let Err(e) = std::fs::remove_dir_all(&self.0)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            warn!(stage = "cd", folder = %self.0.display(), "can't be removed: {e}");
-        }
-    }
-}
-
-impl Drop for Workshop {
-    fn drop(&mut self) {
-        self.clear();
-    }
-}
 
 crate::services::area!(
     /// The copied discs, and the drives as they are.
@@ -308,7 +267,7 @@ impl Copier {
         if permit(store).await?.is_some()
             && let Ok(folder) = folder(&store.library_dirs().await?, settings.download_dir.as_deref())
         {
-            Workshop::clear_left(folder.path()).map_err(Stop::failed)?;
+            Workshop::clear_left(folder.path(), WORKSHOP, |_| false).map_err(Stop::failed)?;
         }
         Ok(())
     }
@@ -398,17 +357,8 @@ impl Copier {
 
     /// Where a disc is copied to, if that can be now. `name`: of its folder until then.
     async fn place(&self, name: &str) -> Result<Place, Stop> {
-        let store = &self.0.store;
-        let Some(allowed) = permit(store).await? else {
-            return Err(Stop::wait("chorus may not write to the music folder (a setting)"));
-        };
-        let settings = store.library_settings().await?;
-        let folder = folder(&store.library_dirs().await?, settings.download_dir.as_deref()).map_err(Stop::wait)?;
-        if !has_room(folder.path(), ROOM) {
-            return Err(Stop::wait("the music disk is full"));
-        }
-        let work = Workshop::open(&folder, name).map_err(Stop::wait)?;
-        Ok(Place { work, folder, allowed, settings })
+        let place = Place::open(&self.0.store, &format!("{WORKSHOP}{name}"), ROOM).await;
+        place.map_err(|e| if let NoLanding::Store(e) = e { e.into() } else { Stop::wait(e) })
     }
 
     /// Write down how the copying went, and have the new files looked for.
@@ -606,15 +556,6 @@ struct Job {
     before: Option<DiscRow>,
     /// MusicBrainz didn't answer when it was asked which album it is.
     ask_again: bool,
-}
-
-/// Where a disc is copied to.
-#[derive(Debug)]
-struct Place {
-    work: Workshop,
-    folder: Folder,
-    allowed: LibraryWrite,
-    settings: ServerSettings,
 }
 
 /// One song as it came off the disc.

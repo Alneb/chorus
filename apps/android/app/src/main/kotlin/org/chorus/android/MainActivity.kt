@@ -3,11 +3,13 @@ package org.chorus.android
 import android.app.SearchManager
 import android.content.Intent
 import android.media.session.MediaController
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -15,6 +17,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.chorus.android.ui.App
 import org.chorus.android.ui.shared
+
+/** The files another app shares. */
+private fun lent(intent: Intent): List<Uri> = when (intent.action) {
+  Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+  Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+  else -> emptyList()
+}
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +51,8 @@ class MainActivity : ComponentActivity() {
 
   /** "Play … on chorus", said to the phone; a link shared from another app; or a shortcut of the icon. */
   private fun asked(intent: Intent) {
+    val files = lent(intent)
+    if (files.isNotEmpty()) return ChorusApp.model.uploads.add(files)
     if (intent.action == Intent.ACTION_SEND) {
       val text = shared(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
       if (text != "") ChorusApp.model.shared.value = text

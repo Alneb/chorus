@@ -1,16 +1,19 @@
 <script lang="ts">
   // The library's title. On a phone its four parts are tabs, since there is no side bar.
   import type { Snippet } from "svelte";
+  import { curation } from "../curation.svelte";
   import { standing } from "../standing.svelte";
   import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
+  import UploadPick from "./UploadPick.svelte";
   const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "wanted" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
+  const MUSIC = new Set(["albums", "artists", "songs"]);
   const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", wanted: "Wanted", playlists: "Playlists" };
 </script>
 
 <header>
   <h1 class="cut" {@attach pageName.is(title ?? parts[page])}>{title ?? parts[page]}</h1>
-  {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
+  <div class="acts">{@render children?.()}{#if curation.adds && MUSIC.has(page)}<UploadPick label="Upload" brief />{/if}</div>
 </header>
 <!-- A guest has both of theirs among the places below. -->
 {#if !standing.guest}<nav aria-label="Library" {@attach openInSight}>
