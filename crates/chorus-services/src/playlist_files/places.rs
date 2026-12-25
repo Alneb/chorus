@@ -17,7 +17,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, LibraryDirUid};
-use chorus_domain::path::{SafeName, Tree};
+use chorus_domain::name::SafeName;
+use chorus_domain::path::Tree;
 use chorus_domain::playlist::FileLocation;
 use chorus_store::{Store, StoreError};
 
