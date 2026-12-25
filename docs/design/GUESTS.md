@@ -19,6 +19,8 @@ With a guest group set, a person in none of the groups starts as a guest, and `-
 are in [Authentication](AUTH.md#groups).
 
 - A guest is never an administrator or a curator.
+- A guest who becomes a member keeps their playlists, loves and history. The albums they saved are looked for in the
+  background and then are among their loved albums, usually within minutes.
 - A member who becomes a guest starts with an empty queue. Their playlists and loves keep the library's songs, unseen,
   until they are a member again. Music kept on their devices is deleted the next time a device reaches the server.
 
@@ -102,5 +104,4 @@ the history has the page of what it learned.
 
 ## Limitations
 
-- When a guest becomes a member, the albums they saved are kept but not shown.
 - The desktop and Android apps need more testing with guest accounts [G-442].

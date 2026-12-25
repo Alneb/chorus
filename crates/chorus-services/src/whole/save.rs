@@ -127,9 +127,15 @@ impl Whole<'_> {
             }
         }
         // An album that had its place was loved when it was saved; whoever stopped loving it since
-        // isn't overruled.
-        let first = parts.here.is_none();
+        // isn't overruled. What a guest saved was never loved here, wherever its place is.
+        let as_guest = self.store.has_guest_album(save.user, &save.at).await?;
+        let first = parts.here.is_none() || as_guest;
         let release = self.place(&album, &parts, save.user, first).await?;
+        if as_guest && release.is_some() {
+            let mut tx = self.store.write().await?;
+            tx.remove_guest_album(save.user, &save.at).await?;
+            tx.commit().await?;
+        }
         info!(looked, found = parts.streams.len(), unanswered, "looked for a saved album's songs");
         Ok(Search { placed: release.is_some(), unanswered })
     }
