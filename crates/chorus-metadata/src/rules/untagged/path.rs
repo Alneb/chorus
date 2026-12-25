@@ -263,12 +263,13 @@ fn titles(parts: &[&str], artist: &str) -> impl Iterator<Item = Titled> {
 }
 
 /// Both sides of the only dash of "Kate Bush-Cloudbusting". "Jay-Z" and "Hi-Fi" are words, and so may "Anti-Hero" be:
-/// one side has to have several. A folder that surely names the artist leaves nothing to guess.
+/// one side has to have several, and a dash in brackets ("Kino [Radio-Edits]") is the title's. A folder that surely
+/// names the artist leaves nothing to guess.
 fn unspaced_dash<'a>(name: &'a str, place: &Place) -> Option<(&'a str, &'a str)> {
     if place.artist.is_some() && !place.unsure {
         return None;
     }
-    let (one, other) = name.split_once('-').filter(|(_, other)| !other.contains('-'))?;
+    let (one, other) = name.split_once('-').filter(|(one, other)| !other.contains('-') && !one.contains(['(', '[']))?;
     let long = |s: &str| s.chars().filter(|c| c.is_alphabetic()).count() > 2;
     (long(one) && long(other) && name.contains(' ')).then_some((one.trim(), other.trim()))
 }
