@@ -18,7 +18,6 @@
   import { menu, type Item } from "./menu.svelte";
   import { onlyTaps } from "./tap";
   import { notices } from "../notices.svelte";
-  import { standing } from "../standing.svelte";
   import { draft, hiddenTimes, moved, shownTimes, versionName, type Draft } from "../words";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
@@ -103,7 +102,7 @@
   function choices(all: Version[], v: Version, own: Version | undefined): Item[] {
     const of = track.recording;
     return [
-      ...(standing.guest ? [] : [{ label: own === undefined ? "Edit the words" : "Edit my words", icon: "edit" as const, act: () => { start(of, own ?? v); } }]),
+      { label: own === undefined ? "Edit the words" : "Edit my words", icon: "edit" as const, act: () => { start(of, own ?? v); } },
       ...(v.content.type === "synced" ? [{ label: "Fix the timing", icon: "history" as const, act: () => { adjusting = of; } }] : []),
       ...(all.length > 1 ? all.map((x, i) => ({ label: versionName(x), checked: x.id === v.id, ...(i === 0 ? { group: "Which words" } : {}), act: () => { say(all, x, x.offset_ms, true); } })) : []),
     ];
@@ -148,7 +147,7 @@
           </form>
         {:else if v === undefined}
           <p class="none">No lyrics found for this song.</p>
-          {#if !standing.guest}<button type="button" class="quiet own" onclick={() => { start(track.recording, undefined); }}>Write them yourself</button>{/if}
+          <button type="button" class="quiet own" onclick={() => { start(track.recording, undefined); }}>Write them yourself</button>
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
         {:else if v.content.type === "plain"}

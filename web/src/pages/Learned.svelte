@@ -69,7 +69,7 @@
         {#each every ? list : list.slice(0, FEW) as a (a.id)}
           <li>
             <Cover url={a.picture_url} name={a.name} size={40} round />
-            <span class="names"><To to={{ page: "artist", id: a.id }} artist={a.name} cut>{a.name}</To><small>{#if a.heard > 0}<a href={href({ page: "history", find: `"${a.name.replaceAll('"', "")}"` })} title="See these plays">{plays(a.heard, a.skipped)}</a>{:else}{plays(a.heard, a.skipped)}{/if}</small></span>
+            <span class="names"><To to={{ page: "artist", id: a.id }} cut>{a.name}</To><small>{#if a.heard > 0}<a href={href({ page: "history", find: `"${a.name.replaceAll('"', "")}"` })} title="See these plays">{plays(a.heard, a.skipped)}</a>{:else}{plays(a.heard, a.skipped)}{/if}</small></span>
             {@render choice(a.say, a.name, (to) => { notices.attempt(sayArtist(a.id, to)); })}
             <button type="button" class="quiet small" title="What was heard so far no longer counts" onclick={() => { notices.attempt(forget(a.id, a.name)); }}>Forget</button>
           </li>
@@ -91,7 +91,7 @@
           <ul>
             {#each taste.hidden as h (`${h.kind}:${h.id}`)}
               <li class="plain">
-                {#if h.kind === "artist"}<span class="names"><To to={{ page: "artist", id: h.id }} artist={h.name} cut>{h.name}</To><small>Artist</small></span>
+                {#if h.kind === "artist"}<span class="names"><To to={{ page: "artist", id: h.id }} cut>{h.name}</To><small>Artist</small></span>
                 {:else}<span class="names"><To to={{ page: "song", id: h.id }} cut>{h.title}</To><small class="cut">{h.artist}</small></span>{/if}
                 <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(h)); }}>Bring back</button>
               </li>

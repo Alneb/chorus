@@ -101,7 +101,7 @@
   </Load>
 </fieldset>
 
-<!-- Subsonic and scrobbling speak of the library: closed to a guest, whose apps are chorus's own. -->
+<!-- Other apps play files: a guest has none, so theirs are chorus's own. -->
 {#if !standing.guest}<fieldset>
   <legend>Connect another app</legend>
   <p><small>Other music apps (Symfonium, Feishin, Tempo…) sign in with your user name and a password made here, one for each app.</small></p>

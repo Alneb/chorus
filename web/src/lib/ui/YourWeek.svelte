@@ -5,8 +5,6 @@
   import { week } from "../listening";
   import Load from "./Load.svelte";
 
-  /** `statistics`: leads to their page, which a guest doesn't have. */
-  const { statistics = true }: { statistics?: boolean } = $props();
 </script>
 
 <Load extra on={changes.history} load={week}>
@@ -14,7 +12,7 @@
     {#if w.total > 0}
       {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
       <section class="week">
-        <h2>Your week {#if statistics}<a class="these" href="/stats">Statistics</a>{/if}</h2>
+        <h2>Your week <a class="these" href="/stats">Statistics</a></h2>
         <p>{w.whole ? "" : "More than "}{count(w.total, "song")}{#if w.most !== undefined}, mostly {w.most}{/if}</p>
         <ol class="days">
           {#each w.days as d, i (i)}

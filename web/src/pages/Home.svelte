@@ -29,7 +29,8 @@
   async function shuffle(): Promise<void> {
     const still = begun();
     const { from, tracks } = await everything();
-    if (still()) player.play(from, tracks);
+    if (tracks.length === 0) notices.say("Your library is empty. Something new plays without it.");
+    else if (still()) player.play(from, tracks);
   }
 
   /** Asked for in place of the first ones picked. */
@@ -89,12 +90,17 @@
     <Shelf title="Newly added" {albums} />
     {#if albums.length === 0}
       <section class="start">
-        <h2>There is no music here yet</h2>
         {#if me.manage === true}
+          <h2>There is no music here yet</h2>
           <p>Tell the server which folder your music is in. Until then, Search finds songs on the streaming services.</p>
           <p class="ways"><a class="go" href={href({ page: "server", tab: "library" })}><Icon name="folder" />Add a music folder</a><a class="quiet" href="/search"><Icon name="search" />Search</a></p>
         {:else}
-          <p>Whoever runs this server can add some. Until then, Search finds songs on the streaming services.</p>
+          <h2>Your library is empty</h2>
+          <ul class="how">
+            <li><b>Find</b> any song, album or artist by its name in Search. It plays from YouTube Music and other streaming services.</li>
+            <li><b>Love</b> a song with its heart, and it is under Loved songs. The heart of an album saves it under Albums.</li>
+            <li><b>Collect</b> songs in playlists: “Add to a playlist” is in the menu of every song and album.</li>
+          </ul>
           <p class="ways"><a class="go" href="/search"><Icon name="search" />Search</a></p>
         {/if}
       </section>
@@ -125,6 +131,18 @@
   }
   .start h2 {
     margin: 0;
+    color: var(--ink);
+  }
+  .how {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+    margin: 0 0 16px;
+    padding: 0;
+    color: var(--ink-soft);
+    list-style: none;
+  }
+  .how b {
     color: var(--ink);
   }
   .ways {

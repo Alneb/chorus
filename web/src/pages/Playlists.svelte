@@ -19,7 +19,6 @@
   import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
   import { prefs } from "../lib/prefs.svelte";
   import { says } from "../lib/search";
-  import { standing } from "../lib/standing.svelte";
 
   /** The folder that is open; without it, the outermost level. */
   const { at }: { at?: Folder["id"] } = $props();
@@ -73,15 +72,14 @@
   /** One button where there is no room for two (a phone). */
   function make(e: MouseEvent): void {
     menu.open(e, [
-      ...(standing.guest ? NEW_LISTS.slice(0, 1) : NEW_LISTS),
+      ...NEW_LISTS,
       { label: "New folder…", icon: "folder", act: () => { notices.attempt(askFolder(at ?? null)); } },
     ]);
   }
 
   async function gone() {
     const kept = await deletedPlaylists();
-    // A guest imports nothing.
-    return { kept, imports: standing.guest ? [] : await lateImports(kept) };
+    return { kept, imports: await lateImports(kept) };
   }
 
   async function takeBack(d: DeletedPlaylist): Promise<void> {
@@ -137,7 +135,7 @@
       </ul>
     {/if}
     {@render cards(here)}
-    {#if at === undefined && !standing.guest}
+    {#if at === undefined}
       <h2 class="made">Made for you</h2>
       <Weeklies />
       {#if flat}{@render cards(parts.made)}{/if}
@@ -152,7 +150,7 @@
     {#if kept.length > 0}
       <details>
         <summary>Deleted playlists <small>{count(kept.length, "playlist")}</small></summary>
-        <p>They come back with their songs{standing.guest ? " and" : ","} their order{standing.guest ? "" : " and who they are shared with"}, for 30 days.</p>
+        <p>They come back with their songs, their order and who they are shared with, for 30 days.</p>
         <ul>
           {#each kept as d (d.id)}
             <li><b class="cut">{d.name}</b><small>{count(d.entries, "song")}, deleted {day(d.deleted_at).toLowerCase()}</small>

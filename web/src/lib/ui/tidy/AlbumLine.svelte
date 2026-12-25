@@ -12,7 +12,7 @@
   <Cover url={album.cover_url} name={album.name} size={46} />
   <span>
     <b class="cut"><To to={albumTo(album.id)}>{album.name}</To></b>
-    <small class="cut"><To to={artistTo(album.artist_id)} artist={album.artist}>{album.artist}</To>{beside}</small>
+    <small class="cut"><To to={artistTo(album.artist_id)}>{album.artist}</To>{beside}</small>
     <small>{said}</small>
   </span>
   {@render act?.()}

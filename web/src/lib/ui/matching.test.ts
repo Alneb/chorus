@@ -26,8 +26,7 @@ void test("words that begin a command's name mean the command; a word inside it 
 });
 
 void test("downloads and tidying are offered to who may open them", () => {
-  assert.deepEqual(labels(placesFor(places, { guest: false, curate: true, adds: true })), ["Albums", "Playlists", "Downloads", "Tidy up"]);
-  assert.deepEqual(labels(placesFor(places, { guest: false, curate: false, adds: false })), ["Albums", "Playlists"]);
-  assert.deepEqual(labels(placesFor(places, { guest: false, curate: false, adds: true })), ["Albums", "Playlists", "Downloads"]);
-  assert.deepEqual(labels(placesFor(places, { guest: true, curate: false, adds: false })), ["Albums", "Playlists"]);
+  assert.deepEqual(labels(placesFor(places, { curate: true, adds: true })), ["Albums", "Playlists", "Downloads", "Tidy up"]);
+  assert.deepEqual(labels(placesFor(places, { curate: false, adds: false })), ["Albums", "Playlists"]);
+  assert.deepEqual(labels(placesFor(places, { curate: false, adds: true })), ["Albums", "Playlists", "Downloads"]);
 });

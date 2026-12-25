@@ -23,7 +23,6 @@
   import SongNames from "../lib/ui/SongNames.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
-  import { standing } from "../lib/standing.svelte";
   type Listen = Schemas["ListenDto"];
 
   // Nothing tells of a song that another kind of app starts, so it is asked for while somebody looks.
@@ -42,9 +41,8 @@
   const PAGE = 200;
   /** What the first read brings, newest first (`recentListens`). */
   const NEWEST = 500;
-  /** Nothing is left to ask for: the first read was not even full, or a later one brought the last. (A guest's
-   *  pages have gaps, for what they may not see: only an empty one is the end.) */
-  const allRead = (shown: number): boolean => end || (!standing.guest && shown < (byTime && !finding ? NEWEST : PAGE));
+  /** Nothing is left to ask for: the first read was not even full, or a later one brought the last. */
+  const allRead = (shown: number): boolean => end || shown < (byTime && !finding ? NEWEST : PAGE);
 
   /** Another order than time is the server's, over every listen there is; it pages by place. */
   const order = $derived(sorts.of("history"));
@@ -99,7 +97,7 @@
     const next = finding ? await having(sought, last.at) : byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
     if (of !== order || q !== sought) return;
     older = joined(all, next);
-    end = next.length < (standing.guest ? 1 : PAGE);
+    end = next.length < PAGE;
   }
 
   /** Listens on screen whose song nobody looked for yet are looked up now, a few at a time (the
@@ -107,7 +105,6 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   const asked = new Set<string>();
   async function lookUp(listens: readonly Listen[]): Promise<void> {
-    if (standing.guest) return;
     const due = listens.filter((l) => (l.recording ?? null) === null && unasked(l.song) && !asked.has(l.key));
     let changed = false;
     for (const l of due.slice(0, 10)) {

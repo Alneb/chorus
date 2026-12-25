@@ -6,7 +6,6 @@
   import { must } from "../../data";
   import { notices } from "../../notices.svelte";
   import { player } from "../../player";
-  import { standing } from "../../standing.svelte";
   import { QUALITIES, type Quality } from "../../quality";
   import { SHUFFLERS } from "../actions";
   import GoOn from "../GoOn.svelte";
@@ -52,7 +51,7 @@
   </label>
   <GoOn />
 </fieldset>
-{#if now !== undefined && !standing.guest}
+{#if now !== undefined}
   {@const s = now}
   <fieldset>
     <legend>Library</legend>

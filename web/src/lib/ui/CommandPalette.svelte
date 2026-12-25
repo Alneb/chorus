@@ -6,7 +6,6 @@
   import { player } from "../player";
   import { router } from "../router.svelte";
   import { namedLists } from "../search";
-  import { standing } from "../standing.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import PlaylistPicture from "./PlaylistPicture.svelte";
@@ -35,7 +34,7 @@
     const q = typed.trim();
     found = trouble = undefined;
     picked = false;
-    if (q === "" || !palette.open || standing.guest) return;
+    if (q === "" || !palette.open) return;
     let current = true;
     const timer = setTimeout(() => {
       search(q).then((r) => { if (current) void answered(r, q); }, (e: unknown) => { if (current) trouble = messageOf(e); });
@@ -56,7 +55,7 @@
     if (first !== undefined && !picked) chosen = first;
   }
 
-  const title = $derived(standing.guest ? "Do something" : "Do something, or find music");
+  const title = "Do something, or find music";
 
   function run(act: () => void): void {
     palette.open = false;
@@ -108,7 +107,7 @@
               </Command.Item>
             {/each}
             {#if trouble !== undefined}<p class="none" role="status">Your library wasn’t searched: {trouble}</p>{/if}
-            {#if shown.length + listed.length === 0 && (found === undefined ? standing.guest : found.tracks.length + found.albums.length + found.artists.length === 0)}
+            {#if shown.length + listed.length === 0 && found !== undefined && found.tracks.length + found.albums.length + found.artists.length === 0}
               <p class="none">Nothing called “{typed}”.</p>
             {/if}
           </Command.Viewport>

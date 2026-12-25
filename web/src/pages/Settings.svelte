@@ -12,16 +12,13 @@
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
-  import { standing } from "../lib/standing.svelte";
   const { user, admin, tab: asked }: { user: string; admin: boolean; tab: SettingsTab } = $props();
   const TABS: [SettingsTab, string, IconName][] = [["look", "Look", "albums"], ["playing", "Playing", "volume"], ["history", "Scrobbling & history", "history"], ["apps", "Apps & passwords", "device"], ["account", "Account", "person"]];
-  /** Scrobbling services and the library's totals are not a guest's. */
-  const tabs = $derived(TABS.filter(([t]) => t !== "history" || !standing.guest));
-  const tab = $derived(tabs.some(([t]) => t === asked) ? asked : "look");
+  const tab = $derived(TABS.some(([t]) => t === asked) ? asked : "look");
 </script>
 
 <PageHead title="Settings" />
-<Sections label="Settings" tabs={tabs.map(([t, name, icon]) => ({ to: href({ page: "settings", tab: t }), name, icon, open: t === tab }))}>
+<Sections label="Settings" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "settings", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "look"}
   <fieldset>
     <legend>Colours</legend>
@@ -63,14 +60,14 @@
   <Sound />
   <ThisDevice />
   <Listening />
-  {#if !standing.guest}<CopyRules />{/if}
+  <CopyRules />
   {:else if tab === "history"}
   <Scrobbling {admin} />
   {:else if tab === "apps"}
   <Devices {admin} />
   {:else}
   <Account {user} {admin} />
-  {#if !standing.guest}<Totals />{/if}
+  <Totals />
   {/if}
 </Sections>
 

@@ -4,7 +4,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Schemas } from "./api/client";
 import { inApp } from "./app";
-import { standing } from "./standing.svelte";
 
 export type PinKind = "album" | "artist" | "playlist" | "track" | "loved";
 /** A pinned album is the album as a whole, whichever edition is open. */
@@ -57,7 +56,7 @@ export async function offlineSongs(ids: readonly string[]): Promise<Schemas["Tra
 
 class Offline {
   get available(): boolean {
-    return inApp && !standing.guest;
+    return inApp;
   }
   view: View | undefined = $state.raw();
   /** The songs that play without the server. */

@@ -1,7 +1,6 @@
 // The places there are, for the side bar and for the line of them in the wide layout.
 import { offline } from "../offline.svelte";
 import { router, type Route } from "../router.svelte";
-import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
 
 export type Place = readonly [Route, string, IconName];
@@ -19,12 +18,7 @@ export function mainPlaces(): Place[] {
 const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
 
 /** The playlists are last: in the side bar they stand under their place. */
-export const libraryPlaces = (): Place[] => standing.guest ? [
-  [{ page: "albums" }, "Albums", "albums"],
-  [{ page: "artists" }, "Artists", "artists"],
-  [{ page: "loved" }, "Loved songs", "heart"],
-  PLAYLISTS,
-] : [
+export const libraryPlaces = (): Place[] => [
   [{ page: "albums" }, "Albums", "albums"],
   [{ page: "artists" }, "Artists", "artists"],
   [{ page: "songs" }, "Songs", "songs"],

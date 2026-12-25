@@ -19,7 +19,6 @@
   import Title from "./Title.svelte";
   import To from "./To.svelte";
   import { router } from "../router.svelte";
-  import { standing } from "../standing.svelte";
 
   interface Props {
     title: string;
@@ -88,7 +87,6 @@
     <span class="first">
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
-    {:else if standing.guest}<span class="title cut" {title}><Title text={title} /></span>
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
     <span class="near"><Source streamed={mark} also={t?.also_streams} track={t?.id} /></span>
     </span>

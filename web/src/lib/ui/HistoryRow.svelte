@@ -11,7 +11,6 @@
   import { begun } from "../player/latest";
   import { router } from "../router.svelte";
   import { chooseGuess, guessed, trackOf } from "../song";
-  import { standing } from "../standing.svelte";
   import { menuAt } from "./actions";
   import Cover from "./Cover.svelte";
   import Guess from "./Guess.svelte";
@@ -20,7 +19,6 @@
   import { menu } from "./menu.svelte";
   import Source from "./Source.svelte";
   import To from "./To.svelte";
-  import { words } from "./words.svelte";
   type Listen = Schemas["ListenDto"];
   interface Props {
     l: Listen;
@@ -62,18 +60,13 @@
     const at = menu.place(e);
     const song = l.recording;
     const sure = l.song?.kind === "sure" ? l.song.track : undefined;
-    const id = sure?.id ?? (song === null || song === undefined || standing.guest ? undefined : (await recording(song)).appearances[0]?.track);
+    const id = sure?.id ?? (song === null || song === undefined ? undefined : (await recording(song)).appearances[0]?.track);
     if (id === undefined) menuAt(at, { kind: "listen", listen: l, gone: () => { gone(l); } });
     else menuAt(at, { kind: "songs", tracks: [sure ?? (await track(id))], place: { in: "listen", listen: l, gone: () => { gone(l); } } });
   }
 
   /** A listen known by name only: find its song, then do what a known one does. */
   async function find(then: "open" | "play"): Promise<void> {
-    if (standing.guest) {
-      words.type(`${l.artist} ${l.title}`);
-      router.go({ page: "search" });
-      return;
-    }
     looking = l.id;
     const still = then === "play" ? begun() : undefined;
     try {
@@ -109,7 +102,7 @@
     {:else}
       <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
     {/if}
-    <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest}<Guess title={l.title} open={(e) => { chooseGuess(e, guess, l, async (x) => { await linkText(l.key, x.recording); }); }} />{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
+    <small class="cut"><To to={artistTo(t?.artist_id)}>{l.artist}</To>{#if guessed(guess)}<Guess title={l.title} open={(e) => { chooseGuess(e, guess, l, async (x) => { await linkText(l.key, x.recording); }); }} />{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
   </span>
   <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
   <span class="from">{#if l.played_from}<Source streamed={l.played_from.streamed} then />{:else if t !== undefined}<Source streamed={t.streamed} also={t.also_streams} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>

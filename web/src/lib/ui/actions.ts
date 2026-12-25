@@ -14,7 +14,6 @@ import { copyText } from "../copied";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { downloadAlbum, placed } from "../found";
-import { guestLink } from "../guest";
 import { identify, itIsRight } from "../listening";
 import { marks, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
@@ -32,7 +31,6 @@ import { downloadCatalogue } from "./catalogue";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { keeping, ruling, sharing } from "./sharing.svelte";
-import { standing } from "../standing.svelte";
 import { tagging } from "../tagging.svelte";
 import { follow, want } from "../wanted";
 
@@ -57,10 +55,9 @@ export async function newSmartPlaylist(): Promise<void> {
   router.go({ page: "playlist", id: made.id });
 }
 
-/** A playlist, a smart one or somebody's at ListenBrainz (a guest has only the first). */
+/** A playlist, a smart one or somebody's at ListenBrainz. */
 export function choosePlaylistKind(e: MouseEvent): void {
-  if (standing.guest) notices.attempt(newPlaylist());
-  else menu.open(e, NEW_LISTS);
+  menu.open(e, NEW_LISTS);
 }
 
 export const NEW_LISTS: Item[] = [
@@ -132,7 +129,7 @@ export function can(s: Subject, of?: Target): Can {
   const pin = pinOf(s, of);
   const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
   const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.adds && !downloading.readOnly;
-  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0 };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -435,10 +432,6 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       go(one === undefined ? undefined : { page: "album", id: one.album_id });
       return;
     case "goArtist": {
-      if (standing.guest) {
-        go(guestLink(undefined, one?.artist));
-        return;
-      }
       const by = one?.artist_id ?? (s.kind === "album" ? s.album.artist_id : undefined);
       go(by === null || by === undefined ? undefined : { page: "artist", id: by });
       return;

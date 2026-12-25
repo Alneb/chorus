@@ -4,7 +4,6 @@
   import { MediaQuery } from "svelte/reactivity";
   import { curation } from "./lib/curation.svelte";
   import { downloading } from "./lib/downloading.svelte";
-  import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
   import { giving } from "./lib/giving.svelte";
@@ -51,10 +50,8 @@
   import FoundArtist from "./pages/FoundArtist.svelte";
   import Genre from "./pages/Genre.svelte";
   import Genres from "./pages/Genres.svelte";
-  import GuestLibrary from "./pages/GuestLibrary.svelte";
   import Grid from "./pages/Grid.svelte";
   import History from "./pages/History.svelte";
-  import GuestHome from "./pages/GuestHome.svelte";
   import Home from "./pages/Home.svelte";
   import Now from "./pages/Now.svelte";
   import Playlist from "./pages/Playlist.svelte";
@@ -80,9 +77,8 @@
   const small = new MediaQuery("max-width: 720px");
   const middling = new MediaQuery("max-width: 1020px");
   const phone = $derived(small.current);
-  // Before any page is made: a guest's pages ask for nothing of the library (guest.ts).
   $effect.pre(() => { standing.guest = me.standing === "guest"; standing.user = me.user; });
-  const route = $derived(me.standing === "guest" ? forGuest(router.route) : router.route);
+  const route = $derived(router.route);
   $effect(() => { if (route !== router.route) router.instead(route); });
   /** Nothing is loaded and there is nothing to say: no room is taken for it. */
   const silent = $derived(player.track === undefined && whereabouts(player).said === undefined);
@@ -172,9 +168,9 @@
     <AndroidApp />
     <Alerts manage={me.manage === true} />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
-    {:else if route.page === "home"}{#if me.standing === "guest"}<GuestHome {me} />{:else}<Home {me} />{/if}
+    {:else if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
-    {:else if route.page === "albums" || route.page === "artists"}{#key route.page}{#if me.standing === "guest"}<GuestLibrary what={route.page} />{:else}<Grid kind={route.page} />{/if}{/key}
+    {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "loved"}<Loved />
     {:else if route.page === "wanted"}<Wanted />

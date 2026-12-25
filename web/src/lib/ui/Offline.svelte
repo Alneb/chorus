@@ -3,7 +3,6 @@
   import { inApp } from "../app";
   import { live } from "../live.svelte";
   import { offline } from "../offline.svelte";
-  import { standing } from "../standing.svelte";
   import { unreached } from "../trouble";
   import GateAgain from "./GateAgain.svelte";
   /** A connection that breaks and is back in a moment isn't worth a word. The app's core has made sure before. */
@@ -20,7 +19,7 @@
 <div role="status">
   {#if said && inApp && live.loginPage}
     <p>Offline until you sign in again. <button type="button" onclick={() => { signing = true; }}>Sign in</button></p>
-  {:else if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. ${standing.guest ? "Music plays again once it is back." : "Hearts, ratings and changes to playlists are sent later."}` : `${unreached()} Trying again…`}</p>{/if}
+  {:else if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : `${unreached()} Trying again…`}</p>{/if}
 </div>
 {#if inApp}<GateAgain bind:open={signing} />{/if}
 

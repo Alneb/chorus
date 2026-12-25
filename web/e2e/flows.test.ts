@@ -608,13 +608,13 @@ void test("a deleted account is off at once and can be brought back", async () =
   });
 });
 
-void test("a person made a guest has their own places, and nothing of the library", async () => {
+void test("a guest has every place, and an empty library", async () => {
   await flow("make a guest", DESK, async (page) => {
     await page.goto("/server/people");
     await page.getByRole("button", { name: "More about friend" }).click();
     await page.getByText("Make them a guest…").click();
     await page.getByRole("button", { name: "Make them a guest", exact: true }).click();
-    await page.getByText("guest, without the library").waitFor();
+    await page.getByText("guest, saves no files here").waitFor();
     // Added as one: nobody is added before it is said what they may do.
     await page.getByLabel("Name of a new person").fill("visitor");
     const add = page.getByRole("button", { name: "Add visitor" });
@@ -622,12 +622,12 @@ void test("a person made a guest has their own places, and nothing of the librar
     await page.getByText("A guest, for a friend").click();
     await add.click();
     await page.getByText("visitor is added.").waitFor();
-    assert.equal(await page.getByText("guest, without the library").count(), 2);
+    assert.equal(await page.getByText("guest, saves no files here").count(), 2);
   });
-  // The library's places are there for what a guest saved and loves; what only a library has is not.
+  // The same places as anybody's. What brings files to the server is not there.
   const bars = [
-    { on: DESK, has: ["Home", "Search", "History", "Albums", "Artists", "Loved songs", "Playlists"], not: ["Discover", "Songs", "Genres", "Wanted", "Server", "Downloads"] },
-    { on: PHONE, has: ["Home", "Search", "Library", "History"], not: ["Discover", "Server", "Downloads"] },
+    { on: DESK, has: ["Home", "Search", "History", "Albums", "Artists", "Songs", "Loved songs", "Genres", "Wanted", "Playlists"], not: ["Server", "Downloads"] },
+    { on: PHONE, has: ["Home", "Search", "Library", "History"], not: ["Server", "Downloads"] },
   ];
   for (const { on, has, not } of bars) {
     await flow("a guest", on, async (page) => {
@@ -636,13 +636,11 @@ void test("a person made a guest has their own places, and nothing of the librar
       const places = page.getByRole("navigation", { name: "Places" });
       for (const name of has) await places.getByRole("link", { name }).first().waitFor();
       for (const name of not) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
-      await page.goto("/albums");
-      await page.getByText("Save an album with its heart").waitFor();
-      // An address of the library shows Search, and asks for nothing of it.
-      for (const to of ["/", "/songs", "/artists", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
+      await page.goto("/");
+      await page.getByText("Your library is empty").waitFor();
+      for (const to of ["/", "/albums", "/songs", "/artists", "/genres", "/wanted", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
         await page.goto(to);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
-        if (["/songs", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
         await page.waitForLoadState("networkidle").catch(() => undefined);
       }
       assert.deepEqual(refused, []);

@@ -7,8 +7,6 @@
   import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
-  import GuestFinds from "../lib/ui/GuestFinds.svelte";
-  import GuestStart from "../lib/ui/GuestStart.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
   import LyricsFound from "../lib/ui/LyricsFound.svelte";
@@ -35,21 +33,19 @@
   /** Songs beside the top result; the rest follow further down. */
   const FIRST = 4;
   /** A link leads out of the library, whatever is set. */
-  const owned = (q: string): boolean => prefs.ownedOnly && !isLink(q);
+  const owned = (q: string): boolean => prefs.ownedOnly && !standing.guest && !isLink(q);
   /** What the services found for these words, unless only the library counts. */
   const more = (q: string): Shared => (owned(q) || elsewhere?.q !== q ? { albums: [], artists: [], songs: 0 } : elsewhere.found);
 </script>
 
 <SearchBox title="Search" hint="Songs, albums, artists, or a link" />
-{#if !standing.guest && words.settled !== "" && !isLink(words.settled)}<p class="which"><OwnedOnly /></p>{/if}
+{#if words.settled !== "" && !isLink(words.settled)}<p class="which"><OwnedOnly /></p>{/if}
 
 {#if words.settled === ""}<SearchedLately />{/if}
-{#if words.settled === "" && !standing.guest && !offline.away}
+{#if words.settled === "" && !offline.away}
   <Suggestions />
 {:else if words.settled === ""}
-  {#if standing.guest}<GuestStart />{:else}<p class="none">Type to search your library.</p>{/if}
-{:else if standing.guest}
-  {#key words.settled}<div {@attach searched.from(words.settled)}><GuestFinds q={words.settled} /><Streams q={words.settled} /></div>{/key}
+  <p class="none">Type to search your library.</p>
 {:else}
   {#key words.settled}
     {@const q = words.settled}

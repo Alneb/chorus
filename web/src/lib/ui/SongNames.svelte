@@ -18,7 +18,7 @@
 
 <span class="names">
   <b class="cut"><To to={songTo(t.recording)}><Title text={t.title} /></To></b>
-  <small class="cut">{#if from !== undefined}<span class="from"><Source streamed={from.streamed} also={from.also_streams} track={from.id} /></span>{/if}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
+  <small class="cut">{#if from !== undefined}<span class="from"><Source streamed={from.streamed} also={from.also_streams} track={from.id} /></span>{/if}<To to={artistTo(t.artist_id)}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
 </span>
 
 <style>

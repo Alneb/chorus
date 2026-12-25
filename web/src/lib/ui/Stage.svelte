@@ -80,7 +80,7 @@
       <div class="names">
         <h1>{#if t === undefined}{said ?? "Nothing playing"}{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
         {#if t !== undefined}
-          <p class="artist"><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></p>
+          <p class="artist"><To to={artistTo(t.artist_id)}>{t.artist}</To></p>
           <p class="album cut"><To to={albumTo(t.album_id)}>{t.album}</To>{#if t.year !== null && t.year !== undefined}<span class="figures year">{t.year}</span>{/if}</p>
         {/if}
       </div>

@@ -30,9 +30,9 @@
   let next = $state("");
 
   const OWN_IS = "Music of their own: they add to it, and neither of you sees the other’s.";
-  const GUEST_CAN = "They can search the streaming services, play songs, love them, and keep playlists and a history of their own.";
-  const GUEST_CANNOT = "They can’t see or play your library, download to this server, or join shared playlists.";
-  const GUEST_COSTS = "What they play goes through this server, at most 60 new songs an hour.";
+  const GUEST_CAN = "They have everything you have, with a library of their own that starts empty: they find music on the streaming services, love it, and keep albums, playlists and a history.";
+  const GUEST_CANNOT = "They don’t see your library, and can’t save files on this server. In the chorus app they can keep songs on their own device.";
+  const GUEST_COSTS = "What they play goes through this server.";
 
   const folderFor = (who: string): string => (beside === undefined || who === "" ? "" : `${beside === "/" ? "" : beside}/${who}`);
   const folder = $derived(typed ?? folderFor(name.trim()));
@@ -132,12 +132,12 @@
   /** Said where a right is switched that a group at the sign-in service gives or takes. */
   const BY_GROUP = "A group at your sign-in service decides this, and decides it again at their next sign-in. Change the group there to make it last.";
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", libraries.length > 1 && u.guest !== true ? `library: ${libraryOf(u)?.name ?? "none"}` : "", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at).replace(/^(To|Yester)day$/u, (d) => d.toLowerCase())}`].filter((x) => x !== "").join(" · ");
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, saves no files here" : u.curator ? "may tidy the library" : "listener", libraries.length > 1 && u.guest !== true ? `library: ${libraryOf(u)?.name ?? "none"}` : "", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at).replace(/^(To|Yester)day$/u, (d) => d.toLowerCase())}`].filter((x) => x !== "").join(" · ");
 
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
-      ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
+      ? `${GUEST_CAN} ${GUEST_CANNOT} ${GUEST_COSTS}`
       : `They will see and play the whole library${libraries.length > 1 ? ` “${(libraryOf(u) ?? libraries[0])?.name ?? ""}”` : ""}, like everybody who isn’t a guest.`;
     const lasts = typeof u.guest_by_group === "boolean" ? `\n\n${BY_GROUP}` : "";
     if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text: text + lasts, action: on ? "Make them a guest" : "Open the library" }))) return;

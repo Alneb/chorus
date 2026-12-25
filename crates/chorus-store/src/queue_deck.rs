@@ -111,7 +111,7 @@ impl Store {
 impl WriteTx {
     /// The deck of a queue that was just begun, if it is the whole library: the queue keeps the first songs, each
     /// once, and they are the ones dealt.
-    pub(crate) async fn new_deck(&mut self, user: Id<User>, queue: &mut Queue) -> Result<Option<Deck>> {
+    pub(crate) async fn new_deck(&mut self, queue: &mut Queue) -> Result<Option<Deck>> {
         if !queue.is_whole_library() {
             return Ok(None);
         }

@@ -66,8 +66,6 @@ export interface Can {
   kept?: boolean;
   /** An administrator of a server with several libraries: these songs can go into another one. */
   give?: boolean;
-  /** A guest (GUESTS.md): nothing that asks the library, shares with others or downloads. */
-  guest?: boolean;
 }
 
 /** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Menus.kt `Group`): the usual ones as icons on
@@ -174,7 +172,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (one !== undefined) {
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
     if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuseArtist");
-    if (can.guest === true || (one.artist_id !== null && one.artist_id !== undefined)) out.push("goArtist");
+    if (one.artist_id !== null && one.artist_id !== undefined) out.push("goArtist");
     if (can.link) out.push("copyLink");
     if (can.curate) out.push("correct");
   }
@@ -216,9 +214,6 @@ function playlist(p: Playlist, can: Can): Action[] {
   return out;
 }
 
-/** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["want", "wantNew", "refuse", "refuseArtist", "rate", "download", "downloadAll", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "onListenBrainz", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
-
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {
   switch (s.kind) {
@@ -242,8 +237,7 @@ export function actionsFor(s: Subject, can: Can): Action[] {
     : s.kind === "album" ? album(s.album, can)
     : s.kind === "artist" ? artist(can)
     : playlist(s.playlist, can);
-  const open = can.guest !== true ? all : all.filter((a) => !NOT_A_GUESTS.has(a) && !(a === "play" && s.kind === "listen"));
-  return open.toSorted((a, b) => rank(a, s.kind) - rank(b, s.kind));
+  return all.toSorted((a, b) => rank(a, s.kind) - rank(b, s.kind));
 }
 
 /** Where a new section starts: the menu names it above these. */

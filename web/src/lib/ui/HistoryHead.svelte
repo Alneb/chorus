@@ -1,20 +1,17 @@
 <script lang="ts">
   // The pages about what was played: the listens, what they add up to, a year told back, what the radio learned from them, marks, and the listens to check.
   import type { Snippet } from "svelte";
-  import { standing } from "../standing.svelte";
   import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
   const { page, children }: { page: "history" | "stats" | "map" | "recap" | "learned" | "marks" | "links"; children?: Snippet } = $props();
-  /** What a guest has none of (docs/design/GUESTS.md). */
-  const MEMBERS = new Set(["stats", "map", "recap", "marks", "links"]);
   const parts = { history: "Played", stats: "Statistics", map: "Your map", recap: "Your year", marks: "Loved and rated", learned: "What it learned", links: "To check" };
 </script>
 
 <header>
   <div class="top"><h1 {@attach pageName.is(page === "history" ? "History" : parts[page])}>History</h1>{@render children?.()}</div>
   <nav aria-label="History" {@attach openInSight}>
-    {#each Object.entries(parts).filter(([id]) => !standing.guest || !MEMBERS.has(id)) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
+    {#each Object.entries(parts) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
   </nav>
 </header>
 

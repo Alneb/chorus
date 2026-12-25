@@ -6,7 +6,6 @@ import { inApp } from "./app";
 import { learn, must } from "./data";
 import { count } from "./format";
 import { player } from "./player";
-import { standing } from "./standing.svelte";
 
 type Contents = Schemas["DiscContents"];
 type Song = Schemas["DiscSongDto"];
@@ -29,7 +28,7 @@ class Drive {
   #started = false;
 
   start(): void {
-    if (!inApp || standing.guest || this.#started) return;
+    if (!inApp || this.#started) return;
     this.#started = true;
     const discs = new Channel<Contents | null>();
     discs.onmessage = (disc) => {

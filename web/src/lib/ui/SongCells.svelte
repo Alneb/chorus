@@ -64,7 +64,7 @@
   </span>
   {#if has("artist") || has("cover")}
     <small class="cut">
-      <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<Guess title={t.title} open={doubt} skipped />{/if}
+      <To to={artistTo(t.artist_id)}>{t.artist}<Latin text={t.artist} /></To>{#if doubt !== undefined}<Guess title={t.title} open={doubt} skipped />{/if}
     </small>
   {/if}
 </span>

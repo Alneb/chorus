@@ -82,7 +82,7 @@ impl WriteTx {
         if queue.version() != expect {
             return Ok(Err(QueueRefusal::Stale(Box::new(queue))));
         }
-        let missing = self.missing_tracks(user, &op).await?;
+        let missing = self.missing_tracks(&op).await?;
         if !missing.is_empty() {
             return Ok(Err(QueueRefusal::UnknownTracks(missing)));
         }
@@ -96,7 +96,7 @@ impl WriteTx {
             return Ok(Err(QueueRefusal::Invalid(e)));
         }
         if let Some(left) = left {
-            deck = self.new_deck(user, &mut queue).await?;
+            deck = self.new_deck(&mut queue).await?;
             self.remember_queue(user, &left, &queue).await?;
         }
         if queue.current() != was {
@@ -156,7 +156,7 @@ impl WriteTx {
     }
 
     /// The tracks `op` names that aren't there, or that this guest never reached.
-    async fn missing_tracks(&mut self, user: Id<User>, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
+    async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
         let tracks = match op {
             QueueOp::PlayContext { tracks, .. }
             | QueueOp::Replace { tracks, .. }

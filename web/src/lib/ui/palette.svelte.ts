@@ -3,7 +3,6 @@ import { curation } from "../curation.svelte";
 import { player } from "../player";
 import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
 import { router, type Route } from "../router.svelte";
-import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
 import { deviceOrder } from "./devices";
 import { openPanel, sheet } from "./keys.svelte";
@@ -71,7 +70,7 @@ export function commands(): Command[] {
     ...deviceOrder(player.devices)
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
-    ...placesFor(PLACES, { guest: standing.guest, curate: curation.allowed, adds: curation.adds }),
+    ...placesFor(PLACES, { curate: curation.allowed, adds: curation.adds }),
     ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
     ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
     ...FRAMES.map((f): Command => ({ label: `Style: ${FRAME_NAMES[f]}`, icon: "settings", act: () => { prefs.frame = f; } })),

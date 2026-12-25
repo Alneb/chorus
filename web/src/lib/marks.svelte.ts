@@ -4,7 +4,6 @@ import { api, type Schemas } from "./api/client";
 import { must, mustBeDone, type Answer } from "./data";
 import { InTurn } from "./inTurn";
 import { notices } from "./notices.svelte";
-import { standing } from "./standing.svelte";
 
 /** A song (`recording`), an album with all its editions (`release_group`) or an artist. */
 export type Target = Schemas["TargetRef"];
@@ -39,9 +38,9 @@ class Marks {
   #refused = new SvelteMap<string, true>();
   readonly #turns = new InTurn();
 
-  /** Read these kinds from the server (all of them at the start). A guest has loves, and what they turned away. */
+  /** Read these kinds from the server (all of them at the start). */
   async load(which: readonly Mark[] = MARKS): Promise<void> {
-    await Promise.all(which.filter((m) => m === "like" || m === "exclusion" || !standing.guest).map((m) => this.#read(m)));
+    await Promise.all(which.map((m) => this.#read(m)));
   }
 
   async #read(mark: Mark): Promise<void> {

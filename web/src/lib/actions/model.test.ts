@@ -36,14 +36,6 @@ void test("one song has the full song menu, in sections", () => {
   assert.equal(startsSection(got, got.indexOf("playNext"), "songs"), false);
 });
 
-void test("a guest's menus have nothing the server would refuse", () => {
-  const guest: Can = { ...anybody, guest: true };
-  assert.deepEqual(actionsFor(songs([song(1, false)]), guest), ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "hide", "goArtist", "hate", "copySongs"]);
-  assert.deepEqual(actionsFor({ kind: "playlist", playlist: list() }, guest), ["play", "playNext", "enqueue", "shuffle", "mix", "rename", "putInFolder", "saveCopy", "undoChange", "deletePlaylist"]);
-  assert.deepEqual(actionsFor({ kind: "listen", listen: { id: id("x"), title: "Song", key: "k" } }, guest), ["deleteListen"]);
-  assert.ok(!actionsFor(songs([song(1, false)]), { ...guest, kept: false }).includes("keepHere"), "nor keeps songs on a device");
-});
-
 void test("many songs: no per-song actions, but shuffle", () => {
   const got = actionsFor(songs([song(1), song(2)]), anybody);
   assert.ok(got.includes("shuffle"));
@@ -174,7 +166,6 @@ void test("a whole album, artist or playlist is downloaded from its menu, by who
   for (const s of all) {
     const having = (more: Partial<Can>): string[] => actionsFor(s, { ...anybody, ownable: false, ...more }).filter((a) => a === "download" || a.endsWith("Here"));
     assert.deepEqual([having({}), having({ ownable: true }), having({ kept: false }), having({ kept: true })], [[], ["download"], ["keepHere"], ["dropHere"]], s.kind);
-    assert.deepEqual(having({ ownable: true, guest: true }), []);
     assert.equal(actionsFor(s, { ...anybody, ownable: true }).includes("downloadAll"), s.kind === "artist");
   }
 });
