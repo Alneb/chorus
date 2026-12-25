@@ -5,6 +5,7 @@
 //! The queue stays a queue: a person can move, add and take out songs as in any other. The radio only ever takes
 //! away songs it placed itself.
 
+mod taste;
 mod world;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -79,9 +80,17 @@ struct Kept {
     /// One just planned: it runs from when the queue plays its songs, which the app that asked for it sees to like
     /// for any other list.
     planned: Option<Running>,
+    /// How the controls stood before a radio through the whole taste, which has its own.
+    #[serde(default)]
+    usual: Option<Controls>,
 }
 
 impl Kept {
+    /// The controls of the next radio around something.
+    fn controls(&self) -> Controls {
+        self.running.as_ref().and_then(Running::hands_on).or(self.usual).unwrap_or_default()
+    }
+
     /// `running` is the one that runs, unless another began since it was read: that one's queue is there now, and
     /// would get no more songs.
     fn take_up(&mut self, running: &mut Running) {
@@ -89,6 +98,7 @@ impl Kept {
             return;
         }
         running.follow(self);
+        self.usual = Some(self.controls());
         self.planned.take_if(|p| p.seed == running.seed);
         self.running = Some(running.clone());
     }
@@ -116,6 +126,13 @@ struct Running {
     low: bool,
     /// The user ended it; the queue doesn't go on after this entry.
     ended_at: Option<EntryId>,
+}
+
+impl Running {
+    /// The controls a radio after this one begins with. One through the whole taste has its own.
+    fn hands_on(&self) -> Option<Controls> {
+        (self.of.kind != RadioFrom::Taste).then_some(self.controls)
+    }
 }
 
 /// A song of the radio that is still to come.
@@ -186,18 +203,18 @@ pub struct Learned {
 pub type Map = Arc<dyn MusicMap>;
 
 impl Radio<'_> {
-    /// Plan a radio around a song, album, artist, playlist or genre: its songs, for the app to play like any list. It
+    /// Plan a radio around a song, album, artist, playlist or genre, or through the user's whole taste: its songs, for the app to play like any list. It
     /// runs once the queue has them.
     /// `None`: nothing near it is known.
     pub async fn plan(
         &self,
         map: Option<&Map>,
         user: UserId,
-        item: Uuid,
+        item: Option<Uuid>,
         controls: Option<Controls>,
         with: Finder<'_>,
     ) -> Result<Option<Planned>> {
-        let now = with.now;
+        let Some(item) = item else { return self.plan_taste(map, user, controls, with).await };
         let named = self.store.named(&[item]).await?;
         let from = *named.get(&item).ok_or(ServiceError::NotFound("item"))?;
         let guest = self.store.is_guest(user).await?;
@@ -213,10 +230,9 @@ impl Radio<'_> {
             Named::Genre(_) => RadioFrom::Genre,
         };
         let of = RadioOf { kind, item, name: self.store.name_of(user, from).await? };
-        let kept = self.kept(user).await?;
-        let controls = controls.or_else(|| Some(kept.running.as_ref()?.controls)).unwrap_or_default().checked();
+        let controls = controls.unwrap_or(self.kept(user).await?.controls()).checked();
         let seed = fresh_seed().0;
-        let Some((start, here, first)) = self.begun(map, user, from, seed, with).await? else {
+        let Some(begun) = self.begun(map, user, from, seed, with).await? else {
             if guest {
                 return Ok(None);
             }
@@ -225,9 +241,21 @@ impl Radio<'_> {
             let tracks: Vec<TrackUid> = mix.tracks.iter().map(|t| t.uid).collect();
             return Ok((!tracks.is_empty()).then_some(Planned { of, controls, tracks }));
         };
-        let picks = opening(&here, first, &of.name, controls, seed);
+        self.set_up(user, of, controls, begun, with.now).await.map(Some)
+    }
+
+    /// Keep a radio that begins so as the planned one.
+    async fn set_up(
+        &self,
+        user: UserId,
+        of: RadioOf,
+        controls: Controls,
+        (start, here, first): (Start, Here, usize),
+        now: UnixMs,
+    ) -> Result<Planned> {
+        let picks = opening(&here, first, &of.name, controls, start.seed);
         let tracks: Vec<TrackUid> = picks.iter().map(|p| here.songs[p.song].1).collect();
-        let mut planned = Running::new(of, controls, seed, now);
+        let mut planned = Running::new(of, controls, start.seed, now);
         planned.starts = start.artists.iter().map(|a| a.id.raw()).collect();
         planned.place(
             &here,
@@ -237,7 +265,7 @@ impl Radio<'_> {
         info!(user = user.raw(), from = planned.of.kind.as_str(), songs = picks.len(), "radio planned");
         let of = planned.of.clone();
         self.change(user, |kept| kept.planned = Some(planned)).await?;
-        Ok(Some(Planned { of, controls, tracks }))
+        Ok(Planned { of, controls, tracks })
     }
 
     /// The music around `from`, and the song a radio there begins with.
@@ -270,11 +298,11 @@ impl Radio<'_> {
             return Ok(GoesOn::No);
         }
         let Some(current) = queue.current() else { return Ok(GoesOn::No) };
-        let before = self.kept(user).await?.running;
+        let kept = self.kept(user).await?;
+        let (controls, before) = (kept.controls(), kept.running);
         if before.as_ref().is_some_and(|r| r.ended_at == Some(current)) {
             return Ok(GoesOn::No);
         }
-        let controls = before.map_or_else(Controls::default, |r| r.controls);
         let Some(playing) = queue.current_track() else { return Ok(GoesOn::No) };
         let (named, starts) = self.ending(&queue, playing).await?;
         let Some(name) = starts.first().map(|a| a.name.clone()) else { return Ok(GoesOn::No) };
@@ -316,8 +344,8 @@ impl Radio<'_> {
         // The queue changed meanwhile: its own edit asks again.
         let Ok(stored) = tx.edit_queue(user, queue.version(), op).await? else { return Ok(GoesOn::No) };
         running.place(&here, &picks, &fresh(&queue, &stored.queue));
-        let planned = read(tx.radio(user).await?).planned;
-        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        let kept = Kept { running: Some(running), usual: Some(controls), ..read(tx.radio(user).await?) };
+        tx.put_radio(user, &body(&kept)?).await?;
         tx.commit().await?;
         Ok(GoesOn::With(Box::new(stored)))
     }
@@ -395,8 +423,10 @@ impl Radio<'_> {
                 Err(_) => return Ok(None),
             }
         }
-        let planned = read(tx.radio(user).await?).planned.filter(|p| p.seed != running.seed);
-        tx.put_radio(user, &body(&Kept { running: Some(running), planned })?).await?;
+        let mut kept = read(tx.radio(user).await?);
+        kept.planned.take_if(|p| p.seed == running.seed);
+        kept.running = Some(running);
+        tx.put_radio(user, &body(&kept)?).await?;
         tx.commit().await?;
         Ok(stored)
     }
@@ -877,13 +907,31 @@ mod tests {
     fn a_radio_that_began_meanwhile_stays() {
         let of = RadioOf { kind: RadioFrom::Queue, item: Uuid::nil(), name: "Alder".to_owned() };
         let radio = |seed: u64, since: i64| Running::new(of.clone(), Controls::default(), seed, UnixMs(since));
-        let mut kept = Kept { running: Some(radio(2, 20)), planned: None };
+        let mut kept = Kept { running: Some(radio(2, 20)), ..Kept::default() };
         kept.take_up(&mut radio(1, 10));
         assert_eq!(kept.running, Some(radio(2, 20)));
         // One planned later takes its turn, and is not planned any more.
         kept.planned = Some(radio(3, 30));
         kept.take_up(&mut radio(3, 30));
-        assert_eq!(kept, Kept { running: Some(radio(3, 30)), planned: None });
+        assert_eq!((&kept.running, &kept.planned), (&Some(radio(3, 30)), &None));
+    }
+
+    #[test]
+    fn a_radio_through_the_taste_leaves_the_controls_of_the_others_alone() {
+        let radio = |kind: RadioFrom, controls: Controls, seed: u64| {
+            let of = RadioOf { kind, item: Uuid::nil(), name: String::new() };
+            Running::new(of, controls, seed, UnixMs(i64::try_from(seed).unwrap()))
+        };
+        let set = Controls { wander: 10, fresh: 20, language: 30 };
+        let mut kept = Kept::default();
+        kept.take_up(&mut radio(RadioFrom::Song, set, 1));
+        // It chooses songs more than once.
+        for _ in 0..2 {
+            kept.take_up(&mut radio(RadioFrom::Taste, Controls::DISCOVERS, 2));
+            assert_eq!(kept.controls(), set);
+        }
+        kept.take_up(&mut radio(RadioFrom::Song, Controls::default(), 3));
+        assert_eq!(kept.controls(), Controls::default());
     }
 
     /// Seen once in the API's tests, 2026-12-24: the radio that played had most songs of the next one, which was taken

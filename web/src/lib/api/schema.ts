@@ -3910,7 +3910,7 @@ export interface paths {
         /** Turn the radio's controls. The songs after the next three follow at once. */
         put: operations["turn_radio"];
         /**
-         * Plan a radio around something. Play its songs as a queue (`play_context` from a mix): from then on the server
+         * Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
          *     keeps songs coming, and those after the next three follow what is heard and skipped.
          */
         post: operations["start_radio"];
@@ -8572,10 +8572,13 @@ export interface components {
             songs: components["schemas"]["RadioSongDto"][];
         };
         /** @enum {string} */
-        RadioFrom: "song" | "album" | "artist" | "playlist" | "genre" | "queue";
+        RadioFrom: "song" | "album" | "artist" | "playlist" | "genre" | "queue" | "taste";
         /** @description What a radio is around. */
         RadioOfDto: {
-            /** @description The song, album, artist, playlist or genre; of a queue that went on, the song it went on from. */
+            /**
+             * @description The song, album, artist, playlist or genre; of a queue that went on, the song it went on from.
+             *     Of one through the whole taste, zeros.
+             */
             item: string;
             kind: components["schemas"]["RadioFrom"];
             /** @description Its name as shown; of a queue that went on, the artist's. */
@@ -8598,8 +8601,8 @@ export interface components {
         };
         RadioStart: {
             controls?: components["schemas"]["Controls"] | null;
-            /** @description A song, album, artist, playlist or genre. */
-            item: string;
+            /** @description A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste. */
+            item?: string | null;
         };
         /** @description What the queue is: a radio, or not. */
         RadioState: {
@@ -21489,6 +21492,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description without an `item`: too little was played or loved to know the taste */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -121,7 +121,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
-| G-484 | missing | M9 | B | A radio needs a song, album, artist, playlist or genre to start from: none starts from the listener's own taste, for finding new music. | [RADIO](design/RADIO.md) |
+| G-484 | done | M9 | B | A radio of new music starts from the listener's whole taste, without a song to begin with. | [RADIO](design/RADIO.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
@@ -458,12 +458,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 49 | 10 | 4 | 63 |
+| B: discovery and streaming | 50 | 10 | 3 | 63 |
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
 | F: later | 20 | 10 | 19 | 49 |
-| **all** | 298 | 40 | 31 | 369 |
+| **all** | 299 | 40 | 30 | 369 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -475,7 +475,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 10 | 3 | 61 |
-| M9 | 4 | 2 | 2 | 8 |
+| M9 | 5 | 2 | 1 | 8 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 2 | 5 | 11 |

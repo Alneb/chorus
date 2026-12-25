@@ -228,6 +228,7 @@ private fun Bar() {
   val away = LocalAway.current
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(greetingNow(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
+    if (!away) Press(Glyph.MIX, "Play something new", { model.somethingNew() })
     Press(
       Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
       { model.play(if (away) Place.Here else Place.Songs, null, true) },

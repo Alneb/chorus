@@ -160,7 +160,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | A song's details, its copies and its other versions at the providers | `details`, `told`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
-| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `radio`, `turn_radio`, `stop_radio` |  |  |
+| A radio around a song, album, artist or playlist, its controls and its end | `start_radio`, `something_new`, `radio`, `turn_radio`, `stop_radio` |  |  |
 | What the radio learned, and changing it | `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |

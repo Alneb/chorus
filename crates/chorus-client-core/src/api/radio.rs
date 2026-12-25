@@ -16,7 +16,7 @@ impl Api {
 
     /// Plan a radio around a song, album, artist, playlist or genre. Its songs played as a mix, the server keeps
     /// it going. [`Failure`] "not found" when too little is known around it.
-    pub async fn start_radio(&self, item: Uuid) -> Result<RadioPlan, Failure> {
+    pub async fn start_radio(&self, item: Option<Uuid>) -> Result<RadioPlan, Failure> {
         self.send(Method::POST, "api/radio", Some(&RadioStart { item, controls: None })).await
     }
 

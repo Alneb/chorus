@@ -14,7 +14,7 @@
   import Load from "../lib/ui/Load.svelte";
   import MostPlayed from "../lib/ui/MostPlayed.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
-  import { openMenu } from "../lib/ui/actions";
+  import { openMenu, playRadioAround } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
   import { pageName } from "../lib/ui/pageName.svelte";
@@ -51,10 +51,12 @@
 <header>
   <h1 {@attach pageName.is("Home")}>{greeting}</h1>
   {#if small.current}
+    <button type="button" class="round" aria-label="Play something new" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" size={22} /></button>
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
     <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={22} /></button>
     <button type="button" class="round" aria-haspopup="menu" aria-label="You: settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={22} /></button>
   {:else}
+    <button type="button" class="go" title="A radio of music you don’t know, near what you like" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" />Something new</button>
     <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
 </header>

@@ -11,7 +11,7 @@ itself.
 
 | Step | Who |
 |---|---|
-| `POST /api/radio` with a song, album, artist, playlist or genre answers the first songs | The server plans |
+| `POST /api/radio` with a song, album, artist, playlist or genre, or [with nothing](#new-music-from-the-whole-taste), answers the first songs | The server plans |
 | The app plays them like any mix (`play_context`) | The app |
 | The queue now holds the planned songs, so the radio runs | The server notices |
 | A song ends or is skipped, the queue is edited, somebody is hidden, a control is turned: the later songs are chosen again | The server, in the background |
@@ -88,6 +88,18 @@ wait for it. The song streams, like any song [found](DISCOVERY.md) at a service.
 **A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit
 ([Guests](GUESTS.md)). It never plays or names what only the library has.
 
+## New music from the whole taste
+
+Without an `item`, the radio starts from what the listener likes (`radio/taste.rs`):
+
+1. The 120 strongest favourites are taken, as for [suggested artists](DISCOVERY.md#similar-taste), those of them the library has.
+2. They are put in sides: a favourite near a stronger one on the map is of its side. Without the map each is a side.
+3. Eight are drawn, one of each side before a second of any. Stronger ones come more often, and every start draws anew.
+4. The radio goes around those eight, with controls of its own: 90 for new music, 60 for how far it goes, any language.
+
+The controls of other radios stay as they were. Somebody without a taste yet is told to play or love a few songs first
+(409). An app older than this can't show such a radio's name and controls; its queue plays all the same.
+
 ## The map of music
 
 The map says who is played by the same people. It is one SQLite file made outside chorus from public data and read only.
@@ -139,8 +151,6 @@ How well radios do is measured, by known and new songs, place and *How far it go
 
 ## Limitations
 
-- **It needs something to start from.** None starts from the listener's whole taste; the plan is a button for one that
-  plays mostly new music, spread over the sides of what they like [G-484].
 - How a song sounds plays no part: see [what was tried](TASTE-MODEL.md#what-sound-tells).
 - A radio learns from plays by the app's clock. One up to a day behind the server's still counts; further back it doesn't.
 - Artists that few people of the public data play have few neighbours.

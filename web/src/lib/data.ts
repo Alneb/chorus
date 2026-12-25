@@ -292,7 +292,8 @@ export const everything = async (): Promise<{ from: Schemas["ContextRef"]; track
 };
 
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
-export const startRadio = async (item: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { item } }));
+/** Around `item`, or without one new music from every side of the taste. */
+export const startRadio = async (item?: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: item === undefined ? {} : { item } }));
 
 const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")), { lasting: "playlistLists" });
 export const playlists = Object.assign((): Promise<Schemas["PlaylistList"]> => playlistLists("all"), { last: () => playlistLists.last("all") });

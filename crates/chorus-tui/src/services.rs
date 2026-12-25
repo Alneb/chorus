@@ -690,7 +690,7 @@ impl Services {
     pub fn start_radio(&self, item: uuid::Uuid) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let plan = client.api().start_radio(item).await;
+            let plan = client.api().start_radio(Some(item)).await;
             let plan = plan
                 .map_err(|e| if e.is_not_found() { "too little is known around it".to_owned() } else { e.to_string() });
             Event::Mix(plan.map(|p| Mix { how: p.of.name, seed: 0, tracks: p.tracks, radio: true }))

@@ -317,8 +317,8 @@ async function playRadio(s: Subject): Promise<void> {
   if (item !== undefined) await playRadioAround(item);
 }
 
-/** A radio around a song, album, artist, playlist or genre: the server keeps it going. */
-export async function playRadioAround(item: string): Promise<void> {
+/** A radio around a song, album, artist, playlist or genre, or without one of new music: the server keeps it going. */
+export async function playRadioAround(item?: string): Promise<void> {
   const { of, tracks } = await startRadio(item);
   player.radio(tracks);
   notices.say(`Radio: ${of.name}`);

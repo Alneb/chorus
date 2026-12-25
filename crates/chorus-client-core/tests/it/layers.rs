@@ -264,7 +264,7 @@ async fn call_the_radio(
     item: uuid::Uuid,
     artist: chorus_domain::id::ArtistUid,
 ) {
-    seen.note(&api.start_radio(item).await);
+    seen.note(&api.start_radio(Some(item)).await);
     seen.note(&api.radio().await);
     seen.note(&api.turn_radio(chorus_domain::radio::Controls::default()).await);
     seen.note(&api.taste().await);

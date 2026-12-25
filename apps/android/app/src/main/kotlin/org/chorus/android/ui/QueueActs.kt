@@ -60,6 +60,9 @@ fun Model.save(album: Far, then: () -> Unit) = attempt {
 /** Play a radio around this song, album, artist, playlist or genre. */
 fun Model.radio(place: Place) = slowly("Looking for songs near it…") { said.value = core.startRadio(place)?.let { "Radio: $it" } ?: "Too little is known around it for a radio." }
 
+/** Play a radio of music that is new to them, from every side of their taste. */
+fun Model.somethingNew() = slowly("Looking for something new…") { said.value = "Radio: ${core.somethingNew()}" }
+
 /** Into the queue, and a word that it is. */
 fun Model.enqueue(place: Place, next: Boolean, name: String) {
   if (!core.enqueue(place, next)) said.value = "There is nothing to play in it."

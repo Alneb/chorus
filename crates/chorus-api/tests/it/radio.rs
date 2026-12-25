@@ -81,8 +81,11 @@ impl Server {
                     u32::try_from(n).unwrap(),
                     Codec::Opus,
                 );
-                f.tags.artists = vec![artist(name)];
-                f.tags.album_artists = vec![artist(name)];
+                // A taste is of artists MusicBrainz knows.
+                let mbid = chorus_domain::id::Mbid::parse(&format!("{a:08}-1111-4111-8111-111111111111")).ok();
+                let by = chorus_store::TagArtist { mbid, ..artist(name) };
+                f.tags.artists = vec![by.clone()];
+                f.tags.album_artists = vec![by];
                 f.tags.album = format!("Rings {a}");
                 // The last two play something else.
                 f.tags.genres = vec![if a < HERE - 2 { "Folk Rock" } else { "Techno" }.to_owned()];
@@ -220,6 +223,40 @@ async fn a_radio_begins_around_an_album_or_an_artist() {
         assert_eq!((&plan["of"]["kind"], &plan["of"]["name"]), (&json!(kind), &song[name]));
         assert!(!s.queue().await.is_empty(), "{kind}: {plan}");
     }
+}
+
+/// Owner, 2026-12-24: a radio for finding music that isn't around any song.
+#[tokio::test]
+async fn a_radio_of_new_music_begins_from_the_whole_taste() {
+    let s = Server::start(false).await;
+    let (status, why) = s.ask("POST", "/api/radio", Some(json!({}))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{why}");
+    assert!(why["error"].as_str().unwrap().contains("Play or love a few songs"), "{why}");
+
+    for name in ["Alder", "Cedar", "Elm"] {
+        let song = s.ok("GET", &format!("/api/library/tracks/{}", s.track(&format!("{name} 1")).await), None).await;
+        s.ok("PUT", &format!("/api/stars/artist/{}", song["artist_id"].as_str().unwrap()), None).await;
+    }
+    let plan = s.ok("POST", "/api/radio", Some(json!({}))).await;
+    assert_eq!((&plan["of"]["kind"], &plan["controls"]["fresh"]), (&json!("taste"), &json!(90)), "{plan}");
+    let first = s.artist_of(plan["tracks"][0].as_str().unwrap()).await;
+    assert!(["Alder", "Cedar", "Elm"].contains(&first.as_str()), "it begins with one they like: {first}");
+    let source = json!({"kind": "mix"});
+    s.edit(json!({"op": "play_context", "source": source, "tracks": plan["tracks"], "start": 0, "seed": 1})).await;
+    s.ends("completed", 200).await;
+    s.until("it goes on", async |s| s.ok("GET", "/api/radio", None).await["radio"]["of"]["kind"] == "taste").await;
+    s.until("a song only a service has comes", async |s| {
+        for track in s.queue().await {
+            if !ARTISTS[..HERE].contains(&s.artist_of(&track).await.as_str()) {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    // The next one around a song is as they had it.
+    let plan = s.play(&s.track("Birch 1").await).await;
+    assert_eq!(plan["controls"]["fresh"], 35);
 }
 
 /// Owner, 2026-12-24: a list plays as that list; a song from no list goes on as a radio.
