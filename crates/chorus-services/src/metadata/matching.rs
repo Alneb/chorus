@@ -20,7 +20,7 @@ use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
-use chorus_metadata::model::{EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
+use chorus_metadata::model::{EntityKind, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
 use chorus_metadata::normal::{NameKey, fold};
 use chorus_metadata::rules::album_title::same_edition;
 use chorus_metadata::rules::release::{Decision, Judged, SureMatch, TrackFit, decide, judge_release};
@@ -32,7 +32,7 @@ use chorus_store::{
 use serde_json::{Value, json};
 use tracing::{debug, info, warn};
 
-use super::asking::{Ask, Read, to_read};
+use super::asking::{Ask, Read, to_read, told_barcode};
 use super::{AnySource, Hits, Metadata, MetadataError};
 
 /// Full records fetched for one release, whatever the questions return.

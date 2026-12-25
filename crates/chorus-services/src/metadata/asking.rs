@@ -42,7 +42,7 @@ impl Ask {
     pub(super) const ALL: [Self; 5] = [Self::TagId, Self::Barcode, Self::TrackIds, Self::Text, Self::Title];
 
     /// The query holding only this question's facts; `None` when we don't know them.
-    fn query(self, q: &Query) -> Option<Query> {
+    pub(super) fn query(self, q: &Query) -> Option<Query> {
         let f = &q.facts;
         let only = |facts, tracks| Some(Query { kind: q.kind, facts, tracks, partial: q.partial });
         match self {
@@ -94,7 +94,7 @@ pub(super) async fn to_read(
 }
 
 /// The question by the barcode of a streamed album, which goes with the one by text.
-fn told_barcode(q: &Query) -> Option<Query> {
+pub(super) fn told_barcode(q: &Query) -> Option<Query> {
     let barcode = q.facts.barcode.clone().filter(|_| q.partial)?;
     let facts = Facts { barcode: Some(barcode), ..Facts::default() };
     Some(Query { kind: q.kind, facts, tracks: Vec::new(), partial: true })
