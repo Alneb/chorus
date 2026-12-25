@@ -53,4 +53,6 @@ adb uninstall org.chorus.android.debug > /dev/null 2>&1 || true
 adb install "$apk"
 adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATIONS || true
 for album in "Paper Birds" Kites; do adb push "$work/own/$album" /data/local/tmp/; done
+# What stops and starts the server, for the step in which it is updated.
+export WALK_SERVER="$engine $name"
 python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"

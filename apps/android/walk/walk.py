@@ -10,6 +10,8 @@ Exit 1 when a step failed or the app crashed.
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -152,6 +154,17 @@ def no_network(p: Phone) -> Iterator[None]:
         yield
     finally:
         p.shell("svc wifi enable; svc data enable")
+
+
+@contextmanager
+def no_server() -> Iterator[None]:
+    """Stopped as for an update, and started again (run.sh says how)."""
+    server = os.environ["WALK_SERVER"].split()
+    subprocess.run([server[0], "stop", "-t", "10", server[1]], check=True, capture_output=True, timeout=60)
+    try:
+        yield
+    finally:
+        subprocess.run([server[0], "start", server[1]], check=True, capture_output=True, timeout=60)
 
 
 @step
@@ -1004,6 +1017,55 @@ def the_network_goes_while_a_song_plays(p: Phone) -> None:
     on(p, asked, 30)
 
 
+def another(p: Phone, than: str, wait: float) -> str:
+    """Wait until a song other than this one sounds; which it is."""
+    until = time.monotonic() + wait
+    while (now := p.song()) == than or p.playing_at() is None:
+        if time.monotonic() > until:
+            raise Missing(f"nothing follows “{than}”: it is “{now}”, {'paused' if p.paused_at() is not None else 'not paused'}")
+        time.sleep(2)
+    return now
+
+
+@step
+def it_plays_on_with_the_screen_off(p: Phone) -> None:
+    """In a pocket, while Android saves what it can: one song after another, and none waits for the screen."""
+    play_album(p, "Long Road", "Morning")
+    song = p.song()
+    p.shell("dumpsys battery unplug; input keyevent 223")
+    try:
+        said = p.shell("dumpsys deviceidle force-idle")
+        if "idle mode" not in said or "Unable" in said:
+            raise Missing(f"the phone doesn't doze: {said.strip()}")
+        for _ in range(2):
+            # A song is a minute long.
+            song = another(p, song, 80)
+    finally:
+        p.shell("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent 224; wm dismiss-keyguard")
+    time.sleep(2)
+    look(p, "after-the-pocket")
+    on(p, song, 5)
+
+
+@step
+def the_server_is_updated_while_a_song_plays(p: Phone) -> None:
+    """It is gone for a while. The song plays on; one that isn't here is waited for, and comes by itself."""
+    play_album(p, "Bone Dry", "Morning")
+    with no_server():
+        time.sleep(5)
+        on(p, "Morning", 3)
+        p.shell("input keyevent 87")
+        time.sleep(1)
+        p.shell("input keyevent 87")
+        time.sleep(12)
+        look(p, "server-gone")
+        if p.paused_at() is not None:
+            raise Missing(f"without the server it stands paused at “{p.song()}”")
+        asked = p.song()
+    on(p, asked, 60)
+    look(p, "server-back")
+
+
 @step
 def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
     """Android takes the memory back: opened again, the same song stands where it was."""
@@ -1260,7 +1322,7 @@ def main() -> int:
             if name not in ("sign_in", "taps_all_over"):
                 home(p)
             f(p)
-        except (Missing, TimeoutError, OSError, ValueError) as e:
+        except (Missing, TimeoutError, OSError, ValueError, subprocess.SubprocessError) as e:
             why = str(e) or type(e).__name__
             look(p, f"FAILED-{name}")
         if crash := p.crash():
