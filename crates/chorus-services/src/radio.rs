@@ -287,8 +287,9 @@ impl Radio<'_> {
         let Some(&(_, item, _)) = among.first() else { return Ok(None) };
         let ids: Vec<i64> = among.iter().map(|a| a.2).collect();
         let artists = self.store.radio_artists(&ids).await?;
-        let names: Vec<&str> = artists.iter().take(2).map(|a| a.name.as_str()).collect();
-        let name = if artists.len() > 2 { format!("{} and more", names.join(", ")) } else { names.join(" and ") };
+        let first_two: Vec<&str> = artists.iter().take(2).map(|a| a.name.as_str()).collect();
+        let name =
+            if artists.len() > 2 { format!("{} and more", first_two.join(", ")) } else { first_two.join(" and ") };
         let start = Start { artists, must: HashSet::new(), seed };
         let Some(here) = self.grown(map, user, &start, with).await? else { return Ok(None) };
         let Some(first) = first_song(&here, seed) else { return Ok(None) };

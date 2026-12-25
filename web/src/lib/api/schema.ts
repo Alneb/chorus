@@ -3930,7 +3930,7 @@ export interface paths {
         /** Turn the radio's controls. The songs after the next three follow at once. */
         put: operations["turn_radio"];
         /**
-         * Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
+         * Plan a radio around something or among `artists`, or without either one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
          *     keeps songs coming, and those after the next three follow what is heard and skipped.
          */
         post: operations["start_radio"];
@@ -8672,6 +8672,11 @@ export interface components {
             why: components["schemas"]["Reason"];
         };
         RadioStart: {
+            /**
+             * @description Instead of `item`, artists who belong together (an area of the map): it begins from some of them, others each
+             *     time.
+             */
+            artists?: components["schemas"]["ArtistUid"][];
             controls?: components["schemas"]["Controls"] | null;
             /** @description A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste. */
             item?: string | null;

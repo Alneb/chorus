@@ -15821,7 +15821,7 @@
         "tags": [
           "connect"
         ],
-        "summary": "Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
+        "summary": "Plan a radio around something or among `artists`, or without either one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
         "operationId": "start_radio",
         "requestBody": {
           "content": {
@@ -32196,6 +32196,13 @@
       "RadioStart": {
         "type": "object",
         "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistUid"
+            },
+            "description": "Instead of `item`, artists who belong together (an area of the map): it begins from some of them, others each\ntime."
+          },
           "controls": {
             "oneOf": [
               {
