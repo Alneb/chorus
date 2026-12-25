@@ -1032,6 +1032,78 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         p.gone("A login page is in the way", 30)
 
 
+def on(p: Phone, title: str, wait: float) -> int:
+    """Wait until this song sounds; where it is."""
+    until = time.monotonic() + wait
+    while True:
+        at = p.playing_at()
+        if at is not None and p.song().startswith(title):
+            return at
+        if time.monotonic() > until:
+            raise Missing(f"“{title}” doesn’t play: it is “{p.song()}”, {'paused' if p.paused_at() is not None else 'playing' if at else 'stopped'}")
+        time.sleep(1)
+
+
+@step
+def the_network_goes_while_a_song_plays(p: Phone) -> None:
+    """A tunnel: the song goes on, and the ones asked for in there aren't run through one after the other."""
+    play_album(p, "Second Wind", "Morning")
+    on(p, "Morning", 12)
+    with no_network(p):
+        time.sleep(8)
+        look(p, "tunnel")
+        # What was fetched ahead sounds; the last song of the album was not.
+        for _ in range(4):
+            p.shell("input keyevent 87")
+            time.sleep(1.5)
+        time.sleep(12)
+        look(p, "tunnel-next")
+        if not (stands := p.song()).startswith("Drift"):
+            raise Missing(f"without a network “Drift” was asked for, and it went on to “{stands}”")
+    p.gone("No network", 40)
+    # By itself, or once Play is pressed.
+    time.sleep(10)
+    if p.playing_at() is None:
+        look(p, "tunnel-left")
+        p.shell("input keyevent 126")
+    on(p, "Drift", 30)
+
+
+@step
+def the_app_dies_in_the_middle_of_a_song(p: Phone) -> None:
+    """Android takes the memory back: opened again, the same song stands where it was."""
+    play_album(p, "Second Wind", "Signal")
+    time.sleep(20)
+    at = on(p, "Signal", 12)
+    p.shell(f"run-as {APP} sh -c 'kill -9 $(pidof {APP})'")
+    time.sleep(3)
+    p.start()
+    p.see("Shuffle everything", 40)
+    p.see("Signal")
+    look(p, "after-the-kill")
+    p.tap("Play", last=True)
+    now = on(p, "Signal", 20)
+    if now < at - 12_000:
+        raise Missing(f"it was at {at} ms, and began again at {now} ms")
+
+
+@step
+def a_download_asked_for_without_a_network(p: Phone) -> None:
+    """It waits, and comes by itself."""
+    album(p, "Rust")
+    p.button("Download")
+    with no_network(p):
+        p.see("No network", 10)
+        p.tap("Download")
+        p.see("To this phone")
+        p.tap("To this phone")
+        time.sleep(4)
+        look(p, "download-waits")
+    p.gone("No network", 40)
+    p.see("Kept on this phone", 90)
+    look(p, "download-came")
+
+
 @step
 def taps_all_over(p: Phone) -> None:
     """Fingers that know nothing of the app: it neither dies nor hangs. The last step: they may well sign it out."""
