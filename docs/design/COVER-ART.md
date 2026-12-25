@@ -54,7 +54,7 @@ When neither the files nor the folder have a picture, one from outside can stand
 
 | Source | Gives | Needs | Option |
 |---|---|---|---|
-| Cover Art Archive | Front covers | A matched MusicBrainz album | `--cover-art-archive` (off) |
+| Cover Art Archive | Front covers | A matched MusicBrainz album | `--cover-art-archive` (on), and the setting `cover_lookup` |
 | fanart.tv | Portraits | A matched MusicBrainz artist and a key | `--fanart-key-file` |
 | Wikidata and Wikimedia Commons | Portraits, with author and licence | The artist's Wikidata item, or the name and an album ([details](ARTIST-INFO.md)) | `--wikidata` (on) |
 | YouTube Music | Portraits of artists nothing else pictures: 8 an hour, the most played first | Its page of that name, when it has a song or album of theirs that is here | Streaming (on) |

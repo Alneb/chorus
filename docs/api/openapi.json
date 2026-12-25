@@ -23062,7 +23062,8 @@
             "type": "string"
           },
           "at": {
-            "$ref": "#/components/schemas/UnixMs"
+            "type": "integer",
+            "format": "int64"
           },
           "damaged": {
             "type": "array",
@@ -34263,6 +34264,7 @@
           "download_pattern",
           "download_format",
           "lyrics_lookup",
+          "cover_lookup",
           "path_rules",
           "path_rule_sets"
         ]
@@ -34282,6 +34284,10 @@
             "format": "int32",
             "description": "MiB of covers kept in the sizes they are shown in.",
             "minimum": 0
+          },
+          "cover_lookup": {
+            "type": "boolean",
+            "description": "Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent)."
           },
           "download_dir": {
             "type": [
@@ -34412,6 +34418,12 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "cover_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "download_dir": {
             "type": [

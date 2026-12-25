@@ -98,6 +98,7 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         download_pattern_default: chorus_domain::download::DEFAULT_PATTERN.to_owned(),
         download_format: s.download_format,
         lyrics_lookup: s.lyrics_lookup,
+        cover_lookup: s.cover_lookup,
         path_rules: s.path_rules.map(|r| r.as_str().to_owned()),
         path_rule_sets: s.path_rule_sets,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
@@ -188,6 +189,7 @@ pub async fn server_patch(
         download_pattern: body.download_pattern,
         download_format: body.download_format,
         lyrics_lookup: body.lyrics_lookup,
+        cover_lookup: body.cover_lookup,
         path_rules: body.path_rules,
         path_rule_sets: body.path_rule_sets,
     };
