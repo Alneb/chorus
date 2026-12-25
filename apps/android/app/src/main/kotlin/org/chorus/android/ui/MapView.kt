@@ -36,6 +36,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
@@ -138,6 +140,7 @@ private fun Drawing(map: TasteMap, year: Int?, chosen: String?, choose: (String?
   val colours = LocalColours.current
   val letters = rememberTextMeasurer(400)
   val style = Type.small.copy(color = colours.ink)
+  val titles = remember(map) { areaMiddles(map.spots, map.areas.size) }
   var size by remember { mutableStateOf(IntSize.Zero) }
   var moved by remember(map) { mutableStateOf<Sight?>(null) }
   val (width, height) = size.width.toFloat() to size.height.toFloat()
@@ -175,13 +178,18 @@ private fun Drawing(map: TasteMap, year: Int?, chosen: String?, choose: (String?
         if (s.id == chosen) drawCircle(colours.ink, r + 2.dp.toPx(), at, style = Stroke(2.dp.toPx()))
       }
       val below = 2.dp.toPx()
-      val names = map.spots.mapIndexed { i, s ->
-        val (x, y) = sight.across(s.x, width) to sight.down(s.y, height)
-        if (x !in 0f..width || y !in 0f..height) return@mapIndexed null
-        letters.measure(s.name, style, maxLines = 1) to Offset(x, y + sizes[i] * sight.scale + below)
+      // The areas' names first, then the artists'.
+      fun name(text: String, style: TextStyle, x: Float, y: Float, down: Float): Pair<TextLayoutResult, Offset>? {
+        val (across, at) = sight.across(x, width) to sight.down(y, height)
+        if (across !in 0f..width || at !in 0f..height) return null
+        val drawn = letters.measure(text, style, maxLines = 1)
+        return drawn to Offset(moveIn(across, drawn.size.width / 2f, width), at + down)
       }
+      val bright = if (light < 0.5f) 0.3f else 0.8f
+      val areas = titles.map { (a, at) -> name(map.areas[a], Type.strong.copy(color = Color.hsl(mapHue(a), 0.6f, bright)), at.first, at.second, 0f) }
+      val names = areas + map.spots.mapIndexed { i, s -> name(s.name, style, s.x, s.y, sizes[i] * sight.scale + below) }
       val rooms = names.map { n -> n?.let { (text, at) -> Room(at.x - text.size.width / 2f - 4, at.y, at.x + text.size.width / 2f + 4, at.y + text.size.height) } }
-      for (i in readable(rooms)) names[i]?.let { (text, at) -> drawText(text, topLeft = Offset(at.x - text.size.width / 2f, at.y)) }
+      for ((i, down) in readable(rooms, areas.size)) names[i]?.let { (text, at) -> drawText(text, topLeft = Offset(at.x - text.size.width / 2f, at.y + down)) }
     }
     if (moved != null) Quiet("Whole map", Modifier.align(Alignment.TopEnd).padding(6.dp)) { moved = null }
   }

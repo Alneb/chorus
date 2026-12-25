@@ -52,19 +52,35 @@ export function under(all: readonly Circle[], at: { x: number; y: number }, fing
   return best;
 }
 
-/** Whose names can be read: those before in the list first, and none across another or outside the view. `dot`: how
-    much of the map a pixel is. */
-export function named(all: readonly (Circle & { name: string })[], view: View, dot: number, size = 12): Set<number> {
+/** What an area is called, in its middle; one of an artist or two needs no name. */
+export function areaNames(places: readonly Place[], areas: readonly Schemas["MapArea"][]): (Circle & { name: string; size: number; area: number })[] {
+  return areas.flatMap((a, area) => {
+    const its = places.filter((p) => p.area === area);
+    if (its.length < 3) return [];
+    // Half of them are on each side: a few far away don't pull the name along.
+    const half = (n: number[]): number => n.sort((x, y) => x - y)[n.length >> 1] ?? 0;
+    return [{ x: half(its.map((p) => p.x)), y: half(its.map((p) => p.y)), r: 0, name: areaName(a), size: 16, area }];
+  });
+}
+
+/** Whose names can be read, and where their middle is: those before in the list first, and none across another. One at
+    the edge is moved in, and one with a size of its own goes up or down to where there is room. `dot`: how much of the map a pixel is. */
+export function named(all: readonly (Circle & { name: string; size?: number })[], view: View, dot: number): Map<number, { x: number; y: number }> {
   const taken: { l: number; r: number; t: number; b: number }[] = [];
-  const out = new Set<number>();
+  const out = new Map<number, { x: number; y: number }>();
   all.forEach((c, i) => {
     if (c.x < view.x || c.x > view.x + view.w || c.y < view.y || c.y > view.y + view.h) return;
+    const size = c.size ?? 12;
     const half = (c.name.length * size * 0.29 + 3) * dot;
-    const t = c.y + c.r + 2 * dot;
-    const box = { l: c.x - half, r: c.x + half, t, b: t + size * 1.25 * dot };
-    if (taken.some((o) => o.l < box.r && box.l < o.r && o.t < box.b && box.t < o.b)) return;
-    taken.push(box);
-    out.add(i);
+    const x = Math.max(view.x + half, Math.min(view.x + view.w - half, c.x));
+    for (const lines of c.size === undefined ? [0] : [0, -1.3, 1.3, -2.6, 2.6]) {
+      const y = c.y + c.r + (2 + lines * size) * dot;
+      const box = { l: x - half, r: x + half, t: y, b: y + size * 1.25 * dot };
+      if (taken.some((o) => o.l < box.r && box.l < o.r && o.t < box.b && box.t < o.b)) continue;
+      taken.push(box);
+      out.set(i, { x, y });
+      return;
+    }
   });
   return out;
 }

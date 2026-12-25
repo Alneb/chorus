@@ -8,7 +8,7 @@
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
-  import { areaName, hueOf, named, playsOf, sizes, under, whole, yearsOf, zoomed, type View } from "../lib/tasteMap";
+  import { areaName, areaNames, hueOf, named, playsOf, sizes, under, whole, yearsOf, zoomed, type View } from "../lib/tasteMap";
   import { playRadioAmong, playRadioAround } from "../lib/ui/actions";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -44,7 +44,9 @@
   const view: View = $derived(moved === undefined ? all : { ...moved, h: (moved.w * high) / wide, y: moved.y + (moved.h - (moved.w * high) / wide) / 2 });
   /** How much of the map a pixel is. */
   const dot = $derived(view.w / Math.max(1, wide));
-  const said = $derived(named(spots, view, dot));
+  const titles = $derived(areaNames(map.places, map.areas));
+  /** The areas' names first, then the artists'. */
+  const said = $derived(named([...titles, ...spots], view, dot));
 
   let chosen: string | undefined = $state();
   const it = $derived(spots.find((s) => s.artist.mbid === chosen));
@@ -134,7 +136,12 @@
           <circle cx={s.x} cy={s.y} r={s.r} class:fresh={s.area === undefined} class:chosen={s.artist.mbid === chosen} class:playing={playing !== undefined && s.artist.id === playing} style:--hue={s.area === undefined ? undefined : hueOf(s.area)} stroke-width={2 * dot} />
         {/each}
         {#each spots as s, i (s.artist.mbid)}
-          {#if said.has(i)}<text x={s.x} y={s.y + s.r + 12 * dot} font-size={12 * dot} stroke-width={3 * dot}>{s.name}</text>{/if}
+          {@const at = said.get(titles.length + i)}
+          {#if at !== undefined}<text x={at.x} y={at.y + 10 * dot} font-size={12 * dot} stroke-width={3 * dot}>{s.name}</text>{/if}
+        {/each}
+        {#each titles as t, i (t.area)}
+          {@const at = said.get(i)}
+          {#if at !== undefined}<text class="area" x={at.x} y={at.y + (t.size - 2) * dot} font-size={t.size * dot} stroke-width={4 * dot} style:--hue={hueOf(t.area)}>{t.name}</text>{/if}
         {/each}
       </svg>
       <div class="zoom">
@@ -182,7 +189,8 @@
   }
   .map {
     position: relative;
-    height: min(68vh, 760px);
+    /* The years are in view below it. */
+    height: clamp(320px, 100dvh - 355px, 760px);
     margin: 0 28px;
     overflow: hidden;
     border-radius: var(--radius-panel);
@@ -224,6 +232,10 @@
     paint-order: stroke;
     text-anchor: middle;
     pointer-events: none;
+  }
+  .area {
+    fill: light-dark(oklch(0.45 0.13 var(--hue)), oklch(0.85 0.1 var(--hue)));
+    font-weight: 700;
   }
   .zoom {
     position: absolute;

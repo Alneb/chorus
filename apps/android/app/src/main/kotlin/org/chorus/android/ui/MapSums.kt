@@ -60,13 +60,31 @@ data class Room(val left: Float, val top: Float, val right: Float, val bottom: F
   fun meets(o: Room) = left < o.right && o.left < right && top < o.bottom && o.top < bottom
 }
 
-/** Which names can be read: those before in the list first, and none across another. */
-fun readable(rooms: List<Room?>): List<Int> {
+/** Where a name's middle is: under its place, or moved in from the edge. */
+fun moveIn(x: Float, half: Float, width: Float): Float = if (2 * half >= width) width / 2 else x.coerceIn(half, width - half)
+
+/** The middle of each area with three artists and more; half of them are on each side, so that a few far away don't pull it
+ *  along. */
+fun areaMiddles(spots: List<MapSpot>, areas: Int): Map<Int, Pair<Float, Float>> = (0 until areas).mapNotNull { a ->
+  val its = spots.filter { it.area?.toInt() == a }
+  if (its.size < 3) null else a to (its.map { it.x }.sorted()[its.size / 2] to its.map { it.y }.sorted()[its.size / 2])
+}.toMap()
+
+/** Which names can be read, and how far down each goes: those before in the list first, and none across another. The
+ *  first [free] of them, the areas', may go up or down to where there is room. */
+fun readable(rooms: List<Room?>, free: Int = 0): Map<Int, Float> {
   val taken = mutableListOf<Room>()
-  return rooms.indices.filter { i ->
-    val room = rooms[i]
-    (room != null && taken.none { it.meets(room) }).also { if (it) taken += room!! }
+  val out = mutableMapOf<Int, Float>()
+  rooms.forEachIndexed { i, room ->
+    if (room == null) return@forEachIndexed
+    val line = room.bottom - room.top
+    val down = (if (i < free) listOf(0f, -line, line, -2 * line, 2 * line) else listOf(0f)).firstOrNull { d ->
+      taken.none { it.meets(room.copy(top = room.top + d, bottom = room.bottom + d)) }
+    } ?: return@forEachIndexed
+    taken += room.copy(top = room.top + down, bottom = room.bottom + down)
+    out[i] = down
   }
+  return out
 }
 
 /** Areas after each other get colours far apart. */

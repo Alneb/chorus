@@ -2,8 +2,10 @@ package org.chorus.android
 
 import org.chorus.android.ui.Room
 import org.chorus.android.ui.Sight
+import org.chorus.android.ui.areaMiddles
 import org.chorus.android.ui.mapSizes
 import org.chorus.android.ui.mapYears
+import org.chorus.android.ui.moveIn
 import org.chorus.android.ui.moved
 import org.chorus.android.ui.readable
 import org.chorus.android.ui.says
@@ -48,7 +50,15 @@ class MapTest {
 
   @Test fun noNameLiesOnAnother() {
     val rooms = listOf(Room(0f, 0f, 50f, 10f), Room(40f, 5f, 90f, 15f), null, Room(60f, 0f, 90f, 10f))
-    assertEquals(listOf(0, 3), readable(rooms))
+    assertEquals(mapOf(0 to 0f, 3 to 0f), readable(rooms))
+    assertEquals("an area's name goes down to where there is room", mapOf(0 to 0f, 1 to 10f, 3 to 0f), readable(rooms, 2))
+  }
+
+  @Test fun anAreasNameStandsAmongItsArtistsAndNoNameIsCutOff() {
+    val many = listOf(0f, 1f, 2f, 90f).map { spot("$it", it, 1f) } + spot("Alone", 5f, 1f, area = 1u)
+    assertEquals(mapOf(0 to (2f to 0f)), areaMiddles(many, 2))
+    assertEquals(listOf(30f, 50f, 70f), listOf(5f, 50f, 99f).map { moveIn(it, 30f, 100f) })
+    assertEquals("a name wider than the map", 50f, moveIn(5f, 80f, 100f))
   }
 
   @Test fun eachPlaceSaysItsPlaysOrWhyItIsThere() {
