@@ -11,7 +11,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 6 | 6 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
-| Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
+| Files over 1000 lines | 5 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 54 | 54 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
@@ -169,8 +169,9 @@ None.
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:914 run (102 lines)`
 
-### Files over 1000 lines (4)
+### Files over 1000 lines (5)
 
+- `crates/chorus-services/src/downloads.rs 1039 lines`
 - `crates/chorus-store/src/library.rs 1289 lines`
 - `crates/chorus-store/src/scrobble.rs 1197 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`

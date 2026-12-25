@@ -448,6 +448,7 @@ impl SyncEngine {
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
+            let changes = page.changes.len();
             let plan = plan(&self.held(page.changes).await?);
             report.alerts |= plan.alerts;
             let batch = self.refetch(&plan).await?;
@@ -467,7 +468,7 @@ impl SyncEngine {
                 continue;
             }
             self.apply(&batch, Place::after(&page)).await?;
-            debug!(from = at.cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
+            debug!(from = at.cursor, to = page.cursor, changes, "sync: page applied");
             at = Place::after(&page);
             if !page.more {
                 break;

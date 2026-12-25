@@ -101,7 +101,8 @@ impl Bench {
         };
         let song = tx.materialise_stream(&stream).await.unwrap().recording;
         assert_eq!(tx.ask_downloads(self.user, &[song], None).await.unwrap(), 1);
-        let at = FiledAt { dir: DIR, file: LibPath::existing(path).unwrap(), path: path.into(), service };
+        let at =
+            FiledAt { dir: DIR, file: LibPath::existing(path).unwrap(), path: path.into(), service: Some(service) };
         assert!(tx.download_filed(song, &at).await.unwrap());
         tx.download_done(song).await.unwrap();
         tx.commit().await.unwrap();

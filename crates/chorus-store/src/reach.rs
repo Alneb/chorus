@@ -134,10 +134,10 @@ impl Store {
         }
     }
 
-    async fn known(&self, kind: Reached, user: UserId, ids: &[i64]) -> Result<HashSet<i64>> {
+    async fn known(&self, kind: Reached, user: Option<UserId>, ids: &[i64]) -> Result<HashSet<i64>> {
         let rows: Vec<i64> = sqlx::query_scalar(AssertSqlSafe(asked(kind)))
             .bind(id_list(ids)?)
-            .bind(user.raw())
+            .bind(user.map(UserId::raw))
             .fetch_all(self.reader())
             .await?;
         Ok(rows.into_iter().collect())

@@ -43,7 +43,7 @@ pub(super) struct Wanted {
 
 impl Downloads {
     pub(super) async fn known(store: &Store) -> Result<Self, OpError> {
-        let settings = store.server_settings().await?;
+        let settings = store.library_settings().await?;
         let folder = downloads::folder(&store.library_dirs().await?, settings.download_dir.as_deref());
         let to = folder.map_err(|e| e.to_string()).map(|f| Target {
             dir: f.dir(),

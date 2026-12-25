@@ -95,9 +95,10 @@ impl Store {
 
 impl WriteTx {
     /// Add a directory (absolute; existence is the caller's to check). Refused when it is one already.
-    /// It belongs to the server's first library.
+    /// It belongs to the library this is written for.
     pub async fn add_library_dir(&mut self, path: &str, label: &str) -> Result<LibraryDirId> {
-        self.add_dir_of(None, path, label).await
+        let library = self.library().await?;
+        self.add_dir_of(Some(library), path, label).await
     }
 
     /// [`Self::add_library_dir`], to `library` (`None`: the first).

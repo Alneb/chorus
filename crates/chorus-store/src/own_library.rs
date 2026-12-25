@@ -13,16 +13,17 @@ use std::future::Future;
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
-use chorus_domain::id::{Id, LibraryId, UserId};
+use chorus_domain::id::{Id, LibraryDirId, LibraryId, UserId};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
 
-use crate::{Result, Store, StoreError, WriteTx};
+use crate::{LibraryDirRow, Result, Store, StoreError, WriteTx};
 
 /// Who is answered, and the library they use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asker {
-    pub user: UserId,
+    /// `None`: work done for the library itself, as a download.
+    pub user: Option<UserId>,
     pub library: LibraryId,
 }
 
@@ -61,8 +62,8 @@ pub fn current() -> Option<LibraryId> {
     here().map(|a| a.library)
 }
 
-/// Who is answered here, on a server with several libraries.
-pub(crate) fn asker() -> Option<UserId> {
+/// Who is answered here, on a server with several libraries; somebody inside is nobody for the library's own work.
+pub(crate) fn asker() -> Option<Option<UserId>> {
     here().map(|a| a.user)
 }
 
@@ -144,6 +145,12 @@ async fn narrow(conn: &mut SqliteConnection, library: LibraryId) -> Result<(), s
     let narrowed = [
         format!("CREATE TEMP VIEW library_dir AS SELECT * FROM main.library_dir WHERE id IN ({dirs})"),
         format!("CREATE TEMP VIEW file AS SELECT * FROM main.file WHERE dir_id IN ({dirs})"),
+        format!("CREATE TEMP VIEW download AS SELECT * FROM main.download WHERE library_id = {l}"),
+        // A change of files, and what it says of each: another library's paths are in it.
+        format!(
+            "CREATE TEMP VIEW library_op AS SELECT * FROM main.library_op o
+             WHERE NOT EXISTS (SELECT 1 FROM main.library_op_item i WHERE i.op_id = o.id AND i.dir_id NOT IN ({dirs}))"
+        ),
         format!(
             "CREATE TEMP VIEW copy AS SELECT * FROM main.copy c
              WHERE c.file_id IS NULL OR EXISTS (SELECT 1 FROM main.file f WHERE f.id = c.file_id AND f.dir_id IN ({dirs}))"
@@ -196,7 +203,12 @@ impl Store {
         .bind(user.raw())
         .fetch_optional(self.reader())
         .await?;
-        Ok(id.map(|l| Asker { user, library: Id::from_raw(l) }))
+        Ok(id.map(|l| Asker { user: Some(user), library: Id::from_raw(l) }))
+    }
+
+    /// For work done for `library` itself. `None`: there is only one.
+    pub fn work_of(&self, library: LibraryId) -> Option<Asker> {
+        self.has_libraries().then_some(Asker { user: None, library })
     }
 
     /// Every library, the server's first one first.
@@ -231,7 +243,39 @@ impl Store {
     }
 }
 
+impl Store {
+    /// The folders of the library `dir` is in: a file that left one may be in another.
+    pub async fn dirs_beside(&self, dir: LibraryDirId) -> Result<Vec<LibraryDirRow>> {
+        let beside: Vec<i64> = sqlx::query_scalar(
+            "SELECT o.id FROM library_dir d JOIN library_dir o ON o.library_id IS d.library_id AND o.id <> d.id WHERE d.id = ?",
+        )
+        .bind(dir.raw())
+        .fetch_all(self.reader())
+        .await?;
+        Ok(self.library_dirs().await?.into_iter().filter(|d| beside.contains(&d.id.raw())).collect())
+    }
+}
+
 impl WriteTx {
+    /// The library this is written for: the one it is kept to here, or the first.
+    pub(crate) async fn library(&mut self) -> Result<LibraryId> {
+        if let Some(library) = current() {
+            return Ok(library);
+        }
+        Ok(Id::from_raw(sqlx::query_scalar("SELECT min(id) FROM library").fetch_one(self.conn()).await?))
+    }
+
+    /// The library `user` adds to.
+    pub(crate) async fn library_of(&mut self, user: UserId) -> Result<LibraryId> {
+        let id = sqlx::query_scalar(
+            "SELECT coalesce((SELECT library_id FROM user WHERE id = ?), (SELECT min(id) FROM library))",
+        )
+        .bind(user.raw())
+        .fetch_one(self.conn())
+        .await?;
+        Ok(Id::from_raw(id))
+    }
+
     /// Give somebody `library` to use. Returns whether there is such a user.
     pub async fn use_library(&mut self, user: UserId, library: LibraryId) -> Result<bool> {
         let n = sqlx::query("UPDATE user SET library_id = ? WHERE id = ?")

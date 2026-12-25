@@ -41,13 +41,14 @@ use tracing::{info, warn};
 use crate::art::{self, ArtCache};
 use crate::discover::{ByteRange, Discover, StreamAudio, StreamCache};
 use crate::disk_cache::Part;
-use crate::library_files::disk::has_room;
+use crate::library_files::disk::{has_room, is_same};
 use crate::library_writes::{LibraryWrite, permit};
 use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
 pub(crate) mod filing;
+mod shared;
 pub use filing::{Folder, NoFolder, folder};
 use filing::{Made, put_off, settle};
 pub(crate) use filing::{named, place};
@@ -83,6 +84,11 @@ impl Downloads<'_> {
         fn forget_download(song: Id<Recording>) -> ();
         /// Take every download in this state off the list. How many went.
         fn clear_downloads(state: DownloadState) -> u32;
+    }
+
+    /// Whether this song is on the list.
+    pub async fn is_downloading(&self, song: Id<Recording>) -> crate::error::Result<bool> {
+        Ok(self.store.is_downloading(song).await?)
     }
 
     /// Where each on the list comes from, who asked, how big its file is.
@@ -377,14 +383,16 @@ fn later(e: impl std::fmt::Display) -> Trouble {
 #[derive(Debug)]
 struct Ready {
     part: Part,
-    kind: Kind,
+    /// The end of its file's name.
+    ending: String,
     folder: Folder,
     /// After the part, which has to go first.
     into: Made,
     placed: Placed,
     track: TrackRow,
     album_artist: String,
-    stream: StreamRef,
+    /// `None`: a copy of another library's file, which stays as it is.
+    stream: Option<StreamRef>,
 }
 
 /// What a provider sends, by what it says; AAC when it doesn't say (the HLS streams).
@@ -470,13 +478,19 @@ impl Fetcher {
             self.take_in().await?;
             return Ok(false);
         };
-        let settings = self.store.server_settings().await?;
+        chorus_store::within(self.store.work_of(next.library), self.bring(&next, &allowed, now)).await?;
+        Ok(true)
+    }
+
+    /// Fetch `next` into the library it was asked for, which reads here are kept to.
+    async fn bring(&self, next: &Download, allowed: &LibraryWrite, now: UnixMs) -> crate::error::Result<()> {
+        let settings = self.store.library_settings().await?;
         let board = self.discover.downloads_board();
         let stop = board.begin(next.recording, now);
         // Only the fetching is cut short by a cancel. The filing runs on a thread nothing can stop:
         // it goes to its end, and `keep` says whether its file is still wanted.
         let ready = tokio::select! {
-            ready = self.fetch(&next, &allowed, &settings) => ready,
+            ready = self.fetch(next, allowed, &settings) => ready,
             () = stop.notified() => Err(Trouble::Stopped),
         };
         let outcome = match ready {
@@ -491,10 +505,10 @@ impl Fetcher {
                 info!(stage = "download", song = next.recording.raw(), "download stopped");
                 Ok(())
             }
-            Err(e) => self.failed(&next, &e, now).await,
+            Err(e) => self.failed(next, &e, now).await,
         };
         board.end(came);
-        recorded.map(|()| true)
+        recorded
     }
 
     /// Record the song's file, or take the file away again when nobody waits for it any more (it
@@ -509,7 +523,7 @@ impl Fetcher {
         }
         .await;
         if matches!(kept, Ok(true)) {
-            info!(stage = "download", file = %at.path, service = %at.service, "song filed in the library");
+            info!(stage = "download", file = %at.path, service = ?at.service, "song filed in the library");
             *self.looked() = Looked::default();
         } else if self.store.knows_file(at.dir, &at.file).await? {
             // It was there before this download, which found it: not ours to remove.
@@ -541,9 +555,20 @@ impl Fetcher {
         Ok(())
     }
 
+    /// Have the filed songs of every library scanned.
+    async fn take_in(&self) -> crate::error::Result<()> {
+        if !self.store.has_libraries() {
+            return self.take_in_here().await;
+        }
+        for library in self.store.libraries().await? {
+            chorus_store::within(self.store.work_of(library.id), self.take_in_here()).await?;
+        }
+        Ok(())
+    }
+
     /// Have the filed songs scanned. A file the scan took for another song is joined with the one it
     /// was made from: it is the same audio, whatever the names look like.
-    async fn take_in(&self) -> crate::error::Result<()> {
+    async fn take_in_here(&self) -> crate::error::Result<()> {
         let filed = self.store.filed_downloads().await?;
         if filed.is_empty() {
             return Ok(());
@@ -608,8 +633,16 @@ impl Fetcher {
             return Err(put_off("no space left on the music disk"));
         }
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
+        let theirs = shared::elsewhere(&self.store, song, track.as_ref().and_then(|t| t.duration_ms)).await?;
+        let track = match track {
+            None if theirs.is_some() => self.store.track_anywhere(song).await.map_err(later)?,
+            here => here,
+        };
         let track = self.numbered(track.ok_or(Trouble::Final("nothing plays this song any more"))?).await;
         let track = named(&self.store, track).await.map_err(later)?;
+        if let Some(theirs) = theirs {
+            return self.shared(theirs, track, folder, settings).await;
+        }
         let source = self.store.best_source(track.id, None, chorus_domain::copy_rule::Network::Any).await;
         let stream = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,
@@ -617,30 +650,59 @@ impl Fetcher {
             None => return Err(Trouble::Final("nothing plays this song any more")),
         };
         let own = source_folder(stream.provider());
-        let place = place(&self.store, &settings.download_pattern(), &track, own).await.map_err(later)?;
-        let (placed, album_artist) = (place.at, place.album_artist);
-        let into = {
-            let (folder, folders) = (folder.clone(), placed.folder());
-            tokio::task::spawn_blocking(move || folder.make(&folders)).await.map_err(later)??
-        };
+        let (placed, album_artist, into) = self.make_place(&track, own, &folder, settings).await?;
         let format = next.format.unwrap_or(settings.download_format);
         let (part, kind) = self.audio(&stream, into.path(), placed.stem.as_str(), format).await?;
-        Ok(Ready { part, kind, folder, into, placed, track, album_artist, stream })
+        let ending = kind.ending().to_owned();
+        Ok(Ready { part, ending, folder, into, placed, track, album_artist, stream: Some(stream) })
+    }
+
+    /// Where the song's file goes, its folder made.
+    async fn make_place(
+        &self,
+        track: &TrackRow,
+        source: &str,
+        folder: &Folder,
+        settings: &ServerSettings,
+    ) -> Result<(Placed, String, Made), Trouble> {
+        let place = place(&self.store, &settings.download_pattern(), track, source).await.map_err(later)?;
+        let (folder, folders) = (folder.clone(), place.at.folder());
+        let into = tokio::task::spawn_blocking(move || folder.make(&folders)).await.map_err(later)??;
+        Ok((place.at, place.album_artist, into))
+    }
+
+    /// The song's file as another library has it, with the tags it has there.
+    async fn shared(
+        &self,
+        theirs: shared::Theirs,
+        track: TrackRow,
+        folder: Folder,
+        settings: &ServerSettings,
+    ) -> Result<Ready, Trouble> {
+        self.discover.downloads_board().step(Step::Fetching, Watch::Nothing);
+        let (placed, album_artist, into) = self.make_place(&track, &theirs.source, &folder, settings).await?;
+        let part = shared::copy(&theirs, into.path(), placed.stem.as_str()).await?;
+        Ok(Ready { part, ending: theirs.ending, folder, into, placed, track, album_artist, stream: None })
     }
 
     /// Tag the song's file and move it into its folder: the file, and how a scan will name it.
     async fn file(&self, ready: Ready) -> Result<(PathBuf, FiledAt), Trouble> {
         self.discover.downloads_board().step(Step::Filing, Watch::Nothing);
-        let cover = self.cover(ready.track.album_id).await;
+        let cover = if ready.stream.is_some() { self.cover(ready.track.album_id).await } else { None };
         tokio::task::spawn_blocking(move || {
             // The part goes before its folder, which goes only when it is empty.
-            let Ready { into, part, kind, folder, placed, track, album_artist, stream } = ready;
-            check_length(&part.0, track.duration_ms)?;
-            let web = stream.web_url();
-            tag(&part.0, &track, &album_artist, web.clone(), cover)?;
-            let service = Service::from(stream.provider());
-            let is_same = |file: &Path| web.is_some() && made_from(file) == web;
-            let file = settle(&part.0, into.path(), &placed, kind.ending(), is_same)?;
+            let Ready { into, part, ending, folder, placed, track, album_artist, stream } = ready;
+            let web = stream.as_ref().and_then(StreamRef::web_url);
+            if stream.is_some() {
+                check_length(&part.0, track.duration_ms)?;
+                tag(&part.0, &track, &album_artist, web.clone(), cover)?;
+            }
+            let service = stream.as_ref().map(|s| Service::from(s.provider()));
+            let is_same = |file: &Path| match &stream {
+                Some(_) => web.is_some() && made_from(file) == web,
+                None => is_same(&part.0, file).unwrap_or(false),
+            };
+            let file = settle(&part.0, into.path(), &placed, &ending, is_same)?;
             let at = folder.filed(&file, service);
             if at.is_err() {
                 let _ = std::fs::remove_file(&file);
@@ -926,7 +988,12 @@ mod tests {
         tx.merge(MergeKind::Recording, taken.raw(), middle.raw(), &why).await.unwrap();
         for (song, name) in [(middle, "b.opus"), (first, "a.opus")] {
             let path = dir.path().join(name).to_string_lossy().into_owned();
-            let at = FiledAt { dir: DIR, file: LibPath::existing(name).unwrap(), path, service: Service::YouTubeMusic };
+            let at = FiledAt {
+                dir: DIR,
+                file: LibPath::existing(name).unwrap(),
+                path,
+                service: Some(Service::YouTubeMusic),
+            };
             assert!(tx.download_filed(song, &at).await.unwrap());
         }
         tx.commit().await.unwrap();

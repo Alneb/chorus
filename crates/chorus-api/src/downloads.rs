@@ -56,6 +56,10 @@ fn shown_path(dirs: &[chorus_services::model::LibraryDirRow], path: String) -> S
 pub(crate) async fn now(state: &ApiState) -> Result<Option<DownloadNowDto>, ApiError> {
     let progress: Option<Progress> = state.discover.downloads_board().progress(state.discover.stream_cache());
     let Some(p) = progress else { return Ok(None) };
+    // Another library's is nobody's business here.
+    if !state.svc().downloads().is_downloading(p.song).await.map_err(service_err)? {
+        return Ok(None);
+    }
     // Gone with a merge or a delete meanwhile: nothing to name.
     let recording = found::uid_map(state, &[p.song]).await?.remove(&p.song);
     Ok(recording.map(|recording| DownloadNowDto {
@@ -125,7 +129,7 @@ pub async fn downloads(
         })
     });
     let items = items.collect();
-    let settings = svc.settings().server_settings().await.map_err(service_err)?;
+    let settings = svc.settings().library_settings().await.map_err(service_err)?;
     let free_bytes = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
         Ok(at) => crate::status::free_at(at.path().to_owned()).await,
         Err(_) => None,
@@ -223,7 +227,7 @@ pub async fn preview(
     Json(body): Json<PreviewPattern>,
 ) -> Result<Json<PatternPreview>, ApiError> {
     let svc = state.svc();
-    let settings = svc.settings().server_settings().await.map_err(service_err)?;
+    let settings = svc.settings().library_settings().await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
     let folder = chorus_services::downloads::folder(&dirs, settings.download_dir.as_deref());
     let format = body.format.unwrap_or(settings.download_format);
