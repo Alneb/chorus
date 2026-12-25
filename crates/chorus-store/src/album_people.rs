@@ -72,7 +72,7 @@ impl Store {
         .await?;
         let mut out = AlbumPeople { edition: edition.unsigned_abs(), people: Vec::new(), songs: HashMap::new() };
         for (song, id, name, credited_as, role, what) in rows {
-            let role = crate::browse::wire("album_person", "role", role, CreditRole::parse)?;
+            let role = crate::catalog::wire("album_person", "role", role, CreditRole::parse)?;
             let person = Person { id: id.unsigned_abs(), name, credited_as, role, what };
             match song {
                 None => out.people.push(person),
