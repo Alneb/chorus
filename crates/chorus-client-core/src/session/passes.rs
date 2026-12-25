@@ -191,6 +191,9 @@ impl Syncing {
             return (SyncStatus::HeldForCredentials, false, false);
         }
         warn!(error = %e, "sync pass failed");
+        if let SyncError::Mirror(e) = e {
+            self.client.reads().doubted(e);
+        }
         self.failures += 1;
         // Pages before the one that failed are in the mirror, and nothing will tell of them again.
         let moved = cursor(&self.client).await != before;

@@ -112,6 +112,8 @@ struct Worker {
     covers: KeptCovers,
     /// Fetching the words of what is here.
     words: Option<tokio::task::JoinHandle<()>>,
+    /// The library is here in full. Before that, an album that hasn't come yet looks like one without songs.
+    whole: bool,
     /// The words of what earlier runs kept were asked for.
     looked: bool,
     /// The account is a guest's, as the server said last; `None` until it has, and nothing downloads before.
@@ -140,6 +142,7 @@ impl Worker {
             wanted: Vec::new(),
             covers: KeptCovers::default(),
             words: None,
+            whole: false,
             looked: false,
             guest: None,
             ahead: Vec::new(),
@@ -315,10 +318,12 @@ impl Worker {
         let settings = self.view.borrow().settings;
         let ahead = if settings.smart { feeds.snapshots.borrow().up_next(AHEAD) } else { Vec::new() };
         self.ahead = ahead.into_iter().map(|t| self.parts.files.file_of(t)).collect();
-        if reread {
-            self.settle(settings.smart).await?;
+        if self.whole {
+            if reread {
+                self.settle(settings.smart).await?;
+            }
+            self.evict(if settings.smart { settings.smart_bytes } else { 0 }, playing).await?;
         }
-        self.evict(if settings.smart { settings.smart_bytes } else { 0 }, playing).await?;
         // Away nothing arrives; the line says when that changes.
         if self.guest.is_none() || self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
@@ -331,6 +336,7 @@ impl Worker {
     async fn read_pins(&mut self) -> Result<(), DownloadError> {
         let pins = self.parts.mirror.pins().await?;
         let settings = self.parts.mirror.offline_settings().await?;
+        self.whole = self.parts.mirror.state().await?.cursor.is_some();
         (self.pins, self.wanted) = (Vec::new(), Vec::new());
         let first = !std::mem::replace(&mut self.looked, true);
         if !pins.is_empty() || !self.here.is_empty() {
