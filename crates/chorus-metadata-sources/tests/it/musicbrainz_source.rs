@@ -220,15 +220,19 @@ async fn a_recordings_credits_are_read_with_its_relations() {
 async fn a_song_is_searched_by_either_name_of_its_title() {
     let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
     let s = source(&m);
-    for title in ["雨の夜 - Ame no Yoru", "Song (Official Video)", "Part - One"] {
+    for title in ["雨の夜 - Ame no Yoru", "Song (Official Video)", "Part - One", "Songs, Vol. 2"] {
         let facts = Facts { title: Some(title.into()), artists: vec!["Burial".into()], ..Facts::default() };
         let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
         s.candidates(&q, 5).await.unwrap();
     }
     let by = r#" AND (artist:"Burial" OR artistname:"Burial")"#;
     let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
-    let titles =
-        [r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#, r#"recording:"Song""#, r#"recording:"Part - One""#];
+    let titles = [
+        r#"(recording:"雨の夜" OR recording:"Ame no Yoru")"#,
+        r#"recording:"Song""#,
+        r#"recording:"Part - One""#,
+        r#"(recording:"Songs, Vol. 2" OR recording:"Songs, volume 2")"#,
+    ];
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
 }
 

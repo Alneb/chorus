@@ -26,7 +26,7 @@ pub use chorus_domain::release::{
     MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType, parse_medium_format, parse_release_types,
 };
 pub use chorus_domain::split::{NamePart, SplitCredit, every_name, from_values, split_credit};
-pub use chorus_domain::title::{Decoration, RecordingVersion, Title, album_core, mentions_remaster};
+pub use chorus_domain::title::{Decoration, RecordingVersion, Title, album_core, mentions_remaster, spellings};
 
 chorus_domain::wire_enum! {
     /// How precisely a source states a length: some round to whole seconds (ListenBrainz

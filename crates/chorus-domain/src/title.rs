@@ -317,6 +317,23 @@ fn part_word(word: &str) -> Option<&'static str> {
 /// `s` with "Pt. II", "Part Two" and "Part 2" written one way, and "Vol.2" and "Volume 2". Only a part's own number:
 /// "Part I Play" keeps its "I" apart, since only a figure, the last word or one a mark follows is a number.
 fn part_numbers(s: &str) -> String {
+    parts_in_one_way(s, true)
+}
+
+/// `s` as it is written, and where it numbers a part or a volume also with that word in full ("Songs, Vol. II" as
+/// "Songs, volume II") and with its number as a figure: for a search by phrase, which knows only what is written.
+pub fn spellings(s: &str) -> Vec<String> {
+    let mut all = vec![s.to_owned()];
+    for other in [parts_in_one_way(s, false), parts_in_one_way(s, true)] {
+        if !all.iter().any(|one| NameKey::text(one) == NameKey::text(&other)) {
+            all.push(other);
+        }
+    }
+    all
+}
+
+/// [`part_numbers`]; without `figures` the numbers stay as they are written.
+fn parts_in_one_way(s: &str, figures: bool) -> String {
     let mut words: Vec<String> = Vec::new();
     for word in s.split(' ') {
         match word.split_once('.').filter(|(part, number)| part_word(bare(part)).is_some() && !bare(number).is_empty())
@@ -333,7 +350,9 @@ fn part_numbers(s: &str) -> String {
         let read = if closed { part_number(&fold(&number)) } else { None };
         if let Some(n) = read.or(figure.then_some(number.as_str())) {
             words[i - 1] = words[i - 1].replacen(&part, one, 1).replace('.', "");
-            words[i] = words[i].replacen(&number, n, 1);
+            if figures {
+                words[i] = words[i].replacen(&number, n, 1);
+            }
         }
     }
     words.join(" ")
@@ -695,6 +714,9 @@ mod tests {
         assert_eq!(core("Harbour Songs Vol. 2 The Return"), core("Harbour Songs Volume 2: The Return"));
         assert_ne!(core("Harbour Songs Vol. 3"), one);
         assert_ne!(core("Volume"), core("Vol"), "without a number it is a word");
+        assert_eq!(spellings("Songs, Vol. II"), ["Songs, Vol. II", "Songs, volume II", "Songs, volume 2"]);
+        assert_eq!(spellings("Songs Volume 2"), ["Songs Volume 2"]);
+        assert_eq!(spellings("Songs"), ["Songs"]);
     }
 
     /// Pairs found in a real library.

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
-use chorus_metadata::normal::Title;
+use chorus_metadata::normal::{Title, spellings};
 use chorus_metadata::relations::Relations;
 use chorus_metadata::rules::album_title::album_title;
 use chorus_providers::http::ProviderError;
@@ -255,9 +255,11 @@ fn text_query(f: &Facts) -> Option<String> {
     })
 }
 
-/// The title in `field`; either name of one written in two scripts ("雨 - Ame"), as MusicBrainz has only one of them.
+/// The title in `field`; either name of one written in two scripts ("雨 - Ame"), as MusicBrainz has only one of them,
+/// and "Vol. 2" as "Volume 2" too.
 fn titled(field: &str, title: &Title) -> String {
-    let names: Vec<String> = title.searched().into_iter().map(|name| format!("{field}:{}", phrase(name))).collect();
+    let names: Vec<String> =
+        title.searched().into_iter().flat_map(spellings).map(|name| format!("{field}:{}", phrase(&name))).collect();
     if names.len() > 1 { format!("({})", names.join(" OR ")) } else { names.concat() }
 }
 
