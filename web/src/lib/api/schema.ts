@@ -5253,6 +5253,7 @@ export interface components {
         /** @description The songs to own. Those with a file here already are left out. */
         AskDownloads: {
             format?: components["schemas"]["DownloadFormat"] | null;
+            library?: components["schemas"]["LibraryUid"] | null;
             recordings: components["schemas"]["RecordingUid"][];
         };
         /** @description What a budget was spent on. `waiting_until` beside it holds for what nobody waits for: look-ups, downloads. */

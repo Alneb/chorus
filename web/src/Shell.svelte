@@ -7,6 +7,7 @@
   import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
+  import { giving } from "./lib/giving.svelte";
   import { offline } from "./lib/offline.svelte";
   import { player } from "./lib/player";
   import { prefs } from "./lib/prefs.svelte";
@@ -110,7 +111,7 @@
     curation.allowed = me.curate;
     curation.adds = adds(me);
     downloading.read();
-    notices.attempt(Promise.all([player.start(), marks.load()]));
+    notices.attempt(Promise.all([player.start(), marks.load(), me.admin && !offline.away ? giving.load() : undefined]));
   });
 
   // A new page starts at its top; Back returns to where it was left.

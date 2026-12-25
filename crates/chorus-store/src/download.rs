@@ -105,7 +105,19 @@ impl WriteTx {
         songs: &[Id<Recording>],
         format: Option<DownloadFormat>,
     ) -> Result<u32> {
-        let library = self.library_of(user).await?.raw();
+        let library = self.library_of(user).await?;
+        self.ask_downloads_into(library, user, songs, format).await
+    }
+
+    /// [`Self::ask_downloads`] into `library`, whoever's it is.
+    pub async fn ask_downloads_into(
+        &mut self,
+        library: LibraryId,
+        user: UserId,
+        songs: &[Id<Recording>],
+        format: Option<DownloadFormat>,
+    ) -> Result<u32> {
+        let library = library.raw();
         let (user, now, format) = (user.raw(), self.now().0, format.map(DownloadFormat::as_str));
         let mut asked = 0;
         for song in songs {

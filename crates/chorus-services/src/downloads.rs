@@ -18,7 +18,7 @@ use std::time::Instant;
 use chorus_domain::asset::Service;
 use chorus_domain::download::{DownloadFormat, Kind, Making, source_folder};
 use chorus_domain::entity::{Recording, Release};
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, LibraryId, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::naming::Placed;
 use chorus_domain::settings::ServerSettings;
@@ -81,6 +81,8 @@ impl Downloads<'_> {
         /// Ask for these songs, made as `format` (`None`: the server's setting); those here
         /// already are left out. How many wait now because of it.
         fn ask_downloads(user: UserId, songs: &[Id<Recording>], format: Option<DownloadFormat>) -> u32;
+        /// The same into `library`, whoever's it is: an administrator gives somebody songs.
+        fn ask_downloads_into(library: LibraryId, user: UserId, songs: &[Id<Recording>], format: Option<DownloadFormat>) -> u32;
         /// Take one off the list; its file in the library stays. Refused while the file waits for
         /// a scan.
         fn forget_download(song: Id<Recording>) -> ();

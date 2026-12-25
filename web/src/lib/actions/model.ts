@@ -64,6 +64,8 @@ export interface Can {
   paste?: boolean;
   /** Whether these songs, or this album, artist or playlist, are kept on this device; unset where none can be (a browser). */
   kept?: boolean;
+  /** An administrator of a server with several libraries: these songs can go into another one. */
+  give?: boolean;
   /** A guest (GUESTS.md): nothing that asks the library, shares with others or downloads. */
   guest?: boolean;
 }
@@ -106,6 +108,7 @@ export const ACTIONS = {
   want: { label: "Add to Wanted", icon: "wanted", section: "library" },
   wantNew: { label: "Want their new albums", icon: "wanted", section: "library" },
   saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
+  give: { label: "Put into another library…", icon: "albums", section: "library", asks: true },
   coming: { label: "Downloading to the server: see how far", icon: "get", section: "library" },
   goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to the album", icon: "albums", section: "go" },
@@ -166,6 +169,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.kept !== undefined) out.push(can.kept ? "dropHere" : "keepHere");
   if (can.ownable) out.push("download");
   else if (can.coming === true) out.push("coming");
+  if (can.give === true) out.push("give");
   if (can.curate) out.push("editTags");
   if (one !== undefined) {
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
@@ -178,7 +182,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
 }
 
 /** Having all of an album, an artist or a playlist: on the server, and on this device. */
-const having = (can: Can): Action[] => [...(can.ownable ? ["download" as const] : []), ...(can.kept === undefined ? [] : [can.kept ? "dropHere" as const : "keepHere" as const])];
+const having = (can: Can): Action[] => [...(can.ownable ? ["download" as const] : []), ...(can.give === true ? ["give" as const] : []), ...(can.kept === undefined ? [] : [can.kept ? "dropHere" as const : "keepHere" as const])];
 
 const listen = (): Action[] => ["play", "identify", "deleteListen"];
 

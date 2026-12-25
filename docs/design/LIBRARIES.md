@@ -13,7 +13,7 @@ People on the Server page. Guests have no files; [Guest accounts](GUESTS.md) say
 | Its folders and the files in them | Songs, albums and artists as entries, with their ids |
 | Lists, counts, search, start page, statistics, radio | Covers, lyrics and texts that were fetched |
 | Where downloads and uploads go, and how they are named | Corrections of names, which hold for everybody |
-| Tidy up, tags, moving and deleting files | The stream providers and their cache |
+| Tidy up, tags, moving files | The stream providers and their cache |
 
 - A member sees the files of their library, and the songs they love, save, queue or put into playlists.
 - A song that only another library has plays for them as a stream. The app never says that somebody has it.
@@ -29,6 +29,11 @@ People on the Server page. Guests have no files; [Guest accounts](GUESTS.md) say
 
 A folder belongs to one library and can't lie inside a folder of another. Taking a library away leaves its files where they
 are, and nobody may use it any more.
+
+## Putting songs into another library
+
+An administrator chooses **Put into another library…** in the menu of songs, an album, an artist or a playlist (web and
+desktop). The songs go through the downloads, and are copied as described below.
 
 ## A limit on its space
 
@@ -69,6 +74,7 @@ into the library of who copies it.
 
 ## Limitations
 
-- Songs can't be moved from one library to another [G-041].
+- Putting songs into another library copies them. chorus deletes no files, so to move songs, delete them from the first
+  library's folder yourself afterwards; the next scan notices [G-041].
 - A space limit counts files as last scanned, so uploads of the last minute can go past it.
 - Files that share their space on the disk each count in full.

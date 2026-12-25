@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
 use chorus_domain::naming::{EXAMPLE, NamePattern};
-use chorus_domain::scope::AdminScope;
+use chorus_domain::scope::{AdminScope, Scope};
 use chorus_services::budget::{self, What, Who};
 use chorus_services::downloads::{self, Progress, Step};
 use chorus_services::invidious;
@@ -157,6 +157,11 @@ pub async fn ask_downloads(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<AskDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {
+    let into = match body.library {
+        Some(_) if !who.allows(Scope::Admin) => return Err(ApiError::Forbidden(Scope::Admin)),
+        Some(uid) => Some(found::named(&state, uid, "library").await?),
+        None => None,
+    };
     let mut songs = Vec::with_capacity(body.recordings.len());
     // A whole album or playlist: one song gone since the page was read doesn't refuse the others.
     let mut gone = None;
@@ -171,7 +176,12 @@ pub async fn ask_downloads(
         return Err(e);
     }
     let user = who.user().id;
-    let waiting = state.svc().downloads().ask_downloads(user, &songs, body.format).await.map_err(service_err)?;
+    let svc = state.svc().downloads();
+    let waiting = match into {
+        Some(library) => svc.ask_downloads_into(library, user, &songs, body.format).await,
+        None => svc.ask_downloads(user, &songs, body.format).await,
+    };
+    let waiting = waiting.map_err(service_err)?;
     state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
 }

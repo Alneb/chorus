@@ -237,6 +237,26 @@ async fn a_library_is_made_given_and_taken_away() {
     assert_eq!(t.ask(&t.bens, "GET", "/api/admin/libraries", None).await.0, StatusCode::FORBIDDEN);
 }
 
+/// An administrator gives somebody songs; nobody else chooses a library.
+#[tokio::test]
+async fn an_administrator_puts_songs_into_anothers_library() {
+    let t = Two::new().await;
+    let libraries = json_of(&t.ask(&t.anns, "GET", "/api/admin/libraries", None).await.1)["libraries"].clone();
+    let (anns, bens) = (&libraries[0]["id"], &libraries[1]["id"]);
+    let hers = t.hers().await["recording"].clone();
+    let into = |library: &Value| Some(json!({"recordings": [hers], "library": library}));
+    let waiting = async |who: &str, library: &Value| {
+        let (status, body) = t.ask(who, "POST", "/api/downloads", into(library)).await;
+        (status, json_of(&body)["waiting"].clone())
+    };
+    assert_eq!(waiting(&t.bens, bens).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(waiting(&t.anns, anns).await, (StatusCode::OK, json!(0)), "it is there");
+    assert_eq!(waiting(&t.anns, bens).await, (StatusCode::OK, json!(1)));
+    let list = async |who: &str| json_of(&t.ask(who, "GET", "/api/downloads", None).await.1)["items"].clone();
+    assert_eq!(list(&t.bens).await.as_array().unwrap().len(), 1, "it is on its way to his");
+    assert_eq!(list(&t.anns).await, json!([]));
+}
+
 /// Who has a library of their own adds to it without a right to change what everybody sees.
 #[tokio::test]
 async fn one_adds_to_ones_own_library_only() {

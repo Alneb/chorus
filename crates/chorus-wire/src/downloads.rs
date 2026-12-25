@@ -18,6 +18,10 @@ pub struct AskDownloads {
     /// What the files are made as; left out: the server's setting when their turn comes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<DownloadFormat>,
+    /// The library they go into, for an administrator who gives somebody songs; left out: one's own. A file another
+    /// library has is copied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<chorus_domain::id::LibraryUid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

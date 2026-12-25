@@ -21719,6 +21719,17 @@
               }
             ]
           },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryUid",
+                "description": "The library they go into, for an administrator who gives somebody songs; left out: one's own. A file another\nlibrary has is copied."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recordings": {
             "type": "array",
             "items": {
