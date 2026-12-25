@@ -401,6 +401,7 @@ async fn call_found(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.taste_map().await);
     seen.note(&api.related_artists(artist).await);
     seen.note(&api.artist_songs(&format!("chorus:{artist}")).await);
+    seen.note(&api.concerts("Radiohead").await);
     seen.note(&api.found_artist_info(&format!("chorus:{artist}")).await);
     seen.note(&api.found_album_info("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
     seen.note(&api.dismiss_artist(de(json!("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")), true).await);
