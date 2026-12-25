@@ -112,9 +112,29 @@ fn a_title_that_says_nothing_asks_nothing() {
     for path in ["Ana/Mar/Track 03.mp3", "Ana/Mar/03.mp3", "Ana/Mar/Pista 1.mp3", "Ana/Mar/Unknown.mp3"] {
         assert!(read(path).iter().all(|r| r.facts(LONG).is_none()), "{path}");
     }
-    let tagged = Tagged { title: Some("Cloudbusting".into()), album: None };
+    let tagged = Tagged { title: Some("Cloudbusting".into()), ..Tagged::default() };
     let by_tag = readings(Path::new("Kate Bush/Hounds of Love/Track 05.mp3"), &tagged);
     assert_eq!(by_tag[0].facts(LONG).unwrap().title.as_deref(), Some("Cloudbusting"));
+}
+
+#[test]
+fn with_the_artist_in_its_tags_only_the_title_is_read_from_the_path() {
+    let of = |path: &str, artist: &str| {
+        let tagged = Tagged { artist: Some(artist.into()), ..Tagged::default() };
+        let all = readings(Path::new(path), &tagged);
+        assert!(all.iter().all(|r| r.artist.as_deref() == Some(artist) && !r.unsure), "{path}: {all:?}");
+        all.into_iter().map(|r| r.title).collect::<Vec<_>>()
+    };
+    assert_eq!(of("Old stuff/05 - Cloudbusting.mp3", "Kate Bush"), ["Cloudbusting"]);
+    assert_eq!(of("Kate Bush - Cloudbusting.mp3", "Kate Bush"), ["Cloudbusting"]);
+    assert_eq!(of("Mix/Archangel - Live.mp3", "Burial"), ["Archangel - Live"], "no artist called Archangel");
+    assert_eq!(of("Mix/Ana - Mar.mp3", "Ana & Luis"), ["Mar"]);
+    let tagged = Tagged { artist: Some("Kate Bush".into()), ..Tagged::default() };
+    let all = readings(Path::new("Kate Bush - Hounds of Love - 05 - Cloudbusting.mp3"), &tagged);
+    assert_eq!(
+        (all[0].album.as_deref(), all[0].track, all[0].title.as_str()),
+        (Some("Hounds of Love"), Some(5), "Cloudbusting")
+    );
 }
 
 #[test]

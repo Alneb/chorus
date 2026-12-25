@@ -13,10 +13,11 @@ use crate::normal::{Length, NameKey, fold, split_credit};
 /// More questions than this about one file aren't worth asking.
 const MOST: usize = 4;
 
-/// What a file's tags do say, though they name no artist.
+/// What a file's tags do say, though they name no artist or no title.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tagged {
     pub title: Option<String>,
+    pub artist: Option<String>,
     pub album: Option<String>,
 }
 
@@ -140,7 +141,7 @@ const NOBODY: &[&str] = &[
 /// The readings of `path` (below the library directory), the likeliest first. What a tag says goes before the path.
 pub fn readings(path: &Path, tagged: &Tagged) -> Vec<Reading> {
     let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(spaced) else { return Vec::new() };
-    let place = Place::of(path);
+    let place = Place { by: tagged.artist.clone(), ..Place::of(path) };
     let mut out: Vec<Reading> = Vec::new();
     let number = numbered(&stem);
     if let Some(n) = &number {
@@ -184,6 +185,9 @@ fn read(name: &str, number: Option<&Numbered<'_>>, place: &Place, out: &mut Vec<
         album_artist: place.artist.clone().filter(|_| !place.unsure),
         ..Reading::default()
     };
+    if let Some(artist) = &place.by {
+        return out.extend(titles(&parts, artist).map(|t| Reading { artist: Some(artist.clone()), ..t.on(&base) }));
+    }
     let by_folder =
         |title: String| Reading { title, artist: place.artist.clone(), unsure: place.unsure, ..base.clone() };
     let by = |artist: &str, title: String| Reading { title, artist: Some(artist.to_owned()), ..base.clone() };
@@ -204,6 +208,41 @@ fn read(name: &str, number: Option<&Numbered<'_>>, place: &Place, out: &mut Vec<
             }
         }
     }
+}
+
+/// A title a file name may hold, and the album named before it.
+struct Titled {
+    title: String,
+    album: Option<String>,
+}
+
+impl Titled {
+    fn on(self, base: &Reading) -> Reading {
+        Reading { title: self.title, album: self.album.or_else(|| base.album.clone()), ..base.clone() }
+    }
+}
+
+/// The titles in the parts of a file name whose artist is known: what follows that name, or all of it.
+fn titles(parts: &[&str], artist: &str) -> impl Iterator<Item = Titled> {
+    let known = split_credit(artist, |_| false).parts;
+    let whose = |a: &str| {
+        let a = NameKey::artist(a);
+        a == NameKey::artist(artist) || known.iter().any(|p| NameKey::artist(&p.name) == a)
+    };
+    let mut out = Vec::new();
+    match parts {
+        [first, rest @ ..] if !rest.is_empty() && whose(first) => {
+            if let [album, title @ ..] = rest
+                && !title.is_empty()
+            {
+                out.push(Titled { title: title.join(" - "), album: Some((*album).to_owned()) });
+            }
+            out.push(Titled { title: rest.join(" - "), album: None });
+        }
+        [] => {}
+        all => out.push(Titled { title: all.join(" - "), album: None }),
+    }
+    out.into_iter()
 }
 
 /// "Some_song" as "Some song".
@@ -251,6 +290,8 @@ fn after_number(rest: &str) -> Option<&str> {
 /// What the folders say.
 #[derive(Debug, Default)]
 struct Place {
+    /// Whose song it is by its tag, which goes before every folder.
+    by: Option<String>,
     artist: Option<String>,
     unsure: bool,
     album: Option<String>,
@@ -272,11 +313,11 @@ impl Place {
         if let [artist, album] = parts(bare)[..]
             && !is_number(artist)
         {
-            return Self { artist: named(artist), unsure: false, album: named(album), disc };
+            return Self { artist: named(artist), unsure: false, album: named(album), disc, by: None };
         }
         match above {
-            Some(artist) => Self { artist: named(&artist), unsure: false, album: named(bare), disc },
-            None => Self { artist: named(bare), unsure: true, album: named(bare), disc },
+            Some(artist) => Self { artist: named(&artist), unsure: false, album: named(bare), disc, by: None },
+            None => Self { artist: named(bare), unsure: true, album: named(bare), disc, by: None },
         }
     }
 }

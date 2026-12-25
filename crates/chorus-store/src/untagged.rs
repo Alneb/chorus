@@ -1,4 +1,4 @@
-//! Files whose tags don't say whose song they are, and what the sources say they hold [G-134]
+//! Files whose tags don't say whose song they are, or which, and what the sources say they hold [G-134]
 //! (docs/design/TAGS-AND-RENAMER.md §Files without tags). One question (`identify_file`) per file: a yes writes
 //! its tags, a no is remembered. What became of a search is kept in `lookup_cache` under [`Source::Auto`].
 
@@ -19,7 +19,7 @@ use crate::library_dir::stored_at;
 use crate::merge::{LinkCandidate, stored_candidate};
 use crate::{Result, Store, StoreError, WriteTx};
 
-/// A present file of the library that names no artist.
+/// A present file of the library that names no artist, or no title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UntaggedFile {
     pub file: i64,
@@ -62,11 +62,11 @@ struct UntaggedRow {
 }
 
 impl Store {
-    /// The present files, each of one whole song, credited to `unknown`: the name the scanner gives an artist no
-    /// tag names.
+    /// The present files, each of one whole song, that are credited to `unknown` (the name the scanner gives an
+    /// artist no tag names) or have no title: the song is called as the file is and no tag says so, or "Track 03".
     pub async fn untagged_files(&self, unknown: &str) -> Result<Vec<UntaggedFile>> {
         let rows: Vec<UntaggedRow> = sqlx::query_as(
-            "SELECT DISTINCT f.id AS file, rec.id AS recording, rec.uuid, d.path AS dir_path, f.path,
+            "SELECT DISTINCT f.id AS file, rec.id AS recording, rec.uuid, d.path AS dir_path, f.path AS path,
                     f.mtime_ms AS mtime, c.duration_ms AS duration
              FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id
              JOIN recording rec ON rec.credit_id = p.credit_id
@@ -74,7 +74,21 @@ impl Store {
              JOIN file f ON f.id = c.file_id AND f.kind = 'audio' AND f.missing_since IS NULL
              JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library'
              WHERE a.key = ? AND rec.hidden = 0
-             ORDER BY f.dir_id, f.path",
+             UNION
+             SELECT f.id, rec.id, rec.uuid, d.path, f.path, f.mtime_ms, c.duration_ms
+             FROM library_dir d JOIN file f ON f.dir_id = d.id AND f.kind = 'audio' AND f.missing_since IS NULL
+             JOIN copy c ON c.file_id = f.id AND c.kind = 'local' AND c.segment_start_ms IS NULL
+             JOIN recording rec ON rec.id = c.recording_id AND rec.hidden = 0
+             JOIN recording_alias n ON n.recording_id = rec.id
+             WHERE d.enabled = 1 AND d.role = 'library'
+               AND (n.text GLOB '[Tt]rack [0-9]*'
+                    OR instr('/' || f.path, '/' || n.text || '.') > 0
+                       AND (SELECT NOT EXISTS (
+                                SELECT 1 FROM json_each(t.tags, '$.tags') tag, json_each(tag.value, '$.items') item
+                                WHERE lower(json_extract(item.value, '$.key'))
+                                      IN ('tit2', 'tt2', 'title', char(169) || 'nam'))
+                            FROM file_tags t WHERE t.file_id = f.id ORDER BY t.seen_at DESC LIMIT 1))
+             ORDER BY dir_path, path",
         )
         .bind(NameKey::artist(unknown).as_str().to_owned())
         .fetch_all(self.reader())
@@ -167,7 +181,7 @@ mod tests {
     use super::*;
     use crate::merge::Actor;
     use crate::testutil::{add_file, artist, file, owner, store};
-    use crate::{NewLocalFile, ReviewFilter, ReviewOutcome, ReviewRow, ReviewVerdict};
+    use crate::{NewLocalFile, RawTagsJson, ReviewFilter, ReviewOutcome, ReviewRow, ReviewVerdict};
 
     const UNKNOWN: &str = "Unknown artist";
 
@@ -211,6 +225,32 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].recording, found[0].duration), (recording, Some(DurationMs(200_000))));
         assert_eq!(found[0].at.path().as_path(), std::path::Path::new("Old/Cloudbusting.mp3"));
+    }
+
+    #[tokio::test]
+    async fn a_song_that_only_its_file_names_has_no_title() {
+        let (store, _dir) = store().await;
+        let tagged = |path: &str, title: &str, keys: &[&str]| {
+            let items: Vec<_> = keys.iter().map(|k| json!({"key": k, "values": ["x"]})).collect();
+            let raw = json!({"tags": [{"format": "x", "items": items}], "pictures": []}).to_string();
+            let mut f = file(path, title, 1, Codec::Mp3);
+            f.raw_tags = Some(RawTagsJson { hash: [0; 32], json: raw });
+            f
+        };
+        for (path, title, keys) in [
+            ("A/05 - Near Dark.mp3", "05 - Near Dark", &["TPE1"][..]),
+            ("A/Archangel.mp3", "Archangel", &["TPE1", "TIT2"]),
+            ("A/Raver.flac", "Raver", &["ARTIST", "title"]),
+            ("A/Shell.m4a", "Shell", &["\u{a9}nam"]),
+            ("A/07.mp3", "Track 07", &["TPE1", "TIT2"]),
+        ] {
+            add_file(&store, &tagged(path, title, keys)).await;
+        }
+        // Its tags weren't read: nothing is known of them.
+        add_file(&store, &file("A/Etched.mp3", "Etched", 1, Codec::Mp3)).await;
+        let found = store.untagged_files(UNKNOWN).await.unwrap();
+        let names: Vec<_> = found.iter().map(|f| f.at.path().as_path().to_str().unwrap()).collect();
+        assert_eq!(names, ["A/05 - Near Dark.mp3", "A/07.mp3"]);
     }
 
     #[tokio::test]
