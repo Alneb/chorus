@@ -21,7 +21,7 @@ use chorus_domain::retry::RetryClass;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, Source};
-use chorus_metadata::normal::Title;
+use chorus_metadata::rules::album_title::album_title;
 use chorus_metadata::rules::recording::best_recording;
 use chorus_metadata::rules::{Evidence, RULE_SET, Verdict};
 use chorus_store::{Actor, Decision, LookupAnswer, RecordingToAsk, SourceLink};
@@ -325,8 +325,8 @@ fn the_one(ours: &Facts, hits: Vec<Record>, book: &AliasBook, told: &[String]) -
         let mut all = fits.iter().enumerate().filter(|(_, f)| which(&f.record)).map(|(i, _)| i);
         all.next().filter(|_| all.next().is_none())
     };
-    let album = ours.release_title.as_deref().map(|t| Title::parse(t).core_key());
-    let on_album = |r: &Record| r.related(Related::Group).any(|g| Some(Title::parse(&g.name).core_key()) == album);
+    let album = ours.release_title.as_deref().map(|t| album_title(t).core_key());
+    let on_album = |r: &Record| r.related(Related::Group).any(|g| Some(album_title(&g.name).core_key()) == album);
     if let Some(i) = only(&on_album) {
         return Some(fits.swap_remove(i));
     }

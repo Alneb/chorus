@@ -7,6 +7,7 @@
 
 use chorus_domain::guests::Guests;
 
+use super::album_title::album_title;
 use super::{ArtistAgreement, Evidence, HeardOn, LengthFit, LengthProfile, RecordingFacts, Verdict, best_match};
 use crate::aliases::AliasBook;
 use crate::lookup::Record;
@@ -28,7 +29,7 @@ pub fn best_recording(ours: &Facts, records: &[Record], book: &AliasBook) -> Opt
 }
 
 fn album(f: &Facts) -> Option<NameKey> {
-    f.release_title.as_deref().map(|t| Title::parse(t).core_key())
+    f.release_title.as_deref().map(|t| album_title(t).core_key())
 }
 
 /// A shared ISRC, unless the lengths say it was registered twice. The copy on our album first: the
