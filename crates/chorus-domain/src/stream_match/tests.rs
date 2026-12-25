@@ -125,6 +125,10 @@ fn lost_slashes_bilingual_titles_credit_groups_and_numbers() {
     assert!(same_title("Silver Harbour", "The Silver Harbour", &none));
     assert!(same_title("Long Song (Part 2)", "Long Song (Pt. II) [2001 Remaster]", &none));
     assert!(same_title("Open Door (Part Two)", "Open Door, Pt. 2", &none));
+    assert!(same_title("Harbour Songs, Vol. 2", "Harbour Songs Volume II", &none));
+    assert!(same_title("Die Reise, Teil II", "Die Reise (Teil 2)", &none));
+    assert!(!same_title("Harbour Songs, Vol. 2", "Harbour Songs, Vol. 3", &none));
+    assert_ne!(text_key("Vol de nuit"), text_key("Volume de nuit"));
     assert!(!same_title("Part 1", "Part 2", &none));
     assert!(same_title("El jard\u{c3}\u{ad}n de luz", "El jard\u{ed}n de Luz", &none));
     assert!(same_title("Garden Suite : 1. Jig: Vivace", "Garden Suite, Op. 29 No. 2, H 118 - 1. Jig: Vivace", &none));
