@@ -111,6 +111,9 @@ pub struct ServerSettingsDto {
     /// and length are sent).
     #[serde(default = "crate::catalog::yes")]
     pub lyrics_lookup: bool,
+    /// Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent).
+    #[serde(default = "crate::catalog::yes")]
+    pub cover_lookup: bool,
     /// Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
     /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
     #[serde(default)]
@@ -177,6 +180,8 @@ pub struct ServerSettingsPatch {
     pub download_format: Option<chorus_domain::download::DownloadFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lyrics_lookup: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_lookup: Option<bool>,
     /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub path_rules: Option<Option<String>>,

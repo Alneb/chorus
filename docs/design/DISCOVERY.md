@@ -538,7 +538,7 @@ song is kept with it; one that isn't sure is looked for when somebody plays it.
 - **Artists:** every 2 hours those suggested then are looked for: the library's own picture, else a portrait from the
   sources, else the cover of one of their albums ([COVER-ART](COVER-ART.md)).
 - When the archive doesn't answer, no service is asked in its place: the page asks the archive again.
-- The archive needs `--cover-art-archive`.
+- The archive is on unless the setting `cover_lookup` or `--cover-art-archive false` turns it off.
 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 

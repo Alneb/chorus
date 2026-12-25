@@ -200,7 +200,7 @@ pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
     }
     push(&mut out, "File", c.path.clone());
     if let Some(p) = c.provider.as_deref() {
-        let name = ProviderId::parse(p).map_or(p, ProviderId::display_name);
+        let name = ProviderId::parse(p).map_or(p, |known| known.display_name());
         out.push(Fact { link: c.web_url.clone(), ..fact("Provider", name) });
     }
     if let (Some(s), Some(e)) = (c.segment_start_ms, c.segment_end_ms) {

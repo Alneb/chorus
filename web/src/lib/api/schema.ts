@@ -5833,7 +5833,8 @@ export interface components {
         DiscCopy: {
             album?: components["schemas"]["ReleaseUid"] | null;
             artist: string;
-            at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            at: number;
             /** @description The numbers of the songs that may have a fault in them. */
             damaged: number[];
             /** Format: int64 */
@@ -9233,7 +9234,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules" | "path_rule_sets";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "cover_lookup" | "path_rules" | "path_rule_sets";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -9241,6 +9242,8 @@ export interface components {
              * @description MiB of covers kept in the sizes they are shown in.
              */
             art_cache_mib?: number;
+            /** @description Fetch covers nothing here has from the Cover Art Archive (the albums' MusicBrainz ids are sent). */
+            cover_lookup?: boolean;
             /**
              * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
              *     first library directory.
@@ -9333,6 +9336,7 @@ export interface components {
         ServerSettingsPatch: {
             /** Format: int32 */
             art_cache_mib?: number | null;
+            cover_lookup?: boolean | null;
             /** @description An existing folder inside a library directory; `null` unsets it. */
             download_dir?: string | null;
             download_format?: components["schemas"]["DownloadFormat"] | null;

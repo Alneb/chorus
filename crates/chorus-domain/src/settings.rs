@@ -113,6 +113,9 @@ crate::wire_enum! {
         /// Ask LRCLIB for the lyrics of songs whose files have none (LYRICS.md); `--lrclib false`
         /// turns it off whatever this says.
         LyricsLookup = "lyrics_lookup",
+        /// Ask the Cover Art Archive for covers nothing here has (COVER-ART.md); `--cover-art-archive false`
+        /// turns it off whatever this says.
+        CoverLookup = "cover_lookup",
         /// Where the library's files belong ([`PathRules`]), for the reorganiser a person starts;
         /// unset is [`crate::path_rules::DEFAULT_RULES`].
         PathRules = "path_rules",
@@ -240,9 +243,11 @@ impl ServerSettingKey {
             | Self::ArtCacheMib
             | Self::ScanEveryHours => ValueKind::Number,
             Self::PlaylistDir | Self::DownloadDir => ValueKind::Path,
-            Self::LibraryReadOnly | Self::PlaylistFiles | Self::PlaylistImportAtScan | Self::LyricsLookup => {
-                ValueKind::Flag
-            }
+            Self::LibraryReadOnly
+            | Self::PlaylistFiles
+            | Self::PlaylistImportAtScan
+            | Self::LyricsLookup
+            | Self::CoverLookup => ValueKind::Flag,
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
             Self::PathRules => ValueKind::Rules,
@@ -318,6 +323,7 @@ pub enum BadSetting {
 /// them on first start; the database wins after that (except `--read-only-library`, which
 /// forces read-only on at every start).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent settings, each a switch of its own")]
 pub struct ServerSettings {
     pub outbox_interval_secs: u32,
     pub playlist_files: bool,
@@ -341,6 +347,8 @@ pub struct ServerSettings {
     pub download_format: DownloadFormat,
     /// Artist, title, album and length of songs without lyrics go to LRCLIB.
     pub lyrics_lookup: bool,
+    /// MusicBrainz ids of albums without a cover go to the Cover Art Archive.
+    pub cover_lookup: bool,
     /// `None` = [`PathRules::default`].
     pub path_rules: Option<PathRules>,
     /// Checked ones.
@@ -367,6 +375,7 @@ impl Default for ServerSettings {
             download_pattern: None,
             download_format: DownloadFormat::Original,
             lyrics_lookup: true,
+            cover_lookup: true,
             path_rules: None,
             path_rule_sets: Vec::new(),
         }
@@ -390,7 +399,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 16] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 17] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -409,6 +418,7 @@ impl ServerSettings {
             ),
             (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
+            (ServerSettingKey::CoverLookup, SettingValue::Flag(self.cover_lookup)),
             (ServerSettingKey::PathRules, SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned()))),
             (ServerSettingKey::PathRuleSets, SettingValue::Sets(self.path_rule_sets.clone())),
         ]
@@ -452,6 +462,7 @@ impl ServerSettings {
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
+            (ServerSettingKey::CoverLookup, SettingValue::Flag(b)) => self.cover_lookup = b,
             (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
                 self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
             }
@@ -514,6 +525,7 @@ pub struct ServerSettingsPatch {
     pub download_pattern: Option<Option<String>>,
     pub download_format: Option<DownloadFormat>,
     pub lyrics_lookup: Option<bool>,
+    pub cover_lookup: Option<bool>,
     /// As typed; checked when it is applied.
     pub path_rules: Option<Option<String>>,
     /// All of them; checked when it is applied.
@@ -534,7 +546,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 16] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 17] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -551,6 +563,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::DownloadPattern, self.download_pattern.map(SettingValue::Text)),
             (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
             (ServerSettingKey::LyricsLookup, self.lyrics_lookup.map(SettingValue::Flag)),
+            (ServerSettingKey::CoverLookup, self.cover_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::PathRules, self.path_rules.map(SettingValue::Text)),
             (ServerSettingKey::PathRuleSets, self.path_rule_sets.map(SettingValue::Sets)),
         ]
