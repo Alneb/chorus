@@ -735,7 +735,8 @@ async fn run() -> anyhow::Result<()> {
             let sinks = Arc::new(cli.sinks.resolve()?);
             let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
             sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
-            serve(&store, &cli.db, cli.server_key.as_deref(), sinks, &cli.musicbrainz, &cli.metadata, *args).await?;
+            let key = cli.server_key.as_deref();
+            Box::pin(serve(&store, &cli.db, key, sinks, &cli.musicbrainz, &cli.metadata, *args)).await?;
         }
     }
     if tokio::time::timeout(CLOSE_WAIT, store.close()).await.is_err() {
