@@ -49,7 +49,8 @@ impl Trial {
         let sources: Vec<Arc<dyn crate::metadata::AnySource>> = if knows { vec![Arc::new(source)] } else { Vec::new() };
         let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/cyanrip.sh");
         let scans = Scans::new(self.store.clone());
-        Copier::at(self.store.clone(), Metadata::new(self.store.clone(), sources), scans, tool, Places::default())
+        let tools = Tools { cyanrip: tool, ffmpeg: "ffmpeg".into(), others: None };
+        Copier::at(self.store.clone(), Metadata::new(self.store.clone(), sources), scans, tools, Places::default())
     }
 
     async fn put_in(&self, copier: &Copier) -> DiscDrive {
@@ -149,4 +150,150 @@ async fn a_disc_nobody_knew_gets_its_names_later() {
     assert_eq!((title(&now).await.as_str(), now.tell_url.as_ref()), ("Archangel", None));
     assert_eq!(now.songs.len(), 2);
     assert_eq!(list(&store).look(None, &disc).await.unwrap(), now, "nobody needs to be asked again");
+}
+
+/// Two short songs in somebody's drive, which reads `off` samples too early.
+struct Theirs {
+    disc: DiscContents,
+    sound: Vec<u8>,
+    off: usize,
+}
+
+const SONGS: [(u32, u32); 2] = [(0, 460), (460, 480)];
+const MARGIN: usize = chorus_wire::discs::MARGIN as usize;
+const SECTOR: usize = chorus_wire::discs::SECTOR;
+
+impl Theirs {
+    fn new(off: usize) -> Self {
+        let track = |(start, _)| chorus_wire::discs::DiscContentsTrack { start, audio: true };
+        let disc = DiscContents { first: 1, tracks: SONGS.map(track).to_vec(), end: 940 };
+        // Noise, the same each time: no two places are alike.
+        let mut next = 1_u32;
+        let noise = std::iter::repeat_with(|| {
+            next = next.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            next.to_be_bytes()[0]
+        });
+        let edge = || std::iter::repeat_n(0, MARGIN * SECTOR);
+        let sound = edge().chain(noise.take(940 * SECTOR)).chain(edge()).collect();
+        Self { disc, sound, off }
+    }
+
+    /// A song as it is on the disc.
+    fn song(&self, at: usize) -> &[u8] {
+        let (from, count) = (SONGS[at].0 as usize + MARGIN, SONGS[at].1 as usize);
+        &self.sound[from * SECTOR..(from + count) * SECTOR]
+    }
+
+    /// The same with its margins, as the drive reads it.
+    fn read(&self, at: usize) -> Vec<u8> {
+        let (from, count) = (SONGS[at].0 as usize * SECTOR, (SONGS[at].1 as usize + 2 * MARGIN) * SECTOR);
+        let early = self.off * 4;
+        let mut read = vec![0; early.saturating_sub(from)];
+        read.extend(&self.sound[from.saturating_sub(early)..from + count - early]);
+        read
+    }
+
+    async fn send(&self, copier: &Copier, id: i64, at: usize) -> Result<SaidOfSong, UploadError> {
+        let (sound, half) = (self.read(at), 200 * SECTOR);
+        let track = u32::try_from(at + 1).unwrap();
+        let piece = |from: u32, sound: &[u8]| Piece { track, from, errors: 0, sound: sound.to_vec() };
+        assert_eq!(copier.hear(id, piece(0, &sound[..half])).await?, SaidOfSong::More);
+        copier.hear(id, piece(200, &sound[half..])).await
+    }
+
+    /// Somewhere that answers what other people's copies of the disc came to.
+    async fn others(&self) -> AccurateRip {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let places = [(true, false), (false, true)].map(|(first, last)| checksum::Place { first, last });
+        let sums = [0, 1].map(|at| {
+            let song = self.song(at);
+            let telling = checksum::TELLING as usize * SECTOR;
+            let of_sector = checksum::of_sector(&song[telling..telling + SECTOR]);
+            (checksum::Checksums::of(song, places[at]).v2, of_sector)
+        });
+        let answer = accuraterip::Disc::of(&self.disc).unwrap().answer(&sums);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut asks, _)) = listener.accept().await {
+                let _ = asks.read(&mut [0; 4096]).await;
+                let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", answer.len());
+                asks.write_all(&[head.as_bytes(), &answer].concat()).await.unwrap();
+            }
+        });
+        AccurateRip::new(&base).unwrap()
+    }
+}
+
+/// A library that takes discs from people's computers, and the sound of one of its files.
+async fn library(others: Option<AccurateRip>) -> (Store, tempfile::TempDir, Copier) {
+    let (store, dir) = chorus_store::testutil::store_with_lib().await;
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    let tools = Tools { cyanrip: "none".into(), ffmpeg: "ffmpeg".into(), others };
+    let metadata = Metadata::new(store.clone(), Vec::new());
+    let copier = Copier::at(store.clone(), metadata, Scans::new(store.clone()), tools, Places::default());
+    (store, dir, copier)
+}
+
+fn sound_of(file: &Path) -> Vec<u8> {
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-i"])
+        .arg(file)
+        .args(["-f", "s16le", "-"])
+        .output()
+        .unwrap();
+    made.stdout
+}
+
+fn no_ffmpeg() -> bool {
+    let none = std::process::Command::new("ffmpeg").arg("-version").output().is_err();
+    assert!(!none || std::env::var_os("CI").is_none(), "CI installs ffmpeg for this test");
+    none
+}
+
+#[tokio::test]
+async fn a_disc_sent_from_a_computer_is_checked_and_without_its_drives_offset() {
+    if no_ffmpeg() {
+        return;
+    }
+    let theirs = Theirs::new(667);
+    let (store, dir, copier) = library(Some(theirs.others().await)).await;
+    let id = copier.receive(&theirs.disc, "BU40N").await.unwrap();
+    let done = |finished| SaidOfSong::Done { verified: true, finished };
+    assert_eq!(theirs.send(&copier, id, 0).await.unwrap(), done(false));
+    assert_eq!(store.drive_offset("BU40N").await.unwrap(), Some(667));
+    assert_eq!(theirs.send(&copier, id, 1).await.unwrap(), done(true));
+
+    let all = list(&store).view(None).await.unwrap();
+    let disc = &all.discs[0];
+    assert_eq!((disc.state, disc.tracks, disc.verified), (DiscCopyState::Done, 2, 2));
+    let folder = dir.path().join("lib/CDs/Unknown Artist").join(&disc.title);
+    assert!(sound_of(&folder.join("02 Track 2.flac")) == theirs.song(1), "the very sound of the disc");
+    assert!(list(&store).look(None, &theirs.disc).await.unwrap().copied);
+    let again = copier.receive(&theirs.disc, "BU40N").await.unwrap_err();
+    assert_eq!(again.to_string(), "This CD is in the library already.");
+}
+
+/// Nobody has the disc: two equal readings are believed.
+#[tokio::test]
+async fn a_disc_nobody_has_is_read_twice() {
+    if no_ffmpeg() {
+        return;
+    }
+    let (theirs, other) = (Theirs::new(0), Theirs::new(3));
+    let (store, _dir, copier) = library(None).await;
+    let left = copier.receive(&theirs.disc, "").await.unwrap();
+    // The app was closed and opened again.
+    let id = copier.receive(&theirs.disc, "").await.unwrap();
+    if left != id {
+        assert!(matches!(theirs.send(&copier, left, 0).await, Err(UploadError::Gone)));
+    }
+    for at in [0, 1] {
+        assert_eq!(theirs.send(&copier, id, at).await.unwrap(), SaidOfSong::Again);
+        assert_eq!(other.send(&copier, id, at).await.unwrap(), SaidOfSong::Again, "another reading");
+        let done = SaidOfSong::Done { verified: false, finished: at == 1 };
+        assert_eq!(theirs.send(&copier, id, at).await.unwrap(), done);
+    }
+    let disc = list(&store).view(None).await.unwrap().discs.remove(0);
+    assert_eq!((disc.state, disc.verified, disc.damaged), (DiscCopyState::Done, 0, Vec::new()));
 }

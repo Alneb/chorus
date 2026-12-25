@@ -22,6 +22,8 @@ pub(super) struct Disc {
 pub(super) struct Theirs {
     pub copies: u8,
     pub checksum: u32,
+    /// The sum of its 450th sector alone.
+    pub of_sector: u32,
 }
 
 impl Disc {
@@ -38,13 +40,11 @@ impl Disc {
         Some(Self { songs: count, sum, weighed, cddb: cddb(d, tracks) })
     }
 
-    /// Where the answer about it is. No such page: nobody has sent in a copy.
+    /// Where the answer about it is, below `AccurateRip`'s address. No such page: nobody has sent in a copy.
     pub(super) fn address(&self) -> String {
         let Self { songs, sum, weighed, cddb } = self;
         let [a, b, c] = [0, 4, 8].map(|bits| (sum >> bits) & 0xF);
-        format!(
-            "https://www.accuraterip.com/accuraterip/{a:x}/{b:x}/{c:x}/dBAR-{songs:03}-{sum:08x}-{weighed:08x}-{cddb:08x}.bin"
-        )
+        format!("{a:x}/{b:x}/{c:x}/dBAR-{songs:03}-{sum:08x}-{weighed:08x}-{cddb:08x}.bin")
     }
 
     /// The answer, by song: one checksum for each pressing of the disc. What isn't about this disc is left out.
@@ -55,14 +55,22 @@ impl Disc {
         for pressing in answer.chunks_exact(head.len() + songs * 9) {
             let Some(rest) = pressing.strip_prefix(&head) else { continue };
             for (song, said) in all.iter_mut().zip(rest.as_chunks::<9>().0) {
-                let [copies, a, b, c, d, ..] = *said;
+                let [copies, a, b, c, d, e, f, g, h] = *said;
                 let checksum = u32::from_le_bytes([a, b, c, d]);
                 if copies > 0 && checksum != 0 {
-                    song.push(Theirs { copies, checksum });
+                    song.push(Theirs { copies, checksum, of_sector: u32::from_le_bytes([e, f, g, h]) });
                 }
             }
         }
         all
+    }
+
+    /// An answer with one pressing, by the checksums of its songs and of their 450th sectors.
+    #[cfg(test)]
+    pub(super) fn answer(&self, songs: &[(u32, u32)]) -> Vec<u8> {
+        let song = |(all, of_sector): &(u32, u32)| [&[7][..], &all.to_le_bytes(), &of_sector.to_le_bytes()].concat();
+        let songs: Vec<u8> = songs.iter().flat_map(song).collect();
+        [&self.head()[..], &songs].concat()
     }
 
     /// How every pressing in the answer begins.
@@ -114,10 +122,7 @@ mod tests {
 
     #[test]
     fn a_disc_has_the_address_accuraterip_gives_it() {
-        assert_eq!(
-            four().address(),
-            "https://www.accuraterip.com/accuraterip/a/9/8/dBAR-004-0002189a-00087f33-1f02e004.bin"
-        );
+        assert_eq!(four().address(), "a/9/8/dBAR-004-0002189a-00087f33-1f02e004.bin");
         let starts = [
             0x96, 0x3B5D, 0x78E3, 0xB441, 0xEC83, 0x134F4, 0x17225, 0x1A801, 0x1EA5C, 0x23B5B, 0x27CEF, 0x2B58B,
             0x2F974,

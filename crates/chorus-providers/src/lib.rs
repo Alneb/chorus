@@ -14,6 +14,7 @@
 //!   [`stream`]: the `StreamProvider` trait with the YouTube Music and YouTube adapters, each
 //!   behind a circuit breaker and a rate bucket (DISCOVERY.md §2, §4).
 
+pub mod accuraterip;
 pub mod extract;
 pub mod fresh;
 pub mod genius;

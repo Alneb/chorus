@@ -414,7 +414,7 @@ async fn serve(
         ports: chorus_server::api_ports::ports(&sink_config, sealer(&key_file)?, &scrobbles, spool)
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref(), lrclib.last()?))
             .with_metadata(metadata.clone())
-            .with_discs(discs.copier(store, &metadata, &scans))
+            .with_discs(discs.copier(store, &metadata, &scans, &ffmpeg))
             .with_discogs(sources.discogs_pages(&musicbrainz.agent())?)
             .with_map(map.clone()),
         server_settings: settings.clone(),

@@ -57,6 +57,8 @@ NOT_WEB = {
     "track_look_up": "YouTube's answers are closed to other sites' pages; the server streams to the browser",
     "discover_providers": "the Server page reads it inside the admins' status",
     "events": "the event socket", "batch": "api/patient.ts sends it by its path",
+    "copy_disc": "the desktop app copies the disc itself (`disc_copy`); the page only has the button",
+    "copy_disc_song": "the desktop app sends the songs itself (`disc_copy`)",
 }
 # Operations the web should call and doesn't, with their gap.
 WEB_LATER: dict[str, str] = {}

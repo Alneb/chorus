@@ -318,6 +318,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--read-only-library` | `CHORUS_READ_ONLY_LIBRARY` | off | Never write to a music folder |
 | `--copy-cds` | `CHORUS_COPY_CDS` | `true` | Copy audio CDs put into a [drive of the server](#cd-drives) |
 | `--cyanrip` | `CHORUS_CYANRIP` | `cyanrip` | The program that reads them |
+| `--accuraterip` | `CHORUS_ACCURATERIP` | `true` | Compare the CDs the desktop app copies with other people's copies |
 | `--playlist-sync-secs` | `CHORUS_PLAYLIST_SYNC_SECS` | `60` | Seconds between looks at the playlist files; 0 starts without them. First start only |
 | `--jellyfin-discovery` | `CHORUS_JELLYFIN_DISCOVERY` | `false` | Let Jellyfin apps on the network find chorus (UDP port 7359). A container needs the host's network for it |
 | | `RUST_LOG` | `info` | How much is logged, for example `debug` |

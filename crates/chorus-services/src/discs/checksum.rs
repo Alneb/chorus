@@ -21,20 +21,54 @@ pub(super) struct Checksums {
 
 impl Checksums {
     /// Of a song's raw sound: 16 bits, two channels, the low byte first.
+    #[cfg(test)]
     pub(super) fn of(sound: &[u8], place: Place) -> Self {
-        let (samples, _) = sound.as_chunks::<4>();
+        let mut sums = Summing::new((sound.len() / 4) as u64, place);
+        sums.hear(sound);
+        sums.end()
+    }
+}
+
+/// The checksums of a song that is read piece by piece.
+#[derive(Debug, Clone)]
+pub(super) struct Summing {
+    from: u64,
+    to: u64,
+    at: u64,
+    low: u32,
+    high: u32,
+}
+
+impl Summing {
+    pub(super) fn new(samples: u64, place: Place) -> Self {
         let from = if place.first { EDGE } else { 1 };
-        let to = (samples.len() as u64).saturating_sub(if place.last { EDGE } else { 0 });
-        let (mut low, mut high) = (0_u32, 0_u32);
-        for (at, sample) in (1_u64..).zip(samples) {
-            if (from..=to).contains(&at) {
-                let [a, b, c, d, e, f, g, h] = (u64::from(u32::from_le_bytes(*sample)) * at).to_le_bytes();
-                low = low.wrapping_add(u32::from_le_bytes([a, b, c, d]));
-                high = high.wrapping_add(u32::from_le_bytes([e, f, g, h]));
+        Self { from, to: samples.saturating_sub(if place.last { EDGE } else { 0 }), at: 0, low: 0, high: 0 }
+    }
+
+    /// The next samples, whole ones.
+    pub(super) fn hear(&mut self, sound: &[u8]) {
+        for sample in sound.as_chunks::<4>().0 {
+            self.at += 1;
+            if (self.from..=self.to).contains(&self.at) {
+                let [a, b, c, d, e, f, g, h] = (u64::from(u32::from_le_bytes(*sample)) * self.at).to_le_bytes();
+                self.low = self.low.wrapping_add(u32::from_le_bytes([a, b, c, d]));
+                self.high = self.high.wrapping_add(u32::from_le_bytes([e, f, g, h]));
             }
         }
-        Self { v1: low, v2: low.wrapping_add(high) }
     }
+
+    pub(super) fn end(&self) -> Checksums {
+        Checksums { v1: self.low, v2: self.low.wrapping_add(self.high) }
+    }
+}
+
+/// The sector whose sum `AccurateRip` keeps by itself, to find out how far off a drive reads.
+pub(super) const TELLING: u32 = 450;
+
+/// The sum of one sector's samples.
+pub(super) fn of_sector(sound: &[u8]) -> u32 {
+    let samples = sound.as_chunks::<4>().0.iter().take(588);
+    (1_u32..).zip(samples).fold(0, |all, (at, s)| all.wrapping_add(u32::from_le_bytes(*s).wrapping_mul(at)))
 }
 
 #[cfg(test)]

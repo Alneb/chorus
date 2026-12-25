@@ -702,7 +702,8 @@ An audio CD put into a drive of the server is copied into the library by itself 
 <a id="audio-cds-desktop"></a>
 ### The CD in a computer's own drive
 
-The desktop app (Linux) plays a CD straight from the drive of the computer it runs on [G-485]. It copies nothing yet.
+The desktop app (Linux) plays a CD straight from the drive of the computer it runs on, and copies it into the server's
+library when someone who may curate presses **Copy** [G-485].
 
 1. **Noticing.** Every 2 s the app reads what udev wrote, as the server does. The drive is only opened for a new audio CD.
 2. **Which disc.** The app tells the server where the disc's songs begin (`POST /api/discs/look`). The server works out
@@ -713,6 +714,16 @@ The desktop app (Linux) plays a CD straight from the drive of the computer it ru
    disc's songs are those songs.
 4. **Playing.** The app's player takes the song from the drive as long as the disc is in it, 20 s ahead. A place that
    can't be read is silent; two seconds in a row end the song. Any other device says that the song is on a CD.
+5. **Copying.** The app only reads: it sends each song's raw sound in pieces, with five sectors more on both sides, and
+   waits while music plays from the disc. The server does the rest:
+   - It asks AccurateRip what other people's copies of the disc came to. Only the disc's numbers leave the server;
+     `--accuraterip false` asks nobody.
+   - A drive reads a fixed number of samples off. The server finds that number from the first song others have, and
+     remembers it for the drive's model.
+   - A song others have the same is checked and done. Any other song is read again until two readings are equal, four
+     times at most; then it is kept and told as doubtful.
+   - The finished album is filed as the server's own drives' discs are. A copy that sends nothing for ten minutes is
+     given up.
 
 [Deployment](../DEPLOY.md#cd-drives) says how a container gets the drive.
 

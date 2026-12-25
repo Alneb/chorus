@@ -39,6 +39,7 @@ pub mod copy_rules;
 pub mod cover;
 pub mod credentials;
 pub mod details;
+pub mod disc_copy;
 pub mod discogs;
 pub mod discover;
 pub mod explore;

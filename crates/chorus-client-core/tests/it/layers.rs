@@ -510,7 +510,11 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.materialise(&hit).await);
     let disc =
         json!({"first": 1, "tracks": [{"start": 0, "audio": true}, {"start": 9000, "audio": true}], "end": 20_000});
-    seen.note(&api.look_at_disc(&de(disc)).await);
+    let disc = de(disc);
+    seen.note(&api.look_at_disc(&disc).await);
+    let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
+    seen.note(&copy);
+    seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
     seen.note(&api.discover_providers().await);
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);
@@ -866,7 +870,7 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     // Nor an extractor (409).
     ("admin_extractor_set_cookies", "admin_extractor"),
     ("admin_extractor_remove_cookies", "admin_extractor"),
-    // Nor a CD drive: no disc was ever copied (404).
+    // The only disc is still being sent (404).
     ("admin_copy_disc_again", "admin_discs"),
     // Needs an identity provider.
     ("oidc_device_exchange", "token"),
