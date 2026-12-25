@@ -43,7 +43,7 @@ pub(crate) struct OidcArgs {
     /// stays what they are until a group says otherwise. Unset: groups make nobody a guest.
     #[arg(long, env = "CHORUS_OIDC_GUEST_GROUP")]
     pub(crate) oidc_guest_group: Option<String>,
-    /// Members of this IdP group share the library. Goes with --oidc-guest-group.
+    /// Members of this IdP group have a library: the first one, or their own. Goes with --oidc-guest-group.
     #[arg(long, env = "CHORUS_OIDC_MEMBER_GROUP")]
     pub(crate) oidc_member_group: Option<String>,
     /// With --oidc-guest-group, everybody signs in at the IdP again after this many days: that is when chorus hears
@@ -71,7 +71,8 @@ pub(crate) struct ProxyGroups {
     /// proxy-header only: members of this `Remote-Groups` group are guests, as with --oidc-guest-group.
     #[arg(long, env = "CHORUS_PROXY_GUEST_GROUP")]
     proxy_guest_group: Option<String>,
-    /// proxy-header only: members of this `Remote-Groups` group share the library. Goes with --proxy-guest-group.
+    /// proxy-header only: members of this `Remote-Groups` group have a library, the first one or their own.
+    /// Goes with --proxy-guest-group.
     #[arg(long, env = "CHORUS_PROXY_MEMBER_GROUP")]
     proxy_member_group: Option<String>,
 }

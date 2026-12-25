@@ -230,12 +230,12 @@ Groups at the provider can decide who may do what. Changes count at the person's
 
 | Variable | People in that group |
 |---|---|
-| `CHORUS_OIDC_ADMIN_GROUP` | run the server and share the library. When set, whoever isn't in it stops being an administrator |
-| `CHORUS_OIDC_MEMBER_GROUP` | share the library. Needs the guest group |
+| `CHORUS_OIDC_ADMIN_GROUP` | run the server. When set, whoever isn't in it stops being an administrator |
+| `CHORUS_OIDC_MEMBER_GROUP` | have a library: the first one, or [their own](design/LIBRARIES.md) if you gave them one. Counts only when a guest group is set; without one, nobody is a guest |
 | `CHORUS_OIDC_GUEST_GROUP` | are [guests](guide/PEOPLE.md#guests): their library is empty, and they save no files on the server |
 | `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all. Guests need to be in it too. Unset: everybody the provider lets in |
 
-Without a guest group, everybody who signs in shares the library. With one:
+Without a guest group, a new person gets the first library, and you can give them one of their own. With one:
 
 - Administrator counts more than guest, and guest more than member.
 - A new person in none of the three starts as a guest. An account that exists already stays what it is.
@@ -349,14 +349,14 @@ secret, keep it to yourself with `chmod 600`.
 | `--oidc-client-secret-file` | `CHORUS_OIDC_CLIENT_SECRET_FILE` | none | File with the client's secret; leave out for a public client |
 | `--oidc-allowed-group` | `CHORUS_OIDC_ALLOWED_GROUP` | none | Only this group may sign in |
 | `--oidc-admin-group` | `CHORUS_OIDC_ADMIN_GROUP` | none | This group administers |
-| `--oidc-member-group` | `CHORUS_OIDC_MEMBER_GROUP` | none | This group shares the library |
+| `--oidc-member-group` | `CHORUS_OIDC_MEMBER_GROUP` | none | This group has a library, the first one or their own |
 | `--oidc-guest-group` | `CHORUS_OIDC_GUEST_GROUP` | none | This group are guests |
 | `--oidc-sign-in-again-days` | `CHORUS_OIDC_SIGN_IN_AGAIN_DAYS` | `7` | With a guest group: days until everybody signs in again; 0 for never |
 | `--oidc-link-existing` | `CHORUS_OIDC_LINK_EXISTING` | off | Join a first sign-in to the account of the same name |
 | `--oidc-device-client-id` | `CHORUS_OIDC_DEVICE_CLIENT_ID` | `chorus-tui` | The public client the terminal app signs in with |
 | `--trusted-proxy` | `CHORUS_TRUSTED_PROXIES` | none | `proxy-header` only: who may send `Remote-User` |
 | `--proxy-admin-group` | `CHORUS_PROXY_ADMIN_GROUP` | none | `proxy-header` only: this group administers |
-| `--proxy-member-group` | `CHORUS_PROXY_MEMBER_GROUP` | none | `proxy-header` only: this group shares the library |
+| `--proxy-member-group` | `CHORUS_PROXY_MEMBER_GROUP` | none | `proxy-header` only: this group has a library, the first one or their own |
 | `--proxy-guest-group` | `CHORUS_PROXY_GUEST_GROUP` | none | `proxy-header` only: this group are guests |
 
 ### Songs from streaming services

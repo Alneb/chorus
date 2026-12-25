@@ -10,6 +10,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | Kept ready, not in use | Waits for |
 |---|---|
 | `copy.stream_index` | G-060 |
+| `guest_album` | G-442 |
 | `release_video` | G-057 |
 
 ## API
