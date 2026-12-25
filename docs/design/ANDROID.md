@@ -182,6 +182,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | An album or a playlist as one archive | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
+| The songs of the library an artist is named on that stand on other people's albums | `also_on` |  |  |
 | Artists related to an artist (bands, members, those who share people, similar) | `related` |  |  |
 | Waveform in the position bar | `waveform` |  |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |

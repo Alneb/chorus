@@ -280,6 +280,19 @@ impl Chorus {
         .await
     }
 
+    /// The songs an artist is named on that stand on other people's albums.
+    pub async fn also_on(self: Arc<Self>, artist: String) -> Result<Vec<Song>, Trouble> {
+        let live = self.signed_in()?;
+        let artist: ArtistUid = artist.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let songs = live.session.client.api().artist_appears_on(artist).await.map_err(Trouble::of)?;
+            live.know(songs.iter().cloned());
+            let shelf = live.shelf();
+            Ok(songs.iter().map(|t| shelf.named(t)).collect())
+        })
+        .await
+    }
+
     /// Who is near an artist of the library.
     pub async fn related(self: Arc<Self>, artist: String) -> Result<Vec<Card>, Trouble> {
         let live = self.signed_in()?;

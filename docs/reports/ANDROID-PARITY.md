@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 67 done, 0 partial, 0 missing, of 67; and 38 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 68 done, 0 partial, 0 missing, of 68; and 38 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (67)
+## Done (68)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -40,6 +40,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
 - Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
 - How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
+- The songs of the library an artist is named on that stand on other people's albums — `also_on`
 - Artists related to an artist (bands, members, those who share people, similar) — `related`
 - Waveform in the position bar — `waveform`
 - Skip the parts of a stream that aren't music (SponsorBlock) — `start`
