@@ -45,7 +45,7 @@
     move?: (rows: readonly number[], to: number) => void;
     /** Songs from another list are let go before row `to`. */
     insert?: (tracks: readonly Track[], to: number) => void;
-    /** A row that is only the best guess: its “?” opens what else it could be. */
+    /** A row that is only the best guess: its “Guess” opens what else it could be. */
     doubt?: (index: number) => ((e: MouseEvent) => void) | undefined;
   }
   const { tracks, columns = ["cover", "album", "format"], numbered = false, play, discs, playDisc, more, foot, goesOn = false, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
