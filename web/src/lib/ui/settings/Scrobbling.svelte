@@ -186,7 +186,7 @@
   <fieldset>
     <legend>Bring in your history</legend>
     <p>What you heard before chorus counts here too: in your statistics, and in what is suggested to you. What is already here is not added twice.</p>
-    <div class="segments" role="group" aria-label="Where it comes from">{#each FORMATS as [f, name] (f)}<button type="button" aria-pressed={format === f} onclick={() => { format = f; }}>{name}</button>{/each}</div>
+    <div class="segments from" role="group" aria-label="Where it comes from">{#each FORMATS as [f, name] (f)}<button type="button" aria-pressed={format === f} onclick={() => { format = f; }}>{name}</button>{/each}</div>
     <ExportSteps of={format} />
     <form onsubmit={(e) => { notices.submit(e, () => bring()); }}>
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
@@ -200,6 +200,10 @@
 </Load>
 
 <style>
+  /* Five are too many for one line of a phone. */
+  .from {
+    flex-wrap: wrap;
+  }
   .file {
     height: auto;
     padding: 9px 12px;
