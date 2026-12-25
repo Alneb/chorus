@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use chorus_domain::identity::REVIEW_LENGTH_MS;
 use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::{Title, spellings};
@@ -27,6 +28,9 @@ const RECORDING_RELATIONS: &str = "recording-rels+work-rels+artist-rels+work-lev
 const RELEASE_RELATIONS: &str = "recordings+recording-level-rels+recording-rels+work-rels+artist-rels+work-level-rels";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
+/// A recording further than this from our song's length is never ours: what the rules allow, and a second for lengths
+/// written in whole ones.
+const LENGTH_AROUND_MS: u64 = REVIEW_LENGTH_MS + 1_000;
 
 impl MetadataSource for MusicBrainz {
     fn source(&self) -> Source {
@@ -229,14 +233,18 @@ fn track_ids(tracks: &[Facts]) -> Vec<String> {
         .collect()
 }
 
-/// One song: by its ISRC, else by title and artist.
+/// One song: by its ISRC, else by title and artist, and by length where it is known. A famous song is there hundreds of
+/// times, and one page holds a hundred.
 fn recording_query(f: &Facts) -> Option<String> {
     let isrc = f.isrcs.iter().find(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric()));
     if let Some(isrc) = isrc {
         return Some(format!("isrc:{isrc}"));
     }
     let title = Title::parse(f.title.as_deref()?);
-    Some(format!("{} AND ({})", titled("recording", &title), by_any(f)?))
+    let length = f.length.map_or_else(String::new, |l| {
+        format!(" AND dur:[{} TO {}]", l.ms.saturating_sub(LENGTH_AROUND_MS), l.ms.saturating_add(LENGTH_AROUND_MS))
+    });
+    Some(format!("{} AND ({}){length}", titled("recording", &title), by_any(f)?))
 }
 
 /// Any of the first few artists: whom MusicBrainz names first needn't be whom we do. By name and by the ids known,

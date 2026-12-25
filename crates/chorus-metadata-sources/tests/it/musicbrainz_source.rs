@@ -236,6 +236,26 @@ async fn a_song_is_searched_by_either_name_of_its_title() {
     assert_eq!(asked, titles.map(|t| format!("{t}{by}")));
 }
 
+/// A famous song is there hundreds of times: only those about as long as ours are asked for.
+#[tokio::test]
+async fn a_song_of_known_length_is_asked_for_by_it() {
+    let m = Mock::start(|_| ok(r#"{"count":0,"recordings":[]}"#)).await;
+    let s = source(&m);
+    for ms in [240_000, 4_000] {
+        let facts = Facts {
+            title: Some("Marea".into()),
+            artists: vec!["Burial".into()],
+            length: Some(Length::millis(ms)),
+            ..Facts::default()
+        };
+        let q = Query { kind: RecordKind::Recording, facts, tracks: Vec::new(), partial: false };
+        s.candidates(&q, 5).await.unwrap();
+    }
+    let by = r#"recording:"Marea" AND (artist:"Burial" OR artistname:"Burial")"#;
+    let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
+    assert_eq!(asked, ["[234000 TO 246000]", "[0 TO 10000]"].map(|between| format!("{by} AND dur:{between}")));
+}
+
 /// An artist known by id is found under a name in another script too; what is no id never gets into the question.
 #[tokio::test]
 async fn an_artist_is_asked_for_by_the_id_known() {

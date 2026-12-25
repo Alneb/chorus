@@ -198,7 +198,7 @@ impl Metadata {
         let (mut answers, mut asked) = (Vec::<rule::Answer>::new(), Vec::<Facts>::new());
         for reading in readings {
             let Some(ours) = reading.facts(length) else { continue };
-            let words = Facts { title: ours.title, artists: ours.artists, ..Facts::default() };
+            let words = Facts { title: ours.title, artists: ours.artists, length: ours.length, ..Facts::default() };
             if asked.contains(&words) {
                 continue;
             }

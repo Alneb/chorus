@@ -220,6 +220,8 @@ asked of a person otherwise.
 
 - A title in two scripts ("雨 - Ame"), as YouTube Music writes many, is looked for by either name: MusicBrainz has only one
   of them. A song on an album fits by one of its names too, when the lengths agree.
+- MusicBrainz has a famous song hundreds of times and answers with a hundred at most, so it is asked only for those about
+  as long as ours.
 - What an upload adds to a title, such as "(Official Video)", isn't searched for.
 - Without a length a song is never linked by its name. Once its length is learned (Bandcamp's come from the song's page),
   the song and its album are looked for again at once.

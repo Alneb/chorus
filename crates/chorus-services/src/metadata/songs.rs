@@ -31,8 +31,9 @@ use tracing::warn;
 use super::matching::{MatchReport, credited};
 use super::{AnySource, Hits, Metadata, MetadataError};
 
-/// Hits read per question (one request).
-const MAX_HITS: usize = 25;
+/// Hits read per question, in one request. All that fit have to be seen: one alone among the first may have doubles
+/// further on.
+const MAX_HITS: usize = 100;
 
 /// The most to trust an ISRC that only the catalogue or a match told: no more than the match by text that led to it.
 pub(super) const BY_CATALOGUE: f64 = 0.9;
@@ -303,6 +304,7 @@ pub(super) fn by_text(ours: &Facts) -> Facts {
         title: ours.title.clone(),
         artists: ours.artists.clone(),
         artist_mbids: ours.artist_mbids.clone(),
+        length: ours.length,
         ..Facts::default()
     }
 }
