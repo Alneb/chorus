@@ -5,6 +5,7 @@
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`by_map`]: who an artist is, by the map of music.
+//! * [`by_page`]: who an artist is, by their page on Spotify.
 //! * [`catalogue`]: which catalogue track a song is.
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`numbers`]: which place each song has on its album.
@@ -22,6 +23,9 @@ pub mod about;
 mod about_tests;
 pub mod albums;
 pub mod by_map;
+pub mod by_page;
+#[cfg(test)]
+mod by_page_tests;
 mod called;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;

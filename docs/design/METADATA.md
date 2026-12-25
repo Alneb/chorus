@@ -455,6 +455,7 @@ Every option can also be set by environment or in the settings file; see [Deploy
 | Pass | Again after |
 |---|---|
 | Matching editions | A longer wait after each miss |
+| Who an artist is, by their page | A longer wait after each miss; 100 per pass |
 | Reading linked records again | 90 days, ten per pass |
 | Texts and pictures | 30 days for a record that is asked for; a week, then longer, for "nothing found" |
 | Files without tags | A week for one nobody knows, then longer; 25 per pass |

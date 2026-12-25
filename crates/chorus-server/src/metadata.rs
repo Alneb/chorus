@@ -49,6 +49,8 @@ const UNTAGGED_PER_PASS: usize = 25;
 const GATHERED_PER_PASS: u32 = 200;
 /// Songs linked to the catalogue per pass.
 const SONGS_PER_PASS: u32 = 5_000;
+/// Artists asked about by their pages per pass: a handful of requests.
+const ARTISTS_PER_PASS: u32 = 100;
 
 /// `chorusd metadata …`.
 #[derive(Debug, clap::Subcommand)]
@@ -462,11 +464,16 @@ pub fn genres(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
-/// Link songs to the catalogue file in the background (local reads, whole library in one pass).
+/// Link songs to the catalogue file in the background (local reads, whole library in one pass), then the artists that
+/// it names to MusicBrainz's (one request for many).
 pub fn linking(metadata: Metadata, every: Duration) -> Job {
     Job::new("catalogue links", every, move || {
         let metadata = metadata.clone();
-        async move { Ok(metadata.link_catalogue(SONGS_PER_PASS).await?.asked == SONGS_PER_PASS) }
+        async move {
+            let songs = metadata.link_catalogue(SONGS_PER_PASS).await?;
+            let artists = metadata.artists_by_page(ARTISTS_PER_PASS).await?;
+            Ok(songs.asked == SONGS_PER_PASS || artists.is_full(ARTISTS_PER_PASS))
+        }
     })
 }
 

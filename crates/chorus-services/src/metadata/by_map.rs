@@ -26,7 +26,7 @@ fn cores<'a>(titles: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
 }
 
 /// What a file without an artist is filed under. A band is called so too.
-const NOBODY: [&str; 2] = ["unknown artist", "unknown"];
+pub(super) const NOBODY: [&str; 2] = ["unknown artist", "unknown"];
 
 /// The one of `called` with a song of `ours`, and how many; none when two have one, or when it isn't the best known
 /// of the name (the first) and has less than half of our songs.

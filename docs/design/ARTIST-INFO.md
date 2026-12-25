@@ -18,6 +18,9 @@ says of it. It stays a guess: it never joins two artists, and a real match repla
 With the [map of music](RADIO.md#the-map-of-music), an artist without a match is also recognised by it: one artist there
 has that name, and one of their best known songs is here by the same artist. When the map has a better known artist of that name, half of the songs here have to be theirs. That is a real match, which can be undone.
 
+With the [catalogue file](CATALOGUE.md), such an artist is also recognised by their Spotify page: the file names it for a song
+of theirs, and MusicBrainz says whose it is, many in one request. A refused match stays refused.
+
 An artist that MusicBrainz doesn't identify is looked for on Wikidata by exact name, and taken only when one of up to
 three of their album titles in your library is by that artist and by no other of the name.
 

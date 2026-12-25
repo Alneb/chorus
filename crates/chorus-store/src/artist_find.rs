@@ -27,6 +27,18 @@ pub struct UnknownArtist {
     pub songs: Vec<String>,
 }
 
+/// An artist without a MusicBrainz id who has songs at another source, to learn there who they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistOfSongs {
+    pub artist: Id<Artist>,
+    /// The key to remember MusicBrainz's answer about them by ([`WriteTx::put_lookup`]).
+    pub question: String,
+    /// Every name known for them.
+    pub names: Vec<String>,
+    /// The source's ids of some songs that credit them, those found by an ISRC first.
+    pub songs: Vec<String>,
+}
+
 /// An artist's name and the one MusicBrainz id a listen of theirs came with.
 type HeardAs = (i64, String, String, String);
 
@@ -56,7 +68,47 @@ impl Store {
             })
             .collect()
     }
+
+    /// Artists that nothing but a guess says who they are at MusicBrainz, with songs linked at `source`: those whom
+    /// MusicBrainz wasn't asked about by them, or not for a while.
+    pub async fn artists_with_songs_at(&self, source: Source, limit: u32) -> Result<Vec<ArtistOfSongs>> {
+        let rows: Vec<(i64, String, String, String)> = sqlx::query_as(WITH_SONGS_AT)
+            .bind(source.as_str())
+            .bind(crate::now().0)
+            .bind(i64::from(limit))
+            .fetch_all(self.reader())
+            .await?;
+        let read = |column, list: String| serde_json::from_str(&list).map_err(|_| corrupt("artist", column, list));
+        rows.into_iter()
+            .map(|(id, question, names, songs)| {
+                let (names, songs) = (read("names", names)?, read("songs", songs)?);
+                Ok(ArtistOfSongs { artist: Id::from_raw(id), question, names, songs })
+            })
+            .collect()
+    }
 }
+
+/// `+`: a song's few links, not every link of the source.
+const WITH_SONGS_AT: &str = "
+    SELECT * FROM (
+        SELECT a.id, 'artist-page:' || a.uuid AS question,
+               (SELECT json_group_array(n.text) FROM artist_alias n
+                 WHERE n.artist_id = a.id AND n.kind IN ('name', 'credited_as')) AS names,
+               (SELECT json_group_array(s.external_id) FROM (
+                  SELECT l.external_id FROM artist_credit_part p
+                    JOIN recording r ON r.credit_id = p.credit_id
+                    JOIN source_link l ON l.recording_id = r.id
+                     AND +l.source = ?1 AND l.kind = 'track' AND l.state = 'linked'
+                   WHERE p.artist_id = a.id
+                   ORDER BY l.method = 'isrc' DESC, l.id LIMIT 3) s) AS songs
+          FROM artist a
+         WHERE a.mbid IS NULL AND a.hidden = 0
+           AND NOT EXISTS (SELECT 1 FROM source_link m WHERE m.artist_id = a.id AND m.source = 'musicbrainz'
+                              AND m.state = 'linked' AND m.method <> 'text')
+           AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = 'musicbrainz'
+                              AND c.query_key = 'artist-page:' || a.uuid AND c.outcome = 'not_found' AND c.check_again_at > ?2)
+         ORDER BY a.id)
+     WHERE songs <> '[]' LIMIT ?3";
 
 impl WriteTx {
     /// A firm link names the artist at `source`: one that was a guess (by name, or from the listens) goes with
