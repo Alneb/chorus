@@ -110,7 +110,7 @@ private fun Room(d: Downloads, status: Status) {
       Text(status.waits()?.let { "$it: $got of $all songs are here" } ?: "Downloading: $got of $all songs", style = Type.strong)
       LinearProgressIndicator({ got.toFloat() / all }, Modifier.fillMaxWidth(), color = colours.accent, trackColor = colours.hover)
       // The phone is full, or a song stopped halfway: what is wrong stands in the first line.
-      if (d.problem != null && status.waits() == null) Quiet("Try again", onClick = model::retryDownloads)
+      if (d.problem != null && (status.waits() == null || status.full)) Quiet("Try again", onClick = model::retryDownloads)
     }
     if (d.songs > 0u) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Fill("Shuffle what is here", glyph = Glyph.SHUFFLE) { model.play(Place.Here, null, true) }

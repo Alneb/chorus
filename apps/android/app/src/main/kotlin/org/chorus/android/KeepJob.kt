@@ -39,7 +39,7 @@ class KeepJob : JobService() {
             // A process started for this has to read first what is missing.
             delay(if (seen) 2_000 else 20_000)
             end(params, again = false)
-          } else if (status.reached != Reached.HERE) {
+          } else if (status.waits() != null) {
             delay(AWAY_AT_MOST_MS)
             end(params, again = true)
           } else {
@@ -84,7 +84,7 @@ class KeepJob : JobService() {
   companion object {
     private const val NOTIFICATION = 2
     private const val JOB = 1
-    /** Without the server for this long, Android is asked to try again later. */
+    /** Without the server, or room on the phone, for this long, Android is asked to try again later. */
     private const val AWAY_AT_MOST_MS = 60_000L
     /** So long without one more song (a full phone, a file the server can't read): the phone may sleep meanwhile. */
     private const val STUCK_AT_MOST_MS = 10 * 60_000L
@@ -108,7 +108,7 @@ class KeepJob : JobService() {
 
 /** What downloads wait for; `null`: nothing. */
 fun Status.waits(): String? = when (reached) {
-  Reached.HERE -> null
+  Reached.HERE -> if (full) "Waiting for room on this phone" else null
   Reached.NO_NETWORK -> "Waiting for a network"
   Reached.NO_ANSWER -> "Waiting for your server"
   Reached.LOGIN_PAGE -> "Waiting: a login page is in the way"

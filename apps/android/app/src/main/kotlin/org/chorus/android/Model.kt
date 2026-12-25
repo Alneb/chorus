@@ -123,7 +123,7 @@ class Model(private val context: Context) : Listener {
   val entry: StateFlow<Entry> = _entry
   private val _player = MutableStateFlow(Heard(QUIET, 0))
   val player: StateFlow<Heard> = _player
-  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u, 0u))
+  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u, 0u, false))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   /** The whole library, as "All" lists it. */

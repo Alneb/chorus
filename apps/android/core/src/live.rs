@@ -457,6 +457,7 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
         left: count(offline.left),
         wanted: count(offline.wanted),
         failed: count(offline.failed.len()),
+        full: offline.full,
     }
 }
 

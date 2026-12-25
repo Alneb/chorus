@@ -593,11 +593,13 @@ impl Worker {
             let now = (bytes, waiting, self.running.len(), left, wanted);
             let moved = now != (v.bytes, v.waiting, v.downloading, v.left, v.wanted)
                 || v.problem != self.problem
+                || v.full != self.full
                 || v.kept != kept
                 || v.failed != failed;
             (v.kept, v.loose_bytes, v.failed) = (kept, loose, failed);
             (v.bytes, v.waiting, v.downloading, v.left, v.wanted) = now;
             v.problem.clone_from(&self.problem);
+            v.full = self.full;
             !same || moved
         });
     }
