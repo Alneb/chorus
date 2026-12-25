@@ -359,7 +359,7 @@ impl Shelf {
     pub fn newest(&self, n: usize) -> Vec<Album> {
         let shown = self.shown();
         let mut all: Vec<_> = shown.albums(Where::All.into()).map(|a| (a.added, a.id, a.title.as_str())).collect();
-        all.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        all.sort_unstable_by_key(|(added, ..)| std::cmp::Reverse(*added));
         // Of those added at once, the title says which stay.
         if let Some(last) = n.checked_sub(1).and_then(|i| all.get(i)).map(|(added, ..)| *added) {
             all.retain(|(added, ..)| *added >= last);
