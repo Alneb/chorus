@@ -123,7 +123,12 @@ jobs:
         # relative path points outside the repo (as apps/chorus/build.sh does for Android).
         run: |
           npm --prefix ../../web run build
-          cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\",\"build\":{\"beforeBuildCommand\":\"\"}}"
+          # The AppImage's tools are downloaded at the end: a site that is busy for a minute doesn't end the release.
+          for try in 1 2 3; do
+            cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\",\"build\":{\"beforeBuildCommand\":\"\"}}" && break
+            [ "$try" = 3 ] && exit 1
+            sleep 60
+          done
       - name: Collect
         run: |
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
