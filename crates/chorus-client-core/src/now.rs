@@ -159,6 +159,8 @@ pub struct Now {
     pub duration_ms: u64,
     pub cover: Option<PathBuf>,
     pub state: State,
+    /// Playing, but its sound isn't here yet: time doesn't move it on.
+    pub waiting: bool,
     pub position_ms: u64,
     /// How fast it moves while playing.
     pub speed: Speed,
@@ -174,7 +176,7 @@ impl Now {
     /// The same but for the position, which is where time brought it.
     fn follows(&self, last: &(Self, Instant)) -> bool {
         let (last, at) = last;
-        let passed = if last.state == State::Playing { at.elapsed() } else { Duration::ZERO };
+        let passed = if last.state == State::Playing && !last.waiting { at.elapsed() } else { Duration::ZERO };
         let expected = last.position_ms + last.speed.over(u64::try_from(passed.as_millis()).unwrap_or(0));
         self.position_ms.abs_diff(expected) <= JUMP_MS
             && *self == Self { position_ms: self.position_ms, ..last.clone() }
@@ -289,6 +291,7 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
         duration_ms: length,
         cover: facts.and_then(|f| f.cover.clone()),
         state: if playing { State::Playing } else { State::Paused },
+        waiting: !away && snapshot.transport == Transport::Loading,
         position_ms: if length > 0 { at.min(length) } else { at },
         speed: speed(&snapshot, &connect),
         volume,
@@ -405,6 +408,10 @@ mod tests {
         assert!(Now { position_ms: 11_200, ..song.clone() }.follows(&told));
         assert!(!Now { position_ms: 1_000, ..song.clone() }.follows(&told), "back to the start");
         assert!(!Now { position_ms: 11_000, state: State::Paused, ..song.clone() }.follows(&told));
+        let waits = Now { waiting: true, ..song.clone() };
+        assert!(!waits.follows(&told));
+        let told_waiting = (waits.clone(), told.1);
+        assert!(waits.follows(&told_waiting), "it stands still until it sounds");
         let cover = Some(PathBuf::from("/covers/a.jpg"));
         assert!(!Now { position_ms: 11_000, cover, ..song }.follows(&told), "the cover came later");
     }
