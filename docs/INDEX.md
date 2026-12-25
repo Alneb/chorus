@@ -41,7 +41,7 @@ Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.m
 [Reading ahead](design/READ-AHEAD.md) · [Discovery and streaming](design/DISCOVERY.md) · [Search](design/SEARCH.md) ·
 [Lookups from clients](design/CLIENT-LOOKUPS.md) · [Radio](design/RADIO.md) · [Taste model](design/TASTE-MODEL.md) (planned)
 
-**Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Settings](design/SETTINGS.md) ·
+**Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Separate libraries](design/LIBRARIES.md) · [Settings](design/SETTINGS.md) ·
 [Scrobbles](design/SCROBBLES.md) · [Services and imports](design/SINKS-IMPORTS.md) · [Merging listens](design/LISTEN-MERGE.md)
 
 **Apps:** [Client core](design/CLIENT-CORE.md) · [Local copy and offline](design/MIRROR.md) · [Web](design/WEB.md) · [Android](design/ANDROID.md) ·

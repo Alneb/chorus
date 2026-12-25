@@ -8,7 +8,7 @@
     "beforeBuildCommand": "npm --prefix ../../web run build"
   },
   "app": {
-    "windows": [{ "title": "Chorus", "width": 1200, "height": 800, "minWidth": 360, "minHeight": 520, "backgroundColor": "#0c0704" }],
+    "windows": [{ "title": "Chorus", "width": 1200, "height": 800, "minWidth": 360, "minHeight": 520, "backgroundColor": "#0c0704", "dragDropEnabled": false }],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data: chorus-media: http://chorus-media.localhost; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
     }

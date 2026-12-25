@@ -13,3 +13,4 @@ mod http;
 // (one file, so the rule has one definition), run with this crate's tests too.
 #[path = "../../../chorus-api/tests/it/layers.rs"]
 mod layers;
+mod own_library;

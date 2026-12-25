@@ -362,7 +362,8 @@ answers it once. Administrators see the streams of all users.
 
 ### Owning a song
 
-A download makes a tagged file in the library. It needs the `curate` scope, because the library belongs to everybody. It
+A download makes a tagged file in the library of who asks. It needs the `curate` scope, because several people may share
+that library; a member with [a library of their own](LIBRARIES.md) needs none. It
 starts when a person asks for it. With the user setting `like_owns`, which is off by default, loving a streamed song asks
 too.
 

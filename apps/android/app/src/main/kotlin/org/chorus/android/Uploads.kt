@@ -74,7 +74,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
 
   fun clear() = _all.update { all -> all.filter { it.going } }
 
-  private fun start() = synchronized(this) {
+  private fun start(): Unit = synchronized(this) {
     UploadJob.ask(context)
     if (work?.isActive == true) return@synchronized
     work = scope.launch(Dispatchers.IO) {

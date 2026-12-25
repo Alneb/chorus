@@ -135,4 +135,35 @@ mod tests {
         std::fs::write(&file, &bytes).unwrap();
         assert!(names_a_buyer(&file).unwrap(), "at its end");
     }
+
+    #[tokio::test]
+    async fn what_another_library_has_is_copied_and_no_other_version_of_it() {
+        let (store, dir) = chorus_store::testutil::store_with_lib().await;
+        let (lib, bens) = (dir.path().join("lib"), dir.path().join("bens"));
+        let file = lib.join("Burial/Untrue/Archangel.wav");
+        crate::testutil::wav_of(&file, 9_000);
+        std::fs::create_dir_all(&bens).unwrap();
+        let root = chorus_domain::path::LibRoot::new(&lib).unwrap();
+        crate::scanner::Scanner::new(store.clone(), root).scan().await.unwrap();
+        let library = store.add_library("Ben's").await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let ann = tx.create_user(&chorus_domain::user::UserName::parse("ann").unwrap(), true).await.unwrap();
+        let ben = tx.create_user(&chorus_domain::user::UserName::parse("ben").unwrap(), false).await.unwrap();
+        tx.add_dir_of(Some(library), bens.to_str().unwrap(), "Ben").await.unwrap();
+        assert!(tx.use_library(ben, library).await.unwrap());
+        tx.commit().await.unwrap();
+        let song = store.tracks_page(1, 0).await.unwrap().remove(0).recording;
+        let found = async |user, said| {
+            let asker = store.asker(user).await.unwrap();
+            chorus_store::within(asker, elsewhere(&store, song, said)).await.unwrap_or_else(|_| panic!("asked"))
+        };
+        assert!(found(ann, Some(9_000)).await.is_none(), "it is hers");
+        assert!(found(ben, Some(200_000)).await.is_none(), "another version");
+        let theirs = found(ben, Some(9_000)).await.unwrap();
+        assert_eq!((theirs.source.as_str(), theirs.ending.as_str()), (OTHER, "wav"));
+        let part = copy(&theirs, &bens, "Archangel").await.unwrap_or_else(|_| panic!("copied"));
+        assert_eq!(std::fs::read(&part.0).unwrap(), std::fs::read(&file).unwrap());
+        drop(part);
+        assert!(file.exists(), "hers stays when his is given up");
+    }
 }
