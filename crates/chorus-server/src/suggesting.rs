@@ -169,27 +169,32 @@ async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyh
         if !recommend.is_prepared(user, SuggestionKind::Artist, now).await? {
             recommend.prepare_artists(api.ports.radio.map.as_ref(), user, now).await?;
         }
+        // Before the albums, each of whose artists waits for MusicBrainz: with that out of reach the songs came
+        // most of an hour later.
+        if !recommend.is_prepared(user, SuggestionKind::Song, now).await? {
+            // One person's refused token is no reason to skip the others.
+            tell(failing, user, songs(api, sealer, user, now).await, now);
+        }
         if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
             recommend.prepare_albums(&whole, user, now).await?;
         }
-        if recommend.is_prepared(user, SuggestionKind::Song, now).await? {
-            continue;
-        }
-        // One person's refused token is no reason to skip the others.
-        let result = songs(api, sealer, user, now).await;
-        let mut failing = failing.lock().unwrap_or_else(PoisonError::into_inner);
-        match result {
-            Ok(()) => failing.cleared(user),
-            Err(e) => match failing.failed(user, class_of(&e), now) {
-                Say::Quietly => {
-                    info!(user = user.raw(), error = %e, "no songs to try from ListenBrainz yet; trying again later");
-                }
-                Say::Warn => warn!(user = user.raw(), error = %e, "no songs to try from ListenBrainz"),
-            },
-        }
     }
     Ok(())
+}
+
+/// Log how a person's songs went.
+fn tell(failing: &Mutex<Failing>, user: UserId, result: anyhow::Result<()>, now: UnixMs) {
+    let mut failing = failing.lock().unwrap_or_else(PoisonError::into_inner);
+    match result {
+        Ok(()) => failing.cleared(user),
+        Err(e) => match failing.failed(user, class_of(&e), now) {
+            Say::Quietly => {
+                info!(user = user.raw(), error = %e, "no songs to try from ListenBrainz yet; trying again later");
+            }
+            Say::Warn => warn!(user = user.raw(), error = %e, "no songs to try from ListenBrainz"),
+        },
+    }
 }
 
 /// What a failure is, when ListenBrainz said so; `None` for anything of ours (the database).
