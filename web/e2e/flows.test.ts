@@ -624,18 +624,25 @@ void test("a person made a guest has their own places, and nothing of the librar
     await page.getByText("visitor is added.").waitFor();
     assert.equal(await page.getByText("guest, without the library").count(), 2);
   });
-  for (const on of [DESK, PHONE]) {
+  // The library's places are there for what a guest saved and loves; what only a library has is not.
+  const bars = [
+    { on: DESK, has: ["Search", "History", "Albums", "Artists", "Loved songs", "Playlists"], not: ["Home", "Discover", "Songs", "Genres", "Wanted", "Server", "Downloads"] },
+    { on: PHONE, has: ["Search", "Library", "History", "Settings"], not: ["Home", "Discover", "Server", "Downloads"] },
+  ];
+  for (const { on, has, not } of bars) {
     await flow("a guest", on, async (page) => {
       const refused: string[] = [];
       page.on("response", (r) => { if (r.status() === 403) refused.push(`${r.request().method()} ${r.url()}`); });
       const places = page.getByRole("navigation", { name: "Places" });
-      for (const name of ["Search", "Playlists", "History"]) await places.getByRole("link", { name }).first().waitFor();
-      for (const name of ["Home", "Discover", "Albums", "Library", "Server", "Downloads"]) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
+      for (const name of has) await places.getByRole("link", { name }).first().waitFor();
+      for (const name of not) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
+      await page.goto("/albums");
+      await page.getByText("Save an album with its heart").waitFor();
       // An address of the library shows Search, and asks for nothing of it.
-      for (const to of ["/albums", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
+      for (const to of ["/songs", "/artists", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
         await page.goto(to);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
-        if (["/albums", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
+        if (["/songs", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
         await page.waitForLoadState("networkidle").catch(() => undefined);
       }
       assert.deepEqual(refused, []);
