@@ -293,14 +293,14 @@ class PlaybackService : MediaBrowserService() {
     session.setMetadata(metadata.build())
     val playing = now.state == State.PLAYING
     val state = when (now.state) {
-      State.PLAYING -> PlaybackState.STATE_PLAYING
+      State.PLAYING -> if (now.waiting) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PLAYING
       State.PAUSED -> PlaybackState.STATE_PAUSED
       State.STOPPED -> PlaybackState.STATE_STOPPED
     }
     session.setPlaybackState(
       PlaybackState.Builder()
         .setActions(ACTIONS)
-        .setState(state, now.positionMs.toLong(), if (playing) now.speed.toFloat() / 100 else 0f, SystemClock.elapsedRealtime())
+        .setState(state, now.positionMs.toLong(), if (playing && !now.waiting) now.speed.toFloat() / 100 else 0f, SystemClock.elapsedRealtime())
         .build(),
     )
     if (held) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
@@ -412,7 +412,7 @@ class PlaybackService : MediaBrowserService() {
       PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
 
     private var running: PlaybackService? = null
-    var latest = Now("Chorus", "", "", 0u, null, State.STOPPED, 0u, 100u, 100u, null)
+    var latest = Now("Chorus", "", "", 0u, null, State.STOPPED, false, 0u, 100u, 100u, null)
       private set
 
     /** The session the app's own volume buttons act on. */
