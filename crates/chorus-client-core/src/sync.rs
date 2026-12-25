@@ -249,6 +249,8 @@ struct Batch {
     gone: Vec<DocKey>,
     /// Merged-away ids and their survivors.
     moved: Vec<(DocKey, DocKey)>,
+    /// When they began to be read ([`crate::writes::Sent::mark`]).
+    asked: usize,
 }
 
 impl Batch {
@@ -522,14 +524,19 @@ impl SyncEngine {
         for some in first.chunks(AT_ONCE) {
             let mut tx = self.mirror.write().await?;
             tx.put_many(some).await?;
-            crate::writes::reapply(&mut tx).await?;
+            self.on_top(batch.asked, &mut tx).await?;
             tx.commit().await?;
         }
         let mut tx = self.mirror.write().await?;
         batch.write_rest(last, &mut tx).await?;
-        // The user's unsent writes stay visible on top of what the server sent.
-        crate::writes::reapply(&mut tx).await?;
+        self.on_top(batch.asked, &mut tx).await?;
         Ok(tx)
+    }
+
+    /// The user's writes stay visible on top of what the server sent: the unsent ones, and those it took only after
+    /// it was `asked`. For the transaction that writes its answer.
+    async fn on_top(&self, asked: usize, tx: &mut MirrorTx) -> Result<(), MirrorError> {
+        crate::writes::reapply(tx, &self.mirror.sent().since(asked)).await
     }
 
     /// `changes` without those of things that are none of this account's and aren't held here either.
@@ -562,7 +569,7 @@ impl SyncEngine {
             want.extend(held.iter().map(|c| DocKey::Copies(c.recording)));
         }
         let mut done: BTreeSet<DocKey> = BTreeSet::new();
-        let mut batch = Batch::default();
+        let mut batch = Batch { asked: self.mirror.sent().mark(), ..Batch::default() };
         // Each round fetches only what is missing and was not asked for yet, so it ends.
         while !want.is_empty() {
             let keys: Vec<DocKey> = want.iter().copied().filter(|k| !done.contains(k)).collect();
@@ -669,6 +676,7 @@ impl SyncEngine {
     /// Read these documents again from the server, the person's unsent writes on top: what the mirror
     /// showed for a refused write is taken back.
     pub(crate) async fn read_again(&self, keys: Vec<DocKey>) -> Result<(), SyncError> {
+        let asked = self.mirror.sent().mark();
         let got = self.fetch_all(keys).await?;
         let mut tx = self.mirror.write().await?;
         for (key, doc) in got {
@@ -677,7 +685,7 @@ impl SyncEngine {
                 None => tx.delete(key).await?,
             }
         }
-        crate::writes::reapply(&mut tx).await?;
+        self.on_top(asked, &mut tx).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -729,13 +737,14 @@ impl SyncEngine {
             info!(?kind, ms = started.elapsed().as_millis(), "sync: snapshot kind copied");
         }
 
+        let asked = self.mirror.sent().mark();
         let own = self.fetch_own().await?;
         let mut tx = self.mirror.write().await?;
         tx.put_many(&own).await?;
         // In the same step: what the person did and the server doesn't know yet never leaves the screen.
         let from = tx.finish_snapshot().await?;
         tx.set_checked_at(crate::writes::now().0).await?;
-        crate::writes::reapply(&mut tx).await?;
+        self.on_top(asked, &mut tx).await?;
         tx.commit().await?;
         let counts = self.mirror.counts().await?;
         info!(from, ?counts, "sync: snapshot done");
@@ -752,11 +761,12 @@ impl SyncEngine {
             self.copy_kind(kind, &self.api, self.list_page).await?;
             copied += 1;
         }
+        let asked = self.mirror.sent().mark();
         let own = if which[5] { self.fetch_own().await? } else { Vec::new() };
         copied += u32::from(which[5]);
         let mut tx = self.mirror.write().await?;
         tx.put_many(&own).await?;
-        crate::writes::reapply(&mut tx).await?;
+        self.on_top(asked, &mut tx).await?;
         tx.set_shape(now.shape, now.shapes).await?;
         tx.commit().await?;
         Ok(copied)

@@ -29,6 +29,9 @@ use tracing::{info, warn};
 
 mod asked;
 mod playlists;
+mod sent;
+
+pub(crate) use sent::Sent;
 
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
@@ -166,7 +169,7 @@ impl Op {
     }
 
     /// The documents it changes in the mirror.
-    fn changes(&self) -> Vec<DocKey> {
+    pub(crate) fn changes(&self) -> Vec<DocKey> {
         match self.subject() {
             Subject::Like(_) => vec![DocKey::Likes],
             Subject::Star(_) => vec![DocKey::Stars],
@@ -294,9 +297,13 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
     }
 }
 
-/// The ops still waiting, oldest first, applied again (after a sync wrote the server's answers). One this
-/// version can't read shows nothing; [`Writes::flush`] sets it aside.
-pub async fn reapply(tx: &mut MirrorTx) -> Result<(), MirrorError> {
+/// The person's writes again, oldest first, after the server's answers were written: those it took after it was
+/// asked for these answers (`taken`), then those still waiting. One this version can't read shows nothing;
+/// [`Writes::flush`] sets it aside.
+pub(crate) async fn reapply(tx: &mut MirrorTx, taken: &[(Op, UnixMs)]) -> Result<(), MirrorError> {
+    for (op, at) in taken {
+        apply(tx, op, *at).await?;
+    }
     let rows = sqlx::query("SELECT op, created_at FROM write_outbox ORDER BY seq").fetch_all(tx.conn()).await?;
     for r in rows {
         if let Ok(op) = op_of(r.try_get(0)?) {
@@ -423,12 +430,12 @@ impl Writes {
         let mut report = FlushReport::default();
         let (mut last, mut failing, mut in_a_row) = (i64::MIN, Vec::new(), 0);
         loop {
-            let next: Option<(i64, String)> =
-                sqlx::query_as("SELECT seq, op FROM write_outbox WHERE seq > ? ORDER BY seq LIMIT 1")
+            let next: Option<(i64, String, i64)> =
+                sqlx::query_as("SELECT seq, op, created_at FROM write_outbox WHERE seq > ? ORDER BY seq LIMIT 1")
                     .bind(last)
                     .fetch_optional(self.mirror.pool())
                     .await?;
-            let Some((seq, json)) = next else { break };
+            let Some((seq, json, at)) = next else { break };
             last = seq;
             let op = match op_of(&json) {
                 Ok(op) => op,
@@ -444,10 +451,7 @@ impl Writes {
             let failed = match op.send(api).await {
                 // Taken, by a server that says more about it than this version understands.
                 Ok(()) | Err(Failure::Unknown(_)) => {
-                    sqlx::query("DELETE FROM write_outbox WHERE seq = ?")
-                        .bind(seq)
-                        .execute(&*self.mirror.writing().await)
-                        .await?;
+                    self.taken(seq, op, UnixMs(at)).await?;
                     report.sent += 1;
                     in_a_row = 0;
                     continue;
@@ -485,6 +489,15 @@ impl Writes {
         }
         report.left = self.counts().await?.0;
         Ok(report)
+    }
+
+    /// The server took op `seq`: it waits no longer.
+    async fn taken(&self, seq: i64, op: Op, at: UnixMs) -> Result<(), MirrorError> {
+        let turn = self.mirror.writing().await;
+        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(&*turn).await?;
+        // Before anybody else may write: an answer of before is put in place either with it waiting, or knowing of it.
+        self.mirror.sent().note(op, at);
+        Ok(())
     }
 
     /// Forget playlist `id` and all that waits for it, if it waits to be made itself: the server never heard of it.

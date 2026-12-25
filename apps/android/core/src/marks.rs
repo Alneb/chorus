@@ -9,7 +9,7 @@ use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::per_user::TargetRef;
 
-use crate::app::{Chorus, recording};
+use crate::app::{Chorus, recording_of};
 use crate::live::Live;
 use crate::shelf::pin;
 use crate::views::{Place, Trouble};
@@ -20,26 +20,32 @@ impl Chorus {
     pub async fn hate(self: Arc<Self>, song: String, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
-        let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
-        self.on_core(send(live, Op::Like { recording, feeling: on.then_some(Feeling::Hate) })).await
+        self.on_core(async move {
+            let recording = recording_of(&live, track).await?;
+            send(live, Op::Like { recording, feeling: on.then_some(Feeling::Hate) }).await
+        })
+        .await
     }
 
     /// Stars for a song, an album or an artist; 0 takes them away.
     pub async fn rate(self: Arc<Self>, place: Place, stars: u8) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let target = target(&live, &place)?;
         let stars =
             if stars == 0 { None } else { Some(Stars::new(stars).ok_or_else(|| Trouble::of("1 to 5 stars."))?) };
-        self.on_core(send(live, Op::Rate { target, stars })).await
+        self.on_core(async move {
+            let target = target(&live, &place).await?;
+            send(live, Op::Rate { target, stars }).await
+        })
+        .await
     }
 
     /// Star an album or an artist.
     pub async fn star(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let target = match target(&live, &place)? {
-            TargetRef::ReleaseGroup(g) => StarTarget::ReleaseGroup(g),
-            TargetRef::Artist(a) => StarTarget::Artist(a),
-            TargetRef::Recording(_) => return Err(Trouble::of("Only albums and artists are starred.")),
+        let target = match pin(&place) {
+            Some(Pin::Album(id)) => StarTarget::ReleaseGroup(id),
+            Some(Pin::Artist(id)) => StarTarget::Artist(id),
+            _ => return Err(Trouble::of("Only albums and artists are starred.")),
         };
         self.on_core(send(live, Op::Star { target, on })).await
     }
@@ -47,15 +53,18 @@ impl Chorus {
     /// Keep a song, an album or an artist out of shuffle and radio, or let it back in.
     pub async fn hide(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let target = target(&live, &place)?;
-        self.on_core(send(live, Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on })).await
+        self.on_core(async move {
+            let target = target(&live, &place).await?;
+            send(live, Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }).await
+        })
+        .await
     }
 
     /// Hate an artist, or take it back: never suggested, and out of shuffles, mixes and radios. Picked on
     /// purpose they still play.
     pub async fn refuse(self: Arc<Self>, artist: String, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let target = target(&live, &Place::Artist { id: artist })?;
+        let target = TargetRef::Artist(artist.parse().map_err(Trouble::of)?);
         self.on_core(async move {
             for scope in [ExclusionScope::Recommendations, ExclusionScope::ShuffleRadio] {
                 send(live.clone(), Op::Exclude { target, scope, on }).await?;
@@ -67,11 +76,9 @@ impl Chorus {
 }
 
 /// What a mark is put on.
-pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
+pub async fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
     match pin(place) {
-        Some(Pin::Track(id)) => {
-            recording(live, id).map(TargetRef::Recording).ok_or_else(|| Trouble::of("This song isn’t known here yet."))
-        }
+        Some(Pin::Track(id)) => recording_of(live, id).await.map(TargetRef::Recording),
         Some(Pin::Album(id)) => Ok(TargetRef::ReleaseGroup(id)),
         Some(Pin::Artist(id)) => Ok(TargetRef::Artist(id)),
         Some(Pin::Playlist(_) | Pin::Loved) | None => Err(Trouble::of("That can't be marked.")),

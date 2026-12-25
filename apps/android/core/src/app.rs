@@ -325,7 +325,7 @@ impl Chorus {
         let live = self.signed_in()?;
         let track: TrackUid = song.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let recording = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
+            let recording = recording_of(&live, track).await?;
             // Shown with the press; what is written after it says the same.
             live.mark(|s| {
                 let loved = Arc::make_mut(&mut s.loved);
@@ -588,6 +588,20 @@ pub(crate) fn recording(live: &Live, track: TrackUid) -> Option<RecordingUid> {
     let shelf = live.shelf();
     let here = shelf.library.track(track).map(|t| t.recording);
     here.or_else(|| shelf.strangers.get(&track).map(|t| t.recording))
+}
+
+/// [`recording`], asked of the server for a song this phone was not told of yet.
+pub(crate) async fn recording_of(live: &Live, track: TrackUid) -> Result<RecordingUid, Trouble> {
+    if let Some(known) = recording(live, track) {
+        return Ok(known);
+    }
+    live.learn(vec![track]).await;
+    let why = if live.away() {
+        "This song isn’t on this phone yet, and the server can’t be reached."
+    } else {
+        "The server didn’t say which song this is. Try again in a moment."
+    };
+    recording(live, track).ok_or_else(|| Trouble::of(why))
 }
 
 /// Where the tapped row is in `tracks` now.

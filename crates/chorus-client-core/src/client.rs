@@ -5,6 +5,8 @@
 //! UI how current its mirrored reads are. The desktop app's Tauri commands call this; the TUI
 //! and Android use it the same way.
 
+use std::time::Duration;
+
 use chorus_domain::id::PlaylistUid;
 use chorus_domain::time::UnixMs;
 
@@ -12,6 +14,9 @@ use crate::api::{Admission, Api};
 use crate::mirror::{Mirror, MirrorError};
 use crate::sync::{PassReport, SnapshotProgress, SyncEngine, SyncError};
 use crate::writes::{FlushReport, Op, Writes};
+
+/// How long [`Client::write_and_see`] waits for how the server has it now: what was written shows without.
+const SEE: Duration = Duration::from_secs(3);
 
 /// How current the mirrored reads are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +82,21 @@ impl Client {
         self.send_writes().await.map_err(|e| e.to_string())?;
         // Not from that report: a sync at the same moment may have been the one to send it.
         self.writes.why_refused(seq).await.map_err(|e| e.to_string())?.map_or(Ok(()), Err)
+    }
+
+    /// [`Self::write_or_why`], and what it changed is read from the server at once, whole: a song just added comes with
+    /// its name and what plays it, where the log would tell of it only after all that changed before.
+    pub async fn write_and_see(&self, op: Op) -> Result<(), String> {
+        let changed = op.changes();
+        self.write_or_why(op).await?;
+        if self.api.line().away().is_none() {
+            match tokio::time::timeout(SEE, self.engine.read_again(changed)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::warn!(error = %e, "a change taken by the server is read again later"),
+                Err(_) => tracing::warn!("a change taken by the server is read again later: no answer in time"),
+            }
+        }
+        Ok(())
     }
 
     /// Send the queue; what a refused write had changed here is read again from the server.

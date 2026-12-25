@@ -182,6 +182,8 @@ A change that is safe to send twice goes through the outbox. These are the opera
   each page of a sync, so a fetched document never hides a change that wasn't sent.
 - **Ids are made on the device** for new playlists and entries, and the server keeps them.
 - **Sent in order,** by one sender at a time. A sync sends the outbox before it fetches.
+- **What the server took lately** is kept in memory (`writes::Sent`) and applied once more over any answer that was asked for before: a page of changes takes seconds to read, and what it holds of a playlist or the hearts is older than what was done meanwhile.
+- **A playlist just changed** is read from the server at once (`Client::write_and_see`): the log would tell of it only after all that changed before.
 - **Refused changes** go to `write_outbox_refused` with the reason, and what they touched is fetched again. The person hears of each once (`Writes::why_refused` with the press, `Writes::untold` after a sync).
 - **An error of the server (500)** holds back the later changes about the same thing; the others go on. After three such
   errors in a row all wait, because the server itself seems broken. A change that failed five times over at least a day

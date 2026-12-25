@@ -150,7 +150,7 @@ impl Chorus {
                 let now = client.api().my_settings().await.map_err(Trouble::of)?;
                 account_settings::change(client, &patch(now, to)?).await.map_err(Trouble::of)?;
                 crate::playlists::pulled(&live).await;
-                live.playlists_changed().await;
+                live.library_changed().await;
             }
             settings(&live).await
         })

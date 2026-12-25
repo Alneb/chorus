@@ -103,7 +103,8 @@ enum Then {
     /// Only know it.
     Look,
     /// Play or load its current entry from `at`, if it is still our turn `epoch`. `reads`: how often it was read for this.
-    Start { epoch: Epoch, at: Position, play: bool, reads: u8 },
+    /// `plays`: what the other device had on when it handed over; what we say of ourselves soon takes its place.
+    Start { epoch: Epoch, at: Position, play: bool, reads: u8, plays: Option<EntryId> },
     /// Play its current entry, if we are still on the connection numbered `on`: another device may play by the time
     /// there is a next one.
     Play { on: u32 },
@@ -587,16 +588,14 @@ impl Link {
     /// Carry out a `start`: at once when our queue already stands on the song, else after reading
     /// the server's.
     async fn start(&mut self, epoch: Epoch, at: Position, play: bool) -> Result<(), Gone> {
-        let known = {
-            let current = self.parts.snapshots.borrow().queue.current();
-            current.is_some() && current == self.view.borrow().player.entry
-        };
+        let plays = self.view.borrow().player.entry;
+        let known = plays.is_some() && plays == self.parts.snapshots.borrow().queue.current();
         self.player(Command::OtherPlayer(false)).await?;
         if known {
             self.fetch(Then::Look);
             return self.player(Command::TakeOver { at, play }).await;
         }
-        self.fetch(Then::Start { epoch, at, play, reads: 1 });
+        self.fetch(Then::Start { epoch, at, play, reads: 1, plays });
         Ok(())
     }
 

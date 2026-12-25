@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.Remedy
 import org.chorus.android.said
+import uniffi.chorus.Added
 import uniffi.chorus.Folder
 import uniffi.chorus.Place
 import uniffi.chorus.Playlist
@@ -16,8 +17,9 @@ import uniffi.chorus.Trouble
 
 /** `within`: the folder it goes into; it is made all the same when it can't be put there. */
 fun Model.makePlaylist(name: String, with: Place?, within: Folder? = null, made: (String) -> Unit = {}) = attempt {
-  val id = core.makePlaylist(name, with)
-  said.value = within?.let { putIn(id, name, it) } ?: "Made $name"
+  val new = core.makePlaylist(name, with)
+  val id = new.playlist
+  said.value = (within?.let { putIn(id, name, it) } ?: "Made $name") + new.leftOut()
   withContext(Dispatchers.Main) { made(id) }
 }
 
@@ -43,7 +45,13 @@ private suspend fun Model.putIn(id: String, name: String, folder: Folder): Strin
 
 fun Model.addTo(playlist: Playlist, place: Place) = attempt {
   val added = core.addToPlaylist(playlist.id, place)
-  backTaking("Added to ${playlist.name}") { attempt { core.takeOut(playlist.id, added) } }
+  backTaking("Added to ${playlist.name}" + added.leftOut()) { attempt { core.takeOut(playlist.id, added.entries) } }
+}
+
+private fun Added.leftOut() = when (unknown) {
+  0u -> ""
+  1u -> ", without 1 song the server doesn’t name now"
+  else -> ", without $unknown songs the server doesn’t name now"
 }
 
 /** Not twice by mistake; twice when asked. */

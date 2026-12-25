@@ -101,7 +101,7 @@ impl Chorus {
             let all = live.session.client.api().playlist(id).await.map_err(Trouble::of)?.entries;
             entries.extend(all.iter().map(|e| e.id).filter(|e| !p.places.contains(e)));
             let op = Op::MoveEntries { playlist: id, entries, before: None };
-            live.session.client.write_or_why(op).await.map_err(Trouble::of)?;
+            live.session.client.write_and_see(op).await.map_err(Trouble::of)?;
             choose(&live, id, Choice::default_of(ListKind::Playlist));
             live.playlists_changed().await;
             Ok(())

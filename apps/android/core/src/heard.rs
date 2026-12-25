@@ -13,7 +13,7 @@ use chorus_wire::playlists::EntryLookup;
 use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDelivery, ListenDto, ListenRecap, StatsStep};
 use chorus_wire::song::SongIs;
 
-use crate::app::{Chorus, recording};
+use crate::app::{Chorus, recording_of};
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::steer::{self, Ask};
@@ -76,8 +76,8 @@ impl Chorus {
             let api = live.session.client.api();
             let said = match place {
                 Place::Song { id } => {
-                    let song = recording(&live, id.parse().map_err(Trouble::of)?);
-                    api.song_played(song.ok_or_else(|| Trouble::of("This song isn’t known here yet."))?).await
+                    let song = recording_of(&live, id.parse().map_err(Trouble::of)?).await?;
+                    api.song_played(song).await
                 }
                 Place::Artist { id } => api.artist_played(id.parse().map_err(Trouble::of)?).await,
                 _ => return Err(Trouble::of("Plays are counted by song and artist.")),

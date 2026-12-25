@@ -576,6 +576,19 @@ def a_folder(p: Phone) -> None:
     p.type("Name", "Morning walk")
     p.tap("Make it")
     p.see("More about Morning walk")
+    # Made empty first, then filled from a song's own menu.
+    album(p, "First Light")
+    p.tap("More about Signal")
+    p.scroll_tap("Add to a playlist")
+    p.tap("Morning walk")
+    p.see("Added to Morning walk")
+    home(p)
+    library(p)
+    p.tap("Playlists")
+    p.tap("Walks")
+    p.tap("Morning walk")
+    p.see("More about Signal")
+    look(p, "playlist-filled")
 
 
 @step

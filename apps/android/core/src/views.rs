@@ -150,6 +150,16 @@ pub struct Artist {
     pub letter: String,
 }
 
+/// What adding songs to a playlist came to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Added {
+    pub playlist: String,
+    /// The new entries, to take them out again.
+    pub entries: Vec<String>,
+    /// Songs left out: neither this phone nor the server could say which they are.
+    pub unknown: u32,
+}
+
 /// A playlist songs can be added to.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Taker {

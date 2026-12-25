@@ -146,13 +146,19 @@ impl Library {
         let (groups, editions, artists, likes, marks) =
             tokio::try_join!(groups, editions, artists, likes(mirror), marks(mirror))?;
         let mut c = Self { likes, marks, ..Self::build(&groups, &editions, &artists) };
-        let came;
-        (c.playlists, c.folders, came) = lists::playlists(mirror, &c.by_recording).await?;
-        // A best guess may be a song the library has no album of.
-        for t in &came {
-            c.note(t);
-        }
+        c.read_playlists(mirror).await?;
         Ok(c)
+    }
+
+    /// The playlists and folders again: after a change of one, without reading the rest.
+    pub async fn read_playlists(&mut self, mirror: &Mirror) -> Result<(), MirrorError> {
+        let came;
+        (self.playlists, self.folders, came) = lists::playlists(mirror, &self.by_recording).await?;
+        // One may hold a song the library has no album of.
+        for t in &came {
+            self.note(t);
+        }
+        Ok(())
     }
 
     /// The pure part of [`Self::load`] (tested without a database).

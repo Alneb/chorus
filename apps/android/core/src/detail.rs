@@ -9,7 +9,7 @@ use chorus_domain::id::{ArtistUid, RecordingUid};
 use chorus_domain::stream_match::Kin;
 use chorus_wire::catalog::OtherVersion;
 
-use crate::app::{Chorus, recording};
+use crate::app::{Chorus, recording_of};
 use crate::beyond::{Listed, offered};
 use crate::live::Live;
 use crate::shelf::{Shelf, capital};
@@ -92,7 +92,7 @@ pub struct Elsewhere {
 impl Chorus {
     /// From this phone's copy of the library, so without the server too.
     pub async fn details(self: Arc<Self>, song: String) -> Result<Details, Trouble> {
-        let (live, id) = self.recorded(&song)?;
+        let (live, id) = self.recorded(&song).await?;
         self.on_core(async move {
             song_page(live.session.client.reads(), id).await.map(|p| of(&live.shelf(), p)).map_err(Trouble::of)
         })
@@ -101,7 +101,7 @@ impl Chorus {
 
     /// What another app is told of a song: its name, who it is by, and where anybody can hear it, when it streams.
     pub async fn told(self: Arc<Self>, song: String) -> Result<String, Trouble> {
-        let (live, id) = self.recorded(&song)?;
+        let (live, id) = self.recorded(&song).await?;
         self.on_core(async move {
             song_page(live.session.client.reads(), id).await.map(|p| told_of(&p)).map_err(Trouble::of)
         })
@@ -110,7 +110,7 @@ impl Chorus {
 
     /// Play this copy of a song from now on; `None`: the best one, as chorus sees it.
     pub async fn choose_copy(self: Arc<Self>, song: String, copy: Option<String>) -> Result<Details, Trouble> {
-        let (live, id) = self.recorded(&song)?;
+        let (live, id) = self.recorded(&song).await?;
         let copy = copy.map(|c| c.parse()).transpose().map_err(Trouble::of)?;
         self.on_core(async move {
             details::pin_copy(&live.session.client, id, None, copy)
@@ -123,7 +123,7 @@ impl Chorus {
 
     /// A song at the stream providers: itself, its other versions and its covers.
     pub async fn versions(self: Arc<Self>, song: String) -> Result<Elsewhere, Trouble> {
-        let (live, id) = self.recorded(&song)?;
+        let (live, id) = self.recorded(&song).await?;
         self.on_core(async move {
             let list = live.session.client.api().recording_versions(id).await.map_err(Trouble::of)?;
             let of = |kin: Kin| {
@@ -139,11 +139,14 @@ impl Chorus {
 }
 
 impl Chorus {
-    pub(crate) fn recorded(&self, song: &str) -> Result<(Live, RecordingUid), Trouble> {
+    pub(crate) async fn recorded(&self, song: &str) -> Result<(Live, RecordingUid), Trouble> {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
-        let id = recording(&live, track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))?;
-        Ok((live, id))
+        self.on_core(async move {
+            let id = recording_of(&live, track).await?;
+            Ok((live, id))
+        })
+        .await
     }
 }
 

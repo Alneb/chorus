@@ -17,7 +17,7 @@ use crate::views::{Place, Trouble};
 impl Chorus {
     /// Each person once with everything they did; empty when nothing is known.
     pub async fn took_part(self: Arc<Self>, song: String) -> Result<Vec<Did>, Trouble> {
-        let (live, id) = self.recorded(&song)?;
+        let (live, id) = self.recorded(&song).await?;
         self.on_core(async move {
             let client = &live.session.client;
             let page = client.reads().recording(id).await.map_err(Trouble::of)?;

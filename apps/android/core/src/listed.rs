@@ -40,6 +40,7 @@ impl Chorus {
         self.on_core(async move {
             let how = How::read(&play)?;
             let track = how.track(&live, false).await?;
+            crate::app::recording_of(&live, track).await?;
             live.shelf().song(track).ok_or_else(|| Trouble::of("This song isn’t known here yet."))
         })
         .await

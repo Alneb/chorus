@@ -3,37 +3,40 @@
 use std::sync::Arc;
 
 use chorus_client_core::writes::{Op, playlist_name};
-use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
+use chorus_domain::id::{PlaylistUid, RecordingUid};
 
-use crate::app::{Chorus, recording};
+use crate::app::{Chorus, recording, recording_of};
 use crate::live::Live;
-use crate::views::{Place, Trouble};
+use crate::shelf::count;
+use crate::views::{Added, Place, Trouble};
 
 #[uniffi::export]
 impl Chorus {
-    /// A new playlist, with the songs of `with` in it; its id.
-    pub async fn make_playlist(self: Arc<Self>, name: String, with: Option<Place>) -> Result<String, Trouble> {
+    /// A new playlist, with the songs of `with` in it. None is made when none of them can be had.
+    pub async fn make_playlist(self: Arc<Self>, name: String, with: Option<Place>) -> Result<Added, Trouble> {
         let live = self.signed_in()?;
         let (made, op) = Op::create_playlist(playlist_name(&name).map_err(Trouble::of)?);
         self.on_core(async move {
-            change(&live, op).await?;
-            if let Some(place) = with {
-                add(&live, made, &place).await?;
+            let songs = match with {
+                Some(place) => Some(songs(&live, &place).await?),
+                None => None,
+            };
+            changed(&live, op).await?;
+            match songs {
+                Some(songs) => add(&live, made, songs).await,
+                None => Ok(Added { playlist: made.to_string(), entries: Vec::new(), unknown: 0 }),
             }
-            live.playlists_changed().await;
-            Ok(made.to_string())
         })
         .await
     }
 
-    /// The songs of `place`, at the end of `playlist`; their entries there, to take them out again.
-    pub async fn add_to_playlist(self: Arc<Self>, playlist: String, place: Place) -> Result<Vec<String>, Trouble> {
+    /// The songs of `place`, at the end of `playlist`.
+    pub async fn add_to_playlist(self: Arc<Self>, playlist: String, place: Place) -> Result<Added, Trouble> {
         let live = self.signed_in()?;
         let playlist = playlist.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let added = add(&live, playlist, &place).await?;
-            live.playlists_changed().await;
-            Ok(added.iter().map(ToString::to_string).collect())
+            let songs = songs(&live, &place).await?;
+            add(&live, playlist, songs).await
         })
         .await
     }
@@ -82,26 +85,35 @@ impl Chorus {
     }
 }
 
-async fn add(live: &Live, playlist: PlaylistUid, place: &Place) -> Result<Vec<PlaylistEntryUid>, Trouble> {
+/// The songs of `place`, asked of the server where this phone was not told of them, and how many stay unknown.
+async fn songs(live: &Live, place: &Place) -> Result<(Vec<RecordingUid>, u32), Trouble> {
     let tracks = live.shelf().playing(place).map(|p| p.tracks).unwrap_or_default();
-    let recordings: Vec<_> = tracks.into_iter().filter_map(|t| recording(live, t)).collect();
-    if recordings.is_empty() {
-        return Err(Trouble::of("There is no song here to add."));
-    }
-    let op = Op::add_entries(playlist, recordings);
-    let added = if let Op::AddEntries { ids, .. } = &op { ids.clone() } else { Vec::new() };
-    change(live, op).await?;
-    Ok(added)
+    let [only] = tracks[..] else {
+        let unknown: Vec<_> = tracks.iter().copied().filter(|t| recording(live, *t).is_none()).collect();
+        if !unknown.is_empty() {
+            live.learn(unknown).await;
+        }
+        let known: Vec<_> = tracks.iter().filter_map(|t| recording(live, *t)).collect();
+        if known.is_empty() {
+            return Err(Trouble::of("There is no song here to add."));
+        }
+        let unknown = count(tracks.len() - known.len());
+        return Ok((known, unknown));
+    };
+    Ok((vec![recording_of(live, only).await?], 0))
 }
 
-/// Made here at once, and on the server now or later.
-async fn change(live: &Live, op: Op) -> Result<(), Trouble> {
-    live.session.client.write_or_why(op).await.map_err(Trouble::of)
+async fn add(live: &Live, playlist: PlaylistUid, songs: (Vec<RecordingUid>, u32)) -> Result<Added, Trouble> {
+    let (songs, unknown) = songs;
+    let op = Op::add_entries(playlist, songs);
+    let entries = if let Op::AddEntries { ids, .. } = &op { ids.clone() } else { Vec::new() };
+    changed(live, op).await?;
+    Ok(Added { playlist: playlist.to_string(), entries: entries.iter().map(ToString::to_string).collect(), unknown })
 }
 
-/// [`change`], and the lists on the screen follow, a refused one's too.
+/// Made here at once, and on the server now or later; the lists on the screen follow, a refused one's too.
 async fn changed(live: &Live, op: Op) -> Result<(), Trouble> {
-    let done = change(live, op).await;
+    let done = live.session.client.write_and_see(op).await.map_err(Trouble::of);
     live.playlists_changed().await;
     done
 }

@@ -41,6 +41,7 @@ mod progress;
 mod salvage;
 mod search;
 
+use crate::writes::Sent;
 pub use doc::{Doc, DocKey, DocKind, unsigned};
 pub use progress::{Shapes, SyncState};
 
@@ -85,6 +86,8 @@ pub struct Mirror {
     pool: SqlitePool,
     /// Who may write now ([`Mirror::writing`]).
     turn: Arc<Mutex<()>>,
+    /// What the server took lately, for whoever writes what was read before.
+    sent: Sent,
 }
 
 /// The right to write, and the database to do it on. Held for one write or one short transaction; asking
@@ -142,7 +145,7 @@ impl Mirror {
                 opened => break opened?,
             }
         };
-        let mirror = Self { pool, turn: Arc::default() };
+        let mirror = Self { pool, turn: Arc::default(), sent: Sent::default() };
         if let Err(e) = mirror.prepare(path, server, user).await {
             // The last to close it deletes the log beside it, by its name: not that of a file made after this.
             mirror.pool.close().await;
@@ -190,6 +193,10 @@ impl Mirror {
         let mut tx = turn.begin_with("BEGIN IMMEDIATE").await?;
         let snap: i64 = sqlx::query_scalar("SELECT snap FROM sync_state WHERE id = 1").fetch_one(&mut *tx).await?;
         Ok(MirrorTx { tx, snap, _turn: turn })
+    }
+
+    pub(crate) fn sent(&self) -> &Sent {
+        &self.sent
     }
 
     /// How many documents of each kind are mirrored, by kind.

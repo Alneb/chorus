@@ -2,8 +2,13 @@
 //! mirror at once, survive a sync that brings other changes, flush in order, replay without
 //! duplicates, and end with the mirror equal to the server. A refused op is set aside.
 
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, OnceLock};
+
 use crate::support;
 use chorus_client_core::api::{Admission, Api};
+use chorus_client_core::client::Client;
 use chorus_client_core::library::Library;
 use chorus_client_core::mirror::unsigned;
 use chorus_client_core::reads::Reads;
@@ -164,6 +169,68 @@ async fn a_playlist_made_named_and_ordered_offline_reaches_the_server_as_it_was_
     assert_eq!(api.playlists().await.unwrap().playlists.len(), 2);
     engine.pass().await.unwrap();
     assert_eq!(j(&mirror.playlist(pl).await.unwrap()), j(&there));
+}
+
+/// The phone was catching up when a playlist was made: the list it had read just before was written over it, and the
+/// new one was gone from "Add to a playlist" for minutes (2026-12-25).
+#[tokio::test]
+async fn a_playlist_made_while_changes_are_read_stays_and_so_do_its_songs() {
+    let app: Arc<OnceLock<(Writes, Api, [Op; 3])>> = Arc::default();
+    let (fired, held) = (Arc::new(AtomicBool::new(false)), app.clone());
+    let once = fired.clone();
+    // The server answered with its playlists; before that answer is here, the app makes another one.
+    let hook: support::Hook = Arc::new(move |_, path: String| {
+        let (once, held) = (once.clone(), held.clone());
+        Box::pin(async move {
+            let Some((writes, api, ops)) = held.get() else { return };
+            if (path.starts_with("/api/batch") || path.starts_with("/api/playlists")) && !once.swap(true, Relaxed) {
+                for op in ops {
+                    writes.queue(op.clone()).await.unwrap();
+                }
+                assert_eq!(writes.flush(api).await.unwrap().sent, 3);
+            }
+        })
+    });
+    let server = support::start_hooked(Some(hook)).await;
+    let (api, song) = (server.api(), server.tracks[0].1);
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(api.clone(), mirror.clone());
+    engine.pass().await.unwrap();
+
+    api.create_playlist("another", None).await.unwrap();
+    let (pl, make) = Op::create_playlist("Later".to_owned());
+    let like = Op::Like { recording: song, feeling: Some(Feeling::Love) };
+    app.set((Writes::new(mirror.clone()), api.clone(), [make, Op::add_entries(pl, vec![song]), like])).unwrap();
+    engine.pass().await.unwrap();
+    assert!(fired.load(Relaxed));
+    let names = |l: chorus_wire::playlists::PlaylistList| l.playlists.into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let mut here = names(Reads::playlists(&mirror).await.unwrap());
+    here.sort();
+    assert_eq!(here, ["Later", "another"]);
+    assert_eq!(mirror.playlist(pl).await.unwrap().entries.len(), 1);
+    assert_eq!(Reads::likes(&mirror, 10).await.unwrap().len(), 1);
+
+    engine.pass().await.unwrap();
+    assert_eq!(j(&mirror.playlist(pl).await.unwrap()), j(&api.playlist(pl).await.unwrap()));
+}
+
+/// With its name and what plays it, though the log of changes was not read yet.
+#[tokio::test]
+async fn a_song_added_to_a_playlist_is_whole_at_once() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let client = Client::new(server.api(), mirror.clone());
+    client.sync().await.unwrap();
+    let mut library = Library::load(&mirror).await.unwrap();
+    let (pl, make) = Op::create_playlist("Later".to_owned());
+    client.write_and_see(make).await.unwrap();
+    client.write_and_see(Op::add_entries(pl, vec![server.tracks[0].1])).await.unwrap();
+    assert!(mirror.playlist(pl).await.unwrap().entries[0].track.is_some());
+    assert!(library.playlist(pl).is_none());
+    library.read_playlists(&mirror).await.unwrap();
+    assert_eq!(library.playlist(pl).unwrap().tracks, [server.tracks[0].0]);
 }
 
 #[tokio::test]

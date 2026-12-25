@@ -13,7 +13,7 @@ use chorus_wire::info::{InfoDto, SeriesPlaceDto};
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
 
-use crate::app::{Chorus, recording};
+use crate::app::{Chorus, recording, recording_of};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
@@ -357,8 +357,8 @@ impl Chorus {
                 Place::Artist { id } => api.artist_info(id.parse().map_err(Trouble::of)?).await,
                 Place::Song { id } => {
                     // The phone knows a song by its track; the story is its recording's.
-                    let song = recording(&live, id.parse().map_err(Trouble::of)?);
-                    api.recording_info(song.ok_or_else(|| Trouble::of("This song isn’t known here yet."))?).await
+                    let song = recording_of(&live, id.parse().map_err(Trouble::of)?).await?;
+                    api.recording_info(song).await
                 }
                 _ => return Ok(None),
             };
@@ -383,7 +383,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let saved = live.session.client.api().save_album(&at).await.map_err(Trouble::of)?;
-            live.playlists_changed().await;
+            live.library_changed().await;
             let left = usize::try_from(saved.left).unwrap_or(usize::MAX);
             Ok(match (saved.album, left) {
                 (Some(_), 0) => "Saved.".to_owned(),

@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -57,6 +58,15 @@ const JUST_CAME_MS: i64 = 10 * 60_000;
 /// A song the server downloads now, and how far it is in percent when that is known.
 type Arriving = (RecordingUid, Option<u8>);
 
+/// The library is read by several at once, and the one that began last knows most.
+#[derive(Debug, Default)]
+struct LibraryReads {
+    /// How many were begun.
+    begun: AtomicU64,
+    /// Which one is on the screen. Held while another is put there.
+    shown: tokio::sync::Mutex<u64>,
+}
+
 #[derive(Clone)]
 pub struct Live {
     pub session: Session,
@@ -72,6 +82,7 @@ pub struct Live {
     pub starts: Starts,
     /// What the server downloads now, and how far it is in percent when that is known.
     pub arriving: Arc<Mutex<Option<Arriving>>>,
+    reads: Arc<LibraryReads>,
     /// When what was played was read last.
     heard_at: Arc<tokio::sync::Mutex<Option<HeardAt>>>,
     /// The sleep timer.
@@ -103,6 +114,7 @@ impl Live {
             tasks: Arc::default(),
             starts: Starts::default(),
             arriving: Arc::default(),
+            reads: Arc::default(),
             heard_at: Arc::default(),
             rest: Rest::default(),
             files,
@@ -205,7 +217,15 @@ impl Live {
     }
 
     async fn read_library(&self) {
-        match Library::load(self.session.client.reads()).await {
+        let turn = self.reads.begun.fetch_add(1, Ordering::Relaxed) + 1;
+        let read = Library::load(self.session.client.reads()).await;
+        let mut shown = self.reads.shown.lock().await;
+        if turn < *shown {
+            // One that was begun later is on the screen already.
+            return;
+        }
+        *shown = turn;
+        match read {
             // Sorting thousands of names is work of its own, so the lock isn't held for it.
             Ok(library) => {
                 let mut shelf = self.shelf();
@@ -227,8 +247,22 @@ impl Live {
                     shelf.cover_pins();
                     *now = shelf;
                 });
+                // Reading it takes seconds: a playlist made meanwhile isn't in it.
+                self.put_playlists().await;
             }
             Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
+        }
+    }
+
+    /// The playlists as they are now into the library on the screen. For who holds [`LibraryReads::shown`].
+    async fn put_playlists(&self) {
+        let mut library = (*self.shelf().library).clone();
+        match library.read_playlists(self.session.client.reads()).await {
+            Ok(()) => self.change(|s| {
+                s.library = Arc::new(library);
+                s.cover_pins();
+            }),
+            Err(e) => tracing::warn!(error = %e, "the playlists couldn't be read"),
         }
     }
 
@@ -302,8 +336,16 @@ impl Live {
         });
     }
 
-    /// Playlists, read again after one was changed here.
+    /// Playlists, read again after one was changed here. Only they: the whole library takes seconds.
     pub async fn playlists_changed(&self) {
+        let shown = self.reads.shown.lock().await;
+        self.put_playlists().await;
+        drop(shown);
+        self.listener.news(News::Library);
+    }
+
+    /// All of it, read again after more than playlists changed.
+    pub async fn library_changed(&self) {
         self.read_library().await;
         self.listener.news(News::Library);
     }
@@ -359,7 +401,7 @@ impl Live {
     }
 
     /// Learn what songs are called that the library doesn't hold (streamed ones, or newer than the copy).
-    async fn learn(&self, tracks: Vec<TrackUid>) {
+    pub(crate) async fn learn(&self, tracks: Vec<TrackUid>) {
         let here = flat::tracks(self.session.client.reads(), &tracks).await.unwrap_or_default();
         let mut learnt: HashMap<TrackUid, TrackDto> = here.into_iter().map(|s| (s.id, s)).collect();
         let missing: Vec<_> = tracks.into_iter().filter(|t| !learnt.contains_key(t)).collect();

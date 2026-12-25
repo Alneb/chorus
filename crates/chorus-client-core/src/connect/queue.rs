@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
+use chorus_domain::queue::EntryId;
 use chorus_domain::time::Position;
-use chorus_wire::connect::Epoch;
 use chorus_wire::queue::QueueDto;
 use tracing::warn;
 
@@ -48,27 +48,24 @@ impl Link {
                 Some(at) if self.rests_elsewhere(at) => self.player(Command::StartAt { at, play: false }).await,
                 _ => Ok(()),
             },
-            Then::Start { epoch, at, play, reads } => self.start_from_queue(epoch, at, play, reads).await,
+            Then::Start { epoch, at, play, reads, plays } => {
+                if self.seat != Seat::Player(epoch) {
+                    // Taken away again while the queue was on its way: nothing to start any more.
+                    return Ok(());
+                }
+                if reads < READS && self.queue_is_late(plays) {
+                    self.fetch(Then::Start { epoch, at, play, reads: reads + 1, plays });
+                    return Ok(());
+                }
+                self.player(Command::TakeOver { at, play }).await
+            }
             Then::Play { on } if on != self.connection => Ok(()),
             Then::Play { .. } => self.play_current().await,
         }
     }
 
-    async fn start_from_queue(&self, epoch: Epoch, at: Position, play: bool, reads: u8) -> Result<(), Gone> {
-        if self.seat != Seat::Player(epoch) {
-            // Taken away again while the queue was on its way: nothing to start any more.
-            return Ok(());
-        }
-        if reads < READS && self.queue_is_late() {
-            self.fetch(Then::Start { epoch, at, play, reads: reads + 1 });
-            return Ok(());
-        }
-        self.player(Command::TakeOver { at, play }).await
-    }
-
-    /// The song that plays was put in the queue after everything we know of it (entries are numbered upwards).
-    fn queue_is_late(&self) -> bool {
-        let plays = self.view.borrow().player.entry;
+    /// The song that `plays` was put in the queue after everything we know of it (entries are numbered upwards).
+    fn queue_is_late(&self, plays: Option<EntryId>) -> bool {
         plays.is_some_and(|plays| self.parts.snapshots.borrow().queue.entries().iter().all(|e| e.id < plays))
     }
 
