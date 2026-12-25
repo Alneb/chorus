@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::library_file::LibraryFile;
 use chorus_domain::library_op::Beside;
+use chorus_domain::release::disc_folder;
 
 use super::disk::taken;
 use super::moves::{Draft, folder, name, stem, within};
@@ -71,16 +72,6 @@ fn ending(name: &str) -> &str {
 
 fn goes_along(name: &str) -> bool {
     FOLDER_FILES.contains(&ending(name).to_lowercase().as_str())
-}
-
-/// `CD1`, `Disc 2`, `disk-03`: a part of an album, not an album.
-fn is_disc(name: &str) -> bool {
-    let name = name.to_lowercase();
-    ["cd", "disc", "disk", "disco"].iter().filter_map(|w| name.strip_prefix(w)).any(|rest| {
-        let number = rest.trim_start_matches([' ', '-', '_', '.']);
-        let digits = number.chars().take_while(char::is_ascii_digit).count();
-        (1..=2).contains(&digits) && !number[digits..].starts_with(char::is_alphanumeric)
-    })
 }
 
 /// The lyrics files beside the song `own`: `song.lrc`, `song.en.lrc`, `song.txt`.
@@ -177,7 +168,7 @@ fn trip(d: &Draft, l: &Leaving) -> Option<Trip> {
 fn discs(left: &BTreeMap<PathBuf, Leaving>, drafts: &[Draft], folders: &mut Folders) -> Vec<Trip> {
     let mut by: BTreeMap<PathBuf, Vec<&Leaving>> = BTreeMap::new();
     for (from, l) in left {
-        let is_disc = from.file_name().is_some_and(|n| is_disc(&n.to_string_lossy()));
+        let is_disc = from.file_name().and_then(|n| disc_folder(&n.to_string_lossy())).is_some();
         if let Some(album) = from.parent().filter(|_| is_disc) {
             by.entry(album.to_owned()).or_default().push(l);
         }
@@ -195,7 +186,7 @@ fn discs(left: &BTreeMap<PathBuf, Leaving>, drafts: &[Draft], folders: &mut Fold
         let to: HashSet<&str> = parts.iter().flat_map(|l| l.to.iter().map(String::as_str)).collect();
         let up: HashSet<&str> = to.iter().map(|t| folder(t)).collect();
         // One folder for all the discs, or one for each in the same album folder.
-        let to = if to.len() > 1 && to.iter().all(|t| is_disc(name(t))) { up } else { to };
+        let to = if to.len() > 1 && to.iter().all(|t| disc_folder(name(t)).is_some()) { up } else { to };
         let Some(to) = to.iter().next().filter(|t| to.len() == 1 && !t.is_empty()) else { continue };
         if whole && !old.is_empty() && *to != old {
             out.push(Trip { root: d.f.at.dir().as_path().to_owned(), old, to: (*to).to_owned(), last: l.last });
@@ -255,19 +246,4 @@ fn remains_in(from: &Path, last: usize, drafts: &mut [Draft], folders: &mut Fold
     let d = &mut drafts[last];
     let before = d.note.take().map(|n| format!("{n}, {said}"));
     d.note = Some(before.unwrap_or_else(|| format!("stays in the old folder: {said}")));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_disc_folder_is_told_from_an_album() {
-        for disc in ["CD1", "cd 2", "Disc 03", "disk-1", "Disc 1 - The Beginning", "Disco 2"] {
-            assert!(is_disc(disc), "{disc}");
-        }
-        for album in ["Discovery", "CD", "Disc", "Disco 2000", "cd1990", "Discs of Tron"] {
-            assert!(!is_disc(album), "{album}");
-        }
-    }
 }

@@ -23,7 +23,8 @@ pub use chorus_domain::key::{KeyKind, NameKey, sort_key};
 pub use chorus_domain::listen::normalise as text_key;
 pub use chorus_domain::matching::fold;
 pub use chorus_domain::release::{
-    MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType, parse_medium_format, parse_release_types,
+    MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType, disc_folder, parse_medium_format,
+    parse_release_types,
 };
 pub use chorus_domain::split::{NamePart, SplitCredit, every_name, from_values, split_credit};
 pub use chorus_domain::title::{Decoration, RecordingVersion, Title, album_core, mentions_remaster, spellings};
