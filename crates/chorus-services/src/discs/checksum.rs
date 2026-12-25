@@ -50,9 +50,10 @@ impl Summing {
         for sample in sound.as_chunks::<4>().0 {
             self.at += 1;
             if (self.from..=self.to).contains(&self.at) {
-                let [a, b, c, d, e, f, g, h] = (u64::from(u32::from_le_bytes(*sample)) * self.at).to_le_bytes();
-                self.low = self.low.wrapping_add(u32::from_le_bytes([a, b, c, d]));
-                self.high = self.high.wrapping_add(u32::from_le_bytes([e, f, g, h]));
+                let weighed = (u64::from(u32::from_le_bytes(*sample)) * self.at).to_le_bytes();
+                let &[low, high] = weighed.as_chunks::<4>().0 else { continue };
+                self.low = self.low.wrapping_add(u32::from_le_bytes(low));
+                self.high = self.high.wrapping_add(u32::from_le_bytes(high));
             }
         }
     }

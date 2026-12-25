@@ -55,10 +55,11 @@ impl Disc {
         for pressing in answer.chunks_exact(head.len() + songs * 9) {
             let Some(rest) = pressing.strip_prefix(&head) else { continue };
             for (song, said) in all.iter_mut().zip(rest.as_chunks::<9>().0) {
-                let [copies, a, b, c, d, e, f, g, h] = *said;
-                let checksum = u32::from_le_bytes([a, b, c, d]);
-                if copies > 0 && checksum != 0 {
-                    song.push(Theirs { copies, checksum, of_sector: u32::from_le_bytes([e, f, g, h]) });
+                let [copies, numbers @ ..] = said;
+                let &[checksum, of_sector] = numbers.as_chunks::<4>().0 else { continue };
+                let checksum = u32::from_le_bytes(checksum);
+                if *copies > 0 && checksum != 0 {
+                    song.push(Theirs { copies: *copies, checksum, of_sector: u32::from_le_bytes(of_sector) });
                 }
             }
         }
