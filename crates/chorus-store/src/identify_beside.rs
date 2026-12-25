@@ -8,6 +8,7 @@ use sqlx::sqlite::SqliteConnection;
 
 use crate::identify::{IdentifyReport, groups_judged, recordings_judged};
 use crate::identify_artists::artists_judged;
+use crate::joint_names::joint_names;
 use crate::search::generation;
 use crate::{Result, Store, WriteTx};
 
@@ -44,7 +45,11 @@ impl Store {
         let mut report = IdentifyReport::default();
         let (mut tx, artists) = self.judged(|c| Box::pin(artists_judged(c))).await?;
         tx.apply_artists(artists, &mut report).await?;
-        report.names_parted = tx.part_joint_names().await?;
+        tx.commit().await?;
+
+        // Its reading alone takes seconds on a large library.
+        let (mut tx, joint) = self.judged(|c| Box::pin(joint_names(c))).await?;
+        report.names_parted = tx.part(joint).await?;
         tx.commit().await?;
 
         let (mut tx, songs) = self.judged(|c| Box::pin(recordings_judged(c))).await?;

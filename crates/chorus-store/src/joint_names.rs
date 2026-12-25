@@ -45,7 +45,7 @@ async fn alone(conn: &mut SqliteConnection) -> Result<HashMap<NameKey, Alone>> {
 
 /// The printed names that hold several artists, each with its parts. None MusicBrainz knows as one artist, none
 /// a person loves or rates as one, none that had a rule.
-async fn joint_names(conn: &mut SqliteConnection) -> Result<Vec<(String, Vec<NamePart>)>> {
+pub(crate) async fn joint_names(conn: &mut SqliteConnection) -> Result<Vec<(String, Vec<NamePart>)>> {
     let printed: Vec<Printed> = sqlx::query_as(
         "SELECT p.credited_as AS text, COUNT(DISTINCT r.id) AS songs
            FROM artist_credit_part p JOIN artist a ON a.id = p.artist_id LEFT JOIN recording r ON r.credit_id = p.credit_id
@@ -72,8 +72,14 @@ async fn joint_names(conn: &mut SqliteConnection) -> Result<Vec<(String, Vec<Nam
 impl WriteTx {
     /// Part the names that hold several artists; returns how many.
     pub(crate) async fn part_joint_names(&mut self) -> Result<u64> {
+        let found = joint_names(self.conn()).await?;
+        self.part(found).await
+    }
+
+    /// Part these names, as [`joint_names`] found them; returns how many.
+    pub(crate) async fn part(&mut self, names: Vec<(String, Vec<NamePart>)>) -> Result<u64> {
         let mut parted = 0;
-        for (text, parts) in joint_names(self.conn()).await? {
+        for (text, parts) in names {
             let why = vec![Evidence::Text { core: text.clone() }];
             self.edit_because(&Edit::CreditRule { text, parts }, &Actor::Auto, why).await?;
             parted += 1;
