@@ -374,7 +374,8 @@ The full request and answer bodies are in the [OpenAPI description](../api/opena
 
 - A file with an APE tag that was scanned before chorus read the pictures in such tags shows its cover only once the file
   is read again, for example after a tag is written.
-- Covers and genres aren't proposed for files without tags [G-134].
+- A proposal for a file without tags holds no cover and no genre [G-134]. Once it is accepted, chorus shows those the
+  sources have of the song and its album; they aren't written into the file.
 - Performers with their instruments are neither read nor written, and an MP4 file's arranger is written but not read.
 - The undo of a move can't be limited to some of its files.
 - The terminal app has no screens for tags or moves [G-198].

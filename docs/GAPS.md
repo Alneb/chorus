@@ -117,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-057 | partial | M4 | E | A release's videos are not known: nothing fills the table for them. | [STORE](design/STORE.md) |
 | G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Lyrics without times that a file or its lyrics file holds for the whole album are given to none of them. A playlist file does not name the audio file for them. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
-| G-134 | partial | M5 | E | Files without tags are identified in the background from all sources, as a proposal to accept. Covers and genres are left out, and it is not tried on a real library yet. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-134 | partial | M5 | E | Files without tags are identified in the background from all sources, as a proposal to accept. Covers and genres are not written into the file: chorus shows the sources' own once the song is known. It is not tried on a real library yet. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | The terminal app has no tag editor, no preview of tag writes and no reorganise screen. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
