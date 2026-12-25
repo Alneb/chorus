@@ -18,6 +18,46 @@ fn spec() -> Value {
     serde_json::to_value(chorus_api::openapi_spec()).unwrap()
 }
 
+/// `v` in one of the forms the same schema can have. utoipa writes a choice of words as one `enum` or as a `oneOf` of
+/// words with their descriptions, and "or null" before or after the rest: which one changes from build to build.
+fn one_form(v: Value) -> Value {
+    match v {
+        Value::Array(all) => Value::Array(all.into_iter().map(one_form).collect()),
+        Value::Object(all) => {
+            let mut all: serde_json::Map<String, Value> = all.into_iter().map(|(k, v)| (k, one_form(v))).collect();
+            let word = |v: &Value| match v["enum"].as_array().map(Vec::as_slice) {
+                Some([one]) if v["type"] == "string" => Some(one.clone()),
+                _ => None,
+            };
+            if let Some(Value::Array(mut choices)) = all.remove("oneOf") {
+                if let Some(words) = choices.iter().map(word).collect::<Option<Vec<_>>>() {
+                    all.insert("type".into(), "string".into());
+                    all.insert("enum".into(), words.into());
+                } else {
+                    choices.sort_by_key(Value::to_string);
+                    all.insert("oneOf".into(), choices.into());
+                }
+            }
+            Value::Object(all)
+        }
+        other => other,
+    }
+}
+
+#[test]
+fn the_two_forms_of_a_schema_are_one_and_another_schema_is_not() {
+    let form = |v: &Value| one_form(v.clone());
+    let short = serde_json::json!({"type": "string", "enum": ["a", "b"]});
+    let long = serde_json::json!({"oneOf": [
+        {"type": "string", "enum": ["a"], "description": "The first."}, {"type": "string", "enum": ["b"]}
+    ]});
+    assert_eq!(form(&short), form(&long));
+    assert_ne!(form(&serde_json::json!({"type": "string", "enum": ["a"]})), form(&long));
+    let (id, null) = (serde_json::json!({"$ref": "#/components/schemas/Id"}), serde_json::json!({"type": "null"}));
+    assert_eq!(form(&serde_json::json!({"oneOf": [id, null]})), form(&serde_json::json!({"oneOf": [null, id]})));
+    assert_ne!(form(&serde_json::json!({"oneOf": [id, null]})), form(&id));
+}
+
 #[test]
 fn the_snapshot_matches_the_code() {
     let rendered = chorus_api::openapi_spec().to_pretty_json().unwrap() + "\n";
@@ -27,8 +67,9 @@ fn the_snapshot_matches_the_code() {
         return;
     }
     let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let read = |text: &str| one_form(serde_json::from_str(text).unwrap_or_default());
     assert!(
-        on_disk == rendered,
+        read(&on_disk) == read(&rendered),
         "docs/api/openapi.json is stale: run `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::` and review the diff"
     );
 }
