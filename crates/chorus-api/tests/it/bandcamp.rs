@@ -34,7 +34,7 @@ async fn home() -> String {
 async fn an_account_at_bandcamp_is_its_persons_alone_and_the_sign_in_is_never_told() {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
-    let alice = tx.create_user(&UserName::parse("alice").unwrap(), false).await.unwrap();
+    let alice = tx.create_user(&UserName::parse("alice").unwrap(), true).await.unwrap();
     let bob = tx.create_user(&UserName::parse("bob").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let key =
