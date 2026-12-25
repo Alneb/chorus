@@ -666,7 +666,7 @@ mod tests {
         // The page of such a song: nothing is broken, and yt-dlp would find no more.
         let s = StreamRef::Bandcamp(BandcampItemUrl::parse("https://a.bandcamp.com/track/slow").unwrap());
         for song in ["[null]", "[{'title':'Slow','file':null}]"] {
-            let t = parse_tralbum(&page(song).replace("album", "track")).unwrap();
+            let t = parse_tralbum(&page(song).replace("&quot;album", "&quot;track")).unwrap();
             assert_eq!(resolved_of(&s, &t), Err(PageError::NotPlayed), "{song}");
         }
         let said = PageError::NotPlayed.into_stream().said();
