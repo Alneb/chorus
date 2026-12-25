@@ -11,6 +11,7 @@
 //! listen scorer (`chorus-domain::matching`) and discovery's stream scorer become policies over
 //! one [`Features`] when the files move (G-306), with their constants unchanged.
 
+pub mod album_title;
 mod length;
 pub mod recording;
 pub mod release;

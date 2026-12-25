@@ -19,6 +19,7 @@
 
 use std::collections::BTreeSet;
 
+use super::album_title::album_title;
 use super::{ArtistAgreement, Evidence, Features, Judgement, LengthFit, LengthProfile, Purpose, Verdict};
 use crate::aliases::AliasBook;
 use crate::lookup::{Query, Record, Related};
@@ -172,21 +173,15 @@ fn shares_barcode(q: &Query, r: &Record) -> bool {
     of(&q.facts).is_some() && of(&q.facts) == of(&r.facts)
 }
 
-/// An album title as compared: without the format some shops print after it ("Four - Single", "Four
-/// EP"; MusicBrainz keeps it as the release's type).
-fn album_title(f: &Facts) -> Title {
-    let t = f.title.as_deref().unwrap_or_default().trim_end();
-    let shorter = [" - Single", " (Single)", " - EP", " (EP)", " [EP]", " EP"].iter().find_map(|tail| {
-        let at = t.len().checked_sub(tail.len())?;
-        (at > 0 && t.is_char_boundary(at) && t[at..].eq_ignore_ascii_case(tail)).then(|| &t[..at])
-    });
-    Title::parse(shorter.unwrap_or(t))
+/// Its title as compared.
+fn titled(f: &Facts) -> Title {
+    album_title(f.title.as_deref().unwrap_or_default())
 }
 
 /// Whether two albums have one title, as they are compared. Without it, and without the ids of our tracks, a record
 /// is never ours: a hit of another title needn't be read whole.
 pub fn same_title(a: &Facts, b: &Facts) -> bool {
-    let core = |f: &Facts| fold(album_title(f).core_key().as_str());
+    let core = |f: &Facts| fold(titled(f).core_key().as_str());
     let ours = core(a);
     !ours.is_empty() && ours == core(b)
 }
@@ -194,9 +189,9 @@ pub fn same_title(a: &Facts, b: &Facts) -> bool {
 /// Judge one release record against our release (module docs).
 pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged {
     let alignment = align(&query.tracks, &record.tracks);
-    let (ours, theirs) = (album_title(&query.facts), album_title(&record.facts));
+    let (ours, theirs) = (titled(&query.facts), titled(&record.facts));
     let core = fold(ours.core_key().as_str());
-    let titled = same_title(&query.facts, &record.facts);
+    let one_title = same_title(&query.facts, &record.facts);
     let live = |t: &Title| t.version() == RecordingVersion::Live;
     let artists = artists_agree(book, &query.facts.artists, record);
     let tagged = query.facts.mbid.is_some() && query.facts.mbid.as_deref() == Some(record.reference.external_id());
@@ -210,13 +205,13 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
     if let Some(value) = query.facts.barcode.clone().filter(|_| coded) {
         evidence.push(Evidence::Barcode { value });
     }
-    if titled {
+    if one_title {
         evidence.push(Evidence::Text { core });
     }
     evidence.push(Evidence::Tracks { agreeing, of: alignment.ours });
 
     let same_artists = matches!(artists, ArtistAgreement::Same | ArtistAgreement::Alias | ArtistAgreement::BandMembers);
-    let named = titled && live(&ours) == live(&theirs) && same_artists;
+    let named = one_title && live(&ours) == live(&theirs) && same_artists;
     let half = |n: usize| n * 2 >= alignment.ours && n > 0;
     let verdict = if tagged && (half(agreeing) || alignment.ours == 0) {
         Verdict::Merge { confidence: 1.0 }
@@ -224,7 +219,7 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 0.98 }
     } else if named && alignment.is_full() {
         Verdict::Merge { confidence: if agreeing >= PROOF_TRACKS { 0.95 } else { 0.9 } }
-    } else if titled
+    } else if one_title
         && ((same_artists && (by_id > 0 || (tagged && agreeing > 0)))
             || half(by_id)
             || (live(&ours) == live(&theirs) && (same_artists || artists == ArtistAgreement::Subset) && half(agreeing)))
@@ -232,7 +227,7 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 0.88 }
     } else if tagged
         || (named && half(alignment.pairs.len()))
-        || (titled && half(agreeing))
+        || (one_title && half(agreeing))
         || (alignment.is_full() && half(by_id) && agreeing >= PROOF_TRACKS)
     {
         #[expect(clippy::cast_precision_loss, reason = "track counts are small")]
@@ -244,7 +239,7 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
     let count = |n: usize| u32::try_from(n).ok();
     let features = Features {
         artists: Some(artists),
-        album_core_equal: Some(titled),
+        album_core_equal: Some(one_title),
         shared_mbid: query.facts.mbid.is_some().then_some(tagged),
         shared_isrc: Some(by_id > 0),
         tracks_compared: count(alignment.ours),
@@ -524,6 +519,13 @@ mod tests {
         assert!(matches!(run(&shop, &[single("Super Van Vacation", 238)]), Decision::Sure(_)), "a shop's title");
     }
 
+    #[test]
+    fn a_soundtrack_is_the_same_album_whatever_each_calls_it() {
+        let ours = query("Untrue (Original Soundtrack)", "Burial", untrue());
+        let theirs = record("r", "g", "Untrue: Original Motion Picture Soundtrack", "Burial", untrue());
+        assert!(matches!(run(&ours, &[theirs]), Decision::Sure(_)));
+    }
+
     /// "1 of 1 songs agree" with no name in common: the song is on that compilation too, which says
     /// nothing about the album we have. Nobody is asked.
     #[test]
@@ -548,16 +550,6 @@ mod tests {
         let all = run(&query("The Best of Band", "Band", songs(4..=9)), std::slice::from_ref(&album));
         assert!(matches!(all, Decision::Review(_)), "every song is on it: perhaps the album under another name");
         assert!(matches!(run(&query("Harbour", "Band", songs(7..=15)), &[album]), Decision::Sure(_)));
-    }
-
-    #[test]
-    fn only_a_format_is_cut_from_an_album_title() {
-        let core = |t: &str| album_title(&Facts { title: Some(t.into()), ..Facts::default() }).core().to_owned();
-        assert_eq!(core("Four - Single"), "Four");
-        assert_eq!(core("Four EP"), "Four");
-        assert_eq!(core("EP"), "EP");
-        assert_eq!(core("Every Single"), "Every Single");
-        assert_eq!(core("Sleep"), "Sleep");
     }
 
     /// "Four" the single and "Four" the album share the song: ours has one track, so the single.

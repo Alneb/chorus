@@ -7,7 +7,7 @@ use chorus_domain::release::ReleaseStatus;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, FieldId, RecordKind, RecordRef, ReleaseField, Source};
 use chorus_metadata::normal::{NameKey, Title, fold};
-use chorus_metadata::rules::release::{PROOF_TRACKS, align, is_plain_album};
+use chorus_metadata::rules::release::{PROOF_TRACKS, align, is_plain_album, same_title};
 use chorus_store::ReleaseFacts;
 
 use super::{Metadata, MetadataError};
@@ -92,12 +92,18 @@ impl Metadata {
         let asked = Facts { title: Some(title.to_owned()), artists: artists.to_vec(), ..Facts::default() };
         let asked = Query { kind: RecordKind::Release, facts: asked, tracks: Vec::new(), partial: false };
         let mut hits = self.source(Source::MusicBrainz)?.find(&asked, NAMED_HITS).await?;
-        let (title, artist) = (album_key(title), NameKey::artist(artist));
+        let artist = NameKey::artist(artist);
         hits.retain(|hit| {
             let by_them = hit.facts.artists.iter().any(|a| NameKey::artist(a) == artist)
                 || hit.related(Related::CreditedArtist).any(|a| NameKey::artist(&a.name) == artist);
-            by_them && hit.facts.title.as_deref().is_some_and(|t| album_key(t) == title)
+            by_them && same_title(&asked.facts, &hit.facts)
         });
+        // "X" and its soundtrack are one title there, where only one of them is an album of theirs.
+        let title = album_key(title);
+        let exact = |hit: &Record| hit.facts.title.as_deref().is_some_and(|t| album_key(t) == title);
+        if hits.iter().any(exact) {
+            hits.retain(exact);
+        }
         Ok(hits)
     }
 

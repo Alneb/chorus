@@ -202,6 +202,9 @@ they hold our tracks under another title: a famous song is on dozens of collecti
 The sure records name the album and its recordings. The edition is linked only when the id, the barcode or the exact date
 tells the editions apart.
 
+Two titles are compared, and looked for, without their decorations, without the format a shop prints ("- Single", "EP")
+and without the words that tell a soundtrack: "X (Original Soundtrack)" is "X: Original Motion Picture Soundtrack".
+
 **Songs on their own** are looked for by ISRC, then by artist and title, then by an ISRC that a match told (§8.2). Most
 streams tell no ISRC, so the local catalogue's is asked with when it knows the song. One is linked only when a single
 record fits, or a single one of those that fit is on our album or has an id that a match told of the song. No question is

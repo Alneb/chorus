@@ -6,6 +6,7 @@ use chorus_metadata::lookup::{Capabilities, DiscFound, MetadataSource, Query, Re
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::Title;
 use chorus_metadata::relations::Relations;
+use chorus_metadata::rules::album_title::album_title;
 use chorus_providers::http::ProviderError;
 
 use super::document::{
@@ -239,10 +240,10 @@ fn by_any(artists: &[String]) -> Option<String> {
     (!terms.is_empty()).then_some(terms)
 }
 
-/// Title and artists. The title without its decorations: "Untrue (Deluxe Edition)" is filed
-/// under "Untrue", and the judge compares the rest.
+/// Title and artists. The title as the judge compares it: "Untrue (Deluxe Edition)" is filed under "Untrue", and a
+/// soundtrack holds its film's name, whatever is written behind that.
 fn text_query(f: &Facts) -> Option<String> {
-    let title = Title::parse(f.title.as_deref()?);
+    let title = album_title(f.title.as_deref()?);
     let title = titled("release", &title);
     Some(match by_any(&f.artists) {
         Some(artists) => format!("{title} AND ({artists})"),
