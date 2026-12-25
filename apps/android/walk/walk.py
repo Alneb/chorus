@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from found import found
 from gate import Gate
 from phone import APP, Missing, Phone
 from server import Admin
@@ -1211,6 +1212,28 @@ def not_told_of(p: Phone, *names: str) -> None:
         raise Missing(f"another library's music is on the screen: {seen}")
 
 
+def a_guest_hears_what_they_found(p: Phone) -> None:
+    """In the guest's Library: a playlist of theirs plays, from files of a library they aren't told of [G-442]."""
+    server = os.environ["WALK_SERVER"].split()
+    # A server started again made its database's other files anew, which only it may write.
+    subprocess.run([server[0], "exec", "--user", "0", server[1], "chmod", "-R", "a+rwX", "/data"], check=True, capture_output=True, timeout=60)
+    songs = found(os.environ["WALK_DB"], "gina")
+    Admin(urlsplit(sys.argv[1]).port or 80, "gina").playlist("Found", songs)
+    p.tap("Playlists")
+    p.tap("Found", 40)
+    p.see("Far Drift")
+    not_told_of(p, "Long Road", "The Quiet Mile")
+    look(p, "guest-playlist")
+    p.tap("Far Signal")
+    on(p, "Far Signal", 40)
+    p.shell("input keyevent KEYCODE_MEDIA_NEXT")
+    on(p, "Far Drift", 40)
+    if "Quiet Mile" in p.song() or "Long Road" in p.song():
+        raise Missing(f"the phone tells whose album it is: {p.song()}")
+    look(p, "guest-playing")
+    p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
+
+
 @step
 def everybody_has_their_own_library(p: Phone) -> None:
     """A guest has none, a member one of their own, and nobody is told of another's. From here on the server has two."""
@@ -1231,6 +1254,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("Library", last=True)
     p.see("Save an album with its heart")
     look(p, "guest-library")
+    a_guest_hears_what_they_found(p)
     p.tap("Settings", last=True)
     p.see("Sound")
     not_told_of(p, "Downloads")
