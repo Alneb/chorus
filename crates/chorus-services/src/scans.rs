@@ -123,7 +123,7 @@ pub async fn scan_dirs_and_relink(
         let linked = looked.linked;
         keep_found(store, &reports, looked).await?;
         info!(dirs = reports.len(), linked, "scans done");
-        Ok(linked)
+        Ok::<_, ScanAndRelinkError>(linked)
     };
     let linked = stop.run_until_cancelled(after).await.unwrap_or(Err(ScanError::Stopped.into()))?;
     Ok((reports, linked))

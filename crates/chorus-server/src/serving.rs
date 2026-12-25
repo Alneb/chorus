@@ -45,7 +45,7 @@ mod tests {
 
     use super::*;
 
-    /// 2026-12-25, 04:45: a client was listening, and the server waited for it until it was killed.
+    /// The server waited for whoever was listening, without end, and could be killed for it.
     #[tokio::test]
     async fn an_answer_that_never_ends_does_not_hold_the_server() {
         let asked = Arc::new(Notify::new());
