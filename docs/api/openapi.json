@@ -23530,6 +23530,10 @@
             "format": "int64",
             "minimum": 0
           },
+          "explicit": {
+            "type": "boolean",
+            "description": "Marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so."
+          },
           "found_on_edition": {
             "oneOf": [
               {
@@ -25652,6 +25656,10 @@
             "format": "int64",
             "minimum": 0
           },
+          "explicit": {
+            "type": "boolean",
+            "description": "What plays is marked as explicit [G-307]."
+          },
           "id": {
             "$ref": "#/components/schemas/TrackUid"
           },
@@ -27426,6 +27434,10 @@
             ],
             "format": "int64",
             "minimum": 0
+          },
+          "explicit": {
+            "type": "boolean",
+            "description": "As a song's own `explicit`."
           },
           "number": {
             "type": [
@@ -31659,6 +31671,10 @@
                   ],
                   "format": "int64",
                   "minimum": 0
+                },
+                "explicit": {
+                  "type": "boolean",
+                  "description": "What plays is marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so."
                 },
                 "id": {
                   "$ref": "#/components/schemas/TrackUid"
@@ -40539,6 +40555,10 @@
             ],
             "format": "int64",
             "minimum": 0
+          },
+          "explicit": {
+            "type": "boolean",
+            "description": "What plays is marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so."
           },
           "id": {
             "$ref": "#/components/schemas/TrackUid"

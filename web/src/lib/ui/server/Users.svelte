@@ -196,7 +196,7 @@
             <button type="button" class="quiet small" onclick={() => { notices.attempt(restore(u)); }}>Bring back</button>
           {:else}
             <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
-            <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+            <button type="button" class="round" aria-haspopup="menu" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
           {/if}
           {#if changing === u.id}
             <form onsubmit={(e) => { notices.submit(e, () => setPassword(u)); }}>

@@ -65,7 +65,7 @@
           <b class="cut">{l.name}</b>
           <small class="cut">{l.people.length === 0 ? "nobody uses it" : l.people.map((p) => names.get(p) ?? "").join(", ")} · {count(l.files, "file")}, {room(l)} · {l.folders.join(", ")}</small>
         </span>
-        <button type="button" class="round" aria-label="More about {l.name}" onclick={(e) => { more(e, l, i === 0); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {l.name}" onclick={(e) => { more(e, l, i === 0); }}><Icon name="more" /></button>
       </li>
     {/each}
   </ul>

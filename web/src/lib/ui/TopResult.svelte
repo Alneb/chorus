@@ -29,7 +29,7 @@
   <span class="pic"><Cover url={shown.cover} name={shown.name} size={112} round={top.kind === "artist"} /></span>
   <a href={shown.to === undefined ? undefined : href(shown.to)}><b>{shown.name}<Latin text={shown.name} /></b></a>
   <small class="cut">{shown.what}</small>
-  <button type="button" class="round dots" aria-label="More about {shown.name}" onclick={more}><Icon name="more" /></button>
+  <button type="button" class="round dots" aria-haspopup="menu" aria-label="More about {shown.name}" onclick={more}><Icon name="more" /></button>
   <button type="button" class="play" aria-label="Play {shown.name}" onclick={(e) => { run("play", subject, e, undefined); }}><Icon name="play" fill /></button>
 </div>
 

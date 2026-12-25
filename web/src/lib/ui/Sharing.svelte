@@ -35,7 +35,7 @@
   <h2>Shared with <button type="button" class="round" aria-label="Close sharing" onclick={close}><Icon name="close" size={16} /></button></h2>
   <ul>
     {#each members as m (m.user)}
-      <li><b>{m.user}</b><small>{ROLES[m.role]}</small><button type="button" class="round" aria-label="More about {m.user}" onclick={(e) => { more(e, m); }}><Icon name="more" /></button></li>
+      <li><b>{m.user}</b><small>{ROLES[m.role]}</small><button type="button" class="round" aria-haspopup="menu" aria-label="More about {m.user}" onclick={(e) => { more(e, m); }}><Icon name="more" /></button></li>
     {:else}
       <li><small>Nobody yet. Add someone who has an account on this server.</small></li>
     {/each}

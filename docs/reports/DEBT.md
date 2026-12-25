@@ -318,14 +318,14 @@ None.
 - `crates/chorus-api/src/lyrics.rs:85-92 = crates/chorus-api/src/lyrics.rs:111-116 (8 lines)`
 - `crates/chorus-store/src/browse.rs:374-381 = crates/chorus-store/src/browse.rs:425-432 (8 lines)`
 - `crates/chorus-store/src/browse.rs:560-567 = crates/chorus-store/src/browse.rs:590-597 (8 lines)`
-- `crates/chorus-store/src/catalog/copies.rs:41-48 = crates/chorus-wire/src/catalog.rs:319-326 (8 lines)`
+- `crates/chorus-store/src/catalog/copies.rs:42-49 = crates/chorus-wire/src/catalog.rs:319-326 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`
 - `crates/chorus-auth/src/lib.rs:110-116 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
 - `crates/chorus-client-core/Cargo.toml:73-79 = crates/chorus-tui/Cargo.toml:36-42 (7 lines)`
 - `crates/chorus-lb/src/audioscrobbler.rs:279-285 = crates/chorus-subsonic/src/response.rs:149-155 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:532-538 = crates/chorus-store/src/catalog/copies.rs:95-101 (7 lines)`
+- `crates/chorus-store/src/catalog.rs:532-538 = crates/chorus-store/src/catalog/copies.rs:96-102 (7 lines)`
 - `crates/chorus-store/src/catalog/artists.rs:65-71 = crates/chorus-store/src/catalog/songs.rs:91-97 (7 lines)`
 - `crates/chorus-store/src/claim.rs:534-540 = crates/chorus-store/src/source_link.rs:772-778 (7 lines)`
 - `crates/chorus-store/src/families.rs:79-85 = crates/chorus-store/src/heard.rs:106-112 (7 lines)`

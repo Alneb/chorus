@@ -31,7 +31,7 @@
       <Icon name={specOf(a).icon ?? "more"} fill={a === "love" && loved} />
     </button>
   {/each}
-  <button type="button" class="round" disabled={n === 0} aria-label="More" onclick={(e) => { openMenu(e, subject); }}><Icon name="more" /></button>
+  <button type="button" class="round" disabled={n === 0} aria-haspopup="menu" aria-label="More" onclick={(e) => { openMenu(e, subject); }}><Icon name="more" /></button>
 </div>
 
 <style>

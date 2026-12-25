@@ -55,6 +55,8 @@ export interface Snapshot {
   readonly again: readonly QueueEntry[];
   /** What played before this song, the last one last. */
   readonly played: readonly QueueEntry[];
+  /** What the list was started from. */
+  readonly source: Source | undefined;
   readonly devices: readonly Device[];
   /** Another device plays, so the controls steer that one. */
   readonly elsewhere: boolean;

@@ -130,7 +130,7 @@
       <ul class="folders">
         {#each inner as f (f.id)}
           <li oncontextmenu={(e) => { more(e, f); }}><a href={href({ page: "folder", id: f.id })}><Icon name="folder" /><span><b class="cut">{f.name}</b><small>{count(listsWithin(all.folders, all.playlists, f.id).length, "playlist")}</small></span></a>
-            <button type="button" class="round" aria-label="More about {f.name}" onclick={(e) => { more(e, f); }}><Icon name="more" /></button></li>
+            <button type="button" class="round" aria-haspopup="menu" aria-label="More about {f.name}" onclick={(e) => { more(e, f); }}><Icon name="more" /></button></li>
         {/each}
       </ul>
     {/if}

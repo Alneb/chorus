@@ -88,7 +88,7 @@
           <Icon name="play" fill />Play
         </button>
         <Heart {of} title={r.title} />
-        <button type="button" class="round" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
     {#snippet these(ids: readonly Schemas["TrackUid"][])}

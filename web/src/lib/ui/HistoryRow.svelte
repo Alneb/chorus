@@ -109,7 +109,7 @@
   <small class="figures soft length">{clock(t?.duration_ms)}</small>
   {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
   <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{byDay ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
-  <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e)); }}><Icon name="more" /></button>
+  <button type="button" class="round" aria-haspopup="menu" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e)); }}><Icon name="more" /></button>
 </li>
 
 <style>

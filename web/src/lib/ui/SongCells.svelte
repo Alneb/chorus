@@ -81,7 +81,7 @@
 {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
 {/if}
 {#if isGap(t) && t.more === undefined}<span></span>{:else}
-  <button type="button" class="round dots" aria-label="More about {t.title}" tabindex="-1" onclick={menu}>
+  <button type="button" class="round dots" aria-haspopup="menu" aria-label="More about {t.title}" tabindex="-1" onclick={menu}>
     <Icon name="more" />
   </button>
 {/if}

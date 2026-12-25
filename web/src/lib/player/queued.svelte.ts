@@ -3,7 +3,7 @@ import type { Schemas } from "../api/client";
 import { count } from "../format";
 import { notices, type Offer } from "../notices.svelte";
 import { restoring, sections } from "./queue";
-import type { EntryId, Repeat, Shuffler, TrackId } from "./types";
+import type { EntryId, Repeat, Shuffler, Source, TrackId } from "./types";
 
 export abstract class Queued {
   protected queue: Schemas["QueueDto"] | undefined = $state.raw();
@@ -14,6 +14,8 @@ export abstract class Queued {
   played = $derived(this.#cut.played);
   shuffled = $derived(this.#cut.shuffled);
   repeat: Repeat = $derived(this.#cut.repeat);
+  /** What the list was started from. */
+  readonly source: Source | undefined = $derived(this.queue?.state?.context?.source);
   /** The entry a song has in the list. */
   protected entryOf(track: TrackId): EntryId | undefined {
     return this.queue?.entries.find((e) => e.track === track)?.id;

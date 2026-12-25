@@ -43,6 +43,12 @@
   nav {
     display: none;
   }
+  /* A tablet has room for them in one line as icons. */
+  @media (max-width: 1000px) {
+    .acts :global(.word) {
+      display: none;
+    }
+  }
   @media (max-width: 720px) {
     /* The buttons stand beside the title, as icons where they have a `word`. */
     header {
@@ -64,9 +70,6 @@
     .acts :global(.find) {
       order: 1;
       flex: 1 0 100%;
-    }
-    .acts :global(.word) {
-      display: none;
     }
     h1 {
       flex: 1;

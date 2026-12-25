@@ -27,4 +27,9 @@
     flex: 0 1 260px;
     min-width: 0;
   }
+  @media (max-width: 720px) {
+    .find {
+      flex-grow: 1;
+    }
+  }
 </style>

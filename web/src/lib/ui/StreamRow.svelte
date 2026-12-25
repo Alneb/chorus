@@ -104,7 +104,7 @@
     <Heart of={{ kind: "recording", id: t.recording }} {title} />
   {/if}
   <span class="soft figures time">{clock(length ?? t?.duration_ms)}</span>
-  <button type="button" class="round" aria-label="More about {title}" onclick={more}><Icon name="more" /></button>
+  <button type="button" class="round" aria-haspopup="menu" aria-label="More about {title}" onclick={more}><Icon name="more" /></button>
 </li>
 
 <style>

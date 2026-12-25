@@ -42,7 +42,7 @@
   </div>
   <span class="name">
     <a href={href(to)} onclick={visit}><b class="cut">{name}<Latin text={name} /></b></a>
-    <button type="button" class="round dots" aria-label="More about {name}" onclick={more}><Icon name="more" size={18} /></button>
+    <button type="button" class="round dots" aria-haspopup="menu" aria-label="More about {name}" onclick={more}><Icon name="more" size={18} /></button>
   </span>
   <small class="cut">{@render children()}</small>
   {@render corner?.()}

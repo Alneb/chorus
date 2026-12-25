@@ -4,15 +4,17 @@
   // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
   // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
   // what comes next, and the cover goes aside to the next or the last song.
-  import { flushSync } from "svelte";
+  import { flushSync, untrack } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { player } from "../lib/player";
   import { prefs, type Panel } from "../lib/prefs.svelte";
+  import { radio } from "../lib/radio.svelte";
   import { router } from "../lib/router.svelte";
   import { openMenu, pickDevice } from "../lib/ui/actions";
   import Cover from "../lib/ui/Cover.svelte";
   import { whereabouts } from "../lib/ui/devices";
+  import { followRadio } from "../lib/ui/followRadio.svelte";
   import Glide from "../lib/ui/Glide.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import ServerGet from "../lib/ui/ServerGet.svelte";
@@ -23,7 +25,9 @@
   import StreamNotice from "../lib/ui/StreamNotice.svelte";
   import { swipe, type Pull } from "../lib/ui/swipe";
   import Transport from "../lib/ui/Transport.svelte";
-  import { albumTo, artistTo, songTo } from "../lib/ui/links";
+  import { artistTo, songTo } from "../lib/ui/links";
+  import { originOf, type Origin } from "../lib/ui/origin";
+  import { named } from "../lib/ui/originNamed";
   import Stage from "../lib/ui/Stage.svelte";
   import Source from "../lib/ui/Source.svelte";
   import To from "../lib/ui/To.svelte";
@@ -33,6 +37,18 @@
   let sheet: HTMLElement | undefined = $state();
   const open = $derived("more" in router.route);
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  followRadio();
+  /** The playlist or artist that plays, once its name is here. */
+  let origin: Origin | undefined = $state.raw();
+  const from = $derived(radio.now === undefined ? player.source : undefined);
+  const key = $derived(JSON.stringify(from));
+  $effect(() => {
+    const asked = key;
+    origin = undefined;
+    // Without its name (offline, or gone) the album is said instead.
+    named(untrack(() => from)).then((o) => { if (asked === key) origin = o; }, () => undefined);
+  });
 
   /** Back where the player was opened from; home when it was opened by its address. */
   function close(): void {
@@ -81,8 +97,9 @@
         <button type="button" class="round" aria-label="Close the player" onclick={close}><span class="down"><Icon name="back" size={24} /></span></button>
         <span class="from">
           {#if t !== undefined}
-            <small>From the album</small>
-            <span><Glide><To to={albumTo(t.album_id)}>{t.album}</To></Glide></span>
+            {@const from = origin ?? originOf(player.source, t, radio.now?.of.name)}
+            <small>{from.line}</small>
+            <span>{#key from.name}<Glide><To to={from.to}>{from.name}</To></Glide>{/key}</span>
           {/if}
         </span>
         <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" disabled={t === undefined}

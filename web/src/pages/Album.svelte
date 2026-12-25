@@ -98,7 +98,7 @@
         {:else}
           <Fetch title={a.name} {pin} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         {/if}
-        <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>

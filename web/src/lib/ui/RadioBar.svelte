@@ -1,18 +1,12 @@
 <script lang="ts">
   // Over the next songs while the queue is a radio: what it is around, and its controls behind one button.
   import { notices } from "../notices.svelte";
-  import { player } from "../player";
   import { CONTROLS, radio } from "../radio.svelte";
+  import { followRadio } from "./followRadio.svelte";
   import Icon from "./Icon.svelte";
 
   let open = $state(false);
-  // The server's radio follows the queue: any change of its songs is another answer.
-  const queue = $derived(`${player.track?.id ?? ""}:${player.following.map((e) => e.id).join(",")}`);
-  $effect(() => {
-    void queue;
-    const soon = setTimeout(() => void radio.read(), 250);
-    return () => { clearTimeout(soon); };
-  });
+  followRadio();
 </script>
 
 {#if radio.now !== undefined && radio.controls !== undefined}

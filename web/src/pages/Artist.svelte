@@ -92,7 +92,7 @@
             {/if}
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
-            <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
+            <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
           {/snippet}
         </PageHead>
     {/snippet}

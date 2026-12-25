@@ -265,7 +265,7 @@
         >
           <div class="cell" role="gridcell">
           <QueueSong {e} {names} still={picks.picking} />
-          <button type="button" class="round more" aria-label="More about {t?.title ?? 'this song'}" onclick={(ev) => { ev.stopPropagation(); more(ev, e); }}><Icon name="more" /></button>
+          <button type="button" class="round more" aria-haspopup="menu" aria-label="More about {t?.title ?? 'this song'}" onclick={(ev) => { ev.stopPropagation(); more(ev, e); }}><Icon name="more" /></button>
           <button type="button" class="grip" data-grip aria-label="Move {t?.title ?? 'this song'}" title="Drag to move" onpointerdown={(ev) => { order.grab(ev, i); }} onclick={(ev) => { ev.stopPropagation(); }} onkeydown={(ev) => { nudge(ev, i); }}><Icon name="grip" /></button>
           </div>
         </div>

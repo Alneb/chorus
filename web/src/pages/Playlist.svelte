@@ -220,7 +220,7 @@
         </button>
         {#if rules !== undefined && rules !== null && p.access === "owner"}<button type="button" class="quiet" aria-pressed={ruling.open === id} onclick={() => { ruling.open = ruling.open === id ? undefined : id; }}><Icon name="settings" />Rules</button>{/if}
         <Fetch title={p.name} pin={{ kind: "playlist", id }} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
-        <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}{#if rows.length > 1}<SortBy view={{ playlist: id }} />{/if}{/snippet}
     </PageHead>

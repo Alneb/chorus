@@ -81,7 +81,7 @@
         {#each dirs as d (d.id)}
           <li>
             <span class="what"><b class="cut">{d.label}</b><small class="cut">{d.path} · {count(d.files, "file")}{d.enabled ? "" : " · paused"}</small></span>
-            <button type="button" class="round" aria-label="More about {d.label}" onclick={(e) => { more(e, d); }}><Icon name="more" /></button>
+            <button type="button" class="round" aria-haspopup="menu" aria-label="More about {d.label}" onclick={(e) => { more(e, d); }}><Icon name="more" /></button>
           </li>
         {:else}<li><small>None yet: name the folder with your music, as the server sees it.</small></li>{/each}
       </ul>

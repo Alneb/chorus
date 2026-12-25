@@ -5786,6 +5786,8 @@ export interface components {
             codec_known?: boolean;
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description Marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so. */
+            explicit?: boolean;
             found_on_edition?: components["schemas"]["ReleaseUid"] | null;
             found_on_track?: components["schemas"]["TrackUid"] | null;
             id: components["schemas"]["CopyUid"];
@@ -6490,6 +6492,8 @@ export interface components {
             credit: components["schemas"]["CreditPartDto"][];
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description What plays is marked as explicit [G-307]. */
+            explicit?: boolean;
             id: components["schemas"]["TrackUid"];
             /** @description As printed: "3", "A1". */
             number?: string | null;
@@ -6964,6 +6968,8 @@ export interface components {
             disc?: number | null;
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description As a song's own `explicit`. */
+            explicit?: boolean;
             /** Format: int32 */
             number?: number | null;
             play: components["schemas"]["PlayWithDto"];
@@ -8384,6 +8390,8 @@ export interface components {
                 disc?: number | null;
                 /** Format: int64 */
                 duration_ms?: number | null;
+                /** @description What plays is marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so. */
+                explicit?: boolean;
                 id: components["schemas"]["TrackUid"];
                 loudness?: components["schemas"]["Loudness"] | null;
                 /** Format: int32 */
@@ -11106,6 +11114,8 @@ export interface components {
             disc?: number | null;
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description What plays is marked as explicit, by its service or its file's tags [G-307]. `false`: nobody says so. */
+            explicit?: boolean;
             id: components["schemas"]["TrackUid"];
             loudness?: components["schemas"]["Loudness"] | null;
             /** Format: int32 */

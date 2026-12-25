@@ -109,7 +109,7 @@
           <b class="cut">{g.name}</b>
           <small class="cut">{g.under}</small>
         </button>
-        <button type="button" class="round dots" aria-label="More about {g.name}" onclick={(e) => { more(e, g); }}><Icon name="more" size={18} /></button>
+        <button type="button" class="round dots" aria-haspopup="menu" aria-label="More about {g.name}" onclick={(e) => { more(e, g); }}><Icon name="more" size={18} /></button>
       </li>
     {/each}
   </ul>

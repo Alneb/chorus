@@ -97,6 +97,16 @@ async function tabs(page: Page, path: string): Promise<string[]> {
   return [...new Set(all)];
 }
 
+/** What is wrong with what is open over the page: it must be wholly on the screen, none of its words cut. */
+async function over(page: Page): Promise<string[]> {
+  return page.locator("[role=menu]:visible, [role=dialog]:visible, dialog[open]").evaluateAll((all) => all.flatMap((e) => {
+    const { left, right, top, bottom } = e.getBoundingClientRect();
+    const out = left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1;
+    const cut = [...e.querySelectorAll("[role=menuitem], h2, button")].filter((i) => i.scrollWidth > i.clientWidth + 1).map((i) => `“${i.textContent.trim()}” is cut short`);
+    return out ? ["it goes over the edge of the screen", ...cut] : cut;
+  }));
+}
+
 /** What is wrong with the page that is open; empty when nothing is. */
 async function faults(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -146,6 +156,76 @@ for (const [screen, size] of Object.entries(SCREENS)) {
         if (["/settings", "/server", "/tidy"].includes(at)) paths.push(...await tabs(page, at));
         if (PICTURES) await page.screenshot({ path: `${SHOTS}/${screen}${at.replaceAll("/", "-")}.png` });
       }
+      assert.deepEqual(wrong, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const [screen, size] of Object.entries(SCREENS)) {
+  void test(`what opens over a page, and the player with a song in it, are whole on a ${screen}`, async () => {
+    const context = await browser.newContext({ ...size, baseURL: URL });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const wrong: string[] = [];
+    let at = "/";
+    page.on("pageerror", (e) => wrong.push(`${at}: ${String(e)}`));
+    const look = async (name: string, theme = "dark"): Promise<void> => {
+      await page.waitForTimeout(350);
+      for (const f of [...await faults(page), ...await over(page)]) wrong.push(`${at}, ${name}: ${f}`);
+      if (PICTURES) await page.screenshot({ path: `${SHOTS}/over-${screen}-${theme}${at.replaceAll("/", "-").slice(0, 14)}-${name.replaceAll(/\W+/g, "-").slice(0, 40)}.png` });
+    };
+    try {
+      await signIn(page);
+      if (PICTURES) await mkdir(SHOTS, { recursive: true });
+      const one = await things(page);
+      const paths = ["/", "/songs", "/albums", "/playlists", "/history", ...["album", "artist", "song", "playlist"].map((kind) => one.find((p) => p.startsWith(`/${kind}/`)) ?? "")];
+      for (const path of paths) {
+        at = path;
+        await page.goto(at);
+        await page.waitForLoadState("networkidle").catch(() => undefined);
+        const names = await page.locator("main [aria-haspopup=menu]:visible").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent.trim()));
+        for (const name of [...new Map(names.map((n) => [n.split(" ")[0], n])).values()]) {
+          await page.locator("main").getByRole("button", { name, exact: true }).first().click();
+          await look(name);
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(250);
+        }
+      }
+      at = "/songs";
+      await page.goto(at);
+      for (const item of ["Add to a playlist", "Details", "Edit"]) {
+        await page.locator("main").getByRole("button", { name: /^More about/ }).nth(1).click();
+        const it = page.getByRole("menuitem", { name: item }).first();
+        if (await it.count() > 0) {
+          await it.click();
+          await look(item);
+        }
+        await page.goto(at);
+      }
+      await page.getByRole("button", { name: /^More about/ }).first().waitFor();
+      for (const key of ["?", "Control+k"]) {
+        await page.keyboard.press(key);
+        await look(key === "?" ? "keys" : "palette");
+        await page.keyboard.press("Escape");
+      }
+      await page.goto("/playlists");
+      await page.locator("main").getByRole("link", { name: "Morning" }).click();
+      await page.locator("main").getByRole("button", { name: "Play", exact: true }).first().click();
+      await page.waitForTimeout(1500);
+      for (const theme of ["dark", "light"]) {
+        at = "/playlist";
+        await page.evaluate((t) => { document.documentElement.dataset["theme"] = t; }, theme);
+        await look("playing", theme);
+      }
+      await page.evaluate(() => { history.pushState({}, "", "/now"); dispatchEvent(new PopStateEvent("popstate")); });
+      at = "/now";
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((t) => { document.documentElement.dataset["theme"] = t; }, theme);
+        await look("player", theme);
+      }
+      if (screen === "phone") assert.match(await page.getByRole("region", { name: "Now playing" }).innerText(), /from the playlist\s+Morning/i);
       assert.deepEqual(wrong, []);
     } finally {
       await context.close();
