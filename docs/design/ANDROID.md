@@ -82,6 +82,7 @@ library.
 | Situation | What happens |
 |---|---|
 | This phone plays | a wake lock and a Wi-Fi lock are held, the wake lock until 4 hours after the last change of what plays |
+| A song simply plays on | nothing is told to the screens: they move the position on by themselves, and hear of it when it strays by more than 0.15 s |
 | Paused for 10 minutes | the service leaves the foreground |
 | The queue has ended | the service leaves the foreground after 15 seconds |
 | A phone call | playback pauses, and goes on afterwards |

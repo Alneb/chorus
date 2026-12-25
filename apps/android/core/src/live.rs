@@ -386,9 +386,11 @@ async fn player(live: Live) {
             tokio::spawn(async move { live.learn(unknown).await });
         }
         let view = steer::view(&live);
-        if told.as_ref() != Some(&view) {
+        let at = live.session.clock.monotonic();
+        // The app moves the position on by itself: with the screen off, a song that plays on wakes nothing.
+        if told.as_ref().is_none_or(|(last, then)| !steer::follows(&view, last, at.saturating_sub(*then))) {
             live.listener.player(view.clone());
-            told = Some(view);
+            told = Some((view, at));
         }
         tokio::select! {
             goes_on = stage.changed() => if !goes_on { return },

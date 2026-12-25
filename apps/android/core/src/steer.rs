@@ -2,6 +2,7 @@
 //! here, the controls are that device's. (The other app's `apps/chorus/src/player.rs`, for Kotlin.)
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
@@ -20,6 +21,9 @@ use chorus_wire::plays::AppPlaying;
 use crate::live::Live;
 use crate::shelf::{Playing, Shelf};
 use crate::views::{Again, Beside, Device, Part, Place, Player, Queued, Ready};
+
+/// The app hears of the position again when it is this far from where time brought it: a sung line isn't early.
+const STRAYS_MS: u64 = 150;
 
 /// The player as it is now.
 pub fn view(live: &Live) -> Player {
@@ -65,6 +69,14 @@ pub fn view(live: &Live) -> Player {
         from: queue_view::context_label(queue.source(), &shelf.library),
         problems: [connect.error, snapshot.error].into_iter().flatten().collect(),
     }
+}
+
+/// The same as `last` but for the position, which is where the time `since` then brought it.
+pub fn follows(view: &Player, last: &Player, since: Duration) -> bool {
+    let since = if last.playing { u64::try_from(since.as_millis()).unwrap_or(u64::MAX) } else { 0 };
+    let expected = last.position_ms.saturating_add(since.saturating_mul(u64::from(last.speed)) / 100);
+    view.position_ms.abs_diff(expected) <= STRAYS_MS
+        && *view == Player { position_ms: view.position_ms, ..last.clone() }
 }
 
 /// An app of another API, as it stands now.
@@ -316,6 +328,19 @@ mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
+
+    #[test]
+    fn a_song_that_plays_on_is_no_news() {
+        let last = Player { playing: true, speed: 150, position_ms: 10_000, ..Player::default() };
+        let at = |position_ms| Player { position_ms, ..last.clone() };
+        let second = Duration::from_secs(1);
+        assert!(follows(&at(11_500), &last, second) && follows(&at(11_420), &last, second));
+        assert!(!follows(&at(10_000), &last, second), "it stands still");
+        assert!(!follows(&at(60_000), &last, second), "somebody sought");
+        assert!(!follows(&Player { playing: false, ..at(11_500) }, &last, second));
+        let paused = Player { playing: false, ..last.clone() };
+        assert!(follows(&paused, &paused, second));
+    }
 
     #[test]
     fn an_entrys_number_comes_back() {
