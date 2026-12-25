@@ -6,6 +6,7 @@
 //! Listed by name (no glob), so a new store type reaches adapters only when someone adds it here.
 
 // ids and browse
+pub use chorus_metadata::people::Person;
 pub use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Hole, HoledAlbum, Keyset, LossyAlbum,
     PlaySource, Resolved, RowSource, SpareFile, SpareFolder, TrackOrder, TrackRow, Years,

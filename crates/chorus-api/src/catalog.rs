@@ -19,9 +19,8 @@ use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::key::NameKey;
 use chorus_domain::scope::LibraryScope;
-use chorus_metadata::people::Person;
 use chorus_services::model::{
-    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail, VersionHere,
+    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, Person, RecordingDetail, VersionHere,
 };
 use chorus_wire::catalog::{
     AlbumPeopleDto, AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto,
