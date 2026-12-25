@@ -62,9 +62,10 @@ pub struct PurchaseDto {
     pub reason: Option<String>,
 }
 
+/// How far a purchase is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum PurchaseState {
     /// It can be fetched.
     There,

@@ -180,6 +180,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `add` |  |  |
+| Bring what one bought on Bandcamp into one's library | web only: the sign-in is copied from a browser on a computer; what comes is in the library everywhere |  |  |
 | Discover home: new releases, artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | A guest's own library: albums they saved, songs they love, their artists | `guest_shelf`, `keep_guest_album`, `GuestLists` |  |  |

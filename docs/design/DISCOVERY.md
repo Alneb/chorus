@@ -964,6 +964,23 @@ Rules:
 - The name of a channel never becomes another name of an artist.
 - `OwnPermit` is given for a sure match, or when a person confirmed exactly that stream.
 
+## Bandcamp purchases
+
+Each person connects their own account and gets what they bought into their own library [G-219].
+
+- Bandcamp has no interface for buyers. chorus reads the pages a signed-in browser reads, with the value of its cookie
+  `identity`, which the person pastes. It is sealed with the server's key, bound to the person, and sent only to
+  Bandcamp's own addresses over https; the place the files lie at gets it neither.
+- The first list only tells what there is. From then on new purchases come by themselves, unless the person turns that
+  off. The list is read twice a day, and one question follows the other after three seconds.
+- FLAC is taken where Bandcamp has it. The archive is unpacked in `bandcamp-spool/` beside the database, and nothing in it
+  decides where a file goes: its songs and cover are handed on as uploads of that person, so tags, folders, room, limits
+  and files that are here already are treated as there.
+- A purchase that fails for now is tried six times, from an hour apart to a day; then the page says why. When Bandcamp
+  asks for patience, everything waits as long as it says.
+- A sign-in that ended stops all questions, and the page asks for a new one. Disconnecting forgets the cookie and the
+  list; the music stays.
+
 ## Limitations
 
 - YouTube Music's moods, charts and new releases aren't used [G-162].
@@ -979,7 +996,7 @@ Rules:
 - Songs to try need a ListenBrainz account, and the weekly playlists are ListenBrainz' own: the map has no say in those.
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
-- Purchases on Bandcamp can't be downloaded from the user's account [G-219].
+- Purchases on Bandcamp were not tried with a real account yet [G-219]. The purchases an account hides stay hidden.
 - A song whose service names no album, and no listen or playlist either, is a single until an album that lists it
   is opened [G-362].
 - The terminal app has no Downloads screen [G-420].
