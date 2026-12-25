@@ -66,13 +66,17 @@ impl Chorus {
             }
             return Ok(());
         }
-        let me = self.clone();
+        let (me, start) = (self.clone(), live.starts.begin());
         self.on_core(async move {
             let mode = if away { Mode::Offline } else { Mode::Auto };
             let shelf = live.shelf();
             let answer =
                 search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
             let best = answer.hits.into_iter().find_map(|hit| best(&shelf, hit, away));
+            // Another song was started while this one was looked for: that one plays on.
+            if !start.is_last() {
+                return Ok(());
+            }
             let (place, at) = best.ok_or_else(|| Trouble::of(format!("Nothing found for “{words}”.")))?;
             me.play(place, at, false);
             Ok(())
