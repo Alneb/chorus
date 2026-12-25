@@ -165,14 +165,14 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
 #[tokio::test]
 async fn a_chosen_magazine_makes_a_shelf_of_what_it_praises() {
     use chorus_domain::review::Reviewer;
-    use chorus_store::{ReviewRow, ReviewerAsked};
+    use chorus_store::{PraiseRow, ReviewerAsked};
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
     let me = tx.create_user(&UserName::parse("me").unwrap(), false).await.unwrap();
     let other = tx.create_user(&UserName::parse("other").unwrap(), false).await.unwrap();
     let now = chorus_services::scrobble::now();
     let url = "https://example.org/untrue";
-    let row = ReviewRow {
+    let row = PraiseRow {
         by: Reviewer::Quietus,
         url: url.into(),
         artist: "Burial".into(),

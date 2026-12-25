@@ -19,7 +19,7 @@ use chorus_domain::review::{Reviewer, Reviewers};
 use chorus_domain::time::UnixMs;
 use chorus_providers::http::ProviderError;
 use chorus_providers::reviews::{Reader, Review, said};
-use chorus_store::{ReviewRow, ReviewerAsked};
+use chorus_store::{PraiseRow, ReviewerAsked};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -133,7 +133,7 @@ impl Likes {
 }
 
 /// One entry per album, whoever praised it: the newest review's album, with every article.
-fn by_album(rows: Vec<ReviewRow>, chosen: Reviewers) -> Vec<(Found, Vec<Praise>)> {
+fn by_album(rows: Vec<PraiseRow>, chosen: Reviewers) -> Vec<(Found, Vec<Praise>)> {
     let mut place: HashMap<(NameKey, String), usize> = HashMap::new();
     let mut all: Vec<(Found, Vec<Praise>)> = Vec::new();
     for r in rows.into_iter().filter(|r| chosen.has(r.by)) {
@@ -205,7 +205,7 @@ impl Recommend<'_> {
                 let row = |r: Review| {
                     let (by, url, artist, album, genre) = (r.by, r.url, r.artist, r.album, r.genre);
                     // One dated ahead by a wrong clock isn't new for ever.
-                    ReviewRow { by, url, artist, album, genre, published: r.published.min(now), found: None }
+                    PraiseRow { by, url, artist, album, genre, published: r.published.min(now), found: None }
                 };
                 (all.into_iter().map(row).filter(|r| r.published >= oldest).collect::<Vec<_>>(), None)
             }
@@ -480,7 +480,7 @@ mod tests {
             ("C", "Of another genre", Some(4), "Jazz"),
         ] {
             let url = format!("https://example.org/{album}");
-            let row = ReviewRow {
+            let row = PraiseRow {
                 by: Reviewer::BandcampDaily,
                 url: url.clone(),
                 artist: artist.into(),

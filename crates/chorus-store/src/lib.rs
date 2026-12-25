@@ -242,7 +242,7 @@ pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
 pub use playlist_lb::{PlaylistFollow, PlaylistOnLb, ReadAgain};
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use praise::{ReviewRow, ReviewerAsked};
+pub use praise::{PraiseRow, ReviewerAsked};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use queue_deck::Deck;
 pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};

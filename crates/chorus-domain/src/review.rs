@@ -148,31 +148,27 @@ mod tests {
         by.album_in(title, "")
     }
 
-    fn pair(artist: &str, album: &str) -> Option<(String, String)> {
-        Some((artist.into(), album.into()))
-    }
-
     /// Titles as the magazines wrote them (read 2026-12-25).
     #[test]
     fn a_review_names_its_album() {
         let daily = Reviewer::BandcampDaily;
-        assert_eq!(of(daily, "Damon Locks & D-Composed, “Dawning”"), pair("Damon Locks & D-Composed", "Dawning"));
+        assert_eq!(of(daily, "Damon Locks & D-Composed, “Dawning”"), named("Damon Locks & D-Composed", "Dawning"));
         assert_eq!(of(daily, "On “All Ages,” Lorenzo Senni Relives His Punk-Rock Past"), None);
         assert_eq!(of(daily, "The Best Jazz of 2026"), None);
 
         let metal = Reviewer::AngryMetalGuy;
         assert_eq!(
             of(metal, "Kaatayra – Caminhos de Água [Things You Might Have Missed 2026]"),
-            pair("Kaatayra", "Caminhos de Água")
+            named("Kaatayra", "Caminhos de Água")
         );
-        assert_eq!(of(metal, "Kalandra – The Other Side Review"), pair("Kalandra", "The Other Side"));
-        assert_eq!(of(Reviewer::HeavyBlog, "Aodon - Khasmin"), pair("Aodon", "Khasmin"));
-        assert_eq!(of(Reviewer::EverythingIsNoise, "Radiant Knife – “Sankalpa”"), pair("Radiant Knife", "Sankalpa"));
+        assert_eq!(of(metal, "Kalandra – The Other Side Review"), named("Kalandra", "The Other Side"));
+        assert_eq!(of(Reviewer::HeavyBlog, "Aodon - Khasmin"), named("Aodon", "Khasmin"));
+        assert_eq!(of(Reviewer::EverythingIsNoise, "Radiant Knife – “Sankalpa”"), named("Radiant Knife", "Sankalpa"));
         assert_eq!(
             of(Reviewer::ProgressiveAspect, "Uriah Heep – Beautiful Dream 1975-1977 (4CD Boxset)"),
-            pair("Uriah Heep", "Beautiful Dream 1975-1977")
+            named("Uriah Heep", "Beautiful Dream 1975-1977")
         );
-        assert_eq!(of(Reviewer::Quietus, "Pharaoh Overlord\u{a0}– 7"), pair("Pharaoh Overlord", "7"));
+        assert_eq!(of(Reviewer::Quietus, "Pharaoh Overlord\u{a0}– 7"), named("Pharaoh Overlord", "7"));
         assert_eq!(of(Reviewer::Quietus, "The Quietus Tracks of the Year 2026"), None);
     }
 
@@ -182,7 +178,7 @@ mod tests {
             "The post Album Of The Week: Star’s Revenge <em>Star’s Revenge II</em> appeared first on Stereogum.";
         assert_eq!(
             Reviewer::Stereogum.album_in("Album Of The Week: Star’s Revenge Star’s Revenge II", summary),
-            pair("Star’s Revenge", "Star’s Revenge II")
+            named("Star’s Revenge", "Star’s Revenge II")
         );
     }
 

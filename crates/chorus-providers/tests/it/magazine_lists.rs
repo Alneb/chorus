@@ -8,11 +8,11 @@ use chorus_domain::review::Reviewer;
 use chorus_providers::reviews::{Reader, said};
 use mock::{Mock, ok};
 
-const LIST: &str = r#"<rss><channel>
+const LIST: &str = r"<rss><channel>
     <item><title>The Best Jazz on Bandcamp, November 2026</title><link>https://daily.bandcamp.com/best-jazz/nov</link>
       <pubDate>Tue, 24 Nov 2026 14:44:02 +0000</pubDate></item>
     <item><title>Rosetta, &#8220;Temporal Lapse&#8221;</title><link>https://daily.bandcamp.com/album-of-the-day/rosetta</link>
-      <pubDate>Mon, 23 Nov 2026 14:44:02 +0000</pubDate></item></channel></rss>"#;
+      <pubDate>Mon, 23 Nov 2026 14:44:02 +0000</pubDate></item></channel></rss>";
 const COLUMN: &str = r#"<script>{"genre":"x","keywords":"Jazz","y":1}</script><div data-player-infos="[{&quot;band_name&quot;:
     &quot;Marc Ribot&quot;,&quot;title&quot;:&quot;Hurry Red Telephone&quot;},{&quot;title&quot;:&quot;Nobody&#39;s&quot;}]"></div>"#;
 
