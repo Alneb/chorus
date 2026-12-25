@@ -5768,6 +5768,66 @@
         ]
       }
     },
+    "/api/discover/concerts": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The whole concerts of an artist on YouTube, each as one long song. Asked when somebody wants them, not with the page:\nevery search counts against what YouTube lets this server ask.",
+        "operationId": "discover_concerts",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The artist's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistSongsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "YouTube can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/dismiss": {
       "post": {
         "tags": [
@@ -14289,7 +14349,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "The newest moves, previews left out.",
+        "summary": "The newest moves, previews left out. An administrator's list has those between two libraries too.",
         "operationId": "moves",
         "responses": {
           "200": {
@@ -14329,7 +14389,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See where the rules put these files. Nothing is moved; a preview not applied is forgotten after a\nday. The whole library takes a while.",
+        "summary": "See where the rules put these files, or, with a `library`, what goes to that one. Nothing is moved; a preview not applied is forgotten after a\nday. The whole library takes a while.",
         "operationId": "preview_move",
         "requestBody": {
           "content": {
@@ -22416,7 +22476,7 @@
       },
       "Beside": {
         "type": "object",
-        "description": "A file that goes with a song. Both paths are in the library directory.",
+        "description": "A file that goes with a song. Each path is in the library directory of the song's.",
         "required": [
           "from",
           "to"
@@ -30462,6 +30522,13 @@
           "id": {
             "type": "string"
           },
+          "into": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library it takes songs into, where they come from another; only administrators see such moves."
+          },
           "plan_hash": {
             "type": "string"
           },
@@ -30571,6 +30638,17 @@
         "type": "object",
         "description": "`POST /api/moves`: what to look at.",
         "properties": {
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryUid",
+                "description": "Put them into this library, under the names they have; for administrators."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "of": {
             "type": "array",
             "items": {

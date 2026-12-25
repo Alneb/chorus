@@ -1383,6 +1383,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/concerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The whole concerts of an artist on YouTube, each as one long song. Asked when somebody wants them, not with the page:
+         *     every search counts against what YouTube lets this server ask.
+         */
+        get: operations["discover_concerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/dismiss": {
         parameters: {
             query?: never;
@@ -3478,11 +3498,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The newest moves, previews left out. */
+        /** The newest moves, previews left out. An administrator's list has those between two libraries too. */
         get: operations["moves"];
         put?: never;
         /**
-         * See where the rules put these files. Nothing is moved; a preview not applied is forgotten after a
+         * See where the rules put these files, or, with a `library`, what goes to that one. Nothing is moved; a preview not applied is forgotten after a
          *     day. The whole library takes a while.
          */
         post: operations["preview_move"];
@@ -5459,7 +5479,7 @@ export interface components {
             artist: string;
             title: string;
         };
-        /** @description A file that goes with a song. Both paths are in the library directory. */
+        /** @description A file that goes with a song. Each path is in the library directory of the song's. */
         Beside: {
             from: string;
             to: string;
@@ -8010,6 +8030,8 @@ export interface components {
             /** @description Where its first file was. */
             first?: string | null;
             id: string;
+            /** @description The library it takes songs into, where they come from another; only administrators see such moves. */
+            into?: string | null;
             plan_hash: string;
             /**
              * Format: int32
@@ -8051,6 +8073,7 @@ export interface components {
         };
         /** @description `POST /api/moves`: what to look at. */
         MoveIn: {
+            library?: components["schemas"]["LibraryUid"] | null;
             /** @description Songs, editions or albums; none: the whole library. */
             of?: components["schemas"]["LibraryRef"][];
             /** @description Rules to try; without them the saved ones. */
@@ -16079,6 +16102,45 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_concerts: {
+        parameters: {
+            query: {
+                /** @description The artist's name. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistSongsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube can't answer now */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
