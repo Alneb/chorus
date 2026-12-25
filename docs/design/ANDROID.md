@@ -101,7 +101,7 @@ so a queue that changed meanwhile isn't scrambled.
 | Feature | Detail |
 |---|---|
 | Android Auto | Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice |
-| Widget | shows what plays, with its buttons |
+| Widget | shows what plays, else the song the queue goes on with; with its buttons |
 | Your own music | “Upload music” under Downloads → The server, or shared from another app, goes into your library, with the lyrics chosen beside it. “Upload a folder” takes all the folders in it, each an album with its cover; a ZIP is unpacked first. While the server is away uploading rests, and goes on by itself. What waits goes on after Android ended the app, and is forgotten at sign-out |
 | Icon, held | offers Search, with the keyboard open, and Shuffle everything |
 | Swiping a row | to the right plays the song next, to the left adds it to the end of the queue |

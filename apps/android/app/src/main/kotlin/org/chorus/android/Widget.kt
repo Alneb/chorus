@@ -26,18 +26,10 @@ import uniffi.chorus.State
 class Widget : AppWidgetProvider() {
   /** A new one, or the phone was restarted: what plays, else what the queue would go on with. */
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-    val now = PlaybackService.latest
-    if (now.artist != "") return show(context, now)
     val waits = goAsync()
     CoroutineScope(Dispatchers.Main).launch {
       try {
-        val core = ChorusApp.model.run { ready(); core }
-        val last = core.carLast()
-        val shown = if (last == null) now else now.copy(title = last.title, artist = last.sub)
-        show(context, shown)
-        // Its names don't wait for the cover, and Android doesn't wait long for either.
-        val cover = withTimeoutOrNull(COVER_WAIT) { last?.cover?.let { core.cover(it, EDGE) } }
-        if (cover != null && PlaybackService.latest.artist == "") show(context, shown.copy(cover = cover))
+        draw(context, PlaybackService.latest)
       } finally {
         waits.finish()
       }
@@ -48,12 +40,28 @@ class Widget : AppWidgetProvider() {
     private const val EDGE = 256u
     private const val COVER_WAIT = 6_000L
 
-    /** Draw them all. On the main thread. */
-    fun show(context: Context, now: Now) {
-      val manager = AppWidgetManager.getInstance(context) ?: return
-      val me = ComponentName(context, Widget::class.java)
-      if (manager.getAppWidgetIds(me).isNotEmpty()) manager.updateAppWidget(me, drawn(context, now))
+    private fun there(context: Context): Boolean =
+      AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, Widget::class.java))?.isNotEmpty() == true
+
+    /** What plays has changed. On the main thread. */
+    fun tell(context: Context, now: Now) {
+      if (there(context)) CoroutineScope(Dispatchers.Main).launch { draw(context, now) }
     }
+
+    /** Draw them all: `now`, or when nothing is on, the song the queue goes on with. */
+    private suspend fun draw(context: Context, now: Now) {
+      if (now.artist != "" || now.on != null) return show(context, now)
+      val core = ChorusApp.model.run { ready(); core }
+      val last = core.carLast()
+      val shown = if (last == null) now else now.copy(title = last.title, artist = last.sub)
+      if (PlaybackService.latest === now) show(context, shown)
+      // Its names don't wait for the cover, and Android doesn't wait long for either.
+      val cover = withTimeoutOrNull(COVER_WAIT) { last?.cover?.let { core.cover(it, EDGE) } }
+      if (cover != null && PlaybackService.latest === now) show(context, shown.copy(cover = cover))
+    }
+
+    private fun show(context: Context, now: Now) =
+      AppWidgetManager.getInstance(context).updateAppWidget(ComponentName(context, Widget::class.java), drawn(context, now))
 
     private fun drawn(context: Context, now: Now): RemoteViews {
       val looks = Looks.chosen.value

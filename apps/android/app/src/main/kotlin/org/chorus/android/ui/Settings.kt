@@ -96,7 +96,7 @@ private fun LookSettings() {
   val dark = LocalTheme.current == looks.theme.night
   fun choose(to: Looks) {
     Looks.choose(context, to)
-    Widget.show(context, PlaybackService.latest)
+    Widget.tell(context, PlaybackService.latest)
   }
   Subject("Look") {
     Goes("Theme", now = looks.theme.says) { menus.themes(looks.theme, dark) { choose(looks.copy(theme = it)) } }

@@ -71,9 +71,9 @@ class PlaybackService : MediaBrowserService() {
     audio = getSystemService(AudioManager::class.java)
     session = MediaSession(this, "chorus").apply {
       setCallback(object : MediaSession.Callback() {
-        override fun onPlay() = ready { core.resumePlaying() }
-        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = ready { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
-        override fun onPlayFromSearch(query: String?, extras: Bundle?) = ready { core.playWords(query.orEmpty()) }
+        override fun onPlay() = begin { core.resumePlaying() }
+        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = begin { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) = begin { core.playWords(query.orEmpty()) }
         override fun onPause() = quiet()
         override fun onSkipToNext() = core.next()
         override fun onSkipToPrevious() = core.previous()
@@ -120,8 +120,21 @@ class PlaybackService : MediaBrowserService() {
     core.pause()
   }
 
+  /**
+   * Play was pressed, maybe on the lock screen after a restart. Android lets the service come to the foreground only
+   * for some seconds after the press: that doesn't wait for the login and the song.
+   */
+  private fun begin(work: suspend () -> Unit) {
+    if (!held) start(this, null)
+    ready(work)
+  }
+
+  /** What was asked for and still waits for the login. */
+  private var asking = 0
+
   /** Do this once the stored login runs: a car or a headset may be what started the app. */
   private fun ready(work: suspend () -> Unit) {
+    asking++
     scope.launch {
       try {
         ChorusApp.model.ready()
@@ -129,6 +142,8 @@ class PlaybackService : MediaBrowserService() {
       } catch (e: Trouble) {
         note("asked from outside: ${e.said()}")
         ChorusApp.model.said.value = e.said()
+      } finally {
+        asking--
       }
     }
   }
@@ -194,6 +209,7 @@ class PlaybackService : MediaBrowserService() {
       NEXT -> asked { core.next() }
       PREVIOUS -> asked { core.previous() }
       CARRY_ON -> asked { core.resumePlaying() }
+      null -> if (latest.state != State.PLAYING) leaveLater(latest.state)
     }
     return START_NOT_STICKY
   }
@@ -315,7 +331,11 @@ class PlaybackService : MediaBrowserService() {
   private val leave = object : Runnable {
     override fun run() {
       // A long call: without the service nobody would hear that it is over.
-      if (focus.waits) main.postDelayed(this, LEAVE_AFTER_MS) else letGo()
+      when {
+        focus.waits -> main.postDelayed(this, LEAVE_AFTER_MS)
+        asking > 0 -> main.postDelayed(this, ENDED_AFTER_MS)
+        else -> letGo()
+      }
     }
   }
 
@@ -404,7 +424,7 @@ class PlaybackService : MediaBrowserService() {
         latest = now
         val service = running
         service?.show(now)
-        Widget.show(context, now)
+        Widget.tell(context, now)
         catchUp(context)
       }
     }

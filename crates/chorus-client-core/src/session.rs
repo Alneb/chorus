@@ -49,8 +49,8 @@ use chorus_domain::queue::QueueOp;
 
 mod passes;
 
-use passes::sync_loop;
 pub use passes::{SYNC_EVERY, SyncStatus, SyncView};
+use passes::{adopt_queue, sync_loop};
 
 /// How long [`Session::shutdown`] waits for the player to end its play.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
@@ -160,6 +160,19 @@ pub fn mirror_path(data: &Path, server: &str, user: &str) -> PathBuf {
     data.join("chorus").join(slug(host)).join(slug(user)).join("mirror.db")
 }
 
+type Connected = (Option<ConnectHandle>, watch::Receiver<ConnectView>, Option<watch::Sender<ConnectView>>);
+
+/// The line to the user's other devices; not `on`, a view of nobody, which lasts as long as its sender.
+fn connected(parts: ConnectParts, on: bool) -> Connected {
+    if on {
+        let (handle, view, _task) = connect::spawn(parts);
+        (Some(handle), view, None)
+    } else {
+        let (tx, rx) = watch::channel(ConnectView::default());
+        (None, rx, Some(tx))
+    }
+}
+
 /// Start everything for `account`.
 pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Streams), SessionError> {
     let user = account.stored.user.as_str();
@@ -191,27 +204,24 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         queue_remote: Some(Arc::new(api.clone())),
         pending: Some(Arc::new(mirror.clone())),
     });
+    // Before anybody can press play: on an empty queue nothing would come of it.
+    let restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
     let look_ups = kept.look_ups.clone();
     let sync_wake = Arc::new(Notify::new());
     let (pushes, _) = broadcast::channel(PUSHES_KEPT);
-    let (connect, connect_rx, connect_off) = if opts.connect {
-        let (handle, view, _task) = connect::spawn(ConnectParts {
-            api,
-            name: account.stored.device_name.clone(),
-            player: player.clone(),
-            snapshots: snapshots.clone(),
-            wake_sync: sync_wake.clone(),
-            clock: clock.clone(),
-            pushes: pushes.clone(),
-        });
-        (Some(handle), view, None)
-    } else {
-        let (tx, rx) = watch::channel(ConnectView::default());
-        (None, rx, Some(tx))
+    let parts = ConnectParts {
+        api,
+        name: account.stored.device_name.clone(),
+        player: player.clone(),
+        snapshots: snapshots.clone(),
+        wake_sync: sync_wake.clone(),
+        clock: clock.clone(),
+        pushes: pushes.clone(),
     };
+    let (connect, connect_rx, connect_off) = connected(parts, opts.connect);
     let watch = watch_line(client.api(), connect.clone(), sync_wake.clone(), plays)?;
     let (sync_tx, sync) = watch::channel(SyncView::default());
-    tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), sync_wake.clone(), sync_tx));
+    tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), restored, sync_wake.clone(), sync_tx));
     let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
     let offline = offline::spawn(kept, feeds);
     let (problems_tx, problems) = unbounded_channel();

@@ -59,15 +59,16 @@ impl SyncView {
     }
 }
 
-/// Sync at start, when woken and every so often, for as long as someone looks at `view`.
+/// Sync at start, when woken and every so often, for as long as someone looks at `view`. `restored`: the player has
+/// the queue as it was left.
 pub(super) async fn sync_loop(
     client: Client,
     player: PlayerHandle,
     snapshots: watch::Receiver<Snapshot>,
+    restored: bool,
     wake: Arc<Notify>,
     view: watch::Sender<SyncView>,
 ) {
-    let restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
     let mut syncing = Syncing { client, player, snapshots, restored, failures: 0, broke_off: None };
     let mut progress = syncing.client.progress();
     // One look at the whole mirror at most, beside the passes; gone with this loop.
@@ -230,7 +231,7 @@ fn show_progress(v: &mut SyncView, now: Option<SnapshotProgress>) {
 /// Give the player the mirrored queue. The first time, and only while nothing plays here, load
 /// its current entry paused at the saved position (no play event: nothing was heard). Returns
 /// whether the restore has happened.
-async fn adopt_queue(
+pub(super) async fn adopt_queue(
     client: &Client,
     player: &PlayerHandle,
     snaps: &watch::Receiver<Snapshot>,
