@@ -71,7 +71,7 @@ pub async fn set(
 #[utoipa::path(delete, path = "/api/copy-rules/{id}", tag = "personal", operation_id = "delete_copy_rule",
     params(("id" = CopyRuleUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "none of the caller's rules")))]
 pub async fn delete(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
