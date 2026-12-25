@@ -592,6 +592,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | Pins | albums, artists, playlists, songs and your loved songs; kept until you unpin them |
 | Smart cache | the next 5 songs of the queue and what played lately; on by default |
 | Limit of the smart cache | 2 GB unless you choose 1, 5, 10, 20 or 50 GB; the least recently played go first |
+| Room left on the device | 500 MB stay free. Songs of the smart cache go for it first; then nothing downloads until there is room, and the Downloads screen says so |
 | Format | Opus at 192 (default), 128 or 64 kbit/s |
 | Downloads at a time | 2, on any network |
 

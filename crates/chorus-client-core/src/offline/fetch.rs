@@ -129,12 +129,14 @@ impl Identity {
 /// transcode still being made.
 fn begin(parts: &Parts, track: TrackUid, of: &Identity) -> std::io::Result<File> {
     let note = parts.files.of_part(track);
+    // Emptied before the note changes: should the app end between the two, no older bytes pass for these.
+    let file = File::create(parts.files.part(track))?;
     if of.total.is_some() {
         std::fs::write(note, serde_json::to_vec(of)?)?;
     } else {
         remove(&note)?;
     }
-    File::create(parts.files.part(track))
+    Ok(file)
 }
 
 /// What is here of a song being fetched, and of which bytes it is the beginning.
