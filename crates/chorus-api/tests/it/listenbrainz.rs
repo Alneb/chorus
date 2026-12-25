@@ -80,7 +80,8 @@ fn said(method: &Method, path: &str) -> String {
 }
 
 impl World {
-    async fn new() -> Self {
+    /// `guest`: both are guests.
+    async fn of(guest: bool) -> Self {
         let (store, dir) = store().await;
         let (asked, down) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(false)));
         let (log, off) = (asked.clone(), down.clone());
@@ -98,6 +99,7 @@ impl World {
         for name in ["me", "friend"] {
             let mut tx = store.write().await.unwrap();
             let user = tx.create_user(&UserName::parse(name).unwrap(), false).await.unwrap();
+            tx.set_guest(user, guest).await.unwrap();
             tx.commit().await.unwrap();
             let device = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
             keys.push(device.api_key.expose().to_owned());
@@ -137,7 +139,12 @@ impl World {
 
 #[tokio::test]
 async fn an_owner_puts_a_playlist_on_listenbrainz_and_takes_it_off() {
-    let w = World::new().await;
+    for guest in [false, true] {
+        an_owner_puts_a_playlist_on_listenbrainz_and_takes_it_off_for(World::of(guest).await).await;
+    }
+}
+
+async fn an_owner_puts_a_playlist_on_listenbrainz_and_takes_it_off_for(w: World) {
     let night = w.night().await;
     let there = format!("{night}/listenbrainz");
     let (status, e) = w.call("PUT", &there, &w.me, Some(json!({}))).await;
@@ -176,7 +183,12 @@ async fn an_owner_puts_a_playlist_on_listenbrainz_and_takes_it_off() {
 
 #[tokio::test]
 async fn a_playlist_of_listenbrainz_is_followed_and_says_where_it_is_from() {
-    let w = World::new().await;
+    for guest in [false, true] {
+        a_playlist_of_listenbrainz_is_followed_and_says_where_it_is_from_for(World::of(guest).await).await;
+    }
+}
+
+async fn a_playlist_of_listenbrainz_is_followed_and_says_where_it_is_from_for(w: World) {
     let address = json!({ "address": format!("https://listenbrainz.org/playlist/{ID}") });
     let (status, made) = w.call("POST", "/api/playlists/follow", &w.me, Some(address.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");

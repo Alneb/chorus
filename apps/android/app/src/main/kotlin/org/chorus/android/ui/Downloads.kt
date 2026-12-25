@@ -51,12 +51,17 @@ private val PARTS = listOf("This phone", "The server")
 /** The music on this phone, and what the server downloads into the library. */
 @Composable
 fun DownloadsScreen() {
-  var part by rememberSaveable { mutableIntStateOf(0) }
+  val model = LocalModel.current
+  val turn by model.fetchTurn.collectAsStateWithLifecycle()
+  // A guest has nothing downloaded to the server.
+  val adds = remember(turn) { model.core.adds() }
+  var chosen by rememberSaveable { mutableIntStateOf(0) }
+  val part = if (adds) chosen else 0
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
     Top("Downloads")
-    LazyRow(contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      itemsIndexed(PARTS) { i, says -> Quiet(says, on = i == part) { part = i } }
+    if (adds) LazyRow(contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      itemsIndexed(PARTS) { i, says -> Quiet(says, on = i == part) { chosen = i } }
     }
     places.SaveableStateProvider(part) {
       if (part == 0) Keeping() else OnServer()

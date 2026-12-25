@@ -653,8 +653,8 @@ impl Store {
 /// (`copy_preference`) when that copy can play, else their copy rules (`copy_rule`, narrowest
 /// level first), else the best copy by `copy.pick_rank`. Only playable copies (`copy.playable`) are considered.
 /// The decision is [`chorus_domain::copy_rule::resolve`]; this gathers its inputs. Shared by the
-/// streams, plays (the copy heard) and copy lists. `None` user: the default pick. A guest is only
-/// ever served a stream, never a file of the library (design/GUESTS.md).
+/// streams, plays (the copy heard) and copy lists. `None` user: the default pick. A file is only ever one
+/// of the asker's own library, so a guest is served a stream (design/GUESTS.md).
 pub(crate) async fn served_copy(
     conn: &mut sqlx::SqliteConnection,
     track: Id<Track>,
@@ -681,28 +681,28 @@ pub(crate) async fn served_copies(
         None => HashMap::new(),
         Some(u) => pins_of(conn, &list, u).await?,
     };
-    let guest = match u {
-        None => false,
-        Some(u) => sqlx::query_scalar!(r#"SELECT guest AS "guest!: bool" FROM user WHERE id = ?"#, u)
-            .fetch_optional(&mut *conn)
-            .await?
-            .unwrap_or(false),
+    // A play is written over a connection that sees every library.
+    let library = match (crate::own_library::here(), u) {
+        (Some(asker), _) => Some(asker.library.raw()),
+        (None, Some(u)) => crate::guest::nobodys_library(conn, u).await?,
+        (None, None) => None,
     };
     // Each track's playable copies, and its pinned copy (it may be another track's copy of the
     // same recording) when that can play.
     let pairs: Vec<(i64, Option<i64>)> = tracks.iter().map(|t| (*t, pins.get(t).copied())).collect();
     let pairs = serde_json::to_string(&pairs).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
-    let rows = sqlx::query!(
-        r#"SELECT json_extract(j.value, '$[0]') AS "track!: i64", c.id AS "id!: i64", c.codec AS "codec!: String",
-                  c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64",
-                  (c.track_id = t.id OR c.id IS json_extract(j.value, '$[1]')) IS TRUE AS "own!: bool"
+    let rows: Vec<CopyToServe> = sqlx::query_as(
+        "SELECT json_extract(j.value, '$[0]') AS track, c.id, c.codec, c.bitrate_kbps, c.provenance, c.kind, c.pick_rank AS rank,
+                (c.track_id = t.id OR c.id IS json_extract(j.value, '$[1]')) IS TRUE AS own
            FROM json_each(?1) j JOIN track t ON t.id = json_extract(j.value, '$[0]')
            JOIN copy c ON c.recording_id = t.recording_id
-           WHERE c.playable = 1 AND (?2 = 0 OR c.kind IN ('cached', 'remote'))
-           ORDER BY 1, c.id"#,
-        pairs,
-        guest
+          WHERE c.playable = 1
+            AND (?2 IS NULL OR c.kind IN ('cached', 'remote')
+                 OR EXISTS (SELECT 1 FROM file f JOIN library_dir d ON d.id = f.dir_id WHERE f.id = c.file_id AND d.library_id = ?2))
+          ORDER BY 1, c.id",
     )
+    .bind(pairs)
+    .bind(library)
     .fetch_all(&mut *conn)
     .await?;
     let by_itself = plays_its_own(rows.iter().map(|r| (r.track, r.own, r.kind == "local")));
@@ -730,6 +730,20 @@ pub(crate) async fn served_copies(
         }
     }
     Ok(out)
+}
+
+/// A copy that may play, for one of the tracks asked about.
+#[derive(sqlx::FromRow)]
+struct CopyToServe {
+    track: i64,
+    id: i64,
+    codec: String,
+    bitrate_kbps: Option<i64>,
+    provenance: String,
+    kind: String,
+    rank: i64,
+    /// Found on the track, or pinned for it.
+    own: bool,
 }
 
 /// The tracks that play only what was found on them, from every copy as (track, found on it, a file here): those with

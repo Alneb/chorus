@@ -21,7 +21,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 1 | 1 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
-| Tables and columns the code doesn't use | 2 | 2 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
+| Tables and columns the code doesn't use | 3 | 3 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov),
@@ -100,7 +100,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:258 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:326 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:538 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:539 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -347,7 +347,7 @@ None.
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
 - `crates/chorus-services/src/library_files/moves.rs:737-742 = crates/chorus-services/src/library_files/ops.rs:523-528 (6 lines)`
-- `crates/chorus-services/src/playlists.rs:380-385 = crates/chorus-services/src/playlists.rs:416-421 (6 lines)`
+- `crates/chorus-services/src/playlists.rs:421-426 = crates/chorus-services/src/playlists.rs:457-462 (6 lines)`
 - `crates/chorus-store/src/mark.rs:326-331 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
@@ -436,7 +436,7 @@ None.
 - `items::wish crates/chorus-jellyfin/src/items.rs:329 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:239 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app/lists.rs:43 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:706 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:713 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:188 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:870 (CCN 16)`
@@ -446,9 +446,10 @@ None.
 
 </details>
 
-### Tables and columns the code doesn't use (2)
+### Tables and columns the code doesn't use (3)
 
 - `copy.stream_index`
+- `guest_album`
 - `release_video`
 
 ### API operations no test reaches with a good answer (0)

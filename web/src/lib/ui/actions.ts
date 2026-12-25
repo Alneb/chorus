@@ -7,13 +7,13 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, fullAlbum, learn, must, playlist, profile, Refused, startRadio, startRadioAmong, type Track } from "../data";
+import { album, artistSongs, edition, fullAlbum, learn, must, playlist, profile, Refused, startRadio, startRadioAmong, type Track } from "../data";
 import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
 import { copyText } from "../copied";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
-import { downloadAlbum, placed } from "../found";
+import { downloadAlbum, gathered, placed } from "../found";
 import { identify, itIsRight } from "../listening";
 import { marks, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
@@ -32,6 +32,7 @@ import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { keeping, ruling, sharing } from "./sharing.svelte";
 import { tagging } from "../tagging.svelte";
+import { standing } from "../standing.svelte";
 import { follow, want } from "../wanted";
 
 export type { Subject } from "../actions/model";
@@ -129,7 +130,7 @@ export function can(s: Subject, of?: Target): Can {
   const pin = pinOf(s, of);
   const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
   const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.adds && !downloading.readOnly;
-  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0 };
+  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, noFiles: standing.guest, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0 };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -140,9 +141,10 @@ async function target(s: Subject): Promise<Target | undefined> {
   return undefined;
 }
 
-/** Every song of an artist that is here, album by album. */
+/** Every song of an artist that is here, album by album; of one with no file here, what they are known for. */
 async function artistTracks(id: Extract<Subject, { kind: "artist" }>["artist"]["id"]): Promise<Track[]> {
   const editions = (await profile(id)).groups.flatMap((g) => (g.owned === true && g.default_edition !== null && g.default_edition !== undefined ? [g.default_edition] : []));
+  if (editions.length === 0) return gathered((await artistSongs(`chorus:${id}`)).songs);
   return (await Promise.all(editions.map((e) => album(e)))).flatMap((p) => p.tracks);
 }
 

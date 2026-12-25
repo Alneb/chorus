@@ -1,7 +1,9 @@
 # Other apps
 
 How to use music players that aren't chorus's own. chorus speaks two languages they know: OpenSubsonic and Jellyfin. For
-everybody who shares the library; guests can use only chorus's own apps.
+everybody who shares the library; guests play music with chorus's own apps only. An app that
+only reports what you hear works for everybody
+([Let other apps send plays to chorus](HISTORY-AND-SCROBBLING.md#let-other-apps-send-plays-to-chorus)).
 
 ## Which kind to choose
 | | OpenSubsonic apps | Jellyfin apps |

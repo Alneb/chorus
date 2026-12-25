@@ -10,6 +10,17 @@ use crate::{Result, Store};
 
 /// A longer song comes from its provider: a file is made ready whole before it plays, and they would wait.
 const LONGEST_FILE_MS: i64 = 15 * 60 * 1000;
+/// With fewer files than this, a radio or a shuffle of one's library is made of streams.
+const FEW_FILES: i64 = 50;
+
+/// The library of no number that a guest is kept to, for work nobody is said to ask for (`own_library.rs`).
+pub(crate) async fn nobodys_library(conn: &mut sqlx::SqliteConnection, user: i64) -> Result<Option<i64>> {
+    let nobodys: Option<Option<i64>> = sqlx::query_scalar("SELECT iif(guest = 1, 0, NULL) FROM user WHERE id = ?")
+        .bind(user)
+        .fetch_optional(conn)
+        .await?;
+    Ok(nobodys.flatten())
+}
 
 impl Store {
     /// The file of another library that may play in the place of `track`'s stream, where the person asking has only the
@@ -38,13 +49,13 @@ impl Store {
         .await
     }
 
-    /// Whether this account is a guest's.
-    pub async fn is_guest(&self, user: UserId) -> Result<bool> {
-        let guest: Option<bool> = sqlx::query_scalar("SELECT guest FROM user WHERE id = ?")
-            .bind(user.raw())
-            .fetch_optional(self.reader())
+    /// Whether the asker's library is next to no files, a guest's none at all: theirs is what they stream.
+    pub async fn has_few_files(&self) -> Result<bool> {
+        let files: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT 1 FROM file LIMIT ?)")
+            .bind(FEW_FILES)
+            .fetch_one(self.reader())
             .await?;
-        Ok(guest.unwrap_or(false))
+        Ok(files < FEW_FILES)
     }
 
     async fn file_of(&self, copy: Option<i64>) -> Result<Option<PlayableFile>> {

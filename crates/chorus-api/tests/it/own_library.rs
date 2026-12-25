@@ -23,18 +23,18 @@ use crate::common::{self, json_of, req};
 use crate::scopes;
 
 /// Names nothing else in the answers has.
-const HERS: &str = "Zephyrine";
-const BY: &str = "Wexcombe";
+pub const HERS: &str = "Zephyrine";
+pub const BY: &str = "Wexcombe";
 
-struct Two {
+pub struct Two {
     app: Router,
     store: Store,
     ben: UserId,
     /// Their device keys.
-    anns: String,
-    bens: String,
+    pub anns: String,
+    pub bens: String,
     /// Cat's, who is a guest: a library that holds nothing.
-    cats: String,
+    pub cats: String,
     dir: tempfile::TempDir,
 }
 
@@ -46,7 +46,7 @@ fn song(title: &str, by: &str) -> NewLocalFile {
 
 impl Two {
     /// Ann has [`HERS`] and "Common", Ben "Common" and "Marrow".
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let (store, dir) = store().await;
         add_file(&store, &song(HERS, BY)).await;
         add_file(&store, &song("Common", "Both")).await;
@@ -75,7 +75,7 @@ impl Two {
         Self { app: router(Arc::new(state)), store, ben, anns, bens, cats, dir }
     }
 
-    async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
+    pub async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
         common::call(&self.app, req(method, uri, who, body.as_ref())).await
     }
 
@@ -88,7 +88,7 @@ impl Two {
     }
 }
 
-fn silent(what: &str, text: &str) {
+pub fn silent(what: &str, text: &str) {
     let text = text.to_lowercase();
     for name in [HERS, BY] {
         assert!(!text.contains(&name.to_lowercase()), "{what} names what only Ann has: {text}");

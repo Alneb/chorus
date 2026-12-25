@@ -648,6 +648,44 @@ void test("a guest has every place, and an empty library", async () => {
   }
 });
 
+void test("a guest's day: a shared playlist, their own, what they hear", async () => {
+  // Shared by the owner: songs of files, which the guest is never told of.
+  await flow("share with a guest", DESK, async (page) => {
+    const post = async (method: "post" | "put", path: string, data: object): Promise<{ id: string }> => {
+      const answer = await page.context().request[method](path, { data });
+      assert.ok(answer.ok(), `${path}: ${String(answer.status())}`);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- what is read of it is checked by its use
+      const body: { id: string } = await answer.json();
+      return body;
+    };
+    const songs = await ask<{ items: { recording: string }[] }>(page, "/api/library/tracks");
+    const list = await post("post", "/api/playlists", { name: "For a guest" });
+    await post("post", `/api/playlists/${list.id}/entries`, { recordings: songs.items.slice(0, 2).map((s) => s.recording) });
+    await post("put", `/api/playlists/${list.id}/members`, { user: "friend", role: "viewer" });
+  });
+  await flow("a guest's day", DESK, async (page) => {
+    const refused: string[] = [];
+    page.on("response", (r) => { if (r.status() === 403) refused.push(`${r.request().method()} ${r.url()}`); });
+    await page.goto("/playlists");
+    await page.getByRole("main").getByRole("link", { name: /For a guest/ }).first().click();
+    await page.getByRole("heading", { level: 1, name: "For a guest" }).waitFor();
+    await page.getByText(/Not looked for yet|No answer yet/).first().waitFor();
+    assert.equal(await page.getByText(/file is gone/).count(), 0);
+
+    await page.goto("/playlists");
+    await page.getByRole("main").getByRole("button", { name: "New playlist" }).click();
+    await page.getByRole("menuitem", { name: "New playlist…" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("My own");
+    await page.getByRole("button", { name: "Create" }).click();
+    await page.getByRole("heading", { level: 1, name: "My own" }).waitFor();
+
+    await page.goto("/settings/apps");
+    await page.getByRole("button", { name: "Make a key" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Make a password" }).count(), 0);
+    assert.deepEqual(refused, []);
+  }, "friend");
+});
+
 // The test server asks nobody outside, so its answer is made here.
 for (const [device, on] of [["desk", DESK], ["phone", PHONE]] as const) {
   void test(`what is to come is a shelf of its own on a ${device}`, () => flow(`coming ${device}`, on, async (page) => {

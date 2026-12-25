@@ -65,7 +65,8 @@ fn mapping(api: Arc<ApiState>) -> Job {
         async move {
             let recommend = api.svc().recommend();
             for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
-                recommend.make_taste_map(api.ports.radio.map.as_ref(), u.user.id).await?;
+                let theirs = recommend.make_taste_map(api.ports.radio.map.as_ref(), u.user.id);
+                api.svc().as_seen_by(u.user.id, theirs).await??;
             }
             Ok(false)
         }
@@ -180,7 +181,6 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
 }
 
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
-    // A guest has no Discover page.
     for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
         api.svc().as_seen_by(u.user.id, Box::pin(suggest(api, sealer, failing, u.user.id))).await??;
     }

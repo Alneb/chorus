@@ -287,7 +287,7 @@ impl Library<'_> {
             return Ok(track);
         }
         let hit = sign_hit(key, &discover.used(stream).await?, now).ok_or(ServiceError::NotFound("song"))?;
-        let placed = discover.materialise(self.store, key, &hit, now).await?;
+        let placed = discover.materialise(self.store, key, &hit, now, None).await?;
         if let Some(cover) = hit_cover(key, &hit, now)
             && let Some(row) = self.track(placed.track).await?
         {

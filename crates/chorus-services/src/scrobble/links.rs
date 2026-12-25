@@ -19,7 +19,7 @@ use chorus_domain::link::TextState;
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::{self, Candidate, Score};
 use chorus_domain::stream_match::{Aliases, Heard, heard, same_artist_with};
-use chorus_store::{RecordingFacts, Relinked, ReviewLink, StoredLink, TextProgress, UnlinkedGroup};
+use chorus_store::{Reached, RecordingFacts, Relinked, ReviewLink, StoredLink, TextProgress, UnlinkedGroup};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, likes, resolve};
@@ -114,7 +114,9 @@ impl Scrobbles {
         if let Some(link) = self.store.link_of(user, &text.key()).await? {
             return Ok(Some(link.recording));
         }
-        Ok(resolve::find(&self.store, text).await?.map(|l| l.found.target))
+        let Some(found) = resolve::find(&self.store, text).await?.map(|l| l.found.target) else { return Ok(None) };
+        let told = self.store.told_of(Reached::Recording, vec![found.raw()]).await?;
+        Ok(told.first().map(|_| found))
     }
 
     /// What `user`'s listens of a text are linked to, and how.

@@ -653,7 +653,14 @@ impl FromRequestParts<Arc<ApiState>> for Adder {
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
         let who = caller(parts, state).await?;
-        if who.adds(state) { Ok(Self(who)) } else { Err(ApiError::Forbidden(Scope::Curate)) }
+        if who.adds(state) {
+            Ok(Self(who))
+        } else if who.carries(Scope::Curate) {
+            // No other sign-in helps: a guest, or a member who may not change the library they share.
+            Err(ApiError::NotAllowed("your account can't save music on the server; its administrator can change that"))
+        } else {
+            Err(ApiError::Forbidden(Scope::Curate))
+        }
     }
 }
 

@@ -205,8 +205,8 @@ pub(crate) async fn signed_in(state: &ApiState, r: Resolved) -> UserRow {
     r.user
 }
 
-/// Somebody's rights are other ones now. A new guest's queue holds the library's songs, which play nothing for
-/// them any more; open event sockets look at their rights again.
+/// Somebody's rights are other ones now. A new guest's queue holds the library's songs, which may play
+/// nothing for them any more; open event sockets look at their rights again.
 pub(crate) async fn rights_changed(state: &ApiState, user: UserId, became_guest: bool) {
     if became_guest && crate::queue::empty(state, user).await.is_err() {
         warn!(user = user.raw(), "could not empty a new guest's queue");

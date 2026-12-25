@@ -110,7 +110,7 @@ impl IntoResponse for LbError {
 }
 
 /// The key from `Authorization: Token <key>` (or `Bearer`, which some scripts send).
-fn header_token(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn header_token(headers: &HeaderMap) -> Option<&str> {
     let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?.trim();
     let (scheme, key) = v.split_once(' ')?;
     (scheme.eq_ignore_ascii_case("token") || scheme.eq_ignore_ascii_case("bearer")).then(|| key.trim())

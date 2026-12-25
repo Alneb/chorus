@@ -130,10 +130,18 @@ async fn session(store: &Store, user: UserId) -> String {
 
 impl World {
     async fn new() -> Self {
+        Self::of(false).await
+    }
+
+    /// `guest`: alice and bob are guests.
+    async fn of(guest: bool) -> Self {
         let (store, dir) = store().await;
         let mut tx = store.write().await.unwrap();
         let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
         let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
+        for user in [alice, bob] {
+            tx.set_guest(user, guest).await.unwrap();
+        }
         tx.commit().await.unwrap();
         let key = async |user, name, kind| {
             register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()
@@ -330,7 +338,12 @@ async fn ones_password_needs_the_current_one_and_logout_ends_every_session() {
 
 #[tokio::test]
 async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
-    let w = World::new().await;
+    for guest in [false, true] {
+        sink_accounts_are_ones_own_and_never_echo_credentials_for(World::of(guest).await).await;
+    }
+}
+
+async fn sink_accounts_are_ones_own_and_never_echo_credentials_for(w: World) {
     let (status, list) = w.call("GET", "/api/sinks", &w.alice_scrobbler, None).await;
     assert_eq!((status, list["accounts"].as_array().unwrap().len()), (StatusCode::OK, 0));
     assert_eq!(list["lastfm_available"], true);
@@ -434,7 +447,12 @@ impl World {
 
 #[tokio::test]
 async fn listen_imports_run_in_the_background_and_are_ones_own() {
-    let w = World::new().await;
+    for guest in [false, true] {
+        listen_imports_run_in_the_background_and_are_ones_own_for(World::of(guest).await).await;
+    }
+}
+
+async fn listen_imports_run_in_the_background_and_are_ones_own_for(w: World) {
     let (status, started) =
         w.send(upload("/api/imports?format=lastfm", &w.alice_scrobbler, &[("a.json", "12345"), ("b.json", "1")])).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{started}");

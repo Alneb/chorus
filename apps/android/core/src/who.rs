@@ -1,4 +1,4 @@
-//! Whether the server's release is newer than this app: both are published together, so nobody else has to be asked
+//! What the person may do on the server, and whether its release is newer than this app: both are published together, so nobody else has to be asked
 //! (docs/design/ANDROID.md).
 
 use std::sync::Arc;
@@ -14,6 +14,11 @@ pub struct Who {
 
 #[uniffi::export]
 impl Chorus {
+    /// The person may have files saved on the server; `false` until the server said so, and for a guest.
+    pub fn adds(&self) -> bool {
+        self.live().is_some_and(|live| live.shelf().coming.is_some())
+    }
+
     /// `app`: the version of this app.
     pub async fn who(self: Arc<Self>, app: String) -> Result<Who, Trouble> {
         let live = self.signed_in()?;

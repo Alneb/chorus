@@ -21,7 +21,7 @@ use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound, add_library_names};
 use crate::discover::on_album::OnAlbum;
 use crate::error::{Result, ServiceError};
-use crate::guess::{best_guess, place};
+use crate::guess::{best_guess, place, voice};
 use crate::playlists::{EntryLookups, Finder, FoundEntry, Looked};
 
 /// What the providers are asked: the text as submitted, with MusicBrainz's length and ISRC where the
@@ -95,6 +95,10 @@ impl Scrobbles {
     /// text. `None`: the user has nothing with that key.
     pub async fn find_stream(&self, user: UserId, key: &MessyKey, with: Finder<'_>) -> Result<Option<FoundEntry>> {
         if let Some(known) = self.store.link_of(user, key).await? {
+            // Only another library has a file: the link stays, and a stream plays it.
+            if self.store.is_silent_here(known.recording).await? {
+                return voice(&self.store, with, known.recording).await.map(Some);
+            }
             return Ok(Some(FoundEntry::Plays { recording: known.recording, kept: true }));
         }
         let Some(text) = self.store.text_of_key(user, key).await? else { return Ok(None) };

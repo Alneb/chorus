@@ -109,7 +109,7 @@ impl Library<'_> {
         now: UnixMs,
         looks_up: bool,
     ) -> Result<Materialised> {
-        let done = discover.materialise(self.store, key, hit, now).await?;
+        let done = discover.materialise(self.store, key, hit, now, None).await?;
         prepare(discover, open_hit(key, hit, now)?.stream, looks_up);
         Ok(done)
     }

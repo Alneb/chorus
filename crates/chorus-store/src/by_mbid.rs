@@ -1,5 +1,5 @@
 //! What the library has of these MusicBrainz ids, many at once: the ListenBrainz API's metadata questions
-//! (docs/design/SCROBBLES.md). Hidden rows are left out.
+//! (docs/design/SCROBBLES.md). Hidden rows are left out, and what the asker may not be told of (`reach.rs`).
 
 use std::collections::HashMap;
 
@@ -7,6 +7,7 @@ use chorus_domain::entity::{Artist, Recording, ReleaseGroup};
 use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId};
 
 use crate::browse::{id_list, json_list};
+use crate::reach::Reached;
 use crate::{Result, Store, StoreError};
 
 /// An artist found by MusicBrainz's id.
@@ -48,7 +49,11 @@ impl Store {
         .bind(list(ids)?)
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter().map(|(value, id)| Ok((mbid("external_id", value)?, Id::from_raw(id)))).collect()
+        let told = self.told_of(Reached::Recording, rows.iter().map(|r| r.1).collect()).await?;
+        rows.into_iter()
+            .filter(|r| told.contains(&r.1))
+            .map(|(value, id)| Ok((mbid("external_id", value)?, Id::from_raw(id))))
+            .collect()
     }
 
     /// The genres of each of these songs, the strongest first.
@@ -78,7 +83,9 @@ impl Store {
         .bind(list(ids)?)
         .fetch_all(self.reader())
         .await?;
+        let told = self.told_of(Reached::Artist, rows.iter().map(|r| r.1).collect()).await?;
         rows.into_iter()
+            .filter(|r| told.contains(&r.1))
             .map(|(id, row, name, kind)| Ok((mbid("artist", id)?, ArtistOfMbid { id: Id::from_raw(row), name, kind })))
             .collect()
     }
@@ -94,9 +101,10 @@ impl Store {
         .bind(list(ids)?)
         .fetch_all(self.reader())
         .await?;
-        let releases: Vec<i64> = rows.iter().map(|r| r.1).collect();
+        let releases = self.told_of(Reached::Release, rows.iter().map(|r| r.1).collect()).await?;
         let mut genres = self.genres_of_albums(&id_list(&releases)?).await?;
         rows.into_iter()
+            .filter(|r| releases.contains(&r.1))
             .map(|(id, release, kind, date)| {
                 let genres = genres.remove(&release).unwrap_or_default();
                 Ok((mbid("release_group", id)?, AlbumOfMbid { release: Id::from_raw(release), kind, date, genres }))

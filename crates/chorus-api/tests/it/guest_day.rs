@@ -1,0 +1,163 @@
+//! What a guest does in a day, page by page [G-442]: all of it works as for anybody, and a song only the owner has a
+//! file of streams. Linked accounts, followed playlists and imported histories are tested for a guest beside the same
+//! for a member (`accounts.rs`, `listenbrainz.rs`).
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+
+use crate::common::json_of;
+use crate::guest_reach::World;
+use crate::own_library::{BY, HERS, Two, silent};
+
+/// The provider has the owner's "Ghost Hardware" too.
+async fn world() -> World {
+    World::of(&[
+        ("4IJI6soiQhI", "Archangel", "Burial", 200),
+        ("aaaaaaaaaaa", "Ghost Hardware", "Burial", 200),
+        ("1lyu1KKwC74", "Karma Police", "Radiohead", 264),
+    ])
+    .await
+}
+
+fn id(v: &Value) -> &str {
+    v.as_str().unwrap_or_else(|| panic!("no id: {v}"))
+}
+
+/// The owner's playlist is of files. To the guest they are songs to look for, never ones whose file is gone; found once,
+/// they stream, and the owner's playlist is as it was.
+#[tokio::test]
+async fn a_shared_playlist_plays_for_a_guest() {
+    let w = world().await;
+    let hers = w.ok(&w.owner, "GET", "/api/library/tracks", None).await;
+    let song = hers["items"].as_array().unwrap().iter().find(|t| t["title"] == "Ghost Hardware").unwrap().clone();
+    let list = w.ok(&w.owner, "POST", "/api/playlists", Some(json!({"name": "Shared"}))).await;
+    let list = format!("/api/playlists/{}", id(&list["id"]));
+    w.ok(&w.owner, "POST", &format!("{list}/entries"), Some(json!({"recordings": [song["recording"]]}))).await;
+    w.ok(&w.owner, "PUT", &format!("{list}/members"), Some(json!({"user": "friend", "role": "viewer"}))).await;
+    let before = w.ok(&w.owner, "GET", &list, None).await;
+
+    let entry = async |who: &str| w.ok(who, "GET", &list, None).await["entries"][0].clone();
+    let seen = entry(&w.guest).await;
+    assert_eq!((&seen["song"]["kind"], &seen["resolution"]), (&json!("unknown"), &json!("unresolved")), "{seen}");
+    assert_eq!((&seen["hints"]["title"], &seen["track"]), (&json!("Ghost Hardware"), &Value::Null), "{seen}");
+
+    let find = json!({"entry": seen["id"]});
+    let found = w.ok(&w.guest, "POST", &format!("{list}/entries/find"), Some(find)).await;
+    assert_eq!((&found["outcome"], &found["track"]["title"]), (&json!("found"), &json!("Ghost Hardware")), "{found}");
+    let seen = entry(&w.guest).await;
+    assert_eq!((&seen["song"]["kind"], &seen["track"]["streamed"]), (&json!("sure"), &json!("ytmusic")), "{seen}");
+    let hers = entry(&w.owner).await;
+    assert_eq!(hers["recording"], before["entries"][0]["recording"]);
+    assert_eq!(hers["track"].get("streamed").unwrap_or(&Value::Null), &Value::Null, "hers is her file: {hers}");
+}
+
+/// A playlist of a guest's own that names the owner's song, as one brought from Spotify does: the server looks for it
+/// by itself too.
+#[tokio::test]
+async fn the_server_finds_streams_for_what_a_guest_keeps() {
+    let w = world().await;
+    let of = async |who: &str, name: &str| {
+        let list = w.ok(who, "POST", "/api/playlists", Some(json!({"name": name}))).await;
+        format!("/api/playlists/{}", id(&list["id"]))
+    };
+    let hers = w.ok(&w.owner, "GET", "/api/library/tracks", None).await;
+    let song = |title: &str| {
+        let all = hers["items"].as_array().unwrap();
+        all.iter().find(|t| t["title"] == title).unwrap()["recording"].clone()
+    };
+    let list = of(&w.guest, "Brought").await;
+    let both = json!({"recordings": [song("Ghost Hardware"), song("Endorphin")]});
+    w.ok(&w.guest, "POST", &format!("{list}/entries"), Some(both)).await;
+    assert_eq!(w.voice().await, (2, 1), "one is at the provider");
+    let kinds = w.ok(&w.guest, "GET", &list, None).await["entries"].clone();
+    assert_eq!((&kinds[0]["song"]["kind"], &kinds[1]["song"]["kind"]), (&json!("sure"), &json!("unknown")), "{kinds}");
+}
+
+/// Search, open, love, list, shuffle, share: each page has what the one before made.
+#[tokio::test]
+async fn a_guest_has_a_day_like_anybody() {
+    let w = world().await;
+    let get = async |uri: &str| w.ok(&w.guest, "GET", uri, None).await;
+    let song = w.open(&w.guest, "Karma Police").await;
+    let (track, recording) = (id(&song["id"]).to_owned(), id(&song["recording"]).to_owned());
+    w.ok(&w.guest, "PUT", &format!("/api/likes/{recording}"), Some(json!({"feeling": "love"}))).await;
+
+    let found = get("/api/search?q=karma").await;
+    assert_eq!(found["tracks"][0]["title"], "Karma Police", "what they love is in their search: {found}");
+    for uri in [
+        format!("/api/library/tracks/{track}"),
+        format!("/api/library/albums/{}", id(&song["album_id"])),
+        format!("/api/library/artists/{}", id(&song["artist_id"])),
+        format!("/api/library/recordings/{recording}"),
+        format!("/api/library/recordings/{recording}/playlists"),
+        format!("/api/library/recordings/{recording}/similar"),
+        "/api/me".to_owned(),
+        "/api/settings".to_owned(),
+        "/api/queue".to_owned(),
+        "/api/listens".to_owned(),
+        "/api/listens/recap?year=2026".to_owned(),
+        "/api/sinks".to_owned(),
+        "/api/imports".to_owned(),
+    ] {
+        let (status, body) = w.ask(&w.guest, "GET", &uri, None).await;
+        assert!(status.is_success(), "{uri}: {status} {body}");
+    }
+
+    let shuffled = get("/api/library/shuffled").await;
+    assert_eq!(shuffled["tracks"], json!([track]), "their library is what they love");
+    assert_eq!(get("/api/library/random-tracks").await["items"][0]["title"], "Karma Police");
+
+    let rules = json!({"rules": [{"about": "title", "how": "contains", "text": "karma"}], "order": "title"});
+    let smart = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "K", "rules": rules}))).await;
+    assert_eq!((&smart["kind"], &smart["entries"]), (&json!("smart"), &json!(1)), "{smart}");
+
+    let list = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "For you"}))).await;
+    let list = format!("/api/playlists/{}", id(&list["id"]));
+    w.ok(&w.guest, "POST", &format!("{list}/entries"), Some(json!({"recordings": [recording]}))).await;
+    w.ok(&w.guest, "PUT", &format!("{list}/members"), Some(json!({"user": "owner", "role": "viewer"}))).await;
+    let shown = w.ok(&w.owner, "GET", &list, None).await;
+    assert_eq!(shown["entries"][0]["track"]["title"], "Karma Police", "a guest shares too: {shown}");
+}
+
+/// The refusals say why, and none asks for a sign-in that wouldn't help.
+#[tokio::test]
+async fn a_guest_is_told_why_nothing_is_saved_on_the_server() {
+    let w = world().await;
+    let song = w.open(&w.guest, "Karma Police").await;
+    let ask = json!({"recordings": [song["recording"]]});
+    let (status, why) = w.ask(&w.guest, "POST", "/api/downloads", Some(ask)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(id(&why["error"]).contains("your account can't save music on the server"), "{why}");
+}
+
+/// What is asked for by its name, not by an id, is answered as for a song that is nowhere.
+#[tokio::test]
+async fn a_name_leads_to_nothing_of_another_library() {
+    let t = Two::new().await;
+    let named = |who: &str| json!({"rules": [{"about": "artist", "how": "contains", "text": who}], "order": "title"});
+    let (at, title) = (format!("name:{BY}"), format!("{HERS} LP"));
+    let asks = [
+        ("GET", format!("/api/search?q={BY}"), None),
+        ("GET", "/api/library/shuffled".to_owned(), None),
+        ("GET", "/api/library/random-tracks".to_owned(), None),
+        ("GET", format!("/api/discover/artist?at={at}"), None),
+        ("GET", format!("/api/discover/artist/songs?at={at}"), None),
+        ("GET", format!("/api/discover/artist/info?at={at}"), None),
+        ("GET", "/api/listens/recap?year=2026".to_owned(), None),
+        ("POST", "/api/playlists/preview".to_owned(), Some(named("wex"))),
+    ];
+    // What the asker wrote comes back; what only the library knows doesn't.
+    let hers_to_say = |text: &str| text.replace(&at, "").replace(&title, "");
+    for (method, uri, body) in asks {
+        for who in [&t.bens, &t.cats] {
+            let (_, text) = t.ask(who, method, &uri, body.clone()).await;
+            let said = hers_to_say(&text);
+            assert!(!said.contains(HERS), "{uri} names what only Ann has: {text}");
+        }
+    }
+    let (status, text) = t.ask(&t.cats, "POST", "/api/playlists/preview", Some(named("wex"))).await;
+    assert_eq!((status, &json_of(&text)["songs"]), (StatusCode::OK, &json!(0)), "{text}");
+    silent("a smart playlist's preview", &text);
+    let (_, text) = t.ask(&t.anns, "POST", "/api/playlists/preview", Some(named("wex"))).await;
+    assert_eq!(json_of(&text)["songs"], 1, "Ann has it, or this shows nothing: {text}");
+}

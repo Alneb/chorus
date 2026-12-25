@@ -223,6 +223,8 @@ impl Store {
         of: Option<&[i64]>,
     ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
+        // Whose library is next to no files shuffles what they love and saved, as their lists show it: a guest too.
+        let streams = of.is_none() && self.has_few_files().await?;
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
                     (SELECT MIN(x.to_recording) FROM recording_relation x WHERE x.from_recording = t.recording_id AND x.kind = 'version_of'), ",
@@ -231,7 +233,10 @@ impl Store {
              JOIN recording rec ON rec.id = t.recording_id
              JOIN release rel ON rel.id = t.release_id
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
-             WHERE rec.hidden = 0 AND (rec.owned = 1 OR ?7 IS NOT NULL) AND rel.hidden = 0
+             WHERE rec.hidden = 0 AND rel.hidden = 0
+               AND (rec.owned = 1 OR ?7 IS NOT NULL
+                    OR ?11 AND (EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?2 AND l.recording_id = rec.id AND l.feeling = 'love')
+                                OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2 AND s.release_group_id = rel.release_group_id)))
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
                AND (?6 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id = ?6))
                AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
@@ -249,6 +254,7 @@ impl Store {
         .bind(binds.fading.0)
         .bind(binds.fading.1)
         .bind(binds.fading.2)
+        .bind(streams)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());

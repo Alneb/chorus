@@ -571,7 +571,7 @@ impl WriteTx {
     }
 
     /// The track a recording is heard on here: one that can play first, then a visible album's.
-    async fn track_of(&mut self, recording: Id<Recording>) -> Result<Option<i64>> {
+    pub(crate) async fn track_of(&mut self, recording: Id<Recording>) -> Result<Option<i64>> {
         let raw = recording.raw();
         Ok(sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN release r ON r.id = t.release_id
@@ -590,12 +590,17 @@ impl WriteTx {
         Ok(sqlx::query_scalar!("SELECT uuid FROM recording WHERE id = ?", raw).fetch_one(self.conn()).await?)
     }
 
-    async fn stream_copy(&mut self, stream: &StreamRef) -> Result<Option<Materialised>> {
+    pub(crate) async fn stream_copy(&mut self, stream: &StreamRef) -> Result<Option<Materialised>> {
         stream_copy(self.conn(), stream).await
     }
 
     /// The copy itself, and the provider's id as evidence on the recording.
-    async fn insert_stream_copy(&mut self, s: &NewStream, recording: Id<Recording>, track: i64) -> Result<Id<Copy>> {
+    pub(crate) async fn insert_stream_copy(
+        &mut self,
+        s: &NewStream,
+        recording: Id<Recording>,
+        track: i64,
+    ) -> Result<Id<Copy>> {
         let provider = s.stream.provider();
         let (uuid, rec, kind) = (public_id(), recording.raw(), CopyKind::Remote.as_str());
         let (name, key, codec) = (provider.as_str(), s.stream.key(), provider.usual_codec().as_str());

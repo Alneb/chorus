@@ -35,9 +35,9 @@ are in [Authentication](AUTH.md#groups).
 |---|---|
 | Downloads to the server, uploads, CDs, Bandcamp purchases | They have no folder to put files in |
 | Correcting the library, administration | These are a curator's and an administrator's |
-| OpenSubsonic and Jellyfin apps | Those apps play files |
+| OpenSubsonic and Jellyfin apps | Those apps play files. A scrobbler (Pano Scrobbler, Web Scrobbler) works |
 
-These answer `403`, as they do to a member without the right. No operation has a rule for guests alone: the test
+These answer `403` and say why, as they do to a member without the right. No operation has a rule for guests alone: the test
 `crates/chorus-api/tests/it/guests.rs` walks the OpenAPI document and compares what a guest and such a member are refused.
 
 ## What a guest is not told

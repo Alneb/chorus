@@ -333,6 +333,11 @@ A background job looks for streams of the playlist songs that the library lacks,
 - A pass runs every hour and looks up 12 songs, with 4 minutes between two.
 - A song that wasn't found is tried again after 60 days, or after a day when not every service answered.
 
+- A song that only another library of the server has a file of counts as one the library lacks, for those who keep it
+  without the file: a guest with whom a playlist is shared, for example. The playlist stays as it is. What was found becomes
+  a stream of that same song (`silent.rs`, `voice`), so it plays for them. After the playlist songs, the hour's look-ups
+  that are left go to these.
+
 The same job does this for listens that name a song the library lacks ([SCROBBLES](SCROBBLES.md)), and for loved songs
 nobody here has listened to. A love that came with a MusicBrainz id only has no names to search by. MusicBrainz is asked for
 its title and artist first, and from then on it is looked for like the others.
