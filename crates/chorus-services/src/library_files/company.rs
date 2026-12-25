@@ -163,7 +163,7 @@ fn trip(d: &Draft, l: &Leaving) -> Option<Trip> {
     let old = folder(&d.path).to_owned();
     let (root, into) = (d.f.at.dir().as_path().to_owned(), d.root().to_owned());
     // The library's own top is no album's folder.
-    ((to != old || root != into) && !old.is_empty()).then(|| Trip { root, into, old, to, last: l.last })
+    ((to != old || root != into) && !old.is_empty()).then_some(Trip { root, into, old, to, last: l.last })
 }
 
 /// The folders whose songs are all in disc folders that leave for one album.

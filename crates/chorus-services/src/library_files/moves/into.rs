@@ -33,8 +33,8 @@ pub async fn plan_into(
             f.divided.then(|| DIVIDED.to_owned())
         };
         Draft {
-            to: Some(path.clone()).filter(|_| !there && refused.is_none()),
-            into: Some((into.id, root.clone())).filter(|_| !there),
+            to: (!there && refused.is_none()).then(|| path.clone()),
+            into: (!there).then(|| (into.id, root.clone())),
             path,
             f,
             said: None,

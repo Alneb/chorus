@@ -755,7 +755,7 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
             dir: into,
             path: to,
             seen: FileSeen { fp, tags: None },
-            change: ItemChange::Move { to: old, into: Some(i.item.dir.raw()).filter(|_| into != i.item.dir), beside },
+            change: ItemChange::Move { to: old, into: (into != i.item.dir).then_some(i.item.dir.raw()), beside },
             state: ItemState::Planned,
             note: None,
         });

@@ -242,7 +242,7 @@ async fn songs_go_to_another_library_and_back() {
     }
     let now = b.store.known_paths().await.unwrap();
     let one = now.iter().find(|k| k.path == "In/Al/One.wav").unwrap();
-    assert_eq!((one.file, one.dir), (file("In/Al/One.wav"), dir), "the same file, in the other library");
+    assert_eq!((one.file, one.dir), (file("In/Al/One.wav"), dir.raw()), "the same file, in the other library");
     let there = b.store.work_of(library);
     assert_eq!(
         within(there, b.store.known_paths()).await.unwrap().iter().filter(|k| k.path.ends_with(".wav")).count(),

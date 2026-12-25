@@ -20,6 +20,7 @@ pub(crate) use pictures::Sight;
 use pictures::record_picture;
 mod save;
 
+pub use best::BestKnown;
 pub use chorus_store::SaveState;
 pub use save::Saved;
 
