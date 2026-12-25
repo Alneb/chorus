@@ -108,6 +108,7 @@ mod queue_deck;
 mod radio;
 mod radio_kin;
 mod rating;
+mod reach;
 mod recap;
 mod refused;
 mod relations;
@@ -222,7 +223,7 @@ pub use merge::{
     StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
-pub use own_library::{LibraryRow, current as current_library, pass_on, within};
+pub use own_library::{Asker, LibraryRow, current as current_library, pass_on, within};
 pub use past_queue::PastQueue;
 pub use picture::{KeptPicture, NewPicture, PictureOf};
 pub use picture_wanted::{ArtistToPicture, FacelessArtist, ReleaseToPicture, StreamToPicture, face_key};
@@ -236,6 +237,7 @@ pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, Pla
 pub use queue::{QueueRefusal, StoredQueue};
 pub use queue_deck::Deck;
 pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
+pub use reach::Reached;
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};

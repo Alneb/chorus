@@ -94,6 +94,16 @@ the client was upgraded, the client copies that kind again, in place, and goes o
 `sees` stands for what this person and key may see. When it changes, only a fresh snapshot is right. Someone who becomes a
 guest thereby loses the library from their devices at the next pull, and someone who becomes a member gets it.
 
+### A library of one's own
+
+On a server with several libraries, a copy holds its person's: the snapshots have what is in their library and what they
+reached elsewhere (loved, rated, played, followed or in a playlist of theirs). The feed still names every change, and says
+`away` where the thing is none of theirs. The client then drops what it holds of it, and asks for nothing. Loving a song of
+another library sends that song along.
+
+Someone given another library gets another `sees`. A client that copies names itself with the header `x-chorus-keeps`:
+a page of something it shouldn't hold is `404` for it, while a person who opens a link still sees the page.
+
 A client that meets a document it cannot read keeps what it had, and copies the kind again once it is upgraded itself.
 
 ## Push

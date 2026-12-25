@@ -25,14 +25,19 @@ impl<'a> Services<'a> {
         self.store.has_libraries()
     }
 
+    /// The library what is read here is kept to, by its number; 0 for the first one, or where there is one only.
+    pub fn library_here(self) -> u32 {
+        chorus_store::current_library().and_then(|l| u32::try_from(l.raw() - 1).ok()).unwrap_or(0)
+    }
+
     /// Run `work` as `user` sees the server: with their own library's files, and nobody else's [G-041]. All that is
     /// read inside keeps to it (chorus-store `own_library`), but not in a task spawned there.
     ///
     /// # Errors
     /// Whose library it is couldn't be read: then nothing is shown rather than too much.
     pub async fn as_seen_by<F: Future>(self, user: UserId, work: F) -> Result<F::Output, ServiceError> {
-        let library = self.store.library_of(user).await?;
-        Ok(chorus_store::within(library, work).await)
+        let asker = self.store.asker(user).await?;
+        Ok(chorus_store::within(asker, work).await)
     }
 }
 

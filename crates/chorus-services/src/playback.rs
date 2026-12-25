@@ -179,8 +179,14 @@ pub async fn plan(
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let file = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
-    send(store, media, track, &file, user, wish).await
+    let source = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
+    if let (PlaySource::Stream(s), Some(user)) = (&source, user)
+        && let Some(file) = store.others_file(track).await?
+        && let Some(planned) = instead(store, media, (track, file), s, user, wish).await?
+    {
+        return Ok(planned);
+    }
+    send(store, media, track, &source, user, wish).await
 }
 
 /// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The library's files).
@@ -219,6 +225,18 @@ async fn from_the_library(
     wish: StreamWish<'_>,
 ) -> Result<Option<Planned>, PlaybackError> {
     let Some(file) = store.guest_file(user, track).await? else { return Ok(None) };
+    instead(store, media, (track, file), s, user, wish).await
+}
+
+/// `file`, which the person has no part in, as the stream `s` of the song would arrive.
+async fn instead(
+    store: &Store,
+    media: Media<'_>,
+    (track, file): (Id<Track>, PlayableFile),
+    s: &PlayableStream,
+    user: UserId,
+    wish: StreamWish<'_>,
+) -> Result<Option<Planned>, PlaybackError> {
     // Said to be coming, as a stream is, until it can be sent.
     let _coming = media.discover.streams_board().watch(Some(user), track);
     let delivery = choose(s.codec, s.bitrate_kbps, &wish, preset(store, Some(user), &wish).await?);

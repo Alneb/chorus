@@ -83,7 +83,7 @@ use axum::routing::get;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::scope::{RequiredScope, Scope, presets};
-use chorus_services::model::{DeviceRow, Says, UserRow};
+use chorus_services::model::{DeviceRow, Reached, Says, UserRow};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
@@ -94,6 +94,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::mode::Deployment;
+use crate::service_call::service_err;
 
 /// The session cookie's name. `__Host-` (when secure) pins it to this host, path `/`, HTTPS only.
 const COOKIE_SECURE: &str = "__Host-chorus_session";
@@ -520,17 +521,43 @@ async fn in_own_library(
         return next.run(req).await;
     }
     let (parts, body) = req.into_parts();
-    let who = caller(&parts, &state).await;
+    // A signed address is its signer's, whoever's browser asks; whether the signature is right is the route's to say.
+    let who = match media::signer_of(&state, &parts.uri).await {
+        Ok(Some(user)) => Ok(user),
+        Ok(None) => caller(&parts, &state).await.map(|p| p.user().id),
+        Err(e) => Err(e),
+    };
+    let mirrored = parts.headers.contains_key(chorus_wire::sync::KEEPS).then(|| document(parts.uri.path())).flatten();
     let req = axum::extract::Request::from_parts(parts, body);
     match who {
-        Ok(p) => match state.svc().as_seen_by(p.user().id, next.run(req)).await {
-            Ok(answer) => answer,
-            Err(e) => service_err(e).into_response(),
-        },
-        // Nobody: the handler says what is open to them (a signed address, signing in).
+        Ok(user) => {
+            let answer = async {
+                match mirrored {
+                    Some((kind, uid)) if !state.svc().catalog().told_of_uid(kind, uid).await? => {
+                        Ok(ApiError::NotFound("document").into_response())
+                    }
+                    _ => Ok(next.run(req).await),
+                }
+            };
+            state.svc().as_seen_by(user, answer).await.flatten().unwrap_or_else(|e| service_err(e).into_response())
+        }
+        // Nobody: the handler says what is open to them (signing in).
         Err(ApiError::Unauthenticated) => next.run(req).await,
         Err(e) => e.into_response(),
     }
+}
+
+/// The catalogue document `path` is of: `/api/library/recordings/{id}` and what is under it.
+fn document(path: &str) -> Option<(Reached, uuid::Uuid)> {
+    let mut parts = path.strip_prefix("/api/library/")?.split('/');
+    let kind = match parts.next()? {
+        "release-groups" => Reached::ReleaseGroup,
+        "releases" => Reached::Release,
+        "recordings" => Reached::Recording,
+        "artists" => Reached::Artist,
+        _ => return None,
+    };
+    Some((kind, parts.next()?.parse().ok()?))
 }
 
 /// Refuse a change that a browser says another site's page asks for. The browser adds the session by

@@ -21360,6 +21360,10 @@
                 "format": "int64",
                 "description": "Commit time, Unix ms."
               },
+              "away": {
+                "type": "boolean",
+                "description": "It is about something this account isn't told of (any more), as of another library on the server: what is held of\nit goes, and what isn't held needs no look."
+              },
               "seq": {
                 "type": "integer",
                 "format": "int64"

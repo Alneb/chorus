@@ -4,7 +4,7 @@ use chorus_domain::user::UserName;
 
 use super::*;
 use crate::testutil::{DIR, artist, file, owner, store};
-use crate::{AlbumOrder, Editions, ListScope, NewLocalFile, StoreOptions};
+use crate::{AlbumOrder, Editions, ListScope, NewLocalFile, Reached, StoreOptions};
 
 fn song(title: &str, by: &str) -> NewLocalFile {
     let mut f = file(&format!("{by}/{title}.flac"), title, 1, Codec::Flac);
@@ -38,7 +38,7 @@ impl Two {
         let ann = owner(&store).await;
         let hers = add_to(&store, DIR, &song("Hers", "Ada")).await;
         let both = add_to(&store, DIR, &song("Both", "Cleo")).await;
-        assert_eq!(store.library_of(ann).await.unwrap(), None, "one library: nothing to keep apart");
+        assert_eq!(store.asker(ann).await.unwrap(), None, "one library: nothing to keep apart");
 
         let library = store.add_library("Ben's").await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -54,7 +54,7 @@ impl Two {
     /// The names of all that `user` finds in the library's lists.
     async fn sees(&self, user: UserId) -> Vec<String> {
         let store = &self.store;
-        within(store.library_of(user).await.unwrap(), async {
+        within(store.asker(user).await.unwrap(), async {
             let mut names: Vec<String> = store.tracks_page(9, 0).await.unwrap().into_iter().map(|t| t.title).collect();
             let albums = store.albums(AlbumOrder::Newest, Editions::Front, 0, 9).await.unwrap();
             names.extend(albums.into_iter().map(|a| a.name));
@@ -83,7 +83,7 @@ async fn everybody_sees_their_own_library_alone() {
 #[tokio::test]
 async fn files_and_folders_are_ones_own() {
     let t = Two::new().await;
-    let library = t.store.library_of(t.ben).await.unwrap();
+    let library = t.store.asker(t.ben).await.unwrap();
     let seen = |song: RecordingId| {
         let store = t.store.clone();
         within(library, async move {
@@ -113,7 +113,7 @@ async fn a_song_that_leaves_one_library_stays_in_the_other() {
     let mut tx = t.store.write().await.unwrap();
     tx.remove_library_dir(t.bens, true).await.unwrap();
     tx.commit().await.unwrap();
-    let library = t.store.library_of(t.ben).await.unwrap();
+    let library = t.store.asker(t.ben).await.unwrap();
     assert_eq!(within(library, t.store.counts()).await.unwrap().recordings, 0);
     assert_eq!(t.sees(t.ann).await, ["Ada", "Both", "Both LP", "Cleo", "Hers", "Hers LP"]);
 }
@@ -122,15 +122,48 @@ async fn a_song_that_leaves_one_library_stays_in_the_other() {
 #[tokio::test]
 async fn it_is_passed_on_and_survives_a_start() {
     let t = Two::new().await;
-    let library = t.store.library_of(t.ben).await.unwrap();
+    let library = t.store.asker(t.ben).await.unwrap();
     assert!(library.is_some());
     within(library, async {
-        assert_eq!(tokio::spawn(pass_on(async { current() })).await.unwrap(), library);
+        assert_eq!(tokio::spawn(pass_on(async { current() })).await.unwrap(), library.map(|a| a.library));
         assert_eq!(tokio::spawn(async { current() }).await.unwrap(), None);
     })
     .await;
     let at = t.store.database_file().await.unwrap().unwrap();
     let again = Store::open(&at, &StoreOptions::default()).await.unwrap();
-    assert_eq!(again.library_of(t.ben).await.unwrap(), library);
+    assert_eq!(again.asker(t.ben).await.unwrap(), library);
     assert_eq!(again.libraries().await.unwrap().len(), 2);
+}
+
+/// What a mirror and a search ask: of every kind there is, only what is Ben's, and what he marked himself.
+#[tokio::test]
+async fn one_is_told_of_ones_own_library_and_of_what_one_marked() {
+    let t = Two::new().await;
+    let kinds = [Reached::Track, Reached::Recording, Reached::Release, Reached::ReleaseGroup, Reached::Artist];
+    let told = async |user: UserId| {
+        let asker = t.store.asker(user).await.unwrap();
+        within(asker, async {
+            let mut n = Vec::new();
+            for kind in kinds {
+                n.push(t.store.told_of(kind, (1..=9).collect()).await.unwrap().len());
+            }
+            n
+        })
+        .await
+    };
+    assert_eq!(told(t.ben).await, [2; 5]);
+    assert_eq!(told(t.ann).await, [2; 5]);
+    assert_eq!(t.store.told_of(Reached::Recording, vec![7, 1]).await.unwrap(), [7, 1], "nobody asks: all is known");
+
+    let mut tx = t.store.write().await.unwrap();
+    let artist: i64 = sqlx::query_scalar(
+        "SELECT p.artist_id FROM recording r JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE r.id = ?",
+    )
+    .bind(t.hers.raw())
+    .fetch_one(tx.conn())
+    .await
+    .unwrap();
+    assert!(tx.star_artist(t.ben, Id::from_raw(artist), true).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(told(t.ben).await, [2, 2, 2, 2, 3], "an artist followed, and none of their songs");
 }

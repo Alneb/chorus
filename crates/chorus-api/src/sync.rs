@@ -24,6 +24,7 @@
 //! re-checked after every commit and every [`RECOUNT_EVERY`], sent only when it changed) and a requested scan's
 //! progress as it goes. Downloads and loading streams come from [`Feeds`].
 
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -35,13 +36,13 @@ use axum::extract::State;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
-use chorus_domain::change::Change;
+use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Uid;
 use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::connect::Departure;
-use chorus_services::model::{ChangeEntry, Waiting};
+use chorus_services::model::{ChangeEntry, Reached, Waiting};
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
 use chorus_wire::sync::{
     ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, Push, SyncChange, SyncPage, SyncPush, TargetUid,
@@ -119,8 +120,8 @@ pub async fn changes(
             changes: Vec::new(),
             cursor: window.latest,
             mark: mark_of(&state, window.latest).await.map_err(|e| read_failed(&e))?,
-            shape: Some(MIRROR_SHAPE ^ sees(p)),
-            shapes: Some(MirrorShapes { sees: sees(p), ..MIRROR_SHAPES }),
+            shape: Some(MIRROR_SHAPE ^ sees(&state, p)),
+            shapes: Some(MirrorShapes { sees: sees(&state, p), ..MIRROR_SHAPES }),
             server: Some(state.server_id()),
             latest: window.latest,
             more: false,
@@ -131,15 +132,15 @@ pub async fn changes(
     let last = entries.last().map_or(q.since, |e| e.seq);
     // A short page means nothing visible remains up to `window.latest`.
     let cursor = if more { last } else { last.max(window.latest) };
-    let changes = visible(p, entries);
+    let changes = visible(&state, p, entries).await.map_err(|e| read_failed(&e))?;
     let mark = mark_of(&state, cursor).await.map_err(|e| read_failed(&e))?;
     Ok(Json(SyncPage {
         reset: false,
         changes,
         cursor,
         mark,
-        shape: Some(MIRROR_SHAPE ^ sees(p)),
-        shapes: Some(MirrorShapes { sees: sees(p), ..MIRROR_SHAPES }),
+        shape: Some(MIRROR_SHAPE ^ sees(&state, p)),
+        shapes: Some(MirrorShapes { sees: sees(&state, p), ..MIRROR_SHAPES }),
         server: Some(state.server_id()),
         latest: window.latest.max(last),
         more,
@@ -147,10 +148,11 @@ pub async fn changes(
 }
 
 /// Another number for each way of holding less than everything (a guest, a key that may not read the
-/// lists): when that changes, no change in the log says so, and the client copies afresh.
-fn sees(p: &Principal) -> u32 {
+/// lists) and for each library: when that changes, no change in the log says so, and the client copies afresh.
+fn sees(state: &ApiState, p: &Principal) -> u32 {
     let less = [guests::guest(p).is_some(), !p.holds(Scope::Playlists)];
-    less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum()
+    let less: u32 = less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum();
+    less | state.svc().library_here() << 2
 }
 
 /// A cursor's mark: when the change it names was committed.
@@ -189,13 +191,57 @@ async fn waiting(state: &ApiState, p: &Principal, since: i64) -> chorus_services
 }
 
 /// Drop the changes this credential's scopes may not read (a library-only key learns nothing
-/// about the queue). The cursor still advances past them.
-fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
-    entries
+/// about the queue). The cursor still advances past them. What is of another library alone is named as away: this
+/// account may have held it before.
+async fn visible(
+    state: &ApiState,
+    p: &Principal,
+    entries: Vec<ChangeEntry>,
+) -> chorus_services::error::Result<Vec<ChangeDto>> {
+    let entries: Vec<ChangeEntry> = entries
         .into_iter()
         .filter(|e| p.holds(e.change.read_scope()) && (guests::guest(p).is_none() || guests::told(&e.change)))
-        .filter_map(|e| Some(ChangeDto { seq: e.seq, at: e.at.0, change: sync_change(e.change, e.uid)? }))
-        .collect()
+        .collect();
+    let mut asked: HashMap<Reached, Vec<i64>> = HashMap::new();
+    if state.svc().keeps_apart() {
+        for (kind, id) in entries.iter().filter_map(|e| about(&e.change)) {
+            asked.entry(kind).or_default().push(id);
+        }
+    }
+    let mut away: HashSet<(Reached, i64)> = HashSet::new();
+    for (kind, ids) in asked {
+        let told: HashSet<i64> = state.svc().catalog().told_of(kind, ids.clone()).await?.into_iter().collect();
+        away.extend(ids.into_iter().filter(|id| !told.contains(id)).map(|id| (kind, id)));
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for e in entries {
+        let Some(change) = sync_change(e.change, e.uid) else { continue };
+        let away = about(&e.change).is_some_and(|a| away.contains(&a));
+        // A song loved or rated is one they are told of from then on, and nothing else says so.
+        if state.svc().keeps_apart()
+            && let SyncChange::Like { recording: id, .. } | SyncChange::Rating { target: TargetUid::Recording(id), .. } =
+                change
+        {
+            out.push(ChangeDto {
+                seq: e.seq,
+                at: e.at.0,
+                change: SyncChange::Recording { id, op: Op::Upsert },
+                away: false,
+            });
+        }
+        out.push(ChangeDto { seq: e.seq, at: e.at.0, change, away });
+    }
+    Ok(out)
+}
+
+/// The row of the catalogue a change is about.
+fn about(c: &Change) -> Option<(Reached, i64)> {
+    match c {
+        Change::Artist { id, .. } => Some((Reached::Artist, id.raw())),
+        Change::Release { id, .. } => Some((Reached::Release, id.raw())),
+        Change::Recording { id, .. } | Change::Assets { recording: id } => Some((Reached::Recording, id.raw())),
+        _ => None,
+    }
 }
 
 /// A logged change as clients see it: its library entity named by the uuid the log kept. A

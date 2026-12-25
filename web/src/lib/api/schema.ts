@@ -5288,6 +5288,11 @@ export interface components {
              * @description Commit time, Unix ms.
              */
             at: number;
+            /**
+             * @description It is about something this account isn't told of (any more), as of another library on the server: what is held of
+             *     it goes, and what isn't held needs no look.
+             */
+            away?: boolean;
             /** Format: int64 */
             seq: number;
         };

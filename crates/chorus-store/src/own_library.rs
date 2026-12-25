@@ -6,7 +6,7 @@
 //! library has: `SQLite` looks a name up among a connection's temporary things first. So a query says `owned = 1` and gets
 //! the reader's own answer, one written tomorrow too, and a song only another library has is one without a file.
 //!
-//! With one library on the server nothing of this happens: [`Store::library_of`] answers `None`, and reads go
+//! With one library on the server nothing of this happens: [`Store::asker`] answers `None`, and reads go
 //! over the connections there always were. Background jobs and writes work on the whole.
 
 use std::future::Future;
@@ -19,30 +19,51 @@ use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
 
 use crate::{Result, Store, StoreError, WriteTx};
 
+/// Who is answered, and the library they use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asker {
+    pub user: UserId,
+    pub library: LibraryId,
+}
+
 tokio::task_local! {
-    static WITHIN: LibraryId;
+    static WITHIN: Option<Asker>;
 }
 
 /// Read connections of one library, at most; opened when needed, closed when idle.
 const CONNECTIONS: u32 = 4;
 
-/// Run `work` as somebody of `library` sees the server; `None` leaves everything as it is.
+/// Run `work` as `asker` sees the server; `None` leaves everything as it is.
 /// A task marker, which isn't passed on to a task spawned inside: [`pass_on`].
-pub async fn within<F: Future>(library: Option<LibraryId>, work: F) -> F::Output {
-    match library {
-        Some(l) => WITHIN.scope(l, work).await,
+pub async fn within<F: Future>(asker: Option<Asker>, work: F) -> F::Output {
+    match asker {
+        Some(_) => WITHIN.scope(asker, work).await,
         None => work.await,
     }
 }
 
 /// `work` for a task of its own, seeing what the task that starts it sees.
 pub fn pass_on<F: Future>(work: F) -> impl Future<Output = F::Output> {
-    within(current(), work)
+    within(here(), work)
+}
+
+/// Run `work` over the files of every library: for what the answer doesn't tell.
+pub(crate) async fn over_all<F: Future>(work: F) -> F::Output {
+    WITHIN.scope(None, work).await
+}
+
+fn here() -> Option<Asker> {
+    WITHIN.try_with(|a| *a).ok().flatten()
 }
 
 /// The library reads are kept to here.
 pub fn current() -> Option<LibraryId> {
-    WITHIN.try_with(|l| *l).ok()
+    here().map(|a| a.library)
+}
+
+/// Who is answered here, on a server with several libraries.
+pub(crate) fn asker() -> Option<UserId> {
+    here().map(|a| a.user)
 }
 
 /// One library.
@@ -163,8 +184,9 @@ impl Store {
         self.several.load(Ordering::Relaxed)
     }
 
-    /// The library `user` is kept to; `None`: there is only one, or they are a guest, who is told of no library at all.
-    pub async fn library_of(&self, user: UserId) -> Result<Option<LibraryId>> {
+    /// `user` with the library they are kept to; `None`: there is only one, or they are a guest, who is told of no
+    /// library at all.
+    pub async fn asker(&self, user: UserId) -> Result<Option<Asker>> {
         if !self.has_libraries() {
             return Ok(None);
         }
@@ -174,7 +196,7 @@ impl Store {
         .bind(user.raw())
         .fetch_optional(self.reader())
         .await?;
-        Ok(id.map(Id::from_raw))
+        Ok(id.map(|l| Asker { user, library: Id::from_raw(l) }))
     }
 
     /// Every library, the server's first one first.
@@ -218,6 +240,8 @@ impl WriteTx {
             .execute(self.conn())
             .await?
             .rows_affected();
+        // What is kept in memory for them was read in their old library.
+        self.record(chorus_domain::change::Change::Settings { user });
         Ok(n > 0)
     }
 }

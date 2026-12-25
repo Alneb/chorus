@@ -335,7 +335,7 @@ pub struct SyncEngine {
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
         Self {
-            api,
+            api: api.for_keeping(),
             mirror,
             list_page: LIST_PAGE,
             likes_page: MAX_LIKES,
@@ -448,7 +448,7 @@ impl SyncEngine {
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
-            let plan = plan(&page.changes);
+            let plan = plan(&self.held(page.changes).await?);
             report.alerts |= plan.alerts;
             let batch = self.refetch(&plan).await?;
             report.refetched +=
@@ -519,6 +519,24 @@ impl SyncEngine {
         // The user's unsent writes stay visible on top of what the server sent.
         crate::writes::reapply(&mut tx).await?;
         Ok(tx)
+    }
+
+    /// `changes` without those of things that are none of this account's and aren't held here either.
+    async fn held(&self, changes: Vec<ChangeDto>) -> Result<Vec<ChangeDto>, MirrorError> {
+        let mut some = Vec::with_capacity(changes.len());
+        for c in changes {
+            let key = match c.change {
+                Change::Artist { id, .. } => Some(DocKey::Artist(id)),
+                Change::Release { id, .. } => Some(DocKey::Edition(id)),
+                Change::Recording { id, .. } | Change::Assets { recording: id } => Some(DocKey::Recording(id)),
+                _ => None,
+            };
+            match key {
+                Some(key) if c.away && !self.mirror.has(key).await? => {}
+                _ => some.push(c),
+            }
+        }
+        Ok(some)
     }
 
     /// Fetch what a plan asks for, plus every document showing a changed entity, plus (in
@@ -869,7 +887,7 @@ mod tests {
     use super::*;
 
     fn entry(seq: i64, change: Change) -> ChangeDto {
-        ChangeDto { seq, at: 0, change }
+        ChangeDto { seq, at: 0, change, away: false }
     }
 
     #[test]

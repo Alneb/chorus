@@ -43,6 +43,7 @@ use chorus_domain::scope::Scope;
 use chorus_services::art::ArtCache;
 use chorus_services::discover::Discover;
 use chorus_services::listing::Lists;
+use chorus_services::model::DeviceRow;
 use chorus_services::playback::Media;
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::search::Search;
