@@ -156,7 +156,8 @@ pub struct DiscoverArgs {
     #[arg(long, env = "CHORUS_SPONSORBLOCK_URL", default_value = sponsorblock::DEFAULT_BASE)]
     pub sponsorblock_url: String,
     /// Invidious sites to get a YouTube song through when YouTube refuses this server, in the order to try them,
-    /// separated by commas (`https://invidious.example.org`). None by default. A site sees which songs are played or
+    /// separated by commas (`https://invidious.example.org`). None by default. A first-start seed: after that they are
+    /// changed on the Server page. A site sees which songs are played or
     /// downloaded through it.
     #[arg(long, env = "CHORUS_INVIDIOUS", value_name = "ADDRESSES", value_delimiter = ',')]
     pub invidious: Vec<invidious::Address>,
@@ -297,6 +298,14 @@ pub fn providers(
     out
 }
 
+impl DiscoverArgs {
+    /// The Invidious sites of the command line, as the setting keeps them (`None`: none).
+    pub fn sites(&self) -> Option<String> {
+        let sites: Vec<String> = self.invidious.iter().map(ToString::to_string).collect();
+        Some(sites.join("\n")).filter(|s| !s.is_empty())
+    }
+}
+
 /// Where skip segments come from: SponsorBlock when switched on, else nowhere.
 fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
     if args.sponsorblock == Switch::Off {
@@ -314,22 +323,41 @@ fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
     }
 }
 
-/// The Invidious sites the operator listed, if any.
-fn mirrors(args: &DiscoverArgs) -> Option<Arc<Mirrors>> {
-    if args.invidious.is_empty() {
-        return None;
-    }
-    match Mirrors::new(&args.invidious) {
+/// The Invidious sites of the settings, which may change while the server runs.
+fn mirrors(mut settings: watch::Receiver<ServerSettings>) -> Option<Arc<Mirrors>> {
+    let first = sites_of(&settings.borrow_and_update());
+    match Mirrors::new(&first) {
         Ok(m) => {
-            let sites = m.hosts().collect::<Vec<_>>().join(", ");
-            info!(stage = "discover", sites, "songs come through Invidious when YouTube refuses this server");
-            Some(invidious::share(m))
+            let m = invidious::share(m);
+            if !first.is_empty() {
+                let sites = m.hosts().join(", ");
+                info!(stage = "discover", sites, "songs come through Invidious when YouTube refuses this server");
+            }
+            let (all, mut now) = (m.clone(), first);
+            tokio::spawn(async move {
+                while settings.changed().await.is_ok() {
+                    let next = sites_of(&settings.borrow_and_update());
+                    if next != now {
+                        all.ask_at(&next);
+                        info!(stage = "discover", sites = all.hosts().join(", "), "the Invidious sites were changed");
+                        now = next;
+                    }
+                }
+            });
+            Some(m)
         }
         Err(e) => {
             warn!(stage = "discover", "{e}: no Invidious site is used");
             None
         }
     }
+}
+
+fn sites_of(settings: &ServerSettings) -> Vec<invidious::Address> {
+    invidious::addresses(settings.invidious_sites.as_deref().unwrap_or_default()).unwrap_or_else(|e| {
+        warn!(stage = "discover", "invidious_sites: {e}: no Invidious site is used");
+        Vec::new()
+    })
 }
 
 /// Start the sidecar now, in the background, so the first resolve doesn't pay its start
@@ -349,7 +377,12 @@ fn warm_up(x: &Extractor) {
 }
 
 /// What `chorusd serve` runs: the providers over a supervised extractor, or none (logged why).
-pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Discover> {
+pub fn build(
+    args: &DiscoverArgs,
+    db: &Path,
+    store: &Store,
+    settings: watch::Receiver<ServerSettings>,
+) -> anyhow::Result<Discover> {
     if args.discover == Switch::Off {
         info!(stage = "discover", "stream providers are off (--discover false)");
         return Ok(Discover::none());
@@ -390,7 +423,7 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
         info!(stage = "update", "extractor updates are off");
     }
     let budget = budget::share(data.join("youtube-budget.json"), x.cookies());
-    let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget, mirrors(args).as_ref());
+    let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget, mirrors(settings).as_ref());
     let d = Discover::with_updater(all, Some(x), updater);
     d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
     Ok(d)

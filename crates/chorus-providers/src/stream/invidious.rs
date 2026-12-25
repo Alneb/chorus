@@ -15,7 +15,7 @@
 
 use std::collections::VecDeque;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use chorus_domain::retry::RetryClass;
@@ -82,6 +82,12 @@ const HOUR_MS: i64 = 60 * MINUTE_MS;
 /// The address of an Invidious site, as the operator wrote it: https, with a name. Ends in `/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address(Url);
+
+impl std::fmt::Display for Address {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0.as_str().trim_end_matches('/'))
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum BadAddress {
@@ -212,7 +218,7 @@ impl Mirror {
 /// The configured sites. One for the process ([`share`]), both of YouTube's providers use it.
 #[derive(Debug)]
 pub struct Mirrors {
-    sites: Vec<Mirror>,
+    sites: RwLock<Vec<Arc<Mirror>>>,
     /// For the API; every answer is short.
     api: Client,
     /// For audio, which comes as fast as it is listened to.
@@ -220,6 +226,18 @@ pub struct Mirrors {
     pace: Mutex<Pace>,
     /// Held while a song is asked for.
     turn: tokio::sync::Mutex<()>,
+}
+
+/// The sites at `addresses`, each once; those in `had` as they are.
+fn among<'a>(had: &[Arc<Mirror>], addresses: impl Iterator<Item = &'a Url>) -> Vec<Arc<Mirror>> {
+    let mut sites: Vec<Arc<Mirror>> = Vec::new();
+    for url in addresses {
+        if !sites.iter().any(|s| s.base == url.as_str()) {
+            let known = had.iter().find(|s| s.base == url.as_str()).cloned();
+            sites.push(known.unwrap_or_else(|| Arc::new(Mirror::new(url))));
+        }
+    }
+    sites
 }
 
 /// Why no site gave a song.
@@ -267,6 +285,14 @@ pub(super) fn is_ahead() -> bool {
 
 static SHARED: OnceLock<Arc<Mirrors>> = OnceLock::new();
 
+/// The addresses in `text`, one per line.
+///
+/// # Errors
+/// The first that is none, and why.
+pub fn addresses(text: &str) -> Result<Vec<Address>, String> {
+    text.split_whitespace().map(|a| a.parse().map_err(|e| format!("`{a}`: {e}"))).collect()
+}
+
 /// Make `mirrors` the process's. The first call decides.
 pub fn share(mirrors: Mirrors) -> Arc<Mirrors> {
     SHARED.get_or_init(|| Arc::new(mirrors)).clone()
@@ -274,7 +300,7 @@ pub fn share(mirrors: Mirrors) -> Arc<Mirrors> {
 
 /// The process's sites, when there are any.
 pub fn shared() -> Option<Arc<Mirrors>> {
-    SHARED.get().cloned()
+    SHARED.get().filter(|m| !m.sites().is_empty()).cloned()
 }
 
 impl Mirrors {
@@ -288,18 +314,27 @@ impl Mirrors {
     }
 
     fn with_clients<'a>(addresses: impl Iterator<Item = &'a Url>, api: Client, audio: Client) -> Self {
-        let mut sites: Vec<Mirror> = Vec::new();
-        for url in addresses {
-            if !sites.iter().any(|s| s.base == url.as_str()) {
-                sites.push(Mirror::new(url));
-            }
-        }
+        let sites = RwLock::new(among(&[], addresses));
         Self { sites, api, audio, pace: Mutex::default(), turn: tokio::sync::Mutex::default() }
     }
 
+    /// Ask the sites at `addresses` from now on, in this order. One that stays keeps its rest.
+    pub fn ask_at(&self, addresses: &[Address]) {
+        let mut sites = self.sites.write().unwrap_or_else(PoisonError::into_inner);
+        *sites = among(&sites, addresses.iter().map(|a| &a.0));
+    }
+
+    fn sites(&self) -> Vec<Arc<Mirror>> {
+        self.sites.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(super) fn has_sites(&self) -> bool {
+        !self.sites().is_empty()
+    }
+
     /// The sites' names.
-    pub fn hosts(&self) -> impl Iterator<Item = &str> {
-        self.sites.iter().map(|s| s.host.as_str())
+    pub fn hosts(&self) -> Vec<String> {
+        self.sites().iter().map(|s| s.host.clone()).collect()
     }
 
     /// What the audio is read with: it only goes to public addresses.
@@ -310,7 +345,7 @@ impl Mirrors {
     /// Until when no site may be asked for a song of `who`'s; `None`: one may.
     pub fn shut(&self, who: Who) -> Option<UnixMs> {
         let now = now();
-        let rest = self.sites.iter().map(|s| s.resting(now)).min().flatten();
+        let rest = self.sites().iter().map(|s| s.resting(now)).min().flatten();
         rest.max(lock(&self.pace).full(now, who))
     }
 
@@ -328,7 +363,7 @@ impl Mirrors {
         shut()?;
         lock(&self.pace).count(now(), who);
         let (began, mut not_here) = (Instant::now(), None);
-        for mirror in self.sites.iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
+        for mirror in self.sites().iter().filter(|s| s.resting(now()).is_none()).take(MOST_ASKED) {
             if began.elapsed() > SONG {
                 break;
             }
@@ -358,7 +393,7 @@ impl Mirrors {
     }
 
     fn alone(&self) -> bool {
-        self.sites.len() == 1
+        self.sites().len() == 1
     }
 
     async fn ask_within(&self, mirror: &Mirror, stream: &StreamRef, id: &VideoId) -> Result<Resolved, Trouble> {

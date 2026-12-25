@@ -14,7 +14,7 @@
     library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "Room for streamed songs, in GB (0: keep none)",
     transcode_cache_mib: "Room for converted songs, in MB", art_cache_mib: "Room for covers, in MB", scan_every_hours: "Scan the library every … hours (0: only when files change)",
     playlist_sync_secs: "Look at the playlist files every … seconds", outbox_interval_secs: "Send scrobbles every … seconds",
-    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", cover_lookup: "Look up covers that are missing", people_lookup: "Look up who played on the albums", path_rules: "Rules for where files belong", path_rule_sets: "Rules saved under a name",
+    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", cover_lookup: "Look up covers that are missing", people_lookup: "Look up who played on the albums", invidious_sites: "Invidious sites, in the order to ask them", path_rules: "Rules for where files belong", path_rule_sets: "Rules saved under a name",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
 
@@ -57,6 +57,12 @@
       {@render number("stream_cache_gb", 100000, o.stream_cache_gb)}
     </fieldset>
     <DownloadOptions {o} names={NAMES} {change} />
+    <fieldset>
+      <legend>When YouTube refuses the server</legend>
+      <label class="choice sites">{NAMES.invidious_sites}
+        <textarea class="field" rows="3" value={o.invidious_sites ?? ""} placeholder="https://invidious.example.org" autocomplete="off" spellcheck="false" autocapitalize="off" onchange={(e) => { const sites = e.currentTarget.value.trim(); notices.attempt(change({ invidious_sites: sites === "" ? null : sites })); }}></textarea></label>
+      <small>One address per line. Invidious is another front page for YouTube that anybody can run; a site sees which songs are played or downloaded through it. Many public ones don’t let programs in. When none has the song, your YouTube cookies are used, if there are any.</small>
+    </fieldset>
     <fieldset>
       <legend>Playlists</legend>
       {@render turn("playlist_files", o)}
@@ -104,3 +110,10 @@
     {/if}
   {/if}
 </Load>
+
+<style>
+  .sites {
+    display: grid;
+    gap: 6px;
+  }
+</style>

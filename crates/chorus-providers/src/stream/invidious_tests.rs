@@ -249,7 +249,7 @@ async fn a_song_comes_from_the_first_site_that_has_it() {
     let (down, asked_down) = site(Site::Down).await;
     let (works, asked) = site(Site::Works).await;
     let m = Mirrors::at(&[down, works.clone(), works]);
-    assert_eq!(m.sites.len(), 2, "one listed twice is one");
+    assert_eq!(m.sites().len(), 2, "one listed twice is one");
     let r = m.resolve(&video()).await.unwrap();
     assert!(r.url.ends_with("/sound/251?expire=4102444800"), "where the redirect led: {}", r.url);
     assert_eq!((r.container.as_deref(), r.codec.as_deref()), (Some("webm"), Some("opus")));
@@ -342,4 +342,19 @@ async fn the_real_client_does_not_ask_this_machine() {
         assert!(client.get("https://localhost/").send().await.is_err());
     }
     assert_eq!(seen.videos.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_sites_change_and_one_that_stays_keeps_its_rest() {
+    let list = |text: &str| addresses(text).unwrap();
+    let m = Mirrors::new(&list("https://a.example.org\nhttps://b.example.org")).unwrap();
+    m.sites()[0].note(&Trouble::Down("away".into()));
+    m.ask_at(&list("https://c.example.org\nhttps://a.example.org"));
+    assert_eq!(m.hosts(), ["c.example.org", "a.example.org"]);
+    let resting: Vec<bool> = m.sites().iter().map(|s| s.resting(now()).is_some()).collect();
+    assert_eq!(resting, [false, true]);
+    m.ask_at(&[]);
+    assert!(!m.has_sites());
+    let refused = addresses("https://a.example.org http://b.example.org").unwrap_err();
+    assert!(refused.starts_with("`http://b.example.org`: "), "{refused}");
 }

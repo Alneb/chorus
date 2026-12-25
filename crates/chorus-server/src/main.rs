@@ -362,7 +362,7 @@ async fn serve(
     seed_root(store, &LibRoot::new(root).context("the library root must be an absolute path")?).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
     let (waits, mib) = ((outbox_interval_secs, playlist_sync_secs), (transcode_cache_mib, art_cache_mib));
-    let settings = seed_settings(store, waits, mib, read_only_library).await?;
+    let settings = seed_settings(store, waits, mib, discover.sites(), read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     let (key_file, spool) = (key_path(db, server_key), beside_db(db, "import-spool"));
@@ -379,7 +379,7 @@ async fn serve(
     let lrclib_client = lrclib.client()?;
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
-    let discover = sources.with_shops(chorus_server::discover::build(&discover, db, store)?)?;
+    let discover = sources.with_shops(chorus_server::discover::build(&discover, db, store, settings.subscribe())?)?;
     let (map, measuring) = (sources.map().await, loudness.measuring(store, &ffmpeg, &discover));
     let media = (transcoder.clone(), art.clone(), discover.clone(), map.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
@@ -533,6 +533,7 @@ async fn seed_settings(
     store: &Store,
     (outbox_interval_secs, playlist_sync_secs): (u64, u64),
     (transcode_cache_mib, art_cache_mib): (u32, u32),
+    invidious_sites: Option<String>,
     read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
     use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
@@ -547,6 +548,7 @@ async fn seed_settings(
         playlist_dir: None,
         transcode_cache_mib,
         art_cache_mib,
+        invidious_sites,
         ..ServerSettings::default()
     };
     if let Some(why) = seed.invalid() {

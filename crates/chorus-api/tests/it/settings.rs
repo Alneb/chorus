@@ -208,6 +208,7 @@ fn defaults() -> Value {
         "lyrics_lookup": true,
         "cover_lookup": true,
         "people_lookup": false,
+        "invidious_sites": null,
         "path_rules": null,
         "path_rule_sets": [],
         "locked": []

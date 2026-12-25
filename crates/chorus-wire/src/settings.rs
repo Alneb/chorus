@@ -119,6 +119,10 @@ pub struct ServerSettingsDto {
     /// 11 GB are read and not kept; nothing is sent).
     #[serde(default)]
     pub people_lookup: bool,
+    /// Invidious sites that a YouTube song is asked of while YouTube refuses this server: one address per line, in the
+    /// order to ask them; `null` is none. They see which songs are played or downloaded through them.
+    #[serde(default)]
+    pub invidious_sites: Option<String>,
     /// Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
     /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
     #[serde(default)]
@@ -189,6 +193,9 @@ pub struct ServerSettingsPatch {
     pub cover_lookup: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people_lookup: Option<bool>,
+    /// Checked (400 with the address and the reason); `null` is none.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub invidious_sites: Option<Option<String>>,
     /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub path_rules: Option<Option<String>>,

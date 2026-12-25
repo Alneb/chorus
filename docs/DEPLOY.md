@@ -400,8 +400,9 @@ CHORUS_INVIDIOUS=https://invidious.example.org,https://yt.example.net
 ```
 
 The flag takes the same list. In a settings file it is `invidious = ["https://invidious.example.org", "https://yt.example.net"]`.
-An address must be `https` with a public name; chorus doesn't start with one that isn't. Without the option, no site is
-asked.
+An address must be `https` with a public name; chorus doesn't start with one that isn't. The option fills the list at the
+first start only: after that you change the sites and their order under **Server → Settings**, at once. With an empty list
+no site is asked.
 
 - **A site sees what is played or downloaded through it**, and your server's address. It isn't told who listens.
 - **Public sites are run by volunteers.** chorus asks them only for songs that people play or download, one after
@@ -502,6 +503,7 @@ start on.
 | `lyrics_lookup` | `true` | Look up lyrics the files don't have |
 | `cover_lookup` | `true` | Look up covers that are missing |
 | `people_lookup` | `false` | Read who took part in the albums out of Discogs' public file, once a month (some 11 GB are read, not kept) |
+| `invidious_sites` | what `--invidious` says at the first start | [Invidious sites](#invidious-sites), one per line, in the order to ask them |
 | `outbox_interval_secs` | `30` | Seconds between tries to send waiting listens |
 
 ## What chorus sends to other services

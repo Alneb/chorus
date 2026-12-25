@@ -288,7 +288,9 @@ impl<P: StreamProvider> Guarded<P> {
     /// says nothing about YouTube: its pause goes on.
     async fn find(&self, r: &StreamRef) -> Result<Resolved, StreamError> {
         let persons = r.video().is_some() && budget::for_a_person();
-        let Some(mirrors) = self.mirrors.as_ref().filter(|_| persons) else { return self.ask(r).await };
+        let Some(mirrors) = self.mirrors.as_ref().filter(|m| persons && m.has_sites()) else {
+            return self.ask(r).await;
+        };
         let refused = match budget::as_stranger(self.ask(r)).await {
             Err(e) if budget::keeps_out(&e) => e,
             done => return done,

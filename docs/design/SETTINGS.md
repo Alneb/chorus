@@ -69,6 +69,7 @@ say their network and get the mobile preset. For such an app on a computer, set 
 | `lyrics_lookup` | `true` | | Ask LRCLIB for lyrics a song lacks. `--lrclib false` turns it off regardless |
 | `cover_lookup` | `true` | | Ask the Cover Art Archive, Deezer and Apple for [covers](COVER-ART.md) nothing here has. `--cover-art-archive false` turns it off regardless |
 | `people_lookup` | `false` | | Read who took part in the albums out of [Discogs' public file](METADATA.md), once a month |
+| `invidious_sites` | unset | `https` addresses with a public name | The Invidious sites a YouTube song is asked of while YouTube refuses the server ([Discovery](DISCOVERY.md)), one per line, in order. Seeded by `--invidious` |
 | `stream_cache_gb` | `25` | 0–100000 | How much streamed music is kept, in GB; `0` keeps none |
 | `transcode_cache_mib` | `2048` | 0–100000000 | The cache of converted songs, in MiB |
 | `art_cache_mib` | `512` | 0–100000000 | The cache of covers, in MiB |

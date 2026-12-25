@@ -118,6 +118,9 @@ crate::wire_enum! {
         CoverLookup = "cover_lookup",
         /// Read who took part in the library's albums out of Discogs' public file, once a month (METADATA.md §9.4).
         PeopleLookup = "people_lookup",
+        /// Invidious sites a YouTube song is asked of when YouTube refuses this server, in this order, one per line;
+        /// unset is none (DISCOVERY.md §4).
+        InvidiousSites = "invidious_sites",
         /// Where the library's files belong ([`PathRules`]), for the reorganiser a person starts;
         /// unset is [`crate::path_rules::DEFAULT_RULES`].
         PathRules = "path_rules",
@@ -229,6 +232,8 @@ enum ValueKind {
     Pattern,
     /// One of a [`crate::wire_enum!`]'s names.
     Choice,
+    /// Addresses, one per line.
+    Addresses,
     /// [`PathRules`].
     Rules,
     /// [`PathRuleSet`]s.
@@ -253,6 +258,7 @@ impl ServerSettingKey {
             | Self::PeopleLookup => ValueKind::Flag,
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
+            Self::InvidiousSites => ValueKind::Addresses,
             Self::PathRules => ValueKind::Rules,
             Self::PathRuleSets => ValueKind::Sets,
         }
@@ -269,7 +275,9 @@ impl ServerSettingKey {
             ValueKind::Flag => BadSetting::NotAFlag(self),
             ValueKind::Number => BadSetting::NotANumber(self),
             ValueKind::Path => BadSetting::NotAPath(self),
-            ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => BadSetting::NotText(self),
+            ValueKind::Pattern | ValueKind::Choice | ValueKind::Addresses | ValueKind::Rules => {
+                BadSetting::NotText(self)
+            }
             ValueKind::Sets => BadSetting::NotSets(self),
         }
     }
@@ -290,7 +298,7 @@ impl SettingValue {
             },
             ValueKind::Sets => Err(BadSetting::NotSets(key)),
             ValueKind::Number => text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key)),
-            ValueKind::Path | ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => {
+            ValueKind::Path | ValueKind::Pattern | ValueKind::Choice | ValueKind::Addresses | ValueKind::Rules => {
                 Ok(Self::Text(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned)))
             }
         }
@@ -354,6 +362,8 @@ pub struct ServerSettings {
     pub cover_lookup: bool,
     /// Some 11 GB are read each month, and nothing is sent.
     pub people_lookup: bool,
+    /// One address per line, in the order to ask them.
+    pub invidious_sites: Option<String>,
     /// `None` = [`PathRules::default`].
     pub path_rules: Option<PathRules>,
     /// Checked ones.
@@ -382,10 +392,23 @@ impl Default for ServerSettings {
             lyrics_lookup: true,
             cover_lookup: true,
             people_lookup: false,
+            invidious_sites: None,
             path_rules: None,
             path_rule_sets: Vec::new(),
         }
     }
+}
+
+/// The words of `text`, however they were separated, one per line, each once (`None`: there are none).
+fn one_a_line(text: Option<String>) -> Option<String> {
+    let mut out: Vec<&str> = Vec::new();
+    let text = text?;
+    for word in text.split([',', ' ', '\t', '\r', '\n']).filter(|w| !w.is_empty()) {
+        if !out.contains(&word) {
+            out.push(word);
+        }
+    }
+    Some(out.join("\n")).filter(|t| !t.is_empty())
 }
 
 /// A download pattern from its stored text.
@@ -405,7 +428,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 18] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 19] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -426,6 +449,7 @@ impl ServerSettings {
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
             (ServerSettingKey::CoverLookup, SettingValue::Flag(self.cover_lookup)),
             (ServerSettingKey::PeopleLookup, SettingValue::Flag(self.people_lookup)),
+            (ServerSettingKey::InvidiousSites, SettingValue::Text(self.invidious_sites.clone())),
             (ServerSettingKey::PathRules, SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned()))),
             (ServerSettingKey::PathRuleSets, SettingValue::Sets(self.path_rule_sets.clone())),
         ]
@@ -471,6 +495,7 @@ impl ServerSettings {
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
             (ServerSettingKey::CoverLookup, SettingValue::Flag(b)) => self.cover_lookup = b,
             (ServerSettingKey::PeopleLookup, SettingValue::Flag(b)) => self.people_lookup = b,
+            (ServerSettingKey::InvidiousSites, SettingValue::Text(t)) => self.invidious_sites = one_a_line(t),
             (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
                 self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
             }
@@ -535,6 +560,7 @@ pub struct ServerSettingsPatch {
     pub lyrics_lookup: Option<bool>,
     pub cover_lookup: Option<bool>,
     pub people_lookup: Option<bool>,
+    pub invidious_sites: Option<Option<String>>,
     /// As typed; checked when it is applied.
     pub path_rules: Option<Option<String>>,
     /// All of them; checked when it is applied.
@@ -555,7 +581,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 18] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 19] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -574,6 +600,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::LyricsLookup, self.lyrics_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::CoverLookup, self.cover_lookup.map(SettingValue::Flag)),
             (ServerSettingKey::PeopleLookup, self.people_lookup.map(SettingValue::Flag)),
+            (ServerSettingKey::InvidiousSites, self.invidious_sites.map(SettingValue::Text)),
             (ServerSettingKey::PathRules, self.path_rules.map(SettingValue::Text)),
             (ServerSettingKey::PathRuleSets, self.path_rule_sets.map(SettingValue::Sets)),
         ]
@@ -583,6 +610,16 @@ impl ServerSettingsPatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_are_kept_one_a_line_in_their_order_and_once() {
+        let lines = |t: &str| one_a_line(Some(t.to_owned()));
+        assert_eq!(
+            lines(" https://b.org, https://a.org\r\nhttps://b.org").as_deref(),
+            Some("https://b.org\nhttps://a.org")
+        );
+        assert_eq!((lines(" ,\n"), one_a_line(None)), (None, None));
+    }
 
     #[test]
     fn the_read_only_flag_lock_holds_read_only_and_names_the_flag() {

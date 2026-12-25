@@ -100,6 +100,7 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         lyrics_lookup: s.lyrics_lookup,
         cover_lookup: s.cover_lookup,
         people_lookup: s.people_lookup,
+        invidious_sites: s.invidious_sites,
         path_rules: s.path_rules.map(|r| r.as_str().to_owned()),
         path_rule_sets: s.path_rule_sets,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
@@ -154,7 +155,7 @@ pub async fn server_get(
 #[utoipa::path(patch, path = "/api/admin/settings", tag = "admin", operation_id = "set_admin_settings",
     request_body = ServerSettingsPatch,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, a playlist or download folder that does not exist, a download pattern that is not one, or an Invidious site chorus can't ask"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "a setting locked by a start flag (`--read-only-library`)")))]
 pub async fn server_patch(
     auth: Authed<AdminScope>,
@@ -175,6 +176,9 @@ pub async fn server_patch(
         let dirs = state.svc().settings().library_dirs().await.map_err(service_err)?;
         chorus_services::downloads::folder(&dirs, Some(d)).map_err(|why| ApiError::Invalid(why.to_string()))?;
     }
+    if let Some(Some(sites)) = &body.invidious_sites {
+        chorus_services::invidious::addresses(sites).map_err(ApiError::Invalid)?;
+    }
     let patch = Patch {
         outbox_interval_secs: body.outbox_interval_secs,
         playlist_files: body.playlist_files,
@@ -192,6 +196,7 @@ pub async fn server_patch(
         lyrics_lookup: body.lyrics_lookup,
         cover_lookup: body.cover_lookup,
         people_lookup: body.people_lookup,
+        invidious_sites: body.invidious_sites,
         path_rules: body.path_rules,
         path_rule_sets: body.path_rule_sets,
     };
