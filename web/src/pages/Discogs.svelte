@@ -105,7 +105,7 @@
   section,
   form,
   .foot {
-    padding: 10px 28px 14px;
+    padding: 10px var(--side) 14px;
   }
   form {
     display: flex;
@@ -171,12 +171,5 @@
   p a:hover,
   ul a:hover span {
     text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    section,
-    form,
-    .foot {
-      padding-inline: 18px;
-    }
   }
 </style>

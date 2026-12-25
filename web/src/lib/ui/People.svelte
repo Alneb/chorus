@@ -38,7 +38,7 @@
 
 <style>
   section {
-    padding: 12px 28px;
+    padding: 12px var(--side);
   }
   ul {
     display: grid;

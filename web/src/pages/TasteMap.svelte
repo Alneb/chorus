@@ -184,14 +184,14 @@
 
 <style>
   .none {
-    padding: 14px 28px;
+    padding: 14px var(--side);
     color: var(--ink-soft);
   }
   .map {
     position: relative;
     /* The years are in view below it. */
     height: clamp(320px, 100dvh - 355px, 760px);
-    margin: 0 28px;
+    margin: 0 var(--side);
     overflow: hidden;
     border-radius: var(--radius-panel);
     background: var(--card);
@@ -274,7 +274,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   .years span {
     min-width: 5.5em;
@@ -284,7 +284,7 @@
     flex: 1;
   }
   details {
-    padding: 0 28px;
+    padding: 0 var(--side);
   }
   summary {
     padding: 10px 0;
@@ -317,10 +317,6 @@
     .map {
       height: 62vh;
       margin: 0 10px;
-    }
-    .years,
-    details {
-      padding-inline: 18px;
     }
     summary {
       min-height: 44px;

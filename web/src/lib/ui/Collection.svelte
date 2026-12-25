@@ -122,7 +122,7 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
   }
   .group {
     flex-wrap: nowrap;
@@ -169,14 +169,9 @@
     color: var(--ink-soft);
   }
   .soft {
-    padding: 8px 28px;
+    padding: 8px var(--side);
   }
   @media (max-width: 720px) {
-    .acts,
-    .group,
-    .soft {
-      padding-inline: 18px;
-    }
     .segments {
       order: 1;
       flex: 1 1 100%;

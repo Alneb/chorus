@@ -28,7 +28,7 @@
 <style>
   p,
   div {
-    padding: 0 28px 14px;
+    padding: 0 var(--side) 14px;
   }
   div {
     display: flex;
@@ -47,12 +47,6 @@
   @keyframes late {
     from {
       opacity: 0;
-    }
-  }
-  @media (max-width: 720px) {
-    p,
-    div {
-      padding-inline: 18px;
     }
   }
 </style>

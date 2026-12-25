@@ -3,6 +3,9 @@
 :root {
   color-scheme: light dark;
 
+  /* What stands between a page's side and its content. */
+  --side: 28px;
+
   /* Type */
   --font-text: 'Figtree Variable', system-ui, sans-serif;
   --font-title: 'Hanken Grotesk Variable', var(--font-text);
@@ -220,4 +223,10 @@
   --ink: light-dark(#0f0f0f, #ffffff);
   --accent: light-dark(#000000, #ffffff);
   --on-fill: light-dark(#ffffff, #000000);
+}
+
+@media (max-width: 720px) {
+  :root {
+    --side: 18px;
+  }
 }

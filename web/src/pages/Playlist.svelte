@@ -272,15 +272,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
   }
   @media (max-width: 720px) {
     .order {
-      padding: 0 18px 10px;
+      padding: 0 var(--side) 10px;
     }
   }
   .empty {
-    padding: 8px 28px;
+    padding: 8px var(--side);
   }
   @media (max-width: 720px) {
     .drag {

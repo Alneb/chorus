@@ -15,7 +15,7 @@
 
 <style>
   section {
-    padding: 6px 28px 10px;
+    padding: 6px var(--side) 10px;
   }
   h2 {
     display: flex;
@@ -36,10 +36,5 @@
   }
   li button {
     max-width: 260px;
-  }
-  @media (max-width: 720px) {
-    section {
-      padding-inline: 18px;
-    }
   }
 </style>

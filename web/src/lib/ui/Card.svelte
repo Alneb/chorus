@@ -123,7 +123,7 @@
   @media (hover: hover) {
     .round-card:hover .name,
     .round-card .name:has(.dots:focus-visible) {
-      padding-inline: 28px;
+      padding-inline: var(--side);
     }
   }
   /* A touch screen opens the menu with a long press (the right click of touch). */

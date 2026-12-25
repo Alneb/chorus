@@ -48,7 +48,7 @@
     display: flex;
     gap: 10px;
     align-items: center;
-    padding: 0 28px 16px;
+    padding: 0 var(--side) 16px;
   }
   .over :global(.find) {
     flex: 1;
@@ -58,7 +58,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
     gap: 10px;
-    padding: 4px 28px 28px;
+    padding: 4px var(--side) 28px;
   }
   a {
     display: grid;
@@ -88,10 +88,7 @@
   }
   @media (max-width: 720px) {
     .over {
-      padding: 0 18px 14px;
-    }
-    ul {
-      padding-inline: 18px;
+      padding: 0 var(--side) 14px;
     }
   }
 </style>

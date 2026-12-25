@@ -139,7 +139,7 @@
 
 <style>
   .wait {
-    padding: 14px 28px;
+    padding: 14px var(--side);
     color: var(--ink-soft);
     animation: late 0s 0.5s both;
   }
@@ -169,7 +169,7 @@
     padding: 8px 0 14px;
   }
   .others h2 {
-    padding: 0 28px 6px;
+    padding: 0 var(--side) 6px;
   }
   .parts section {
     padding: 18px 20px 20px;
@@ -180,7 +180,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 16px;
-    padding: 8px 28px 18px;
+    padding: 8px var(--side) 18px;
   }
   dl {
     display: grid;
@@ -205,11 +205,5 @@
   }
   a:hover {
     text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    .parts,
-    .others h2 {
-      padding-inline: 18px;
-    }
   }
 </style>

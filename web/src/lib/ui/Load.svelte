@@ -85,7 +85,7 @@
 
 <style>
   .waiting {
-    padding: 14px 28px;
+    padding: 14px var(--side);
     color: var(--ink-soft);
     animation: late 0s 0.5s both;
   }
@@ -103,6 +103,6 @@
     display: grid;
     justify-items: start;
     gap: 14px;
-    padding: 28px;
+    padding: 28px var(--side);
   }
 </style>

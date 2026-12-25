@@ -44,6 +44,10 @@ song "Ana Sample" "Slow" 2012 2 "Shore" 47
 song "Birch Row" "Fence" 2015 1 "Gate" 48
 song "Copper Kin" "Wire" 2016 1 "Spool" 49
 song "Dell" "Low" 2017 1 "Brook" 50
+# Names that press on a page: long ones, one long word, other scripts.
+song "The Very Long Name of an Orchestra That Never Fits on a Single Line of Any Screen" "An Album Whose Title Goes On and On, Live at the Old Town Hall (Anniversary Edition)" 1998 1 "A Song With a Title So Long That Every Row Has to Cut It Somewhere (Live, 2011 Remaster)" 51
+song "Donaudampfschifffahrtsgesellschaftskapitan" "Rindfleischetikettierungsuberwachungsaufgabe" 1975 1 "Kraftfahrzeughaftpflichtversicherungsgesellschaft" 52
+song "東京カーブ" "夜の地図" 2019 1 "雨の交差点で君を待っている" 53
 SONGS
 run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
 "${run[@]}" --rm -v "$work/songs.sh:/songs.sh:ro" --entrypoint sh "$image" /songs.sh

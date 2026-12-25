@@ -125,7 +125,7 @@
   .page {
     display: grid;
     gap: 26px;
-    padding: 4px 28px 28px;
+    padding: 4px var(--side) 28px;
   }
   .about {
     max-width: 62ch;
@@ -157,9 +157,6 @@
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
-    .page {
-      padding-inline: 18px;
-    }
     /* The choice under the name, over the whole width. */
     li:not(.plain) {
       grid-template-columns: 40px minmax(0, 1fr) auto;

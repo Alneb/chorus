@@ -29,7 +29,7 @@
     grid-template-columns: 212px minmax(0, 780px);
     gap: 28px;
     align-items: start;
-    padding: 6px 28px 40px;
+    padding: 6px var(--side) 40px;
   }
   .settings {
     padding: 0;
@@ -65,7 +65,7 @@
     .sections {
       grid-template-columns: minmax(0, 1fr);
       gap: 14px;
-      padding: 0 18px 28px;
+      padding: 0 var(--side) 28px;
     }
     nav {
       position: static;

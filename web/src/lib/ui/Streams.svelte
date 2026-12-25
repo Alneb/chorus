@@ -121,7 +121,7 @@
 
 <style>
   h3 {
-    padding: 14px 28px 6px;
+    padding: 14px var(--side) 6px;
   }
   ul {
     padding: 0 18px 24px;
@@ -134,7 +134,7 @@
     padding: 0 10px;
   }
   p {
-    padding: 0 28px 14px;
+    padding: 0 var(--side) 14px;
     font-size: var(--size-small);
   }
   /* As the library's rows on a phone: without their number. */

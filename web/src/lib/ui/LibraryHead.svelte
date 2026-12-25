@@ -26,7 +26,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 26px 28px 14px;
+    padding: 26px var(--side) 14px;
   }
   /* The buttons take a second line before the title is cut short. */
   h1 {
@@ -48,7 +48,7 @@
     header {
       flex-wrap: wrap;
       gap: 12px 4px;
-      padding: 22px 18px 12px;
+      padding: 22px var(--side) 12px;
     }
     .acts {
       display: contents;
@@ -76,7 +76,7 @@
       display: flex;
       overflow-x: auto;
       scrollbar-width: none;
-      margin: 0 18px 14px;
+      margin: 0 var(--side) 14px;
       padding: 3px;
       border-radius: var(--radius-control);
       background: var(--hover);

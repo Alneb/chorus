@@ -15,7 +15,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 6px 10px 6px 28px;
+    padding: 6px 10px 6px var(--side);
     background: var(--hover);
     font-size: var(--size-small);
   }

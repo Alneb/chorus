@@ -44,7 +44,7 @@
 <style>
   section {
     max-width: 78ch;
-    padding: 14px 28px 20px;
+    padding: 14px var(--side) 20px;
   }
   .text {
     display: grid;
@@ -90,10 +90,5 @@
     flex-wrap: wrap;
     gap: 6px 18px;
     margin-top: 12px;
-  }
-  @media (max-width: 720px) {
-    section {
-      padding-inline: 18px;
-    }
   }
 </style>

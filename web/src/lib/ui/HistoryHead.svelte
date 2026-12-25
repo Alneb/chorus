@@ -17,7 +17,7 @@
 
 <style>
   header {
-    padding: 26px 28px 14px;
+    padding: 26px var(--side) 14px;
   }
   .top {
     display: flex;
@@ -53,7 +53,7 @@
     }
     .top {
       min-height: 44px;
-      padding-inline: 18px;
+      padding-inline: var(--side);
     }
     h1 {
       font-size: 34px;
@@ -62,7 +62,7 @@
       flex-wrap: nowrap;
       overflow-x: auto;
       scrollbar-width: none;
-      padding-inline: 18px;
+      padding-inline: var(--side);
     }
     a {
       display: inline-flex;

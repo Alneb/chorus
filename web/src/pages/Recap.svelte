@@ -94,7 +94,7 @@
 
 <style>
   header {
-    padding: 0 28px 4px;
+    padding: 0 var(--side) 4px;
   }
   header h2 {
     margin-top: 14px;
@@ -127,19 +127,19 @@
   }
   .sum {
     max-width: 62ch;
-    padding: 8px 28px 0;
+    padding: 8px var(--side) 0;
     font-size: 20px;
     line-height: 1.5;
   }
   .acts,
   .none {
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   .lists {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 18px 34px;
-    padding: 8px 28px 28px;
+    padding: 8px var(--side) 28px;
   }
   li {
     display: grid;
@@ -153,14 +153,5 @@
   }
   li a:hover b {
     text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    header,
-    .sum,
-    .acts,
-    .none,
-    .lists {
-      padding-inline: 18px;
-    }
   }
 </style>

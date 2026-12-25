@@ -56,7 +56,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 4px 18px;
-    padding: 0 28px;
+    padding: 0 var(--side);
   }
   h2 small {
     margin-inline-start: 8px;
@@ -80,7 +80,7 @@
     display: flex;
     gap: 8px;
     overflow-x: auto;
-    padding: 10px 28px 14px;
+    padding: 10px var(--side) 14px;
     scrollbar-width: none;
   }
   .kinds button {
@@ -100,7 +100,7 @@
   }
   .rest {
     min-height: 44px;
-    margin: 0 28px 12px;
+    margin: 0 var(--side) 12px;
     color: var(--ink-soft);
     font-weight: 650;
   }
@@ -119,13 +119,6 @@
     }
     .views :global(.word) {
       display: none;
-    }
-    .bar,
-    .kinds {
-      padding-inline: 18px;
-    }
-    .rest {
-      margin-inline: 18px;
     }
   }
 </style>

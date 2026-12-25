@@ -16,6 +16,6 @@
 
 <style>
   nav {
-    margin: 0 28px 16px;
+    margin: 0 var(--side) 16px;
   }
 </style>

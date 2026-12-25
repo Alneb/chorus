@@ -22,7 +22,7 @@
 
 <style>
   .none {
-    padding-inline: 28px;
+    padding-inline: var(--side);
     color: var(--ink-soft);
   }
 </style>

@@ -146,7 +146,7 @@
 <style>
   .rest {
     min-height: 40px;
-    padding: 8px 28px 12px;
+    padding: 8px var(--side) 12px;
     color: var(--ink-soft);
   }
   .soft b {

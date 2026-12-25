@@ -126,7 +126,7 @@
     display: grid;
     gap: 14px;
     max-width: 60ch;
-    padding: 14px 28px;
+    padding: 14px var(--side);
     color: var(--ink-soft);
   }
   .start h2 {
@@ -154,7 +154,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 20px 44px;
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   /* The last albums, a tap away. */
   .tiles {
@@ -185,10 +185,5 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-  }
-  @media (max-width: 720px) {
-    .pair {
-      padding-inline: 18px;
-    }
   }
 </style>

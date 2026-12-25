@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type APIResponse, type Browser, type Page } from "playwright";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -18,20 +18,77 @@ const PLAIN = [
   "/map", "/learned", "/recap", "/genres", "/composers", "/server", "/tidy", "/downloads", "/device", "/wanted", "/bandcamp", "/pair", "/nowhere",
 ];
 
+interface Song {
+  recording: string;
+  title: string;
+  artist: string;
+  album: string;
+}
+
 let browser: Browser;
 before(async () => {
   browser = await chromium.launch();
+  const context = await browser.newContext({ baseURL: URL });
+  const page = await context.newPage();
+  await signIn(page);
+  await live(page);
+  await context.close();
 });
 after(async () => {
   await browser.close();
 });
 
-/** The first of `kind` on the server. */
-async function first(page: Page, kind: "albums" | "artists"): Promise<string> {
-  const answer = await page.context().request.get(`/api/library/${kind}?limit=1`);
+async function signIn(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.locator("input:not([type=password])").first().fill("tester");
+  await page.locator("input[type=password]").fill("tester-password");
+  await page.keyboard.press("Enter");
+  await page.getByRole("navigation", { name: "Places" }).waitFor();
+}
+
+/** A library somebody lives in: every song loved or rated, played for months here and elsewhere, playlists with long names. */
+async function live(page: Page): Promise<void> {
+  const { request } = page.context();
+  const sent = { headers: { Origin: URL } };
+  const ok = async (answer: Promise<APIResponse>): Promise<APIResponse> => {
+    const got = await answer;
+    assert.ok(got.ok(), `${got.url()}: ${String(got.status())} ${await got.text()}`);
+    return got;
+  };
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the test names the shape
-  const body: { items: { id: string }[] } = await answer.json();
-  return body.items[0]?.id ?? "";
+  const { items }: { items: Song[] } = await (await ok(request.get("/api/library/tracks?limit=50"))).json();
+  for (const [i, t] of items.entries()) {
+    if (i % 2 === 0) await ok(request.put(`/api/likes/${t.recording}`, { ...sent, data: { feeling: "love" } }));
+    else await ok(request.put(`/api/ratings/recording/${t.recording}`, { ...sent, data: { stars: (i % 5) + 1 } }));
+  }
+  const elsewhere = [...items, { title: "A Song Nobody Here Has, With a Rather Long Title", artist: "Somebody Elsewhere", album: "Not Here" }];
+  const now = Math.floor(Date.now() / 1000);
+  const listens = Array.from({ length: 400 }, (_, i) => elsewhere[(i * 7) % elsewhere.length]).map((t, i) => ({
+    listened_at: now - 3600 - i * 40_000,
+    track_metadata: { track_name: t?.title, artist_name: t?.artist, release_name: t?.album },
+  }));
+  const file = { name: "listens.jsonl", mimeType: "application/json", buffer: Buffer.from(listens.map((l) => JSON.stringify(l)).join("\n")) };
+  await ok(request.post("/api/imports?format=listenbrainz", { ...sent, multipart: { file } }));
+  for (const name of ["Morning", "A Playlist With a Name So Long That It Needs Two Lines Even on a Desk, or an Ellipsis", "Straßenverkehrsordnungswidrigkeitenverfahren"]) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the test names the shape
+    const { id }: { id: string } = await (await ok(request.post("/api/playlists", { ...sent, data: { name } }))).json();
+    await ok(request.post(`/api/playlists/${id}/entries`, { ...sent, data: { recordings: items.map((t) => t.recording) } }));
+  }
+}
+
+/** The pages of single things: every album and artist, and of songs and playlists the first few. */
+async function things(page: Page): Promise<string[]> {
+  const of = async (at: string, few?: number): Promise<{ id: string; recording?: string }[]> => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the test names the shape
+    const body: Record<string, { id: string }[]> = await (await page.context().request.get(at)).json();
+    return (body["items"] ?? body["playlists"] ?? []).slice(0, few);
+  };
+  return [
+    ...(await of("/api/library/albums?limit=50")).map((a) => `/album/${a.id}`),
+    ...(await of("/api/library/artists?limit=50")).map((a) => `/artist/${a.id}`),
+    ...(await of("/api/library/tracks?limit=50", 2)).map((t) => `/song/${t.recording ?? ""}`),
+    ...(await of("/api/playlists", 5)).map((p) => `/playlist/${p.id}`),
+  ];
 }
 
 /** The addresses the tabs of the page at `path` lead to. */
@@ -70,12 +127,8 @@ for (const [screen, size] of Object.entries(SCREENS)) {
     let at = "/";
     page.on("pageerror", (e) => wrong.push(`${at}: ${String(e)}`));
     try {
-      await page.goto("/");
-      await page.locator("input:not([type=password])").first().fill("tester");
-      await page.locator("input[type=password]").fill("tester-password");
-      await page.keyboard.press("Enter");
-      await page.getByRole("navigation", { name: "Places" }).waitFor();
-      const paths = [...PLAIN, `/album/${await first(page, "albums")}`, `/artist/${await first(page, "artists")}`];
+      await signIn(page);
+      const paths = [...PLAIN, ...await things(page)];
       if (PICTURES) await mkdir(SHOTS, { recursive: true });
       // The list grows while it is walked: a page with tabs adds them.
       for (const path of paths) {

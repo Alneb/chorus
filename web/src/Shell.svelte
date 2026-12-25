@@ -376,7 +376,7 @@
     overflow: hidden;
   }
   .lost {
-    padding: 28px;
+    padding: 28px var(--side);
   }
   .lost a {
     text-decoration: underline;

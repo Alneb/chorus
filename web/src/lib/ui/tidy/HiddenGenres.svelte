@@ -35,7 +35,7 @@
 <style>
   details {
     max-width: 560px;
-    padding: 0 28px 28px;
+    padding: 0 var(--side) 28px;
   }
   summary {
     padding: 12px 0;
@@ -60,10 +60,5 @@
   }
   button {
     flex: none;
-  }
-  @media (max-width: 720px) {
-    details {
-      padding-inline: 18px;
-    }
   }
 </style>

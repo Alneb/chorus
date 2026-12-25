@@ -33,7 +33,7 @@
     padding: 8px 0 14px;
   }
   h2 {
-    padding: 0 28px 8px;
+    padding: 0 var(--side) 8px;
   }
   section :global(ul) {
     padding-bottom: 0;
@@ -43,14 +43,14 @@
     display: grid;
     place-items: center;
     height: 324px;
-    margin: 0 28px;
+    margin: 0 var(--side);
     border-radius: var(--radius-control);
     background: var(--hover);
     color: var(--ink-soft);
   }
   button {
     min-height: 44px;
-    margin-inline-start: 28px;
+    margin-inline-start: var(--side);
     color: var(--ink-soft);
     font-weight: 650;
   }
@@ -58,9 +58,6 @@
     color: var(--ink);
   }
   @media (max-width: 720px) {
-    h2 {
-      padding-inline: 18px;
-    }
     button {
       margin-inline-start: 18px;
     }

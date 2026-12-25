@@ -18,14 +18,9 @@
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 9px 22px;
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   a:hover {
     text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    dl {
-      padding-inline: 18px;
-    }
   }
 </style>

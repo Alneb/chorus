@@ -125,7 +125,7 @@
 
 <style>
   h2 {
-    padding: 14px 28px 8px;
+    padding: 14px var(--side) 8px;
   }
   h2 small {
     margin-inline-start: 10px;
@@ -137,7 +137,7 @@
     font-weight: 450;
   }
   .none {
-    padding: 14px 28px;
+    padding: 14px var(--side);
     color: var(--ink-soft);
   }
 </style>

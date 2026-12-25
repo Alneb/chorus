@@ -57,7 +57,7 @@
 
 <style>
   section {
-    padding: 4px 28px 14px;
+    padding: 4px var(--side) 14px;
   }
   .disc {
     display: flex;

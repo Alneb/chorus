@@ -69,10 +69,10 @@
     color: var(--ink-soft);
   }
   .wait {
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   .foot {
-    padding: 0 28px 24px;
+    padding: 0 var(--side) 24px;
     font-size: var(--size-small);
   }
   p a:hover {

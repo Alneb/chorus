@@ -97,7 +97,7 @@
 <style>
   section {
     max-width: 760px;
-    margin: 0 28px 20px;
+    margin: 0 var(--side) 20px;
     padding: 16px 18px;
     border: 1px solid var(--line);
     border-radius: var(--radius-control);

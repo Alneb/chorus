@@ -40,7 +40,7 @@
   h2 {
     display: flex;
     align-items: baseline;
-    padding: 0 28px;
+    padding: 0 var(--side);
     margin-bottom: 12px;
   }
   h2 > :global(button) {
@@ -51,7 +51,7 @@
     font-weight: 450;
   }
   .shelf {
-    scroll-padding-inline: 28px;
+    scroll-padding-inline: var(--side);
     scroll-snap-type: x proximity;
   }
   .shelf > :global(*) {
@@ -63,7 +63,7 @@
       display: grid;
       grid-template-columns: 1fr auto;
       align-items: center;
-      padding-inline: 18px;
+      padding-inline: var(--side);
     }
     h2 > :global(button) {
       grid-area: 1 / 2 / 3;
@@ -72,9 +72,6 @@
     small {
       grid-row: 2;
       margin: 0;
-    }
-    .shelf {
-      scroll-padding-inline: 18px;
     }
   }
 </style>

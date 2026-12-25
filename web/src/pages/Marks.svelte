@@ -91,7 +91,7 @@
 <style>
   ol,
   ol + p {
-    padding: 4px 28px 24px;
+    padding: 4px var(--side) 24px;
   }
   li {
     display: grid;
@@ -109,10 +109,6 @@
     opacity: 0.55;
   }
   @media (max-width: 720px) {
-    ol,
-    ol + p {
-      padding-inline: 18px;
-    }
     /* What was done in full, its day below it. */
     li:not(.none) {
       grid-template-columns: minmax(0, 1fr) auto;

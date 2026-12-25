@@ -66,11 +66,11 @@
 
 <style>
   h2 {
-    padding: 14px 28px 8px;
+    padding: 14px var(--side) 8px;
   }
   p,
   details {
-    padding: 0 28px 10px;
+    padding: 0 var(--side) 10px;
     color: var(--ink-soft);
   }
   summary {
@@ -93,12 +93,5 @@
   label small {
     display: block;
     color: var(--ink-soft);
-  }
-  @media (max-width: 720px) {
-    h2,
-    p,
-    details {
-      padding-inline: 18px;
-    }
   }
 </style>

@@ -29,7 +29,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 28px 28px 10px;
+    padding: 28px var(--side) 10px;
   }
   h1 {
     flex: 1;

@@ -179,7 +179,7 @@
     display: flex;
     gap: 10px;
     align-items: center;
-    padding: 0 28px 16px;
+    padding: 0 var(--side) 16px;
   }
   .over :global(.find) {
     flex: 1;
@@ -190,7 +190,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
     color: var(--ink-soft);
   }
   nav [aria-current] {
@@ -201,7 +201,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 10px;
-    padding: 4px 28px 18px;
+    padding: 4px var(--side) 18px;
   }
   .folders li {
     gap: 0;
@@ -226,14 +226,14 @@
     min-width: 0;
   }
   .none {
-    padding: 0 28px 28px;
+    padding: 0 var(--side) 28px;
     color: var(--ink-soft);
   }
   .made {
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
   }
   details {
-    padding: 10px 28px 28px;
+    padding: 10px var(--side) 28px;
   }
   summary {
     font-weight: 600;
@@ -258,14 +258,7 @@
   }
   @media (max-width: 720px) {
     .over {
-      padding: 0 18px 14px;
-    }
-    nav,
-    .folders,
-    .none,
-    .made,
-    details {
-      padding-inline: 18px;
+      padding: 0 var(--side) 14px;
     }
     .roomy {
       display: none;

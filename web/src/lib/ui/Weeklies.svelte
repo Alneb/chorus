@@ -26,12 +26,7 @@
     display: flex;
     gap: 10px;
     align-items: center;
-    padding: 0 28px 16px;
+    padding: 0 var(--side) 16px;
     color: var(--ink-soft);
-  }
-  @media (max-width: 720px) {
-    label {
-      padding-inline: 18px;
-    }
   }
 </style>

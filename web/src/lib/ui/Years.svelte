@@ -43,16 +43,11 @@
   div {
     display: flex;
     gap: 8px;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   button {
     flex: none;
-  }
-  @media (max-width: 720px) {
-    div {
-      padding-inline: 18px;
-    }
   }
 </style>

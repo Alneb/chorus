@@ -131,16 +131,10 @@
     color: var(--ink-soft);
   }
   .most {
-    padding: 8px 28px 14px;
+    padding: 8px var(--side) 14px;
   }
   .asking {
     min-height: 44px;
-    padding: 14px 28px;
-  }
-  @media (max-width: 720px) {
-    .most,
-    .asking {
-      padding-inline: 18px;
-    }
+    padding: 14px var(--side);
   }
 </style>

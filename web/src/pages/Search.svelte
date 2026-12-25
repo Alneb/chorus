@@ -113,7 +113,7 @@
     padding: 14px 0 10px;
   }
   h2 {
-    padding: 0 28px;
+    padding: 0 var(--side);
     margin-bottom: 12px;
   }
   .first {
@@ -127,7 +127,7 @@
   .first section:first-child {
     display: grid;
     grid-template-rows: auto 1fr;
-    padding-inline-start: 28px;
+    padding-inline-start: var(--side);
   }
   .first section:first-child h2 {
     padding: 0;
@@ -137,7 +137,7 @@
     align-items: center;
     justify-content: space-between;
     margin: 0;
-    padding: 14px 28px 8px;
+    padding: 14px var(--side) 8px;
   }
   .artists {
     display: grid;
@@ -145,7 +145,7 @@
     grid-auto-columns: 138px;
     gap: 18px;
     overflow-x: auto;
-    padding: 2px 28px 10px;
+    padding: 2px var(--side) 10px;
     scrollbar-width: none;
   }
   .else {
@@ -153,29 +153,20 @@
     text-align: center;
   }
   .close {
-    padding: 4px 28px 0;
+    padding: 4px var(--side) 0;
     color: var(--ink-soft);
   }
   .which {
-    padding: 0 28px 4px;
+    padding: 0 var(--side) 4px;
   }
   .none {
-    padding: 8px 28px;
+    padding: 8px var(--side);
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
-    h2,
-    .songs,
-    .which,
-    .none {
-      padding-inline: 18px;
-    }
     .first,
     .first.alone {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .first section:first-child {
-      padding-inline: 18px;
     }
     .few h2 {
       margin-bottom: 4px;
@@ -183,7 +174,6 @@
     .artists {
       grid-auto-columns: 112px;
       gap: 14px;
-      padding-inline: 18px;
     }
   }
 </style>

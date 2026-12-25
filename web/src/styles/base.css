@@ -72,6 +72,8 @@ h1 {
   font: var(--weight-title) var(--size-title) / 1.02 var(--font-title);
   letter-spacing: -0.03em;
   text-wrap: balance;
+  /* A name that is one long word goes on in the next line. */
+  overflow-wrap: anywhere;
 }
 /* Cut short, its box also holds what hangs below the line (the g of "Songs"). */
 h1.cut {
@@ -229,7 +231,7 @@ input[type='search']::-webkit-search-cancel-button {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 22px 18px;
-  padding: 10px 28px 28px;
+  padding: 10px var(--side) 28px;
 }
 
 /* One row of them that scrolls sideways. */
@@ -239,7 +241,7 @@ input[type='search']::-webkit-search-cancel-button {
   grid-auto-columns: 158px;
   gap: 18px;
   overflow-x: auto;
-  padding: 2px 28px 10px;
+  padding: 2px var(--side) 10px;
   scrollbar-width: none;
 }
 
@@ -247,12 +249,11 @@ input[type='search']::-webkit-search-cancel-button {
   .shelf {
     grid-auto-columns: 140px;
     gap: 12px;
-    padding-inline: 18px;
   }
   .grid {
     grid-template-columns: 1fr 1fr;
     gap: 16px 12px;
-    padding: 8px 18px 20px;
+    padding: 8px var(--side) 20px;
     --cover-radius: 16px;
   }
 }
@@ -363,7 +364,7 @@ textarea.field {
 .settings {
   display: grid;
   gap: 36px;
-  padding: 6px 28px 32px;
+  padding: 6px var(--side) 32px;
 }
 
 .settings fieldset {
@@ -433,12 +434,6 @@ textarea.field {
   flex: 1 1 180px;
 }
 
-@media (max-width: 720px) {
-  .settings {
-    padding-inline: 18px;
-  }
-}
-
 .settings summary {
   padding: 8px 0;
   cursor: pointer;
@@ -481,7 +476,7 @@ textarea.field {
 /* What opens over a playlist's songs: who it is shared with, how it stands at ListenBrainz. */
 .list-panel {
   max-width: 520px;
-  margin: 0 28px 20px;
+  margin: 0 var(--side) 20px;
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);

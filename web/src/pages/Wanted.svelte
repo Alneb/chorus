@@ -84,7 +84,7 @@
   ul,
   h2,
   .none {
-    padding-inline: 28px;
+    padding-inline: var(--side);
   }
   .none,
   small {
@@ -131,12 +131,5 @@
   }
   .name:hover {
     text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    ul,
-    h2,
-    .none {
-      padding-inline: 18px;
-    }
   }
 </style>

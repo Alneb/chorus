@@ -97,7 +97,7 @@
 
 <style>
   header {
-    padding: 26px 28px 12px;
+    padding: 26px var(--side) 12px;
   }
   header p {
     margin-top: 10px;
@@ -107,7 +107,7 @@
   }
   .empty,
   h2 {
-    padding: 8px 28px;
+    padding: 8px var(--side);
   }
   .empty :global(svg) {
     display: inline;
@@ -123,7 +123,7 @@
   }
   .failed ul {
     margin: 0;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
     list-style: none;
   }
   .failed li {
@@ -161,13 +161,5 @@
   progress::-webkit-progress-value {
     border-radius: 2px;
     background: var(--accent);
-  }
-  @media (max-width: 720px) {
-    header,
-    h2,
-    .empty,
-    .failed ul {
-      padding-inline: 18px;
-    }
   }
 </style>

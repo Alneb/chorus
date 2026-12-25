@@ -19,7 +19,7 @@
 
 <style>
   header {
-    padding: 26px 28px 12px;
+    padding: 26px var(--side) 12px;
   }
   label {
     display: flex;
@@ -50,9 +50,6 @@
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
-    header {
-      padding-inline: 18px;
-    }
     h1 {
       font-size: 34px;
     }

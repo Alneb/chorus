@@ -196,7 +196,7 @@
     border-bottom: 1px solid var(--line);
   }
   .in {
-    padding: 8px 28px 14px;
+    padding: 8px var(--side) 14px;
   }
   .in h2 {
     flex: 1;
@@ -233,9 +233,6 @@
     text-decoration: underline;
   }
   @media (max-width: 720px) {
-    .in {
-      padding-inline: 18px;
-    }
     .live .row {
       grid-template-columns: minmax(0, 1fr);
     }

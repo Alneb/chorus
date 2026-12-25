@@ -120,6 +120,6 @@
 
 <style>
   p {
-    padding: 0 28px;
+    padding: 0 var(--side);
   }
 </style>

@@ -39,7 +39,7 @@
   .overview {
     display: grid;
     gap: 12px;
-    padding: 0 28px 22px;
+    padding: 0 var(--side) 22px;
   }
   dl {
     display: grid;
@@ -69,9 +69,6 @@
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
-    .overview {
-      padding-inline: 18px;
-    }
     dl {
       grid-template-columns: 1fr 1fr;
     }

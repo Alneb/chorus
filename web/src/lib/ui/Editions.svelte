@@ -49,7 +49,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 12px 34px;
-    margin: 4px 28px 18px;
+    margin: 4px var(--side) 18px;
     padding: 16px 20px;
     border-radius: var(--radius-panel);
     background: var(--card);
@@ -58,7 +58,7 @@
     font-size: var(--size-small);
   }
   section {
-    padding: 8px 28px 18px;
+    padding: 8px var(--side) 18px;
   }
   ul {
     margin: 8px -10px 0;
@@ -73,13 +73,5 @@
   }
   [aria-current] {
     background: color-mix(in oklab, var(--accent) 14%, transparent);
-  }
-  @media (max-width: 720px) {
-    dl {
-      margin-inline: 18px;
-    }
-    section {
-      padding-inline: 18px;
-    }
   }
 </style>

@@ -82,7 +82,7 @@
 
 <style>
   section {
-    padding: 10px 28px 30px;
+    padding: 10px var(--side) 30px;
   }
   ul {
     margin-top: 8px;
@@ -106,10 +106,5 @@
   }
   .gone {
     opacity: 0.55;
-  }
-  @media (max-width: 720px) {
-    section {
-      padding-inline: 18px;
-    }
   }
 </style>

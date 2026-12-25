@@ -94,7 +94,7 @@
   .times {
     display: flex;
     gap: 6px;
-    padding: 0 28px 14px;
+    padding: 0 var(--side) 14px;
     white-space: nowrap;
   }
   .times [aria-pressed="true"] {
@@ -105,14 +105,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 14px 44px;
-    padding: 4px 28px 18px;
+    padding: 4px var(--side) 18px;
   }
   dt,
   .soft {
     color: var(--ink-soft);
   }
   .none {
-    padding: 4px 28px 18px;
+    padding: 4px var(--side) 18px;
   }
   dd {
     font-size: 26px;
@@ -120,7 +120,7 @@
   }
   figure {
     margin: 0;
-    padding: 8px 28px 18px;
+    padding: 8px var(--side) 18px;
   }
   figcaption {
     display: flex;
@@ -175,7 +175,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 18px 34px;
-    padding: 8px 28px 28px;
+    padding: 8px var(--side) 28px;
   }
   .row {
     display: grid;
@@ -200,13 +200,6 @@
     background: var(--accent);
   }
   @media (max-width: 720px) {
-    .times,
-    .none,
-    dl,
-    figure,
-    .tops {
-      padding-inline: 18px;
-    }
     dl {
       display: grid;
       grid-template-columns: 1fr 1fr;

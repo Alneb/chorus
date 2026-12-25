@@ -208,7 +208,7 @@
   }
   section,
   p {
-    padding: 0 28px 26px;
+    padding: 0 var(--side) 26px;
   }
   /* The day stays in sight while its songs go by. */
   h2 {
@@ -269,13 +269,9 @@
     .tools > :global(.find) {
       flex: 1 1 auto;
     }
-    section,
-    p {
-      padding-inline: 18px;
-    }
     h2 {
       margin-inline: -18px;
-      padding-inline: 18px;
+      padding-inline: var(--side);
     }
     .now {
       grid-template-columns: 56px minmax(0, 1fr);

@@ -226,7 +226,7 @@
 
 <style>
   section {
-    padding: 8px 28px 24px;
+    padding: 8px var(--side) 24px;
   }
   p {
     margin: 8px 0;
@@ -272,10 +272,5 @@
   }
   .more {
     margin-top: 14px;
-  }
-  @media (max-width: 720px) {
-    section {
-      padding-inline: 18px;
-    }
   }
 </style>

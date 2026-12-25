@@ -40,7 +40,7 @@
     grid-template-columns: clamp(140px, 22%, 216px) 1fr;
     gap: 26px;
     align-items: end;
-    padding: 28px 28px 20px;
+    padding: 28px var(--side) 20px;
   }
   .tinted {
     margin-bottom: 10px;
@@ -107,7 +107,7 @@
   @media (max-width: 720px) {
     header {
       grid-template-columns: 1fr;
-      padding: 20px 18px 14px;
+      padding: 20px var(--side) 14px;
     }
     /* It leaves room for the first songs below (as in the Kotlin app, ui/Covers.kt `headCover`). */
     .picture {

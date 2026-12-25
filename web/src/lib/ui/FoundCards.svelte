@@ -34,16 +34,11 @@
     padding: 14px 0 10px;
   }
   h2 {
-    padding: 0 28px;
+    padding: 0 var(--side);
     margin-bottom: 12px;
   }
   h2 small {
     margin-inline-start: 10px;
     font-weight: 450;
-  }
-  @media (max-width: 720px) {
-    h2 {
-      padding-inline: 18px;
-    }
   }
 </style>

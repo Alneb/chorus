@@ -84,20 +84,17 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 0 28px 12px;
+    padding: 0 var(--side) 12px;
   }
   .soft {
     color: var(--ink-soft);
   }
   .empty {
-    padding: 8px 28px;
+    padding: 8px var(--side);
   }
   @media (max-width: 720px) {
     .acts {
-      padding: 0 18px 12px;
-    }
-    .empty {
-      padding-inline: 18px;
+      padding: 0 var(--side) 12px;
     }
   }
 </style>

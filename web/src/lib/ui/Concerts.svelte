@@ -28,20 +28,16 @@
     padding: 8px 0 14px;
   }
   h2 {
-    padding: 0 28px 8px;
+    padding: 0 var(--side) 8px;
   }
   p {
-    padding: 0 28px;
+    padding: 0 var(--side);
     color: var(--ink-soft);
   }
   button {
-    margin-inline-start: 28px;
+    margin-inline-start: var(--side);
   }
   @media (max-width: 720px) {
-    h2,
-    p {
-      padding-inline: 18px;
-    }
     button {
       margin-inline-start: 18px;
     }

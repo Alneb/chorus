@@ -75,7 +75,7 @@
 
 <style>
   .wait {
-    padding: 14px 28px;
+    padding: 14px var(--side);
   }
   p {
     color: var(--ink-soft);
