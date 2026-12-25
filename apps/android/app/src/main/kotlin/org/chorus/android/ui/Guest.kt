@@ -139,7 +139,9 @@ fun GuestHome() {
           items(saved.take(HOME_CARDS)) { card -> CardTile(card, tile, false) { nav.follow(card.to) } }
         }
       }
-      if (songs.isEmpty() && lists.playlists.isEmpty() && saved.isEmpty() && shelf?.songs.isNullOrEmpty()) item("how") { GuestStart() }
+      // Once it is known that they have nothing yet.
+      val nothing = songs.isEmpty() && lists.playlists.isEmpty() && saved.isEmpty() && shelf?.songs?.isEmpty() == true
+      if (nothing && past.read) item("how") { GuestStart() }
     }
   }
 }
