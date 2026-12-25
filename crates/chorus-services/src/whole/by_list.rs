@@ -1,15 +1,17 @@
 //! The songs of an album found by its whole track list at a provider (DISCOVERY.md §Saving an album): one question
-//! instead of one for each song, and the album's own recordings instead of a single's or a concert's.
+//! instead of one for each song, and the album's own recordings instead of a single's or a concert's. A single song of
+//! an album that its own search isn't sure of is told by its place on that list ([`Whole::by_place`]).
 
 use chorus_domain::key::NameKey;
-use chorus_domain::stream::RemoteRef;
+use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream::{AlbumRef, RemoteRef};
 use chorus_domain::title::Title;
 use chorus_metadata::model::Facts;
 use chorus_metadata::normal::Length;
 use chorus_metadata::rules::release::{TrackFit, align};
 use chorus_providers::stream::{Kinds, RemoteHit};
 
-use super::{FullAlbum, Listed, SEARCH_WAIT, Whole};
+use super::{FullAlbum, Listed, SEARCH_WAIT, Wanted, Whole};
 use crate::metadata::albums::album_key;
 
 /// Editions of one name whose lists are read.
@@ -46,6 +48,23 @@ fn pairs(listed: &[Facts], theirs: &[Facts]) -> Vec<(usize, usize)> {
     out
 }
 
+/// Where in `theirs` the song is that its album lists as its `number`th (of the first disc: a provider counts on over
+/// all of them). It lasts as long, is the same version, and has the title, or that place and a length no other song
+/// has.
+fn place_of(song: &Facts, theirs: &[Facts]) -> Option<usize> {
+    let length = song.length?;
+    let long = |f: &Facts| f.length.is_some_and(|l| l.ms.abs_diff(length.ms) <= SAME_LENGTH_MS);
+    let title = |f: &Facts| Title::parse(f.title.as_deref().unwrap_or_default());
+    let ours = title(song);
+    let near: Vec<usize> = (0..theirs.len()).filter(|&i| long(&theirs[i])).collect();
+    let same = |i: usize| title(&theirs[i]).version() == ours.version();
+    if let Some(&i) = near.iter().find(|&&i| same(i) && title(&theirs[i]).core_key() == ours.core_key()) {
+        return Some(i);
+    }
+    let at = usize::try_from(song.track_position?.checked_sub(1)?).ok()?;
+    (song.disc.is_none_or(|d| d == 1) && near == [at] && same(at)).then_some(at)
+}
+
 /// A page's rows as a list, by their place in it: a provider doesn't say which disc a song is on.
 fn facts(album: &FullAlbum) -> Vec<Facts> {
     let rows = album.tracks.iter().enumerate();
@@ -64,18 +83,10 @@ impl Whole<'_> {
     /// has the album, or none answers: then each song is looked for by itself.
     pub(super) async fn by_list(&self, album: &FullAlbum) -> Vec<(usize, RemoteHit)> {
         let Some((artist, _)) = album.artists.first() else { return Vec::new() };
-        let kinds = Kinds { tracks: false, albums: true, artists: false };
-        let words = format!("{artist} {}", album.title);
-        let Ok(answer) = self.discover.search(&words, kinds, 5, SEARCH_WAIT).await else { return Vec::new() };
-        let (title, by, listed) = (album_key(&album.title), NameKey::artist(artist), facts(album));
-        let named = answer
-            .hits
-            .iter()
-            .filter(|h| album_key(&h.title) == title && h.artists.iter().any(|a| NameKey::artist(a) == by));
+        let listed = facts(album);
         let mut best = Vec::new();
-        for hit in named.take(EDITIONS) {
-            let RemoteRef::Album(at) = &hit.target else { continue };
-            let Ok(found) = self.discover.album(at).await else { continue };
+        for at in self.editions(artist, &album.title).await {
+            let Ok(found) = self.discover.album(&at).await else { continue };
             let found = Listed::provider(found);
             let same = pairs(&listed, &found.facts());
             if same.len() > best.len() {
@@ -87,6 +98,45 @@ impl Whole<'_> {
             }
         }
         best
+    }
+
+    /// The row of a provider's album that is the song `wanted` describes.
+    pub(super) async fn by_place(&self, wanted: &Wanted) -> Option<RemoteHit> {
+        let EntryHints { title: Some(title), artist: Some(artist), duration_ms: Some(ms), .. } = &wanted.hints else {
+            return None;
+        };
+        let song = Facts {
+            title: Some(title.clone()),
+            length: Some(Length::millis(*ms)),
+            disc: wanted.at.disc,
+            track_position: wanted.at.number,
+            ..Facts::default()
+        };
+        for at in self.editions(artist, wanted.at.album.as_deref()?).await {
+            let Ok(found) = self.discover.album(&at).await else { continue };
+            let found = Listed::provider(found);
+            if let Some(i) = place_of(&song, &found.facts()) {
+                return found.tracks.into_iter().nth(i)?.1;
+            }
+        }
+        None
+    }
+
+    /// The providers' albums of this name by this artist.
+    async fn editions(&self, artist: &str, title: &str) -> Vec<AlbumRef> {
+        let kinds = Kinds { tracks: false, albums: true, artists: false };
+        let words = format!("{artist} {title}");
+        let Ok(answer) = self.discover.search(&words, kinds, 5, SEARCH_WAIT).await else { return Vec::new() };
+        let (title, by) = (album_key(title), NameKey::artist(artist));
+        let named = answer
+            .hits
+            .into_iter()
+            .filter(|h| album_key(&h.title) == title && h.artists.iter().any(|a| NameKey::artist(a) == by));
+        let albums = named.take(EDITIONS).filter_map(|h| match h.target {
+            RemoteRef::Album(at) => Some(at),
+            _ => None,
+        });
+        albums.collect()
     }
 }
 
@@ -139,6 +189,26 @@ mod tests {
         let one_off = [("一", 201), ("二", 309), ("三", 95), ("四", 280), ("五", 421)];
         assert_eq!(pairs(&list(&ALBUM), &list(&one_off)), []);
         assert_eq!(pairs(&list(&ALBUM[..4]), &list(&theirs[..4])), [], "four lengths may agree by chance");
+    }
+
+    #[test]
+    fn one_song_is_told_by_its_title_or_by_a_place_that_only_it_can_have() {
+        let song = |title: &str, secs: u64, number: u32| Facts {
+            title: Some(title.to_owned()),
+            length: Some(Length::millis(secs * 1000)),
+            track_position: Some(number),
+            ..Facts::default()
+        };
+        let theirs = list(&ALBUM);
+        assert_eq!(place_of(&song("Four", 243, 9), &theirs), Some(3), "by its title, wherever it stands");
+        assert_eq!(place_of(&song("Vier", 245, 4), &theirs), Some(3), "by its place and length");
+        assert_eq!(place_of(&song("Vier", 245, 3), &theirs), None, "another place");
+        assert_eq!(place_of(&song("Vier", 290, 4), &theirs), None, "another length");
+        assert_eq!(place_of(&song("Four (Live)", 244, 4), &theirs), None, "another version");
+        assert_eq!(place_of(&Facts { disc: Some(2), ..song("Vier", 245, 4) }, &theirs), None, "another disc's fourth");
+        let mut twins = ALBUM;
+        twins[1].1 = 245;
+        assert_eq!(place_of(&song("Vier", 245, 4), &list(&twins)), None, "two last as long");
     }
 
     #[test]

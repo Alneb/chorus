@@ -52,7 +52,7 @@ use crate::art::ArtCache;
 use crate::discover::Discover;
 use crate::discover::cover::Picture;
 use crate::discover::hits::{Listing, sign_listed};
-use crate::discover::identify::{Identified, Versions};
+use crate::discover::identify::{Identified, NotFound, Versions};
 use crate::discover::search::{ProviderOutcome, SearchStatus};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -664,11 +664,23 @@ impl Whole<'_> {
             .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))
     }
 
-    /// Look for a listed song at the providers. It changes nothing: a sure row is given to play, the
-    /// others to choose from. Also where it is listed, for [`sign_listed`].
+    /// Look for a listed song at the providers, by its album's list when its own search isn't sure. It changes
+    /// nothing: a sure row is given to play, the others to choose from. Also where it is listed, for [`sign_listed`].
     pub async fn find(&self, id: &str) -> Result<(Identified, Listing)> {
+        let (found, wanted) = self.find_alone(id).await?;
+        let found = match found {
+            Identified::Unsure { .. } | Identified::NotFound(NotFound::NoResult | NotFound::Partly) => {
+                self.by_place(&wanted).await.map_or(found, |hit| Identified::Sure(Box::new(hit)))
+            }
+            found => found,
+        };
+        Ok((found, wanted.at))
+    }
+
+    /// [`Self::find`] without the album's list, for songs that weren't on it.
+    async fn find_alone(&self, id: &str) -> Result<(Identified, Wanted)> {
         let wanted = self.open_wanted(id)?;
-        Ok((self.discover.identify(self.store, &wanted.hints).await?, wanted.at))
+        Ok((self.discover.identify(self.store, &wanted.hints).await?, wanted))
     }
 }
 
