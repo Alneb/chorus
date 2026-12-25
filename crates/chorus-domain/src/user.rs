@@ -13,7 +13,7 @@ crate::wire_enum! {
     pub enum Standing {
         /// Shares the library.
         Member = "member",
-        /// Streams and keeps lists of its own, and never sees the library (docs/design/GUESTS.md).
+        /// Its library is empty; it streams and keeps lists of its own (docs/design/GUESTS.md).
         Guest = "guest",
     }
 }

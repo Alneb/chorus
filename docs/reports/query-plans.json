@@ -18,12 +18,6 @@
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.release_group_id AS \"group!: i64\", (SELECT l.external_id FROM source_link l WHERE l.release_id = r.id AND l.source = 'musicbrainz' AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"release_mbid?: String\", (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"group_mbid?: String\", (SELECT l.external_id FROM track t JOIN source_link l ON l.recording_id = t.recording_id AND l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked' WHERE t.release_id = r.id ORDER BY t.id LIMIT 1) AS \"catalogue_track?: String\" FROM release r WHERE r.hidden = 0 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id) AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id) ORDER BY r.id"
  },
- "0830f0135888": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT g.recording_id AS \"id!: i64\", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture, rec.uuid AS \"recording!: String\", t.uuid AS \"track!: String\" FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1 JOIN user u ON u.id = g.user_id AND u.guest = 1 JOIN recording rec ON rec.id = g.recording_id JOIN track t ON t.id = (SELECT c.track_id FROM copy c WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL AND c.kind IN ('cached', 'remote') ORDER BY c.pick_rank DESC, c.id LIMIT 1)"
- },
  "095feb1fd8ec": {
   "plan": [
    "scan release"
@@ -123,6 +117,12 @@
   ],
   "query": "SELECT q.id AS \"id!: i64\", q.uuid AS \"uuid!: String\", q.level AS \"level!: String\", q.release_id, q.release_group_id, q.artist_id, q.network AS \"network!: String\", q.prefer AS \"prefer!: String\", q.codec, q.provenance FROM copy_rule q WHERE q.user_id = ? ORDER BY q.id"
  },
+ "1b947ae15f26": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id"
+ },
  "1f78635d7bcd": {
   "plan": [
    "scan recording",
@@ -218,12 +218,6 @@
   ],
   "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1 JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 WHERE t.id IN (SELECT value FROM json_each(?1)) AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"
  },
- "2fb1b946ab9c": {
-  "plan": [
-   "scan source_record"
-  ],
-  "query": "SELECT source, external_id, payload FROM source_record WHERE kind = ? ORDER BY id"
- },
  "30e9ec7784ca": {
   "plan": [
    "sort"
@@ -289,6 +283,12 @@
    "sort"
   ],
   "query": "SELECT t.release_id AS \"r!: i64\" FROM track t JOIN release_alias a ON a.release_id = t.release_id AND a.is_primary = 1 WHERE t.recording_id = ? ORDER BY a.text LIKE '%remaster%' DESC, t.id LIMIT 1"
+ },
+ "47bbb3095104": {
+  "plan": [
+   "scan recording"
+  ],
+  "query": "DELETE FROM recording WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM play p WHERE p.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM copy_preference q WHERE q.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = recording.id) RETURNING id AS \"id!: i64\""
  },
  "47e530e6837a": {
   "plan": [
@@ -448,12 +448,6 @@
   ],
   "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN release r ON r.id = t.release_id WHERE t.recording_id = ? ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, r.owned DESC, EXISTS (SELECT 1 FROM release_alias n WHERE n.release_id = r.id AND n.is_primary = 1 AND lower(n.text) = lower(t.title)), t.id LIMIT 1"
  },
- "6a4162a76537": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p JOIN user u ON u.id = p.owner_id AND u.guest = 0 AND u.disabled_at IS NULL WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id"
- },
  "6b4e30081502": {
   "plan": [
    "scan release"
@@ -484,13 +478,6 @@
    "sort"
   ],
   "query": "SELECT q.id AS \"id!: i64\", q.left_at, q.source, q.tracks, q.at, CASE json_extract(q.source, '$.kind') WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 WHERE r.uuid = json_extract(q.source, '$.id')) WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release r ON r.release_group_id = g.id JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 WHERE g.uuid = json_extract(q.source, '$.id') ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id')) WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1 WHERE a.uuid = json_extract(q.source, '$.id')) END AS \"name?: String\" FROM past_queue q WHERE q.user_id = ? ORDER BY q.left_at DESC, q.id DESC"
- },
- "716f132dc60b": {
-  "plan": [
-   "scan release",
-   "sort"
-  ],
-  "query": "SELECT q.id AS \"id!: i64\", q.key AS \"key!: String\" FROM ( SELECT r.id, r.mbid, ?1 = 'musicbrainz' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'match_mb' AND i.state = 'open' AND i.scorer IS NOT ?5 AND i.subjects = json_array(r.uuid)) AS stale, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale OR EXISTS (SELECT 1 FROM source_link l WHERE l.release_id = q.id AND l.source = ?1 AND l.state = 'linked' AND l.method = 'user' AND l.decided_at >= c.looked_up_at) ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"
  },
  "7281710a1c48": {
   "plan": [
@@ -542,12 +529,6 @@
   ],
   "query": "UPDATE copy SET provenance = 'unknown', service = NULL"
  },
- "7e326763dd3b": {
-  "plan": [
-   "scan recording"
-  ],
-  "query": "DELETE FROM recording WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM play p WHERE p.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM copy_preference q WHERE q.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM guest_song g WHERE g.recording_id = recording.id) AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = recording.id) RETURNING id AS \"id!: i64\""
- },
  "7efc0e3e5de8": {
   "plan": [
    "sort"
@@ -560,12 +541,6 @@
    "sort"
   ],
   "query": "SELECT u.name AS \"user!: String\", a.protocol AS \"sink!: String\", a.uuid AS \"account!: String\", a.base_url AS \"base_url!: String\", q.listens AS \"listens!: bool\", q.state AS \"state!: String\", q.n AS \"n!: i64\" FROM (SELECT account_id, 1 AS listens, state, COUNT(*) AS n FROM outbox GROUP BY account_id, state UNION ALL SELECT account_id, 0, state, COUNT(*) FROM sink_job GROUP BY account_id, state) q JOIN scrobble_account a ON a.id = q.account_id JOIN user u ON u.id = a.user_id ORDER BY u.name, a.protocol, a.base_url, q.listens DESC, q.state"
- },
- "8010b6ecc609": {
-  "plan": [
-   "scan recording"
-  ],
-  "query": "SELECT q.id AS \"id!: i64\", q.key AS \"key!: String\" FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r WHERE r.hidden = 0) q LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.id LIMIT ?3"
  },
  "8040eda33ee9": {
   "plan": [
@@ -789,6 +764,12 @@
   ],
   "query": "SELECT u.id AS \"id!: i64\", u.name, m.role FROM playlist_member m JOIN user u ON u.id = m.user_id WHERE m.playlist_id = ? ORDER BY u.name COLLATE NOCASE"
  },
+ "b8a0c6288307": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role, (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\", (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\", (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\", (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\" FROM playlist p JOIN user o ON o.id = p.owner_id WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1)) AND iif(?2 IS NULL, p.retired = 0, p.id = ?2) ORDER BY p.name COLLATE NOCASE, p.id"
+ },
  "bac8b0a0a8e9": {
   "plan": [
    "scan liked"
@@ -880,12 +861,6 @@
    "scan release"
   ],
   "query": "DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id) AND NOT EXISTS (SELECT 1 FROM event e WHERE e.kind = 'set_override' AND e.undone_by IS NULL AND json_extract(e.payload, '$.releases[0]') = release.id) RETURNING id AS \"id!: i64\""
- },
- "c93232c1dc42": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role, (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\", (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\", (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\", (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\" FROM playlist p JOIN user o ON o.id = p.owner_id WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id WHERE m.user_id = ?1 AND g.guest = 0)) AND iif(?2 IS NULL, p.retired = 0, p.id = ?2) ORDER BY p.name COLLATE NOCASE, p.id"
  },
  "cb25f832f9d8": {
   "plan": [

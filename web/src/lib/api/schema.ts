@@ -1864,25 +1864,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/guest/albums": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The albums a guest saved, the last one first. */
-        get: operations["guest_albums"];
-        put?: never;
-        /** Save an album into a guest's own library. Its songs are found when they play. */
-        post: operations["add_guest_album"];
-        /** Take an album out of a guest's own library. */
-        delete: operations["remove_guest_album"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/history": {
         parameters: {
             query?: never;
@@ -3642,7 +3623,7 @@ export interface paths {
         get: operations["list_playlists"];
         put?: never;
         /**
-         * A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with
+         * A new playlist of the caller's: empty, or a smart one its `rules` fill. Sent again with
          *     the same `id`, it is the same one.
          */
         post: operations["create_playlist"];
@@ -6996,16 +6977,6 @@ export interface components {
             /** @description The strongest first. */
             genres: string[];
         };
-        /** @description An album a guest saved, as the provider names it. */
-        GuestAlbumDto: {
-            artists: string[];
-            /** @description For `/api/discover/album`. */
-            at: string;
-            cover_url?: string | null;
-            title: string;
-            /** Format: int32 */
-            year?: number | null;
-        };
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
             epoch?: components["schemas"]["Epoch"];
@@ -7916,7 +7887,7 @@ export interface components {
              *     `admin` (a browser always does; a device only when granted). Clients show Server then.
              */
             manage?: boolean;
-            /** @description To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md). */
+            /** @description A guest's library is empty, and they add nothing to it (docs/design/GUESTS.md). */
             standing?: components["schemas"]["Standing"];
             user: string;
             /** @description The server's release: an app is published with it, and sees that it is older. */
@@ -11546,7 +11517,6 @@ export type SchemaGenreIndex = components['schemas']['GenreIndex'];
 export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaGenresOf = components['schemas']['GenresOf'];
-export type SchemaGuestAlbumDto = components['schemas']['GuestAlbumDto'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
 export type SchemaHeardArtist = components['schemas']['HeardArtist'];
@@ -17077,104 +17047,6 @@ export interface operations {
             };
         };
     };
-    guest_albums: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuestAlbumDto"][];
-                };
-            };
-        };
-    };
-    add_guest_album: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveAlbum"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuestAlbumDto"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description the provider or source can't answer now */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    remove_guest_album: {
-        parameters: {
-            query: {
-                /**
-                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
-                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
-                 */
-                at: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     list_history: {
         parameters: {
             query?: {
@@ -19909,7 +19781,7 @@ export interface operations {
                 days?: number;
                 /**
                  * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
-                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 *     those it has. For songs and albums.
                  */
                 owned?: boolean;
                 /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
@@ -19952,7 +19824,7 @@ export interface operations {
                 days?: number;
                 /**
                  * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
-                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 *     those it has. For songs and albums.
                  */
                 owned?: boolean;
                 /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
@@ -20301,7 +20173,7 @@ export interface operations {
                 days?: number;
                 /**
                  * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
-                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 *     those it has. For songs and albums.
                  */
                 owned?: boolean;
                 /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */

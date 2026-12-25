@@ -14,11 +14,11 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 54 | 54 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
-| API operations with no row in the capability matrix | 3 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
+| API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 4 | 4 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 42 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
-| Public functions nothing in the workspace names | 1 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
+| Copied blocks in production code (jscpd clones) | 40 | 40 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 1 | 1 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 2 | 2 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
@@ -257,11 +257,9 @@ None.
 - `crates/chorus-subsonic/tests/it/main.rs`
 - `crates/chorus-tui/tests/render.rs`
 
-### API operations with no row in the capability matrix (3)
+### API operations with no row in the capability matrix (0)
 
-- `add_guest_album`
-- `guest_albums`
-- `remove_guest_album`
+None.
 
 ### Web features the Kotlin app lacks (in full or in part) (0)
 
@@ -274,14 +272,13 @@ None.
 - `crates/chorus-services/src/rawtags.rs 793 lines, 3 big groups, z = 3.2`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 
-### Copied blocks in production code (jscpd clones) (42)
+### Copied blocks in production code (jscpd clones) (40)
 
 | File | Count |
 |---|---:|
 | `crates/chorus-api/src/per_user.rs` | 5 |
 | `crates/chorus-api/src/moves.rs` | 2 |
 | `crates/chorus-store/src/browse.rs` | 2 |
-| `crates/chorus-api/src/likes.rs` | 2 |
 | `crates/chorus-api/src/status.rs` | 2 |
 | `crates/chorus-api/src/whole.rs` | 2 |
 | `crates/chorus-perf/src/main.rs` | 2 |
@@ -290,8 +287,8 @@ None.
 | `crates/chorus-metadata-sources/src/musicbrainz/mod.rs` | 1 |
 | `crates/chorus-api/src/lyrics.rs` | 1 |
 | `crates/chorus-store/src/catalog/copies.rs` | 1 |
-| `crates/chorus-api/src/copy_rules.rs` | 1 |
 | `crates/chorus-api/src/curation.rs` | 1 |
+| `crates/chorus-api/src/likes.rs` | 1 |
 | `crates/chorus-auth/src/lib.rs` | 1 |
 | `crates/chorus-client-core/Cargo.toml` | 1 |
 | `crates/chorus-lb/src/audioscrobbler.rs` | 1 |
@@ -322,10 +319,8 @@ None.
 - `crates/chorus-store/src/browse.rs:372-379 = crates/chorus-store/src/browse.rs:423-430 (8 lines)`
 - `crates/chorus-store/src/browse.rs:557-564 = crates/chorus-store/src/browse.rs:587-594 (8 lines)`
 - `crates/chorus-store/src/catalog/copies.rs:39-46 = crates/chorus-wire/src/catalog.rs:313-320 (8 lines)`
-- `crates/chorus-api/src/copy_rules.rs:72-78 = crates/chorus-api/src/playlists.rs:289-295 (7 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
-- `crates/chorus-api/src/likes.rs:28-34 = crates/chorus-api/src/links.rs:42-48 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`
 - `crates/chorus-auth/src/lib.rs:110-116 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
 - `crates/chorus-client-core/Cargo.toml:73-79 = crates/chorus-tui/Cargo.toml:36-42 (7 lines)`
@@ -358,9 +353,9 @@ None.
 
 </details>
 
-### Public functions nothing in the workspace names (1)
+### Public functions nothing in the workspace names (0)
 
-- `Live::library_changed apps/android/core/src/live.rs:306`
+None.
 
 ### Public functions only tests call (1)
 

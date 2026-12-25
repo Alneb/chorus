@@ -499,7 +499,7 @@ pub async fn set_admin(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Make a user a guest (they stream and keep lists of their own, and never see the library), or a
+/// Make a user a guest (they stream and keep lists of their own, and their library is empty), or a
 /// member again. Their open pages and apps are asked to sign in afresh.
 #[utoipa::path(put, operation_id = "admin_set_guest", path = "/api/admin/users/{user}/guest", tag = "admin", request_body = SetGuest,
     params(("user" = UserUid, Path, description = "the user")),

@@ -38,7 +38,7 @@ pub(crate) struct OidcArgs {
     /// Members of this IdP group are chorus admins.
     #[arg(long, env = "CHORUS_OIDC_ADMIN_GROUP")]
     pub(crate) oidc_admin_group: Option<String>,
-    /// Members of this IdP group are guests: they stream and never see the library (docs/design/GUESTS.md). With
+    /// Members of this IdP group are guests: their library is empty (docs/design/GUESTS.md). With
     /// it, a new person in neither the admin nor the member group starts as a guest; who has an account already
     /// stays what they are until a group says otherwise. Unset: groups make nobody a guest.
     #[arg(long, env = "CHORUS_OIDC_GUEST_GROUP")]

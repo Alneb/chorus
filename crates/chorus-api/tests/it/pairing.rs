@@ -302,16 +302,14 @@ async fn an_idp_device_login_makes_a_new_person_a_guest() {
     let policy = OidcPolicy { roles, ..OidcPolicy::default() };
     let idp = IdpDevice::ready(DeviceTokens::new(ISSUER, "chorus-tui", jwks()).unwrap(), policy);
     let e = env(DeviceLogin::new(None, Some(idp))).await;
-    for (sub, name, groups, sees) in
-        [("s-1", "friend", &[][..], StatusCode::FORBIDDEN), ("s-2", "sister", &["m"][..], StatusCode::OK)]
-    {
+    for (sub, name, groups, guest) in [("s-1", "friend", &[][..], true), ("s-2", "sister", &["m"][..], false)] {
         let body = json!({"id_token": mint("chorus-tui", sub, name, groups, chrono::Utc::now()),
             "device_name": "tui", "kind": "chorus_app"});
         let (st, issued) = post(&e.app, "/api/auth/oidc/device-exchange", None, &body).await;
         assert_eq!(st, StatusCode::OK, "{issued}");
         let key = format!("Bearer {}", issued["api_key"].as_str().unwrap());
-        let list = Request::get("/api/library/release-groups").header(header::AUTHORIZATION, key);
-        assert_eq!(send(&e.app, list.body(Body::empty()).unwrap()).await.0, sees, "{name}");
+        let me = Request::get("/api/me").header(header::AUTHORIZATION, key).body(Body::empty()).unwrap();
+        assert_eq!(send(&e.app, me).await.1["standing"], json!(if guest { "guest" } else { "member" }), "{name}");
     }
 }
 

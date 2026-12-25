@@ -100,7 +100,7 @@ pub struct UserDto {
     /// Granted by an admin: may make library-wide changes (an admin may anyway).
     #[serde(default)]
     pub curator: bool,
-    /// Streams and keeps lists of its own, and never sees the library.
+    /// A normal account whose library is empty: it streams, and saves no files on the server.
     #[serde(default)]
     pub guest: bool,
     /// A local password is set (it only signs in with auth mode `local`).
@@ -161,7 +161,7 @@ pub struct NewUser {
     pub name: String,
     #[serde(default)]
     pub admin: bool,
-    /// A guest from the start (they never see the library); not together with `admin`.
+    /// A guest from the start (their library is empty); not together with `admin`.
     #[serde(default)]
     pub guest: bool,
     /// Optional first password (mode `local`); without one the user signs in another way.

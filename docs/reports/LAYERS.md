@@ -6,10 +6,10 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **319**
-- called by client-core: **270 of 319 (85 %)**
-- reached from the TUI (through client-core): **118 of 319 (37 %)** certain, at most 139 counting ambiguous names
-- called by the web: **309 of 319 (97 %)**
+- API operations: **316**
+- called by client-core: **270 of 316 (85 %)**
+- reached from the TUI (through client-core): **118 of 316 (37 %)** certain, at most 139 counting ambiguous names
+- called by the web: **306 of 316 (97 %)**
 - client-core public functions the TUI reaches: **405 of 985 (41 %)** certain, at most 703
 - client code: client-core 33,691 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (217: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
@@ -139,9 +139,6 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/genres/{id}` | `edit_genre` | `Api::edit_genre` | — | yes |
 | `GET /api/genres/{id}/albums` | `genre_albums` | `Api::genre_albums`, `Api::genre_index` | yes | yes |
 | `GET /api/genres/{id}/tracks` | `genre_tracks` | `Api::genre_tracks`, `Api::genre_index` | yes | yes |
-| `DELETE /api/guest/albums` | `remove_guest_album` | — | — | yes |
-| `GET /api/guest/albums` | `guest_albums` | — | — | yes |
-| `POST /api/guest/albums` | `add_guest_album` | — | — | yes |
 | `GET /api/history` | `list_history` | `Api::history` | yes | yes |
 | `POST /api/history/{id}/undo` | `undo_event` | `Api::undo_event` | yes | yes |
 | `GET /api/imports` | `import_list` | `Api::start_import`, `Api::imports` | yes | yes |

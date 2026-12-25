@@ -170,7 +170,11 @@ async fn a_playlist_is_shared_with_a_guest() {
     call(&owner, "POST", &format!("{list}/entries"), Some(json!({"recordings": [song]}))).await;
     call(&owner, "PUT", &format!("{list}/members"), Some(json!({"user": "friend", "role": "editor"}))).await;
     let shown = call(&friend, "GET", &list, None).await;
-    assert_eq!((&shown["name"], shown["entries"].as_array().unwrap().len()), (&json!("Shared"), 1), "{shown}");
+    assert_eq!(
+        (&shown["playlist"]["name"], shown["entries"].as_array().unwrap().len()),
+        (&json!("Shared"), 1),
+        "{shown}"
+    );
 }
 
 /// What asks for a browser's session and no right is open to a guest: all of it is about the person's

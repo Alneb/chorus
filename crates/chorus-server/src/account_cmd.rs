@@ -52,7 +52,7 @@ pub enum UserCmd {
         #[arg(long)]
         off: bool,
     },
-    /// Make a user a guest, who never sees the library (docs/design/GUESTS.md), or (`--off`) a
+    /// Make a user a guest, whose library is empty (docs/design/GUESTS.md), or (`--off`) a
     /// member again. Never an admin or who may curate.
     Guest {
         name: String,

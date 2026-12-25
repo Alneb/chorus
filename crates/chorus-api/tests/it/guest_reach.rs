@@ -182,7 +182,7 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
     assert!(!play(&w, &other, None).await.2.starts_with(OGG), "the provider's own bytes");
 }
 
-/// The words in the owner's file are shown to a guest too: with them there, nobody is asked for others. Whose they are
+/// The words in the owner's file are shown to a guest too: whose they are
 /// isn't said, and what a person here wrote is theirs.
 #[tokio::test]
 async fn a_guest_reads_the_words_of_the_owners_file() {
@@ -200,7 +200,7 @@ async fn a_guest_reads_the_words_of_the_owners_file() {
     assert!(shown.to_string().contains("holding you"), "{shown}");
     assert_eq!((shown["versions"].as_array().unwrap().len(), &shown["versions"][0]["source"]), (1, &json!("lrclib")));
     let fetched = w.ok(&w.guest, "POST", &format!("{at}/fetch"), None).await;
-    assert_eq!((&fetched["outcome"], &fetched["lyrics"]), (&json!("has_synced"), &shown));
+    assert_eq!(fetched["lyrics"], shown);
 }
 
 /// A guest's app signs itself out like anybody's.

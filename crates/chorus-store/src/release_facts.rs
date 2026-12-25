@@ -12,6 +12,7 @@ use chorus_metadata::lookup::Query;
 use chorus_metadata::model::{Facts, RecordKind, Source};
 use chorus_metadata::normal::Length;
 
+use crate::reach::Reached;
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// One of our releases as a [`Query`], with the rows its parts come from.
@@ -121,7 +122,8 @@ impl Store {
         Ok(rows.into_iter().map(|(release, key)| ReleaseToAsk { release, key }).collect())
     }
 
-    /// The releases an artist of this name is credited on: those in sight first, then owned ones.
+    /// The releases an artist of this name is credited on: those in sight first, then owned ones. Only those whoever
+    /// asks may be told of ([`crate::reach`]).
     pub async fn releases_of_name(&self, artist: &NameKey) -> Result<Vec<NamedRelease>> {
         let artist = artist.as_str();
         let rows = sqlx::query!(
@@ -134,8 +136,10 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let told = self.told_of(Reached::Release, rows.iter().map(|r| r.id).collect()).await?;
         Ok(rows
             .into_iter()
+            .filter(|r| told.contains(&r.id))
             .map(|r| NamedRelease { id: Id::from_raw(r.id), title: r.title, hidden: r.hidden })
             .collect())
     }
@@ -152,18 +156,19 @@ impl Store {
         .await?)
     }
 
-    /// The artist of this name, the one with most here when several share it.
+    /// The artist of this name, the one with most here when several share it. Only one whoever asks may be told of.
     pub async fn artist_of_name(&self, name: &NameKey) -> Result<Option<ArtistUid>> {
-        let name = name.as_str();
-        let uuid = sqlx::query_scalar!(
-            r#"SELECT ar.uuid AS "uuid!: String" FROM artist ar
-               WHERE ar.id IN (SELECT artist_id FROM artist_alias WHERE key = ?)
-               ORDER BY (SELECT COUNT(*) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
-                         WHERE p.artist_id = ar.id AND r.owned = 1) DESC, ar.id LIMIT 1"#,
-            name
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT ar.id, ar.uuid FROM artist ar
+             WHERE ar.id IN (SELECT artist_id FROM artist_alias WHERE key = ?)
+             ORDER BY (SELECT COUNT(*) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+                       WHERE p.artist_id = ar.id AND r.owned = 1) DESC, ar.id",
         )
-        .fetch_optional(self.reader())
+        .bind(name.as_str())
+        .fetch_all(self.reader())
         .await?;
+        let told = self.told_of(Reached::Artist, rows.iter().map(|(id, _)| *id).collect()).await?;
+        let uuid = rows.into_iter().find(|(id, _)| told.contains(id)).map(|(_, uuid)| uuid);
         uuid.map(|u| {
             ArtistUid::parse(&u).map_err(|_| StoreError::Corrupt { table: "artist", column: "uuid", value: u })
         })

@@ -260,18 +260,19 @@ async fn the_guest_group_decides_at_every_login() {
     let (key, h) = new_api_key().unwrap();
     tx.add_api_key(phone, &h).await.unwrap();
     tx.commit().await.unwrap();
-    let library = async || {
-        let r = Request::get("/api/library/release-groups")
-            .header(header::AUTHORIZATION, format!("Bearer {}", key.expose()));
-        call(&app, r.body(Body::empty()).unwrap()).await.0
+    let app_says = async || {
+        let r = Request::get("/api/me").header(header::AUTHORIZATION, format!("Bearer {}", key.expose()));
+        let (status, me) = call(&app, r.body(Body::empty()).unwrap()).await;
+        (status, status.is_success().then(|| common::json_of(&me)["standing"] == "guest"))
     };
-    assert_eq!(library().await, StatusCode::FORBIDDEN);
+    let (guest_now, member_now) = ((StatusCode::OK, Some(true)), (StatusCode::OK, Some(false)));
+    assert_eq!(app_says().await, guest_now);
 
     *idp.userinfo.lock().unwrap() = says(&["chorus-member"]);
     log_in(&app, &idp, None, "friend").await;
     let member = row(&db, "friend").await;
     assert!(!member.user.standing.is_guest() && member.says.guest == Some(false));
-    assert_eq!(library().await, StatusCode::OK, "the same app, without signing in again");
+    assert_eq!(app_says().await, member_now, "the same app, without signing in again");
     // Nobody names the groups: nothing changes.
     *idp.userinfo.lock().unwrap() = None;
     log_in(&app, &idp, None, "friend").await;
@@ -281,18 +282,18 @@ async fn the_guest_group_decides_at_every_login() {
     log_in(&app, &idp, None, "friend").await;
     let guest = row(&db, "friend").await;
     assert!(guest.user.standing.is_guest() && guest.says.guest == Some(true), "guest counts more than member");
-    assert_eq!(library().await, StatusCode::FORBIDDEN, "the app follows at once");
+    assert_eq!(app_says().await, guest_now, "the app follows at once");
 
     // Not seen for too long: the app waits, and goes on after the next login.
     let mut tx = db.write().await.unwrap();
     assert_eq!(tx.pause_unseen(chorus_domain::time::UnixMs(i64::MAX)).await.unwrap(), [guest.user.id]);
     tx.commit().await.unwrap();
-    assert_eq!(library().await, StatusCode::UNAUTHORIZED);
+    assert_eq!(app_says().await, (StatusCode::UNAUTHORIZED, None));
     *idp.userinfo.lock().unwrap() = says(&["chorus-admin", "chorus-guest"]);
     log_in(&app, &idp, None, "friend").await;
     let admin = row(&db, "friend").await;
     assert!(admin.user.is_admin && !admin.user.standing.is_guest() && !admin.paused, "admin wins");
-    assert_eq!(library().await, StatusCode::OK);
+    assert_eq!(app_says().await, member_now);
 }
 
 /// The owner, 2026-12-13: "chorus should open even if authelia is down". Who is due signs in again only while the

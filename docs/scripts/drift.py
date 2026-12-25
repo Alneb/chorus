@@ -32,6 +32,7 @@ PAGE = ROOT / "docs" / "reports" / "STATUS.md"
 # Tables the schema keeps ready and the code doesn't fill yet, with the gap that will.
 RESERVED_TABLES = {
     "release_video": "G-057",
+    "guest_album": "G-442",  # emptied as the albums guests saved before 0.0.27 find their place
 }
 # Tables whose statements take the name from a list or a trigger, or read by `INSERT … RETURNING` as `work` is: in
 # use, though no statement spells it.

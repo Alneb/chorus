@@ -232,7 +232,7 @@ Groups at the provider can decide who may do what. Changes count at the person's
 |---|---|
 | `CHORUS_OIDC_ADMIN_GROUP` | run the server and share the library. When set, whoever isn't in it stops being an administrator |
 | `CHORUS_OIDC_MEMBER_GROUP` | share the library. Needs the guest group |
-| `CHORUS_OIDC_GUEST_GROUP` | are [guests](guide/PEOPLE.md#guests): they stream, and never see the library |
+| `CHORUS_OIDC_GUEST_GROUP` | are [guests](guide/PEOPLE.md#guests): their library is empty, and they save no files on the server |
 | `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all. Guests need to be in it too. Unset: everybody the provider lets in |
 
 Without a guest group, everybody who signs in shares the library. With one:
