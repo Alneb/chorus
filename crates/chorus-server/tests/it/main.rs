@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 // The providers' mock LB/Last.fm servers, shared by e2e and sinks (declared once: clippy duplicate_mod).
+mod bandcamp;
 mod e2e;
 mod import;
 mod lastfm_words;

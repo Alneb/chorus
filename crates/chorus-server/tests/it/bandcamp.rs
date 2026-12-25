@@ -39,20 +39,27 @@ async fn shop(cookie: &'static str, album: Vec<u8>) -> String {
     let answer = move |uri: Uri, headers: HeaderMap| {
         let known = headers.get("cookie").is_some_and(|c| c.as_bytes() == format!("identity={cookie}").as_bytes());
         let who = known.then(|| serde_json::json!({"isLoggedIn": true, "fanUsername": "some-one"}));
-        let sale = serde_json::json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides"});
+        let sale =
+            serde_json::json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides"});
         let body = match uri.path() {
             "/" => page("HomepageApp", serde_json::json!({"pageContext": {"identity": who}})),
-            "/some-one" => page("pagedata", serde_json::json!({
-                "fan_data": {"fan_id": 77, "is_own_page": true},
-                "collection_data": {"redownload_urls": {"p1": format!("{at}/download?id=1")}, "last_token": "9:a"},
-                "item_cache": {"collection": {"77-1": sale}},
-            })),
+            "/some-one" => page(
+                "pagedata",
+                serde_json::json!({
+                    "fan_data": {"fan_id": 77, "is_own_page": true},
+                    "collection_data": {"redownload_urls": {"p1": format!("{at}/download?id=1")}, "last_token": "9:a"},
+                    "item_cache": {"collection": {"77-1": sale}},
+                }),
+            ),
             "/api/fancollection/1/collection_items" => {
                 br#"{"items":[],"redownload_urls":{},"last_token":"9:a","more_available":false}"#.to_vec()
             }
-            "/download" => page("pagedata", serde_json::json!({"digital_items": [
-                {"title": "Tides", "artist": "A Band", "downloads": {"flac": {"url": format!("{at}/download/album?enc=flac&id=1")}}}
-            ]})),
+            "/download" => page(
+                "pagedata",
+                serde_json::json!({"digital_items": [
+                    {"title": "Tides", "artist": "A Band", "downloads": {"flac": {"url": format!("{at}/download/album?enc=flac&id=1")}}}
+                ]}),
+            ),
             "/statdownload/album" => format!(r#"{{"result":"ok","download_url":"{at}/file"}}"#).into_bytes(),
             "/file" => album.clone(),
             _ => return std::future::ready((StatusCode::NOT_FOUND, Vec::new())),
@@ -73,7 +80,9 @@ async fn new_user(store: &Store) -> UserId {
 
 fn songs_in(dir: &Path) -> usize {
     let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
-    entries.map(|p| if p.is_dir() { songs_in(&p) } else { usize::from(p.extension().is_some_and(|e| e == "wav")) }).sum()
+    entries
+        .map(|p| if p.is_dir() { songs_in(&p) } else { usize::from(p.extension().is_some_and(|e| e == "wav")) })
+        .sum()
 }
 
 #[tokio::test]

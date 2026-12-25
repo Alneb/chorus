@@ -46,6 +46,7 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
     let mut jobs = vec![
         weeklies::bringing(api.store.clone(), sealer.clone()),
         weeklies::keeping(api.clone(), sealer.clone()),
+        crate::bandcamp::bringing(&api.bandcamp),
         suggesting(api.clone(), sealer),
         picturing(api.clone()),
         mapping(api.clone()),
