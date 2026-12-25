@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **311**
-- called by client-core: **264 of 311 (85 %)**
-- reached from the TUI (through client-core): **116 of 311 (37 %)** certain, at most 137 counting ambiguous names
-- called by the web: **301 of 311 (97 %)**
-- client-core public functions the TUI reaches: **405 of 975 (42 %)** certain, at most 702
-- client code: client-core 32,990 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- API operations: **312**
+- called by client-core: **265 of 312 (85 %)**
+- reached from the TUI (through client-core): **116 of 312 (37 %)** certain, at most 137 counting ambiguous names
+- called by the web: **302 of 312 (97 %)**
+- client-core public functions the TUI reaches: **405 of 977 (41 %)** certain, at most 702
+- client code: client-core 33,000 lines, chorus-tui 12,260 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (214: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -110,6 +110,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/discover/dismiss` | `discover_dismiss_artist` | `Api::dismiss_artist` | yes | yes |
 | `POST /api/discover/find` | `discover_find` | `Api::find_song` | yes | yes |
 | `GET /api/discover/home` | `discover_home` | `Api::discover_home` | yes | yes |
+| `GET /api/discover/map` | `taste_map` | `Api::taste_map` | — | yes |
 | `POST /api/discover/materialise` | `discover_materialise` | `Api::materialise` | yes | yes |
 | `GET /api/discover/providers` | `discover_providers` | `Api::discover_providers` | yes | yes |
 | `POST /api/discover/save` | `discover_save_album` | `Api::save_album` | yes | yes |
@@ -273,7 +274,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/queue/past/{id}` | `past_queue` | `Api::past_queue` | — | yes |
 | `DELETE /api/radio` | `stop_radio` | `Api::stop_radio` | yes | yes |
 | `GET /api/radio` | `radio` | `Api::radio` | — | yes |
-| `POST /api/radio` | `start_radio` | `Api::start_radio` | yes | yes |
+| `POST /api/radio` | `start_radio` | `Api::start_radio`, `Api::start_radio_among` | yes | yes |
 | `PUT /api/radio` | `turn_radio` | `Api::turn_radio` | — | yes |
 | `GET /api/ratings` | `ratings` | `Api::ratings`, `fetch::path` | yes | yes |
 | `DELETE /api/ratings/{kind}/{id}` | `unrate` | — | — | yes |

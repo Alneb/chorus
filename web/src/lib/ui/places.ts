@@ -36,7 +36,7 @@ export const libraryPlaces = (): Place[] => standing.guest ? [
 ];
 
 const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {
-  history: ["stats", "learned", "recap", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],
+  history: ["stats", "map", "learned", "recap", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],
 };
 /** A place stays lit on the pages inside it. */
 export const current = (r: Route): boolean =>

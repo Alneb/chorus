@@ -9,13 +9,14 @@ use chorus_api::router;
 use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::id::UserId;
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
 use chorus_metadata::lookup::{Record, Related, RelatedRecord};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
 use chorus_store::testutil::{add_file, file, store};
-use chorus_store::{Suggestion, SuggestionKind};
+use chorus_store::{Store, Suggestion, SuggestionKind};
 use common::req;
 use serde_json::{Value, json};
 
@@ -31,6 +32,21 @@ fn similar(to: &str, name: &str, share: Share) -> RelatedRecord {
         credited_as: None,
         share,
     }
+}
+
+/// The same as a map: nothing until it is made, then the place and who is suggested beside it.
+async fn the_map_shows_them_too(store: &Store, user: UserId, because: &Value, get: impl AsyncFn() -> Value) {
+    assert_eq!(get().await["made_at"], Value::Null);
+    let recommend = chorus_services::Services::new(store).recommend();
+    assert!(recommend.make_taste_map(None, user).await.unwrap());
+    assert!(!recommend.make_taste_map(None, user).await.unwrap(), "nothing was played since");
+    let map = get().await;
+    assert_eq!(map["places"][0]["artist"], *because);
+    assert_eq!(map["places"][0]["years"], json!([{"year": 2020, "plays": 12}]));
+    assert_eq!(map["areas"], json!([{"genre": null, "artists": ["Burial"]}]));
+    let fresh: Vec<&Value> = map["fresh"].as_array().unwrap().iter().map(|f| &f["artist"]["name"]).collect();
+    assert_eq!(fresh, ["Kode9", "The Spaceape"]);
+    assert_eq!(map["fresh"][0]["because"], json!([BURIAL]));
 }
 
 #[tokio::test]
@@ -89,6 +105,9 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     let because = &artists["artists"][0]["because"][0];
     assert_eq!(because["name"], "Burial");
     assert_eq!((&songs["songs"][0]["track"]["title"], &songs["songs"][0]["plays"]), (&json!("Archangel"), &json!(12)));
+
+    the_map_shows_them_too(&store, user, because, async || get(key, "/api/discover/map").await).await;
+    assert_eq!(get(theirs.expose(), "/api/discover/map").await["places"], json!([]));
 
     let burial = because["id"].as_str().unwrap();
     let related = get(key, &format!("/api/discover/artists/{burial}/related?limit=1")).await;

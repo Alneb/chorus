@@ -9,7 +9,7 @@ void test("a guest's own pages open, and everything of the library shows Search"
   for (const to of own) assert.equal(forGuest(to), to);
   const closed: Route[] = [
     { page: "home" }, { page: "songs" }, { page: "genres" }, { page: "composers" }, { page: "label", name: "Quay" }, { page: "series", id: "1" },
-    { page: "marks" }, { page: "links" }, { page: "stats" }, { page: "server" }, { page: "server", tab: "people" }, { page: "tidy" }, { page: "downloads" }, { page: "device" }, { page: "wanted" },
+    { page: "marks" }, { page: "links" }, { page: "stats" }, { page: "map" }, { page: "server" }, { page: "server", tab: "people" }, { page: "tidy" }, { page: "downloads" }, { page: "device" }, { page: "wanted" },
   ];
   for (const to of closed) assert.deepEqual(forGuest(to), { page: "search" });
 });

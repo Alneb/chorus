@@ -41,8 +41,9 @@ weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at rando
 seed and the place in it, so choosing again changes nothing by itself. The radio keeps the artists it began around, so
 changing or deleting the playlist it came from doesn't move it.
 
-- **Another one each time:** the songs the last six radios began with weigh a fifth at the start of the next, so two
-  radios from one song, or from songs near each other, don't begin alike.
+- **Another one each time:** the songs the last six radios began with weigh a fifth at the start of the next, and a
+  fifth again for each further one of them that had the song (four at most). So two radios from one song, or from
+  songs near each other, don't begin alike, also where little fits.
 - **The start's artist comes back** after three to six other songs, at random; later when the radio may wander far.
 - **A song comes once**, whatever its recordings: a live take, a remaster or an upload named "Artist · Song" isn't another song.
   Nor does one come that the listener added, or that the queue had before the radio went on from it.
@@ -123,7 +124,11 @@ The map says who is played by the same people. It is one SQLite file made outsid
 | `song` | Each artist's 12 best known songs. Subsonic's `getTopSongs` uses them too |
 
 Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern
-behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
+behind them. The bar is 2.5 times chance, or half of the way from chance to all there could be, whichever is lower:
+whom two in five people play can't be shared 2.5 times as often as chance gives. **Why:** with one bar for all, Radiohead,
+Queen and twelve other of the most played artists had nobody near them.
+
+An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
 the server or its users goes in, and nothing about them leaves it.
 
 Discover's [suggested artists](DISCOVERY.md#similar-taste) come from it too.

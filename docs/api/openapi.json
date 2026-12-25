@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.23"
+    "version": "0.0.24"
   },
   "paths": {
     "/api/admin/background": {
@@ -5545,6 +5545,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoverHome"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/map": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The caller's music as a map: the artists they play as places, those the same people listen to near each other, with\nthe day's suggestions among them.",
+        "operationId": "taste_map",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteMapDto"
                 }
               }
             }
@@ -16495,7 +16525,7 @@
         "tags": [
           "connect"
         ],
-        "summary": "Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
+        "summary": "Plan a radio around something or among `artists`, or without either one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server\nkeeps songs coming, and those after the next three follow what is heard and skipped.",
         "operationId": "start_radio",
         "requestBody": {
           "content": {
@@ -24254,28 +24284,11 @@
         }
       },
       "DiscSongState": {
-        "oneOf": [
-          {
-            "type": "string",
-            "description": "The song goes on.",
-            "enum": [
-              "more"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "Nobody else's copy is like it: read it once more, from its beginning.",
-            "enum": [
-              "again"
-            ]
-          },
-          {
-            "type": "string",
-            "description": "It is copied.",
-            "enum": [
-              "done"
-            ]
-          }
+        "type": "string",
+        "enum": [
+          "more",
+          "again",
+          "done"
         ]
       },
       "DiscogsFact": {
@@ -26619,6 +26632,41 @@
           "gone": {
             "type": "boolean",
             "description": "It is no longer there, or no longer public: the songs stay as they were."
+          }
+        }
+      },
+      "FreshPlace": {
+        "type": "object",
+        "description": "An artist to try.",
+        "required": [
+          "artist",
+          "x",
+          "y",
+          "radius",
+          "because"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "because": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The artists of the map they are suggested for, the strongest reason first."
+          },
+          "radius": {
+            "type": "number",
+            "format": "double"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -29282,6 +29330,72 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "MapArea": {
+        "type": "object",
+        "description": "Artists who belong together.",
+        "required": [
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its most played artists, two at most: its name without a genre."
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The genre that tells it from the others; `null` when none does."
+          }
+        }
+      },
+      "MapPlace": {
+        "type": "object",
+        "description": "Where an artist stands. The numbers are in the map's own unit; y grows downwards.",
+        "required": [
+          "artist",
+          "x",
+          "y",
+          "radius",
+          "area",
+          "years"
+        ],
+        "properties": {
+          "area": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its area, by its place in `areas`.",
+            "minimum": 0
+          },
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "radius": {
+            "type": "number",
+            "format": "double",
+            "description": "Its size for all years together."
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearPlays"
+            },
+            "description": "The plays of each year that has any, the oldest first."
           }
         }
       },
@@ -33340,6 +33454,13 @@
       "RadioStart": {
         "type": "object",
         "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistUid"
+            },
+            "description": "Instead of `item`, artists who belong together (an area of the map): it begins from some of them, others each\ntime."
+          },
           "controls": {
             "oneOf": [
               {
@@ -39345,6 +39466,44 @@
           }
         }
       },
+      "TasteMapDto": {
+        "type": "object",
+        "description": "The artists the caller plays, as places: those the same people listen to stand near each other.",
+        "required": [
+          "places",
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapArea"
+            }
+          },
+          "fresh": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreshPlace"
+            },
+            "description": "The day's artists to try, each beside the artist it is most suggested for."
+          },
+          "made_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the places were found; it is done once a day. `null`: not yet, and everything else is empty."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapPlace"
+            },
+            "description": "The most played first."
+          }
+        }
+      },
       "Text": {
         "type": "string",
         "description": "How a name is compared; case, accents and punctuation don't count.",
@@ -40378,6 +40537,24 @@
         ],
         "properties": {
           "albums": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "YearPlays": {
+        "type": "object",
+        "required": [
+          "year",
+          "plays"
+        ],
+        "properties": {
+          "plays": {
             "type": "integer",
             "format": "int32",
             "minimum": 0

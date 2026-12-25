@@ -5,10 +5,10 @@
   import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
-  const { page, children }: { page: "history" | "stats" | "recap" | "learned" | "marks" | "links"; children?: Snippet } = $props();
+  const { page, children }: { page: "history" | "stats" | "map" | "recap" | "learned" | "marks" | "links"; children?: Snippet } = $props();
   /** What a guest has none of (docs/design/GUESTS.md). */
-  const MEMBERS = new Set(["stats", "recap", "marks", "links"]);
-  const parts = { history: "Played", stats: "Statistics", recap: "Your year", marks: "Loved and rated", learned: "What it learned", links: "To check" };
+  const MEMBERS = new Set(["stats", "map", "recap", "marks", "links"]);
+  const parts = { history: "Played", stats: "Statistics", map: "Your map", recap: "Your year", marks: "Loved and rated", learned: "What it learned", links: "To check" };
 </script>
 
 <header>

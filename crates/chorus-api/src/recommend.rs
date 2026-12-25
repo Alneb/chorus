@@ -17,6 +17,7 @@ use chorus_wire::discover::{
     SuggestedAlbumDto, SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
+use chorus_wire::taste_map::{FreshPlace, MapArea, MapPlace, TasteMapDto, YearPlays};
 use chorus_wire::whole::{BecauseSongDto, FullTrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -186,6 +187,43 @@ pub async fn home(
         shelves.push(Shelf::Rediscover { songs: songs.collect() });
     }
     Ok(Json(DiscoverHome { shelves, no_songs }))
+}
+
+/// The caller's music as a map: the artists they play as places, those the same people listen to near each other, with
+/// the day's suggestions among them.
+#[utoipa::path(get, path = "/api/discover/map", tag = "discover", operation_id = "taste_map",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = TasteMapDto)))]
+pub async fn taste_map(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<TasteMapDto>, ApiError> {
+    let (user, now) = (auth.principal.user().id, UnixMs(crate::now_ms()));
+    let map =
+        state.svc().recommend().taste_map(state.ports.radio.map.as_ref(), user, now).await.map_err(service_err)?;
+    let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };
+    let years = |all: Vec<(i32, u32)>| all.into_iter().map(|(year, plays)| YearPlays { year, plays }).collect();
+    let places = map.places.into_iter().map(|p| MapPlace {
+        artist: shown.artist(p.artist),
+        x: p.x,
+        y: p.y,
+        radius: p.radius,
+        area: u32::try_from(p.area).unwrap_or_default(),
+        years: years(p.years),
+    });
+    let fresh = map.fresh.into_iter().map(|f| FreshPlace {
+        artist: shown.artist(f.artist),
+        x: f.x,
+        y: f.y,
+        radius: f.radius,
+        because: f.because,
+    });
+    Ok(Json(TasteMapDto {
+        made_at: map.made_at,
+        places: places.collect(),
+        areas: map.areas.into_iter().map(|a| MapArea { genre: a.genre, artists: a.artists }).collect(),
+        fresh: fresh.collect(),
+    }))
 }
 
 /// "Not interested": never suggest this artist to the user again, or take that back.

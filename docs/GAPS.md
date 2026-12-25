@@ -155,7 +155,8 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
 | G-485 | partial | M12 | F | The desktop app plays the CD in the computer's own drive and copies it to the server. Not tried with a real drive yet. | [ROADMAP](ROADMAP.md) |
-| G-486 | done | M12 | F | Music is uploaded into one's library in every app: files, folders and ZIP archives, with covers and lyrics (`crates/chorus-services/src/uploads.rs`, `web/src/lib/uploads.ts`, `apps/android/app/src/main/kotlin/org/chorus/android/Uploads.kt`). | [DISCOVERY](design/DISCOVERY.md) |
+| G-488 | done | M12 | F | Music is uploaded into one's library in every app: files, folders and ZIP archives, with covers and lyrics (`crates/chorus-services/src/uploads.rs`, `web/src/lib/uploads.ts`, `apps/android/app/src/main/kotlin/org/chorus/android/Uploads.kt`). | [DISCOVERY](design/DISCOVERY.md) |
+| G-486 | done | M14 | F | A page shows one's music as a map: artists as places, areas, time, what lies next to them, and plays from any place. The server makes it, the web and the phone show it. | [TASTE-MAP](design/TASTE-MAP.md) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |
@@ -463,8 +464,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 59 | 7 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 53 | 6 | 4 | 63 |
-| F: later | 21 | 11 | 18 | 50 |
-| **all** | 300 | 41 | 29 | 370 |
+| F: later | 22 | 11 | 18 | 51 |
+| **all** | 301 | 41 | 29 | 371 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -480,7 +481,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 5 | 2 | 5 | 12 |
-| M14 | 4 | 1 | 5 | 10 |
+| M14 | 5 | 1 | 5 | 11 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->

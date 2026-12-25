@@ -57,6 +57,7 @@ mod sign_in;
 mod smart;
 mod sound;
 mod steer;
+mod taste_map;
 mod uploaded;
 pub mod views;
 #[cfg(target_os = "android")]

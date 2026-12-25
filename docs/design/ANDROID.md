@@ -216,6 +216,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
+| One's music as a map: artists as places, areas, plays by year, the day's suggestions among them | `taste_map` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |

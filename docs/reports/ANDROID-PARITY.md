@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 70 done, 0 partial, 0 missing, of 70; and 40 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 71 done, 0 partial, 0 missing, of 71; and 40 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (70)
+## Done (71)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -60,6 +60,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Recently and most played albums and songs — `home`, `read_heard`, `most_of`
 - How often one song or artist was played, first and last — `played`
 - Most played artists, and listening statistics — `statistics`
+- One's music as a map: artists as places, areas, plays by year, the day's suggestions among them — `taste_map`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Another app's player (what it plays now; pause, next, volume from here; the queue there and back) — `steer_app`, `hand_app`, `take_app`

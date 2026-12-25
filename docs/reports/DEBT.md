@@ -100,7 +100,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:258 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:321 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit/albums.rs:96 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:529 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:531 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:747 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:380 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -121,9 +121,9 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/audio/test_audio.rs:19 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/test_audio.rs:21 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:392 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/layers.rs:504 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:481 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:482 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
 - `crates/chorus-jellyfin/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
@@ -184,60 +184,60 @@ None.
 
 <details><summary>every location</summary>
 
-- `crates/chorus-client-core/tests/it/layers.rs:41 EXEMPT ("mix_around", "the radio took its place; apps of 0.0.17 and before still ask it`
-- `crates/chorus-client-core/tests/it/layers.rs:43 EXEMPT ("admin_devices", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:44 EXEMPT ("admin_revoke_device", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:45 EXEMPT ("jobs_status", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:46 EXEMPT ("admin_sync_playlist_files", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:47 EXEMPT ("admin_import_playlist_dir", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:48 EXEMPT ("admin_sinks", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:49 EXEMPT ("set_lastfm_app", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:50 EXEMPT ("admin_users", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:51 EXEMPT ("admin_create_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:52 EXEMPT ("admin_set_admin", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:53 EXEMPT ("admin_set_guest", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:54 EXEMPT ("set_curator", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:55 EXEMPT ("admin_set_disabled", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:56 EXEMPT ("admin_delete_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:57 EXEMPT ("admin_restore_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:58 EXEMPT ("admin_logout_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:59 EXEMPT ("admin_set_password", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:62 EXEMPT ("my_devices", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:63 EXEMPT ("account_create_device", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:64 EXEMPT ("account_revoke_device", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:65 EXEMPT ("account_device_admin", "a person's action: browser session only (no key may ra`
-- `crates/chorus-client-core/tests/it/layers.rs:66 EXEMPT ("account_device_password", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:67 EXEMPT ("logout_everywhere", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:68 EXEMPT ("account_change_password", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:70 EXEMPT ("device_approve", "the browser approves a pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:71 EXEMPT ("device_deny", "the browser denies a pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:72 EXEMPT ("device_pending", "the browser shows a pending pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:73 EXEMPT ("password_login", "browser sign-in (sets a cookie)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:74 EXEMPT ("logout", "browser sign-out"),`
-- `crates/chorus-client-core/tests/it/layers.rs:75 EXEMPT ("device_sign_out", "revokes the key the sweep calls with; the app's own sign-ou`
-- `crates/chorus-client-core/tests/it/layers.rs:76 EXEMPT ("oidc_login", "browser sign-in at the IdP"),`
-- `crates/chorus-client-core/tests/it/layers.rs:77 EXEMPT ("oidc_callback", "the IdP's redirect back to the browser"),`
-- `crates/chorus-client-core/tests/it/layers.rs:79 EXEMPT ("stream", "a signed media URL the player fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:80 EXEMPT ("stream_copy", "a signed media URL the player fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:81 EXEMPT ("cover", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:82 EXEMPT ("found_cover", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:83 EXEMPT ("playlist_cover", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:84 EXEMPT ("artist_image", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:85 EXEMPT ("album_archive", "a ZIP the browser downloads by its link"),`
-- `crates/chorus-client-core/tests/it/layers.rs:86 EXEMPT ("playlist_archive", "a ZIP the browser downloads by its link"),`
-- `crates/chorus-client-core/tests/it/layers.rs:87 EXEMPT ("choose_artist_picture", "a picture file sent by the web's edit page; the apps `
-- `crates/chorus-client-core/tests/it/layers.rs:88 EXEMPT ("unchoose_artist_picture", "goes with `choose_artist_picture`"),`
-- `crates/chorus-client-core/tests/it/layers.rs:89 EXEMPT ("choose_album_cover", "like `choose_artist_picture`: the web's edit page sends `
-- `crates/chorus-client-core/tests/it/layers.rs:90 EXEMPT ("unchoose_album_cover", "goes with `choose_album_cover`"),`
-- `crates/chorus-client-core/tests/it/layers.rs:92 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
-- `crates/chorus-client-core/tests/it/layers.rs:94 EXEMPT ("moves", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:95 EXEMPT ("file_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:96 EXEMPT ("move_rules", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:97 EXEMPT ("check_move_rules", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:98 EXEMPT ("preview_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:99 EXEMPT ("apply_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:100 EXEMPT ("undo_move", "moving files is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:102 EXEMPT ("events", "the event socket, opened by the Connect client"),`
+- `crates/chorus-client-core/tests/it/layers.rs:43 EXEMPT ("mix_around", "the radio took its place; apps of 0.0.17 and before still ask it`
+- `crates/chorus-client-core/tests/it/layers.rs:45 EXEMPT ("admin_devices", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:46 EXEMPT ("admin_revoke_device", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:47 EXEMPT ("jobs_status", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:48 EXEMPT ("admin_sync_playlist_files", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:49 EXEMPT ("admin_import_playlist_dir", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:50 EXEMPT ("admin_sinks", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:51 EXEMPT ("set_lastfm_app", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:52 EXEMPT ("admin_users", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:53 EXEMPT ("admin_create_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:54 EXEMPT ("admin_set_admin", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:55 EXEMPT ("admin_set_guest", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:56 EXEMPT ("set_curator", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:57 EXEMPT ("admin_set_disabled", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:58 EXEMPT ("admin_delete_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:59 EXEMPT ("admin_restore_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:60 EXEMPT ("admin_logout_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:61 EXEMPT ("admin_set_password", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:64 EXEMPT ("my_devices", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:65 EXEMPT ("account_create_device", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:66 EXEMPT ("account_revoke_device", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:67 EXEMPT ("account_device_admin", "a person's action: browser session only (no key may ra`
+- `crates/chorus-client-core/tests/it/layers.rs:68 EXEMPT ("account_device_password", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:69 EXEMPT ("logout_everywhere", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:70 EXEMPT ("account_change_password", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:72 EXEMPT ("device_approve", "the browser approves a pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:73 EXEMPT ("device_deny", "the browser denies a pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:74 EXEMPT ("device_pending", "the browser shows a pending pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:75 EXEMPT ("password_login", "browser sign-in (sets a cookie)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:76 EXEMPT ("logout", "browser sign-out"),`
+- `crates/chorus-client-core/tests/it/layers.rs:77 EXEMPT ("device_sign_out", "revokes the key the sweep calls with; the app's own sign-ou`
+- `crates/chorus-client-core/tests/it/layers.rs:78 EXEMPT ("oidc_login", "browser sign-in at the IdP"),`
+- `crates/chorus-client-core/tests/it/layers.rs:79 EXEMPT ("oidc_callback", "the IdP's redirect back to the browser"),`
+- `crates/chorus-client-core/tests/it/layers.rs:81 EXEMPT ("stream", "a signed media URL the player fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:82 EXEMPT ("stream_copy", "a signed media URL the player fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:83 EXEMPT ("cover", "a signed image URL the UI fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:84 EXEMPT ("found_cover", "a signed image URL the UI fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:85 EXEMPT ("playlist_cover", "a signed image URL the UI fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:86 EXEMPT ("artist_image", "a signed image URL the UI fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:87 EXEMPT ("album_archive", "a ZIP the browser downloads by its link"),`
+- `crates/chorus-client-core/tests/it/layers.rs:88 EXEMPT ("playlist_archive", "a ZIP the browser downloads by its link"),`
+- `crates/chorus-client-core/tests/it/layers.rs:89 EXEMPT ("choose_artist_picture", "a picture file sent by the web's edit page; the apps `
+- `crates/chorus-client-core/tests/it/layers.rs:90 EXEMPT ("unchoose_artist_picture", "goes with `choose_artist_picture`"),`
+- `crates/chorus-client-core/tests/it/layers.rs:91 EXEMPT ("choose_album_cover", "like `choose_artist_picture`: the web's edit page sends `
+- `crates/chorus-client-core/tests/it/layers.rs:92 EXEMPT ("unchoose_album_cover", "goes with `choose_album_cover`"),`
+- `crates/chorus-client-core/tests/it/layers.rs:94 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
+- `crates/chorus-client-core/tests/it/layers.rs:96 EXEMPT ("moves", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:97 EXEMPT ("file_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:98 EXEMPT ("move_rules", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:99 EXEMPT ("check_move_rules", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:100 EXEMPT ("preview_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:101 EXEMPT ("apply_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:102 EXEMPT ("undo_move", "moving files is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:104 EXEMPT ("events", "the event socket, opened by the Connect client"),`
 
 </details>
 
@@ -435,7 +435,7 @@ None.
 - `Metadata::match_pass crates/chorus-services/src/metadata/matching.rs:292 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:239 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app/lists.rs:43 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:716 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:717 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:156 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:185 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:870 (CCN 16)`

@@ -99,8 +99,13 @@ jobs:
       - name: Desktop libraries
         timeout-minutes: 15
         run: |
-          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
-            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev file rpm
+          get() {
+            sudo timeout "$1" apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${@:2}" \
+              libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev file rpm
+          }
+          # The mirror may stall for a quarter of an hour; asked again it goes on where it was.
+          for _ in 1 2 3; do get 150 --download-only && break; done
+          get 400
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/rust-cache
         with:
@@ -123,7 +128,12 @@ jobs:
         # relative path points outside the repo (as apps/chorus/build.sh does for Android).
         run: |
           npm --prefix ../../web run build
-          cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\",\"build\":{\"beforeBuildCommand\":\"\"}}"
+          # The AppImage's tools are downloaded at the end: a site that is busy for a minute doesn't end the release.
+          for try in 1 2 3; do
+            cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\",\"build\":{\"beforeBuildCommand\":\"\"}}" && break
+            [ "$try" = 3 ] && exit 1
+            sleep 60
+          done
       - name: Collect
         run: |
           out="$RUNNER_TEMP/out"; mkdir -p "$out"

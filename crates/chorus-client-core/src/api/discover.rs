@@ -23,6 +23,11 @@ impl Api {
         self.get("api/discover/home").await
     }
 
+    /// The user's music as a map [G-486].
+    pub async fn taste_map(&self) -> Result<chorus_wire::taste_map::TasteMapDto, Failure> {
+        self.get("api/discover/map").await
+    }
+
     /// Each stream provider's state and the extractor's health (online only) [G-189].
     pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
         self.get("api/discover/providers").await

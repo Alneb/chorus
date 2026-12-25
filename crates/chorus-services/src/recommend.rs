@@ -104,7 +104,7 @@ area!(
 
 /// How much a relation counts: being in the same band says a little less about the music than the
 /// same people playing both. Each source has one kind of statement, so this only orders a list.
-const fn strength(r: Related) -> f64 {
+pub(crate) const fn strength(r: Related) -> f64 {
     match r {
         Related::Similar | Related::SharedSongs => 1.0,
         Related::Member | Related::MemberOf => 0.8,

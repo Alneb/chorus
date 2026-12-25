@@ -1400,6 +1400,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's music as a map: the artists they play as places, those the same people listen to near each other, with
+         *     the day's suggestions among them.
+         */
+        get: operations["taste_map"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/materialise": {
         parameters: {
             query?: never;
@@ -4022,7 +4042,7 @@ export interface paths {
         /** Turn the radio's controls. The songs after the next three follow at once. */
         put: operations["turn_radio"];
         /**
-         * Plan a radio around something, or without an `item` one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
+         * Plan a radio around something or among `artists`, or without either one of new music from every side of the caller's taste. Play its songs as a queue (`play_context` from a mix): from then on the server
          *     keeps songs coming, and those after the next three follow what is heard and skipped.
          */
         post: operations["start_radio"];
@@ -6072,6 +6092,7 @@ export interface components {
             /** @description Other people's copies have the very same sound (AccurateRip). */
             verified: boolean;
         };
+        /** @enum {string} */
         DiscSongState: "more" | "again" | "done";
         /** @description "Label": Quay, QUAY 01. */
         DiscogsFact: {
@@ -6742,6 +6763,18 @@ export interface components {
             by?: string | null;
             /** @description It is no longer there, or no longer public: the songs stay as they were. */
             gone: boolean;
+        };
+        /** @description An artist to try. */
+        FreshPlace: {
+            artist: components["schemas"]["DiscoverArtist"];
+            /** @description The artists of the map they are suggested for, the strongest reason first. */
+            because: string[];
+            /** Format: double */
+            radius: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
         };
         /** @description `GET /api/discover/album`. */
         FullAlbumDto: {
@@ -7646,6 +7679,33 @@ export interface components {
             /** Format: int64 */
             at_ms: number;
             text: string;
+        };
+        /** @description Artists who belong together. */
+        MapArea: {
+            /** @description Its most played artists, two at most: its name without a genre. */
+            artists: string[];
+            /** @description The genre that tells it from the others; `null` when none does. */
+            genre?: string | null;
+        };
+        /** @description Where an artist stands. The numbers are in the map's own unit; y grows downwards. */
+        MapPlace: {
+            /**
+             * Format: int32
+             * @description Its area, by its place in `areas`.
+             */
+            area: number;
+            artist: components["schemas"]["DiscoverArtist"];
+            /**
+             * Format: double
+             * @description Its size for all years together.
+             */
+            radius: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** @description The plays of each year that has any, the oldest first. */
+            years: components["schemas"]["YearPlays"][];
         };
         /** @description What one of the caller's own changes did (`GET /api/me/journal`). */
         MarkDto: {
@@ -8878,6 +8938,11 @@ export interface components {
             why: components["schemas"]["Reason"];
         };
         RadioStart: {
+            /**
+             * @description Instead of `item`, artists who belong together (an area of the map): it begins from some of them, others each
+             *     time.
+             */
+            artists?: components["schemas"]["ArtistUid"][];
             controls?: components["schemas"]["Controls"] | null;
             /** @description A song, album, artist, playlist or genre. Absent: new music, from every side of the caller's taste. */
             item?: string | null;
@@ -10732,6 +10797,19 @@ export interface components {
             /** Format: int32 */
             skipped: number;
         };
+        /** @description The artists the caller plays, as places: those the same people listen to stand near each other. */
+        TasteMapDto: {
+            areas: components["schemas"]["MapArea"][];
+            /** @description The day's artists to try, each beside the artist it is most suggested for. */
+            fresh?: components["schemas"]["FreshPlace"][];
+            /**
+             * Format: int64
+             * @description When the places were found; it is done once a day. `null`: not yet, and everything else is empty.
+             */
+            made_at?: number | null;
+            /** @description The most played first. */
+            places: components["schemas"]["MapPlace"][];
+        };
         /**
          * @description How a name is compared; case, accents and punctuation don't count.
          * @enum {string}
@@ -11087,6 +11165,12 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        YearPlays: {
+            /** Format: int32 */
+            plays: number;
+            /** Format: int32 */
+            year: number;
+        };
         /** @description Uploaded YouTube cookies. */
         YoutubeCookies: {
             /** @description `false`: YouTube no longer accepts them, and they aren't used. */
@@ -11279,6 +11363,7 @@ export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaFollowPlaylist = components['schemas']['FollowPlaylist'];
 export type SchemaFollowed = components['schemas']['Followed'];
+export type SchemaFreshPlace = components['schemas']['FreshPlace'];
 export type SchemaFullAlbumDto = components['schemas']['FullAlbumDto'];
 export type SchemaFullArtistDto = components['schemas']['FullArtistDto'];
 export type SchemaFullTrackDto = components['schemas']['FullTrackDto'];
@@ -11370,6 +11455,8 @@ export type SchemaLyricsOwnIn = components['schemas']['LyricsOwnIn'];
 export type SchemaLyricsSayIn = components['schemas']['LyricsSayIn'];
 export type SchemaLyricsSource = components['schemas']['LyricsSource'];
 export type SchemaLyricsWordDto = components['schemas']['LyricsWordDto'];
+export type SchemaMapArea = components['schemas']['MapArea'];
+export type SchemaMapPlace = components['schemas']['MapPlace'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
 export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
 export type SchemaMarkPage = components['schemas']['MarkPage'];
@@ -11642,6 +11729,7 @@ export type SchemaTargetUid = components['schemas']['TargetUid'];
 export type SchemaTasteArtist = components['schemas']['TasteArtist'];
 export type SchemaTasteDto = components['schemas']['TasteDto'];
 export type SchemaTasteGenre = components['schemas']['TasteGenre'];
+export type SchemaTasteMapDto = components['schemas']['TasteMapDto'];
 export type SchemaText = components['schemas']['Text'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTextProgressDto = components['schemas']['TextProgressDto'];
@@ -11679,6 +11767,7 @@ export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaYearDto = components['schemas']['YearDto'];
+export type SchemaYearPlays = components['schemas']['YearPlays'];
 export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -15587,6 +15676,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoverHome"];
+                };
+            };
+        };
+    };
+    taste_map: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteMapDto"];
                 };
             };
         };

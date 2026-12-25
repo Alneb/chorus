@@ -744,7 +744,10 @@ def history_and_statistics(p: Phone) -> None:
     p.see("Time of day")
     p.scroll_tap("Bands with the same members together")
     look(p, "statistics-families")
-    p.tap("Loved and rated")
+    p.tap("Your map")
+    time.sleep(3)
+    look(p, "your-map")
+    library_tab(p, "Loved and rated")
     time.sleep(3)
     look(p, "loved-and-rated")
 

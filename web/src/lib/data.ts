@@ -291,6 +291,8 @@ export const everything = async (): Promise<{ from: Schemas["ContextRef"]; track
   return { from: { kind: "library", whole: true }, tracks };
 };
 
+/** A radio among artists who belong together: it begins from some of them, others each time. */
+export const startRadioAmong = async (artists: Schemas["ArtistUid"][]): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { artists } }));
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
 /** Around `item`, or without one new music from every side of the taste. */
 export const startRadio = async (item?: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: item === undefined ? {} : { item } }));

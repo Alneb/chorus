@@ -210,6 +210,12 @@ pub struct Learned {
     pub hidden: Vec<HiddenThing>,
 }
 
+/// Where one of several stands in a draw: another place with another seed.
+const fn drawn_at(seed: u64, id: i64) -> u64 {
+    let n = (seed ^ id.cast_unsigned()).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    (n ^ (n >> 32)).wrapping_mul(0xd6e8_feb8_6659_fd93)
+}
+
 /// The map, shared by the server's parts.
 pub type Map = Arc<dyn MusicMap>;
 
@@ -253,6 +259,43 @@ impl Radio<'_> {
             return Ok((!tracks.is_empty()).then_some(Planned { of, controls, tracks }));
         };
         self.set_up(user, of, controls, begun, with.now).await.map(Some)
+    }
+
+    /// Plan a radio around artists who belong together, an area of the map: it begins from some of them, others each
+    /// time. `None`: none of them is in the library, or nothing near them is known.
+    pub async fn plan_among(
+        &self,
+        map: Option<&Map>,
+        user: UserId,
+        artists: &[Uuid],
+        controls: Option<Controls>,
+        with: Finder<'_>,
+    ) -> Result<Option<Planned>> {
+        if self.store.is_guest(user).await? {
+            return Err(ServiceError::NotFound("item"));
+        }
+        let seed = fresh_seed().0;
+        let named = self.store.named(artists).await?;
+        let mut among: Vec<(u64, Uuid, i64)> = named
+            .into_iter()
+            .filter_map(
+                |(uid, n)| if let Named::Artist(a) = n { Some((drawn_at(seed, a.raw()), uid, a.raw())) } else { None },
+            )
+            .collect();
+        among.sort_unstable();
+        among.truncate(STARTS as usize);
+        let Some(&(_, item, _)) = among.first() else { return Ok(None) };
+        let ids: Vec<i64> = among.iter().map(|a| a.2).collect();
+        let artists = self.store.radio_artists(&ids).await?;
+        let first_two: Vec<&str> = artists.iter().take(2).map(|a| a.name.as_str()).collect();
+        let name =
+            if artists.len() > 2 { format!("{} and more", first_two.join(", ")) } else { first_two.join(" and ") };
+        let start = Start { artists, must: HashSet::new(), seed };
+        let Some(here) = self.grown(map, user, &start, with).await? else { return Ok(None) };
+        let Some(first) = first_song(&here, seed) else { return Ok(None) };
+        let of = RadioOf { kind: RadioFrom::Artist, item, name };
+        let controls = controls.unwrap_or(self.kept(user).await?.controls()).checked();
+        self.set_up(user, of, controls, (start, here, first), with.now).await.map(Some)
     }
 
     /// Keep a radio that begins so as the planned one.

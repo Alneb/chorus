@@ -7,7 +7,7 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, fullAlbum, learn, must, playlist, profile, Refused, startRadio, type Track } from "../data";
+import { album, edition, fullAlbum, learn, must, playlist, profile, Refused, startRadio, startRadioAmong, type Track } from "../data";
 import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
 import { copyText } from "../copied";
@@ -320,7 +320,15 @@ async function playRadio(s: Subject): Promise<void> {
 
 /** A radio around a song, album, artist, playlist or genre, or without one of new music: the server keeps it going. */
 export async function playRadioAround(item?: string): Promise<void> {
-  const { of, tracks } = await startRadio(item);
+  begin(await startRadio(item));
+}
+
+/** A radio among artists who belong together, an area of the map. */
+export async function playRadioAmong(artists: Schemas["ArtistUid"][]): Promise<void> {
+  begin(await startRadioAmong(artists));
+}
+
+function begin({ of, tracks }: Schemas["RadioPlan"]): void {
   player.radio(tracks);
   notices.say(`Radio: ${of.name}`);
 }

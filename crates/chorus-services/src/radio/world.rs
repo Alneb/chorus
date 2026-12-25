@@ -41,8 +41,10 @@ const ALIKE: f64 = 0.5;
 const MORE_OF: f64 = 0.7;
 const LESS_OF: f64 = -0.9;
 
-/// What a song weighs that began another radio lately. It still comes where little else is near.
+/// What a song weighs that began another radio lately, once for each of them. It still comes where little else is near.
 const TIRED: f64 = 0.2;
+/// Radios it counts for at most.
+const TIRED_MOST: i32 = 4;
 
 /// What a world is made around.
 #[derive(Debug, Clone, Default)]
@@ -74,22 +76,32 @@ impl Here {
 
     /// These tracks and recordings don't play, nor another recording of the same song: the queue has them.
     pub(super) fn leave_out(&mut self, tracks: &HashSet<TrackUid>, recordings: &[i64]) {
-        self.weigh(tracks, recordings, 0.0);
-    }
-
-    /// These recordings began other radios lately: others that fit as well come before them.
-    pub(super) fn tire(&mut self, recordings: &[i64]) {
-        self.weigh(&HashSet::new(), recordings, TIRED);
-    }
-
-    /// Weigh these, and every other recording of the same songs, `by` this much.
-    fn weigh(&mut self, tracks: &HashSet<TrackUid>, recordings: &[i64], by: f64) {
         let recordings: HashSet<i64> = recordings.iter().copied().collect();
         let had = |(c, uid): &(MixCandidate, TrackUid)| tracks.contains(uid) || recordings.contains(&c.recording);
         let songs = &mut self.world.songs;
         let names: HashSet<u64> = songs.iter().zip(&self.songs).filter(|(_, c)| had(c)).map(|(s, _)| s.name).collect();
         for song in songs.iter_mut().filter(|s| names.contains(&s.name)) {
-            song.weight *= by;
+            song.weight = 0.0;
+        }
+    }
+
+    /// These recordings began other radios lately: others that fit as well come before them, the more so the more
+    /// radios one began.
+    pub(super) fn tire(&mut self, recordings: &[i64]) {
+        let mut times: HashMap<i64, i32> = HashMap::new();
+        for r in recordings {
+            *times.entry(*r).or_default() += 1;
+        }
+        let mut of: HashMap<u64, i32> = HashMap::new();
+        for (song, (c, _)) in self.world.songs.iter().zip(&self.songs) {
+            if let Some(n) = times.remove(&c.recording) {
+                *of.entry(song.name).or_default() += n;
+            }
+        }
+        for song in &mut self.world.songs {
+            if let Some(n) = of.get(&song.name) {
+                song.weight *= TIRED.powi((*n).min(TIRED_MOST));
+            }
         }
     }
 
@@ -535,6 +547,14 @@ mod tests {
         assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [TIRED, TIRED, 1.0]);
         here.leave_out(&HashSet::new(), &[3]);
         assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [TIRED, TIRED, 0.0]);
+        for s in &mut here.world.songs {
+            s.weight = 1.0;
+        }
+        // In two radios, once as its other recording; and in more than count.
+        here.tire(&[1, 2, 3, 3, 3, 3, 3, 3]);
+        let twice = TIRED.powi(2);
+        let most = TIRED.powi(TIRED_MOST);
+        assert_eq!(here.world.songs.iter().map(|s| s.weight).collect::<Vec<_>>(), [twice, twice, most]);
     }
 
     #[test]

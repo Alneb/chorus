@@ -38,7 +38,7 @@ Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.m
 [Manual edits](design/MANUAL-EDITS.md) · [Tags and files](design/TAGS-AND-RENAMER.md)
 
 **Playback and discovery:** [Connect](design/CONNECT.md) · [Shuffle](design/SHUFFLE.md) · [Which copy plays](design/COPY-RULES.md) ·
-[Reading ahead](design/READ-AHEAD.md) · [Discovery and streaming](design/DISCOVERY.md) · [Search](design/SEARCH.md) ·
+[Reading ahead](design/READ-AHEAD.md) · [Discovery and streaming](design/DISCOVERY.md) · [One's music as a map](design/TASTE-MAP.md) · [Search](design/SEARCH.md) ·
 [Lookups from clients](design/CLIENT-LOOKUPS.md) · [Radio](design/RADIO.md) · [Taste model](design/TASTE-MODEL.md) (planned)
 
 **Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Separate libraries](design/LIBRARIES.md) · [Settings](design/SETTINGS.md) ·

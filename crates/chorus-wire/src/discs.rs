@@ -130,11 +130,11 @@ pub struct DiscCopyBegun {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum DiscSongState {
-    /// The song goes on.
+    // The song goes on.
     More,
-    /// Nobody else's copy is like it: read it once more, from its beginning.
+    // Nobody else's copy is like it: read it once more, from its beginning.
     Again,
-    /// It is copied.
+    // It is copied.
     Done,
 }
 
