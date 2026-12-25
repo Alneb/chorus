@@ -43,6 +43,9 @@ def build(db: Path) -> None:
                   (i, uid(i)))
     for i in range(1, 3):
         c.execute("INSERT INTO recording (id, uuid, credit_id, created_at) VALUES (?, ?, 1, 0)", (i, uid(100 + i)))
+    c.execute("UPDATE recording SET owned = 1 WHERE id = 1")
+    c.execute("INSERT INTO lookup_cache (source, query_key, outcome, misses, looked_up_at) "
+              "VALUES ('musicbrainz', ?, 'not_found', 3, 0)", (f"recording:{uid(101)}:",))
     claim = ("INSERT INTO claim (release_id, recording_id, field, value, source, file_id, record_id, observed_at, "
              "superseded_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)")
     rows = [
@@ -126,6 +129,13 @@ class Report(unittest.TestCase):
         self.assertEqual(line(self.out, "0.95–0.99")[1], "1")
         lifted = line(self.out, "musicbrainz barcode")
         self.assertEqual(lifted[2], "1", "the undone lift is not counted")
+
+    def test_what_isnt_linked_tells_the_librarys_own_apart(self) -> None:
+        # Song 1 is a file's and was looked for in vain; song 2 was only streamed, and nobody asked yet.
+        own = line(self.out, "recording owned")
+        self.assertEqual(own[2:], ["1", "0.0%", "1", "1", "0", "0", "0"])
+        self.assertEqual(line(self.out, "recording seen")[2:], ["1", "0.0%", "0", "0", "0", "0", "1"])
+        self.assertEqual(line(self.out, "owned")[1:4], ["1", "100.0%", "0.0%"], "it has an ISRC, the catalogue not")
 
     def test_holdout(self) -> None:
         labels = Path(self.tmp.name) / "labels.csv"
