@@ -23,6 +23,16 @@ const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
 const KODE9: &str = "22222222-2222-4222-8222-222222222222";
 const SPACEAPE: &str = "33333333-3333-4333-8333-333333333333";
 
+fn similar(to: &str, name: &str, share: Share) -> RelatedRecord {
+    RelatedRecord {
+        relation: Related::Similar,
+        reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, to).unwrap(),
+        name: name.into(),
+        credited_as: None,
+        share,
+    }
+}
+
 #[tokio::test]
 async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     let (store, dir) = store().await;
@@ -45,22 +55,12 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
         let l = NewListen { user, at, text, origin: ListenOrigin::External { client }, recording: Some(recording) };
         tx.insert_listen(&l, None, None).await.unwrap();
     }
-    let near = |relation, to: &str, name: &str, share| RelatedRecord {
-        relation,
-        reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, to).unwrap(),
-        name: name.into(),
-        credited_as: None,
-        share,
-    };
     tx.put_record(&Record {
         reference: RecordRef::new(Source::ListenBrainz, RecordKind::Artist, BURIAL).unwrap(),
         facts: Facts::default(),
         tracks: vec![],
         stated: vec![],
-        related: vec![
-            near(Related::Similar, KODE9, "Kode9", Share::FULL),
-            near(Related::Similar, SPACEAPE, "The Spaceape", Share::of(1, 2)),
-        ],
+        related: vec![similar(KODE9, "Kode9", Share::FULL), similar(SPACEAPE, "The Spaceape", Share::of(1, 2))],
         payload: "[]".into(),
     })
     .await

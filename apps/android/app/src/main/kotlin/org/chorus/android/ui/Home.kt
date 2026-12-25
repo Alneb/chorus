@@ -262,11 +262,15 @@ private fun MonthHead() {
   }
 }
 
+/** It plays by itself and goes on as a radio around it. Without the server there is none: then the others follow. */
 @Composable
 private fun OftenLine(often: Often, at: Int) {
   val model = LocalModel.current
+  val away = LocalAway.current
   val song = often.song
-  SongLine(song, playingSong() == song.id, { model.play(Place.Month, At(at.toUInt(), song.id), false) }, said = plays(often.plays))
+  SongLine(song, playingSong() == song.id, {
+    if (away) model.play(Place.Month, At(at.toUInt(), song.id)) else model.play(Place.Song(song.id))
+  }, said = plays(often.plays))
 }
 
 @Composable

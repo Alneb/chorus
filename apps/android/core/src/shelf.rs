@@ -423,7 +423,7 @@ impl Shelf {
             Place::Here => (ContextRef::Tracks, self.here_tracks()),
             Place::Loved => (ContextRef::Liked, self.loved_tracks()),
             // Its order is what it is about: played as it comes.
-            Place::Month => (ContextRef::Mix, self.heard.songs.iter().map(|h| h.track.id).collect()),
+            Place::Month => (ContextRef::Tracks, self.heard.songs.iter().map(|h| h.track.id).collect()),
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
             Place::Picked { ids } => (ContextRef::Tracks, ids.iter().filter_map(|id| id.parse().ok()).collect()),
             Place::Genre { .. } | Place::Composer { .. } | Place::Series { .. } => {

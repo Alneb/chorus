@@ -79,7 +79,7 @@
   <Load extra on={changes.history} load={monthsSongs}>
     {#snippet children(songs)}
       {#if songs.length > 0}
-        <MostPlayed title="Most played this month" {songs} />
+        <MostPlayed title="Most played this month" {songs} alone />
       {/if}
     {/snippet}
   </Load>

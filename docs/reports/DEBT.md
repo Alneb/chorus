@@ -338,8 +338,8 @@ None.
 - `crates/chorus-api/src/sinks.rs:192-197 = crates/chorus-api/src/sinks.rs:205-210 (6 lines)`
 - `crates/chorus-api/src/status.rs:319-324 = crates/chorus-api/src/status.rs:333-338 (6 lines)`
 - `crates/chorus-api/src/status.rs:324-329 = crates/chorus-api/src/status.rs:338-343 (6 lines)`
-- `crates/chorus-api/src/whole.rs:241-246 = crates/chorus-api/src/whole.rs:256-261 (6 lines)`
-- `crates/chorus-api/src/whole.rs:246-251 = crates/chorus-api/src/whole.rs:261-266 (6 lines)`
+- `crates/chorus-api/src/whole.rs:242-247 = crates/chorus-api/src/whole.rs:257-262 (6 lines)`
+- `crates/chorus-api/src/whole.rs:247-252 = crates/chorus-api/src/whole.rs:262-267 (6 lines)`
 - `crates/chorus-client-core/src/mirror/doc.rs:4-9 = crates/chorus-client-core/src/reads.rs:16-21 (6 lines)`
 - `crates/chorus-domain/src/id.rs:131-136 = crates/chorus-domain/src/id.rs:242-247 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`

@@ -41,6 +41,8 @@ weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at rando
 seed and the place in it, so choosing again changes nothing by itself. The radio keeps the artists it began around, so
 changing or deleting the playlist it came from doesn't move it.
 
+- **Another one each time:** the songs the last six radios began with weigh a fifth at the start of the next, so two
+  radios from one song, or from songs near each other, don't begin alike.
 - **The start's artist comes back** after three to six other songs, at random; later when the radio may wander far.
 - **A song comes once**, whatever its recordings: a live take, a remaster or an upload named "Artist · Song" isn't another song.
   Nor does one come that the listener added, or that the queue had before the radio went on from it.
