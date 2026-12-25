@@ -11,7 +11,7 @@ use sqlx::sqlite::SqliteRow;
 
 use crate::data_file::{DataFile, Kind};
 
-const KIND: Kind = Kind { name: "song file", version: "1" };
+const KIND: Kind = Kind { name: "song file", version: "1", at_once: 2 };
 const AT_ONCE: i64 = 20_000;
 const OF_ARTISTS: &str = "SELECT s.id, s.artist, a.mbid, s.mbid, s.title, s.credit, s.unit, s.v
     FROM json_each(?) j JOIN artist a ON a.mbid = j.value JOIN song s ON s.artist = a.id ORDER BY s.id";

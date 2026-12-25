@@ -21,6 +21,8 @@ pub(crate) struct Kind {
     /// As messages name it: "map file".
     pub name: &'static str,
     pub version: &'static str,
+    /// How many reads go on at the same time.
+    pub at_once: u32,
 }
 
 #[derive(Debug)]
@@ -51,9 +53,9 @@ impl Kind {
 
     async fn read(self, path: &Path) -> Result<SqlitePool, SourceError> {
         let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
-        // Opened once and kept: opened again later, it would be whatever file lies there by then.
-        // More than two as the map is read in parts at the same time.
-        let pool = SqlitePoolOptions::new().min_connections(2).max_connections(6).idle_timeout(None).max_lifetime(None);
+        // All opened now and kept: one opened later would read whatever file lies there by then.
+        let pool = SqlitePoolOptions::new().min_connections(self.at_once).max_connections(self.at_once);
+        let pool = pool.idle_timeout(None).max_lifetime(None);
         let db = pool.connect_with(options).await.map_err(|e| self.failed(&e))?;
         let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
             .fetch_all(&db)

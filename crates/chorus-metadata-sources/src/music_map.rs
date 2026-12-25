@@ -20,7 +20,7 @@ type ArtistRow = (i64, Option<String>, String, String, String, String);
 /// Artists, songs by their artist, and pairs with how near they are.
 type Told = (Vec<ArtistRow>, Vec<(i64, String)>, Vec<(i64, i64, f64)>);
 
-const KIND: Kind = Kind { name: "map file", version: "1" };
+const KIND: Kind = Kind { name: "map file", version: "1", at_once: 6 };
 /// Artists nearest to the start that lead to others, and how many each leads to.
 const LEADING: i64 = 25;
 const LED_TO: i64 = 25;

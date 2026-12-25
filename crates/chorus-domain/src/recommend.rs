@@ -183,9 +183,9 @@ pub fn sides<K: Copy + Eq + Hash>(favourites: &[K], near: impl Fn(K, K) -> bool)
 
 /// Where a radio through the whole taste begins: `most` favourites, one of each side ([`sides`]) before a second of any.
 /// The stronger ones come more often, and another `seed` draws others.
-pub fn corners<K: Copy + Eq + Hash>(
+pub fn corners<K: Copy + Eq + Hash, S: BuildHasher>(
     favourites: &[(K, f64)],
-    side: &HashMap<K, K>,
+    side: &HashMap<K, K, S>,
     seed: u64,
     id: impl Fn(K) -> i64,
     most: usize,
@@ -378,7 +378,7 @@ mod tests {
             firsts.insert(from[0]);
         }
         assert!(firsts.len() > 4, "it begins elsewhere another time: {firsts:?}");
-        assert!(corners(&[], &side, 1, |k: i64| k, 4).is_empty());
+        assert_eq!(corners(&[], &side, 1, |k: i64| k, 4), []);
     }
 
     #[test]
