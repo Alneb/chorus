@@ -654,6 +654,8 @@ pub struct Now {
     /// A picture file of this app.
     pub cover: Option<String>,
     pub state: State,
+    /// Playing, but its sound isn't here yet: the position stands still.
+    pub waiting: bool,
     pub position_ms: u64,
     /// In percent: how fast it moves while playing.
     pub speed: u16,
@@ -676,6 +678,7 @@ impl From<&now::Now> for Now {
                 now::State::Paused => State::Paused,
                 now::State::Playing => State::Playing,
             },
+            waiting: now.waiting,
             position_ms: now.position_ms,
             speed: now.speed.percent(),
             volume: now.volume,
