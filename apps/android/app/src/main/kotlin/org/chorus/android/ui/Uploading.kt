@@ -4,7 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
@@ -18,7 +18,9 @@ import org.chorus.android.Sending
 import org.chorus.android.Way
 
 /** What songs and archives of them may be called by the apps that lend them; lyrics are text or nothing known. */
-private val KINDS = arrayOf("audio/*", "application/ogg", "application/x-flac", "application/octet-stream", "application/zip", "application/x-zip-compressed", "text/*")
+private val KINDS = arrayOf(
+  "audio/*", "application/ogg", "application/x-flac", "application/octet-stream", "application/zip", "application/x-zip-compressed", "text/*",
+)
 
 /** This phone's own music, sent into the person's library: how to choose it, and how far it is. */
 @Composable
@@ -26,6 +28,7 @@ fun Uploading() {
   val model = LocalModel.current
   val all by model.uploads.all.collectAsStateWithLifecycle()
   val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) model.uploads.add(it) }
+  val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) model.uploads.addFolder(it) }
   val going = all.any { it.going }
   val failed = all.filter { it.way == Way.FAILED }
   AskToNotify(going)
@@ -41,9 +44,12 @@ fun Uploading() {
       Text(s.why.orEmpty().replaceFirstChar { it.uppercase() }, style = Type.small, color = LocalColours.current.soft)
     }
     if (failed.size > SHOWN) Text("and ${failed.size - SHOWN} more", style = Type.small, color = LocalColours.current.soft)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       if (going) Quiet("Stop uploading") { model.uploads.stop() }
-      else Quiet("Upload music") { choose.launch(KINDS) }
+      else {
+        Quiet("Upload music") { choose.launch(KINDS) }
+        Quiet("Upload a folder") { folder.launch(null) }
+      }
       if (failed.isNotEmpty()) Quiet("Try again") { model.uploads.again() }
       if (!going && all.isNotEmpty()) Quiet("Clear") { model.uploads.clear() }
     }

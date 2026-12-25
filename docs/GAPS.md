@@ -155,7 +155,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-402 | missing | M12 | F | There is no Flatpak repository, so the Flatpak package does not update itself. | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | The desktop app is not on Flathub. | [APP](design/APP.md) |
 | G-485 | partial | M12 | F | The desktop app plays the CD in the computer's own drive and copies it to the server. Not tried with a real drive yet. | [ROADMAP](ROADMAP.md) |
-| G-486 | partial | M12 | F | Music is uploaded into one's library in every app. ZIP archives are opened by the web and the phone. The phone takes no folders, sends a cover only out of a ZIP, and forgets what waits when its process ends. | [DISCOVERY](design/DISCOVERY.md) |
+| G-486 | partial | M12 | F | Music is uploaded into one's library in every app. ZIP archives are opened by the web and the phone. The phone forgets what waits when its process ends. | [DISCOVERY](design/DISCOVERY.md) |
 | G-404 | missing | M12 | F | The desktop app is built for x86-64 only; an ARM build is not planned. | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Changing from the `.deb` or `.rpm` package to the Flatpak does not carry over the sign-in and the offline music. | [APP](design/APP.md) |
 | G-442 | partial | M1 | F | Guest accounts need more testing in the desktop and Android apps. | [GUESTS](design/GUESTS.md) |

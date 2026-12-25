@@ -57,7 +57,7 @@ fun songsAmong(names: List<String>): List<Pair<Int, List<Int>>> {
   return songs.sortedBy { names[it] }.map { s -> s to beside.filter { stem(names[it]) == stem(names[s]) } }
 }
 
-/** The same for a folder of an archive, which is one album: its first song also takes the rip's log and the cover. */
+/** The same for a folder, which is one album: its first song also takes the rip's log and the cover. */
 fun albumAmong(names: List<String>): List<Pair<Int, List<Int>>> {
   val pictures = names.indices.filter { kindOf(names[it]) == Kind.PICTURE }
   val cover = COVERS.firstNotNullOfOrNull { c -> pictures.find { stem(names[it]) == c } } ?: pictures.singleOrNull()
@@ -66,6 +66,12 @@ fun albumAmong(names: List<String>): List<Pair<Int, List<Int>>> {
   val (first, own) = songs.firstOrNull() ?: return emptyList()
   val logs = rest.filter { endingOf(names[it]) == "log" && it !in songs.flatMap { s -> s.second } }
   return listOf(first to own + logs + listOfNotNull(cover)) + songs.drop(1)
+}
+
+/** The songs of one folder, each with what goes beside it. What is of no use to a library is left out. */
+private fun albumOf(folder: List<Handed>): List<Pair<Handed, List<Handed>>> {
+  val files = folder.filter { kindOf(it.name) != null }
+  return albumAmong(files.map { it.name }).map { (song, beside) -> files[song] to beside.map { files[it] } }
 }
 
 /** This phone's own music, sent one after another while the process lives; [UploadJob] keeps it alive. */
@@ -85,6 +91,23 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     scope.launch(Dispatchers.IO) {
       val (archives, files) = uris.mapNotNull { context.contentResolver.handed(it) }.partition { endingOf(it.name) == "zip" }
       if (files.isNotEmpty() || archives.isEmpty()) put(songsAmong(files.map { it.name }).map { (song, beside) -> files[song] to beside.map { files[it] } })
+      for (archive in archives) open(archive)
+    }
+  }
+
+  /** Send the music of a folder chosen here, with all the folders in it: each is an album. */
+  fun addFolder(tree: Uri) {
+    scope.launch(Dispatchers.IO) {
+      say("Reading the folder…")
+      val folders = try {
+        context.contentResolver.folders(tree)
+      } catch (e: RuntimeException) {
+        // A provider of files is another app, which throws what it likes.
+        note("a folder can't be read: $e")
+        return@launch say("This phone can’t read that folder.")
+      }
+      val (archives, files) = folders.flatten().partition { endingOf(it.name) == "zip" }
+      if (files.isNotEmpty() || archives.isEmpty()) put(folders.flatMap { albumOf(it) })
       for (archive in archives) open(archive)
     }
   }
@@ -109,10 +132,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     try {
       val from = context.contentResolver.openInputStream(archive.uri) ?: return say("This phone can’t read ${archive.name}.")
       val albums = unzipped(from, folder).filter { it.file.length() > 0 }.groupBy { it.folder }.values
-      put(albums.flatMap { files ->
-        val handed = files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }
-        albumAmong(files.map { it.name }).map { (song, beside) -> handed[song] to beside.map { handed[it] } }
-      })
+      put(albums.flatMap { files -> albumOf(files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }) })
     } catch (_: NoRoom) {
       say("There is no room on this phone to unpack ${archive.name}.")
     } catch (e: IOException) {
