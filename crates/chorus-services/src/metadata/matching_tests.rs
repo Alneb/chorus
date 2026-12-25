@@ -42,6 +42,8 @@ struct Scripted {
     called: Option<&'static str>,
     /// The search finds the album by its artist's id only.
     by_artist_id: bool,
+    /// The search finds the album by its title only.
+    by_title: bool,
     /// The question by our tracks' ids finds this many collections, never the album.
     collections: u32,
     /// The album goes by another name there, and only this barcode finds it.
@@ -152,6 +154,9 @@ impl MetadataSource for Scripted {
         if self.by_artist_id && q.facts.artist_mbids != [A] {
             return Ok(vec![]);
         }
+        if self.by_title && !(q.facts.artists.is_empty() && q.facts.title.is_some()) {
+            return Ok(vec![]);
+        }
         if self.collections > 0 && !q.tracks.is_empty() {
             let id = |n| format!("55555555-5555-4555-8555-{n:012}");
             return Ok((0..self.collections).map(|n| self.collection(&id(n))).collect());
@@ -162,7 +167,7 @@ impl MetadataSource for Scripted {
         self.answer()?;
         self.together.fetch_add(1, Ordering::Relaxed);
         let coded = asked.iter().any(|q| q.facts.barcode.as_deref() == self.barcode);
-        if self.by_artist_id || !coded {
+        if self.by_artist_id || self.by_title || !coded {
             return Ok(Some(vec![]));
         }
         Ok(Some(vec![Record { tracks: vec![], ..self.album() }]))
@@ -365,6 +370,47 @@ async fn an_album_is_found_by_an_artist_of_another_name_there() {
         assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{called}: {r:?}");
         let kept = store.lookup_is_kept(Source::MusicBrainz, "called:burial").await.unwrap();
         assert_eq!(kept, linked == 0, "{called}: only a name nobody has is remembered");
+    }
+}
+
+/// A soundtrack whose songs and artist have other names there: found by its title, known by its songs' lengths.
+#[tokio::test]
+async fn an_album_of_other_names_is_found_by_its_title_and_lengths() {
+    const OURS: [(&str, u64); 6] =
+        [("One", 200), ("Two", 310), ("Three", 95), ("Four", 241), ("Five", 180), ("Six", 402)];
+    let theirs = ["一", "二", "三", "四", "五", "六"];
+    for (songs, linked) in [(6, 1), (5, 0)] {
+        let (store, _dir) = store().await;
+        for (n, (title, secs)) in (1u32..).zip(&OURS[..songs]) {
+            let mut f = file(&format!("Sync/U/{n}.opus"), title, n, Codec::Opus);
+            f.duration = Some(DurationMs(secs * 1_000));
+            add_file(&store, &f).await;
+        }
+        let tracks = theirs.into_iter().zip(OURS).take(songs).map(|(t, (_, secs))| (t, secs * 1_000 + 400)).collect();
+        let source = Arc::new(Scripted { tracks, of_another: true, by_title: true, ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source]);
+        let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{songs} songs: {r:?}");
+        let song = store.source_links(EntityKind::Recording, 1).await.unwrap();
+        let id = (linked == 1).then(|| song_id(1));
+        assert_eq!(song.first().map(|l| l.link.record.external_id()), id.as_deref(), "{songs} songs");
+        assert!(store.source_links(EntityKind::Artist, 1).await.unwrap().is_empty(), "that is somebody else's name");
+    }
+}
+
+/// An album some of whose songs weren't found is asked about once more when the question got better; one that has all
+/// its songs isn't.
+#[tokio::test]
+async fn an_album_without_some_song_is_asked_about_anew() {
+    for (raver, due) in [(202_000, 0), (240_000, 1)] {
+        let (metadata, _source, store, _dir) =
+            setup(vec![("Archangel", 200_500), ("Near Dark", 199_000), ("Raver", raver)]).await;
+        assert_eq!(metadata.match_pass(Source::MusicBrainz, 10).await.unwrap().linked, 1);
+        let mut tx = store.write().await.unwrap();
+        tx.ask_anew(Source::MusicBrainz, "way:next").await.unwrap();
+        tx.commit().await.unwrap();
+        let albums = store.releases_to_ask(Source::MusicBrainz, crate::scrobble::now(), 9).await.unwrap();
+        assert_eq!(albums.len(), due, "a song of {raver} ms");
     }
 }
 
