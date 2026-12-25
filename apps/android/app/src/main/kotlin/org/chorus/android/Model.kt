@@ -424,6 +424,16 @@ class Model(private val context: Context) : Listener {
     _player.value = Heard(player, SystemClock.elapsedRealtime())
   }
 
+  /** The app is on the screen. */
+  @Volatile private var open = false
+
+  /** It came to the screen, or left it. */
+  fun looked(at: Boolean) {
+    open = at
+    if (at) core.awake()
+    if (at && status.value.left > 0u) KeepJob.ask(context, open = true)
+  }
+
   override fun status(status: Status) {
     val before = _status.value
     _status.value = status
@@ -432,7 +442,7 @@ class Model(private val context: Context) : Listener {
       where.value = away ?: chosen.value
       scope.launch { readPart() }
     }
-    if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
+    if (before.left == 0u && status.left > 0u) KeepJob.ask(context, open)
     val what = awaited
     if (what != null && before.left > 0u && status.left == 0u) {
       awaited = null

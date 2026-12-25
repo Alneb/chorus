@@ -119,7 +119,8 @@ The screens are the same without the server. A line says so, and songs that aren
 has a filter, "On this phone", which is chosen by itself while the server is away.
 
 You keep albums, artists, playlists, songs or your loved songs on the phone. Downloads run as an Android job on any
-network, with a notification, and go on after the app is closed. The Downloads screen lists each thing kept with its
+network, with a notification, and go on after the app is closed; without the server Android tries again, later each time,
+and at once when the app is opened. The Downloads screen lists each thing kept with its
 progress and size, what failed and why, the free space, and the limit for songs that are kept by themselves.
 
 What is kept, in which quality and for how long is the core's: see [MIRROR](MIRROR.md#using-chorus-offline).

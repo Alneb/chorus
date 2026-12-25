@@ -37,9 +37,13 @@ class MainActivity : ComponentActivity() {
     }
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
-        model.core.awake()
-        // While another device plays, the volume buttons are its own here too.
-        PlaybackService.token.collect { token -> mediaController = token?.let { MediaController(this@MainActivity, it) } }
+        model.looked(at = true)
+        try {
+          // While another device plays, the volume buttons are its own here too.
+          PlaybackService.token.collect { token -> mediaController = token?.let { MediaController(this@MainActivity, it) } }
+        } finally {
+          model.looked(at = false)
+        }
       }
     }
   }
