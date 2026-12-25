@@ -73,7 +73,8 @@ impl Store {
     /// Releases `source` was never asked about, or whose miss is due again: those whose tags
     /// carry an MBID first (sure answers, one request each). A MusicBrainz question still open from
     /// an older rule set is asked again before anything else: better rules may decide it. So is a release whose edition
-    /// a person has told since: its album and its songs follow from that record.
+    /// a person has told since: its album and its songs follow from that record. One missed while its artist wasn't
+    /// known there is due once the artist is.
     pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
         self.releases_due(source, now, limit, None).await
     }
@@ -95,29 +96,29 @@ impl Store {
         limit: u32,
         only: Option<i64>,
     ) -> Result<Vec<ReleaseToAsk>> {
-        let (source, limit) = (source.as_str(), i64::from(limit));
-        let rows = sqlx::query!(
-            r#"SELECT q.id AS "id!: i64", q.key AS "key!: String" FROM (
-                 SELECT r.id, r.mbid,
+        let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT q.id, q.key FROM (
+                 SELECT r.id, r.mbid, r.credit_id,
                    ?1 = 'musicbrainz' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'match_mb' AND i.state = 'open'
                      AND i.scorer IS NOT ?5 AND i.subjects = json_array(r.uuid)) AS stale,
                    'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
                  FROM release r JOIN track t ON t.release_id = r.id
                  WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
-               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale
+               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale OR {}
                   OR EXISTS (SELECT 1 FROM source_link l WHERE l.release_id = q.id AND l.source = ?1 AND l.state = 'linked'
                                AND l.method = 'user' AND l.decided_at >= c.looked_up_at)
-               ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"#,
-            source,
-            now.0,
-            limit,
-            only,
-            chorus_metadata::rules::RULE_SET
-        )
+               ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3",
+            crate::learnt_ids::artist_known_since()
+        )))
+        .bind(source.as_str())
+        .bind(now.0)
+        .bind(i64::from(limit))
+        .bind(only)
+        .bind(chorus_metadata::rules::RULE_SET)
         .fetch_all(self.reader())
         .await?;
-        Ok(rows.into_iter().map(|r| ReleaseToAsk { release: r.id, key: r.key }).collect())
+        Ok(rows.into_iter().map(|(release, key)| ReleaseToAsk { release, key }).collect())
     }
 
     /// The releases an artist of this name is credited on: those in sight first, then owned ones.
@@ -251,12 +252,13 @@ impl Store {
     ) -> Result<Vec<RecordingToAsk>> {
         let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT q.id, q.key
-               FROM (SELECT id, owned, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
+               FROM (SELECT id, owned, credit_id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
                      WHERE r.hidden = 0 {only}) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
-              WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR {}
+              WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR {} OR {}
               ORDER BY {order} LIMIT ?3",
-            crate::learnt_ids::told_since()
+            crate::learnt_ids::told_since(),
+            crate::learnt_ids::artist_known_since()
         )))
         .bind(source.as_str())
         .bind(now.0)

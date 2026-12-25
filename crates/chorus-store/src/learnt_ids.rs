@@ -71,6 +71,16 @@ pub(crate) fn told_since() -> String {
     )
 }
 
+/// Whether an artist of `q`, an album or a song that the source `?1` didn't have when it was asked (`c`), has got their
+/// id there since. By that it finds what it didn't by a name it writes otherwise, in another script above all.
+/// `CROSS JOIN` and `+`: from the album's few artists to their links, not through every artist linked there.
+pub(crate) fn artist_known_since() -> &'static str {
+    "(c.outcome = 'not_found' AND EXISTS (
+        SELECT 1 FROM artist_credit_part p CROSS JOIN source_link l ON l.artist_id = p.artist_id
+         WHERE p.credit_id = q.credit_id AND +l.source = ?1 AND l.kind = 'artist' AND l.state = 'linked'
+           AND l.decided_at > c.looked_up_at))"
+}
+
 impl WriteTx {
     /// The reason a song was linked to `record` is gone. Nobody said that they differ: nothing is refused, and the
     /// song is asked about again like any that wasn't found.
@@ -363,6 +373,45 @@ mod tests {
         assert!(
             store.lookup_is_kept(mb, way).await.unwrap() && store.lookup_is_kept(mb, "called:burial").await.unwrap()
         );
+    }
+
+    /// Missed by a name written otherwise there, an artist's albums and songs are asked about once more by the id.
+    #[tokio::test]
+    async fn an_artist_known_since_makes_their_albums_and_songs_due() {
+        let (store, _dir) = store().await;
+        let song = found(&store, "soundcloud:1", "Archangel", None).await.recording.raw();
+        let (mb, now) = (Source::MusicBrainz, crate::now());
+        let due = async || {
+            let albums = store.releases_to_ask(mb, now, 9).await.unwrap();
+            let songs = store.songs_to_match(mb, now, 9).await.unwrap();
+            albums.into_iter().map(|a| a.key).chain(songs.into_iter().map(|s| s.key)).collect::<Vec<_>>()
+        };
+        let miss = async || {
+            let mut tx = store.write().await.unwrap();
+            for key in due().await {
+                tx.put_lookup(mb, &key, LookupAnswer::NotFound).await.unwrap();
+            }
+            tx.commit().await.unwrap();
+        };
+        let all = due().await;
+        assert_eq!(all.len(), 2, "the album and its song");
+        miss().await;
+        assert_eq!(due().await, [""; 0]);
+
+        let artist = store.credited_on(song).await.unwrap()[0].0;
+        let record = RecordRef::new(mb, RecordKind::Artist, "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6").unwrap();
+        let (entity, method) = (EntityKind::Artist, LinkMethod::Text);
+        let link = SourceLink { entity, id: artist, record, method, confidence: 0.9 };
+        let why = Decision { actor: Actor::Auto, evidence: vec![], confidence: None, scorer: None, features: None };
+        let mut tx = store.write().await.unwrap();
+        sqlx::query("UPDATE lookup_cache SET looked_up_at = looked_up_at - 1").execute(tx.conn()).await.unwrap();
+        tx.link_source((entity, artist), &[link], &why).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(due().await, all);
+
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        miss().await;
+        assert_eq!(due().await, [""; 0], "once");
     }
 
     /// For each of thousands of songs asked in vain: none of the parts may read a whole table.
