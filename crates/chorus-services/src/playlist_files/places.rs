@@ -273,13 +273,13 @@ mod tests {
     /// Everybody's files are in the first folder of their own library; a guest's are nowhere.
     #[tokio::test]
     async fn the_files_of_a_playlist_are_in_its_owners_own_library() {
-        let (store, _d) = chorus_store::testutil::store().await;
+        let (store, d) = chorus_store::testutil::store().await;
+        let owners = d.path().to_str().unwrap();
         let mut tx = store.write().await.unwrap();
         let name = |n: &str| chorus_domain::user::UserName::parse(n).unwrap();
         tx.create_user(&name("owner"), true).await.unwrap();
         let ana = tx.new_account(&name("ana"), false).await.unwrap();
         let visitor = tx.new_account(&name("visitor"), false).await.unwrap();
-        tx.add_library_dir("/libraries/owner", "music").await.unwrap();
         tx.commit().await.unwrap();
         let before = Places::load(&store, None).await.unwrap().unwrap();
         assert!(before.writes("owner/a.m3u8") && !before.writes("ana/a.m3u8"), "her library has no folder yet");
@@ -291,14 +291,14 @@ mod tests {
         let p = Places::load(&store, None).await.unwrap().unwrap();
         assert!(before.moved_in(&p) && !p.moved_in(&p));
         for (file, at) in [
-            ("owner/a.m3u8", "/libraries/owner/Playlists/owner/a.m3u8"),
-            ("ana/Moods/a.m3u8", "/libraries/ana/Playlists/ana/Moods/a.m3u8"),
+            ("owner/a.m3u8", format!("{owners}/Playlists/owner/a.m3u8")),
+            ("ana/Moods/a.m3u8", "/libraries/ana/Playlists/ana/Moods/a.m3u8".to_owned()),
         ] {
-            assert_eq!(p.playlist_file(file), Path::new(at));
-            assert_eq!(p.stored(Path::new(at)), FileLocation::PlaylistDir(file.into()));
+            assert_eq!(p.playlist_file(file), Path::new(&at));
+            assert_eq!(p.stored(Path::new(&at)), FileLocation::PlaylistDir(file.into()));
         }
         assert!(!p.writes("visitor/a.m3u8"));
-        let hers = p.stored(Path::new("/libraries/owner/Playlists/ana/a.m3u8"));
+        let hers = p.stored(&Path::new(owners).join("Playlists/ana/a.m3u8"));
         assert!(!hers.is_mirror(), "{hers}: a file of that name in another library isn't chorus' own");
 
         let one = Places::load(&store, Some("/lists")).await.unwrap().unwrap();
