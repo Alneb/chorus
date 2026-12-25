@@ -51,12 +51,17 @@ impl Discover {
     /// [`Self::identify`], and when that isn't sure, the song's row on the album `hints` name.
     pub(crate) async fn identify_on_album(&self, store: &Store, hints: &EntryHints, at: OnAlbum) -> Result<Identified> {
         let found = self.identify(store, hints).await?;
-        Ok(match found {
+        Ok(self.or_on_album(found, hints, at).await)
+    }
+
+    /// `found`, and when that isn't sure, the song's row on the album `hints` name.
+    pub(crate) async fn or_on_album(&self, found: Identified, hints: &EntryHints, at: OnAlbum) -> Identified {
+        match found {
             Identified::Unsure { .. } | Identified::NotFound(NotFound::NoResult | NotFound::Partly) => {
                 self.row_of_album(hints, at).await.map_or(found, |hit| Identified::Sure(Box::new(hit)))
             }
             found => found,
-        })
+        }
     }
 
     /// The row of a provider's album that is the song `hints` describe.

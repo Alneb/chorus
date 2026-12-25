@@ -319,7 +319,8 @@ A listen may be of a song that is not here as a file. A background task looks su
 most played first, 12 an hour. A song that is loved by its text only (Last.fm's loves, brought over) and was never
 listened to is looked up too, before the others and in half of a pass at most. The love goes to the song that is found.
 
-- **A sure result** gets its place in the library as a streamed song, and the text is linked.
+- **A sure result** gets its place in the library as a streamed song, and the text is linked. A song no search is sure of is
+  looked for on the album the listen names: it must have the same title there, or the same place, and the same length.
 - **Without one, the best guess is kept.** The history shows it with a question mark and can play it. A guess is not a
   link: statistics and services ignore it until a person confirms it.
 - A text is looked up again after two months, or after a day when a provider did not answer.

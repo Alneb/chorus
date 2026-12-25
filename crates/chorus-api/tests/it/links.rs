@@ -226,3 +226,49 @@ async fn a_loved_song_the_library_lacks_is_found_and_stays_loved() {
     let song = store.link_of(user, &text.key()).await.unwrap().unwrap().recording;
     assert_eq!(store.feeling_about(user, song).await.unwrap(), Some(chorus_domain::like::Feeling::Love));
 }
+
+/// The services list the song on its album alone; what was heard says which album, and how long it was.
+#[tokio::test]
+async fn a_listened_song_no_search_finds_is_found_on_its_album() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    register_device(&store, user, "pano", DeviceKind::Scrobbler).await.unwrap();
+    let client = store.devices().await.unwrap()[0].id;
+    let heard = [("Raver", 311, "Untrue"), ("Archangel", 311, "Untrue"), ("Raver", 311, "Kindred")];
+    let mut tx = store.write().await.unwrap();
+    let mut keys = Vec::new();
+    for (i, (title, secs, album)) in (0_i64..).zip(heard) {
+        let mut text = ListenText::new("Burial", title, Some(album)).unwrap();
+        text.duration = Some(chorus_domain::time::DurationMs(secs * 1000));
+        keys.push(text.key());
+        let at = UnixMs(1_700_000_000_000 + i * 600_000);
+        let l = NewListen { user, at, text, origin: ListenOrigin::External { client }, recording: None };
+        tx.insert_listen(&l, None, None).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let songs = [("4IJI6soiQhI", "Archangel", "Burial", 238), ("tIOBLlehkpA", "Raver", "Burial", 310)];
+    let mut canned = chorus_services::discover::Canned::ytmusic(&songs);
+    canned.album = Some(chorus_services::discover::RemoteAlbum {
+        target: chorus_domain::stream::AlbumRef::parse(chorus_domain::stream::ProviderId::YtMusic, "MPREb_untrue0001")
+            .unwrap(),
+        title: "Untrue".into(),
+        artists: vec!["Burial".into()],
+        year: None,
+        album_type: None,
+        thumbnail: None,
+        tracks: std::mem::take(&mut canned.rows),
+        tags: Vec::new(),
+    });
+    state.discover = chorus_services::discover::Discover::new(vec![Arc::new(canned)], None);
+    let now = UnixMs(1_800_000_000_000);
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
+    state.scrobbles.look_up_streams(with, common::never_again(), 10, std::time::Duration::ZERO).await.unwrap();
+    let mut linked = Vec::new();
+    for key in &keys {
+        linked.push(store.link_of(user, key).await.unwrap().is_some());
+    }
+    assert_eq!(linked, [true, false, false], "not one of another length, nor one of an album nobody has");
+}

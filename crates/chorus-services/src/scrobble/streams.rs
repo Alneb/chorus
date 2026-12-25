@@ -19,6 +19,7 @@ use super::Scrobbles;
 use super::resolve::is_another_song;
 use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound, add_library_names};
+use crate::discover::on_album::OnAlbum;
 use crate::error::{Result, ServiceError};
 use crate::guess::{best_guess, place};
 use crate::playlists::{EntryLookups, Finder, FoundEntry, Looked};
@@ -107,8 +108,9 @@ impl Scrobbles {
         let mut found = Identified::NotFound(NotFound::NoResult);
         // The same words again are answered from memory. What the ISRC says the song is called too counts for the
         // rows; the services aren't asked for it once more.
-        for asked in readings(text, known.as_ref()) {
-            let again = with.discover.identify_by(&asked, &names, false).await?;
+        let readings = readings(text, known.as_ref());
+        for asked in &readings {
+            let again = with.discover.identify_by(asked, &names, false).await?;
             let nothing = matches!(found, Identified::NotFound(NotFound::NoResult));
             if nothing || matches!(again, Identified::Sure(_)) {
                 found = again;
@@ -117,7 +119,8 @@ impl Scrobbles {
                 break;
             }
         }
-        let found = match found {
+        let on = OnAlbum { disc: None, number: text.track_number, albums: 1 };
+        let found = match with.discover.or_on_album(found, &readings[0], on).await {
             Identified::Sure(hit) => {
                 let recording = place(&self.store, with, &hit, wanted)
                     .await?
