@@ -119,18 +119,18 @@ pub async fn write_own_lyrics(
     Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
 }
 
-/// The versions `caller` is shown: a guest, the providers' for a song they reached.
+/// The versions `caller` is shown: a guest, those of a song they reached.
 async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Result<Vec<ShownLyrics>, ApiError> {
     if guests::guest(caller).is_some() {
         guests::within_reach(state, caller, &[id]).await?;
-        return state.svc().lyrics().of_providers(id).await.map_err(service_err);
+        return state.svc().lyrics().for_a_guest(id).await.map_err(service_err);
     }
     let view = View::of(state, caller).await?;
     state.svc().lyrics().of(id, view.hidden, Some(caller.user().id)).await.map_err(service_err)
 }
 
 /// What a guest is told of a lookup: what they are shown, and nothing of why. The real outcome depends
-/// on the versions they aren't shown (a file's own words stop the lookup).
+/// on whose words they are (a file's own stop the lookup).
 fn to_a_guest(shown: &[ShownLyrics]) -> LyricsFetchOutcome {
     if shown.iter().any(|s| s.lyrics.sync() != LyricsSync::None) {
         LyricsFetchOutcome::HasSynced

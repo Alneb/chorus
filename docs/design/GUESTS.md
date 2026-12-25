@@ -34,7 +34,7 @@ Every operation is refused to guests with `403` unless it is opened for them.
 |---|---|
 | Account | Their profile, settings, password, devices, pairing |
 | Finding | Search, albums and artists at the stream providers, without any mark that the server has them |
-| Playing | Streams, covers, lyrics from the providers |
+| Playing | Streams, covers, lyrics. Those of a file on the server are shown without a word of where they are from |
 | Their library | Albums they saved, under the provider's names, the songs they love and the artists of both |
 | Their own things | Playlists and folders, deleted playlists for 30 days, loves, history, the queue and past queues |
 | [Radio](RADIO.md) | A radio from a song or a playlist, made of songs they reached; new ones are found for them. What it learned, and "Don't play this again" |

@@ -96,12 +96,19 @@ impl Lyrics<'_> {
         self.of(recording, hidden, Some(user)).await
     }
 
-    /// What the lyrics providers have for a recording: a guest is shown nothing of the owner's files, nor
-    /// what a person here wrote.
-    pub async fn of_providers(&self, recording: Id<Recording>) -> Result<Vec<ShownLyrics>> {
+    /// A recording's words for a guest: everybody's but what a person here wrote. A song whose file has words is looked
+    /// up nowhere, so without those a guest would be told it has none. That they are a file's isn't said, as with
+    /// the song itself (design/GUESTS.md §The library's files).
+    pub async fn for_a_guest(&self, recording: Id<Recording>) -> Result<Vec<ShownLyrics>> {
         let mut stored = self.store.lyrics_of(recording).await?;
-        stored.retain(|s| !s.source.is_local() && s.source != LyricsSource::User);
-        Ok(order(stored))
+        stored.retain(|s| s.source != LyricsSource::User);
+        let mut shown = order(stored);
+        for s in &mut shown {
+            if s.stored.source.is_local() {
+                s.stored.source = LyricsSource::Lrclib;
+            }
+        }
+        Ok(shown)
     }
 }
 

@@ -11,11 +11,12 @@ use chorus_api::router;
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, UserId};
+use chorus_domain::lyrics::{LyricsKind, Version};
 use chorus_domain::scope::Scope;
 use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover, StreamCache};
 use chorus_services::library::GUEST_SONGS_AN_HOUR;
-use chorus_store::testutil::{add_file, file};
+use chorus_store::testutil::{DIR, add_file, file};
 use chorus_store::{Actor, Decision, MergeKind, Store};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -313,6 +314,27 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
     file_in(&w);
     let other = w.open(&w.guest, "Archangel").await;
     assert!(!play(&w, &other, None).await.2.starts_with(OGG), "the provider's own bytes");
+}
+
+/// The words in the owner's file are shown to a guest too: with them there, nobody is asked for others. Whose they are
+/// isn't said, and what a person here wrote is theirs.
+#[tokio::test]
+async fn a_guest_reads_the_words_of_the_owners_file() {
+    let w = World::new().await;
+    let words = |t: &str| Version::from_text(t, LyricsKind::Original, None).unwrap();
+    let scan = w.store.begin_scan(DIR).await.unwrap();
+    let mut tx = w.store.write().await.unwrap();
+    let path = file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus).path;
+    tx.replace_embedded_lyrics(scan, &path, &[words("[00:01.00] holding you")]).await.unwrap();
+    tx.commit().await.unwrap();
+    let song = w.open(&w.guest, "Archangel").await["recording"].as_str().unwrap().to_owned();
+    let at = format!("/api/library/recordings/{song}/lyrics");
+    w.ok(&w.owner, "PUT", &format!("{at}/own"), Some(json!({"text": "my own words"}))).await;
+    let shown = w.ok(&w.guest, "GET", &at, None).await;
+    assert!(shown.to_string().contains("holding you"), "{shown}");
+    assert_eq!((shown["versions"].as_array().unwrap().len(), &shown["versions"][0]["source"]), (1, &json!("lrclib")));
+    let fetched = w.ok(&w.guest, "POST", &format!("{at}/fetch"), None).await;
+    assert_eq!((&fetched["outcome"], &fetched["lyrics"]), (&json!("has_synced"), &shown));
 }
 
 /// A guest's app signs itself out like anybody's.
