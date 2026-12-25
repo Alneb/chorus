@@ -186,6 +186,11 @@ export const recording = kept("library", async (id: Schemas["RecordingUid"]) =>
   { lasting: "recording" },
 );
 
+/** Who took part in an album and its songs, by Discogs' public file. */
+export const albumPeople = kept("library", async (id: Schemas["ReleaseUid"]) =>
+  must(await api.GET("/api/library/releases/{id}/people", { params: { path: { id } } })),
+);
+
 /** How loud a song is along its length; empty when there is nothing to draw. */
 export const waveform = kept("library", async (id: Schemas["TrackUid"]) =>
   must(await api.GET("/api/library/tracks/{id}/waveform", { params: { path: { id } } })).levels,

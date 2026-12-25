@@ -4,10 +4,13 @@
 use std::collections::HashMap;
 
 use chorus_domain::catalog::CreditRole;
-use chorus_domain::entity::{Recording, Release};
-use chorus_domain::id::Id;
+use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::id::{Id, Uid};
+use chorus_domain::key::NameKey;
 use chorus_metadata::people::{Album, Found, Person};
 
+use crate::browse::uid_of;
+use crate::catalog::wire;
 use crate::{Result, Store, WriteTx};
 
 /// What an edition at Discogs says of one of the library's albums.
@@ -17,11 +20,13 @@ pub struct AlbumPeople {
     pub edition: u64,
     /// Said of the whole album, in the edition's order.
     pub people: Vec<Person>,
-    pub songs: HashMap<Id<Recording>, Vec<Person>>,
+    pub songs: HashMap<Uid<Recording>, Vec<Person>>,
+    /// The artists the album already names, by name: nobody else is taken to be one of the people.
+    pub artists: HashMap<NameKey, Uid<Artist>>,
 }
 
 /// Recording, Discogs' number, name, credited as, role, what more.
-type StoredPerson = (Option<i64>, i64, String, Option<String>, String, Option<String>);
+type StoredPerson = (Option<String>, i64, String, Option<String>, String, Option<String>);
 
 impl Store {
     /// The library's own albums with their songs, to be looked for in the file.
@@ -64,22 +69,56 @@ impl Store {
             .await?;
         let Some(edition) = edition else { return Ok(None) };
         let rows: Vec<StoredPerson> = sqlx::query_as(
-            "SELECT recording_id, discogs_id, name, credited_as, role, what FROM album_person
-             WHERE release_id = ? ORDER BY id",
+            "SELECT r.uuid, p.discogs_id, p.name, p.credited_as, p.role, p.what FROM album_person p
+             LEFT JOIN recording r ON r.id = p.recording_id WHERE p.release_id = ? ORDER BY p.id",
         )
         .bind(release.raw())
         .fetch_all(self.reader())
         .await?;
-        let mut out = AlbumPeople { edition: edition.unsigned_abs(), people: Vec::new(), songs: HashMap::new() };
+        let mut out = AlbumPeople {
+            edition: edition.unsigned_abs(),
+            people: Vec::new(),
+            songs: HashMap::new(),
+            artists: HashMap::new(),
+        };
         for (song, id, name, credited_as, role, what) in rows {
-            let role = crate::catalog::wire("album_person", "role", role, CreditRole::parse)?;
+            let role = wire("album_person", "role", role, CreditRole::parse)?;
             let person = Person { id: id.unsigned_abs(), name, credited_as, role, what };
             match song {
                 None => out.people.push(person),
-                Some(song) => out.songs.entry(Id::from_raw(song)).or_default().push(person),
+                Some(song) => out.songs.entry(uid_of("recording", song)?).or_default().push(person),
             }
         }
+        out.artists = self.artists_on(release).await?;
         Ok(Some(out))
+    }
+}
+
+impl Store {
+    /// Who an album and its songs already name, by each of their names; a name two of them share is nobody's.
+    async fn artists_on(&self, release: Id<Release>) -> Result<HashMap<NameKey, Uid<Artist>>> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "WITH song AS (SELECT t.credit_id, r.id, r.credit_id AS own FROM track t JOIN recording r ON r.id = t.recording_id
+                           WHERE t.release_id = ?1),
+                  here AS (SELECT p.artist_id FROM artist_credit_part p
+                             WHERE p.credit_id IN (SELECT credit_id FROM release WHERE id = ?1
+                                                   UNION SELECT credit_id FROM song UNION SELECT own FROM song)
+                           UNION SELECT c.artist_id FROM credit_role c WHERE c.recording_id IN (SELECT id FROM song))
+             SELECT DISTINCT n.key, a.uuid FROM here h JOIN artist a ON a.id = h.artist_id AND a.hidden = 0
+             JOIN artist_alias n ON n.artist_id = a.id",
+        )
+        .bind(release.raw())
+        .fetch_all(self.reader())
+        .await?;
+        let mut named: HashMap<NameKey, Vec<String>> = HashMap::new();
+        for (key, uuid) in rows {
+            named.entry(NameKey::from_stored(key)).or_default().push(uuid);
+        }
+        let one = |(key, mut uuids): (NameKey, Vec<String>)| match (uuids.pop(), uuids.is_empty()) {
+            (Some(uuid), true) => Some(uid_of("artist", uuid).map(|uid| (key, uid))),
+            _ => None,
+        };
+        named.into_iter().filter_map(one).collect()
     }
 }
 
@@ -139,7 +178,7 @@ mod tests {
     use chorus_domain::audio::Codec;
 
     use super::*;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{add_file, artist, file, store};
 
     fn person(name: &str, role: CreditRole) -> Person {
         Person { id: 7, name: name.into(), credited_as: None, role, what: Some("guitar".into()) }
@@ -148,7 +187,11 @@ mod tests {
     #[tokio::test]
     async fn an_albums_people_are_kept_and_replaced_by_the_next_file() {
         let (store, _dir) = store().await;
-        let (song, _) = add_file(&store, &file("Quay/1.opus", "Ebb", 1, Codec::Opus)).await;
+        let mut f = file("Quay/1.opus", "Ebb", 1, Codec::Opus);
+        f.tags.people = vec![(CreditRole::Producer, artist("Ana"))];
+        let (song, _) = add_file(&store, &f).await;
+        let uuid: String = sqlx::query_scalar("SELECT uuid FROM recording").fetch_one(store.reader()).await.unwrap();
+        let song_uid = uid_of("recording", uuid).unwrap();
         let albums = store.albums_to_credit().await.unwrap();
         assert_eq!(albums.len(), 1);
         assert_eq!(albums[0].songs, [(song.raw(), "Ebb".to_owned())]);
@@ -172,10 +215,12 @@ mod tests {
         assert_eq!((kept.edition, &kept.people), (77, &found.people));
         assert_eq!(
             kept.songs,
-            HashMap::from([(song, vec![person("Jo", CreditRole::Performer)])]),
+            HashMap::from([(song_uid, vec![person("Jo", CreditRole::Performer)])]),
             "no song of nobody's"
         );
         assert_eq!(store.album_people_file().await.unwrap().as_deref(), Some("20261201"));
+        assert!(kept.artists.contains_key(&NameKey::artist("Ana")), "the file names Ana as well");
+        assert!(!kept.artists.contains_key(&NameKey::artist("Jo")));
         assert!(store.artists().await.unwrap().iter().all(|a| a.name != "Ana" && a.name != "Jo"));
 
         found.people.clear();

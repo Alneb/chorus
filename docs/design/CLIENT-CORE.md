@@ -389,6 +389,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `get_playlist` | `GET /api/playlists/{id}` | mirror | `playlist` online; `Reads` answers from the mirror offline |
 | `get_recording` | `GET /api/library/recordings/{id}` | mirror | `recording` online; `Reads` answers from the mirror offline |
 | `get_release` | `GET /api/library/releases/{id}` | mirror | `release` online; `Reads` answers from the mirror offline |
+| `album_people` | `GET /api/library/releases/{id}/people` | online | `album_people` (who took part, by Discogs' public file) |
 | `get_release_group` | `GET /api/library/release-groups/{id}` | mirror | `release_group` online; `Reads` answers from the mirror offline |
 | `get_review` | `GET /api/reviews/{id}` | online | `review` |
 | `import_get` | `GET /api/imports/{id}` | online | `import` |

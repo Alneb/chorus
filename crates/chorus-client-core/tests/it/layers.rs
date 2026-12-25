@@ -358,6 +358,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let page = api.release_group(group).await.unwrap();
     let release = page.default.rule_pick;
     seen.note(&api.release(release).await);
+    seen.note(&api.album_people(release).await);
     seen.note(&api.recording(rec).await);
     seen.note(&api.recording_versions(rec).await);
     let copies = api.recording_copies(rec).await.unwrap();

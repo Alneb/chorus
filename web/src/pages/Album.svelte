@@ -14,6 +14,7 @@
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
   import Editions from "../lib/ui/Editions.svelte";
+  import People from "../lib/ui/People.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
@@ -125,6 +126,7 @@
         {/if}
       {/snippet}
     </Load>
+    <People release={id} />
     <Load extra load={() => edition(id)} last={() => edition.last(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />

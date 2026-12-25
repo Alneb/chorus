@@ -18,6 +18,7 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import People from "../lib/ui/People.svelte";
   import PlayedOften from "../lib/ui/PlayedOften.svelte";
   import Source from "../lib/ui/Source.svelte";
   import Stars from "../lib/ui/Stars.svelte";
@@ -107,6 +108,7 @@
         {@render these(m.ids)}
       </section>
     {/each}
+    {#if r.appearances[0] !== undefined}<People release={r.appearances[0].edition} song={id} />{/if}
     <div class="parts">
       {#if said(r.version) !== "" || r.roles.length > 0 || (r.isrc ?? null) !== null || (r.mbid ?? null) !== null}<section>
         <h2>Details</h2>

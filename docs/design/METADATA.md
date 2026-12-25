@@ -328,6 +328,19 @@ matrix numbers and credits, an artist with their records, a label with its own. 
 The page is known by the link MusicBrainz or a person gives; without one, its name is searched for there. The server
 holds the last 40 answers in memory for an hour, so going back asks nothing. Pictures of the pressings aren't shown.
 
+Who took part in the albums comes from another place: the **public file** of all releases that Discogs puts out each month
+(<https://data.discogs.com>), whose contents may be kept. With the setting `people_lookup` (off by default) the server
+reads the newest one, once: some 11 GB, unpacked and looked through as they arrive, and not stored. A broken connection is
+taken up where it ended.
+
+- **Which edition:** an album is found by the number under its bars, or by its artist and title. An edition counts when it
+  has four of five of the album's songs. One edition speaks for an album, the one that says the most: several would name the
+  engineers of each reissue as if they had made one record together.
+- **What is kept:** who played, wrote, produced, recorded, mixed and mastered; not who made the sleeve. What is said of some
+  songs only is kept with those songs.
+- **Where:** apart from the library's artists, in tables of their own. Most of these people are nobody else here, and would
+  fill the search and every device's copy. A name leads to an artist only when the album already names that artist.
+
 ### 9.5 Lyrics and art
 
 LRCLIB, the Cover Art Archive, fanart.tv and Wikidata each answer for their own field only. See [Lyrics](LYRICS.md),
