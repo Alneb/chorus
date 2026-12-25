@@ -13,7 +13,7 @@
 strangers of the public data, and has 128 numbers that sum up over all of them: no person can be told from it.
 Its listeners are counted only to tell an artist's best known songs. Nothing of Spotify's is read.
 
-Needs about 3 GB of memory for 40 files.
+Needs about 4 GB of memory for 40 files, and some ten minutes.
 Data: ListenBrainz (CC0), https://metabrainz.org/datasets
 """
 

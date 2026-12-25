@@ -90,7 +90,7 @@ const VOICES: [(Proposer, f64); 6] = [
 ];
 /// Of so many suggestions in a row, so many at most of one side of the user's taste.
 pub(crate) const ROW: usize = 20;
-pub(crate) const OF_ONE_SIDE: usize = 4;
+const OF_ONE_SIDE: usize = 4;
 /// Artists each of them may propose.
 const PROPOSED: usize = 100;
 /// Suggestions led by the same favourite, whoever proposed them.

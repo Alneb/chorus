@@ -16,7 +16,7 @@ use tracing::warn;
 
 use crate::error::Result;
 use crate::radio::Map;
-use crate::recommend::{OF_ONE_SIDE, ROW, Recommend, SEEDS};
+use crate::recommend::{ROW, Recommend, SEEDS};
 use crate::suggestions::{Because, SongToTry};
 
 /// The song file, shared by the server's parts.
@@ -27,6 +27,9 @@ type ArtistId = Mbid<Artist>;
 /// Songs of the user that are looked for in the file, and how many of those found say what they like.
 const LOOKED_FOR: u32 = 3000;
 const STRONGEST: usize = 200;
+/// Of [`ROW`] songs in a row, so many at most of one side of the taste, while there are others. With 4, as for artists,
+/// more of them were songs everybody knows.
+const OF_ONE_SIDE: usize = 8;
 /// With fewer songs in the file somebody has no taste it could tell.
 const ENOUGH: usize = 10;
 
