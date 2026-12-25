@@ -127,17 +127,32 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// How the names of the folders discs are copied into begin.
+const WORKSHOP: &str = ".chorus-cd-";
+
 /// The folder a disc is copied into, hidden from scans. It goes with what is left in it.
 #[derive(Debug)]
 struct Workshop(PathBuf);
 
 impl Workshop {
     fn open(folder: &Folder, drive: &str) -> std::io::Result<Self> {
-        let it = Self(folder.path().join(format!(".chorus-cd-{drive}")));
+        let it = Self(folder.path().join(format!("{WORKSHOP}{drive}")));
         // A server that was stopped left it.
         it.clear();
         std::fs::create_dir(&it.0)?;
         Ok(it)
+    }
+
+    /// Clear those a server that was stopped left behind.
+    fn clear_left(folder: &Path) -> std::io::Result<()> {
+        for there in std::fs::read_dir(folder)? {
+            let there = there?;
+            let is_ours = there.file_name().to_str().is_some_and(|name| name.starts_with(WORKSHOP));
+            if is_ours && there.file_type()?.is_dir() {
+                Self(there.path()).clear();
+            }
+        }
+        Ok(())
     }
 
     fn clear(&self) {
@@ -277,10 +292,18 @@ impl Copier {
         }
     }
 
-    async fn pick_up(&self) -> Result<(), chorus_store::StoreError> {
-        let mut tx = self.0.store.write().await?;
+    /// Before anything is copied: what the server before this one was amid is given up.
+    async fn pick_up(&self) -> Result<(), Stop> {
+        let store = &self.0.store;
+        let mut tx = store.write().await?;
         tx.discs_broken_off().await?;
         tx.commit().await?;
+        let settings = store.server_settings().await?;
+        if permit(store).await?.is_some()
+            && let Ok(folder) = folder(&store.library_dirs().await?, settings.download_dir.as_deref())
+        {
+            Workshop::clear_left(folder.path()).map_err(Stop::failed)?;
+        }
         Ok(())
     }
 

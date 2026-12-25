@@ -297,3 +297,13 @@ async fn a_disc_nobody_has_is_read_twice() {
     let disc = list(&store).view(None).await.unwrap().discs.remove(0);
     assert_eq!((disc.state, disc.verified, disc.damaged), (DiscCopyState::Done, 0, Vec::new()));
 }
+
+#[tokio::test]
+async fn what_a_stopped_server_left_behind_is_cleared() {
+    let (_store, dir, copier) = library(None).await;
+    let lib = dir.path().join("lib");
+    std::fs::create_dir_all(lib.join(".chorus-cd-x/tracks")).unwrap();
+    std::fs::create_dir(lib.join("Burial")).unwrap();
+    copier.pick_up().await.unwrap();
+    assert!(!lib.join(".chorus-cd-x").exists() && lib.join("Burial").exists());
+}
