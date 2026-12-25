@@ -1,0 +1,108 @@
+//! A person's purchases on Bandcamp against a local mock server (never bandcamp.com).
+
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use chorus_domain::retry::RetryClass;
+use chorus_providers::bandcamp_buys::{BandcampBuys, Bought, Session};
+
+use crate::mock::{Mock, Reply, Seen, ok};
+
+const IDENTITY: &str = "7%09abc123%2Bdef456%3D";
+
+/// A page with `data` as Bandcamp writes it into an attribute.
+fn page(id: &str, data: &str) -> Reply {
+    let data = data.replace('&', "&amp;").replace('"', "&quot;");
+    ok(&format!(r#"<html><p data-blob="no"></p><div id="{id}" class="x" data-blob="{data}"></div></html>"#))
+}
+
+fn bandcamp(s: &Seen) -> Reply {
+    let base = format!("http://{}", s.header("host").unwrap());
+    if s.header("cookie").as_deref() != Some("identity=7%09abc123%2Bdef456%3D") {
+        return page("HomepageApp", r#"{"pageContext":{"identity":null}}"#);
+    }
+    match s.path.as_str() {
+        "/" => page("HomepageApp", r#"{"pageContext":{"identity":{"isLoggedIn":true,"fanUsername":"some-one"}}}"#),
+        "/some-one" => page(
+            "pagedata",
+            &format!(
+                r#"{{"fan_data":{{"fan_id":77,"is_own_page":true}},
+                    "collection_data":{{"redownload_urls":{{"p1":"{base}/download?id=1&sig=a"}},"last_token":"9:a"}},
+                    "hidden_data":{{"redownload_urls":{{"p9":"{base}/download?id=9"}}}}}}"#
+            ),
+        ),
+        "/api/fancollection/1/collection_items" => {
+            let asked = s.json();
+            assert_eq!(asked["fan_id"], 77);
+            let (sale, token, more) = match asked["older_than_token"].as_str().unwrap() {
+                "9:a" => ("p2", "8:a", true),
+                "8:a" => ("c3", "7:a", false),
+                other => panic!("asked for {other}"),
+            };
+            ok(&format!(
+                r#"{{"items":[],"redownload_urls":{{"{sale}":"{base}/download?id={sale}"}},"last_token":"{token}","more_available":{more}}}"#
+            ))
+        }
+        "/download" if s.param("id").as_deref() == Some("1") => page(
+            "pagedata",
+            &format!(
+                r#"{{"digital_items":[{{"title":"Ødes & Tides","artist":"A Band","downloads":
+                    {{"mp3-320":{{"url":"{base}/download/album?enc=mp3"}},"flac":{{"url":"{base}/download/album?enc=flac&id=1"}}}}}},
+                    {{"title":"A shirt","artist":"A Band"}}]}}"#
+            ),
+        ),
+        "/download" => page("pagedata", r#"{"digital_items":[{"title":"Not out yet","artist":"A Band"}]}"#),
+        "/statdownload/album" => ok(&format!(
+            r#"if ( window.Downloads ) {{ Downloads.statResult ( {{"result":"ok","download_url":"{base}/file?made=1"}} ) }};"#
+        )),
+        "/file" => (StatusCode::OK, vec![("content-type", "application/zip".into())], "PK the album".into()),
+        _ => (StatusCode::NOT_FOUND, Vec::new(), String::new()),
+    }
+}
+
+#[tokio::test]
+async fn what_was_bought_is_listed_and_fetched() {
+    let m = Mock::start(bandcamp).await;
+    let b = BandcampBuys::new(&m.base, Duration::ZERO).unwrap();
+    let session = Session::parse(IDENTITY).unwrap();
+    let fan = b.who(&session).await.unwrap();
+    assert_eq!(fan.name, "some-one");
+    let bought = b.bought(&session, &fan).await.unwrap();
+    assert_eq!(
+        bought.iter().map(|b| b.key.as_str()).collect::<Vec<_>>(),
+        ["c3", "p1", "p2"],
+        "the hidden one stays out"
+    );
+    assert_eq!(b.offers(&session, &bought[0]).await.unwrap(), [], "not out yet");
+    let offers = b.offers(&session, &bought[1]).await.unwrap();
+    let [album] = &offers[..] else { panic!("{offers:?}") };
+    assert_eq!((album.artist.as_str(), album.title.as_str(), album.format), ("A Band", "Ødes & Tides", "flac"));
+    let dir = tempfile::tempdir().unwrap();
+    let into = dir.path().join("album.zip");
+    assert_eq!(b.fetch(&session, album, &into).await.unwrap(), 12);
+    assert_eq!(std::fs::read(&into).unwrap(), b"PK the album");
+    let asked: Vec<_> = m.seen().iter().rev().take(2).map(|s| format!("{}?{}", s.path, s.query)).collect();
+    assert_eq!(asked, ["/file?made=1", "/statdownload/album?enc=flac&id=1&.vrs=1"]);
+    assert!(b.fetch(&session, album, &into).await.is_err(), "nothing is written over");
+}
+
+#[tokio::test]
+async fn a_session_that_ended_asks_for_a_new_one() {
+    let m = Mock::start(bandcamp).await;
+    let b = BandcampBuys::new(&m.base, Duration::ZERO).unwrap();
+    let old = Session::parse("7%09an-old-session").unwrap();
+    assert_eq!(b.who(&old).await.unwrap_err().class, RetryClass::Auth);
+}
+
+#[tokio::test]
+async fn an_address_elsewhere_is_never_asked() {
+    let m = Mock::start(|_| (StatusCode::TOO_MANY_REQUESTS, Vec::new(), String::new())).await;
+    let b = BandcampBuys::new(&m.base, Duration::ZERO).unwrap();
+    let session = Session::parse(IDENTITY).unwrap();
+    let limited = b.who(&session).await.unwrap_err();
+    assert!(matches!(limited.class, RetryClass::RateLimited { .. }), "{limited:?}");
+    let elsewhere = Bought { key: "p1".into(), page: "https://bandcamp.example/download?id=1".into() };
+    let asked = m.seen().len();
+    assert_eq!(b.offers(&session, &elsewhere).await.unwrap_err().class, RetryClass::Permanent);
+    assert_eq!(m.seen().len(), asked);
+}

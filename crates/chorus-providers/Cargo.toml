@@ -22,7 +22,7 @@ sha2.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
 httpdate = "1"
 # LRCLIB's request gate; the extractor sidecar (`extract`): a child process with piped stdio.
-tokio = { workspace = true, features = ["time", "sync", "process", "io-util", "rt", "macros", "net"] }
+tokio = { workspace = true, features = ["fs", "time", "sync", "process", "io-util", "rt", "macros", "net"] }
 # Spotify's `ts` (RFC 3339).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 # Reading ListenBrainz export archives (decompression only needs flate2).

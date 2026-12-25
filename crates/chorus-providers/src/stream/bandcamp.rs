@@ -276,7 +276,7 @@ fn page_tags(html: &str) -> Vec<String> {
 }
 
 /// The entities an HTML attribute value uses (`&quot;`, `&amp;`, numeric ones).
-fn unescape_html(s: &str) -> String {
+pub(crate) fn unescape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find('&') {
