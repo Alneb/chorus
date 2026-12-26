@@ -26,6 +26,14 @@ const ARTISTS: [&str; 14] = [
     "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Kapok", "Larch", "Maple",
     "Nettle",
 ];
+/// Songs of a service, by people nobody is known to be near: one has several, the other this one.
+const UNKNOWN: [(&str, &str, &str, u64); 5] = [
+    ("quince00001", "Quince Jam", "Quince", 200),
+    ("quince00002", "Quince Pie", "Quince", 210),
+    ("quince00003", "Quince Tea", "Quince", 220),
+    ("quince00004", "Quince Tree", "Quince", 230),
+    ("rowan000001", "Rowan Alone", "Rowan", 200),
+];
 const HERE: usize = 8;
 const SONGS_EACH: usize = 5;
 
@@ -103,6 +111,7 @@ impl Server {
         let titles: Vec<String> = ARTISTS.iter().map(|a| format!("{a} Song")).collect();
         let rows: Vec<(&str, &str, &str, u64)> =
             ARTISTS.iter().enumerate().map(|(i, a)| (ids[i].as_str(), titles[i].as_str(), *a, 200)).collect();
+        let rows: Vec<_> = rows.into_iter().chain(UNKNOWN).collect();
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
         state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(&rows))], None);
         state.ports = Ports::none().with_map(map);
@@ -558,4 +567,30 @@ async fn an_artist_nobody_knows_has_a_radio_of_its_genre() {
     assert!(its.is_disjoint(&techno), "{its:?} has {techno:?}");
     let radio = s.ok("GET", "/api/radio", None).await["radio"].clone();
     assert_eq!(radio["of"]["name"], json!("Alder 1"), "it runs as a radio: {radio}");
+}
+
+/// A song that only streams, by somebody nobody is known to be near: their other songs play. Of somebody with this one
+/// song it is said that there is no radio; before, that song alone was started as one.
+#[tokio::test]
+async fn a_streamed_song_nobody_is_near_plays_its_artists_others_or_says_why_not() {
+    for guest in [true, false] {
+        let s = Server::with(guest, None).await;
+        let streamed = async |title: &str| {
+            let found = s.ok("GET", &format!("/api/discover/search?q={}", title.replace(' ', "%20")), None).await;
+            let hit = found["hits"].as_array().unwrap().iter().find(|h| h["title"] == title).unwrap()["hit"].clone();
+            let placed = s.ok("POST", "/api/discover/materialise", Some(json!({"hit": hit}))).await;
+            placed["track"]["id"].as_str().unwrap().to_owned()
+        };
+        let jam = streamed("Quince Jam").await;
+        let plan = s.play(&jam).await;
+        let tracks = plan["tracks"].as_array().unwrap();
+        assert_eq!((tracks.len(), &tracks[0]), (4, &json!(jam)), "guest={guest}: {plan}");
+        for t in tracks {
+            assert_eq!(s.artist_of(t.as_str().unwrap()).await, "Quince");
+        }
+        let alone = streamed("Rowan Alone").await;
+        let (status, said) = s.ask("POST", "/api/radio", Some(json!({"item": alone}))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "guest={guest}: {said}");
+        assert!(said["error"].as_str().unwrap().contains("music around it"), "{said}");
+    }
 }

@@ -372,6 +372,11 @@ impl Live {
         }
     }
 
+    /// Say something to the person.
+    pub fn tell(&self, says: String) {
+        self.listener.news(News::Said { says });
+    }
+
     /// Say which changes made without the server it didn't take afterwards.
     async fn tell_refused(&self) {
         match self.session.client.writes().untold().await {
