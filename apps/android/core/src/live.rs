@@ -88,6 +88,11 @@ pub struct Live {
 }
 
 impl Live {
+    /// Tell the app that something changed.
+    pub(crate) fn news(&self, news: News) {
+        self.listener.news(news);
+    }
+
     pub async fn start(
         account: &Account,
         files: PathBuf,

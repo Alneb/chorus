@@ -61,6 +61,6 @@ pub(crate) async fn follow(live: Live) {
     let mut view = live.session.own_files.view();
     while view.changed().await.is_ok() {
         view.borrow_and_update();
-        live.listener.news(News::OwnMusic);
+        live.news(News::OwnMusic);
     }
 }
