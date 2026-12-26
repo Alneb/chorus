@@ -233,7 +233,7 @@ private fun which(model: Model, menus: MenuHost, list: String, entry: String) = 
     offers.mapIndexed { i, o ->
       if (i == 0) Choice(Glyph.CHECK, "Yes, it’s ${offers[0].title} · ${offers[0].artist}") { take(o) }
       else Choice(Glyph.RING, listOf(o.title, o.artist, clock(o.durationMs.toLong())).filter { it != "" }.joinToString(" · ")) { take(o) }
-    } + Choice(Glyph.SEARCH, "Another song…") { menus.ask(Question.Song(doubt.asked, doubt.words, list, entry)) },
+    } + Choice(Glyph.SEARCH, "Another song…") { menus.ask(model.whichLine(doubt.asked, doubt.words, list, entry)) },
   )
 }
 

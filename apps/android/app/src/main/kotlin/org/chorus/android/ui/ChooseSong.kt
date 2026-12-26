@@ -30,7 +30,7 @@ import uniffi.chorus.Trouble
 /** How long the streaming services have to answer. */
 private const val WAIT_MS = 5_000u
 
-/** Say which song a line of a playlist is: one of the library, or one of the streaming services. */
+/** Say which song a line of a playlist or a listen is: one of the library, or one of the streaming services. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChooseSong(question: Question.Song, close: () -> Unit) {
@@ -62,22 +62,22 @@ fun ChooseSong(question: Question.Song, close: () -> Unit) {
     }
     asking = false
   }
-  fun take(title: String, pick: suspend () -> Unit) {
+  fun take(title: String, play: () -> String) {
     close()
-    model.then(pick) { model.said.value = "“$title” it is" }
+    model.slowly { question.pick(title, play()) }
   }
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
     Column(Modifier.fillMaxHeight().navigationBarsPadding()) {
       Text("Which song is it?", Modifier.padding(horizontal = GUTTER), style = Type.heading)
-      if (question.asked != "") Text("The playlist says ${question.asked}", Modifier.padding(GUTTER, 2.dp, GUTTER, 0.dp), style = Type.small, color = LocalColours.current.soft)
+      if (question.says != "") Text(question.says, Modifier.padding(GUTTER, 2.dp, GUTTER, 0.dp), style = Type.small, color = LocalColours.current.soft)
       Find(words, "Find a song", Modifier.padding(top = 12.dp, bottom = 6.dp)) { words = it }
       Asking(asking, "Asking the streaming services", Modifier.padding(horizontal = GUTTER))
       LazyColumn(Modifier.keyboardAway()) {
         items(here.orEmpty(), { it.id }) { s ->
-          Line(s.title, listOf(s.artist, s.album).filter { it != "" }.joinToString(" · "), { take(s.title) { model.core.pickSong(question.playlist, question.entry, s.id) } }, lead = { Cover(s.cover, s.album, 46.dp) }) { From(s); Spacer(Modifier.width(4.dp)) }
+          Line(s.title, listOf(s.artist, s.album).filter { it != "" }.joinToString(" · "), { take(s.title) { model.core.choosable(s.id) } }, lead = { Cover(s.cover, s.album, 46.dp) }) { From(s); Spacer(Modifier.width(4.dp)) }
         }
         itemsIndexed(far, { i, _ -> "far $i" }) { _, s ->
-          Line(s.title, listOf(s.artist, clock(s.durationMs.toLong())).joinToString(" · "), { take(s.title) { model.core.pickEntry(question.playlist, question.entry, s.play) } }, lead = { Cover(s.cover, s.title, 46.dp) }) { Drawn(Glyph.STREAM, "Only streams", Modifier.padding(end = GUTTER), size = 15.dp, tint = LocalColours.current.accent) }
+          Line(s.title, listOf(s.artist, clock(s.durationMs.toLong())).joinToString(" · "), { take(s.title) { s.play } }, lead = { Cover(s.cover, s.title, 46.dp) }) { Drawn(Glyph.STREAM, "Only streams", Modifier.padding(end = GUTTER), size = 15.dp, tint = LocalColours.current.accent) }
         }
         val word = trouble ?: if (here?.isEmpty() == true && far.isEmpty() && !asking) "Nothing found. Try other words." else null
         if (word != null) item("word") { Soft(word) }

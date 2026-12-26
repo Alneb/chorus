@@ -219,7 +219,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
-| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
+| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen`, `listen_is`, `listen_is_not`, `listen_was` |  |  |
 | Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
@@ -233,7 +233,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
-| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `pick_song`, `love_playlist` |  |  |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `love_playlist` |  |  |
 | Keep a playlist at ListenBrainz, and follow one of there | `put_on_listenbrainz`, `take_off_listenbrainz`, `follow_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |

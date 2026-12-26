@@ -834,6 +834,23 @@ def search(p: Phone) -> None:
     look(p, "search-lyrics")
 
 
+def which_song_it_was(p: Phone) -> None:
+    """A listen of a song that isn't here is said to be one that is, and taken back."""
+    p.tap("More about Hollow Bell")
+    p.scroll_tap("Choose the song…")
+    p.see("You played Hollow Bell by Wren & Salt")
+    p.tap("Clear")
+    p.type("Find a song", "Harbour")
+    look(p, "history-which-song")
+    p.tap("Marrow")
+    p.see("“Harbour” it is")
+    p.tap("Undo")
+    p.tap("More about Hollow Bell")
+    p.see("Choose the song…")
+    p.back()
+    p.gone("Choose the song…")
+
+
 @step
 def history_and_statistics(p: Phone) -> None:
     p.tap("History", last=True)
@@ -846,6 +863,7 @@ def history_and_statistics(p: Phone) -> None:
     look(p, "history-found")
     p.tap("Clear")
     p.see("Hollow Bell")
+    which_song_it_was(p)
     p.tap("Statistics")
     p.see("Week")
     look(p, "statistics")
@@ -1379,6 +1397,21 @@ def everybody_has_their_own_library(p: Phone) -> None:
     # "The Quiet Mile" is what they just played, and stands in the player.
     not_told_of(p, "Harbour Lights", "Marrow", "Tin Orchard")
     look(p, "guest-home")
+    # Which song a listen was is theirs to say, as for everybody.
+    p.tap("History", last=True)
+    p.tap("More about Drift")
+    p.scroll_tap("It was another song…")
+    p.see("You played Drift")
+    p.tap("Clear")
+    p.type("Find a song", "Harbour")
+    time.sleep(4)
+    not_told_of(p, "Harbour Lights", "Second Wind")
+    look(p, "guest-which-song")
+    p.back()
+    if p.find("Which song is it?"):
+        p.back()
+    p.gone("Which song is it?")
+    p.tap("Home", last=True)
     p.tap("Settings")
     p.see("Downloads")
     look(p, "guest-settings")

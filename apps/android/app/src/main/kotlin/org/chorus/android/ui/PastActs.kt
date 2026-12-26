@@ -8,7 +8,9 @@ import org.chorus.android.note
 import org.chorus.android.said
 import uniffi.chorus.Listen
 import uniffi.chorus.Place
+import uniffi.chorus.Song
 import uniffi.chorus.Trouble
+import uniffi.chorus.WasSong
 
 // What was played: read page by page, taken out, and played again.
 
@@ -75,4 +77,37 @@ fun Model.play(listen: Listen) {
       else -> "Playing the best guess: “${found.title}” by ${found.artist}."
     }
   }
+}
+
+/** The listens with the words of this one are the song `play`. */
+suspend fun Model.listenIs(listen: Listen, title: String, play: String) {
+  val done = core.listenIs(listen.key, play)
+  settled(listen, done, "“$title” it is" + if (done.listens > 1u) ", all ${done.listens} times you played it" else "")
+}
+
+/** They are another song than the one shown, and nobody says which. */
+suspend fun Model.listenIsNot(listen: Listen) = settled(listen, core.listenIsNot(listen.key), "It plays nothing now")
+
+/** Show what was said about a listen's song wherever it stands, and offer to take it back. */
+private suspend fun Model.settled(listen: Listen, done: WasSong, says: String) {
+  shown(listen.key, done.song, guess = false)
+  backTaking(says) {
+    attempt {
+      core.listenWas(listen.key, done.before)
+      shown(listen.key, listen.song, listen.guess)
+    }
+  }
+}
+
+private suspend fun Model.shown(key: String, song: Song?, guess: Boolean) {
+  val now = { l: Listen -> l.of(key, song, guess) }
+  pages.withLock { past.update { p -> p.copy(listens = p.listens.map(now)) } }
+  saidOf.emit(now)
+}
+
+/** This listen, with what the words `key` are now. The album goes with the song unless it was heard with one. */
+fun Listen.of(key: String, song: Song?, guess: Boolean): Listen = when {
+  this.key != key -> this
+  album == (this.song?.album ?: "") -> copy(song = song, guess = guess, album = song?.album ?: "")
+  else -> copy(song = song, guess = guess)
 }

@@ -34,7 +34,7 @@ pub struct World {
     pub store: Store,
     pub owner: String,
     pub guest: String,
-    guest_id: UserId,
+    pub guest_id: UserId,
     kept: StreamCache,
     /// The library's songs the provider doesn't have.
     hidden: [(Id<Recording>, Id<Track>); 2],

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -428,6 +429,9 @@ class Model(private val context: Context) : Listener {
 
   /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
   val forgotten = MutableStateFlow<Set<String>>(emptySet())
+
+  /** A person said which song some listens were: what is shown of the history changes with it. */
+  val saidOf = MutableSharedFlow<(Listen) -> Listen>(extraBufferCapacity = 8)
 
   /** Play a place, from the row tapped if one was. What can't play now is said. */
   fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
