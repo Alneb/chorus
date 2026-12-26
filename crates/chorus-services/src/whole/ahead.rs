@@ -1,4 +1,4 @@
-//! Pages loaded before somebody opens them (docs/design/READ-AHEAD.md): what a page needs from the services stays in
+//! Pages, never sound, loaded before somebody opens them (docs/design/READ-AHEAD.md): what a page needs from the services stays in
 //! [`Discover`]'s memory, so opening it asks nobody.
 
 use chorus_domain::time::UnixMs;
@@ -7,8 +7,9 @@ use chorus_providers::extract;
 use super::{AlbumAt, Whole};
 use crate::budget::{self, Who};
 
-/// Calls an hour nobody waits for, after which nothing is loaded ahead: the rest is for downloads and next songs.
-const LEAVES: u32 = budget::UNATTENDED / 2;
+/// Calls an hour nobody waits for, after which nothing is loaded ahead: the rest is for downloads and next songs, and
+/// the fewer there are, the later YouTube refuses the server.
+const LEAVES: u32 = 30;
 
 impl Whole<'_> {
     /// Load the pages of these artists, by name, and of these albums, one after the other. What can't be loaded is

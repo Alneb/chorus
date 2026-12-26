@@ -72,7 +72,7 @@ The server loads the pages somebody is likely to open next while they read, so t
   somebody still types, and each page is a question to a service.
 - The answers stay in the server's memory: pages for 6 hours, searches for 10 minutes. Nothing new is written down.
 - These are questions nobody waits for ([DISCOVERY](DISCOVERY.md) §4). None is asked while YouTube refuses the server,
-  or once half of what an hour has for such questions was used: the rest is for downloads and next songs.
+  or once 30 such questions were asked in an hour: the rest is for downloads and next songs.
 
 ## Constants
 
