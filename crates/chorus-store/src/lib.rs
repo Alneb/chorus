@@ -291,7 +291,13 @@ pub enum StoreError {
     #[error("database error: {0}")]
     Db(#[from] sqlx::Error),
     #[error("migration failed: {0}")]
-    Migrate(#[from] sqlx::migrate::MigrateError),
+    Migrate(sqlx::migrate::MigrateError),
+    /// An older version started on a database that a newer one has changed: nothing here can take that back.
+    #[error(
+        "a newer version of chorus has used this database (its step {0} is unknown here). Start that version again, \
+         or restore the backup made before the update: docs/DEPLOY.md, Updating and going back"
+    )]
+    Newer(i64),
     /// A stored value that chorus-domain refuses (an unknown enum name, an invalid path). It means
     /// the database was edited by hand or written by a newer chorus; it is never papered over.
     #[error("corrupt value in {table}.{column}: {value:?}")]
@@ -317,6 +323,15 @@ pub enum StoreError {
     /// the caller's mistake in the request, nor ours; the message names what to change.
     #[error("conflict: {0}")]
     Conflict(String),
+}
+
+impl From<sqlx::migrate::MigrateError> for StoreError {
+    fn from(e: sqlx::migrate::MigrateError) -> Self {
+        match e {
+            sqlx::migrate::MigrateError::VersionMissing(step) => Self::Newer(step),
+            e => Self::Migrate(e),
+        }
+    }
 }
 
 impl StoreError {
@@ -525,6 +540,30 @@ mod private_tests {
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o640)).unwrap();
         Store::open(&at, &StoreOptions::default()).await.unwrap();
         assert_eq!(rights("chorus.db"), 0o640);
+    }
+}
+
+#[cfg(test)]
+mod newer_tests {
+    use super::*;
+
+    /// Somebody goes back a version without the backup: the message is all they have to go by.
+    #[tokio::test]
+    async fn an_older_version_says_that_a_newer_one_was_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path().join("chorus.db");
+        let store = Store::open(&at, &StoreOptions::default()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+             VALUES (999999, 'of a newer version', 1, x'00', 0)",
+        )
+        .execute(&store.writer)
+        .await
+        .unwrap();
+        store.close().await;
+        let e = Store::open(&at, &StoreOptions::default()).await.unwrap_err();
+        assert!(matches!(e, StoreError::Newer(999_999)), "{e}");
+        assert!(e.to_string().contains("restore the backup"), "{e}");
     }
 }
 

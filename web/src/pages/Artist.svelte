@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
+  import { changes } from "../lib/changes.svelte";
   import { album, appearsOn, artistInfo, artistSongs, fullArtist, learn, messageOf, profile, relatedArtists } from "../lib/data";
   import { artistCard, bandOf, nearness, playListed } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
@@ -76,7 +77,7 @@
   }
 </script>
 
-<Load load={() => profile(id)} last={() => profile.last(id)}>
+<Load on={changes.library} load={() => profile(id)} last={() => profile.last(id)}>
   {#snippet children(a)}
     {@const owned = mine(a.groups)}
     {@const playing = sorts.arrange("artist", owned, (x) => ({ title: x.title, year: x.year, added: x.added }))}
@@ -116,7 +117,7 @@
         {:else if told === "partly"}<p class="asking soft">There may be more albums than these.</p>
         {:else if typeof told === "object"}<p class="asking soft">Their other albums can’t be looked up now. {told.silent}</p>{/if}
       {/if}
-      <Load extra load={() => appearsOn(id)} last={() => appearsOn.last(id)}>
+      <Load extra on={changes.library} load={() => appearsOn(id)} last={() => appearsOn.last(id)}>
         {#snippet children(songs)}{#if songs.length > 0}<div class="most"><MostPlayed title="Also on" songs={songs.map((track) => ({ track }))} under="album" source={of} all /></div>{/if}{/snippet}
       </Load>
     {/key}

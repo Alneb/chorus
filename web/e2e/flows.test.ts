@@ -679,6 +679,23 @@ void test("Bandcamp is among the accounts, and in the side bar once one is conne
     await page.waitForURL("**/bandcamp");
   }));
 
+void test("a heart given on another device shows on the open list of loved songs, and goes again", () =>
+  flow("loved elsewhere", DESK, async (page) => {
+    const { items } = await ask<{ items: { title: string; recording: string }[] }>(page, "/api/library/tracks?limit=50");
+    const song = items.find((t) => t.title === "Spool");
+    assert.ok(song !== undefined, "Spool was scanned");
+    await page.goto("/loved");
+    await page.getByText("Love a song with its heart and it shows up here.").or(page.locator(".song-row").first()).waitFor();
+    const row = page.locator(".song-row", { hasText: "Spool" });
+    assert.equal(await row.count(), 0);
+    const heart = `/api/likes/${song.recording}`;
+    const headers = { origin: URL };
+    assert.ok((await page.context().request.put(heart, { headers, data: { feeling: "love" } })).ok());
+    await row.waitFor();
+    assert.ok((await page.context().request.delete(heart, { headers })).ok());
+    await row.waitFor({ state: "detached" });
+  }));
+
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
     "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers", "/label/Quay%20%26%20Sons",
