@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.chorus.android.ui.downloadsFolder
+import org.chorus.android.ui.shortOf
 import uniffi.chorus.Chorus
 import uniffi.chorus.Trouble
 import uniffi.chorus.Uploaded
@@ -156,7 +158,8 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
       keep(tree)
       say("Reading the folder…")
       val folders = try {
-        context.contentResolver.folders(tree)
+        // Downloads came from the server: they would be there twice.
+        context.contentResolver.folders(tree, not = downloadsFolder()?.let(::shortOf))
       } catch (e: RuntimeException) {
         // A provider of files is another app, which throws what it likes.
         note("a folder can't be read: $e")

@@ -121,6 +121,6 @@ mod tests {
         assert!(introduce(&api, &mirror, [harbour.track()]).await.is_err());
         introduce(&api, &mirror, [song("Elsewhere").track()]).await.unwrap();
         known(&mirror, &[harbour]).await.unwrap();
-        assert!(waiting(&mirror, &by_track).await.unwrap().is_empty());
+        assert_eq!(waiting(&mirror, &by_track).await.unwrap(), [] as [OwnSong; 0]);
     }
 }

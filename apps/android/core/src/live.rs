@@ -559,10 +559,11 @@ async fn refusals(told: Arc<dyn Listener>, mut problems: mpsc::UnboundedReceiver
 /// What is on this phone.
 async fn kept(live: Live) {
     let mut view = live.session.offline.view();
+    let mut settings = view.borrow().settings;
     loop {
-        let (here, pins, failed) = {
+        let (here, pins, failed, chosen) = {
             let v = view.borrow_and_update();
-            (v.here.clone(), v.pins.clone(), v.failed.clone())
+            (v.here.clone(), v.pins.clone(), v.failed.clone(), v.settings)
         };
         let before = live.shelf();
         // The song, whichever of its albums the file was asked for with.
@@ -570,7 +571,9 @@ async fn kept(live: Live) {
             failed.iter().filter_map(|(t, _)| before.library.track(*t).map(|t| t.recording)).collect();
         // One's own songs that are in no library have their names from the server, kept with the folder.
         live.know(live.session.own_files.names());
-        if before.here != here || *before.pins != pins || *before.missed != missed {
+        // A switch moves on the screen also where nothing is kept yet that would come or go with it.
+        let switched = std::mem::replace(&mut settings, chosen) != chosen;
+        if switched || before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {
                 s.missed = Arc::new(missed);
                 s.here = here;

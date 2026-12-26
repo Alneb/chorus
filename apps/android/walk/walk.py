@@ -1626,7 +1626,7 @@ def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
     if faults:
         raise Missing("a guest and a member differ:\n  " + "\n  ".join(faults))
     sign_out(p)
-    sign_in(p, url, "gina", "Found")
+    sign_in(p, url, "gina", FOUND_ALBUM)
 
 
 @step

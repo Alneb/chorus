@@ -135,6 +135,7 @@ mod tests {
                 assert_eq!(store.resolve_uid(s.recording()).await.unwrap().id(), Some(recording));
             }
         }
-        assert!(store.events(&chorus_store::EventFilter { limit: 9, ..Default::default() }).await.unwrap().is_empty());
+        let told = store.events(&chorus_store::EventFilter { limit: 9, ..Default::default() }).await.unwrap();
+        assert_eq!(told, [] as [chorus_store::EventRow; 0]);
     }
 }

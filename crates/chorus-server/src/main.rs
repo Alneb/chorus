@@ -382,7 +382,7 @@ async fn serve(
     // One scrobble service for every ingress: "now playing" is shared between them.
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
-    let lrclib_client = lrclib.client()?;
+    let (lrclib_client, public_url) = (lrclib.client()?, oidc.public_url.clone());
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
     let discover = sources.with_shops(chorus_server::discover::build(&discover, db, store, settings.subscribe())?)?;
@@ -395,7 +395,6 @@ async fn serve(
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), (&art, &settings), &ears).await?;
     discover.know_names(Arc::new(metadata.clone()));
-    let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     let (uploads, bandcamp) = chorus_server::bandcamp::taking_in(store, &scans, sealer(&key_file)?, db)?;
