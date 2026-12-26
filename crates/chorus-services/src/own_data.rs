@@ -24,7 +24,9 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use crate::archive::{Pieces, free, sent};
+use crate::error::ServiceError;
 use crate::playlist_files::{Doc, DocEntry, Format, write};
+use crate::services::Services;
 
 /// The archive's name.
 pub const NAME: &str = "chorus-data";
@@ -47,8 +49,18 @@ pub struct OwnData {
     files: Vec<(String, String)>,
 }
 
+impl Services<'_> {
+    /// All of what is this person's own, to take away.
+    ///
+    /// # Errors
+    /// The store couldn't be read.
+    pub async fn own_data(self, user: UserId) -> Result<OwnData, ServiceError> {
+        Ok(OwnData::of(self.store, user).await?)
+    }
+}
+
 impl OwnData {
-    pub async fn of(store: &Store, user: UserId) -> Result<Self, StoreError> {
+    async fn of(store: &Store, user: UserId) -> Result<Self, StoreError> {
         let mut files = vec![("README.txt".to_owned(), README.to_owned())];
         let mut taken = HashSet::new();
         for p in store.playlists(user).await?.into_iter().filter(|p| p.owner == user) {

@@ -27,10 +27,10 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
     ApiState { deployment, secure_cookies, ..chorus_api::testutil::state(store, dir) }
 }
 
-/// Run one request; (status, body as text).
+/// Run one request; (status, body as text; of a body that is none, an archive, what can be read of it).
 pub async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
     let (status, bytes) = call_bytes(app, req).await;
-    (status, String::from_utf8(bytes).unwrap())
+    (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Run one request; (status, body).

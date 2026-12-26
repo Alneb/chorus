@@ -122,8 +122,16 @@ fn may_hold_one(name: &str) -> bool {
 /// Whether there are far more lines or things in it than any playlists of [`MOST_SONGS`] have. Read, they would take
 /// gigabytes.
 fn crowded(bytes: &[u8]) -> bool {
-    let count = |sign: u8| bytes.iter().filter(|b| **b == sign).count();
-    [(b'\n', 20), (b'{', 8), (b'<', 20)].into_iter().any(|(sign, each)| count(sign) > each * MOST_SONGS)
+    let (mut lines, mut things, mut tags) = (0, 0, 0);
+    for byte in bytes {
+        match byte {
+            b'\n' => lines += 1,
+            b'{' => things += 1,
+            b'<' => tags += 1,
+            _ => {}
+        }
+    }
+    lines > 20 * MOST_SONGS || things > 8 * MOST_SONGS || tags > 20 * MOST_SONGS
 }
 
 fn one_file(name: &str, from: impl Read, all: &mut Vec<Found>) -> Result<(), ExportError> {
@@ -457,6 +465,6 @@ mod tests {
         let nothings = format!(r#"{{"playlists":[{{"name":"x","items":[{}{{}}]}}]}}"#, "{},".repeat(8 * MOST_SONGS));
         let read = one_file("Playlist1.json", nothings.as_bytes(), &mut Vec::new());
         assert!(matches!(read, Err(ExportError::TooMany)));
-        assert!(!crowded(nothings[..1000].as_bytes()));
+        assert!(!crowded(&nothings.as_bytes()[..1000]));
     }
 }

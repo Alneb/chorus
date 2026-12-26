@@ -5534,7 +5534,7 @@ export interface components {
             purchases: components["schemas"]["PurchaseDto"][];
             /**
              * Format: int32
-             * @description Purchases that will stand in the library soon.
+             * @description Purchases that will stand in the library soon. A server before 1.0.0 doesn't say.
              */
             to_come: number;
         };
@@ -8498,6 +8498,8 @@ export interface components {
                 also_streams?: components["schemas"]["ProviderId"] | null;
                 artist: string;
                 artist_id?: components["schemas"]["ArtistUid"] | null;
+                /** @description Everybody credited, the main artist first; absent when that is `artist` alone. */
+                artists?: components["schemas"]["SongArtistDto"][];
                 /** Format: int32 */
                 bitrate_kbps?: number | null;
                 /** @description Codec of what plays by default. */
