@@ -132,7 +132,7 @@ pub async fn post_events(
         });
     }
     if out.iter().any(|p| p.ended && p.new_events > 0) {
-        crate::radio::follow(&state, user);
+        crate::radio::follow(&state, user, chorus_services::radio::Look::Happened);
     }
     Ok(Json(PlayEventsOut { plays: out }))
 }

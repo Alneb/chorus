@@ -6,6 +6,7 @@
 //! away songs it placed itself.
 
 mod alone;
+mod by_hand;
 mod taste;
 mod world;
 
@@ -26,6 +27,8 @@ use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
+use self::by_hand::Moved;
+pub(crate) use self::by_hand::{moved, moves};
 use self::world::{Here, Start, days_ago, first_song};
 use crate::discover::hits::Wished;
 use crate::discover::identify::Identified;
@@ -73,6 +76,20 @@ struct Placed {
     back: bool,
     why: Reason,
     known: Known,
+    /// A person put it where it is.
+    #[serde(default)]
+    moved: Option<Moved>,
+}
+
+/// Why the songs to come are looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// A song ended or the queue was edited: only a song that was refused has others chosen.
+    Happened,
+    /// The listener said how it is to go on.
+    Asked,
+    /// New music was found.
+    Found,
 }
 
 /// What is kept of a user (`radio.body`).
@@ -136,6 +153,9 @@ struct Running {
     /// Little new music was left when it last placed songs, and there are artists to look for.
     #[serde(default)]
     low: bool,
+    /// Songs refused (skipped, taken out) when the later songs were last chosen.
+    #[serde(default)]
+    refused: usize,
     /// The user ended it; the queue doesn't go on after this entry.
     ended_at: Option<EntryId>,
 }
@@ -436,13 +456,13 @@ impl Radio<'_> {
         Ok(played.iter().filter_map(|t| of.get(t).map(|r| r.raw())).collect())
     }
 
-    /// Look at what happened and choose the songs after the fixed ones again. `None`: nothing changed, or no
-    /// radio plays.
-    pub async fn steer(&self, map: Option<&Map>, user: UserId, now: UnixMs) -> Result<Option<StoredQueue>> {
+    /// Look at what happened: add songs at the end, and choose the open ones again if there is a reason to
+    /// ([`Look`]). `None`: nothing changed, or no radio plays.
+    pub async fn steer(&self, map: Option<&Map>, user: UserId, look: Look, now: UnixMs) -> Result<Option<StoredQueue>> {
         let queue = self.store.queue(user).await?.queue;
         let Some(running) = self.running(user, &queue).await? else { return Ok(None) };
         let running = self.taken_up(user, running).await?;
-        self.steered(map, user, &queue, running, now).await
+        self.steered(map, user, &queue, running, look, now).await
     }
 
     /// Other controls. The songs after the fixed ones follow them at once.
@@ -457,7 +477,7 @@ impl Radio<'_> {
         let Some(mut running) = self.running(user, &queue).await? else { return Ok(None) };
         running.controls = controls.checked();
         let running = self.taken_up(user, running).await?;
-        self.steered(map, user, &queue, running, now).await
+        self.steered(map, user, &queue, running, Look::Asked, now).await
     }
 
     /// End it: the songs it had still to play go, the playing one stays.
@@ -487,12 +507,12 @@ impl Radio<'_> {
     pub async fn now(&self, user: UserId) -> Result<Option<RadioNow>> {
         let queue = self.store.queue(user).await?.queue;
         let Some(running) = self.running(user, &queue).await? else { return Ok(None) };
-        let songs = running.to_come(&queue);
+        let (songs, stay) = (running.to_come(&queue), running.stay(&queue));
         let songs = songs.into_iter().enumerate().map(|(i, p)| RadioSong {
             entry: p.entry,
             why: p.why.clone(),
             known: p.known,
-            fixed: i < FIXED,
+            fixed: i < stay,
         });
         Ok(Some(RadioNow { songs: songs.collect(), of: running.of.clone(), controls: running.controls }))
     }
@@ -550,30 +570,48 @@ impl Radio<'_> {
         user: UserId,
         queue: &Queue,
         mut running: Running,
+        look: Look,
         now: UnixMs,
     ) -> Result<Option<StoredQueue>> {
         // However few are left there: what was hidden goes all the same.
         let start = self.start_of(&running).await?;
         let Some(mut here) = self.around(map, user, &start, now).await? else { return Ok(None) };
-        here.leave_out(&running.others(queue), &running.before);
+        let others = running.others(queue);
+        here.leave_out(&others, &running.before);
         let place = here.place_of();
         let past = running.past(queue, &place, &self.store.played_through(user, running.since).await?);
         let to_come = running.to_come(queue);
-        // What the user hid meanwhile isn't in the world any more, and goes wherever it stood.
+        for (p, m) in to_come.iter().filter_map(|p| Some((p, p.moved?))) {
+            if let Some(song) = place.get(&p.recording) {
+                here.hint(*song, m.went());
+            }
+        }
+        // What the user hid meanwhile isn't in the world any more, and goes wherever it stood. So does what they
+        // queued themselves, unless they put the radio's own somewhere too.
+        let twice = |p: &Placed| p.moved.is_none() && others.contains(&p.track);
         let pick = |p: &Placed| Some(Pick { song: *place.get(&p.recording)?, back: p.back, why: p.why.clone() });
-        let stays: Vec<(&Placed, Pick)> = to_come.iter().filter_map(|p| Some((*p, pick(p)?))).collect();
-        let keep: Vec<Pick> = stays.iter().take(FIXED).map(|s| s.1.clone()).collect();
-        let plan = radio::plan(&here.world, running.controls, &past, &keep, SHOWN, running.seed);
+        let stays: Vec<(&Placed, Pick)> =
+            to_come.iter().filter(|p| !twice(p)).filter_map(|p| Some((*p, pick(p)?))).collect();
+        let refused = past.iter().filter(|s| s.went.says() < 0.0).count();
+        let again = running.chooses_again(look, queue, refused);
+        let stay: HashSet<EntryId> = to_come.iter().take(running.stay(queue)).map(|p| p.entry).collect();
+        let stays_put = |(i, s): &(usize, &(&Placed, Pick))| !again || *i < FIXED || stay.contains(&s.0.entry);
+        let keep: Vec<Pick> = stays.iter().enumerate().filter(stays_put).map(|(_, s)| s.1.clone()).collect();
+        let plan = radio::plan(&here.world, running.controls, &past, &keep, SHOWN.max(keep.len()), running.seed);
         // The songs that come out the same keep their entries: an edit less for every device.
         let same = plan.iter().zip(&stays).take_while(|(p, s)| p.song == s.1.song).count();
         let kept: HashSet<EntryId> = stays.iter().take(same).map(|s| s.0.entry).collect();
         let gone: Vec<EntryId> = to_come.iter().map(|p| p.entry).filter(|e| !kept.contains(e)).collect();
         let more = &plan[same..];
         if gone.is_empty() && more.is_empty() {
+            self.heeded(user, &running, refused).await?;
             return Ok(None);
         }
+        // Behind what stays, whoever put it there.
+        let last = [stays.iter().take(same).next_back().map(|s| s.0.entry), running.held(queue, &gone)];
+        let last = queue.entries().iter().rev().map(|e| e.id).find(|e| last.contains(&Some(*e)));
         let tracks = more.iter().map(|p| here.songs[p.song].1).collect();
-        let add = follows(queue, stays.iter().take(same).next_back().map(|s| s.0.entry), &gone, tracks);
+        let add = follows(queue, last, &gone, tracks);
         let mut tx = self.store.write().await?;
         let mut stored = StoredQueue { queue: queue.clone(), ..StoredQueue::default() };
         if !gone.is_empty() {
@@ -583,6 +621,7 @@ impl Radio<'_> {
                 Err(_) => return Ok(None),
             }
         }
+        running.refused = refused;
         running.placed.retain(|p| !gone.contains(&p.entry));
         if !more.is_empty() {
             let before = stored.queue.clone();
@@ -599,6 +638,19 @@ impl Radio<'_> {
         tx.commit().await?;
         debug!(user = user.raw(), out = gone.len(), added = more.len(), "radio steered");
         Ok(Some(stored))
+    }
+
+    /// Nothing changed after `refused` songs: the next song that ends well is no reason to choose again.
+    async fn heeded(&self, user: UserId, running: &Running, refused: usize) -> Result<()> {
+        if running.refused == refused {
+            return Ok(());
+        }
+        self.change(user, |kept| {
+            if let Some(r) = kept.running.as_mut().filter(|r| r.seed == running.seed) {
+                r.refused = refused;
+            }
+        })
+        .await
     }
 
     /// Find songs by artists the library doesn't have, a few at a time, so that a radio has new music to
@@ -787,6 +839,7 @@ impl Running {
             placed: Vec::new(),
             looked_for: Vec::new(),
             low: false,
+            refused: 0,
             ended_at: None,
         }
     }
@@ -810,12 +863,18 @@ impl Running {
         (first && in_order && begun.placed.len() * 2 > self.placed.len()).then_some(begun)
     }
 
-    /// Take over what was looked for meanwhile ([`Radio::stock`] writes beside whoever chooses songs).
+    /// Take over what was looked for ([`Radio::stock`]) and moved ([`moved`]) meanwhile: both write beside whoever
+    /// chooses songs.
     fn follow(&mut self, kept: &Kept) {
         if let Some(now) = kept.running.as_ref().filter(|r| r.seed == self.seed) {
             for a in &now.looked_for {
                 if !self.looked_for.contains(a) {
                     self.looked_for.push(a.clone());
+                }
+            }
+            for p in &mut self.placed {
+                if let Some(same) = now.placed.iter().find(|n| n.entry == p.entry) {
+                    p.moved = same.moved;
                 }
             }
         }
@@ -832,6 +891,7 @@ impl Running {
                 back: p.back,
                 why: p.why.clone(),
                 known: here.world.songs[p.song].known,
+                moved: None,
             });
         }
         let used: HashSet<i64> = self.placed.iter().map(|p| p.recording).collect();

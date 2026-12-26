@@ -285,7 +285,7 @@ async fn set_exclusion(
         if on {
             crate::radio::turn_away(state, user).await?;
         }
-        crate::radio::follow(state, user);
+        crate::radio::follow(state, user, chorus_services::radio::Look::Happened);
     }
     Ok(ExclusionOut { scope, target: one_ref(state, target).await?, excluded: on, changed })
 }

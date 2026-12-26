@@ -314,7 +314,7 @@ function moveTo(s: Extract<Subject, { kind: "songs" }>, before: "up" | "down"): 
   }
   if (p.in === "queue") {
     const to = p[before];
-    if (to !== undefined) player.arrange(p.entries, to, before === "down");
+    if (to !== undefined) void player.arrange(p.entries, to, before === "down");
   }
 }
 

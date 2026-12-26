@@ -2,6 +2,7 @@ package org.chorus.android
 
 import org.chorus.android.ui.Drop
 import org.chorus.android.ui.QueueLine
+import org.chorus.android.ui.around
 import org.chorus.android.ui.clock
 import org.chorus.android.ui.dropped
 import org.chorus.android.ui.firstPlace
@@ -13,6 +14,7 @@ import uniffi.chorus.Own
 import uniffi.chorus.Part
 import uniffi.chorus.Queued
 import uniffi.chorus.Song
+import uniffi.chorus.Stood
 
 class DroppedTest {
   private fun song(n: Int) = Song("$n", "Song $n", "Someone", "Album", null, null, null, null, 1000u, false, false, null, null, false, Own.NO, false, null, false, 0u, false, "", false)
@@ -45,6 +47,9 @@ class DroppedTest {
     assertEquals(null, stepped(all, 6, 1))
     assertEquals(listOf(listOf(2, 1), null, null), listOf(listOf(1, 2).stepped(1, -1), listOf(1, 2).stepped(0, -1), listOf(1, 2).stepped(1, 1)))
   }
+
+  @Test fun theSongsAroundAreToldAsTheyStand() =
+    assertEquals(listOf(2, 5, 3, 4).map { Stood(it.toULong(), "$it") }, around(all.moved(6, 2), 2))
 
   @Test fun clocks() = assertEquals(listOf("0:00", "1:23", "1:02:03"), listOf(0L, 83_999L, 3_723_000L).map(::clock))
 }

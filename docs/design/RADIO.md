@@ -14,16 +14,49 @@ itself.
 | `POST /api/radio` with a song, album, artist, playlist or genre, or [with nothing](#new-music-from-the-whole-taste), answers the first songs | The server plans |
 | The app plays them like any mix (`play_context`) | The app |
 | The queue now holds the planned songs, so the radio runs | The server notices |
-| A song ends or is skipped, the queue is edited, somebody is hidden, a control is turned: the later songs are chosen again | The server, in the background |
+| A song ends, the queue is edited, somebody is hidden: songs are added at the end | The server, in the background |
+| A song is skipped or taken out, a control is turned, more or less of somebody is said: the open songs are chosen again | The server, in the background |
 | Every device hears of the new queue as of any other edit | [Connect](CONNECT.md) |
 
-- **Ten songs are shown. The next three stay**, whatever is skipped before them. Only something hidden leaves at once.
+- **Ten songs are shown. The next three stay**, whatever is skipped before them, and so does everything up to the last song
+  [a person placed](#what-a-person-placed-stays). Only something hidden leaves at once.
   The apps write the later ones in softer letters. Why a song comes ("near …", "back again") is in its menu, so that the list stays plain.
 - **A song played by itself goes on as a radio** around it, for every app: a context of one song that comes from no album,
   playlist, artist or loved songs. It plays at once; the others follow a moment later.
 - When the queue ends and the user has `keep_playing` on, it goes on as a radio around its last songs.
 - A radio that is stopped takes its coming songs out; the playing one stays.
 - When too little is known around the start, the answer is a [mix](SHUFFLE.md#a-mix-around-something), which nothing steers.
+
+## What a person placed stays
+
+**The rule:** all songs up to the last one a person moved, or added themselves, stay as they are and where they are. The
+radio chooses only among those behind it, and adds at the end.
+
+| What | How |
+|---|---|
+| Who placed what | `Placed.moved` in the radio's row, written in the same transaction as the move (`radio::moved`). A song the radio didn't place is always the person's |
+| Why all before it too | A song's place is told by its neighbours. One of them changed would move it, or take away what it was put beside |
+| A move | Changes nothing but itself |
+| A song heard to its end | Adds one at the end, and changes none |
+| A skip, a song taken out | The open songs are chosen again, if there are any behind what was placed |
+| New music that was found | Comes in among the open songs only while nothing in the queue was placed by a person; else at the end |
+| Two devices | The mark is the server's, so it holds for all of them, and for members and guests alike |
+
+**On the way there.** A list can change while a finger holds a song, or before the server heard of the move:
+
+- **The screen stands still** while a song is held, and until the move is in the queue. The web keeps its rows, Android its lines.
+- **A move is aimed again** at the queue as it is now (`queue_sync/aim.rs` for the apps, `player/aim.ts` for the web's own
+  player), on every 409 too. If the song it was put beside is gone, the nearest one that was around it on the screen takes
+  its part. If the moved song itself was replaced, it comes in again. One that plays by now stays.
+- **It is given up only** when nothing that was around it is left, because another list plays, and that is said.
+- A move made while the server was away is made when it is back, also if the queue changed meanwhile.
+
+**Why (owner, 2026-12-26):** "my brother tried to move things in a radio, but it was constantly changing and at some point the
+move would not be applied." Every move had the server choose all songs after the third again. The moved song was replaced
+like any other, and its neighbours got new entries. The next move then named an entry that was gone, and was refused.
+
+**Limitation:** a song that has to come in again beside one of the user's own queue goes to that queue's end: no edit puts
+new songs in its middle.
 
 ## The next song
 
@@ -67,6 +100,8 @@ somebody at worst half as likely and at best twice. Only what a person sets by h
 |---|---|---|
 | An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -2 or above 2 |
 | A genre | This radio only | Speaks after three different artists, and only against the rest of this radio, so somebody who skips half of everything has nothing against a genre |
+| A song moved nearer in the queue | This radio only: +0.2 for its artist, "this could be good" | Until it has played: then only how it went counts. Once a song, by where it ended against where the radio had put it |
+| A song moved further away | This radio only: -0.1 for its artist | The same. The songs that made room say nothing, nor do songs the listener added |
 
 **A skip never hides anything.** Only *Never play this song again* and *Never play [artist] again* do, and both are taken back in
 the same menu. The history's page **What it learned** (`GET /api/taste`) shows everything: the artists stand on one

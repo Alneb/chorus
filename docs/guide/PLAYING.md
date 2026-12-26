@@ -51,7 +51,10 @@ songs that are new to you. Another time it begins with others. You need to have 
 
 It listens to you: a song you skip makes its artist a little rarer, one you hear to the end brings more like it. The next
 three songs stay as they are, and the ones after them, in softer letters, follow. A song's menu
-says why it is there: "near Reincidentes", "back again". You can move, add and take out songs as in any queue.
+says why it is there: "near Reincidentes", "back again".
+
+You can move, add and take out songs as in any queue. **What you put somewhere stays there**, and so does everything before
+it; the radio goes on behind it. A song you move nearer also tells the radio a little that it could be good.
 
 **To change how it goes**, press **Radio controls** over the next songs:
 

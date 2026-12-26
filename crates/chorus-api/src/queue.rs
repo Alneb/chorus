@@ -18,6 +18,7 @@ use chorus_domain::queue::{Queue, QueueOp};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_services::discover::Ahead;
 use chorus_services::model::{QueueRefusal, StoredQueue};
+use chorus_services::radio::Look;
 
 use chorus_wire::queue::{Edit, PastQueueDto, PastQueueSongs, QueueConflict, QueueDto, QueueRejected};
 
@@ -149,7 +150,7 @@ pub async fn edit(
     let resp = match outcome {
         Ok(stored) => {
             prepare_next(&state, user, &stored.queue, crate::discover::looks_up(&headers));
-            crate::radio::follow(&state, user);
+            crate::radio::follow(&state, user, Look::Happened);
             let queue = stored_dto(&stored);
             state.connect.edited(user, queue.clone(), edit.play);
             (StatusCode::OK, Json(queue)).into_response()

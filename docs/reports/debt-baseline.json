@@ -3,7 +3,7 @@
   "capability_gaps": 0,
   "clippy_allows": 57,
   "complex_functions": 43,
-  "duplicate_blocks": 40,
+  "duplicate_blocks": 39,
   "idle_schema": 3,
   "ignored_tests": 13,
   "layer_exemptions": 54,

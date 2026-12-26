@@ -83,8 +83,10 @@ export interface Player extends Snapshot {
   /** Play an entry now: one to come, or one of `played`. */
   jump: (entry: EntryId) => void;
   remove: (entries: readonly EntryId[]) => void;
-  /** Put entries still to come right before or after another one, in the order given. */
-  arrange: (entries: readonly EntryId[], beside: EntryId, after: boolean) => void;
+  /** Put entries still to come right before or after another one, in the order given. `seen`: the list as it stands
+      on the screen then, by which they find their place in a queue that changed meanwhile. Done once the queue has
+      them there, or it was said why not. */
+  arrange: (entries: readonly EntryId[], beside: EntryId, after: boolean, seen?: readonly QueueEntry[]) => Promise<void>;
   /** Put entries at the end of what the user queued. */
   intoQueue: (entries: readonly EntryId[]) => void;
   /** Forget what the user queued; the list that was playing goes on. */

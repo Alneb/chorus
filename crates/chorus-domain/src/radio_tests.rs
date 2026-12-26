@@ -372,3 +372,15 @@ fn a_song_is_known_by_its_plays_and_its_artists() {
     assert_eq!(known(0, None, 40), Known::Artist);
     assert_eq!(known(0, None, 3), Known::New);
 }
+
+/// Moving a song in the queue is a small hint of it, and no play.
+#[test]
+fn a_moved_song_is_neither_heard_nor_skipped() {
+    let w = world();
+    let step = |artist: usize, went| Step { song: artist * SONGS_EACH, back: false, went };
+    let moved: Vec<Step> =
+        (1..6).map(|a| step(a, Went::Raised)).chain((11..15).map(|a| step(a, Went::Lowered))).collect();
+    assert!(genres(&w, &moved).is_empty());
+    assert!(Went::Raised.says() > 0.0 && Went::Raised.says() < Went::Heard.says());
+    assert!(Went::Lowered.says() < 0.0 && Went::Lowered.says() > Went::Left.says());
+}

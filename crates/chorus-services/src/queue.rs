@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use crate::error::Result;
 use crate::library::{drawn, fresh_seed};
+use crate::radio;
 use crate::recommend::Recommend;
 use crate::services::{area, pass, pass_write};
 
@@ -46,9 +47,15 @@ impl Queue<'_> {
         expect: QueueVersion,
         op: QueueOp,
     ) -> Result<std::result::Result<StoredQueue, QueueRefusal>> {
+        let moved = radio::moves(&op);
+        // The queue the edit is made on: read before it is another one, it isn't at `expect`, which is refused.
+        let was = if moved.is_empty() { None } else { Some(self.store.queue(user).await?.queue) };
         let mut tx = self.store.write().await?;
         let outcome = tx.edit_queue(user, expect, op).await?;
-        if outcome.is_ok() {
+        if let Ok(stored) = &outcome {
+            if let Some(was) = was {
+                radio::moved(&mut tx, user, &was, &stored.queue, &moved).await?;
+            }
             tx.commit().await?;
         }
         Ok(outcome)

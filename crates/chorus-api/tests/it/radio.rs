@@ -633,3 +633,39 @@ async fn a_streamed_song_nobody_is_near_plays_its_artists_others_or_says_why_not
         assert!(said["error"].as_str().unwrap().contains("music around it"), "{said}");
     }
 }
+
+/// Owner, 2026-12-26: "my brother tried to move things in a radio, but it was constantly changing and at some point the
+/// move would not be applied". Every move had all songs after the third chosen again, the moved one too.
+#[tokio::test]
+async fn what_was_moved_stays_there_while_the_radio_goes_on() {
+    for guest in [false, true] {
+        let s = Server::start(guest).await;
+        let song = if guest {
+            let found = s.ok("GET", "/api/discover/search?q=alder", None).await;
+            let hit = json!({"hit": found["hits"][0]["hit"]});
+            let placed = s.ok("POST", "/api/discover/materialise", Some(hit)).await;
+            placed["track"]["id"].as_str().unwrap().to_owned()
+        } else {
+            s.track("Alder 1").await
+        };
+        s.play(&song).await;
+        s.until("songs to move", async |s| s.queue().await.len() > 7).await;
+        // What new music it looks for at the start has come in.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let q = s.ok("GET", "/api/queue", None).await;
+        let id = |i: usize| q["entries"][i]["id"].clone();
+        let tracks = s.queue().await;
+        let mut wanted = tracks.clone();
+        let moved = wanted.remove(7);
+        wanted.insert(5, moved.clone());
+        s.edit(json!({"op": "arrange", "entries": [id(7)], "beside": id(4), "after": true})).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(s.queue().await[..tracks.len()], wanted, "guest={guest}: a move changes nothing else");
+        for skipped in 1..=3 {
+            s.ends("skipped", 5).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let now = s.queue().await;
+            assert_eq!(now[..=5 - skipped], wanted[skipped..=5], "guest={guest}, after {skipped} skips");
+        }
+    }
+}

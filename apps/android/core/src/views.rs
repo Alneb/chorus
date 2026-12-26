@@ -629,6 +629,13 @@ pub struct PlayedBefore {
     pub song: Song,
 }
 
+/// A row of the queue as it stands on the screen.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Stood {
+    pub entry: u64,
+    pub song: String,
+}
+
 /// How the copy of the library is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Copying {

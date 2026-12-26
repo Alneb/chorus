@@ -8,6 +8,7 @@ import uniffi.chorus.Far
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
 import uniffi.chorus.Song
+import uniffi.chorus.Stood
 import uniffi.chorus.Trouble
 
 // Into the queue, out of it, and songs that aren’t here on their way to the player.
@@ -70,6 +71,11 @@ fun Model.somethingNew() = slowly("Looking for something new…") { said.value =
 fun Model.enqueue(place: Place, next: Boolean, name: String) {
   if (!core.enqueue(place, next)) said.value = "There is nothing to play in it."
   else backTaking(if (next) "Plays next: $name" else "In the queue: $name")
+}
+
+/** A song let go at `drop`, among the songs `around` it on the screen. */
+fun Model.arrange(drop: Drop, around: List<Stood>) {
+  core.arrange(drop.what, drop.beside, drop.after, around)?.let { said.value = it }
 }
 
 /** Out of the queue, and a word with the way back. */
