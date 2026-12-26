@@ -470,11 +470,11 @@ pub struct Found {
     pub playlists: Vec<Playlist>,
     pub songs: Vec<Song>,
     /// Songs with the words in their lyrics; none without the server.
-    pub sung: Vec<Sung>,
+    pub sung: Vec<InLyrics>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Sung {
+pub struct InLyrics {
     pub song: Song,
     /// The line that has the words.
     pub line: String,

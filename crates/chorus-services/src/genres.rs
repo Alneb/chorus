@@ -17,6 +17,8 @@ impl Genres<'_> {
     crate::services::pass! {
         /// Every genre some song has, by name, with its songs and albums.
         fn genre_contents() -> Vec<GenreContents>;
+        /// The same with only how many there are.
+        fn genres() -> Vec<GenreRow>;
         /// The genres somebody hid, that some song has.
         fn hidden_genres() -> Vec<GenreRow>;
         /// The genres of a song, and whether a person set them.

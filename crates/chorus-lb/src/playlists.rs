@@ -281,7 +281,12 @@ async fn xspf(Seen { state, user, playlist }: Seen) -> Result<Response, LbError>
         hints: described(e, e.matched.recording().and_then(|r| known.get(&r))),
         ..DocEntry::default()
     };
-    let doc = Doc { title: Some(playlist.name), identifier: None, entries: rows.iter().map(entry).collect() };
+    let doc = Doc {
+        title: Some(playlist.name),
+        identifier: None,
+        made_at: Some(playlist.created_at),
+        entries: rows.iter().map(entry).collect(),
+    };
     let body = playlist_files::write(Format::Xspf, &doc);
     Ok(([(header::CONTENT_TYPE, "application/xspf+xml; charset=utf-8")], body).into_response())
 }

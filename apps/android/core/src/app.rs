@@ -28,8 +28,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued, Song,
-    Status, Sung, Taker, Trouble, Way, Ways, Weight, Where, Words,
+    Account, Album, Artist, At, Found, InLyrics, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued,
+    Song, Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -237,7 +237,7 @@ impl Chorus {
             let answer =
                 search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
             let mut found = shelf.found(answer.hits, away);
-            let sung = answer.sung.into_iter().filter_map(|(t, line)| Some(Sung { song: shelf.song(t)?, line }));
+            let sung = answer.sung.into_iter().filter_map(|(t, line)| Some(InLyrics { song: shelf.song(t)?, line }));
             found.sung = sung.collect();
             Ok(found)
         })
