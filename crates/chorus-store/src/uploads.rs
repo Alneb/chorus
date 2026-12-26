@@ -360,7 +360,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         assert!(tx.retire_upload(copy).await.unwrap() && !tx.retire_upload(copy).await.unwrap());
         tx.commit().await.unwrap();
-        assert!(playing(&store).await.is_empty());
+        assert_eq!(playing(&store).await, [] as [String; 0]);
         let mut tx = store.write().await.unwrap();
         tx.play_again(copy).await.unwrap();
         tx.commit().await.unwrap();

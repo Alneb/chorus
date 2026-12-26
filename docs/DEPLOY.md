@@ -574,7 +574,7 @@ docker compose up -d
 ```
 
 A new version brings the database up to date when it starts. **An older version can't open a database that a newer one
-has updated**: it stops with a message about a missing migration. To go back, set the older version as the image's tag,
+has updated**: it stops and says that a newer version has used it. To go back, set the older version as the image's tag,
 restore the backup you made before the update, and start. What happened since that backup is lost.
 
 ## Without Docker
