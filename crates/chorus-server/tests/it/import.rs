@@ -46,8 +46,9 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     for (source, rel) in cases {
         for path in files_for(source, &fixture(rel)).unwrap() {
             let first = import_file(&s, user, source, &path, false).await.unwrap();
-            // Last.fm's two are here from ListenBrainz: one song at one moment, whoever each of them credits.
-            assert_eq!(first.inserted > 0, source != ImportFormat::LastFm, "{source:?}: {first:?}");
+            // Last.fm's and Maloja's two are here from ListenBrainz: one song at one moment, whoever each of them credits.
+            let there = matches!(source, ImportFormat::LastFm | ImportFormat::Maloja);
+            assert_eq!((first.inserted > 0, first.duplicates == 2), (!there, there), "{source:?}: {first:?}");
             assert_eq!(first.parsed.listens, first.inserted + first.duplicates + first.refused + first.not_listens);
             let again = import_file(&s, user, source, &path, false).await.unwrap();
             assert_eq!(again.inserted, 0, "{source:?}: a second import stores nothing new");
