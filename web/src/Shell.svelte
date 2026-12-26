@@ -5,7 +5,6 @@
   import { curation } from "./lib/curation.svelte";
   import { bandcamp } from "./lib/bandcamp.svelte";
   import { downloading } from "./lib/downloading.svelte";
-  import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
   import { giving } from "./lib/giving.svelte";
   import { offline } from "./lib/offline.svelte";
@@ -112,7 +111,7 @@
     downloading.read();
     // Whether the side bar has a place for it; nothing else waits for that.
     if (curation.adds && !offline.away) void bandcamp.load().catch(() => undefined);
-    notices.attempt(Promise.all([player.start(), marks.load(), me.admin && !offline.away ? giving.load() : undefined]));
+    notices.attempt(Promise.all([player.start(), me.admin && !offline.away ? giving.load() : undefined]));
   });
 
   // The player's song can come to the server while it plays: it says so then, not at the next song.

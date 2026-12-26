@@ -3,6 +3,7 @@
 import { answered } from "./trouble";
 import { api, type Schemas } from "./api/client";
 import { forgetLasting, lastingFor } from "./lasting";
+import { live } from "./live.svelte";
 import { readStored, SEARCHED, writeStored } from "./stored";
 
 export type Me = Schemas["Me"];
@@ -66,8 +67,13 @@ export function lastSignedIn(): Me | undefined {
 
 /** Find out who is signed in, or what to do about it; a login comes back to `returnTo`. */
 export async function resolveEntry(returnTo?: string): Promise<Entry> {
-  const me = await api.GET("/api/me");
+  // Asked together, and both waited for: what the pages read afterwards is no older than the log's place here.
+  const [me, log] = await Promise.all([
+    api.GET("/api/me"),
+    api.GET("/api/sync", { params: { query: { since: Number.MAX_SAFE_INTEGER, limit: 1 } } }).catch(() => undefined),
+  ]);
   if (me.data !== undefined) {
+    if (log?.data !== undefined) live.from(log.data.cursor, log.data.mark ?? undefined);
     void lastingFor(me.data.user);
     writeStored(LAST, me.data);
     return { kind: "signed-in", me: me.data };

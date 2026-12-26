@@ -1,6 +1,7 @@
 // What the screens read from the server, each kept until the sync stream says it changed.
 import { api, type Schemas } from "./api/client";
-import { EVERYTHING, stale, idsIn, type Changed } from "./staleness";
+import { Kept as Answers } from "./kept";
+import { EVERYTHING, type Changed } from "./staleness";
 import { keepLast, lastOf } from "./lasting";
 import { answered, broken } from "./trouble";
 import { coverEdge } from "./view";
@@ -67,12 +68,6 @@ export function messageOf(e: unknown): string {
 
 type Kind = "library" | "playlists" | "history";
 
-/** A kept answer and the ids it shows, learnt once it arrives. */
-interface Held<T> {
-  answer: Promise<T>;
-  shows?: ReadonlySet<string>;
-}
-
 /** `last`: what this device was told the last time, for a page to show until the answer is here. It may
     be days old: nothing that edits may start from it. */
 interface Kept<K extends string, T> {
@@ -87,36 +82,10 @@ const forgetters: { kind: Kind; forget: (changed: Changed) => boolean }[] = [];
     `lasting`: a name under which the last answers stay on this device, for `last`.
     `partly`: an answer that wasn't whole yet: whoever asks again asks anew. */
 export function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting, partly }: { listing?: boolean; lasting?: string; partly?: (value: T) => boolean } = {}): Kept<K, T> {
-  const held = new Map<K, Held<T>>();
-  forgetters.push({
-    kind,
-    forget: (changed) => {
-      let dropped = false;
-      for (const [key, h] of held) {
-        if (stale(key, h.shows, listing, changed)) dropped = held.delete(key) || dropped;
-      }
-      return dropped;
-    },
-  });
-  const ask = (key: K): Promise<T> => {
-    const before = held.get(key);
-    if (before !== undefined) return before.answer;
-    const asked = load(key);
-    const h: Held<T> = { answer: asked };
-    held.set(key, h);
-    asked.then(
-      (value) => {
-        h.shows = idsIn(value);
-        if (lasting !== undefined) keepLast(`${lasting} ${key}`, value);
-        if (partly?.(value) === true && held.get(key) === h) held.delete(key);
-      },
-      () => {
-        if (held.get(key) === h) held.delete(key);
-      },
-    );
-    return asked;
-  };
-  return Object.assign(ask, { last: (key: K) => (lasting === undefined ? Promise.resolve(undefined) : lastOf<T>(`${lasting} ${key}`)) });
+  const told = lasting === undefined ? {} : { told: (key: string, value: T) => { keepLast(`${lasting} ${key}`, value); } };
+  const answers = new Answers(load, { listing, ...(partly === undefined ? {} : { partly }), ...told });
+  forgetters.push({ kind, forget: (changed) => answers.forget(changed) });
+  return Object.assign((key: K) => answers.ask(key), { last: (key: K) => (lasting === undefined ? Promise.resolve(undefined) : lastOf<T>(`${lasting} ${key}`)) });
 }
 
 /** Whether any kept answer was dropped. */
