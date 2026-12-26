@@ -10,7 +10,7 @@ use crate::support;
 use chorus_client_core::api::{Admission, Api};
 use chorus_client_core::client::Client;
 use chorus_client_core::library::Library;
-use chorus_client_core::mirror::{DocKind, Mirror, unsigned};
+use chorus_client_core::mirror::{DocKind, unsigned};
 use chorus_client_core::reads::Reads;
 use chorus_client_core::sync::SyncEngine;
 use chorus_client_core::writes::{Op, StarTarget, Writes};

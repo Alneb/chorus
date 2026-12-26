@@ -33,7 +33,6 @@ use crate::error::{Result, ServiceError};
 use crate::library::fresh_seed;
 use crate::playlists::Finder;
 use crate::queue::Queue as PlayQueue;
-use crate::recommend::Recommend;
 use crate::services::{area, write};
 
 const DAY_MS: i64 = 86_400_000;
