@@ -72,10 +72,9 @@ const WORDS: [(&str, &str); 25] = [
 fn syllable(c: char) -> Option<&'static str> {
     Some(match c {
         '的' | '地' | '得' => "de",
-        '了' => "le",
         '着' | '著' => "zhe",
         '长' | '長' => "chang",
-        '乐' | '樂' => "le",
+        '了' | '乐' | '樂' => "le",
         '还' | '還' => "hai",
         '都' => "dou",
         '没' | '沒' => "mei",
@@ -95,7 +94,7 @@ pub fn pinyin(text: &str) -> String {
         let word = WORDS.iter().find(|(w, _)| rest.starts_with(w));
         let han = is_han(c);
         // Between syllables, and between them and the letters beside them.
-        if (han || after_han) && (han || c.is_alphanumeric()) && out.ends_with(|b: char| b.is_alphanumeric()) {
+        if (han || after_han && c.is_alphanumeric()) && out.ends_with(|b: char| b.is_alphanumeric()) {
             out.push(' ');
         }
         if let Some((written, said)) = word {
