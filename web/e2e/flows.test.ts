@@ -618,6 +618,9 @@ void test("the mark of a download says each step, fills, and turns when the file
     await page.routeWebSocket(/\/api\/events/, (ws) => { ws.connectToServer(); events = ws; });
     await openAlbum(page, "Slow");
     await row(page, "Drift").dblclick({ position: { x: 600, y: 8 } });
+    await queueIs(page, ["> Drift", "Shore"]);
+    // Away from its album, whose list says it is a file.
+    await page.goto("/settings");
     await page.getByRole("button", { name: "Download Drift to the server" }).waitFor();
 
     const tell = (state: Row["state"] | undefined, now: object | null = null, more: Record<string, unknown> = {}): void => {
