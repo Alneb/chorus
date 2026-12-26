@@ -155,10 +155,10 @@ async fn texts_with_an_mbid_are_asked_about_together() {
 async fn musicbrainz_links_a_decorated_title_through_its_isrc_and_never_asks_twice() {
     let w = world().await;
     let store = w.s.store();
-    // The library steps can't: "(2007 Remaster)" is not the library's title.
-    let text = listen(&w, 1_700_000_000_000, "Burial", "Archangel (2007 Remaster)", Some(201)).await;
+    // The library steps can't: "(2007 Remaster)" is not the library's title, nor is it as long.
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Archangel (2007 Remaster)", Some(207)).await;
     assert!(store.link_of(w.user, &text.key()).await.unwrap().is_none());
-    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]);
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 206, Some("GBAYE0601498"))]);
     let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
     assert_eq!((r.looked_up, r.matched, r.linked, r.stopped), (1, 1, 1, None));
     assert_eq!(mb.calls(), ["search Burial / Archangel (2007 Remaster)"]);
@@ -521,9 +521,9 @@ async fn texts_are_searched_for_together() {
     }
     let w = world().await;
     for (n, title) in ["Archangel (2007 Remaster)", "Home Tape", "Another Tape", "Third Tape"].into_iter().enumerate() {
-        listen(&w, 1_000_000 + i64::try_from(n).unwrap() * 1000, "Burial", title, Some(201)).await;
+        listen(&w, 1_000_000 + i64::try_from(n).unwrap() * 1000, "Burial", title, Some(207)).await;
     }
-    let mb = Many(FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]));
+    let mb = Many(FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 206, Some("GBAYE0601498"))]));
     let r = sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap();
     assert_eq!((r.looked_up, r.matched, r.linked), (4, 1, 1), "{r:?}");
     assert_eq!(mb.0.calls(), ["any 5"], "the title without its decoration goes along");

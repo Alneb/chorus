@@ -8,6 +8,7 @@
   import { must } from "../../data";
   import { count } from "../../format";
   import { notices } from "../../notices.svelte";
+  import { href } from "../../router.svelte";
   import { alike, asks, type Alike } from "../../questions";
   import { event } from "../../tidy";
   import Load from "../Load.svelte";
@@ -125,7 +126,7 @@
       {@const open = g.items.filter((r) => r.decidable)}
       <section aria-label="{answers(g).ask} {g.title}">
         <header>
-          <div><h3>{answers(g).ask} <small>{g.items.length.toLocaleString()}</small></h3>{#if g.title !== ""}<p>{g.title}. {g.why}</p>{/if}</div>
+          <div><h3>{answers(g).ask}{#if g.items.length > 1} <small>{g.items.length.toLocaleString()}</small>{/if}</h3>{#if g.title !== ""}<p>{g.title}. {g.why}</p>{/if}</div>
           {#if open.length > 1}
             <div class="acts">
               <button type="button" class="quiet small" disabled={busy} onclick={() => { run(() => decide(open, "accept")); }}>{answers(g).yes}: all {open.length.toLocaleString()}</button>
@@ -139,6 +140,12 @@
         {#if g.items.length > most}<button type="button" class="quiet" onclick={() => { shown[g.key] = most + SHOWN * 2; }}>Show more like this</button>{/if}
       </section>
     {/each}
+    {#if items.length === 0}
+      <fieldset>
+        <legend>All decided</legend>
+        <p>chorus asks here when it can’t tell alone whether two songs, albums or artists are one. What it decided by itself is <a href={href({ page: "tidy", tab: "changes" })}>under Changes</a>, and can be taken back.</p>
+      </fieldset>
+    {/if}
     {#if items.length > now.length}<p>{count(items.length - now.length, "question")} left for later. <button type="button" class="quiet small" onclick={() => { curation.later = []; }}>Show them</button></p>{/if}
     {#if total > items.length}<p>{count(total - items.length, "more question")} after these.</p>{/if}
   </div>
@@ -162,6 +169,9 @@
   }
   h3 {
     font-weight: 600;
+  }
+  header p {
+    margin: 2px 0 0;
   }
   p {
     color: var(--ink-soft);

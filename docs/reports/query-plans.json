@@ -38,7 +38,8 @@
  },
  "0e7706a3075f": {
   "plan": [
-   "scan claim"
+   "scan claim",
+   "scan claim by an index"
   ],
   "query": "SELECT c.artist_id AS \"artist?: i64\", c.release_group_id AS \"group?: i64\", MIN(c.value) AS \"value!: String\" FROM claim c WHERE c.field = 'link' AND c.superseded_at IS NULL AND c.value LIKE 'wikidata %' AND (c.artist_id IS NOT NULL OR c.release_group_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.source = 'wikidata' AND ((l.state = 'linked' AND l.method <> 'text') OR c.value LIKE '%/' || l.external_id) AND (l.artist_id = c.artist_id OR l.release_group_id = c.release_group_id)) GROUP BY c.artist_id, c.release_group_id ORDER BY c.artist_id, c.release_group_id LIMIT ?"
  },
@@ -193,12 +194,6 @@
    "sort"
   ],
   "query": "SELECT date_year, date_month, date_day FROM release WHERE release_group_id = ? AND date_year IS NOT NULL ORDER BY date_year, ifnull(date_month, 13), ifnull(date_day, 32) LIMIT 1"
- },
- "2dea96189246": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1 JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 WHERE t.id IN (SELECT value FROM json_each(?1)) AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"
  },
  "30e9ec7784ca": {
   "plan": [
@@ -760,12 +755,6 @@
    "scan source_record by an index"
   ],
   "query": "SELECT source AS \"source!: String\", SUM(linked) AS \"linked!: i64\", SUM(blocked) AS \"blocked!: i64\", SUM(records) AS \"records!: i64\", CASE source WHEN 'musicbrainz' THEN (SELECT COUNT(*) FROM review_item WHERE kind = 'match_mb' AND state = 'open') ELSE 0 END AS \"reviews!: i64\" FROM (SELECT source, SUM(state = 'linked') AS linked, SUM(state = 'blocked') AS blocked, 0 AS records FROM source_link GROUP BY source UNION ALL SELECT source, 0, 0, COUNT(*) FROM source_record GROUP BY source) GROUP BY source ORDER BY source"
- },
- "bd53b7410058": {
-  "plan": [
-   "scan track"
-  ],
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 AND (t.listed = 1 OR EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id)) ORDER BY t.id DESC LIMIT ?1 OFFSET ?2"
  },
  "bd99293229ac": {
   "plan": [

@@ -5,7 +5,7 @@
 //! (`relations:artist:<mbid>`, `credits:<kind>:<mbid>` for the others: those read before the credits were asked for
 //! are read again).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
@@ -19,6 +19,11 @@ use serde_json::json;
 use crate::{LookupAnswer, Result, Store, WriteTx};
 
 const SOURCE: &str = "musicbrainz";
+
+/// From, to, and how they belong together.
+type SongTie = (i64, i64, String);
+/// From, to, how, since when, until when, and what more.
+type PeopleTie = (i64, i64, String, Option<String>, Option<String>, String);
 
 fn key(kind: RecordKind, mbid: &str) -> String {
     let what = if kind == RecordKind::Artist { "relations" } else { "credits" };
@@ -87,17 +92,24 @@ impl WriteTx {
             return self.put_artist_ties(of.external_id(), &said.artists).await;
         }
         let mut here: HashMap<String, Vec<i64>> = HashMap::new();
+        let mut before: Vec<(i64, String)> = Vec::new();
+        let (mut untied, mut tied): (HashSet<SongTie>, HashSet<SongTie>) = Default::default();
         for mbid in &said.recordings {
             let rows = self.recordings_that_are(mbid).await?;
             for id in &rows {
-                for sql in [
-                    "DELETE FROM recording_relation WHERE source = 'musicbrainz' AND (from_recording = ?1 OR to_recording = ?1)",
-                    // Works come from MusicBrainz only.
-                    "DELETE FROM recording_work WHERE recording_id = ?1",
-                ] {
-                    sqlx::query(sql).bind(id).execute(self.conn()).await?;
-                }
-                self.record(Change::Recording { id: Id::from_raw(*id), op: Op::Upsert });
+                before.push((*id, self.works_and_people(*id).await?));
+                untied.extend(
+                    sqlx::query_as::<_, SongTie>(
+                        "DELETE FROM recording_relation
+                          WHERE source = 'musicbrainz' AND (from_recording = ?1 OR to_recording = ?1)
+                         RETURNING from_recording, to_recording, kind",
+                    )
+                    .bind(id)
+                    .fetch_all(self.conn())
+                    .await?,
+                );
+                // Works come from MusicBrainz only.
+                sqlx::query("DELETE FROM recording_work WHERE recording_id = ?1").bind(id).execute(self.conn()).await?;
             }
             let told: Vec<&Credited> = said.credits.iter().filter(|c| c.recording == *mbid).collect();
             for id in &rows {
@@ -108,12 +120,24 @@ impl WriteTx {
             self.put_lookup(Source::MusicBrainz, &key(RecordKind::Recording, mbid), LookupAnswer::Linked).await?;
         }
         for tie in &said.ties {
-            self.put_recording_tie(tie).await?;
+            self.put_recording_tie(tie, &mut tied).await?;
         }
         for p in &said.performances {
             let rows = here.get(&p.recording).cloned().unwrap_or_default();
             if !rows.is_empty() {
                 self.put_performance(p, &rows).await?;
+            }
+        }
+        // Read again and the same: no client has anything to fetch.
+        for (id, was) in before {
+            if self.works_and_people(id).await? != was {
+                self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+            }
+        }
+        // Each one's page names the other, also when it no longer does.
+        for (from, to, _) in untied.symmetric_difference(&tied) {
+            for id in [*from, *to] {
+                self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
             }
         }
         Ok(())
@@ -136,6 +160,20 @@ impl WriteTx {
         Ok(())
     }
 
+    /// What MusicBrainz says of a song by itself, to compare: the works it performs and who is credited.
+    async fn works_and_people(&mut self, recording: i64) -> Result<String> {
+        Ok(sqlx::query_scalar(
+            "SELECT json_array(
+                (SELECT json_group_array(json_array(w.work_id, w.kind, w.attributes, a.text) ORDER BY w.work_id, a.text)
+                   FROM recording_work w LEFT JOIN work_alias a ON a.work_id = w.work_id WHERE w.recording_id = ?1),
+                (SELECT json_group_array(json_array(artist_id, role, attributes, credited_as) ORDER BY id)
+                   FROM credit_role WHERE recording_id = ?1 AND source = 'musicbrainz'))",
+        )
+        .bind(recording)
+        .fetch_one(self.conn())
+        .await?)
+    }
+
     /// The rows that are this MusicBrainz recording.
     async fn recordings_that_are(&mut self, mbid: &str) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar(
@@ -153,12 +191,16 @@ impl WriteTx {
         let Some(us) = sqlx::query_scalar::<_, i64>(ARTIST).bind(mbid).fetch_optional(self.conn()).await? else {
             return Ok(());
         };
-        sqlx::query(
-            "DELETE FROM artist_relation WHERE source = 'musicbrainz' AND (from_artist = ?1 OR to_artist = ?1)",
+        let before: HashSet<PeopleTie> = sqlx::query_as(
+            "DELETE FROM artist_relation WHERE source = 'musicbrainz' AND (from_artist = ?1 OR to_artist = ?1)
+             RETURNING from_artist, to_artist, kind, begin_date, end_date, attributes",
         )
         .bind(us)
-        .execute(self.conn())
-        .await?;
+        .fetch_all(self.conn())
+        .await?
+        .into_iter()
+        .collect();
+        let mut after: HashSet<PeopleTie> = HashSet::new();
         for t in ties {
             let other = sqlx::query_scalar::<_, i64>(ARTIST).bind(&t.other).fetch_optional(self.conn()).await?;
             let Some(other) = other.filter(|o| *o != us) else { continue };
@@ -170,9 +212,10 @@ impl WriteTx {
                 .filter(|a| !["original", "additional", "eponymous", "minor"].contains(&a.as_str()))
                 .collect();
             // Somebody who left and came back is two statements there and one here: the first.
-            sqlx::query(
+            let new: Option<PeopleTie> = sqlx::query_as(
                 "INSERT OR IGNORE INTO artist_relation (from_artist, to_artist, kind, begin_date, end_date, attributes, source)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 RETURNING from_artist, to_artist, kind, begin_date, end_date, attributes",
             )
             .bind(from)
             .bind(to)
@@ -181,34 +224,36 @@ impl WriteTx {
             .bind(&t.end)
             .bind(json!({"instruments": instruments, "original": original}).to_string())
             .bind(SOURCE)
-            .execute(self.conn())
+            .fetch_optional(self.conn())
             .await?;
-            self.record(Change::Artist { id: Id::from_raw(other), op: Op::Upsert });
+            after.extend(new);
         }
-        self.record(Change::Artist { id: Id::from_raw(us), op: Op::Upsert });
+        for (from, to, ..) in before.symmetric_difference(&after) {
+            for id in [*from, *to] {
+                self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
+            }
+        }
         Ok(())
     }
 
-    async fn put_recording_tie(&mut self, tie: &RecordingTie) -> Result<()> {
+    /// Keep `tie` between the rows that are its songs; what was added goes into `tied`.
+    async fn put_recording_tie(&mut self, tie: &RecordingTie, tied: &mut HashSet<SongTie>) -> Result<()> {
         for from in self.recordings_that_are(&tie.from).await? {
             for to in self.recordings_that_are(&tie.to).await? {
                 if from == to {
                     continue;
                 }
-                sqlx::query(
+                let new: Option<SongTie> = sqlx::query_as(
                     "INSERT OR IGNORE INTO recording_relation (from_recording, to_recording, kind, source, confidence)
-                     VALUES (?, ?, ?, ?, 1.0)",
+                     VALUES (?, ?, ?, ?, 1.0) RETURNING from_recording, to_recording, kind",
                 )
                 .bind(from)
                 .bind(to)
                 .bind(tie.kind)
                 .bind(SOURCE)
-                .execute(self.conn())
+                .fetch_optional(self.conn())
                 .await?;
-                // The other song's page names this one too.
-                for id in [from, to] {
-                    self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
-                }
+                tied.extend(new);
             }
         }
         Ok(())
@@ -415,5 +460,92 @@ mod tests {
         tx.commit().await.unwrap();
         assert!(people(&store, song).await.iter().all(|(.., from)| *from == FactSource::FileTag));
         assert_eq!(due().await.len(), 1, "read again when it is linked again");
+    }
+
+    /// The songs or artists that clients are told of after `since`, and the newest change.
+    async fn told_after(store: &Store, since: i64) -> (HashSet<i64>, i64) {
+        let rows: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT seq, json_extract(body, '$.id') FROM change WHERE seq > ? AND entity IN ('recording', 'artist')",
+        )
+        .bind(since)
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+        (rows.iter().map(|r| r.1).collect(), rows.iter().map(|r| r.0).max().unwrap_or(since))
+    }
+
+    /// Everything is read again twice a year: each phone fetched every song and artist anew for it.
+    #[tokio::test]
+    async fn clients_hear_of_a_reading_only_when_it_says_something_else() {
+        let (store, _dir) = store().await;
+        let song = known_song(&store).await.raw();
+        let (other, _) = add_file(&store, &file("b/1.opus", "Untrue", 2, Codec::Opus)).await;
+        sqlx::query("UPDATE recording SET mbid = ? WHERE id = ?")
+            .bind(OTHER)
+            .bind(other.raw())
+            .execute(&store.writer)
+            .await
+            .unwrap();
+        let mut told = said(vec![did(PLAYER, "Ann Lee", CreditRole::Performer, &["guitar"])]);
+        told.ties = vec![RecordingTie { from: SONG.into(), to: OTHER.into(), kind: "remix_of" }];
+        told.performances = vec![Performance {
+            recording: SONG.into(),
+            work: PLAYER.into(),
+            title: "Archangel".into(),
+            work_kind: None,
+            kind: "performance",
+            live: false,
+            cover: false,
+            instrumental: false,
+        }];
+        let (_, start) = told_after(&store, 0).await;
+        tell(&store, &told).await;
+        let (ids, seq) = told_after(&store, start).await;
+        assert!(ids.contains(&song) && ids.contains(&other.raw()), "both songs' pages are new");
+        tell(&store, &told).await;
+        assert_eq!(told_after(&store, seq).await, (HashSet::new(), seq), "the same again");
+        told.performances[0].title = "Archangel (theme)".into();
+        tell(&store, &told).await;
+        let (ids, seq) = told_after(&store, seq).await;
+        assert_eq!(ids, HashSet::from([song]), "its work has another name");
+        told.ties.clear();
+        tell(&store, &told).await;
+        assert_eq!(told_after(&store, seq).await.0, HashSet::from([song, other.raw()]), "neither names the other");
+    }
+
+    #[tokio::test]
+    async fn clients_hear_of_a_band_only_when_its_members_change() {
+        let (store, _dir) = store().await;
+        known_song(&store).await;
+        for (id, name) in [(PLAYER, "Zoe Hill"), (OTHER, "Will Bevan")] {
+            sqlx::query("UPDATE artist SET mbid = ? WHERE id = (SELECT artist_id FROM artist_alias WHERE text = ?)")
+                .bind(id)
+                .bind(name)
+                .execute(&store.writer)
+                .await
+                .unwrap();
+        }
+        let read = async |end: Option<&str>| {
+            let of = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, PLAYER).unwrap();
+            let tie = ArtistTie {
+                other: OTHER.into(),
+                outgoing: true,
+                kind: "member_of",
+                begin: Some("1999".into()),
+                end: end.map(Into::into),
+                attributes: vec!["guitar".into()],
+            };
+            let mut tx = store.write().await.unwrap();
+            tx.put_relations(&of, Some(&Relations { artists: vec![tie], ..Relations::default() })).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let (_, start) = told_after(&store, 0).await;
+        read(None).await;
+        let (both, seq) = told_after(&store, start).await;
+        assert_eq!(both.len(), 2);
+        read(None).await;
+        assert_eq!(told_after(&store, seq).await, (HashSet::new(), seq), "the same again");
+        read(Some("2004")).await;
+        assert_eq!(told_after(&store, seq).await.0, both, "one left the band");
     }
 }

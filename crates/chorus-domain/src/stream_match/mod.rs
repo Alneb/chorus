@@ -47,7 +47,7 @@ pub use text::text_key;
 
 pub use crate::words::Thing;
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
-pub use composer::{played_by_many, player_is_known};
+pub use composer::{played_by_many, played_by_others, player_is_known};
 pub use guess::{could_be, same_but_for_script};
 pub use heard::{Heard, heard, same_album};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};

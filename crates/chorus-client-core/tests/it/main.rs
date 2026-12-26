@@ -17,6 +17,7 @@ mod connect;
 mod explore;
 mod gate;
 mod hears;
+mod late;
 mod layers;
 mod line;
 mod lookup;

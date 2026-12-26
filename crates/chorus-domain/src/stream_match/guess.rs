@@ -37,6 +37,6 @@ pub fn same_but_for_script(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> bo
 }
 
 /// Written in Latin letters only, whatever else is in it.
-fn latin(key: &str) -> bool {
+pub(super) fn latin(key: &str) -> bool {
     !key.chars().any(|c| c.is_alphabetic() && u32::from(c) > 0x24f)
 }

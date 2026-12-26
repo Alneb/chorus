@@ -277,4 +277,22 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(store.streams_to_picture().await.unwrap(), []);
     }
+
+    /// Reading every claim for it took up to 24 s on a busy disk. The conditions are those of `wikidata_named`.
+    #[tokio::test]
+    async fn what_names_wikidata_is_found_by_its_index() {
+        let (store, _dir) = store().await;
+        assert_eq!(store.wikidata_named(5).await.unwrap(), []);
+        let source = include_str!("picture_wanted.rs");
+        let conditions = "WHERE c.field = 'link' AND c.superseded_at IS NULL AND c.value LIKE 'wikidata %'";
+        assert!(source.matches(conditions).count() >= 2, "the query's conditions changed: change the index too");
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN QUERY PLAN SELECT c.artist_id, c.release_group_id, MIN(c.value) FROM claim c {conditions}
+              GROUP BY c.artist_id, c.release_group_id"
+        )))
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+        assert!(plan.iter().any(|step| step.3.contains("claim_naming_wikidata")), "{plan:?}");
+    }
 }

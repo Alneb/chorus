@@ -131,7 +131,12 @@ def opens_and_comes_back(p: Phone, album: str, last: bool = False) -> None:
     top = rows(p)
     p.swipe(540, 1300, 540, 1000)
     left = rows(p)
-    if not any(left[k] != y for k, y in top.items() if k in left):
+    moved = lambda: any(left[k] != y for k, y in top.items() if k in left)
+    if not moved():
+        # It may stand at its end already.
+        p.swipe(540, 1000, 540, 1300)
+        left = rows(p)
+    if not moved():
         raise Missing("the list doesn't scroll, so it can't show where it comes back to")
     p.tap(album, last=last)
     p.see("Love this album")
@@ -494,7 +499,8 @@ def a_playlist_at_listenbrainz(p: Phone) -> None:
     p.tap("Playlists")
     p.tap("Walked")
     p.tap("More about Walked")
-    p.scroll_tap("Keep on ListenBrainz")
+    p.scroll_tap("More…")
+    p.tap("Keep on ListenBrainz")
     p.see("Put it there")
     look(p, "playlist-listenbrainz")
     home(p)
@@ -842,6 +848,7 @@ def history_and_statistics(p: Phone) -> None:
     look(p, "statistics-families")
     p.tap("Your map")
     time.sleep(3)
+    p.gone("There is no map yet")
     look(p, "your-map")
     library_tab(p, "Loved and rated")
     time.sleep(3)

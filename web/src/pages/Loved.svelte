@@ -59,7 +59,7 @@
   <OwnedOnly />
   <SortBy view="loved" />
 </LibraryHead>
-<Load waiting="Loading…" on={changes.library} load={loved}>
+<Load waiting="Loading…" on={`${String(changes.library)}/${String(changes.likes)}`} load={loved}>
   {#snippet children(all)}
     {@const every = arranged(all)}
     {@const rows = finding ? every.filter((t) => hasWords(words, t)) : every}

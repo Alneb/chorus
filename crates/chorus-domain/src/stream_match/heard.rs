@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use super::composer::{album_tells, other_players, people};
 use super::text::roman_words;
 use super::titles::{contained, credit_parts, same_words, says_music, sim, work_key};
 use super::{
@@ -83,7 +84,7 @@ pub fn heard(text: &ListenText, song: &Candidate, names: &dyn NameEvidence) -> H
         return if one_name { Heard::Unsure } else { Heard::Another };
     }
     if pair.is_the_same() {
-        Heard::Same
+        if pair.is_by_other_players() { Heard::Unsure } else { Heard::Same }
     } else if pair.is_another() {
         Heard::Another
     } else {
@@ -123,7 +124,7 @@ fn only_numbers_differ(one: &str, other: &str) -> bool {
 const SOUNDS: &[(&str, &[&str])] = &[
     ("mixed", &["remix", "rmx", "mashup", "bootleg", "rework"]),
     ("speed", &["slowed", "sped", "nightcore"]),
-    ("cover", &["cover", "utau", "tribute", "karaoke", "backing", "kara"]),
+    ("cover", &["cover", "utau", "tribute", "karaoke", "backing"]),
     ("no voice", &["instrumental", "instrumentals"]),
     ("alternate", &["alternate", "outtake", "demo", "naked"]),
     ("long", &["extended", "maxi"]),
@@ -262,6 +263,12 @@ impl Pair<'_> {
         })
     }
 
+    /// One piece, and other players named on each side, with nothing that says it is one recording all the same.
+    fn is_by_other_players(&self) -> bool {
+        let known = self.near || self.on_it && album_tells(self.text.title(), self.text.release());
+        !known && other_players(self.text.artist(), &people(&self.song.artist), self.names)
+    }
+
     /// The name of the work our album is the music of; `None` when the song is called like it, as then it
     /// says no more than the title.
     fn work(&self) -> Option<String> {
@@ -372,6 +379,11 @@ mod tests {
                     ("Ana Ruiz feat. Leo Paz", "Tide (feat. Leo Paz)", "Best Of", 201),
                 ),
                 (("Ana Ruiz", "Tide - 2011 Remaster", "Harbour", 200), ("Ana Ruiz", "Tide", "Best Of", 201)),
+                // A guest's name is no word for a karaoke track.
+                (
+                    ("Kite feat. Leo Paz and Kara Moth", "Tide", "Harbour", 0),
+                    ("Kite", "Tide (feat. Leo Paz & Kara Moth)", "Harbour", 209),
+                ),
                 (
                     ("Ivan Brahmsky", "Brahmsky: Suite No. 2", "Harbour", 200),
                     ("Ivan Brahmsky", "Suite No. 2", "Best Of", 201),
@@ -383,6 +395,29 @@ mod tests {
                 (("Ana Ruiz", "Tide (Kite Remix)", "Harbour", 0), ("Ana Ruiz", "Tide - Kite Remix", "Best Of", 0)),
                 (("Ana Ruiz", "Tide - 2011 Mix", "Harbour", 0), ("Ana Ruiz", "Tide - Remastered 2011", "Best Of", 0)),
                 (("Ana Ruiz", "Tide - Mono", "Harbour", 0), ("Ana Ruiz", "Tide", "Harbour (Deluxe Edition)", 0)),
+            ],
+        );
+    }
+
+    /// One piece by the same composer, and other players named on each side.
+    #[test]
+    fn a_piece_by_other_players_is_a_question() {
+        let ours = "Ivan Brahmsky, Lake Symphony Chorus and Orchestra, Lake Symphony Orchestra, Leo Paz";
+        let theirs = "Ivan Brahmsky, Mill Symphony Orchestra and Choir, Kara Moth";
+        // The album is only called like the piece.
+        all(Heard::Unsure, &[((ours, "Harbour: I. Tide", "Harbour", 0), (theirs, "Harbour: I. Tide", "Harbour", 156))]);
+        all(
+            Heard::Same,
+            &[
+                ((ours, "Harbour: I. Tide", "Harbour", 156), (theirs, "Harbour: I. Tide", "Harbour", 156)),
+                ((ours, "Tide", "Paz at the Lake", 0), (theirs, "Tide", "Paz at the Lake", 156)),
+                ((ours, "Tide", "", 0), ("Ivan Brahmsky, Leo Paz", "Tide", "", 156)),
+                (("Ivan Brahmsky", "Tide", "", 0), (theirs, "Tide", "", 156)),
+                // 28 songs of a real history: one of two composers, spelled in two ways.
+                (
+                    ("Leo Paz; Ivan Brahmskyna", "Tide", "Star Quest", 0),
+                    ("Leo Paz, Ivan Brahmsky", "Tide", "Quest", 156),
+                ),
             ],
         );
     }

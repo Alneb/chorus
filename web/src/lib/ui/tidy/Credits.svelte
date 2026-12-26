@@ -49,8 +49,11 @@
 </Load>
 
 <style>
+  /* One under the other: the line first, then who is in it. */
+  form > .field {
+    flex: 1 1 100%;
+  }
   textarea {
-    flex: 1 1 220px;
     height: auto;
     padding: 9px 14px;
     font-family: inherit;

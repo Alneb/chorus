@@ -292,6 +292,7 @@ class Live {
       if (changed) this.#seen(mark, () => { this.#marks.ask(mark); });
     }
     if (any("alerts")) this.#seen("alerts", () => { changes.alerts++; });
+    if (any("like")) this.#seen("likes", () => { changes.likes++; });
     if (any("listen")) this.#seen("history", () => { changes.heard("history"); });
     if (any("playlist")) this.#seen("playlists", () => { changes.heard("playlists"); });
   }

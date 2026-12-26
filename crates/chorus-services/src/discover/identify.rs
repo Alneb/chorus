@@ -12,15 +12,15 @@ use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, Poster, SongOrigin,
-    StreamScore, VersionAgreement, Wanted, could_be, kind_of, may_be_guessed, played_by_many, player_is_known,
-    rank_versions, rank_with, read_as, same_but_for_script, score_with,
+    StreamScore, VersionAgreement, Wanted, could_be, kind_of, may_be_guessed, played_by_many, played_by_others,
+    player_is_known, rank_versions, rank_with, read_as, same_but_for_script, score_with,
 };
 use chorus_providers::stream::{Kinds, RemoteHit, Tongue};
 use chorus_store::{Store, StoreError};
 
 use super::readings::other_words;
 use super::search::ProviderOutcome;
-use super::{Discover, SearchStatus};
+use super::{Discover, SearchAnswer, SearchStatus};
 use crate::error::Result;
 
 /// Longer than a typed search waits: nobody looks at it, and an answer is kept.
@@ -217,6 +217,15 @@ fn said(t: Option<&str>) -> Option<&str> {
     t.map(str::trim).filter(|t| !t.is_empty())
 }
 
+/// Other words for a song its artist and title didn't find: with the first of many artists alone, else with its album.
+fn fewer_words(title: &str, artist: &str, album: Option<&str>) -> Option<String> {
+    let mut all = artist.split([',', ';']).map(str::trim).filter(|n| !n.is_empty());
+    match (all.next(), all.count()) {
+        (Some(first), others) if others >= 2 => Some(format!("{first} {title}")),
+        _ => album.map(|album| format!("{title} {album}")),
+    }
+}
+
 /// The title and the artist, when they say something. A program that knew neither may write "undefined" for both.
 fn named(hints: &EntryHints) -> Option<(&str, &str)> {
     let (title, artist) = (said(hints.title.as_deref())?, said(hints.artist.as_deref())?);
@@ -265,7 +274,8 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
     let sure = sure.filter(|sure| {
         !many || ranked.iter().any(|(i, s)| i == sure && player_is_known(wanted, &offers[*i], s, names))
     });
-    match sure {
+    let other = |i: usize| ranked.iter().any(|(r, s)| *r == i && played_by_others(wanted, &offers[i], s, names));
+    match sure.filter(|i| !other(*i)) {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
         None => Identified::Unsure { hits: offered(&ranked, &playable), partly: false },
@@ -390,6 +400,13 @@ impl Discover {
         self.identify_by(hints, names, true).await
     }
 
+    /// `answer` with what the services have for `words` too, each row once.
+    async fn also_searched(&self, mut answer: SearchAnswer, words: &str) -> Result<SearchAnswer> {
+        answer.hits.extend(self.search(words, Kinds::TRACKS, ROWS, DEADLINE).await?.hits);
+        answer.hits = once_each(answer.hits);
+        Ok(answer)
+    }
+
     /// As [`Self::identify_as`]. The other names the song has by its ISRC always count for the rows; the services are
     /// asked once more in those words only if `ask_again`.
     pub(crate) async fn identify_by(&self, hints: &EntryHints, names: &Aliases, ask_again: bool) -> Result<Identified> {
@@ -403,9 +420,14 @@ impl Discover {
             && !matches!(found, Identified::Sure(_))
             && let Some(words) = other_words(hints, &readings)
         {
-            let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
-            answer.hits.extend(more.hits);
-            answer.hits = once_each(answer.hits);
+            answer = self.also_searched(answer, &words).await?;
+            found = judge_read(hints, &readings, names, &answer.hits);
+        }
+        // A long list of names hides the song from a search: once more by fewer, or by its album.
+        if matches!(found, Identified::NotFound(NotFound::NoResult))
+            && let Some(words) = fewer_words(title, artist, said(hints.album.as_deref()))
+        {
+            answer = self.also_searched(answer, &words).await?;
             found = judge_read(hints, &readings, names, &answer.hits);
         }
         let names_of = [Some(title), Some(artist), said(hints.album.as_deref())];
@@ -461,6 +483,16 @@ mod tests {
             plays: None,
             pages: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_song_not_found_is_looked_for_in_fewer_words() {
+        let words = |artist, album| fewer_words("Harbour", artist, album);
+        assert_eq!(words("Ada, Ben, Cleo", Some("Tide")).as_deref(), Some("Ada Harbour"));
+        assert_eq!(words("Ada; Ben; Cleo", None).as_deref(), Some("Ada Harbour"));
+        assert_eq!(words("Ada, Ben", Some("Tide")).as_deref(), Some("Harbour Tide"), "a band may be called so");
+        assert_eq!(words("Ada", Some("Tide")).as_deref(), Some("Harbour Tide"));
+        assert_eq!(words("Ada", None), None, "nothing else is known of it");
     }
 
     const WANTED: Wanted<'static> = Wanted {
