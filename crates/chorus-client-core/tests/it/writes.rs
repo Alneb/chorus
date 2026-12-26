@@ -4,7 +4,8 @@
 
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::task::Poll;
 
 use crate::support;
 use chorus_client_core::api::{Admission, Api};
@@ -22,6 +23,7 @@ use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::PlaylistPatch;
 use serde::Serialize;
 use serde_json::json;
+use tokio::sync::OnceCell;
 
 fn j<T: Serialize>(v: &T) -> serde_json::Value {
     unsigned(serde_json::to_value(v).unwrap())
@@ -222,19 +224,24 @@ async fn a_playlist_made_while_changes_are_read_stays_and_so_do_its_songs() {
 async fn what_is_done_while_changes_are_read_stays() {
     for behind in [0, 2_100] {
         let app: Arc<OnceLock<(Writes, Api, Vec<Op>)>> = Arc::default();
-        let (fired, held) = (Arc::new(AtomicBool::new(false)), app.clone());
+        let (fired, held) = (Arc::new(OnceCell::new()), app.clone());
         let once = fired.clone();
         let hook: support::Hook = Arc::new(move |_, path: String| {
             let (once, held) = (once.clone(), held.clone());
             Box::pin(async move {
                 let Some((writes, api, ops)) = held.get() else { return };
-                if path.starts_with("/api/batch") && !once.swap(true, Relaxed) {
+                if !path.starts_with("/api/batch") {
+                    return;
+                }
+                // A slow answer is asked for twice: neither comes before all this is done.
+                once.get_or_init(|| async {
                     for op in ops {
                         writes.queue(op.clone()).await.unwrap();
                     }
                     let done = writes.flush(api).await.unwrap();
                     assert_eq!((done.refused, done.left), (0, 0), "{done:?}");
-                }
+                })
+                .await;
             })
         });
         let server = support::start_hooked(Some(hook)).await;
@@ -262,7 +269,7 @@ async fn what_is_done_while_changes_are_read_stays() {
         ops.push(Op::RemoveEntries { playlist: list, entries: vec![entry] });
         app.set((Writes::new(mirror.clone()), api.clone(), ops)).unwrap();
         assert!(!engine.pass().await.unwrap().snapshot);
-        assert!(fired.load(Relaxed));
+        assert!(fired.initialized());
         let sizes = async || {
             (
                 Reads::likes(&mirror, 10).await.unwrap().len(),
@@ -278,6 +285,61 @@ async fn what_is_done_while_changes_are_read_stays() {
         assert_eq!(sizes().await, (2, 2, 2, 2));
         assert_eq!(j(&mirror.playlist(list).await.unwrap()), j(&api.playlist(list).await.unwrap()));
     }
+}
+
+/// Whoever sends a like may leave before it is through, as a closed page does: wherever that is, an answer from before
+/// the like doesn't take it off.
+#[tokio::test]
+async fn a_like_whose_sending_is_cut_short_stays() {
+    type Cut = (Writes, Api, Op, usize);
+    let (next, whole): (Arc<Mutex<Option<Cut>>>, _) = (Arc::default(), Arc::new(AtomicBool::new(false)));
+    let (held, through) = (next.clone(), whole.clone());
+    let hook: support::Hook = Arc::new(move |_, path: String| {
+        let (held, through) = (held.clone(), through.clone());
+        Box::pin(async move {
+            let cut = if path.starts_with("/api/batch") { held.lock().unwrap().take() } else { None };
+            let Some((writes, api, op, polls)) = cut else { return };
+            writes.queue(op).await.unwrap();
+            through.store(cut_after(polls, writes.flush(&api)).await, Relaxed);
+        })
+    });
+    let server = support::start_hooked(Some(hook)).await;
+    let (api, song, other) = (server.api(), server.tracks[0].1, server.tracks[1].1);
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let (engine, writes) = (SyncEngine::new(api.clone(), mirror.clone()), Writes::new(mirror.clone()));
+    let like = |recording, on: bool| Op::Like { recording, feeling: on.then_some(Feeling::Love) };
+    engine.pass().await.unwrap();
+    for polls in 0..500 {
+        // Another device's like has the list read again.
+        api.set_like(other, (polls % 2 == 0).then_some(Feeling::Love)).await.unwrap();
+        *next.lock().unwrap() = Some((writes.clone(), api.clone(), like(song, true), polls));
+        engine.pass().await.unwrap();
+        assert!(next.lock().unwrap().is_none(), "nothing was read");
+        let likes = Reads::likes(&mirror, 10).await.unwrap();
+        assert!(likes.iter().any(|l| l.recording == Some(song)), "cut after {polls} polls: {likes:?}");
+        if whole.load(Relaxed) {
+            return;
+        }
+        writes.queue(like(song, false)).await.unwrap();
+        assert_eq!(writes.flush(&api).await.unwrap().left, 0);
+        engine.pass().await.unwrap();
+        assert!(Reads::likes(&mirror, 10).await.unwrap().iter().all(|l| l.recording != Some(song)));
+    }
+    panic!("the sending never came to its end");
+}
+
+/// `work`, dropped where it would go on for the `polls`th time. Whether it came to its end.
+async fn cut_after<T>(polls: usize, work: impl Future<Output = T>) -> bool {
+    let (mut work, mut left) = (std::pin::pin!(work), polls);
+    std::future::poll_fn(|cx| {
+        if left == 0 {
+            return Poll::Ready(false);
+        }
+        left -= 1;
+        work.as_mut().poll(cx).map(|_| true)
+    })
+    .await
 }
 
 fn marks(recording: RecordingUid, starred: StarTarget) -> Vec<Op> {

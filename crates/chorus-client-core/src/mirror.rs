@@ -530,11 +530,16 @@ impl MirrorTx {
         Ok(sqlx::query_scalar("SELECT user_name FROM sync_state WHERE id = 1").fetch_one(&mut *self.tx).await?)
     }
 
+    /// A task of its own: whoever waits for it may leave (a closed page does), and written but not noted, an older
+    /// answer would cover it.
     pub async fn commit(self) -> Result<()> {
-        self.tx.commit().await?;
-        // While the turn is still this one's: the next to write knows of it.
-        self.sent.note(self.acts, &self.seen);
-        Ok(())
+        let done = tokio::spawn(async move {
+            self.tx.commit().await?;
+            // While the turn is still this one's: the next to write knows of it.
+            self.sent.note(self.acts, &self.seen);
+            Ok(())
+        });
+        done.await.map_err(|_| sqlx::Error::WorkerCrashed)?
     }
 }
 
