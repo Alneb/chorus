@@ -351,7 +351,15 @@ export async function playRadioAmong(artists: Schemas["ArtistUid"][]): Promise<v
 
 async function begin(plan: Promise<Schemas["RadioPlan"]>): Promise<void> {
   const still = begun();
-  const { of, tracks } = await plan;
+  let first: Schemas["RadioPlan"];
+  try {
+    first = await plan;
+  } catch (e) {
+    if (!(e instanceof Refused && e.gone)) throw e;
+    notices.say("No radio: no other music like it was found.");
+    return;
+  }
+  const { of, tracks } = first;
   if (!still()) return;
   player.radio(tracks);
   notices.say(`Radio: ${of.name}`);

@@ -49,6 +49,7 @@ mod families;
 mod following;
 mod fragments;
 mod genre;
+mod genre_index;
 mod genre_words;
 mod guess;
 mod guest;
@@ -199,6 +200,7 @@ pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, E
 pub use families::HeardFamily;
 pub use following::{Followed, Follows, Says};
 pub use genre::{GenreRow, genre_key};
+pub use genre_index::GenreContents;
 pub use genre_words::{Unplaced, WordsAbout};
 pub use guess::KeptGuess;
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery, Played, PlayedOf};
@@ -365,6 +367,8 @@ pub struct Store {
     read_only: SqliteConnectOptions,
     /// There is more than one library.
     several: Arc<AtomicBool>,
+    /// What people listened to, artist by artist, as last counted.
+    heard: Arc<artist_taste::Counted>,
     signals: write::Signals,
 }
 
@@ -430,7 +434,16 @@ impl Store {
         let signals = write::Signals { latest_seq: watch::Sender::new(seq), downloads: watch::Sender::new(0) };
         let libraries: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM library").fetch_one(&reader).await?;
         let several = Arc::new(AtomicBool::new(libraries > 1));
-        Ok(Self { writer, reader, behind, narrowed: Arc::default(), read_only, several, signals })
+        Ok(Self {
+            writer,
+            reader,
+            behind,
+            narrowed: Arc::default(),
+            read_only,
+            several,
+            heard: Arc::default(),
+            signals,
+        })
     }
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a

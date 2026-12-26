@@ -8,6 +8,7 @@ use chorus_domain::playlist::{EntryHints, Generator};
 use chorus_domain::time::UnixMs;
 use chorus_store::{NewEntry, Place, Store};
 
+use super::import::date_entries;
 use super::sync::{SyncError, match_hints};
 use super::{Format, read};
 use crate::scrobble::resolve::FindCache;
@@ -28,8 +29,9 @@ pub async fn take(
 ) -> Result<Option<PlaylistId>, SyncError> {
     let Some(doc) = read(Format::Jspf, jspf.as_bytes()).filter(|d| !d.entries.is_empty()) else { return Ok(None) };
     let (mut cache, mut entries) = (FindCache::default(), Vec::with_capacity(doc.entries.len()));
-    for e in doc.entries {
-        entries.push(NewEntry { matched: match_hints(store, &e.hints, &mut cache).await?, hints: e.hints });
+    for e in &doc.entries {
+        let hints = e.hints.clone();
+        entries.push(NewEntry { matched: match_hints(store, &hints, &mut cache).await?, hints });
     }
     let name = doc.title.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(folder).replace('/', "∕");
     let mut tx = store.write().await?;
@@ -40,6 +42,7 @@ pub async fn take(
         tx.retire_playlist_at(playlist, until).await?;
     }
     tx.commit().await?;
+    date_entries(store, playlist, &doc).await?;
     Ok(Some(playlist))
 }
 
@@ -109,7 +112,7 @@ mod tests {
         let me = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let uri = "https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c";
-        let jspf = r#"{"playlist":{"title":"Weekly Jams","track":[{"title":"Raver","creator":"Burial"}]}}"#;
+        let jspf = r#"{"playlist":{"title":"Weekly Jams","date":"2025-03-10T00:01:02+00:00","track":[{"title":"Raver","creator":"Burial"}]}}"#;
         assert!(is_new(&store, me, uri).await.unwrap());
         let until = UnixMs(1_000);
         let p = take(&store, me, "ListenBrainz", (uri, jspf), Some(until)).await.unwrap().unwrap();
@@ -117,7 +120,12 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.retire_playlists(UnixMs(999)).await.unwrap(), 0);
         tx.commit().await.unwrap();
-        assert_eq!(store.playlists(me).await.unwrap().len(), 1);
+        let lists = store.playlists(me).await.unwrap();
+        assert_eq!(
+            lists.iter().map(|p| p.created_at.date()).collect::<Vec<_>>(),
+            ["2025-03-10"],
+            "made there, not here"
+        );
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.retire_playlists(until).await.unwrap(), 1);
         assert_eq!(tx.retire_playlists(until).await.unwrap(), 0, "once");

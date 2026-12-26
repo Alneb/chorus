@@ -270,6 +270,16 @@ async fn admin_session(store: &Store, user: UserId) -> String {
 }
 
 impl Server {
+    /// `n` changes in the log that no mirror holds anything of.
+    pub async fn many_changes(&self, n: usize) {
+        let kind = DeviceKind::Scrobbler;
+        let mut tx = self.store.write().await.unwrap();
+        for i in 0..n {
+            tx.create_device(self.user, &format!("device {i}"), kind, kind.default_scopes(), false).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
     pub fn api(&self) -> chorus_client_core::api::Api {
         chorus_client_core::api::Api::new(&self.url, self.key.clone()).unwrap()
     }

@@ -32,6 +32,8 @@ pub struct Doc {
     pub title: Option<String>,
     /// Where the playlist itself comes from (a ListenBrainz playlist URL), when the file says.
     pub identifier: Option<String>,
+    /// When it was made, when the file says so (JSPF).
+    pub made_at: Option<UnixMs>,
     pub entries: Vec<DocEntry>,
 }
 

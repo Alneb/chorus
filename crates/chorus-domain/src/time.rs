@@ -130,6 +130,24 @@ impl UnixMs {
         format!("{y:04}-{m:02}-{d:02}")
     }
 
+    /// The start (UTC) of the day, month or year `said` begins with: `2025-03-14T10:00:00Z`, `2025-03-14`, `2025-03`,
+    /// `2025`. `None`: it says none, or one before 1970.
+    pub fn of_date(said: &str) -> Option<Self> {
+        let day = said.trim().split(['T', ' ']).next()?;
+        let mut parts = day.split('-').map(|n| n.bytes().all(|b| b.is_ascii_digit()).then(|| n.parse::<i64>().ok())?);
+        let y = parts.next()?.filter(|y| (1970..=9999).contains(y))?;
+        let m = parts.next().map_or(Some(1), |m| m.filter(|m| (1..=12).contains(m)))?;
+        let d = parts.next().map_or(Some(1), |d| d.filter(|d| (1..=31).contains(d)))?;
+        if parts.next().is_some() {
+            return None;
+        }
+        // Hinnant's days-from-civil, the other way round of `civil`.
+        let (y, mp) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+        let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * mp + 2) / 5 + d - 1;
+        Some(Self((era * 146_097 + doe - 719_468) * 86_400_000))
+    }
+
     /// (year, month, day, second of the day), UTC. Civil-from-days after Howard Hinnant's
     /// public-domain algorithm, to avoid a date crate for two formats.
     const fn civil(self) -> (i64, i64, i64, i64) {
@@ -152,6 +170,22 @@ impl UnixMs {
 #[cfg(test)]
 mod tests {
     use super::UnixMs;
+
+    #[test]
+    fn a_date_is_read_however_much_of_it_is_said() {
+        let of = |said| UnixMs::of_date(said).map(UnixMs::date);
+        for (said, is) in [
+            ("2000-02-29", "2000-02-29"),
+            ("2026-12-14T22:47:06+00:00", "2026-12-14"),
+            ("2025-03", "2025-03-01"),
+            ("2019", "2019-01-01"),
+        ] {
+            assert_eq!(of(said).as_deref(), Some(is), "{said}");
+        }
+        for not in ["", "soon", "12", "2025-13", "2025-03-40", "2025-03-01-02", "-2025", "0000-00-00"] {
+            assert_eq!(of(not), None, "{not}");
+        }
+    }
 
     #[test]
     fn dates() {

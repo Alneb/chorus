@@ -21,6 +21,7 @@ use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
 use crate::browse::Sorting;
+use crate::kept;
 use crate::live::Live;
 use crate::marks;
 use crate::shelf::{self, cover_of};
@@ -508,6 +509,11 @@ async fn keep(live: &Live, pins: &[Pin], on: bool) -> Result<(), Trouble> {
             live.mark(|s| s.unpin(&pins[i..], &held));
             return Err(Trouble::of(e));
         }
+    }
+    if let (true, [pin]) = (on, pins)
+        && let Some(says) = kept::at_once(&live.shelf(), *pin)
+    {
+        live.tell(says);
     }
     Ok(())
 }

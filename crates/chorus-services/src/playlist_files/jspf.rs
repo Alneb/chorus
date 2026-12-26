@@ -19,6 +19,9 @@ struct Playlist {
     title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     identifier: Option<String>,
+    /// When it was made: a day and time, or only the month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    date: Option<String>,
     #[serde(default)]
     track: Vec<Track>,
 }
@@ -121,7 +124,9 @@ pub fn write(doc: &Doc) -> String {
             }
         })
         .collect();
-    let file = File { playlist: Playlist { title: doc.title.clone(), identifier: doc.identifier.clone(), track } };
+    let date = doc.made_at.map(UnixMs::iso8601);
+    let file =
+        File { playlist: Playlist { title: doc.title.clone(), identifier: doc.identifier.clone(), date, track } };
     serde_json::to_string_pretty(&file).unwrap_or_default() + "\n"
 }
 
@@ -146,7 +151,8 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e
         })
         .collect();
-    Some(Doc { title: file.playlist.title, identifier: file.playlist.identifier, entries })
+    let made_at = file.playlist.date.as_deref().and_then(UnixMs::of_date);
+    Some(Doc { title: file.playlist.title, identifier: file.playlist.identifier, made_at, entries })
 }
 
 #[cfg(test)]

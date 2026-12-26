@@ -104,6 +104,9 @@ fn artist(id: &str) -> Result<ArtistUid, Trouble> {
     ArtistUid::parse(id).map_err(|_| Trouble::of("There is no such artist."))
 }
 
+const NOTHING_NEAR: &str = "No radio: no other music like it was found.";
+const NO_START: &str = "A radio starts from a song, an album, an artist, a playlist or a genre.";
+
 /// What a radio is begun around.
 enum Around {
     Item(Uuid),
@@ -134,7 +137,7 @@ impl Chorus {
         if !start.is_last() {
             return Ok(None);
         }
-        let Some(plan) = plan else { return Ok(Some("Too little is known around it for a radio.".to_owned())) };
+        let Some(plan) = plan.filter(|p| !p.tracks.is_empty()) else { return Ok(Some(NOTHING_NEAR.to_owned())) };
         player.ask(Ask::Edit(play_radio(plan.tracks)));
         Ok(Some(format!("Radio: {}", plan.of.name)))
     }
@@ -156,7 +159,7 @@ impl Chorus {
     /// Play a radio around a song, album, artist, playlist or genre; the server keeps it going. What to
     /// tell the person; `None`: something else was started before its songs were here.
     pub async fn start_radio(self: Arc<Self>, place: Place) -> Result<Option<String>, Trouble> {
-        let Some(item) = item(&place) else { return Ok(None) };
+        let Some(item) = item(&place) else { return Err(Trouble::of(NO_START)) };
         self.begin(Around::Item(item)).await
     }
 
@@ -269,5 +272,18 @@ impl Chorus {
             live.session.client.api().set_exclusion(target, scope, false).await.map(drop).map_err(Trouble::of)
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_radio_starts_from_what_the_server_knows_by_an_id() {
+        let id = "6f0c0d4e-0000-4000-8000-000000000001".to_owned();
+        assert!(item(&Place::Song { id: id.clone() }).is_some());
+        assert!(item(&Place::Playlist { id }).is_some());
+        assert!(item(&Place::Loved).is_none(), "which is told, and not kept quiet");
     }
 }

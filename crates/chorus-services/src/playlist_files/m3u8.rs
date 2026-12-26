@@ -243,6 +243,7 @@ mod tests {
         let doc = Doc {
             title: Some("Night bus".into()),
             identifier: None,
+            made_at: None,
             entries: vec![
                 entry("Archangel", Some("../../Sync/Burial/02.opus")),
                 stream,

@@ -1,12 +1,11 @@
 //! Genre browsing over the native API [G-245] (docs/design/GENRES.md): the list, and one genre's
 //! songs and albums; and the hidden ones, for whoever may show them again. A random mix of one genre is `GET /api/library/random-tracks?genre=`.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::entity::{Genre, Recording, ReleaseGroup};
-use chorus_domain::id::{GenreUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{GenreUid, RecordingUid, ReleaseGroupUid};
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_services::genres::GenreContents;
 use chorus_services::model::GenreRow;
@@ -50,17 +49,13 @@ pub async fn genres(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<GenreDto>>, ApiError> {
-    let rows = state.svc().genres().genres().await.map_err(|e| store_err(&e))?;
-    let mut albums: HashMap<Id<Genre>, Vec<ReleaseUid>> = HashMap::new();
-    for (genre, album) in state.svc().genres().albums_by_genre().await.map_err(|e| store_err(&e))? {
-        albums.entry(genre).or_default().push(album);
-    }
+    let all = state.svc().genres().genre_contents().await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
-    let dto = |g: GenreRow| {
-        let shown = albums.get(&g.id).and_then(|all| shown_album(g.uid, all));
-        GenreDto { cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)), ..genre_dto(g) }
+    let dto = |g: GenreContents| {
+        let shown = shown_album(g.genre.uid, &g.albums);
+        GenreDto { cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)), ..genre_dto(g.genre) }
     };
-    Ok(Json(rows.into_iter().map(dto).collect()))
+    Ok(Json(all.into_iter().map(dto).collect()))
 }
 
 /// The genres somebody hid, by name, with how many songs and albums have them.

@@ -11,6 +11,7 @@ use fractional_index::FractionalIndex;
 use serde::{Deserialize, Serialize};
 
 use crate::id::{LibraryDirId, RecordingId};
+use crate::time::UnixMs;
 
 crate::wire_enum! {
     /// `playlist.kind`.
@@ -25,6 +26,17 @@ crate::wire_enum! {
         /// one (owner, session 009).
         Generated = "generated",
     }
+}
+
+/// When ListenBrainz made the playlist it called `name`: the week it is for, or the end of the year. Its older
+/// exports say it nowhere else.
+pub fn made_by_its_name(name: &str) -> Option<UnixMs> {
+    if let Some((_, week)) = name.rsplit_once(", week of ") {
+        return UnixMs::of_date(week);
+    }
+    let (what, _) = name.strip_prefix("Top ")?.split_once(" for ")?;
+    let (_, year) = what.rsplit_once(' ').filter(|(_, y)| y.len() == 4)?;
+    UnixMs::of_date(&format!("{year}-12-31"))
 }
 
 impl PlaylistKind {
@@ -428,6 +440,17 @@ mod tests {
         assert!(ends[0].as_str() < run[0].as_str());
         assert!(run[49].as_str() < ends[1].as_str());
         assert!(run.windows(2).all(|w| w[0].as_str() < w[1].as_str()));
+    }
+
+    #[test]
+    fn a_made_playlists_name_says_when() {
+        let of = |name| made_by_its_name(name).map(UnixMs::date);
+        assert_eq!(of("Weekly Jams for somebody, week of 2026-06-22 Mon").as_deref(), Some("2026-06-22"));
+        assert_eq!(of("Top Discoveries of 2019 for somebody").as_deref(), Some("2019-12-31"));
+        assert_eq!(of("Top New Releases in 2021 for somebody").as_deref(), Some("2021-12-31"));
+        for not in ["Night bus", "Top 2019", "Top songs for running", "Weekly Jams for somebody, week of rest"] {
+            assert_eq!(of(not), None, "{not}");
+        }
     }
 
     #[test]

@@ -65,6 +65,8 @@ struct LibraryReads {
     begun: AtomicU64,
     /// Which one is on the screen. Held while another is put there.
     shown: tokio::sync::Mutex<u64>,
+    /// Held while the marks are read and put on the screen: of two readings the later one is shown.
+    marks: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -224,6 +226,7 @@ impl Live {
             // One that was begun later is on the screen already.
             return;
         }
+        let first = *shown == 0;
         *shown = turn;
         match read {
             // Sorting thousands of names is work of its own, so the lock isn't held for it.
@@ -244,11 +247,15 @@ impl Live {
                     shelf.groups = now.groups.clone();
                     shelf.sorts = now.sorts.clone();
                     shelf.plays = now.plays.clone();
+                    if !first {
+                        shelf.keep_marks(now);
+                    }
                     shelf.cover_pins();
                     *now = shelf;
                 });
-                // Reading it takes seconds: a playlist made meanwhile isn't in it.
+                // Reading it takes seconds: a playlist made or a heart given meanwhile isn't in it.
                 self.put_playlists().await;
+                self.read_marks().await;
             }
             Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
         }
@@ -352,6 +359,7 @@ impl Live {
 
     /// Hearts and the other marks, read again after one was given.
     pub async fn read_marks(&self) {
+        let _turn = self.reads.marks.lock().await;
         let reads = self.session.client.reads();
         match (library::likes(reads).await, library::marks(reads).await) {
             (Ok(likes), Ok(marks)) => {
@@ -362,6 +370,11 @@ impl Live {
             }
             (Err(e), _) | (_, Err(e)) => tracing::warn!(error = %e, "the marks couldn't be read"),
         }
+    }
+
+    /// Say something to the person.
+    pub fn tell(&self, says: String) {
+        self.listener.news(News::Said { says });
     }
 
     /// Say which changes made without the server it didn't take afterwards.
