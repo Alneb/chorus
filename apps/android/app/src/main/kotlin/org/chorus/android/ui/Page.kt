@@ -283,48 +283,49 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.enqueue(place, true, page.title) })
     add(Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, page.title) })
     add(Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(page.title, place)) })
-    add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.play(place, null, true) })
+    if (record) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
+    add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.MAIN) { model.play(place, null, true) })
   }
-  if (page.songs.isNotEmpty() && (record || list != null || place is Place.Genre)) add(Choice(Glyph.MIX, "Start radio", group = Group.PLAY) { model.radio(place) })
+  if (page.songs.isNotEmpty() && (record || list != null || place is Place.Genre)) add(Choice(Glyph.MIX, "Start radio", group = Group.MAIN) { model.radio(place) })
   if (record) {
-    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
+    add(hideChoice(page.hidden) { model.hide(place, !page.hidden, page.title) })
   }
-  if (record || place is Place.Edition) add(Choice(Glyph.DISC, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
+  if (record || place is Place.Edition) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
   // On its own page there is a button for both.
   if (arrange == null) ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
+  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
   if (record) {
-    add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
-    if (place is Place.Artist) add(Choice(if (page.refused) Glyph.ARTISTS else Glyph.NO_ARTIST, if (page.refused) "Play this artist again" else "No more of this artist", group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
-    add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
+    add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.QUICK) { model.star(place, !page.starred) })
+    if (place is Place.Artist) add(refuseChoice(page.refused) { model.refuse(place.id, page.title, !page.refused) })
+    if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
-  if (place is Place.Artist) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
-  if (place is Place.Artist && model.core.adds()) add(Choice(Glyph.GET, "Download all their albums", group = Group.LIBRARY) { model.ownEvery(place, page.title, menus) { model.core.elsewhere(place.id).albums } })
+  if (place is Place.Artist) add(Choice(Glyph.EDIT, "Change genres", group = Group.MORE) { model.changeGenres(place.id, page.title, menus) })
+  if (place is Place.Artist && model.core.adds()) add(Choice(Glyph.GET, "Download all their albums", group = Group.MORE) { model.ownEvery(place, page.title, menus) { model.core.elsewhere(place.id).albums } })
   if (record) add(wantChoice(To.Here(place), page.title, place is Place.Artist, model))
-  if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
-  page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
+  if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.MORE) { model.lovePlaylist(list.id) })
+  page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", note = page.by, group = Group.MAIN) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
     val check = page.gaps.size + page.guesses.size
-    if (check > 0) add(Choice(Glyph.SEARCH, "Songs to check ($check)", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
+    if (check > 0) add(Choice(Glyph.SEARCH, "Songs to check ($check)", group = Group.MAIN) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
     if (!page.smart) {
-      add(Choice(Glyph.HISTORY, "Changes", group = Group.GO) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
+      add(Choice(Glyph.HISTORY, "Changes", group = Group.MORE) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
     }
     if (arrange != null && page.entries.size > 1) add(
-      Choice(Glyph.GRIP, "Change the order", group = Group.MORE) {
+      Choice(Glyph.GRIP, "Change the order", group = Group.MAIN) {
         if (page.order?.let(::own) != false) arrange() else model.said.value = "Sort by the playlist’s own order first, or save this one."
       },
     )
     if (page.mine) {
-      if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MORE) { nav.go(Screen.Aside(Side.RULES, list.id)) })
-      add(Choice(Glyph.EDIT, "Rename", group = Group.MORE) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
-      add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
+      if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MAIN) { nav.go(Screen.Aside(Side.RULES, list.id)) })
+      add(Choice(Glyph.EDIT, "Rename", group = Group.MAIN) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
+      add(Choice(Glyph.ARTISTS, "Share", group = Group.MAIN) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
       if (page.follows == null) add(Choice(Glyph.GLOBE, "Keep on ListenBrainz", group = Group.MORE) { nav.go(Screen.Aside(Side.LISTENBRAINZ, list.id)) })
       add(Choice(Glyph.FOLDER, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
     }
     add(Choice(Glyph.PLUS, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
   }
   if (record || list != null) add(linkChoice(To.Here(place), model))
-  if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
+  if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MAIN) { if (!picking.has(place)) picking.toggle(place) })
   if (list != null && page.mine) add(
     Choice(Glyph.TRASH, "Delete the playlist", group = Group.LAST) {
       menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library, and you can bring it back for 30 days.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })

@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -49,14 +49,19 @@ import uniffi.chorus.Song
 import uniffi.chorus.To
 
 /** The parts of a thing's menu, the same everywhere and as on the web (web/src/lib/actions/model.ts): the usual ones
- *  as icons on top, the rest under these names, what can't be taken back last. */
-enum class Group(val says: String) { QUICK(""), PLAY("Play"), GO("Go to"), LIBRARY("Library"), MORE("More"), LAST("") }
+ *  as icons on top, then what is done often. What is done seldom waits behind one line each (when there are `from` of
+ *  them), and what can't be taken back is last. */
+enum class Group(val says: String = "", val glyph: Glyph = Glyph.MORE, val from: Int = Int.MAX_VALUE) {
+  QUICK, MAIN, LESS("Less like this", Glyph.LESS, 2), MORE("More", Glyph.MORE, 3), LAST
+}
 
 data class Choice(
   val glyph: Glyph,
   val says: String,
   val fill: Boolean = false,
   val swatch: Colours? = null,
+  /** What it does or where it leads, under its words. */
+  val note: String = "",
   /** `false`: it only says something. */
   val on: Boolean = true,
   /** None in a plain list of choices. */
@@ -85,7 +90,7 @@ class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, un
     show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day, chosen = t == now) { choose(t) } })
   /** `more`: what else can be done with it where it is. */
   /** `says`: what its list has to say of it, under its name. */
-  fun song(song: Song, more: List<Choice> = emptyList(), says: String = "") = show(song.title, if (says == "") song.artist else "${song.artist} · $says", song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MORE) else it })
+  fun song(song: Song, more: List<Choice> = emptyList(), says: String = "") = show(song.title, if (says == "") song.artist else "${song.artist} · $says", song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MAIN) else it })
 }
 
 val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
@@ -98,25 +103,34 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
     Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
-    Choice(Glyph.MIX, "Start radio", group = Group.PLAY) { model.radio(place) },
-    Choice(Glyph.MINUS, if (song.hidden) "Play this again" else "Don’t play this again", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) },
-    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.NO_ARTIST, "No more of this artist", group = Group.PLAY) { model.refuse(id, song.artist, true) } },
-    ownChoice(listOf(song)) { model.own(place) },
-    keepChoice(song, model),
     starsChoice(song.stars.toInt()) { model.rate(place, it) },
-    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
-    song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
-    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
-    Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
-    Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) },
+    Choice(Glyph.MIX, "Start radio", group = Group.MAIN) { model.radio(place) },
+    song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", note = song.album, group = Group.MAIN) { nav.open(Place.Album(id)) } },
+    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.open(Place.Artist(id)) } },
+    keepChoice(song, model),
+    ownChoice(listOf(song)) { model.own(place) },
+    Choice(Glyph.SHARE, "Share", group = Group.MAIN) { model.tell(song.id) },
+    Choice(Glyph.GOT, "Pick several", group = Group.MAIN) { if (!picking.has(place)) picking.toggle(song) },
+    hideChoice(song.hidden) { model.hide(place, !song.hidden, song.title) },
+    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "The same, and ListenBrainz is told.", group = Group.LESS) { model.hate(song) },
+    model.core.artistOf(song.id)?.let { id -> refuseChoice(false) { model.refuse(id, song.artist, true) } },
+    Choice(Glyph.SONGS, "About this song", group = Group.MORE) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
     linkChoice(To.Here(place), model),
-    Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }
 
+/** Out of what plays by itself; picked, it still plays. */
+fun hideChoice(hidden: Boolean, act: () -> Unit) =
+  if (hidden) Choice(Glyph.MINUS, "Play this unasked again", fill = true, note = "Back in shuffles and radios.", group = Group.LESS, act = act)
+  else Choice(Glyph.MINUS, "Never play this unasked", note = "Out of shuffles and radios. It plays when you pick it.", group = Group.LESS, act = act)
+
+fun refuseChoice(refused: Boolean, act: () -> Unit) =
+  if (refused) Choice(Glyph.ARTISTS, "Play this artist again", fill = true, note = "Back in suggestions, shuffles and radios.", group = Group.LESS, act = act)
+  else Choice(Glyph.NO_ARTIST, "No more of this artist", note = "None of their songs is suggested, shuffled or in a radio.", group = Group.LESS, act = act)
+
 /** Five stars in the menu itself. The one given now takes them all back. */
 fun starsChoice(now: Int, give: (Int) -> Unit) = Choice(
-  Glyph.STAR, "Rate", group = Group.LIBRARY,
+  Glyph.STAR, "Rate", group = Group.MAIN,
   draws = { close ->
     val colours = LocalColours.current
     // The first stands under the icons of the other lines.
@@ -134,10 +148,10 @@ fun keepChoice(song: Song, model: Model): Choice {
   val place = Place.Song(song.id)
   val with = song.keptWith
   return when {
-    song.missed && (song.pinned || with != null) -> Choice(Glyph.KEEP, "Try the download again", group = Group.LIBRARY) { model.retryDownloads() }
-    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false, song.title) }
-    with != null -> Choice(Glyph.KEPT, if (song.here) "On this phone with “$with”" else "Comes to this phone with “$with”", on = false, group = Group.LIBRARY) {}
-    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true, song.title, here = song.here) }
+    song.missed && (song.pinned || with != null) -> Choice(Glyph.KEEP, "Try the download again", group = Group.MAIN) { model.retryDownloads() }
+    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.MAIN) { model.keep(place, false, song.title) }
+    with != null -> Choice(Glyph.KEPT, if (song.here) "On this phone with “$with”" else "Comes to this phone with “$with”", on = false, group = Group.MAIN) {}
+    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.MAIN) { model.keep(place, true, song.title, here = song.here) }
   }
 }
 
@@ -153,10 +167,10 @@ fun ownChoice(songs: List<Song>, own: () -> Unit): Choice? {
     missing > 0 -> Choice(
       Glyph.GET,
       if (missing == songs.size) "Download to the server" else "Download ${if (missing == 1) "1 missing song" else "$missing missing songs"} to the server",
-      group = Group.LIBRARY,
+      group = Group.MAIN,
       act = own,
     )
-    coming -> Choice(Glyph.GET, "Downloading to the server", on = false, group = Group.LIBRARY) {}
+    coming -> Choice(Glyph.GET, "Downloading to the server", on = false, group = Group.MAIN) {}
     else -> null
   }
 }
@@ -195,17 +209,25 @@ private fun MenuSheet(menu: Menu, gone: () -> Unit) {
           if (menu.under != "") Text(menu.under, style = Type.small, color = colours.soft, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
       }
+      var inside by remember { mutableStateOf<Group?>(null) }
       val close = { scope.launch { state.hide() }.invokeOnCompletion { gone() }; Unit }
       val quick = menu.choices.filter { it.group == Group.QUICK }
+      val behind = inside
+      if (behind != null) {
+        BackHandler { inside = null }
+        ChoiceLine(Choice(Glyph.BACK, behind.says) {}) { inside = null }
+        for (choice in menu.choices.filter { it.group == behind }) ChoiceLine(choice) { choice.act(); close() }
+        return@Column
+      }
       if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(6.dp)) {
         for (choice in quick) QuickChoice(choice, Modifier.weight(1f).fillMaxHeight()) { choice.act(); close() }
       }
       for ((group, choices) in menu.choices.filter { it.group != Group.QUICK }.groupBy { it.group }.toList().sortedBy { it.first?.ordinal ?: -1 }) {
-        when {
-          group == null -> {}
-          group.says != "" -> Text(group.says, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }, style = Type.small, color = colours.soft)
-          else -> Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(colours.line))
+        if (group != null && choices.size >= group.from) {
+          ChoiceLine(Choice(group.glyph, "${group.says}…", fill = choices.any { it.fill }) {}, opens = true) { inside = group }
+          continue
         }
+        if (group == Group.LAST) Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(colours.line))
         for (choice in choices) if (choice.draws != null) choice.draws.invoke(close) else ChoiceLine(choice) { choice.act(); close() }
       }
     }
@@ -227,7 +249,7 @@ private fun QuickChoice(choice: Choice, modifier: Modifier, act: () -> Unit) {
 }
 
 @Composable
-private fun ChoiceLine(choice: Choice, act: () -> Unit) {
+private fun ChoiceLine(choice: Choice, opens: Boolean = false, act: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).semantics { choice.chosen?.let { selected = it } }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 12.dp),
     Arrangement.spacedBy(18.dp),
@@ -236,7 +258,11 @@ private fun ChoiceLine(choice: Choice, act: () -> Unit) {
     if (choice.swatch == null) {
       val tint = if (choice.on) LocalColours.current.ink else LocalColours.current.soft
       Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp, tint = tint)
-      Text(choice.says, color = tint)
+      Column(Modifier.weight(1f)) {
+        Text(choice.says, color = tint)
+        if (choice.note != "") Text(choice.note, style = Type.small, color = LocalColours.current.soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      if (opens) Drawn(Glyph.FORTH, null, size = 18.dp, tint = LocalColours.current.soft)
     } else {
       Swatch(choice.swatch)
       Text(choice.says, Modifier.weight(1f))

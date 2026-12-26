@@ -32,8 +32,8 @@ fun farChoices(what: To, name: String, model: Model, menus: MenuHost, songs: Lis
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { gathered { menus.ask(Question.Which(name, it)) } },
     when {
       !model.core.adds() -> null
-      album != null -> Choice(Glyph.GET, "Download to the server", group = Group.LIBRARY) { model.slowly("Asking the server to download…") { model.said.value = model.core.ownFar(at) } }
-      else -> Choice(Glyph.GET, "Download all their albums", group = Group.LIBRARY) { model.ownEvery(null, name, menus) { model.core.farArtist(at).albums } }
+      album != null -> Choice(Glyph.GET, "Download to the server", group = Group.MAIN) { model.slowly("Asking the server to download…") { model.said.value = model.core.ownFar(at) } }
+      else -> Choice(Glyph.GET, "Download all their albums", group = Group.MORE) { model.ownEvery(null, name, menus) { model.core.farArtist(at).albums } }
     },
     wantChoice(what, name, album == null, model),
     linkChoice(what, model),
