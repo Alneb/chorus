@@ -922,7 +922,7 @@ void test("an album a guest loves is on their first page, and nothing calls thei
   assert.ok(album);
   const { id, name } = album;
   await flow("a guest loves an album", DESK, async (page) => {
-    const star = `/api/stars/release_group/${id}`;
+    const star = `/api/stars/release/${id}`;
     const loved = await page.context().request.put(star, { headers: { Origin: URL } });
     assert.ok(loved.ok(), String(loved.status()));
     await page.goto("/");

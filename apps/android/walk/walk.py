@@ -1464,7 +1464,7 @@ def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
         # The list first: nobody is told of a song, or its album, before it is on something of theirs.
         them.playlist("The same", [song])
         them.ask("PUT", f"likes/{song}", {"feeling": "love"})
-        them.ask("PUT", f"stars/release_group/{album}")
+        them.ask("PUT", f"stars/release/{album}")
         sign_out(p)
         sign_in(p, url, name, "Home")
         library(p)
