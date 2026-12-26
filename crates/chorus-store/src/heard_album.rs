@@ -337,9 +337,9 @@ impl Store {
         if !any {
             return Ok(0);
         }
-        let mut tx = self.write().await?;
+        let (mut tx, moves) = self.judged(|c| Box::pin(plan(c))).await?;
         let mut done = 0;
-        for m in &plan(tx.conn()).await? {
+        for m in &moves {
             done += usize::from(tx.move_to_heard(m).await?);
         }
         if done == 0 {

@@ -147,8 +147,7 @@ impl Store {
         if !any {
             return Ok(0);
         }
-        let mut tx = self.write().await?;
-        let want = wanted(tx.conn()).await?;
+        let (mut tx, want) = self.judged(|c| Box::pin(wanted(c))).await?;
         for ((release, disc, number), track) in &want {
             sqlx::query(
                 "INSERT INTO medium (release_id, position) VALUES (?, ?) ON CONFLICT (release_id, position) DO NOTHING",
