@@ -287,13 +287,25 @@ mod tests {
     use crate::{Asked, EventFilter, Store};
 
     async fn song(store: &Store, n: u32, genres: &[&str]) -> Id<Track> {
-        let mut f = file(&format!("Sync/G/{n}.opus"), &format!("Song {n}"), n, Codec::Opus);
-        f.tags.genres = genres.iter().map(|g| (*g).to_owned()).collect();
-        add_file(store, &f).await.1
+        stamped(store, async {
+            let mut f = file(&format!("Sync/G/{n}.opus"), &format!("Song {n}"), n, Codec::Opus);
+            f.tags.genres = genres.iter().map(|g| (*g).to_owned()).collect();
+            add_file(store, &f).await.1
+        })
+        .await
     }
 
     async fn listed(store: &Store) -> Vec<(String, u32)> {
         store.genres().await.unwrap().into_iter().map(|g| (g.name, g.songs)).collect()
+    }
+
+    /// `work`, after which the genres' stamp is another one if the genres are: whoever keeps the list goes by it.
+    async fn stamped<T>(store: &Store, work: impl Future<Output = T>) -> T {
+        let (stamp, had) = (store.genre_stamp().await.unwrap(), listed(store).await);
+        let done = work.await;
+        let same = store.genre_stamp().await.unwrap() == stamp;
+        assert!(!same || listed(store).await == had, "the genres changed and their stamp didn't");
+        done
     }
 
     async fn named(store: &Store, name: &str) -> Id<Genre> {
@@ -301,10 +313,13 @@ mod tests {
     }
 
     async fn edit(store: &Store, edit: &Edit) -> Result<i64> {
-        let mut tx = store.write().await.unwrap();
-        let event = tx.edit(edit, &Actor::Auto).await?;
-        tx.commit().await.unwrap();
-        Ok(event)
+        stamped(store, async {
+            let mut tx = store.write().await.unwrap();
+            let event = tx.edit(edit, &Actor::Auto).await?;
+            tx.commit().await.unwrap();
+            Ok(event)
+        })
+        .await
     }
 
     async fn rename(store: &Store, was: &str, now: &str) -> Result<i64> {
@@ -312,34 +327,43 @@ mod tests {
     }
 
     async fn join(store: &Store, from: &str, into: &str) -> i64 {
-        let (from, into) = (named(store, from).await, named(store, into).await);
-        let mut tx = store.write().await.unwrap();
-        let why = Decision::by_hand(&Actor::Auto);
-        let event = tx.merge(MergeKind::Genre, from.raw(), into.raw(), &why).await.unwrap();
-        tx.commit().await.unwrap();
-        event
+        stamped(store, async {
+            let (from, into) = (named(store, from).await, named(store, into).await);
+            let mut tx = store.write().await.unwrap();
+            let why = Decision::by_hand(&Actor::Auto);
+            let event = tx.merge(MergeKind::Genre, from.raw(), into.raw(), &why).await.unwrap();
+            tx.commit().await.unwrap();
+            event
+        })
+        .await
     }
 
     async fn undo(store: &Store, event: i64) -> Result<i64> {
-        let mut tx = store.write().await.unwrap();
-        let split = tx.undo_event(event, &Actor::Auto).await?;
-        tx.commit().await.unwrap();
-        Ok(split)
+        stamped(store, async {
+            let mut tx = store.write().await.unwrap();
+            let split = tx.undo_event(event, &Actor::Auto).await?;
+            tx.commit().await.unwrap();
+            Ok(split)
+        })
+        .await
     }
 
     /// What MusicBrainz says song 1 is.
     async fn musicbrainz_says(store: &Store, genre: &str) {
-        let mbid = "6f0d7d8f-1111-4222-8333-944455566677";
-        sqlx::query("UPDATE recording SET mbid = ? WHERE id = (SELECT min(id) FROM recording)")
-            .bind(mbid)
-            .execute(&store.writer)
-            .await
-            .unwrap();
-        let mut tx = store.write().await.unwrap();
-        let from = RecordRef::new(Source::MusicBrainz, RecordKind::Recording, mbid).unwrap();
-        let said = [(genre.to_owned(), Share::of(1, 1))];
-        tx.put_genres(&from, FieldId::Recording(RecordingField::Genre), mbid, &said).await.unwrap();
-        tx.commit().await.unwrap();
+        stamped(store, async {
+            let mbid = "6f0d7d8f-1111-4222-8333-944455566677";
+            sqlx::query("UPDATE recording SET mbid = ? WHERE id = (SELECT min(id) FROM recording)")
+                .bind(mbid)
+                .execute(&store.writer)
+                .await
+                .unwrap();
+            let mut tx = store.write().await.unwrap();
+            let from = RecordRef::new(Source::MusicBrainz, RecordKind::Recording, mbid).unwrap();
+            let said = [(genre.to_owned(), Share::of(1, 1))];
+            tx.put_genres(&from, FieldId::Recording(RecordingField::Genre), mbid, &said).await.unwrap();
+            tx.commit().await.unwrap();
+        })
+        .await;
     }
 
     fn list(all: &[(&str, u32)]) -> Vec<(String, u32)> {

@@ -49,13 +49,16 @@ pub async fn genres(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<GenreDto>>, ApiError> {
-    let all = state.svc().genres().genre_contents().await.map_err(|e| store_err(&e))?;
+    let all = state.svc().genres().list(&state.lists.genres).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
-    let dto = |g: GenreContents| {
+    let dto = |g: &GenreContents| {
         let shown = shown_album(g.genre.uid, &g.albums);
-        GenreDto { cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)), ..genre_dto(g.genre) }
+        GenreDto {
+            cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)),
+            ..genre_dto(g.genre.clone())
+        }
     };
-    Ok(Json(all.into_iter().map(dto).collect()))
+    Ok(Json(all.genres.iter().map(dto).collect()))
 }
 
 /// The genres somebody hid, by name, with how many songs and albums have them.
@@ -117,10 +120,14 @@ pub async fn genre_index(
     State(state): State<Arc<ApiState>>,
     Query(held): Query<Held>,
 ) -> Result<Json<GenreIndex>, ApiError> {
-    let (version, all) = state.svc().genres().index().await.map_err(|e| store_err(&e))?;
-    let dto = |g: GenreContents| GenreSongs { genre: genre_dto(g.genre), tracks: g.tracks, albums: g.albums };
-    let news = held.version.as_ref() != Some(&version);
-    Ok(Json(GenreIndex { version, genres: news.then(|| all.into_iter().map(dto).collect()) }))
+    let all = state.svc().genres().list(&state.lists.genres).await.map_err(|e| store_err(&e))?;
+    let dto = |g: &GenreContents| GenreSongs {
+        genre: genre_dto(g.genre.clone()),
+        tracks: g.tracks.clone(),
+        albums: g.albums.clone(),
+    };
+    let news = held.version.as_ref() != Some(&all.version);
+    Ok(Json(GenreIndex { version: all.version.clone(), genres: news.then(|| all.genres.iter().map(dto).collect()) }))
 }
 
 /// A genre's songs, album by album in track order.

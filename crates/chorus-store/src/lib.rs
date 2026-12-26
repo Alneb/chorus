@@ -201,7 +201,7 @@ pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, E
 pub use families::HeardFamily;
 pub use following::{Followed, Follows, Says};
 pub use genre::{GenreRow, genre_key};
-pub use genre_index::GenreContents;
+pub use genre_index::{GenreContents, GenreStamp};
 pub use genre_words::{Unplaced, WordsAbout};
 pub use guess::KeptGuess;
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery, Played, PlayedOf};

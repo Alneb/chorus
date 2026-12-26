@@ -82,7 +82,32 @@ fn contents(id: Id<Genre>, uid: String, name: String, held: &[Held]) -> Result<G
     })
 }
 
+/// What the genres of the songs rest on: another one whenever a genre, a song's words for it or the library changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct GenreStamp {
+    library: i64,
+    /// Edits by hand.
+    edits: i64,
+    tags: i64,
+    newest_tag: i64,
+    words: i64,
+}
+
 impl Store {
+    /// The [`GenreStamp`] as of now: a thousandth of the time [`Self::genre_contents`] takes.
+    pub async fn genre_stamp(&self) -> Result<GenreStamp> {
+        Ok(sqlx::query_as(
+            "SELECT ifnull((SELECT seq FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets')
+                             ORDER BY seq DESC LIMIT 1), 0) AS library,
+                    ifnull((SELECT max(id) FROM event), 0) AS edits,
+                    (SELECT count(*) FROM entity_tag) AS tags,
+                    ifnull((SELECT max(id) FROM entity_tag), 0) AS newest_tag,
+                    (SELECT count(*) FROM tag_genre) AS words",
+        )
+        .fetch_one(self.reader())
+        .await?)
+    }
+
     /// Every genre some song here has, by name, with its songs album by album and its albums by title. Hidden genres
     /// and hidden songs are left out.
     pub async fn genre_contents(&self) -> Result<Vec<GenreContents>> {

@@ -136,6 +136,7 @@ pub struct Lists {
     counts: Mutex<HashMap<UserId, Counts>>,
     orders: Kept<(UserId, ListKind, ListWish), Vec<i64>>,
     decks: Mutex<HashMap<(DeviceId, ListKind, ListWish), Deck>>,
+    pub genres: crate::genres::GenreMemory,
 }
 
 /// A deck nobody drew from for this long is forgotten.
