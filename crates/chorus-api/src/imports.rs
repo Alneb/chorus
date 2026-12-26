@@ -169,6 +169,18 @@ async fn run(state: Arc<ApiState>, row: ImportJobRow) {
     info!(import = %uid, user = user.raw(), ?end, "listen import finished");
 }
 
+/// [`run`] with the person's own library, as their listens are matched when they play: a guest has none.
+async fn run_as_theirs(state: Arc<ApiState>, row: ImportJobRow) {
+    let (id, user) = (row.id, row.user);
+    if let Err(e) = state.svc().as_seen_by(user, Box::pin(run(state.clone(), row))).await {
+        warn!(user = user.raw(), error = %e, "listen import: whose library it is couldn't be read");
+        let end = ImportEnd::Failed("your library couldn't be read; send the files again".into());
+        if let Err(e) = state.svc().imports().end_import_job(id, &end).await {
+            warn!(user = user.raw(), error = %e, "could not record the end of a listen import");
+        }
+    }
+}
+
 async fn file_done(state: &ApiState, id: ImportJobId, ordinal: u32, report: &str) -> Result<(), String> {
     state.svc().imports().import_file_done(id, ordinal, report).await.map_err(|e| e.to_string())
 }
@@ -181,7 +193,7 @@ pub async fn resume(state: &Arc<ApiState>) {
             for row in jobs {
                 let left = row.files.iter().filter(|f| f.report.is_none()).count();
                 info!(import = %row.uid, user = row.user.raw(), files_left = left, "resuming an interrupted listen import");
-                tokio::spawn(run(state.clone(), row));
+                tokio::spawn(run_as_theirs(state.clone(), row));
             }
         }
         Err(e) => warn!(error = %e, "could not read the interrupted listen imports; they stay as they are"),
@@ -241,7 +253,7 @@ async fn begin(
     let row = state.svc().imports().import_job(user, uid).await.map_err(service_err)?.ok_or(ApiError::Internal)?;
     info!(import = %uid, user = user.raw(), format = %q.format, files = names.len(), forward = q.forward, "listen import started");
     let shown = status(&row);
-    tokio::spawn(run(state, row));
+    tokio::spawn(run_as_theirs(state, row));
     Ok(shown)
 }
 

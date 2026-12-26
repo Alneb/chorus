@@ -47,7 +47,9 @@ pub struct BandcampDto {
     pub next_look_at: Option<i64>,
     /// Why the list couldn't be read.
     pub failure: Option<String>,
-    /// Purchases that will stand in the library soon.
+    /// Purchases that will stand in the library soon. A server before 1.0.0 doesn't say.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub to_come: u32,
     /// The last found first.
     pub purchases: Vec<PurchaseDto>,

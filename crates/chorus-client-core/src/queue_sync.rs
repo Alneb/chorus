@@ -80,6 +80,17 @@ const fn moves(op: &QueueOp) -> bool {
     matches!(op, QueueOp::Arrange { .. } | QueueOp::Move { .. })
 }
 
+/// The entries an adding or moving `op` names.
+fn named(op: &QueueOp) -> Vec<EntryId> {
+    match op {
+        QueueOp::Insert { after, .. } => vec![*after],
+        QueueOp::Fill { beside, .. } => vec![*beside],
+        QueueOp::Arrange { entries, beside, .. } => entries.iter().copied().chain([*beside]).collect(),
+        QueueOp::Move { entry, before } => std::iter::once(*entry).chain(*before).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The songs an order is drawn for when `op` is applied to `queue`; none when it draws no new one.
 pub fn drawn(queue: &Queue, op: &QueueOp) -> Vec<TrackUid> {
     match op {
@@ -218,13 +229,21 @@ impl QueueSync {
     }
 
     /// Before adopting `server`: if the queue moved on, forget the late intents that don't only
-    /// add or move songs. Answers how many.
+    /// add or move songs, and what was done to the songs of a forgotten one: ids are counted per queue, so in the
+    /// other one they are other songs. Answers how many.
     pub fn forget_late(&mut self, server: &Queue) -> usize {
         if server.version() == self.base.version() {
             return 0;
         }
         let before = self.pending.len();
-        self.pending.retain(|i| !i.late || only_adds(&i.op) || moves(&i.op));
+        let mut gone: HashSet<EntryId> = HashSet::new();
+        self.pending.retain(|i| {
+            let stays = !i.late || (only_adds(&i.op) || moves(&i.op)) && named(&i.op).iter().all(|e| !gone.contains(e));
+            if !stays {
+                gone.extend(i.created.iter().map(|e| e.id));
+            }
+            stays
+        });
         before - self.pending.len()
     }
 
@@ -465,6 +484,25 @@ mod tests {
         assert!(live.next_to_send().unwrap().1.play, "replayed after a conflict, it is still picked");
         live.mark_late();
         assert!(!live.picks(), "nothing starts to play hours later");
+    }
+
+    /// Two devices that go on from one queue give new songs the same ids: a song moved in the list played here without
+    /// a network is another song in the list that was started elsewhere meanwhile.
+    #[test]
+    fn a_late_move_in_a_forgotten_list_moves_nothing_in_another() {
+        let first = QueueOp::Append { tracks: t(&[1, 2]) };
+        let base = server(std::slice::from_ref(&first));
+        let mut s = QueueSync::new(base);
+        s.edit(QueueOp::Replace { tracks: t(&[10, 11, 12, 13]), start: 0 }).unwrap();
+        let here: Vec<EntryId> = s.local().entries().iter().map(|e| e.id).collect();
+        s.edit(QueueOp::Arrange { entries: vec![here[3]], beside: here[1], after: false }).unwrap();
+        assert_eq!(tracks(s.local()), [10, 13, 11, 12]);
+        s.mark_late();
+        let theirs = server(&[first, QueueOp::Replace { tracks: t(&[20, 21, 22, 23]), start: 0 }]);
+        assert_eq!(theirs.entries().iter().map(|e| e.id).collect::<Vec<_>>(), here, "the same ids");
+        assert_eq!(s.forget_late(&theirs), 2, "the list, and the move in it");
+        s.adopt(theirs);
+        assert_eq!(tracks(s.local()), [20, 21, 22, 23]);
     }
 
     #[test]

@@ -183,6 +183,10 @@ impl Purchases {
 
     /// Have what `user` bought among `songs` fetched whole from Bandcamp; the songs left to download elsewhere.
     pub async fn instead(&self, user: UserId, songs: &[RecordingId]) -> Result<Vec<RecordingId>, BandcampError> {
+        // Signed out there, nothing would come until the account is connected again.
+        if self.0.store.bandcamp_account(user).await?.is_none_or(|a| a.due_at.is_none()) {
+            return Ok(songs.to_vec());
+        }
         let covered = self.0.store.bandcamp_covers(user, songs).await?;
         if covered.is_empty() {
             return Ok(songs.to_vec());

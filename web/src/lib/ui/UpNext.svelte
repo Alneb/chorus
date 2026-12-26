@@ -100,11 +100,13 @@
     if (showing) shows?.scrollIntoView({ block: "center" });
   }
   const round = $derived(player.again.slice(0, AGAIN));
-  /** The rows drawn: those in sight, and the one held, whose handle has the pointer. */
+  /** The rows drawn: those in sight, and the one held or dragged, which has the pointer: gone from the page, it would
+      never say that it was let go. */
   const drawn = $derived.by(() => {
     const seen = rows.slice(sight.first, sight.last).map((row, k) => ({ row, i: sight.first + k }));
-    const row = order.from === undefined ? undefined : rows[order.from];
-    return row === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { row, i: order.from }];
+    const i = order.from ?? dragged;
+    const row = i === undefined ? undefined : rows[i];
+    return row === undefined || i === undefined || seen.some((s) => s.i === i) ? seen : [...seen, { row, i }];
   });
   const names = new QueueNames(() => [...(showing ? before : []), ...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...picks.chosen]);
 
