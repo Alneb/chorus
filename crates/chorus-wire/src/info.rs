@@ -28,11 +28,10 @@ pub struct InfoDto {
     /// The series an album of the library belongs to.
     #[serde(default)]
     pub series: Vec<SeriesPlaceDto>,
-    /// The members of a band the library doesn't have, each with their page. Empty for the library's own
-    /// (its profile has them).
+    /// The members of a band, each with their page.
     #[serde(default)]
     pub members: Vec<CreditedArtistDto>,
-    /// The bands of an artist the library doesn't have.
+    /// The bands of an artist.
     #[serde(default)]
     pub member_of: Vec<CreditedArtistDto>,
 }

@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::stream::{ProviderId, RemoteRef, TrackKind};
 use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
     StreamScore, VersionAgreement, Wanted, could_be, played_by_many, player_is_known, rank_versions, rank_with,
-    read_as, same_but_for_script,
+    read_as, same_artist_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit, Tongue};
 use chorus_store::{Store, StoreError};
@@ -293,6 +293,27 @@ impl Discover {
             add_library_names(store, artist, &mut names).await?;
         }
         self.identify_as(hints, &names).await
+    }
+
+    /// YouTube Music's own row of the song `hints` name, by its artist: never an upload. The outer `None`: it didn't
+    /// answer.
+    pub(crate) async fn official_row(&self, hints: &EntryHints, names: &Aliases) -> Result<Option<Option<RemoteHit>>> {
+        let Some((title, artist)) = named(hints) else { return Ok(Some(None)) };
+        let words = format!("{artist} {title}");
+        let answer = self.search_at(|p| p == ProviderId::YtMusic, &words, Kinds::TRACKS, ROWS, DEADLINE).await?;
+        if !answer.providers.iter().any(|p| matches!(p.status, SearchStatus::Ok { .. })) {
+            return Ok(None);
+        }
+        let theirs = |h: &RemoteHit| {
+            matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. })
+                && same_artist_with(artist, &h.artists, names)
+        };
+        let rows: Vec<RemoteHit> = answer.hits.into_iter().filter(theirs).collect();
+        let readings = self.readings(hints, names).await;
+        Ok(Some(match judge_read(hints, &readings, names, &rows) {
+            Identified::Sure(hit) => Some(*hit),
+            Identified::Unsure { .. } | Identified::NotFound(_) => None,
+        }))
     }
 
     /// The verdict over rows kept from an earlier search: no provider is asked.

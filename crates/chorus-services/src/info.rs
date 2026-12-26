@@ -7,7 +7,9 @@ use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_metadata::consensus::consensus;
 use chorus_metadata::lookup::{Record, Related};
-use chorus_metadata::model::{ArtistField, Claim, EntityKind, FieldId, RecordKind, ReleaseGroupField, Source};
+use chorus_metadata::model::{
+    ArtistField, Claim, EntityKind, FieldId, RecordKind, RecordRef, ReleaseGroupField, Source,
+};
 use chorus_metadata::series::SeriesPlace;
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{KeptPicture, PictureOf};
@@ -47,7 +49,7 @@ pub struct About {
     pub labels: Vec<String>,
     /// The series an album of the library belongs to, with its number in each.
     pub series: Vec<SeriesPlace>,
-    /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
+    /// The members of a band, and the bands of an artist.
     pub members: Vec<(String, ArtistAt)>,
     pub member_of: Vec<(String, ArtistAt)>,
 }
@@ -109,7 +111,31 @@ impl Info<'_> {
     pub async fn artist(&self, artist: Id<Artist>) -> Result<About> {
         let claims = self.store.claims(EntityKind::Artist, artist.raw()).await?;
         let picture = self.store.pictures(PictureOf::Artist(artist)).await?.into_iter().next();
-        Ok(About { picture, ..about(OF_ARTISTS, &claims) })
+        let (members, member_of) = self.band_of(artist).await?;
+        Ok(About { picture, members, member_of, ..about(OF_ARTISTS, &claims) })
+    }
+
+    /// The members of a band of the library, and the bands of an artist, as MusicBrainz names them.
+    async fn band_of(&self, artist: Id<Artist>) -> Result<(Vec<(String, ArtistAt)>, Vec<(String, ArtistAt)>)> {
+        let (mut members, mut bands) = (Vec::new(), Vec::new());
+        let Some(mbid) = self.store.artist_mbid(artist).await? else { return Ok((members, bands)) };
+        let mut edges = self.store.artist_edges(&[mbid]).await?;
+        edges.retain(|e| matches!(e.relation, Related::Member | Related::MemberOf));
+        let ours = self.store.known_artists(&edges.iter().map(|e| e.to).collect::<Vec<_>>()).await?;
+        for e in edges {
+            let to = if e.relation == Related::Member { &mut members } else { &mut bands };
+            let at = match ours.get(&e.to) {
+                Some(known) => ArtistAt::Ours(known.uid),
+                None => match RecordRef::new(Source::MusicBrainz, RecordKind::Artist, e.to.to_string()) {
+                    Ok(record) => ArtistAt::Record(record),
+                    Err(_) => continue,
+                },
+            };
+            if to.iter().all(|(_, known)| *known != at) {
+                to.push((e.name, at));
+            }
+        }
+        Ok((members, bands))
     }
 
     pub async fn album(&self, album: Id<ReleaseGroup>) -> Result<About> {
@@ -154,11 +180,12 @@ fn related(record: &Record, relation: Related) -> Vec<(String, ArtistAt)> {
     found
 }
 
-/// Each page once: the home page first, then Wikipedia, then the rest by kind.
+/// The page of each site once, called by the site; what says nothing to a person is left out. The home page first,
+/// then Wikipedia, then the rest by name.
 fn in_order(all: impl IntoIterator<Item = WebLink>) -> Vec<WebLink> {
     let mut links: Vec<WebLink> = Vec::new();
-    for link in all {
-        if links.iter().all(|l| l.url != link.url) {
+    for link in all.into_iter().map(WebLink::named_by_site).filter(|l| !l.is_vague()) {
+        if links.iter().all(|l| l.kind != link.kind) {
             links.push(link);
         }
     }

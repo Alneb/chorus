@@ -145,6 +145,7 @@ mod uid;
 mod unkept;
 mod untagged;
 mod upload;
+mod uploads;
 mod versions;
 mod wanted;
 mod write;

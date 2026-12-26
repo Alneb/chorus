@@ -1,5 +1,7 @@
 //! An artist's page: every album, ours with theirs (a source's discography, else a provider's).
 
+use std::collections::HashSet;
+
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id, Mbid};
 use chorus_domain::release::PartialDate;
@@ -111,7 +113,7 @@ impl Whole<'_> {
         if let (true, Some(e)) = (cards.is_empty(), silent) {
             return Err(unanswered(e));
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         cards.retain(|c| seen.insert(album_key(&c.title)));
         let from = ListFrom::Provider(at.provider());
         self.shelf(ArtistAt::Provider(at), name.to_owned(), cards, from, None, false).await
@@ -188,9 +190,11 @@ impl Whole<'_> {
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
         let ours = self.store.albums_by_artist(id, Editions::Front).await?;
         let mut list = (Vec::new(), ListFrom::Ours);
+        // Another list of theirs is still on its way: who asks again in a moment gets it too.
+        let mut late = false;
         if let Some(m) = self.metadata {
             let asked = self.of_record(m, id, &ours, |m, r| async move { m.albums_of_record(&r).await });
-            // The catalogue is a copy of one day: what came out since is MusicBrainz's to say.
+            // The catalogue is a copy of one day, and not of everything: the rest is MusicBrainz's to say.
             let (store, m) = (self.store.clone(), self.metadata.cloned());
             let since = async move {
                 let (Some(m), Some(record)) = (m, musicbrainz_artist(&store, id).await?) else { return Ok(Vec::new()) };
@@ -209,8 +213,13 @@ impl Whole<'_> {
             let cards = |albums: Vec<Record>| albums.into_iter().filter_map(record_card).collect::<Vec<_>>();
             if let Some((albums, source)) = answer.flatten() {
                 let albums = cards(albums);
-                let newer = if source == Source::Catalogue { cards(since.unwrap_or_default()) } else { Vec::new() };
-                list = (with_newer(albums, newer), ListFrom::Source(source));
+                let rest = if source == Source::Catalogue {
+                    late = since.is_none();
+                    cards(since.unwrap_or_default())
+                } else {
+                    Vec::new()
+                };
+                list = (with_rest(albums, rest), ListFrom::Source(source));
             }
         }
         let complete = list.1 != ListFrom::Ours;
@@ -226,7 +235,7 @@ impl Whole<'_> {
                 why = self.discover.silence();
             }
         }
-        let whole = self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await?;
+        let whole = self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete && !late).await?;
         Ok(FullArtist { why, ..whole })
     }
 
@@ -394,18 +403,28 @@ async fn musicbrainz_artist(store: &Store, artist: Id<Artist>) -> chorus_store::
     Ok(mbid.and_then(|id| RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id.to_string()).ok()))
 }
 
-/// `listed`, and those of `other` that came out after the last of them (owner, 2026-12-16: an album of
-/// November 2026 was on no page, the catalogue's copy being older).
-fn with_newer(mut listed: Vec<AlbumCard>, other: Vec<AlbumCard>) -> Vec<AlbumCard> {
+/// `listed`, and those of `other` that it lacks (owner, 2026-12-26: many albums were on no page). A title that is
+/// listed is an edition or a later issue of the same, unless it came out after the whole list (owner, 2026-12-16).
+fn with_rest(mut listed: Vec<AlbumCard>, other: Vec<AlbumCard>) -> Vec<AlbumCard> {
+    let small = |c: &AlbumCard| matches!(c.kind.as_deref(), Some("single" | "ep"));
+    let known: HashSet<_> = listed.iter().map(|c| (same_key(&c.title), small(c))).collect();
     let last = listed.iter().filter_map(|c| c.date).map(|d| d.to_string()).max();
-    listed.extend(other.into_iter().filter(|c| c.date.map(|d| d.to_string()) > last));
+    listed.extend(
+        other
+            .into_iter()
+            .filter(|c| c.date.map(|d| d.to_string()) > last || !known.contains(&(same_key(&c.title), small(c)))),
+    );
     listed
 }
 
 fn record_card(r: Record) -> Option<AlbumCard> {
     // A release can't be opened by its own page: only an album can.
     let opens = [RecordKind::Album, RecordKind::ReleaseGroup].contains(&r.reference.kind);
-    let kind = r.values(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)).next().map(str::to_owned);
+    // A concert or a collection says so before it says that it is an album.
+    let mut says = [ReleaseGroupField::SecondaryType, ReleaseGroupField::PrimaryType]
+        .into_iter()
+        .flat_map(|field| r.values(FieldId::ReleaseGroup(field)));
+    let kind = says.next().map(str::to_owned);
     opens.then(|| AlbumCard {
         kind,
         title: r.facts.title.unwrap_or_default(),
@@ -527,11 +546,16 @@ mod tests {
     }
 
     #[test]
-    fn what_came_out_after_the_catalogues_copy_is_added() {
-        let copy = vec![listed("Alcalá Norte", 2024, "album")];
-        let other = vec![listed("Alcalá Norte", 2024, "album"), listed("Dejémoslo como estaba", 2026, "album")];
-        let got = with_newer(copy, other);
-        assert_eq!(told(&got), [("Alcalá Norte", false, 0), ("Dejémoslo como estaba", false, 0)]);
+    fn what_the_catalogues_copy_lacks_is_added() {
+        let copy = vec![listed("Alcalá Norte", 2024, "album"), listed("La Vida Cañón", 2023, "single")];
+        let other = vec![
+            listed("Alcalá Norte", 2024, "album"),
+            listed("Dejémoslo como estaba", 2026, "album"),
+            listed("Maqueta", 2019, "ep"),
+            listed("La vida cañón", 2022, "single"),
+        ];
+        let titles: Vec<_> = with_rest(copy, other).into_iter().map(|c| c.title).collect();
+        assert_eq!(titles, ["Alcalá Norte", "La Vida Cañón", "Dejémoslo como estaba", "Maqueta"]);
     }
 
     /// Artist pages showed albums twice (owner, 2026-12-16).

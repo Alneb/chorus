@@ -626,7 +626,8 @@ pub fn background(
         looking_for_saved(store.clone(), discover.clone(), metadata, art.clone(), key.clone()),
         looking_up_playlist_songs(store.clone(), discover.clone(), art.clone(), key.clone()),
         crate::smart::filling(store.clone()),
-        learning_lengths(store, discover.clone()),
+        learning_lengths(store.clone(), discover.clone()),
+        replacing_uploads(store, discover.clone(), art.clone(), key.clone()),
         looking_up_listens(api.scrobbles.clone(), discover, art, key),
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
@@ -640,6 +641,9 @@ pub fn background(
 const ENTRY_BUDGET: u32 = 12;
 /// Long: 40 in two minutes, every hour of the day, is how a bot asks.
 const ENTRY_PAUSE: Duration = Duration::from_secs(4 * 60);
+/// Songs on uploads are asked for faster: one search of one service each, and each may be the wrong song.
+const UPLOADS_BUDGET: u32 = 60;
+const UPLOADS_PAUSE: Duration = Duration::from_secs(30);
 const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
 const ENTRY_RETRY_MS: i64 = 60 * 24 * 3600 * 1000;
 /// The same for a song whose look-up broke off: that was no answer.
@@ -714,6 +718,27 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         }
     })
     .when_due()
+}
+
+/// Give songs that play from somebody's upload the artist's own stream, at the pace of
+/// [`looking_up_playlist_songs`].
+pub fn replacing_uploads(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    let tried = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    Job::new("songs on uploads", ENTRIES_EVERY, move || {
+        let (store, discover, art, key, tried) =
+            (store.clone(), discover.clone(), art.clone(), key.clone(), tried.clone());
+        budget::asked_by(Who::Itself, async move {
+            let with = Finder { discover: &discover, key: &key, art: &art, now: chorus_services::scrobble::now() };
+            let mut tried = tried.lock().await;
+            let done =
+                chorus_services::official::replace_uploads(&store, with, &mut tried, UPLOADS_BUDGET, UPLOADS_PAUSE)
+                    .await?;
+            if done.tried > 0 {
+                info!(tried = done.tried, found = done.found, more = done.more, "songs on uploads looked up");
+            }
+            Ok(done.more)
+        })
+    })
 }
 
 /// Learn the lengths of streamed songs whose service's search told none (DISCOVERY.md §Lengths).

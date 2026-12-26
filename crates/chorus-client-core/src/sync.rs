@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
-use chorus_wire::playlists::PlaylistList;
+use chorus_wire::playlists::{PlaylistList, PlaylistUid};
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{
     ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, SHAPES_OF_0_0_14, SyncChange as Change, SyncPage,

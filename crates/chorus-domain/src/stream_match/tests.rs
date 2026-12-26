@@ -342,6 +342,20 @@ fn a_video_origin_song_streams_from_any_uploader_and_owning_waits_for_the_user()
     assert_eq!(video_origin_row("Night Forest", 115, SongOrigin::Video).pick(MatchProfile::Stream), Pick::Ask);
 }
 
+/// "Mano Negra Vs Missy Elliot - Mala Vida", a mashup, played as Mano Negra's song (owner, 2026-12-26).
+#[test]
+fn a_mix_of_two_artists_is_neither_ones_song() {
+    let by = vec!["DJ Somebody".to_owned()];
+    let w =
+        |title, artist| Wanted { title, artist, album: None, duration_ms: Some(174_000), origin: SongOrigin::Release };
+    let row = |title| Offer { kind: OfferKind::Video, ..offer(title, &by, 174) };
+    let pick = |wanted: Wanted<'_>, title| score(&wanted, &row(title)).pick(MatchProfile::Stream);
+    assert_eq!(pick(w("Night Forest", "Kite"), "Kite - Night Forest"), Pick::Take);
+    assert_ne!(pick(w("Night Forest", "Kite"), "Kite Vs Moth Ray - Night Forest"), Pick::Take);
+    assert_ne!(pick(w("Night Forest", "Kite"), "Kite vs. Moth Ray - Night Forest"), Pick::Take);
+    assert_eq!(pick(w("Night Forest", "Kite vs. Moth Ray"), "Kite vs. Moth Ray - Night Forest"), Pick::Take);
+}
+
 #[test]
 fn a_sure_song_is_owned_without_asking() {
     let a = vec!["Kite".to_owned()];

@@ -657,7 +657,7 @@ impl WriteTx {
 }
 
 /// A merge chorus makes to put its own filing right.
-const fn by_itself() -> Decision {
+pub(crate) const fn by_itself() -> Decision {
     Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None }
 }
 

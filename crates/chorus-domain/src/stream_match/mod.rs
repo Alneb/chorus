@@ -243,6 +243,12 @@ pub fn upload_names(want_artist: &str, want_album: Option<&str>, offer_title: &s
     credit_parts(want_artist).iter().chain(album.iter()).any(|n| contained(n, &t) && n.len() < t.len())
 }
 
+/// Whether a title says that two songs were laid over each other.
+fn mixes_two(title: &str) -> bool {
+    let words = format!(" {} ", text_key(title));
+    [" vs ", " versus ", " mashup ", " mash up "].iter().any(|w| words.contains(w))
+}
+
 /// The artists agree by the strict rule (one part equal, or contained word-aligned), with alias
 /// evidence (an empty book for none).
 pub fn same_artist_with(want: &str, offer: &[String], aliases: &dyn NameEvidence) -> bool {
@@ -370,6 +376,10 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
 fn artist_basis(w: &Wanted<'_>, o: &Offer<'_>, artist: f64) -> ArtistBasis {
     match (artist >= CONTAINED_ARTIST, o.kind, w.origin) {
         (true, _, _) => ArtistBasis::Credited,
+        // "Kite vs Moth - Night Forest" is what somebody made of two songs.
+        (false, OfferKind::Video, _) if mixes_two(o.title) && !mixes_two(w.title) && !mixes_two(w.artist) => {
+            ArtistBasis::Unmatched
+        }
         (false, OfferKind::Video, _) if upload_names(w.artist, w.album, o.title) => ArtistBasis::NamedInTitle,
         (false, OfferKind::Video, SongOrigin::Video) => ArtistBasis::VideoOrigin,
         (false, OfferKind::Song, _) | (false, OfferKind::Video, SongOrigin::Release) => ArtistBasis::Unmatched,

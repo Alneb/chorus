@@ -53,6 +53,71 @@ impl WebLink {
     }
 }
 
+/// Whose pages these are, by the end of the host: a source calls them "social network" or "streaming".
+const SITES: [(&str, &str); 24] = [
+    ("instagram.com", "instagram"),
+    ("facebook.com", "facebook"),
+    ("twitter.com", "x"),
+    ("x.com", "x"),
+    ("threads.net", "threads"),
+    ("bsky.app", "bluesky"),
+    ("tiktok.com", "tiktok"),
+    ("vk.com", "vk"),
+    ("t.me", "telegram"),
+    ("open.spotify.com", "spotify"),
+    ("music.apple.com", "apple music"),
+    ("itunes.apple.com", "apple music"),
+    ("deezer.com", "deezer"),
+    ("tidal.com", "tidal"),
+    ("qobuz.com", "qobuz"),
+    ("music.amazon.com", "amazon music"),
+    ("music.youtube.com", "youtube music"),
+    ("youtube.com", "youtube"),
+    ("soundcloud.com", "soundcloud"),
+    ("bandcamp.com", "bandcamp"),
+    ("napster.com", "napster"),
+    ("genius.com", "genius"),
+    ("setlist.fm", "setlist.fm"),
+    ("rateyourmusic.com", "rate your music"),
+];
+
+impl WebLink {
+    /// The site the page is on, by its name, where the source's word says only what sort of page it is.
+    #[must_use]
+    pub fn named_by_site(mut self) -> Self {
+        let host = self.url.split("://").nth(1).and_then(|r| r.split(['/', '?', ':']).next()).unwrap_or_default();
+        let on = |site: &str| host == site || host.strip_suffix(site).is_some_and(|sub| sub.ends_with('.'));
+        if self.kind != "official homepage"
+            && let Some((_, name)) = SITES.iter().find(|(site, _)| on(site))
+        {
+            (*name).clone_into(&mut self.kind);
+        }
+        self
+    }
+
+    /// The word of a source that says nothing to a person: a library's file number, "other databases" of a site
+    /// chorus has no name for.
+    pub fn is_vague(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "VIAF"
+                | "viaf"
+                | "wikidata"
+                | "other databases"
+                | "social network"
+                | "streaming"
+                | "free streaming"
+                | "purchase for download"
+                | "purchase for mail-order"
+                | "discography page"
+                | "discography entry"
+                | "image"
+                | "myspace"
+                | "isni"
+        )
+    }
+}
+
 impl fmt::Display for WebLink {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.kind, self.url)
@@ -79,6 +144,18 @@ mod tests {
         assert_eq!(WebLink::new("x", "javascript:alert(1)"), None);
         assert_eq!(WebLink::new("x", "https://a b"), None);
         assert_eq!(WebLink::parse("https://example.org/"), None, "no kind");
+    }
+
+    #[test]
+    fn a_page_is_called_by_its_site() {
+        let named = |kind, url| WebLink::new(kind, url).unwrap().named_by_site();
+        assert_eq!(named("social network", "https://www.instagram.com/kite").kind, "instagram");
+        assert_eq!(named("free streaming", "https://open.spotify.com/artist/1").kind, "spotify");
+        assert_eq!(named("streaming", "https://music.apple.com/es/artist/1").kind, "apple music");
+        assert_eq!(named("purchase for download", "https://kite.bandcamp.com/").kind, "bandcamp");
+        assert_eq!(named("official homepage", "https://kite.bandcamp.com/").kind, "official homepage");
+        assert!(named("other databases", "https://notx.com/1").is_vague(), "x.com is another site");
+        assert!(!named("social network", "https://x.com/kite").is_vague());
     }
 
     #[test]

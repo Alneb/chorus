@@ -129,9 +129,10 @@ impl Recommend<'_> {
         fn dismiss_artist(user: UserId, artist: Mbid<Artist>, on: bool) -> bool;
     }
 
-    /// Who is near an artist of the library: bands and members first, then the library's artists with
-    /// people in common, then the similar ones and those sharing songs, the ones several sources name before the others.
-    /// Whom the user turned away isn't among the similar ones; a band's member stays its member.
+    /// Whose music is near an artist of the library: the library's artists with people in common first, then the
+    /// similar ones and those sharing songs, the ones several sources name before the others. A band's members and an
+    /// artist's bands are in [`crate::info::About`] instead: most have no music of their own, and they filled the whole
+    /// row (owner, 2026-12-26). Nobody the user turned away is among the similar ones.
     pub async fn related_artists(&self, user: UserId, artist: ArtistId, most: usize) -> Result<Vec<RelatedArtist>> {
         let Some(mbid) = self.store.artist_mbid(artist).await? else { return Ok(Vec::new()) };
         let mut words: HashMap<Mbid<Artist>, f64> = HashMap::new();
@@ -158,17 +159,15 @@ impl Recommend<'_> {
                 found.push(RelatedArtist { artist, said: Vec::new(), through: f.through, near: 1.0 });
             }
         }
+        let person = |r: &RelatedArtist| r.said.iter().any(|(is, _)| matches!(is, Related::Member | Related::MemberOf));
+        found.retain(|r| !person(r));
         let plain = |r: &(Related, Source)| matches!(r.0, Related::Similar | Related::SharedSongs);
         for r in &mut found {
             r.said.sort_by_key(plain);
         }
-        let place = |r: &RelatedArtist| match (r.said.first(), r.through.is_empty()) {
-            (Some(said), _) if !plain(said) => 0,
-            (_, false) => 1,
-            _ => 2,
-        };
+        let place = |r: &RelatedArtist| u8::from(r.through.is_empty());
         let refused = self.refused_artists(user).await?;
-        found.retain(|r| place(r) < 2 || !refused.contains(&r.artist.mbid));
+        found.retain(|r| place(r) == 0 || !refused.contains(&r.artist.mbid));
         let word = |r: &RelatedArtist| words.get(&r.artist.mbid).copied().unwrap_or(r.near);
         found.sort_by(|a, b| {
             (place(a).cmp(&place(b)))
