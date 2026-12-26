@@ -234,7 +234,7 @@ async fn connected(
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet = Instant::now() + SILENT_AFTER;
     let line = link.parts.api.line().clone();
-    let mut rests = std::pin::pin!(line.rests());
+    let mut offline_mode = std::pin::pin!(line.rests());
     loop {
         let deadline = link.probe.map_or(quiet, |p| p.min(quiet));
         let out = tokio::select! {
@@ -244,7 +244,7 @@ async fn connected(
             }
             // Somebody is looking when the answer to their ping is missing: no pause before the next try.
             () = sleep_until(deadline) => return Err(if link.probe.take().is_some() { Ended::Dead } else { Ended::Lost("the server went silent".into()) }),
-            () = &mut rests => return Err(Ended::Lost("offline mode is on".into())),
+            () = &mut offline_mode => return Err(Ended::Lost("offline mode is on".into())),
             changed = link.parts.snapshots.changed() => {
                 changed.map_err(|_| Ended::Gone)?;
                 link.look_at_picks();
