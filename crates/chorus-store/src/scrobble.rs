@@ -717,7 +717,10 @@ impl WriteTx {
                 origin,
                 duration: duration(r.duration_ms),
             };
-            if same_listen(&new, &old) {
+            let together = new.origin != old.origin
+                && r.listened_at.abs_diff(l.at.0) <= chorus_domain::listen::SAME_LISTEN_WINDOW_MS.unsigned_abs()
+                && chorus_domain::listen::named_alike(l.text.title(), &r.title);
+            if together || same_listen(&new, &old) {
                 return Ok(Some(Id::from_raw(r.id)));
             }
         }

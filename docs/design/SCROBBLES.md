@@ -193,8 +193,9 @@ again.
 
 Two listens are one if they are of the same thing and close in time.
 
-**The same thing** means the same text, the same artist and title without the album, or a link to the same song. **Close**
-means:
+**The same thing** means the same text, the same artist and title without the album, or a link to the same song. Two sources whose
+listens began within 30 seconds of each other may also differ in what stands behind the title ("- 2015 Remaster") and in
+the artists they credit. **Close** means:
 
 - within 30 seconds, whoever sent them; or
 - less than one song length apart, when they came from different sources. Some scrobblers stamp the start of a song and
