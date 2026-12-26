@@ -226,13 +226,13 @@
   <button type="button" class="small" aria-label="More about the queue" title="More" aria-haspopup="menu" onclick={whole}><Icon name="more" size={17} /></button>
 {/snippet}
 
-<!-- Songs of the list that aren't next: a tap plays one. -->
+<!-- Songs of the list that aren't next: pressed anywhere, its names too, one plays. -->
 {#snippet beside(list: readonly QueueEntry[])}
   <ol>
     {#each list as e, i (`${String(i)}:${String(e.id)}`)}
       {@const t = names.of(e)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <li class="row earlier" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }} oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
+      <li class="row earlier" onclick={(ev) => { ev.preventDefault(); if (t !== undefined) player.jump(e.id); }} oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
         <QueueSong {e} {names} still={picks.picking} />
       </li>
     {/each}
