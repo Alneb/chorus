@@ -24,6 +24,8 @@ export function everyKind(tracks: readonly Known[]): Row[] {
 
 /** Answers `/api/downloads` with what `rows` says at that moment. */
 export async function listed(page: Page, rows: () => readonly Row[]): Promise<void> {
+  // Reads asked for together go as one request, where this answer couldn't be given: each goes alone here.
+  await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
   await page.route(/\/api\/downloads$/, async (route) => {
     if (route.request().method() === "GET") await route.fulfill({ json: { items: rows(), read_only: false, now: null, pause: null, each_ms: 5000, free_bytes: 1e10 } });
     else await route.fallback();
