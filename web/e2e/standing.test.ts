@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
+import { told } from "./told.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -36,7 +37,7 @@ before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser.close(); });
 
 async function as(who: string, steps: (page: Page) => Promise<void>): Promise<void> {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, baseURL: URL, extraHTTPHeaders: { Origin: URL } });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, baseURL: URL, storageState: told(URL), extraHTTPHeaders: { Origin: URL } });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   try {

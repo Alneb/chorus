@@ -17,6 +17,7 @@
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
   import AppsHost from "./lib/ui/AppsHost.svelte";
+  import NewsHost from "./lib/ui/NewsHost.svelte";
   import AddHost from "./lib/ui/AddHost.svelte";
   import BringHost from "./lib/ui/BringHost.svelte";
   import AskHost from "./lib/ui/AskHost.svelte";
@@ -236,6 +237,7 @@
 <AddHost />
 <BringHost />
 <AppsHost />
+<NewsHost adds={adds(me)} />
 <Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p onpointerenter={notices.stay} onpointerleave={notices.go} onfocusin={notices.stay} onfocusout={notices.go}>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 

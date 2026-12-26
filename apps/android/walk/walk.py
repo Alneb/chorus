@@ -1310,6 +1310,7 @@ def offline_mode(p: Phone) -> None:
     p.scroll_tap("Offline mode")
     p.see("Offline mode. Songs on this phone play")
     look(p, "offline-mode")
+    p.stop()
     p.start()
     p.see("Offline mode. Songs on this phone play", 30)
     library(p)
@@ -1827,12 +1828,30 @@ def sign_in(p: Phone, url: str, name: str = "owner", then: str = "Newly added") 
     look(p, "home" if name == "owner" else f"home-{name}")
 
 
+def told_what_chorus_is(p: Phone, name: str, then: str) -> None:
+    """The window of a phone that is new to chorus; on one that isn't, the first page comes without it."""
+    until = time.monotonic() + 40
+    while time.monotonic() < until:
+        if p.find("Welcome to chorus"):
+            p.see("A radio you can correct")
+            look(p, f"welcome-{name}")
+            p.scroll_tap("Start listening")
+            p.gone("Welcome to chorus")
+            return
+        if p.find(then):
+            time.sleep(3)  # the server's word on who this is comes a moment after the page
+            if not p.find("Welcome to chorus"):
+                return
+        time.sleep(1)
+
+
 def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything") -> None:
     p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
     p.type("User name", name)
     look(p, "sign-in")
     p.type("Password", "demo-password" if name == "owner" else f"{name}-password", last=True)
     p.tap("Sign in", last=True)
+    told_what_chorus_is(p, name, then)
     p.see(then, 40)
 
 

@@ -137,6 +137,7 @@ private fun Shell() {
         Parts(cover.value, heard, sheet, status, nav)
         PlayerSheet(heard, sheet)
         Said(Modifier.align(Alignment.BottomCenter))
+        NewsOnce()
       }
     }
   }

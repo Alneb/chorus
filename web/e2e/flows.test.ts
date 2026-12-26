@@ -6,6 +6,7 @@ import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page, type WebSocketRoute } from "playwright";
 import { listed, row as asked, type Known, type Row } from "./downloads.ts";
+import { told } from "./told.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -26,7 +27,7 @@ after(async () => {
 
 /** A page signed in, whose every uncaught error fails the flow. */
 async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: Page, context: BrowserContext) => Promise<void>, who = "tester"): Promise<void> {
-  const context = await browser.newContext({ ...on, baseURL: URL });
+  const context = await browser.newContext({ ...on, baseURL: URL, storageState: told(URL) });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   const errors: string[] = [];
@@ -604,7 +605,7 @@ function unreachable(): void {
 }
 
 void test("the app opens without a connection, as who was signed in", async () => {
-  const context = await browser.newContext({ ...PHONE, baseURL: URL });
+  const context = await browser.newContext({ ...PHONE, baseURL: URL, storageState: told(URL) });
   const page = await context.newPage();
   try {
     await page.addInitScript(unreachable);
@@ -649,7 +650,7 @@ function withDisc(): void {
 }
 
 void test("the CD in the computer's drive is on Home", async () => {
-  const context = await browser.newContext({ ...DESK, baseURL: URL });
+  const context = await browser.newContext({ ...DESK, baseURL: URL, storageState: told(URL) });
   const page = await context.newPage();
   try {
     await page.addInitScript(withDisc);
@@ -1123,3 +1124,29 @@ for (const [device, on] of [["desk", DESK], ["phone", PHONE]] as const) {
     if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/coming-${device}.png` });
   }));
 }
+
+void test("a new browser is told once what chorus is, and who has no files nothing of them", async () => {
+  for (const [who, says] of [["tester", "Your own files stand beside"], ["friend", "Songs from YouTube Music, SoundCloud"]] as const) {
+    const context = await browser.newContext({ ...PHONE, baseURL: URL });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    try {
+      await page.goto("/");
+      await page.locator("input:not([type=password])").first().fill(who);
+      await page.locator("input[type=password]").fill(`${who}-password`);
+      await page.keyboard.press("Enter");
+      const told = page.getByRole("dialog", { name: "Welcome to chorus" });
+      await told.getByText(says).waitFor();
+      await mkdir(SHOTS, { recursive: true });
+      await page.screenshot({ path: `${SHOTS}/news-${who}.png` });
+      await told.getByRole("button", { name: "Start listening" }).click();
+      await told.waitFor({ state: "detached" });
+      await page.reload();
+      await page.getByRole("navigation", { name: "Places" }).waitFor();
+      await page.waitForTimeout(500);
+      assert.equal(await told.count(), 0);
+    } finally {
+      await context.close();
+    }
+  }
+});

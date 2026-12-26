@@ -286,7 +286,8 @@ async fn follow_line(
     sync: Arc<Notify>,
     plays: Outbox,
 ) {
-    let mut was = false;
+    // Offline mode may have been left on.
+    let mut was = matches!(*reach.borrow_and_update(), Reach::Away(_));
     while reach.changed().await.is_ok() {
         let away = matches!(*reach.borrow_and_update(), Reach::Away(_));
         if away == was {

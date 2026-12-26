@@ -53,6 +53,7 @@ mod lists;
 mod live;
 mod marks;
 mod mine;
+mod news;
 mod orders;
 mod page_link;
 mod past;

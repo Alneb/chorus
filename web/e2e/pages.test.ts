@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium, type APIResponse, type Browser, type Page } from "playwright";
 import { everyKind, listed, type Known } from "./downloads.ts";
+import { told } from "./told.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -29,7 +30,7 @@ interface Song {
 let browser: Browser;
 before(async () => {
   browser = await chromium.launch();
-  const context = await browser.newContext({ baseURL: URL });
+  const context = await browser.newContext({ baseURL: URL, storageState: told(URL) });
   const page = await context.newPage();
   await signIn(page);
   await live(page);
@@ -131,7 +132,7 @@ async function faults(page: Page): Promise<string[]> {
 
 for (const [screen, size] of Object.entries(SCREENS)) {
   void test(`every page is whole on a ${screen}`, async () => {
-    const context = await browser.newContext({ ...size, baseURL: URL });
+    const context = await browser.newContext({ ...size, baseURL: URL, storageState: told(URL) });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const wrong: string[] = [];
@@ -167,7 +168,7 @@ for (const [screen, size] of Object.entries(SCREENS)) {
 // One waiting download's cover filled the whole page (2026-12-26): no test had a download on the list.
 for (const [screen, size] of Object.entries(SCREENS)) {
   void test(`covers in the lists of downloads are small on a ${screen}`, async () => {
-    const context = await browser.newContext({ ...size, baseURL: URL });
+    const context = await browser.newContext({ ...size, baseURL: URL, storageState: told(URL) });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     try {
@@ -193,7 +194,7 @@ for (const [screen, size] of Object.entries(SCREENS)) {
 
 for (const [screen, size] of Object.entries(SCREENS)) {
   void test(`what opens over a page, and the player with a song in it, are whole on a ${screen}`, async () => {
-    const context = await browser.newContext({ ...size, baseURL: URL });
+    const context = await browser.newContext({ ...size, baseURL: URL, storageState: told(URL) });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const wrong: string[] = [];

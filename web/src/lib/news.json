@@ -1,0 +1,16 @@
+[
+  {
+    "version": "1.0.1",
+    "title": "Welcome to chorus",
+    "lead": "Your own music service. This is what makes it different.",
+    "items": [
+      { "icon": "stream", "who": "adds", "title": "One library for everything", "text": "Your own files stand beside songs from YouTube Music, SoundCloud and Bandcamp. Search once, and play whatever there is." },
+      { "icon": "stream", "who": "listens", "title": "One library for everything", "text": "Songs from YouTube Music, SoundCloud and Bandcamp stand side by side. Search once, love what you like, and it is in your library." },
+      { "icon": "mix", "title": "A radio you can correct", "text": "Start one from any song, album or artist. It learns from what you skip and love. History, What it learned shows you all of it, and you can take it back." },
+      { "icon": "device", "title": "Music that moves with you", "text": "Start on the phone and go on at the computer, in the middle of a song. The queue comes along." },
+      { "icon": "history", "title": "All you ever listened to", "text": "Bring your playlists and years of listening from Spotify, YouTube Music, Last.fm or ListenBrainz. What two of them noted counts once." },
+      { "icon": "kept", "on": ["phone", "computer"], "title": "Plays without a network", "text": "Download songs, albums and whole playlists. What you downloaded stays until you remove it." },
+      { "icon": "server", "title": "It belongs to you", "text": "chorus runs on a private server, without advertising. What you play goes to ListenBrainz or Last.fm only if you connect them." }
+    ]
+  }
+]

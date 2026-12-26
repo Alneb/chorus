@@ -398,6 +398,10 @@ impl Line {
             if before == Reach::Here {
                 self.0.doubt.notified().await;
                 pause = AGAIN_FIRST;
+                // Offline mode may have begun meanwhile.
+                if self.resting() {
+                    continue;
+                }
             }
             let heard = self.0.answers.load(Ordering::Relaxed);
             let mut found = self.ask(&asker, &question).await;

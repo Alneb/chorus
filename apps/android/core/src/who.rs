@@ -11,6 +11,8 @@ pub struct Who {
     pub newer: Option<String>,
     /// They may correct the library, for everybody: a guest never, a member only when an administrator lets them.
     pub corrects: bool,
+    /// They may have files saved on the server; a guest never.
+    pub adds: bool,
 }
 
 #[uniffi::export]
@@ -25,7 +27,8 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let me = live.session.client.api().me().await.map_err(Trouble::of)?;
-            Ok(Who { newer: me.version.as_deref().and_then(|v| newer_than(v.to_owned(), app)), corrects: me.curate })
+            let newer = me.version.as_deref().and_then(|v| newer_than(v.to_owned(), app));
+            Ok(Who { newer, corrects: me.curate, adds: me.adds || me.curate })
         })
         .await
     }

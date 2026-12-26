@@ -53,6 +53,7 @@ import uniffi.chorus.Suggested
 import uniffi.chorus.To
 import uniffi.chorus.Trouble
 import uniffi.chorus.Where
+import uniffi.chorus.Who
 
 /** What the whole app stands on. */
 sealed interface Entry {
@@ -161,6 +162,8 @@ class Model(private val context: Context) : Listener {
 
   /** The person may correct the library; not before the server said so. */
   val corrects = MutableStateFlow(false)
+  /** As the server said last; `null`: not yet. */
+  val who = MutableStateFlow<Who?>(null)
 
   /** The albums that stream from the person's account at Bandcamp. */
   val bought = MutableStateFlow<Set<String>>(emptySet())
@@ -179,6 +182,7 @@ class Model(private val context: Context) : Listener {
   private suspend fun readWho() {
     try {
       val who = core.who(BuildConfig.VERSION_NAME)
+      this.who.value = who
       askedWho = SystemClock.elapsedRealtime()
       corrects.value = who.corrects
       if (status.value.reached != Reached.CHOSEN) updates.look(who.newer)
@@ -349,6 +353,7 @@ class Model(private val context: Context) : Listener {
     Searched.forget(context)
     updates.newer.value = null
     corrects.value = false
+    who.value = null
     bought.value = emptySet()
     askedWho = 0
     _player.value = Heard(QUIET, 0)

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { chromium, firefox, type BrowserType, type LaunchOptions, type Page } from "playwright";
+import { told } from "./told.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 
@@ -37,7 +38,7 @@ async function until(page: Page, what: string, right: (s: Seen) => boolean): Pro
 async function keys(kind: BrowserType, options: LaunchOptions): Promise<void> {
   const browser = await kind.launch(options);
   try {
-    const page = await browser.newPage({ baseURL: URL, viewport: { width: 1400, height: 900 } });
+    const page = await browser.newPage({ baseURL: URL, storageState: told(URL), viewport: { width: 1400, height: 900 } });
     await page.addInitScript(() => {
       const made: HTMLAudioElement[] = [];
       const Sound = window.Audio;
