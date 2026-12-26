@@ -22,6 +22,10 @@ use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
 use chorus_wire::discogs::{DiscogsList, DiscogsPage, DiscogsRow};
 
+pub mod faults;
+
+pub use faults::Faults;
+
 #[derive(Debug)]
 pub struct Server {
     pub url: String,
@@ -43,6 +47,8 @@ pub struct Server {
     /// Every answer, as (method, path without the query, status), in order: what the decode
     /// sweep (layers.rs) maps to operations to know which 2xx bodies the client decoded.
     pub answers: Answers,
+    /// What goes wrong on the way to one device or another.
+    pub faults: Faults,
 }
 
 /// ListenBrainz (at this address, [`listenbrainz`]) and Last.fm, without either: the token `good` is valid, every
@@ -221,6 +227,8 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
             resp
         }
     }));
+    let faults = Faults::default();
+    app = app.layer(axum::middleware::from_fn_with_state(faults.clone(), faults::layer));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -238,6 +246,7 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
         dir,
         hits,
         answers,
+        faults,
     }
 }
 

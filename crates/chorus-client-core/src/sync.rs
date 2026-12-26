@@ -33,6 +33,8 @@ mod fetch;
 mod sums;
 
 use crate::writes::Mark;
+#[cfg(any(test, feature = "test-util"))]
+pub use fetch::IN_HASTE;
 use fetch::{MAX_LIKES, retrying};
 pub use sums::Suspects;
 

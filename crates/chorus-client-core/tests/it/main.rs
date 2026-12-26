@@ -29,6 +29,7 @@ mod plays;
 mod session;
 mod sign_in;
 mod size;
+mod storm;
 mod sync;
 mod tui_deps;
 mod view_examples;

@@ -198,6 +198,19 @@ async fn more_likes(api: &Api, list: &mut Vec<LikeDto>, page: u32) -> Result<(),
     Ok(())
 }
 
+/// Wait a hundredth of that, for tests with many failures.
+#[cfg(any(test, feature = "test-util"))]
+pub static IN_HASTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `wait`, but in the tests that are in haste.
+fn paced(wait: Duration) -> Duration {
+    #[cfg(any(test, feature = "test-util"))]
+    if IN_HASTE.load(std::sync::atomic::Ordering::Relaxed) {
+        return wait / 100;
+    }
+    wait
+}
+
 /// How long to wait before asking again after the `tries`-th try failed with `e`; `None`: don't.
 /// The server's `Retry-After` counts when it gave one. `roll` (0 to 1) spreads the waits, so that the
 /// requests refused together don't come back together.
@@ -238,7 +251,7 @@ where
         };
         let Some(wait) = again_in(&failed, tries, roll()) else { return Err(failed) };
         debug!(error = %failed, ?wait, "sync: request failed; asking again");
-        tokio::time::sleep(wait).await;
+        tokio::time::sleep(paced(wait)).await;
         tries += 1;
     }
 }

@@ -385,8 +385,17 @@ pub(super) async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<Stri
         let (s, m) = (Reads::artist_profile(api, id).await, mirror.artist_profile(id).await);
         same(&format!("get_artist_profile({id})"), &s, &m, &mut d);
     }
+    d.extend(own_agree(api, mirror, extra).await);
+    d
+}
+
+/// What is the person's own: their playlists, marks, queue and settings.
+pub(super) async fn own_agree(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
+    let mut d = Vec::new();
+    let mut lists = extra.playlists.clone();
+    lists.extend(Reads::playlists(api).await.unwrap().playlists.iter().map(|p| p.id));
     same("list_playlists", &Reads::playlists(api).await, &Reads::playlists(mirror).await, &mut d);
-    for &id in &ids.playlists {
+    for &id in &lists {
         same(&format!("get_playlist({id})"), &Reads::playlist(api, id).await, &mirror.playlist(id).await, &mut d);
     }
     for limit in [1, 500] {
