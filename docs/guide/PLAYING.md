@@ -38,7 +38,7 @@ everything** on the home page plays the whole library.
 
 Your taste comes from what you love, rate, play to the end and skip early. A skip counts little and never hides a song.
 
-**Repeat** goes from off to everything to this song. Songs you keep out of shuffle are left out.
+**Repeat** goes from off to everything to this song. Songs and artists you [never want to hear again](LIBRARY.md#never-play-it-again) are left out.
 
 ## Radio
 **To hear music like something**, choose **Start radio** in the menu of a song, album, artist or playlist. The radio fills
@@ -63,8 +63,8 @@ says why it is there: "near Reincidentes", "back again". You can move, add and t
 
 **Stop the radio** ends it after the playing song.
 
-Two actions in a song's menu are final until you take them back: **Don't play this again** for the song, and **No more of
-this artist**. Everything the radio learned is listed under [History](HISTORY-AND-SCROBBLING.md#what-the-radio-learned),
+**When a song comes that you never want to hear again**, open its menu: **Never play this song again**, or
+**Never play** the artist **again**. See [Never play it again](LIBRARY.md#never-play-it-again). Everything the radio learned is listed under [History](HISTORY-AND-SCROBBLING.md#what-the-radio-learned),
 with a way to change each.
 
 **If a radio takes an artist for something else**, correct what they play: press the genres under the artist's name, on

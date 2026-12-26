@@ -95,7 +95,7 @@ they come from.
 | `f`, `F` | love, hate |
 | `s 1` to `s 5`, `s 0` | rate, clear the rating |
 | `S` | star the album |
-| `H`, `g H` | don't play this song again; no more of this artist |
+| `H`, `g H` | don't play this song again; never play this artist again |
 | `C` | add to a playlist |
 | `g d` | have the server download a streamed song |
 | `i` | enqueue mode: `Enter` adds to the queue instead of replacing it |

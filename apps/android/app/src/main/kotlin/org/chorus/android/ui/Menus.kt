@@ -52,7 +52,7 @@ import uniffi.chorus.To
  *  as icons on top, then what is done often. What is done seldom waits behind one line each (when there are `from` of
  *  them), and what can't be taken back is last. */
 enum class Group(val says: String = "", val glyph: Glyph = Glyph.MORE, val from: Int = Int.MAX_VALUE) {
-  QUICK, MAIN, LESS("Less like this", Glyph.LESS, 2), MORE("More", Glyph.MORE, 3), LAST
+  QUICK, MAIN, NEVER, MORE("More", Glyph.MORE, 3), LAST
 }
 
 data class Choice(
@@ -96,7 +96,7 @@ class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, un
 val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
 
 /** What can be done with a song, wherever it stands. */
-private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit): List<Choice> {
+private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit, open: (List<Choice>) -> Unit): List<Choice> {
   val place = Place.Song(song.id)
   return listOfNotNull(
     Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
@@ -111,22 +111,40 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     ownChoice(listOf(song)) { model.own(place) },
     Choice(Glyph.SHARE, "Share", group = Group.MAIN) { model.tell(song.id) },
     Choice(Glyph.GOT, "Pick several", group = Group.MAIN) { if (!picking.has(place)) picking.toggle(song) },
-    hideChoice(song.hidden) { model.hide(place, !song.hidden, song.title) },
-    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "The same, and ListenBrainz is told.", group = Group.LESS) { model.hate(song) },
-    model.core.artistOf(song.id)?.let { id -> refuseChoice(false) { model.refuse(id, song.artist, true) } },
+    awayChoice("this song", Away.IT, song.hidden) { model.turnAway(place, !song.hidden, song.title) },
+    artistChoice(song, model, open),
     Choice(Glyph.SONGS, "About this song", group = Group.MORE) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
+    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "The opposite of a heart: ListenBrainz is told, and smart playlists leave it out.", group = Group.MORE) { model.hate(song) },
     linkChoice(To.Here(place), model),
   )
 }
 
-/** Out of what plays by itself; picked, it still plays. */
-fun hideChoice(hidden: Boolean, act: () -> Unit) =
-  if (hidden) Choice(Glyph.MINUS, "Play this unasked again", fill = true, note = "Back in shuffles and radios.", group = Group.LESS, act = act)
-  else Choice(Glyph.MINUS, "Never play this unasked", note = "Out of shuffles and radios. It plays when you pick it.", group = Group.LESS, act = act)
+/** What a line turns away: a song or an album, an artist, or a guest on the song it stands at. */
+enum class Away(val note: String, val back: String) {
+  IT("Out of shuffles, radios and mixes. It still plays when you pick it.", "Back in shuffles, radios and mixes."),
+  THEM("Not suggested, shuffled or in a radio. They still play when you pick them.", "Back in suggestions, shuffles and radios."),
+  // A song goes with its main artist only (docs/design/SHUFFLE.md).
+  GUEST("Goes for their own songs. One they are a guest on, like this, still plays.", "Back in suggestions, shuffles and radios."),
+}
 
-fun refuseChoice(refused: Boolean, act: () -> Unit) =
-  if (refused) Choice(Glyph.ARTISTS, "Play this artist again", fill = true, note = "Back in suggestions, shuffles and radios.", group = Group.LESS, act = act)
-  else Choice(Glyph.NO_ARTIST, "No more of this artist", note = "None of their songs is suggested, shuffled or in a radio.", group = Group.LESS, act = act)
+/** Never again unless it is picked, or that taken back: the same words as on the web (web/src/lib/actions/model.ts
+ *  `awayWords`). `what`: "this song", an artist's name. */
+fun awayChoice(what: String, of: Away, away: Boolean, act: () -> Unit) = Choice(
+  if (of == Away.IT) Glyph.MINUS else Glyph.NO_ARTIST,
+  if (away) "Play $what again" else "Never play $what again",
+  fill = away,
+  note = if (away) of.back else of.note,
+  group = Group.NEVER,
+  act = act,
+)
+
+/** The line of a song's artist; of a song by several, the line that asks which one. */
+private fun artistChoice(song: Song, model: Model, open: (List<Choice>) -> Unit): Choice? {
+  val all = model.core.credited(song.id)
+  val lines = all.map { a -> awayChoice(a.name, if (a.main) Away.THEM else Away.GUEST, a.away) { model.turnAway(Place.Artist(a.id), !a.away, a.name) } }
+  if (lines.size < 2) return lines.firstOrNull()
+  return Choice(Glyph.NO_ARTIST, "Never play one of its artists again…", note = all.joinToString(", ") { it.name }, group = Group.NEVER) { open(lines) }
+}
 
 /** Five stars in the menu itself. The one given now takes them all back. */
 fun starsChoice(now: Int, give: (Int) -> Unit) = Choice(
@@ -184,7 +202,9 @@ fun Menus(content: @Composable () -> Unit) {
   var question by remember { mutableStateOf<Question?>(null) }
   val host = remember(model, nav, picking) {
     val ask: (Question) -> Unit = { question = it }
-    MenuHost(ask, { title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song -> songChoices(song, model, nav, picking, ask) }
+    MenuHost(ask, { title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song ->
+      songChoices(song, model, nav, picking, ask) { which -> menu = Menu(song.title, song.artist, song.cover, which) }
+    }
   }
   CompositionLocalProvider(LocalMenus provides host, content = content)
   question?.let { q -> Asked(q, { question = it }) { question = null } }

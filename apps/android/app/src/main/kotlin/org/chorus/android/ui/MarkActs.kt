@@ -4,7 +4,7 @@ import org.chorus.android.Model
 import uniffi.chorus.Place
 import uniffi.chorus.Song
 
-// Hearts, stars, hate, and what is kept out of shuffle.
+// Hearts, stars, hate, and what is never to play again.
 
 fun Model.love(song: Song) = attempt { core.love(song.id, !song.loved) }
 
@@ -25,12 +25,11 @@ fun Model.rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUB
 
 fun Model.star(place: Place, on: Boolean) = attempt { core.star(place, on) }
 
-fun Model.refuse(artist: String, name: String, on: Boolean) = attempt {
-  core.refuse(artist, on)
-  said.value = if (on) "$name is never suggested, shuffled or played by a radio again." else "$name is back in suggestions, shuffles and radios."
+/** A song, an album or an artist never plays again unless it is picked, or may. */
+fun Model.turnAway(place: Place, on: Boolean, name: String) = attempt {
+  turn(place, on)
+  val unless = if (place is Place.Artist) "them" else "it"
+  backTaking(if (on) "$name won’t play again unless you pick $unless." else "$name can play again.") { attempt { turn(place, !on) } }
 }
 
-fun Model.hide(place: Place, on: Boolean, name: String) = attempt {
-  core.hide(place, on)
-  backTaking("${if (on) "Kept out of shuffles and radios" else "Back in shuffles and radios"}: $name") { attempt { core.hide(place, !on) } }
-}
+private suspend fun Model.turn(place: Place, on: Boolean) = if (place is Place.Artist) core.refuse(place.id, on) else core.hide(place, on)

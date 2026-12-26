@@ -15,7 +15,6 @@ use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 use chorus_wire::connect::EndpointId;
-use chorus_wire::per_user::TargetRef;
 use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
@@ -310,14 +309,8 @@ pub fn opener(tracks: &[TrackUid], how: Option<Algorithm>, seed: u64, out: impl 
 /// [`opener`] for a list about to play on `live`; a queue that is shuffled already keeps its shuffler.
 pub fn opens(live: &Live, queue: &Queue, tracks: &[TrackUid], wanted: Option<Algorithm>) -> Option<usize> {
     let shelf = live.shelf();
-    let hidden = |on: TargetRef| shelf.marks.hidden.contains(&on);
-    let out = |t| {
-        shelf.library.track(t).is_some_and(|t| {
-            shelf.hated.contains(&t.recording)
-                || hidden(TargetRef::Recording(t.recording))
-                || t.album.is_some_and(|a| hidden(TargetRef::ReleaseGroup(a)))
-        })
-    };
+    let hated = |t| shelf.library.track(t).is_some_and(|t| shelf.hated.contains(&t.recording));
+    let out = |t| hated(t) || shelf.kept_out(t);
     opener(tracks, queue.shuffle().or(wanted), new_seed(), out)
 }
 

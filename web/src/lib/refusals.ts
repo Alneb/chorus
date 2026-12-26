@@ -1,4 +1,4 @@
-// "No more of this artist" is two changes in the journal: never suggested, and out of shuffles. The list shows
+// "Never play Burial again" is two changes in the journal: never suggested, and out of shuffles. The list shows
 // them as the one thing that was asked for. Pure, so `npm test` covers it.
 
 interface Change {

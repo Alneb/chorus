@@ -18,13 +18,13 @@ use chorus_domain::stream::ProviderId;
 use chorus_domain::stream_match::text_key;
 use chorus_search::reading;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
-use chorus_wire::library::TrackDto;
+use chorus_wire::library::{SongArtistDto, TrackDto};
 use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::FolderDto;
 use serde::de::DeserializeOwned;
 
 use crate::cover::Of;
-use crate::format::{credit, sort_key};
+use crate::format::{artists_of, credit, credited, sort_key};
 use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
 use crate::sorting::sorts_as;
@@ -75,6 +75,8 @@ pub struct Track {
     pub recording: RecordingUid,
     pub title: String,
     pub credit: String,
+    /// Everybody credited, the main artist first.
+    pub by: Vec<SongArtistDto>,
     /// Its album's group; `None` for a track known by name only ([`Library::note`]).
     pub album: Option<ReleaseGroupUid>,
     pub album_title: String,
@@ -124,8 +126,16 @@ pub struct Marks {
     pub ratings: HashMap<TargetRef, Stars>,
     /// Kept out of shuffle and radio (`ExclusionScope::ShuffleRadio`).
     pub hidden: HashSet<TargetRef>,
-    /// Never suggested (`ExclusionScope::Recommendations`): a hated artist.
+    /// Never suggested (`ExclusionScope::Recommendations`): an artist turned away.
     pub refused: HashSet<TargetRef>,
+}
+
+impl Marks {
+    /// The person never wants to hear this artist unasked. Either half says so: an older app may have set one.
+    pub fn is_away(&self, artist: ArtistUid) -> bool {
+        let on = TargetRef::Artist(artist);
+        self.hidden.contains(&on) || self.refused.contains(&on)
+    }
 }
 
 /// What a disc is called, when there are several.
@@ -183,6 +193,7 @@ impl Library {
                         recording: t.recording,
                         title: t.title.clone(),
                         credit: credit(&t.credit),
+                        by: credited(&t.credit),
                         album: Some(g.group.id),
                         album_title: g.group.title.clone(),
                         number: t.number.clone(),
@@ -246,6 +257,7 @@ impl Library {
             recording: t.recording,
             title: t.title.clone(),
             credit: t.artist.clone(),
+            by: artists_of(t),
             album: self.by_edition.get(&t.album_id).copied(),
             album_title: t.album.clone(),
             number: t.number.map(|n| n.to_string()),
@@ -312,11 +324,10 @@ impl Library {
         Some((crate::writes::Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }, on))
     }
 
-    /// The writes for "no more of this artist", or for taking it back; and which it is. `None`: no artist.
+    /// The writes for "never play this artist again", or for taking it back; and which it is. `None`: no artist.
     pub fn toggle_refused(&self, track: TrackUid) -> Option<([crate::writes::Op; 2], bool)> {
-        let album = self.track(track)?.album?;
-        let artist = self.artists.iter().find(|a| a.albums.contains(&album))?.id;
-        let target = TargetRef::Artist(artist);
+        // The song's own artist, not its album's: that may be "Various Artists".
+        let target = TargetRef::Artist(self.track(track)?.by.first()?.id);
         let on = !self.marks.hidden.contains(&target);
         let op = |scope| crate::writes::Op::Exclude { target, scope, on };
         Some(([op(ExclusionScope::ShuffleRadio), op(ExclusionScope::Recommendations)], on))

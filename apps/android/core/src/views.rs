@@ -39,12 +39,23 @@ pub struct Song {
     pub hated: bool,
     /// Given by the person, 0 for none.
     pub stars: u8,
-    /// Kept out of shuffle and radio.
+    /// Never played unless picked: out of shuffles, radios and mixes.
     pub hidden: bool,
     /// As [`Album::letter`].
     pub letter: String,
     /// It was to come to this phone and couldn't: "Try again" stands on the Downloads page.
     pub missed: bool,
+}
+
+/// Somebody credited on a song, for its menu.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Credited {
+    pub id: String,
+    pub name: String,
+    /// The first named, by whom the song counts as theirs: turned away, it goes with them.
+    pub main: bool,
+    /// The person never wants to hear them unasked.
+    pub away: bool,
 }
 
 /// Which part of the library a list shows (chorus-client-core `where_is`).
@@ -266,7 +277,7 @@ pub struct Page {
     pub starred: bool,
     pub stars: u8,
     pub hidden: bool,
-    /// An artist the person hates.
+    /// An artist the person never wants to hear unasked.
     pub refused: bool,
 }
 

@@ -83,6 +83,8 @@ pub struct TrackRow {
     pub artist: String,
     pub artist_id: Option<Id<Artist>>,
     pub artist_uid: Option<Uid<Artist>>,
+    /// Everybody credited, by their main name; empty when there is one.
+    pub artists: Vec<(Uid<Artist>, String)>,
     pub album: String,
     pub album_id: Id<Release>,
     pub album_uid: Uid<Release>,
@@ -426,6 +428,7 @@ impl Store {
         let list = id_list(ids)?;
         let mut genres = self.genres_of_tracks(&list).await?;
         let parts = self.parts_of_tracks(&list).await?;
+        let mut several = self.artists_of_joint_songs(&list).await?;
         let rows = sqlx::query!(
             r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
@@ -459,6 +462,7 @@ impl Store {
                 artist: r.artist.unwrap_or_default(),
                 artist_id: r.artist_id.map(Id::from_raw),
                 artist_uid: r.artist_uid.map(|u| uid_of("artist", u)).transpose()?,
+                artists: several.remove(&r.id).unwrap_or_default(),
                 album: r.album,
                 album_id: Id::from_raw(r.album_id),
                 album_uid: uid_of("release", r.album_uid)?,
@@ -485,6 +489,31 @@ impl Store {
             out.push((r.id, row));
         }
         Ok(in_order(ids, out))
+    }
+
+    /// Everybody credited on those of these tracks that name more than one, in the credit's order.
+    async fn artists_of_joint_songs(&self, list: &str) -> Result<HashMap<i64, Vec<(Uid<Artist>, String)>>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT t.id, a.uuid, al.text FROM track t
+             JOIN artist_credit_part p ON p.credit_id = t.credit_id
+             JOIN artist a ON a.id = p.artist_id
+             JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+             WHERE t.id IN (SELECT value FROM json_each(?))
+               AND EXISTS (SELECT 1 FROM artist_credit_part o WHERE o.credit_id = t.credit_id AND o.artist_id <> p.artist_id)
+             ORDER BY t.id, p.position",
+        )
+        .bind(list)
+        .fetch_all(self.reader())
+        .await?;
+        let mut out: HashMap<i64, Vec<(Uid<Artist>, String)>> = HashMap::new();
+        for (track, artist, name) in rows {
+            let artist = uid_of("artist", artist)?;
+            let all = out.entry(track).or_default();
+            if all.iter().all(|(a, _)| *a != artist) {
+                all.push((artist, name));
+            }
+        }
+        Ok(out)
     }
 
     /// The files holding several songs [G-060] that these tracks' copies are parts of: rare, so asked apart.

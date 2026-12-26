@@ -4,12 +4,16 @@ use std::sync::Arc;
 
 use chorus_client_core::library::Hit;
 use chorus_client_core::playing::play_radio;
+use chorus_client_core::writes::Op;
 use chorus_domain::id::ArtistUid;
 use chorus_domain::radio::{Controls, Known, Reason};
+use chorus_domain::rating::ExclusionScope;
+use chorus_wire::per_user::TargetRef;
 use chorus_wire::radio::{HiddenDto, RadioState};
 use uuid::Uuid;
 
 use crate::app::Chorus;
+use crate::marks::send;
 use crate::steer::Ask;
 use crate::views::{Place, Trouble};
 
@@ -60,7 +64,7 @@ const fn leaning(lean: f64) -> f32 {
     lean as f32
 }
 
-/// Something never played unasked: `place` is for [`Chorus::hide`], an artist's for [`Chorus::refuse`].
+/// Something never played again by itself: `place` is for [`Chorus::hide`], an artist's for [`Chorus::refuse`].
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct HiddenThing {
     pub id: String,
@@ -250,9 +254,8 @@ impl Chorus {
         let live = self.signed_in()?;
         let recording = thing.id.parse().map_err(|_| Trouble::of("There is no such song."))?;
         self.on_core(async move {
-            let target = chorus_client_core::api::MarkOn::Recording(recording);
-            let scope = chorus_domain::rating::ExclusionScope::ShuffleRadio;
-            live.session.client.api().set_exclusion(target, scope, false).await.map(drop).map_err(Trouble::of)
+            let (target, scope) = (TargetRef::Recording(recording), ExclusionScope::ShuffleRadio);
+            send(live, Op::Exclude { target, scope, on: false }).await
         })
         .await
     }

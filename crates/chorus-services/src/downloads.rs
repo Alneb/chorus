@@ -719,6 +719,7 @@ mod tests {
             artist: "George Harrison".into(),
             artist_id: None,
             artist_uid: None,
+            artists: Vec::new(),
             album: "All Things: Must Pass".into(),
             album_id: Id::from_raw(1),
             album_uid: chorus_domain::id::Uid::from_u128(3),

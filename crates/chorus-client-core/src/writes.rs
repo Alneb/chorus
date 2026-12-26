@@ -145,7 +145,7 @@ impl Op {
             Self::Like { .. } => "a mark on a song",
             Self::Star { .. } => "a star",
             Self::Rate { .. } => "a rating",
-            Self::Exclude { .. } => "what you kept out of shuffles",
+            Self::Exclude { .. } => "what you never want to hear",
             Self::AddEntries { .. }
             | Self::RemoveEntries { .. }
             | Self::CreatePlaylist { .. }

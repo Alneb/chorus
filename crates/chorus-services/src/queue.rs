@@ -114,6 +114,28 @@ impl Queue<'_> {
         Ok(dealt)
     }
 
+    /// What the user doesn't want to hear any more leaves a shuffle or a mix that plays: only songs still to come,
+    /// and none they queued themselves. A radio does the same with its own ([`crate::radio`]). `None`: nothing left.
+    pub async fn turn_away(&self, user: Id<User>) -> Result<Option<StoredQueue>> {
+        // Written first, read then: nobody edits the queue in between.
+        let mut tx = self.store.write().await?;
+        let queue = self.store.queue(user).await?.queue;
+        let by_chance = queue.by_chance();
+        if by_chance.is_empty() {
+            return Ok(None);
+        }
+        let out = tx.kept_out(user, &queue).await?;
+        let entries: Vec<EntryId> = by_chance.iter().filter(|e| out.contains(&e.track)).map(|e| e.id).collect();
+        if entries.is_empty() {
+            return Ok(None);
+        }
+        let Ok(left) = tx.edit_queue(user, queue.version(), QueueOp::Remove { entries }).await? else {
+            return Ok(None);
+        };
+        tx.commit().await?;
+        Ok(Some(left))
+    }
+
     /// Whether something is to follow the queue's last song: always one played by itself (owner, 2026-12-24), a
     /// list for those who asked for it.
     pub(crate) async fn is_to_go_on(&self, user: Id<User>, queue: &chorus_domain::queue::Queue) -> Result<bool> {

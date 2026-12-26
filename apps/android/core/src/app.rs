@@ -28,8 +28,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, InLyrics, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued,
-    Song, Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
+    Account, Album, Artist, At, Credited, Found, InLyrics, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt,
+    Queued, Song, Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -391,6 +391,12 @@ impl Chorus {
         let shelf = self.live()?.shelf();
         let album = shelf.library.track(song.parse().ok()?)?.album?;
         shelf.library.artists.iter().find(|a| a.albums.contains(&album)).map(|a| a.id.to_string())
+    }
+
+    /// Everybody credited on a song, the main artist first; also one the library has no page of.
+    pub fn credited(&self, song: String) -> Vec<Credited> {
+        let (Some(live), Ok(id)) = (self.live(), song.parse()) else { return Vec::new() };
+        live.shelf().credited(id)
     }
 
     // ---- the player ----

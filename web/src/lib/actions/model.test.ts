@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schemas } from "../api/client";
 import type { Playlist, Track } from "../data";
-import { ACTIONS, actionsFor, keyAction, partsOf, subjectName, type Can, type Place, type Subject } from "./model.ts";
+import { ACTIONS, actionsFor, awayWords, keyAction, partsOf, subjectName, whoOf, type Can, type Place, type Subject } from "./model.ts";
 
 /** Ids are branded strings; any string will do here. */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the kind
@@ -29,25 +29,44 @@ const isEntry = (n: number): n is Schemas["EntryId"] => n >= 0;
 const anybody: Can = { curate: false, ownable: false, link: true };
 const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ kind: "songs", tracks, place });
 
-void test("one song has the full song menu: what is done often first, the rest behind two lines", () => {
+void test("one song has the full song menu: what is done often first, the rest behind one line", () => {
   const got = partsOf(actionsFor(songs([song(1)]), anybody), "songs");
   assert.deepEqual(got.map((p) => [p.section, p.folded, p.actions]), [
     ["quick", false, ["love", "playNext", "enqueue", "addToPlaylist"]],
     ["main", false, ["rate", "play", "mix", "goAlbum", "goArtist"]],
-    ["less", true, ["hide", "hate", "refuseArtist"]],
-    ["more", true, ["goSong", "copySongs", "copyLink", "saveFile"]],
+    ["never", false, ["hide", "refuse"]],
+    ["more", true, ["goSong", "hate", "copySongs", "copyLink", "saveFile"]],
   ]);
 });
 
 void test("one or two seldom ones aren't hidden behind a line, and no menu is long", () => {
   const album: Subject = { kind: "album", album: { id: id("a1"), name: "A", artist: "B" } };
-  assert.equal(partsOf(actionsFor(album, anybody), "album").find((p) => p.section === "less")?.folded, false);
+  assert.equal(partsOf(actionsFor(album, anybody), "album").find((p) => p.section === "never")?.folded, false);
   const all: Can = { curate: true, ownable: true, link: true, kept: false, give: true, paste: true };
   const place: Place = { in: "playlist", playlist: list(), entries: [e("e1")], up: e("e0"), down: null };
   for (const s of [songs([song(1)], place), songs([song(1), song(2)]), album, { kind: "artist", artist: { id: id("p1"), name: "B" } }, { kind: "playlist", playlist: list({ kind: "smart" }) }] satisfies Subject[]) {
     const lines = partsOf(actionsFor(s, all), s.kind).filter((p) => p.section !== "quick").reduce((n, p) => n + (p.folded ? 1 : p.actions.length), 0);
     assert.ok(lines <= 11, `${s.kind}: ${String(lines)}`);
   }
+});
+
+void test("any song offers never to play it, or its artist, again, wherever it is", () => {
+  const listen = { id: id<Schemas["ListenUid"]>("x1"), title: "Song 1" };
+  const places: Place[] = [{ in: "list" }, { in: "playing" }, { in: "queue", entries: [q(7)], queued: false }, { in: "playlist", playlist: list(), entries: [e("e1")] }, { in: "listen", listen }];
+  for (const place of places) {
+    const never = partsOf(actionsFor(songs([song(1)], place), { ...anybody, noFiles: true }), "songs").find((p) => p.section === "never");
+    assert.deepEqual(never, { section: "never", actions: ["hide", "refuse"], folded: false }, place.in);
+  }
+});
+
+void test("who is turned away is named: the artist, or each of a song’s", () => {
+  assert.deepEqual(whoOf(songs([song(1)])), [{ id: "p1", name: "Someone", main: true }]);
+  assert.deepEqual(whoOf(songs([song(1, false)])), []);
+  const duet: Track = { ...song(1), artist: "Someone feat. Another", artists: [{ id: id("p1"), name: "Someone" }, { id: id("p2"), name: "Another" }] };
+  assert.deepEqual(whoOf(songs([duet])).map((w) => [w.name, w.main]), [["Someone", true], ["Another", false]]);
+  assert.equal(awayWords("Someone", "them", false).label, "Never play Someone again");
+  assert.equal(awayWords("Someone", "them", true).label, "Play Someone again");
+  assert.match(awayWords("Another", "guest", false).note, /guest/);
 });
 
 void test("many songs: no per-song actions, but shuffle", () => {

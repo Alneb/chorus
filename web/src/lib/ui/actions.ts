@@ -1,6 +1,6 @@
 // Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
-import { ACTIONS, actionsFor, FOLDED, partsOf, specOf, subjectName, type Action, type Can, type Subject } from "../actions/model";
+import { ACTIONS, actionsFor, awayWords, FOLDED, partsOf, specOf, subjectName, whoOf, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
 import { apps } from "../apps.svelte";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
@@ -260,14 +260,21 @@ function hate(t: Extract<Target, { kind: "recording" }>): void {
   marks.hate(t, on);
   if (on) notices.say("Hated", back(() => { if (loved) marks.love(t, true); else marks.hate(t, false); }));
 }
-function hide(t: Target, on: boolean): void {
-  marks.hide(t, on);
-  notices.say(on ? "Kept out of shuffles and radios" : "Back in shuffles and radios", back(() => { marks.hide(t, !on); }));
+function turnAway(t: Target, name: string, on: boolean): void {
+  marks.turnAway(t, on);
+  notices.say(on ? `${name} won’t play again unless you pick ${t.kind === "artist" ? "them" : "it"}.` : `${name} can play again.`, back(() => { marks.turnAway(t, !on); }));
 }
-function refuse(t: Extract<Target, { kind: "artist" }>, on: boolean): void {
-  const hidden = marks.hidden(t);
-  marks.refuse(t, on);
-  notices.say(on ? "Never suggested, shuffled or played by a radio again." : "Back in suggestions, shuffles and radios.", back(() => { marks.refuse(t, !on); if (marks.hidden(t) !== hidden) marks.hide(t, hidden); }));
+const turnedAway = (t: Target, name: string) => (): void => { turnAway(t, name, !marks.away(t)); };
+
+/** An artist's line; of a song by several, the line that asks which one. */
+function refuseItem(s: Subject): Item {
+  const lines = whoOf(s).map((who): Item => {
+    const of = { kind: "artist", id: who.id } as const;
+    return { ...awayWords(who.name, who.main ? "them" : "guest", marks.away(of)), icon: "noArtist", act: turnedAway(of, who.name) };
+  });
+  const [first] = lines;
+  if (lines.length === 1 && first !== undefined) return first;
+  return { label: "Never play one of its artists again…", note: whoOf(s).map((w) => w.name).join(", "), icon: "noArtist", opens: lines, act: () => undefined };
 }
 
 /** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
@@ -389,20 +396,16 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "hate":
       if (of?.kind === "recording") hate(of);
       return;
-    case "refuse":
-      if (of?.kind !== "artist") return;
-      refuse(of, !marks.refused(of));
-      return;
-    case "refuseArtist": {
-      const artist = one?.artist_id ?? undefined;
-      if (artist !== undefined) refuse({ kind: "artist", id: artist }, true);
+    case "refuse": {
+      const [who] = whoOf(s);
+      if (who !== undefined) turnedAway({ kind: "artist", id: who.id }, who.name)();
       return;
     }
     // The stars in the menu do it.
     case "rate":
       return;
     case "hide":
-      if (of !== undefined) hide(of, !marks.hidden(of));
+      if (of !== undefined) turnedAway(of, subjectName(s))();
       return;
     case "keepHere":
     case "dropHere":
@@ -541,8 +544,6 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
 function checked(a: Action, s: Subject, of: Target | undefined): boolean | undefined {
   if (a === "love") return s.kind === "songs" && of === undefined ? s.tracks.every((t) => marks.loved({ kind: "recording", id: t.recording })) : of !== undefined && marks.loved(of);
   if (a === "hate") return of?.kind === "recording" && marks.hated(of);
-  if (a === "refuse") return of?.kind === "artist" && marks.refused(of);
-  if (a === "hide") return of !== undefined && marks.hidden(of);
   return undefined;
 }
 
@@ -574,10 +575,12 @@ function noteOf(a: Action, s: Subject): string | undefined {
 /** The menu of this thing, from the model. */
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
   const item = (a: Action): Item => {
+    if (a === "refuse") return refuseItem(s);
     const spec = specOf(a);
-    const [on, note] = [checked(a, s, of), noteOf(a, s)];
+    const on = checked(a, s, of);
+    const { label: says, note } = a === "hide" ? awayWords(s.kind === "album" ? "this album" : "this song", "it", of !== undefined && marks.away(of)) : { label: label(a, s), note: noteOf(a, s) };
     return {
-      label: label(a, s),
+      label: says,
       ...(spec.icon === undefined ? {} : { icon: spec.icon }),
       ...(note === undefined || note === "" ? {} : { note }),
       ...(on === undefined ? {} : { checked: on }),

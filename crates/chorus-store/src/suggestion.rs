@@ -103,8 +103,8 @@ impl WriteTx {
 }
 
 impl Store {
-    /// The newest day's suggestions, without those by artists the user turned away since: dismissed, or "No more of
-    /// this artist".
+    /// The newest day's suggestions, without those by artists the user turned away since: dismissed, or "Never play
+    /// this artist again".
     pub async fn suggestions(&self, user: UserId, kind: SuggestionKind) -> Result<Vec<Suggestion>> {
         let rows: Vec<(String, Option<String>, String, String)> = sqlx::query_as(
             "SELECT item, artist_mbid, shown, sources
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(items().await, ["b"]);
     }
 
-    /// "No more of this artist" is an exclusion: it too counts before the next day's list.
+    /// "Never play this artist again" is an exclusion: it too counts before the next day's list.
     #[tokio::test]
     async fn an_artist_turned_away_leaves_the_days_list() {
         const BURIAL: &str = "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6";

@@ -203,6 +203,7 @@ mod tests {
                     recording: r,
                     title: format!("song {n}"),
                     credit: String::new(),
+                    by: Vec::new(),
                     album: Some(g),
                     album_title: String::new(),
                     number: None,

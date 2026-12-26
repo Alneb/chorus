@@ -35,13 +35,28 @@ Right-click it, or press the button with three dots. On a phone, use that button
 | Action | What it does |
 |---|---|
 | **Love** | Puts a song in **Loved songs** and makes shuffles and radios prefer it |
-| **Hate this song** | Keeps it out of shuffles, radios and smart playlists |
-| **Don't play this again**, **No more of this artist** | Plays it only when you choose it yourself. Take it back in the same menu, or under **History → What it learned** |
+| **Never play this song again**, **Never play** the artist **again** | Plays it only when you choose it yourself. See [below](#never-play-it-again) |
+| **Hate this song**, under **More…** | The opposite of a heart. ListenBrainz is told, and smart playlists leave the song out |
 | The stars in the menu | Gives it up to five stars. Five stars also love a song, and one star hates it |
-| **Keep out of shuffle** | The same for a whole album or artist |
 | **Start radio** | See [Radio](PLAYING.md#radio) |
 | **Download to the server** | See [Downloads](DOWNLOADS-AND-OFFLINE.md). Only for people who may tidy the library |
 | **Correct it…** | See [Keeping it tidy](KEEPING-IT-TIDY.md) (web only) |
+
+<a id="never-play-it-again"></a>
+### Never play it again
+The menu of every song has two lines for this, in a list, in the queue, in a radio and in the player:
+
+- **Never play this song again** keeps the song out of shuffles, radios and mixes.
+- **Never play** the artist **again** does that with all their songs, and they are no longer suggested. If a song has several
+  artists, the menu asks which one. Songs where they are only a guest still play.
+
+An artist's own menu has the second line, an album's **Never play this album again**. Songs still to come leave the queue at
+once, but not those you queued yourself. What you turned away still plays when you pick it, and in a playlist that plays in
+its own order.
+
+**To take it back**, press **Undo** in the message, or choose **Play … again** in the same menu. All the songs and artists
+you turned away are listed at the top of **History → What it learned**. In the Android app, **Settings → Never played again**
+leads there. Albums are under **Loved and rated**.
 
 **To act on several songs**, choose **Pick several** in the menu and select them. In the web app you can also click a song
 and hold Ctrl or Shift for more, drag songs onto a playlist in the side bar, and copy and paste them with Ctrl+C and

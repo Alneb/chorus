@@ -68,7 +68,7 @@ somebody at worst half as likely and at best twice. Only what a person sets by h
 | An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -2 or above 2 |
 | A genre | This radio only | Speaks after three different artists, and only against the rest of this radio, so somebody who skips half of everything has nothing against a genre |
 
-**A skip never hides anything.** Only *Never play this unasked* and *No more of this artist* do, and both are taken back in
+**A skip never hides anything.** Only *Never play this song again* and *Never play [artist] again* do, and both are taken back in
 the same menu. The history's page **What it learned** (`GET /api/taste`) shows everything: the artists stand on one
 field from less to more, the often played larger. Artists and genres can be set to more or less by hand (on the web an
 artist is also pulled there) or forgotten, and what is hidden brought back. Every user learns for themselves.
@@ -84,7 +84,7 @@ suggests, gently:
 - The page of what was learned leads from an artist to the plays behind it. A song left early is no play, so skips are
   only counted there.
 - What an artist plays can be corrected by anyone who may edit the library ([Genres](GENRES.md)); radios follow at once.
-- Nobody disappears because of skips. Only "Never play this unasked" and "No more of this artist" do that, and both can
+- Nobody disappears because of skips. Only "Never play this song again" and "Never play [artist] again" do that, and both can
   be taken back.
 
 ## New music
@@ -156,7 +156,7 @@ it was found.
 |---|---|
 | `radio` | The user's radio: the start, the controls, the songs it placed |
 | `artist_say`, `genre_say` | What the user set by hand |
-| `exclusion` | What never plays unasked |
+| `exclusion` | What never plays unless it is picked |
 
 How well radios do is measured, by known and new songs, place and *How far it goes*:
 [Where a play came from](SCROBBLES.md#where-a-play-came-from).

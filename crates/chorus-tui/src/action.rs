@@ -173,7 +173,7 @@ actions! {
     Unrate = "unrate", "clear the rating";
     StarAlbum = "star-album", "star the album (again: unstar)";
     Hide = "hide", "don't play this song again (once more: it may)";
-    HideArtist = "hide-artist", "no more of this artist (once more: they may play)";
+    HideArtist = "hide-artist", "never play this artist again (once more: they may play)";
     EnqueueMode = "enqueue-mode", "enqueue mode (Enter adds)";
     Up = "up", "up";
     Down = "down", "down";

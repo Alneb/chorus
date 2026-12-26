@@ -7,6 +7,7 @@
   import { notices } from "../../notices.svelte";
   import { player } from "../../player";
   import { QUALITIES, type Quality } from "../../quality";
+  import { href } from "../../router.svelte";
   import { SHUFFLERS } from "../actions";
   import GoOn from "../GoOn.svelte";
   import Load from "../Load.svelte";
@@ -50,6 +51,7 @@
     </select>
   </label>
   <GoOn />
+  <p>Songs and artists you never want to hear again are under <a href={href({ page: "learned" })}>What it learned</a>.</p>
 </fieldset>
 {#if now !== undefined}
   {@const s = now}

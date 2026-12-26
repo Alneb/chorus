@@ -67,7 +67,7 @@ impl Shelf {
             starred: self.marks.stars.contains(&on),
             stars: self.marks.ratings.get(&on).map_or(0, |s| s.get()),
             hidden: self.marks.hidden.contains(&on),
-            refused: self.marks.refused.contains(&on),
+            refused: matches!(on, TargetRef::Artist(a) if self.marks.is_away(a)),
             ..Page::default()
         }
     }

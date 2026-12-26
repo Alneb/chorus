@@ -101,8 +101,8 @@ fn stars(s: Stars) -> String {
 /// What was kept out of where, or let back in.
 const fn kept_from(scope: ExclusionScope, on: bool) -> &'static str {
     match (scope, on) {
-        (ExclusionScope::ShuffleRadio, true) => "kept out of shuffle:",
-        (ExclusionScope::ShuffleRadio, false) => "back in shuffle:",
+        (ExclusionScope::ShuffleRadio, true) => "never again:",
+        (ExclusionScope::ShuffleRadio, false) => "playing again:",
         (ExclusionScope::Recommendations, true) => "never suggested again:",
         (ExclusionScope::Recommendations, false) => "suggested again:",
         (ExclusionScope::ReleaseRadar, true) => "kept out of the new releases:",
@@ -110,7 +110,7 @@ const fn kept_from(scope: ExclusionScope, on: bool) -> &'static str {
     }
 }
 
-/// "loved “Archangel”", "rated “Untrue” ★★★★", "kept out of shuffle: Burial"; "(undone)" when it was,
+/// "loved “Archangel”", "rated “Untrue” ★★★★", "never again: Burial"; "(undone)" when it was,
 /// "(undo)" when it took another back. The web says the same (`Marks.svelte`).
 pub fn mark_line(m: &MarkEventDto, names: &Names) -> String {
     let what = match &m.mark {
@@ -174,11 +174,11 @@ pub fn marks_joined(events: &[MarkEventDto]) -> Vec<(&MarkEventDto, Option<&Mark
     out
 }
 
-/// The line of a refused artist, from either half: "no more of Burial".
+/// The line of a refused artist, from either half: "never again: Burial".
 pub fn refusal_line(m: &MarkEventDto, names: &Names) -> String {
     match &m.mark {
         Some(MarkDto::Exclusion { target, on, .. }) => {
-            let verb = if *on { "no more of" } else { "playing again:" };
+            let verb = kept_from(ExclusionScope::ShuffleRadio, *on);
             told(m, &format!("{verb} {}", name(names, target_key(*target))))
         }
         _ => mark_line(m, names),
@@ -338,7 +338,7 @@ mod tests {
             on: true,
         });
         hide.undone_by = Some(uid(9));
-        assert_eq!(mark_line(&hide, &names), "kept out of shuffle: Burial (undone)");
+        assert_eq!(mark_line(&hide, &names), "never again: Burial (undone)");
         let star = MarkEventDto {
             undoes: Some(uid(9)),
             ..mark(MarkDto::Star { target: TargetRef::Artist(artist), on: false })
@@ -364,7 +364,7 @@ mod tests {
         let back = |m: &MarkEventDto| MarkEventDto { undone_by: Some(uid(9)), ..m.clone() };
         assert!(!twins(&back(&hid), &never), "one half was taken back alone");
         assert!(twins(&back(&hid), &back(&never)));
-        assert_eq!(refusal_line(&hid, &names), "no more of Burial");
+        assert_eq!(refusal_line(&hid, &names), "never again: Burial");
     }
 
     #[test]

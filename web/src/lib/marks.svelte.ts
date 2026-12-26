@@ -74,10 +74,8 @@ class Marks {
   loved = (t: Target): boolean => (t.kind === "recording" ? this.#feelings.get(keyOf(t)) === "love" : this.#starred.has(keyOf(t)));
   hated = (t: Song): boolean => this.#feelings.get(keyOf(t)) === "hate";
   stars = (t: Target): Stars | undefined => this.#ratings.get(keyOf(t));
-  /** An artist never to be suggested or picked. */
-  refused = (t: Artist): boolean => this.#refused.has(keyOf(t));
-  /** Kept out of shuffles. */
-  hidden = (t: Target): boolean => this.#hidden.has(keyOf(t));
+  /** Never played unless picked. An artist by either half of it: an older app may have set only one. */
+  away = (t: Target): boolean => this.#hidden.has(keyOf(t)) || this.#refused.has(keyOf(t));
 
   /** A song is loved, an album or artist is starred: the same heart. */
   love(t: Target, on: boolean): void {
@@ -112,13 +110,19 @@ class Marks {
     );
   }
 
-  /** Hate an artist: never suggested, and out of shuffles, mixes and radios. Picked on purpose they still play. */
+  /** Turn an artist away: never suggested, and out of shuffles, mixes and radios. Picked on purpose they still play. */
   refuse(t: Artist, on: boolean): void {
     const params = { path: { kind: t.kind, id: t.id }, query: { scope: "recommendations" as const } };
     this.#change(this.#of.refused, t, on ? true : undefined, () =>
       on ? api.PUT("/api/exclusions/{kind}/{id}", { params }) : api.DELETE("/api/exclusions/{kind}/{id}", { params }),
     );
     this.hide(t, on);
+  }
+
+  /** Never again unless it is picked, or take that back. */
+  turnAway(t: Target, on: boolean): void {
+    if (t.kind === "artist") this.refuse(t, on);
+    else this.hide(t, on);
   }
 
   /** Once the server has answered every change of it. */

@@ -5,7 +5,7 @@
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must, mustBeDone } from "../lib/data";
-  import { marks } from "../lib/marks.svelte";
+  import { marks, type Target } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
   import { asks, field } from "../lib/tasteField";
@@ -80,15 +80,9 @@
     await read();
   }
   async function bringBack(h: Hidden): Promise<void> {
-    if (h.kind === "artist") {
-      const who = { kind: "artist", id: h.id } as const;
-      marks.refuse(who, false);
-      await marks.told(who);
-    } else {
-      const song = { kind: "recording", id: h.id } as const;
-      marks.hide(song, false);
-      await marks.told(song);
-    }
+    const it: Target = h.kind === "artist" ? { kind: "artist", id: h.id } : { kind: "recording", id: h.id };
+    marks.turnAway(it, false);
+    await marks.told(it);
     await read();
   }
 
@@ -107,6 +101,20 @@
 <Load waiting="Loading…" on={changes.history} load={read}>
   {#if taste !== undefined}
     <div class="page">
+      {#if taste.hidden.length > 0}
+        <section>
+          <h2>Never played again</h2>
+          <p class="about">Songs and artists you turned away. They still play when you pick them.</p>
+          <div class="genres">
+            {#each taste.hidden as h (`${h.kind}:${h.id}`)}
+              <span class="away">
+                {#if h.kind === "artist"}<To to={{ page: "artist", id: h.id }} cut>{h.name}</To>{:else}<To to={{ page: "song", id: h.id }} cut>{h.title}</To><small class="cut">{h.artist}</small>{/if}
+                <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(h)); }}>Play again</button>
+              </span>
+            {/each}
+          </div>
+        </section>
+      {/if}
       {#if taste.artists.length > 0}
         <p class="about">What you finish moves an artist towards more, what you skip towards less, and the large ones you played most. Press one to change it{upright ? "" : ", or pull it to where you want it"}.</p>
         <div class="field" class:upright bind:clientWidth={wide} style:height="{high}px">
@@ -134,19 +142,6 @@
           <div class="genres">
             {#each taste.genres.toSorted((a, b) => b.lean - a.lean) as g (g.name)}
               <button type="button" class:set={g.say !== 0} aria-pressed={chosen === g.name} style:--lean="{Math.round(Math.min(1, Math.abs(g.lean)) * 60)}%" class:down={g.lean < 0} onclick={() => { chosen = chosen === g.name ? undefined : g.name; }}>{g.name}</button>
-            {/each}
-          </div>
-        </section>
-      {/if}
-      {#if taste.hidden.length > 0}
-        <section>
-          <h2>Never played unasked</h2>
-          <div class="genres">
-            {#each taste.hidden as h (`${h.kind}:${h.id}`)}
-              <span class="away">
-                {#if h.kind === "artist"}<To to={{ page: "artist", id: h.id }} cut>{h.name}</To>{:else}<To to={{ page: "song", id: h.id }} cut>{h.title}</To><small class="cut">{h.artist}</small>{/if}
-                <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(h)); }}>Bring back</button>
-              </span>
             {/each}
           </div>
         </section>
@@ -188,6 +183,9 @@
     max-width: 76ch;
     margin: 0;
     color: var(--ink-soft);
+  }
+  h2 + .about {
+    margin-bottom: 10px;
   }
   h2 {
     margin: 0 0 10px;
