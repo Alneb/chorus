@@ -2,7 +2,7 @@
 //! looked for join the list as they are found.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chorus_client_core::format::plural;
 use chorus_client_core::whole::{self, Absent};
@@ -123,13 +123,15 @@ struct Playlisting {
     start: Start,
     /// Why the last song that couldn't be asked for wasn't, unlike one nobody has.
     trouble: Option<String>,
+    /// When it was tapped.
+    tapped: Instant,
 }
 
 impl Playlisting {
     fn new(live: Live, songs: &[String]) -> Result<Self, Trouble> {
         let songs = songs.iter().map(|s| How::read(s)).collect::<Result<Vec<_>, _>>()?;
         let start = live.starts.begin();
-        Ok(Self { live, got: vec![None; songs.len()], songs, start, trouble: None })
+        Ok(Self { live, got: vec![None; songs.len()], songs, start, trouble: None, tapped: Instant::now() })
     }
 
     async fn play(
@@ -176,6 +178,12 @@ impl Playlisting {
         }
         let wanted = shuffle.then_some(shelf.shuffler);
         let at = begun.at.or_else(|| steer::opens(&self.live, &queue, &tracks, wanted));
+        let waited = self.tapped.elapsed();
+        if waited > Duration::from_secs(1)
+            && let Some(connect) = self.live.session.connect()
+        {
+            connect.tell(format!("a tapped list took {:.1} s to get to the player", waited.as_secs_f32()));
+        }
         self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, wanted)));
         if !self.others(asked, slow).await {
             return Ok(begun.says);

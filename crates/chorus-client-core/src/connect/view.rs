@@ -73,11 +73,19 @@ pub(super) fn millis(d: Duration) -> u64 {
 }
 
 /// What a UI asks of Connect.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Ask {
-    Remote { target: Option<EndpointId>, command: Remote },
-    Transfer { to: EndpointId, play: bool },
+    Remote {
+        target: Option<EndpointId>,
+        command: Remote,
+    },
+    Transfer {
+        to: EndpointId,
+        play: bool,
+    },
     PlayHere,
+    /// For the server's log.
+    Tell(String),
     Awake,
 }
 
@@ -102,6 +110,11 @@ impl ConnectHandle {
     /// Play here, taking over from the active player at its position (or the saved one).
     pub async fn play_here(&self) {
         let _ = self.tx.send(Ask::PlayHere).await;
+    }
+
+    /// Something for the server's log, if there is a connection: this player had trouble.
+    pub fn tell(&self, what: String) {
+        let _ = self.tx.try_send(Ask::Tell(what));
     }
 
     /// The UI is looked at again: make sure the connection lives, and reconnect at once if not.

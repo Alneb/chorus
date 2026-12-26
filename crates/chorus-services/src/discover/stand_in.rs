@@ -97,9 +97,9 @@ impl Discover {
 
     /// What was found for `stream` doesn't play either. It would stand in the way of the stream itself, which
     /// is often refused for a minute only; nor is it looked for again soon.
-    pub fn stand_in_failed(&self, stream: &StreamRef, song: Song<'_>) {
+    pub fn stand_in_failed(&self, stream: &StreamRef, duration_ms: Option<u64>) {
         self.forget_stand_in(stream);
-        if let Some(ms) = song.duration_ms {
+        if let Some(ms) = duration_ms {
             self.inner.stand_ins.put_nobody((stream.clone(), ms));
         }
     }
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(both.find_stand_in(&refused, song(264_500), &Aliases::default()).await, Some(by.clone()));
         assert_eq!(both.stand_in(&refused), Some(by));
         // It doesn't play either: the stream itself is tried again, and nobody else looked for.
-        both.stand_in_failed(&refused, song(264_500));
+        both.stand_in_failed(&refused, Some(264_500));
         assert_eq!(both.stand_in(&refused), None);
         assert_eq!(both.find_stand_in(&refused, song(264_500), &Aliases::default()).await, None);
     }

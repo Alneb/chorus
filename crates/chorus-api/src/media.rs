@@ -205,7 +205,8 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let (library, wish) = (state.svc().library(), q.wish(device));
+    let wish = StreamWish { at_start: playback::http::at_start(&req), ..q.wish(device) };
+    let library = state.svc().library();
     let planned = library.plan_stream(state.media(), track, Some(user), wish).await;
     if !guest {
         return respond(planned, "track", req).await;
@@ -338,6 +339,7 @@ impl Signed {
             // The web player doesn't say either, and keeps Wi-Fi's preset.
             preset_network: self.network.unwrap_or_default(),
             device,
+            at_start: false,
         }
     }
 }

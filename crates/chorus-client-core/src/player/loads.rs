@@ -9,7 +9,7 @@ use chorus_domain::listen::EndReason;
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::Position;
 use tokio::task::AbortHandle;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::{
     AWAY_FIRST, AWAY_MOST, AWAY_TRIES, Actor, Current, Found, MENDED_MS, NEAR_END_MS, PRELOAD_AGAIN, PRELOAD_WITHIN_MS,
@@ -140,6 +140,9 @@ impl Actor {
         if let Some(cur) = self.current.as_mut().filter(|c| c.load == load && !c.loaded) {
             match res {
                 Ok(found) => {
+                    if let Some(b) = &mut cur.begin {
+                        b.found(tokio::time::Instant::now(), &found);
+                    }
                     cur.skips.duration = found.duration;
                     cur.sought = None;
                     if found.duration.is_some_and(|d| cur.start_at.0 + NEAR_END_MS >= d.0) {
@@ -251,6 +254,11 @@ impl Actor {
         }
         self.silent = 0;
         let (goes_on, wanted, sought) = (c.play.is_some(), c.want_play, c.sought.take());
+        let slow = c.begin.take().filter(|_| wanted).and_then(|b| b.sounds(tokio::time::Instant::now()));
+        if let Some(says) = slow {
+            info!("player: {says}");
+            self.slow.add(&says);
+        }
         if let Some(to) = sought {
             self.backend.seek(to);
         }
@@ -313,6 +321,7 @@ impl Actor {
             broke_at: None,
             waits: 0,
             dry: false,
+            begin: None,
         });
         self.preload_rests = None;
         if play {

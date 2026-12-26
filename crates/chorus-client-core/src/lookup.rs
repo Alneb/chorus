@@ -36,6 +36,8 @@ use crate::audio::{Hears, LastWay, StreamUrl};
 pub const PART: u64 = 10 * 1024 * 1024;
 /// Somebody waits for the song: past this the server is asked.
 const DEADLINE: Duration = Duration::from_secs(5);
+/// The same where the server's own address is there already, and only waits for this.
+const SPARED: Duration = Duration::from_secs(3);
 /// The longest wait YouTube may ask for before a stream answers (the time of an advertisement).
 const MAX_WAIT: Duration = Duration::from_secs(3);
 const REST: Duration = Duration::from_secs(15 * 60);
@@ -290,12 +292,14 @@ impl LookUps {
         if !bandcamps && (!of_youtubes(provider) || self.resting(api)) {
             return None;
         }
-        let how = match api.track_look_up(track, want == Want::AsItIs).await {
-            Ok(how) => how,
-            Err(e) => {
+        let within = if want == Want::AsSet { SPARED } else { DEADLINE };
+        let how = match tokio::time::timeout(within, api.track_look_up(track, want == Want::AsItIs)).await {
+            Ok(Ok(how)) => how,
+            Ok(Err(e)) => {
                 debug!(%track, error = %e, "look-up: the server didn't say how (an older one can't)");
                 return None;
             }
+            Err(_) => return None,
         };
         if bandcamps {
             return self.at_bandcamp(track, &how.sound?).await;
@@ -306,7 +310,7 @@ impl LookUps {
             return None;
         };
         let began = Instant::now();
-        let out = self.ask_in_time(&video, &how.clients, network).await;
+        let out = self.ask_in_time(within, &video, &how.clients, network).await;
         self.settle(api, &out, network);
         match out {
             Ok(found) => {
@@ -386,7 +390,7 @@ impl LookUps {
             st.network
         };
         info!(%track, "look-up: the server can't get the song; asking YouTube from here");
-        match self.ask_in_time(&video, &how.clients, network).await {
+        match self.ask_in_time(DEADLINE, &video, &how.clients, network).await {
             Ok(found) => {
                 if let Some(mut st) = self.still(network) {
                     let answer = Arc::new(OnceCell::new_with(Some(Some(found.clone()))));
@@ -473,8 +477,14 @@ impl LookUps {
         enough
     }
 
-    async fn ask_in_time(&self, video: &str, clients: &[LookUpClientDto], network: u64) -> Result<Found, LookUpError> {
-        let asked = tokio::time::timeout(DEADLINE, self.ask_each(video, clients, network)).await;
+    async fn ask_in_time(
+        &self,
+        within: Duration,
+        video: &str,
+        clients: &[LookUpClientDto],
+        network: u64,
+    ) -> Result<Found, LookUpError> {
+        let asked = tokio::time::timeout(within, self.ask_each(video, clients, network)).await;
         asked.unwrap_or_else(|_| Err(LookUpError::Network("it took too long".into())))
     }
 

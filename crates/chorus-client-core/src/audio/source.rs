@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use reqwest::StatusCode;
-use reqwest::blocking::{Client, Response};
+use reqwest::blocking::{Client, RequestBuilder, Response};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 
 use super::decode::{DecodeError, TrackDecoder};
@@ -82,6 +82,13 @@ const PAUSE: Duration = Duration::from_millis(400);
 /// Before a song that doesn't open is asked for once more.
 const AGAIN: Duration = Duration::from_secs(1);
 
+/// An address that says nothing for this long gives way to its spare. The client by itself waits half a minute, and
+/// the song with it.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
+
+/// Nobody is reached who isn't after this long: a connection takes one trip there and back.
+const REACHED_WITHIN: Duration = Duration::from_secs(8);
+
 /// An address that answers so won't change its mind: YouTube's belong to the network that asked for them.
 const REFUSED: [StatusCode; 4] =
     [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
@@ -113,6 +120,7 @@ fn client(gate: Option<&Gate>) -> reqwest::Result<Client> {
         .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
         .default_headers(Gate::headers(gate))
         .pool_idle_timeout(IDLE)
+        .connect_timeout(REACHED_WITHIN)
         .build()?;
     made.push((gate.cloned(), new.clone()));
     Ok(new)
@@ -213,7 +221,8 @@ impl HttpSource {
             Some(part) => format!("bytes={from}-{}", from.saturating_add(part).saturating_sub(1)),
             None => format!("bytes={from}-"),
         };
-        let sent = self.client.get(&self.url).header(RANGE, range).send();
+        let ask = self.client.get(&self.url).header(RANGE, range);
+        let sent = if self.spare.is_some() { answer_soon(ask)? } else { ask.send() };
         let resp = sent.map_err(|e| io::Error::other(format!("{}: {}", Why::NoAnswer, crate::api::plainly(&e))))?;
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
@@ -254,6 +263,14 @@ impl HttpSource {
         }
         self.body.as_mut().map_or(Ok(0), |b| b.read(buf))
     }
+}
+
+/// What `ask` is answered within [`ANSWERS_WITHIN`]. A timeout on the request itself would also cut off its body, so it
+/// is asked on a thread, which ends by itself when the answer comes too late.
+fn answer_soon(ask: RequestBuilder) -> io::Result<reqwest::Result<Response>> {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::Builder::new().name("chorus-ask".into()).spawn(move || drop(tx.send(ask.send())))?;
+    rx.recv_timeout(ANSWERS_WITHIN).map_err(|_| io::Error::new(io::ErrorKind::TimedOut, Why::NoAnswer.to_string()))
 }
 
 /// Why there is no audio: in the server's own words where it gives any ("YouTube is limiting this server"), else who
@@ -420,6 +437,18 @@ mod tests {
         // Refused at once.
         let (never, _) = files(song(), 0).await;
         assert_eq!(read(in_parts(never, Some(whole))).await.unwrap(), song());
+    }
+
+    /// "it took like 15 seconds to start" (the owner, 2026-12-26): an address that is reached and says nothing.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_address_that_says_nothing_gives_way_to_the_spare() {
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let silent = format!("http://{}/a", l.local_addr().unwrap());
+        let (whole, _) = files(song(), usize::MAX).await;
+        let begun = std::time::Instant::now();
+        assert_eq!(read(in_parts(silent, Some(whole))).await.unwrap(), song());
+        assert!(begun.elapsed() < ANSWERS_WITHIN * 2, "{:?}", begun.elapsed());
+        drop(l);
     }
 
     #[tokio::test(flavor = "multi_thread")]

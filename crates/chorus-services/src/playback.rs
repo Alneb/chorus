@@ -61,6 +61,9 @@ pub struct StreamWish<'a> {
     /// The device asking, whose stream quality override applies (a signed URL from a browser
     /// session has none).
     pub device: Option<DeviceId>,
+    /// The song is asked for from its first byte, so it may still come from another service: later parts have to be
+    /// of the recording that began.
+    pub at_start: bool,
 }
 
 impl StreamWish<'_> {
@@ -401,25 +404,75 @@ async fn deliver_somehow(
             done => return done,
         }
     }
-    let refused = match deliver(store, media, &PlaySource::Stream(stream.clone()), user, wish, watch).await {
-        Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => e,
-        done => return done,
+    let source = PlaySource::Stream(stream.clone());
+    let mut own = std::pin::pin!(deliver(store, media, &source, user, wish, watch));
+    let mut search = std::pin::pin!(elsewhere(store, media, track, &stream.stream));
+    let mut found = None;
+    let early = tokio::select! {
+        biased;
+        done = &mut own => Some(done),
+        () = tokio::time::sleep(OTHERS_AFTER), if wish.at_start => None,
     };
-    let Some(song) = store.track(track).await? else { return Err(refused.into()) };
+    let done = match early {
+        Some(done) => done,
+        None => tokio::select! {
+            biased;
+            done = &mut own => done,
+            other = &mut search => {
+                let other = other?;
+                if let Some((other, _)) = &other
+                    && let Ok(planned) = by(other.clone()).await
+                {
+                    info!(slow = %stream.stream, by = %other, "another service plays the song sooner");
+                    return Ok(planned);
+                }
+                found = Some(other);
+                own.await
+            }
+        },
+    };
+    let refused = match done {
+        Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => e,
+        done => {
+            // Another that was found and didn't play is not to be asked for the song's next part.
+            if found.is_some() {
+                media.discover.forget_stand_in(&stream.stream);
+            }
+            return done;
+        }
+    };
+    let found = match found {
+        Some(found) => found,
+        None => search.await?,
+    };
+    let Some((other, duration_ms)) = found else { return Err(refused.into()) };
+    info!(refused = %stream.stream, by = %other, why = %refused, "another service plays the song");
+    by(other).await.map_err(|_| {
+        media.discover.stand_in_failed(&stream.stream, duration_ms);
+        // The first refusal says more than the second service's.
+        refused.into()
+    })
+}
+
+/// A song that begins waits this long for its own service alone. Then the others are asked beside it, and whoever has
+/// it first plays: a refusal, a site that hangs and a search one after another took a dozen seconds (2026-12-26).
+const OTHERS_AFTER: Duration = Duration::from_secs(3);
+
+/// Another service's row of the song that plays from `stream`, and how long the song is.
+async fn elsewhere(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    stream: &StreamRef,
+) -> Result<Option<(StreamRef, Option<u64>)>, StoreError> {
+    let Some(song) = store.track(track).await? else { return Ok(None) };
     let isrc = store.isrc_of(song.recording).await?;
     let mut names = Aliases::default();
     add_library_names(store, &song.artist, &mut names).await?;
     let wanted =
         stand_in::Song { title: &song.title, artist: &song.artist, duration_ms: song.duration_ms, isrc: isrc.as_ref() };
-    let Some(other) = media.discover.find_stand_in(&stream.stream, wanted, &names).await else {
-        return Err(refused.into());
-    };
-    info!(refused = %stream.stream, by = %other, why = %refused, "another service plays the song");
-    by(other).await.map_err(|_| {
-        media.discover.stand_in_failed(&stream.stream, wanted);
-        // The first refusal says more than the second service's.
-        refused.into()
-    })
+    let found = media.discover.find_stand_in(stream, wanted, &names).await;
+    Ok(found.map(|other| (other, song.duration_ms)))
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
@@ -653,6 +706,7 @@ mod tests {
             network: Network::Any,
             preset_network: Network::Any,
             device: None,
+            at_start: false,
         }
     }
 

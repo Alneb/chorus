@@ -84,7 +84,14 @@ impl Link {
         {
             return Some(claim);
         }
-        self.report(due)
+        self.report(due).or_else(|| self.slow())
+    }
+
+    /// A song that took long to begin, for the server's log. After all else there is to say: it has time.
+    fn slow(&mut self) -> Option<ClientMsg> {
+        let slow = self.parts.snapshots.borrow().slow.clone();
+        (slow.count != std::mem::replace(&mut self.slow, slow.count))
+            .then(|| ClientMsg::Trouble { what: slow.last.to_string() })
     }
 
     /// It is our turn, and the song can't be played: the server takes the music back to where it came from.

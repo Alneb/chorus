@@ -41,12 +41,15 @@ use crate::clock::Clock;
 use crate::outbox::{Outbox, PlayEventRecord};
 use crate::queue_sync::{QueueSync, drawn};
 
+mod begins;
 mod edits;
 mod in_drive;
 mod loads;
 mod pending;
 mod skips;
 mod source;
+use begins::Begin;
+pub use begins::SlowBegins;
 pub use in_drive::InDrive;
 pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
@@ -61,6 +64,8 @@ const TICK: Duration = Duration::from_secs(1);
 const TELL_AFTER: u32 = 60;
 /// A play event the store doesn't take in this time is stored at a later tick.
 const STORED_WITHIN: Duration = Duration::from_millis(150);
+/// What is known of the songs to shuffle is waited for no longer than this.
+const KNOWN_WITHIN: Duration = Duration::from_secs(1);
 /// The song before sounds on this long at most while the next one is looked for.
 const SOUNDS_ON: Duration = Duration::from_millis(600);
 /// How often a track with parts to skip is looked at: at most this much of one is heard.
@@ -127,6 +132,8 @@ pub struct Snapshot {
     pub picked: Option<EntryId>,
     /// How many times a song couldn't be played and the music stopped for it, since the start.
     pub failures: u32,
+    /// The songs that took long to begin.
+    pub slow: SlowBegins,
 }
 
 /// What a UI (or Connect, or media keys) asks.
@@ -176,7 +183,8 @@ pub enum PlayerError {
 }
 
 enum Msg {
-    Cmd(Command, oneshot::Sender<Result<(), PlayerError>>),
+    /// With when it was asked: the player may be busy.
+    Cmd(Command, tokio::time::Instant, oneshot::Sender<Result<(), PlayerError>>),
     Shutdown(oneshot::Sender<()>),
 }
 
@@ -189,7 +197,7 @@ pub struct PlayerHandle {
 impl Debug for Msg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Cmd(c, _) => write!(f, "Cmd({c:?})"),
+            Self::Cmd(c, ..) => write!(f, "Cmd({c:?})"),
             Self::Shutdown(_) => f.write_str("Shutdown"),
         }
     }
@@ -199,7 +207,7 @@ impl PlayerHandle {
     /// Run a command; returns once the player has handled it.
     pub async fn send(&self, cmd: Command) -> Result<(), PlayerError> {
         let (reply, rx) = oneshot::channel();
-        self.tx.send(Msg::Cmd(cmd, reply)).await.map_err(|_| PlayerError::Gone)?;
+        self.tx.send(Msg::Cmd(cmd, tokio::time::Instant::now(), reply)).await.map_err(|_| PlayerError::Gone)?;
         rx.await.map_err(|_| PlayerError::Gone)?
     }
 
@@ -267,6 +275,8 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         snapshots: snap_tx,
         kept,
         kept_revision: 0,
+        asked: None,
+        slow: SlowBegins::default(),
     };
     let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx, queue_rx));
     (PlayerHandle { tx }, snap_rx, task)
@@ -329,6 +339,8 @@ struct Current {
     waits: u32,
     /// Its bytes ran out as it played.
     dry: bool,
+    /// Until it sounds for the first time, when it is to.
+    begin: Option<Begin>,
 }
 
 /// What a track's lookups answer, off the actor's loop.
@@ -406,6 +418,9 @@ struct Actor {
     kept: Option<(Arc<dyn PendingStore>, pending::Writer)>,
     /// The `qs` revision last handed to the writer.
     kept_revision: u64,
+    /// When the command that is carried out was asked for.
+    asked: Option<tokio::time::Instant>,
+    slow: SlowBegins,
 }
 
 impl Actor {
@@ -424,8 +439,10 @@ impl Actor {
         loop {
             tokio::select! {
                 msg = commands.recv() => match msg {
-                    Some(Msg::Cmd(cmd, reply)) => {
+                    Some(Msg::Cmd(cmd, asked, reply)) => {
+                        self.asked = Some(asked);
                         let r = self.command(cmd).await;
+                        self.asked = None;
                         self.publish();
                         let _ = reply.send(r);
                     }
@@ -480,6 +497,7 @@ impl Actor {
             pending_edits: self.qs.pending(),
             picked: self.queue.current().filter(|_| self.qs.picks()),
             failures: self.failures,
+            slow: self.slow.clone(),
         });
     }
 
@@ -647,6 +665,8 @@ impl Actor {
             self.backend.cancel_preload();
         }
         let load = self.new_load();
+        let turned = tokio::time::Instant::now();
+        let begin = play.then(|| Begin::new(self.asked.unwrap_or(turned), turned));
         self.current = Some(Current {
             load,
             entry,
@@ -660,6 +680,7 @@ impl Actor {
             broke_at: None,
             waits: 0,
             dry: false,
+            begin,
         });
         self.preload_rests = None;
         self.transport = Transport::Loading;
@@ -865,7 +886,9 @@ impl Actor {
         let clears = matches!(op, QueueOp::Clear);
         let songs = drawn(&self.queue, &op);
         if !songs.is_empty() {
-            self.qs.know(self.source.known(songs).await);
+            // The library may be read by many at once: a plainer shuffle is better than one that is waited for.
+            let known = tokio::time::timeout(KNOWN_WITHIN, self.source.known(songs)).await;
+            self.qs.know(known.unwrap_or_default());
         }
         self.local_edit(op, remote)?;
         if clears {

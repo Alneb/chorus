@@ -163,6 +163,7 @@ mod tests {
             pending_edits: 0,
             picked: None,
             failures: 0,
+            slow: crate::player::SlowBegins::default(),
         }
     }
 

@@ -151,6 +151,8 @@ struct Link {
     picked: Option<EntryId>,
     /// The songs that couldn't be played here, as of the last look.
     failures: u32,
+    /// The songs that took long to begin, as told.
+    slow: u32,
 }
 
 enum Ended {
@@ -292,6 +294,7 @@ impl Link {
             hope: None,
             picked: None,
             failures: 0,
+            slow: 0,
         }
     }
 
@@ -366,6 +369,8 @@ impl Link {
     async fn alone(&mut self, ask: Ask) -> Result<Option<Waited>, Gone> {
         match ask {
             Ask::Awake => Ok(Some(Waited::Woken)),
+            // Only worth telling while it happens, and it is in the log here.
+            Ask::Tell(_) => Ok(None),
             Ask::PlayHere => {
                 let at = self.shown();
                 self.player(Command::OtherPlayer(false)).await?;
@@ -647,6 +652,7 @@ impl Link {
                 let me = self.view.borrow().endpoint?;
                 self.transfer(me, true)
             }
+            Ask::Tell(what) => ClientMsg::Trouble { what },
             Ask::Awake => {
                 self.probe = Some(Instant::now() + ANSWER_WITHIN);
                 return Some(Message::Ping(Vec::new().into()));

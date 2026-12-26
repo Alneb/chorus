@@ -158,6 +158,7 @@ fn wish<'a>(device: &DeviceRow, format: Option<&'a str>, max_kbps: Option<u32>) 
         network: Network::Any,
         preset_network: Network::Mobile,
         device: Some(device.id),
+        at_start: false,
     }
 }
 

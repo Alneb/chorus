@@ -405,6 +405,27 @@ async fn a_stream_refused_only_when_it_is_opened_is_stood_in_for() {
     assert_eq!(heard(&app, &stream).await, (StatusCode::OK, song));
 }
 
+/// YouTube refused, one site hung for 8 s, and only then another service was asked (2026-12-26). A later part of the
+/// song is not taken from elsewhere: it has to be of the recording that began.
+#[tokio::test]
+async fn a_service_that_says_nothing_is_overtaken_by_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = vec![9_u8; 60_000];
+    let (url, _) = counted(song.clone()).await;
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent = format!("http://{}/song", l.local_addr().unwrap());
+
+    let youtube = Canned::ytmusic(&[KARMA]).playing(silent, "webm", Vec::new());
+    let mut cloud = Canned { id: ProviderId::SoundCloud, ..Canned::ytmusic(&[KARMA]) }.playing(url, "mp3", Vec::new());
+    let by = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+    cloud.rows[0].target = RemoteRef::Track { stream: by, kind: TrackKind::Song };
+    let (app, stream) = one_found(dir.path(), vec![youtube, cloud]).await;
+    let begun = std::time::Instant::now();
+    assert_eq!(heard(&app, &stream).await, (StatusCode::OK, song));
+    assert!(begun.elapsed() < std::time::Duration::from_secs(7), "{:?}", begun.elapsed());
+    drop(l);
+}
+
 /// A transcode is made of what the server fetched, which it keeps: another quality asks nobody. Needs ffmpeg.
 #[tokio::test]
 async fn a_transcoded_stream_is_fetched_once_and_kept() {

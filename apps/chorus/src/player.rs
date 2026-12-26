@@ -228,6 +228,7 @@ mod tests {
             pending_edits: 0,
             picked: None,
             failures: 0,
+            slow: chorus_client_core::player::SlowBegins::default(),
         };
         assert_eq!(freshness(&snapshot, &connect(Standing::Checking)), Freshness::Checking);
         assert_eq!(freshness(&snapshot, &connect(Standing::Remembered)), Freshness::Remembered);

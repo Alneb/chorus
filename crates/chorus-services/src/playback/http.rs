@@ -48,6 +48,12 @@ pub async fn cover(path: std::path::PathBuf, req: Request, keep: Keep) -> Respon
     resp
 }
 
+/// Whether `req` asks for a song from its first byte.
+pub fn at_start(req: &Request) -> bool {
+    let range = req.headers().get(header::RANGE).and_then(|v| ByteRange::parse(v.to_str().ok()?));
+    range.is_none_or(|r| matches!(r, ByteRange::From { start: 0, .. }))
+}
+
 /// Turn a plan into a response. `req` supplies Range and conditional headers for files.
 pub async fn respond(planned: Planned, req: Request) -> Response {
     match planned {
