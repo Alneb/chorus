@@ -53,7 +53,12 @@ pub fn parse_reader<R: BufRead>(mut r: R, emit: &mut dyn FnMut(ExternalListen)) 
         Some(b'<') => {
             let mut rows = Learning::default();
             takeout_page::each_row(r, &mut |v| rows.take(Watched::read(&v.to_string()), emit))?;
-            Ok(rows.end(emit))
+            let report = rows.end(emit);
+            if report.rows == 0 {
+                let why = "this web page is no history of YouTube's".into();
+                return Err(ImportError::Format { expected: EXPECTED, why });
+            }
+            Ok(report)
         }
         Some(other) => {
             Err(ImportError::Format { expected: EXPECTED, why: format!("starts with {:?}", char::from(other)) })
@@ -71,7 +76,12 @@ fn parse_zip<R: Read + Seek>(r: R, emit: &mut dyn FnMut(ExternalListen)) -> Resu
     each_zipped(r, told, &mut |_, mut file| {
         // Any other file with these endings has nothing to do with listening, whatever it holds.
         if matches!(peek_first(&mut file)?, Some(b'[' | b'<')) {
-            found = Some(parse_reader(file, emit)?).filter(|r| r.listens > 0).or(found.take());
+            let read = match parse_reader(file, emit) {
+                // A page about the archive itself.
+                Err(ImportError::Format { .. }) => None,
+                read => Some(read?),
+            };
+            found = read.filter(|r| r.listens > 0).or(found.take());
         }
         Ok(())
     })?;
@@ -336,8 +346,18 @@ mod tests {
     }
 
     #[test]
-    fn a_web_page_is_refused_with_what_to_do() {
+    fn another_web_page_is_refused() {
         let e = parse_reader(&b"<html>"[..], &mut |_| ()).unwrap_err().to_string();
-        assert!(e.contains("JSON instead of HTML"), "{e}");
+        assert!(e.contains("no history of YouTube's"), "{e}");
+
+        // In the download it is passed over.
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, holds) in [("Takeout/history/watch-history.json", FILE), ("Takeout/archive_browser.html", "<html>")]
+        {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut zip, holds.as_bytes()).unwrap();
+        }
+        let r = parse_zip(zip.finish().unwrap(), &mut |_| ()).unwrap();
+        assert_eq!(r.listens, 3);
     }
 }
