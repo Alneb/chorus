@@ -223,6 +223,7 @@ impl Worker {
 
     /// Until something happened. `true`: what to keep may be different now; `None`: the session is over.
     async fn wait(&mut self, news: &mut News<'_>) -> Option<bool> {
+        let next_try = self.next_try();
         tokio::select! {
             Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
                 if let Ok((track, result)) = done {
@@ -251,7 +252,7 @@ impl Worker {
                     self.server_is_back();
                 }
             }
-            () = sleep_until(self.next_try()) => self.try_again(),
+            () = sleep_until(next_try) => self.try_again(),
         }
         Some(false)
     }
