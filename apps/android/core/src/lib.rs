@@ -23,11 +23,13 @@
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
 //! * [`listenbrainz`]: a playlist kept at ListenBrainz, or followed from there;
+//! * [`bandcamp`]: what was bought there, and bringing it here;
 //! * [`wanted`]: the music to get, and who is followed;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
 pub mod app;
+mod bandcamp;
 mod beyond;
 mod browse;
 mod car;

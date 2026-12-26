@@ -1,15 +1,15 @@
 <script lang="ts">
   // What one bought on Bandcamp [G-219]: one's own account there, and bringing the albums into the library.
   import { api, type Schemas } from "../lib/api/client";
+  import { bandcamp, type Mine } from "../lib/bandcamp.svelte";
   import { changes } from "../lib/changes.svelte";
-  import { must, mustBeDone, Refused } from "../lib/data";
+  import { must, mustBeDone } from "../lib/data";
   import { ago, count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { ask } from "../lib/ui/ask.svelte";
   import DownloadTabs from "../lib/ui/DownloadTabs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
-  type Mine = Schemas["BandcampDto"];
   type Purchase = Schemas["PurchaseDto"];
   const SAID: Record<Purchase["state"], string> = { there: "", waiting: "On its way", done: "In your library", failed: "It didn’t come" };
   /** While something is on its way the page asks again so often. */
@@ -18,14 +18,7 @@
   let cookie = $state("");
   let turn = $state(0);
 
-  async function load(): Promise<Mine | null> {
-    try {
-      return must(await api.GET("/api/bandcamp"));
-    } catch (e) {
-      if (e instanceof Refused && e.status === 404) return null;
-      throw e;
-    }
-  }
+  const load = (): Promise<Mine | null> => bandcamp.load();
 
   async function connect(): Promise<void> {
     must(await api.PUT("/api/bandcamp", { body: { cookie: cookie.trim() } }));

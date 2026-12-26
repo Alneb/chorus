@@ -66,7 +66,7 @@
 
 {#snippet row(d: Row, inAlbum: boolean)}
   <li>
-    {#if !inAlbum}<Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />{/if}
+    {#if !inAlbum}<span class="pic"><Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} /></span>{/if}
     <span class="what">
       <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
       <small>{under(d, inAlbum)}</small>
@@ -87,7 +87,7 @@
       {@render row(first, false)}
     {:else if first?.track}
       <li>
-        <Cover url={first.track.cover_url} name={first.track.album} size={40} />
+        <span class="pic"><Cover url={first.track.cover_url} name={first.track.album} size={40} /></span>
         <span class="what">
           <a href={href({ page: "album", id: first.track.album_id })}><b>{first.track.album}</b></a>
           <small>{[first.track.artist, count(g.rows.length, "song"), g.came === g.asked ? "" : `${String(g.came)} of ${String(g.asked)} came`].filter((x) => x !== "").join(" · ")}</small>
@@ -107,6 +107,16 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  /* A cover is as wide as the box it is in. */
+  .pic {
+    flex: none;
+    width: 40px;
+    --cover-radius: 6px;
+  }
+  /* Room for the names beside the cover and the last button on a phone too. */
+  ul > li > .what {
+    flex-basis: 150px;
   }
   .what a:hover {
     text-decoration: underline;

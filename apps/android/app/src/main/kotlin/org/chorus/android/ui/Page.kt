@@ -342,7 +342,7 @@ private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
 private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, model: Model) {
   val album = place as? Place.Album
   // Of an album the server can also get what nobody has played yet.
-  val missing = maxOf(page.songs.count { it.own == Own.CAN }, if (album != null && full?.canOwn == true) (full.all - full.here).toInt() else 0)
+  val missing = maxOf(page.songs.count { it.asks }, if (album != null && full?.canOwn == true) (full.all - full.here).toInt() else 0)
   fun own() {
     val go = { if (album != null) model.ownAlbum(album.id) else model.own(place) }
     if (missing < MANY) go()

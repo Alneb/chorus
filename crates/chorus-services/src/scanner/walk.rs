@@ -115,6 +115,11 @@ fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
     UnixMs(ms)
 }
 
+/// What tells a file from the one it was.
+pub(super) fn fingerprint(meta: &std::fs::Metadata) -> FileFingerprint {
+    FileFingerprint { size: meta.len(), mtime: mtime_ms(meta) }
+}
+
 /// List audio files, lyrics sidecars and CUE sheets with their fingerprints, and what could not be read. Cut
 /// short once `stop` is cancelled.
 pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
@@ -154,7 +159,7 @@ pub(super) fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
         match entry.metadata() {
             Ok(m) => {
                 let key = path_key(&rel);
-                list.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
+                list.push(Found { rel, key, fp: fingerprint(&m) });
             }
             Err(e) => out.miss(root, Some(entry.path()), format!("{}: {e}", entry.path().display())),
         }

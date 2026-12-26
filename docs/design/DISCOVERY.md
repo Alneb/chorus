@@ -399,7 +399,7 @@ too.
 | State | Means |
 |---|---|
 | `waiting` | in the queue |
-| `filed` | the file is in its folder; a scan has still to add it |
+| `filed` | the file is in its folder and joins the library in a moment; where that fails, a scan adds it |
 | `done` | the song has its file |
 | `failed` | with the reason; it can be asked for again |
 
@@ -409,7 +409,9 @@ too.
 - Title, artists, album, date, numbers, genre and cover are written into the file, with the service's address as the
   comment.
 - An existing file is never overwritten.
-- When the queue is empty, one scan adds the files.
+- The file joins the library as soon as it is in its folder, without a scan, and the song people have stays the same one. When
+  the queue is empty, one scan puts the new files' albums together.
+- Whoever asks (a button, a heart with "download what I love", another app) wakes the downloads at once.
 
 **Where files go.** The server settings `download_dir` and `download_pattern` decide. `download_dir` must be inside a library
 directory; unset, it is the first one. The default pattern is:

@@ -146,11 +146,13 @@ impl StreamCache {
         })
     }
 
-    /// How far a song on its way here is: bytes written, of how many.
+    /// How far a song on its way here is: bytes written, of how many. One that is here is whole.
     pub fn fetched(&self, stream: &StreamRef) -> Option<(u64, u64)> {
-        let running = self.running();
-        let f = running.get(&name_of(stream))?;
-        Some((f.progress.borrow().written, f.total))
+        let running = self.running().get(&name_of(stream)).map(|f| (f.progress.borrow().written, f.total));
+        running.or_else(|| {
+            let whole = std::fs::metadata(self.holds(stream)?.path).ok()?.len();
+            Some((whole, whole))
+        })
     }
 
     /// Begin to fetch a song, if it is one that is kept and nobody does yet: whether its provider gives it at all is

@@ -78,6 +78,9 @@ pub enum ScanError {
     /// The server is shutting down.
     #[error("the scan was stopped")]
     Stopped,
+    /// The one file asked for ([`Scanner::take_in`]).
+    #[error("{0}")]
+    File(String),
 }
 
 /// The result of a scan, also written to the `scan` table.
@@ -986,6 +989,8 @@ mod lyrics_tests;
 mod moved;
 #[cfg(test)]
 mod moved_tests;
+mod single;
+pub use single::is_no_news;
 
 #[cfg(test)]
 mod tests;

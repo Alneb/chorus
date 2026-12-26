@@ -5,12 +5,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use chorus_client_core::offline::size_label;
+use chorus_domain::id::RecordingUid;
+use chorus_domain::stream::ProviderId;
+use chorus_domain::time::UnixMs;
 use chorus_wire::downloads::{
     DownloadDto, DownloadFormat, DownloadNowDto, DownloadStateDto, DownloadStepDto, DownloadsDto,
 };
 
 use crate::app::Chorus;
-use crate::shelf::Shelf;
+use crate::shelf::{Shelf, Way};
 use crate::views::{Song, Trouble};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -84,6 +87,14 @@ pub struct Fetch {
     pub part: Option<u8>,
 }
 
+/// How far a song's download is, in the web's words (`downloadMark.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Arrival {
+    pub says: String,
+    /// In percent; `None` while nobody can tell.
+    pub part: Option<u8>,
+}
+
 #[uniffi::export]
 impl Chorus {
     pub async fn fetches(self: Arc<Self>) -> Result<Fetches, Trouble> {
@@ -97,12 +108,12 @@ impl Chorus {
         .await
     }
 
-    /// How far the server is with this song, in percent; `None` while it waits, or when nobody can tell.
-    pub fn arriving(&self, song: String) -> Option<u8> {
+    /// How far these songs' downloads are: of the one the server is at, else of the first that waits or failed.
+    pub fn arriving(&self, songs: Vec<String>) -> Option<Arrival> {
         let live = self.live()?;
-        let song = crate::app::recording(&live, song.parse().ok()?)?;
-        let now = *live.arriving.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        now.filter(|(of, _)| *of == song)?.1
+        let songs: Vec<_> = songs.iter().filter_map(|s| crate::app::recording(&live, s.parse().ok()?)).collect();
+        let now = live.arriving.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        arrival(&songs, live.shelf().coming.as_deref()?, now.as_ref())
     }
 
     /// Try one again now.
@@ -137,15 +148,70 @@ impl Chorus {
     }
 }
 
+/// A download that ended this lately may not be in the copy of the library here yet.
+const JUST_CAME_MS: i64 = 10 * 60_000;
+
+/// How each song on the server's list stands; those that came long ago are in the library here.
+pub fn ways(all: &DownloadsDto, now: UnixMs) -> HashMap<RecordingUid, Way> {
+    let way = |d: &DownloadDto| match d.state {
+        DownloadStateDto::Waiting => Some(Way::Coming { from: d.from, why: why(d) }),
+        DownloadStateDto::Filed => Some(Way::Filed),
+        DownloadStateDto::Done => {
+            d.finished_at.is_some_and(|at| now.0.saturating_sub(at.0) < JUST_CAME_MS).then_some(Way::Came)
+        }
+        DownloadStateDto::Failed => Some(Way::Failed(why(d).unwrap_or_default())),
+    };
+    all.items.iter().filter_map(|d| Some((d.recording, way(d)?))).collect()
+}
+
+/// Why it didn't come, and what helps.
+fn why(d: &DownloadDto) -> Option<String> {
+    d.trouble.as_ref().map(|t| format!("{} {}", t.says, t.help).trim().to_owned()).or_else(|| d.reason.clone())
+}
+
+fn arrival(songs: &[RecordingUid], ways: &HashMap<RecordingUid, Way>, now: Option<&DownloadNowDto>) -> Option<Arrival> {
+    if let Some(now) = now.filter(|n| songs.contains(&n.recording))
+        && let Some(Way::Coming { from, .. }) = ways.get(&now.recording)
+    {
+        let part = if now.step == DownloadStepDto::Filing { Some(100) } else { part(now) };
+        return Some(Arrival { says: going(now, *from), part });
+    }
+    songs.iter().find_map(|s| {
+        let (says, part) = match ways.get(s)? {
+            Way::Coming { why: None, .. } => ("Waiting its turn".to_owned(), Some(0)),
+            Way::Coming { why: Some(why), .. } => (format!("Not yet: {why}"), Some(0)),
+            Way::Filed => ("Adding to the library…".to_owned(), Some(100)),
+            Way::Failed(why) => (format!("Couldn’t be downloaded. {why}").trim().to_owned(), None),
+            Way::Came => return None,
+        };
+        Some(Arrival { says, part })
+    })
+}
+
+/// What the server does with the song it is at.
+fn going(n: &DownloadNowDto, from: Option<ProviderId>) -> String {
+    match n.step {
+        DownloadStepDto::Resolving => {
+            format!("Asking {}…", from.map_or_else(|| "the service".to_owned(), crate::shelf::service))
+        }
+        DownloadStepDto::Fetching => match part(n) {
+            Some(part) => format!("Downloading, {part}%"),
+            None => format!("Downloading, {} so far", size_label(n.bytes)),
+        },
+        DownloadStepDto::Converting => "Converting…".to_owned(),
+        DownloadStepDto::Filing => "Adding to the library…".to_owned(),
+    }
+}
+
 fn shown(shelf: &Shelf, all: &DownloadsDto) -> Fetches {
     let arriving = all.now.as_ref().map(|n| n.recording);
     let of = |state: DownloadStateDto| all.items.iter().filter(move |d| d.state == state);
     let row = |d: &DownloadDto| one(shelf, d);
     let groups = |rows: Vec<&DownloadDto>| grouped(shelf, &rows, all);
     let now = all.now.as_ref().map(|n| {
-        let known = all.items.iter().find(|d| d.recording == n.recording).map(row);
-        let fetch = known.unwrap_or_else(|| nameless(n.recording.to_string()));
-        Fetch { says: step(n), part: part(n), ..fetch }
+        let known = all.items.iter().find(|d| d.recording == n.recording);
+        let fetch = known.map_or_else(|| nameless(n.recording.to_string()), row);
+        Fetch { says: step(n, known.and_then(|d| d.from)), part: part(n), ..fetch }
     });
     let filed = of(DownloadStateDto::Filed);
     let waiting: Vec<_> =
@@ -223,7 +289,7 @@ fn one(shelf: &Shelf, d: &DownloadDto) -> Fetch {
     );
     // A waiting one that was tried before says why it waits.
     let (says, help) = match &d.trouble {
-        _ if d.state == DownloadStateDto::Filed => ("Downloaded, being added".to_owned(), String::new()),
+        _ if d.state == DownloadStateDto::Filed => ("Adding to the library…".to_owned(), String::new()),
         Some(t) => (t.says.clone(), t.help.clone()),
         None => (d.reason.clone().unwrap_or_default(), String::new()),
     };
@@ -271,31 +337,27 @@ fn nameless(id: String) -> Fetch {
     }
 }
 
-pub fn part(n: &DownloadNowDto) -> Option<u8> {
+/// Of a song that is fetched, or copied where it goes.
+fn part(n: &DownloadNowDto) -> Option<u8> {
     let total = n.total.filter(|t| *t > 0)?;
     u8::try_from((n.bytes.saturating_mul(100) / total).min(100)).ok()
 }
 
-fn step(n: &DownloadNowDto) -> String {
-    let says = match n.step {
-        DownloadStepDto::Resolving => "Asking the service where the audio is",
-        DownloadStepDto::Fetching => "Downloading",
-        DownloadStepDto::Converting => "Converting",
-        DownloadStepDto::Filing => "Tagging and filing",
-    };
+/// The same as [`going`] with its size, for the list of downloads.
+fn step(n: &DownloadNowDto, from: Option<ProviderId>) -> String {
     match (n.step, n.total) {
         (DownloadStepDto::Fetching, Some(total)) => {
-            format!("{says} · {} of {}", size_label(n.bytes), size_label(total))
+            format!("Downloading · {} of {}", size_label(n.bytes), size_label(total))
         }
-        (DownloadStepDto::Fetching, None) => format!("{says} · {}", size_label(n.bytes)),
-        _ => says.to_owned(),
+        (DownloadStepDto::Fetching, None) => format!("Downloading · {}", size_label(n.bytes)),
+        _ => going(n, from),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use chorus_domain::id::Uid;
-    use chorus_domain::time::UnixMs;
+    use chorus_wire::downloads::DownloadTroubleDto;
 
     use super::*;
 
@@ -318,39 +380,70 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_one_arriving_is_apart_from_those_that_wait() {
-        let now = DownloadNowDto {
-            recording: Uid::from_u128(1),
-            step: DownloadStepDto::Fetching,
-            bytes: 2 << 20,
-            total: Some(8 << 20),
-            started_at: UnixMs(0),
-            elapsed_ms: 0,
-        };
-        let all = DownloadsDto {
+    fn now(step: DownloadStepDto, bytes: u64, total: Option<u64>) -> DownloadNowDto {
+        DownloadNowDto { recording: Uid::from_u128(1), step, bytes, total, started_at: UnixMs(0), elapsed_ms: 0 }
+    }
+
+    fn list(items: Vec<DownloadDto>, now: Option<DownloadNowDto>) -> DownloadsDto {
+        DownloadsDto {
             read_only: false,
-            items: vec![
-                asked(1, DownloadStateDto::Waiting),
-                asked(2, DownloadStateDto::Waiting),
-                asked(3, DownloadStateDto::Failed),
-                asked(4, DownloadStateDto::Filed),
-            ],
-            now: Some(now),
+            items,
+            now,
             format: DownloadFormat::default(),
             free_bytes: None,
             each_ms: None,
             pause: None,
             most_tries: 4,
-        };
+        }
+    }
+
+    #[test]
+    fn the_one_arriving_is_apart_from_those_that_wait() {
+        let items = vec![
+            asked(1, DownloadStateDto::Waiting),
+            asked(2, DownloadStateDto::Waiting),
+            asked(3, DownloadStateDto::Failed),
+            asked(4, DownloadStateDto::Filed),
+        ];
+        let all = list(items, Some(now(DownloadStepDto::Fetching, 2 << 20, Some(8 << 20))));
         let f = shown(&crate::shelf::tests::shelf(), &all);
         let arriving = f.now.unwrap();
         assert_eq!((arriving.says.as_str(), arriving.part), ("Downloading · 2 MB of 8 MB", Some(25)));
         assert_eq!(
             f.waiting.iter().map(|w| w.rows[0].says.as_str()).collect::<Vec<_>>(),
-            ["Downloaded, being added", ""]
+            ["Adding to the library…", ""]
         );
         assert_eq!(f.failed[0].rows[0].says, "gone from the service");
         assert_eq!(f.done, []);
+    }
+
+    /// The ring only turned, and went on for ten minutes after the file had come (2026-12-26).
+    #[test]
+    fn the_mark_of_a_download_says_each_step_and_ends_with_it() {
+        let song = Uid::from_u128(1);
+        let says = |state: DownloadStateDto, n: Option<DownloadNowDto>| {
+            let d =
+                DownloadDto { from: Some(ProviderId::YtMusic), finished_at: Some(UnixMs(1_000)), ..asked(1, state) };
+            let ways = ways(&list(vec![d], None), UnixMs(2_000));
+            arrival(&[song], &ways, n.as_ref()).map(|a| (a.says, a.part))
+        };
+        let is = |says: &str, part| Some((says.to_owned(), part));
+        let waiting = |n| says(DownloadStateDto::Waiting, n);
+        assert_eq!(waiting(None), is("Waiting its turn", Some(0)));
+        assert_eq!(waiting(Some(now(DownloadStepDto::Resolving, 0, None))), is("Asking YouTube Music…", None));
+        assert_eq!(waiting(Some(now(DownloadStepDto::Fetching, 40, Some(100)))), is("Downloading, 40%", Some(40)));
+        assert_eq!(waiting(Some(now(DownloadStepDto::Fetching, 2 << 20, None))), is("Downloading, 2 MB so far", None));
+        assert_eq!(waiting(Some(now(DownloadStepDto::Filing, 0, None))), is("Adding to the library…", Some(100)));
+        assert_eq!(says(DownloadStateDto::Filed, None), is("Adding to the library…", Some(100)));
+        assert_eq!(says(DownloadStateDto::Failed, None), is("Couldn’t be downloaded. gone from the service", None));
+        assert_eq!(says(DownloadStateDto::Done, None), None);
+        assert_eq!(says(DownloadStateDto::Done, Some(now(DownloadStepDto::Filing, 0, None))), None);
+    }
+
+    #[test]
+    fn one_that_waits_for_another_try_says_why() {
+        let mut d = asked(1, DownloadStateDto::Waiting);
+        d.trouble = Some(DownloadTroubleDto { says: "The service refused.".into(), help: "Wait.".into() });
+        assert_eq!(why(&d).as_deref(), Some("The service refused. Wait."));
     }
 }

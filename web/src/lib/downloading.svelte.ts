@@ -1,8 +1,10 @@
 // The download being made now and whether the list changed, as the server pushes them over the
 // event socket. Curators only, like the list itself.
 import { api, type Push, type Schemas } from "./api/client";
+import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must } from "./data";
+import { arrived, downloadMark, type DownloadMark } from "./downloadMark";
 
 type Now = Schemas["DownloadNowDto"];
 
@@ -16,13 +18,15 @@ class Downloading {
   readOnly = $state(false);
   /** Asked for with a press the server hasn't answered yet: shown as on their way at once. */
   asked: ReadonlySet<string> = $state.raw(new Set());
+  readonly #byId = $derived(new Map<string, Schemas["DownloadDto"]>(this.rows.map((r) => [r.recording, r])));
   /** Songs whose download waits or runs. */
   readonly going: ReadonlySet<string> = $derived(new Set([...this.asked, ...this.rows.filter((r) => r.state === "waiting" || r.state === "filed").map((r) => r.recording)]));
-  /** Songs that had come before this page was opened. One that streams all the same lost its file since. */
-  #before: ReadonlySet<string> = $state.raw(new Set());
+  /** Songs that came while this page is open: what a list read before said of them is old. */
+  came: ReadonlySet<string> = $state.raw(new Set());
   #known = false;
-  /** Songs that came: what a list read before said of them is old. */
-  readonly came: ReadonlySet<string> = $derived(new Set(this.rows.filter((r) => r.state === "done" && !this.#before.has(r.recording)).map((r) => r.recording)));
+  /** The readings of the list are counted: one that is answered late mustn't bring back what was. */
+  #asks = 0;
+  #answered = 0;
   #reading = false;
   #again = false;
   /** Counts the changes of the list: the page reads it again. */
@@ -69,12 +73,27 @@ class Downloading {
     }
   }
 
+  /** What the mark of this song says; `undefined`: nothing is on the way. */
+  mark(song: string): DownloadMark | undefined {
+    const now = this.now?.recording === song ? this.now : undefined;
+    return downloadMark(this.#byId.get(song), now, this.asked.has(song));
+  }
+
   async #fetch(): Promise<void> {
+    const mine = ++this.#asks;
     const all = must(await api.GET("/api/downloads"));
-    if (!this.#known) this.#before = new Set(all.items.filter((r) => r.state === "done").map((r) => r.recording));
+    if (mine < this.#answered) return;
+    this.#answered = mine;
+    const came = this.#known ? arrived(this.rows, all.items) : [];
     this.#known = true;
     this.rows = all.items;
     this.readOnly = all.read_only;
+    const again = this.going;
+    if (came.length > 0 || [...this.came].some((r) => again.has(r))) {
+      this.came = new Set([...[...this.came].filter((r) => !again.has(r)), ...came.map((r) => r.recording)]);
+    }
+    // The lists and pages that show them say so at once; the library's other news may wait half a minute.
+    if (came.length > 0) changes.heard("library", { all: false, ids: new Set(came.map((r) => r.recording.toLowerCase())), files: true });
   }
 
   #load(): void {
