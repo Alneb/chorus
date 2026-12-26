@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chorus_domain::key::NameKey;
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::stream::{AlbumRef, RemoteRef};
+use chorus_domain::stream::{AlbumRef, ProviderId, RemoteRef};
 use chorus_domain::title::Title;
 use chorus_metadata::model::Facts;
 use chorus_metadata::normal::Length;
@@ -98,10 +98,10 @@ impl Discover {
         let kinds = Kinds { tracks: false, albums: true, artists: false };
         let Ok(answer) = self.search(&format!("{artist} {title}"), kinds, 5, WAIT).await else { return Vec::new() };
         let (title, by) = (album_key(title), NameKey::artist(artist));
-        let named = answer
-            .hits
-            .into_iter()
-            .filter(|h| album_key(&h.title) == title && h.artists.iter().any(|a| NameKey::artist(a) == by));
+        // Anybody makes an album in a band's name at SoundCloud, and its songs are taken without another look.
+        let trusted = answer.hits.into_iter().filter(|h| h.target.provider() != ProviderId::SoundCloud);
+        let named =
+            trusted.filter(|h| album_key(&h.title) == title && h.artists.iter().any(|a| NameKey::artist(a) == by));
         let albums = named.take(most).filter_map(|h| match h.target {
             RemoteRef::Album(at) => Some(at),
             _ => None,

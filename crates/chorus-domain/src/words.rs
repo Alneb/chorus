@@ -25,6 +25,61 @@ pub(crate) enum Says {
     Beside,
 }
 
+/// What an upload's text can say it is, that the song under its name may not be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Thing {
+    Cover,
+    Tribute,
+    Karaoke,
+    /// Two songs over each other, or many behind each other.
+    Mashup,
+    /// How it is played, or a track to play along with.
+    Lesson,
+    /// Somebody talks over it, or makes fun of it.
+    Reaction,
+    /// Made again with other sounds: 8-bit, a music box.
+    Arranged,
+    Live,
+    /// Slowed, sped up and nightcore too.
+    Remix,
+    Instrumental,
+    Acoustic,
+    Demo,
+}
+
+impl Thing {
+    /// What the artist's own release of a song never is.
+    pub(crate) const fn is_never_the_artists(&self) -> bool {
+        matches!(self, Self::Cover | Self::Tribute | Self::Karaoke | Self::Lesson | Self::Reaction | Self::Arranged)
+    }
+}
+
+/// Words that say so wherever they stand in an upload's text; those of [`TABLE`] do too ([`Text::things`]).
+#[rustfmt::skip]
+const THINGS: &[(Thing, Words)] = &[
+    (Thing::Cover, &["covers", "covered", "coverband", "cover version", "versao cover", "version cover"]),
+    (Thing::Tribute, &[
+        "tribute", "tributes", "tributo", "homenaje", "hommage", "in the style of", "as made famous by", "made famous by",
+        "originally performed by", "トリビュート",
+    ]),
+    (Thing::Mashup, &["vs", "versus", "mashup", "mashups", "mash up", "medley", "megamix", "minimix"]),
+    (Thing::Lesson, &[
+        "lesson", "lessons", "tutorial", "how to play", "play along", "playalong", "backing track", "backing tracks",
+        "drumless", "without drums", "no drums", "without bass", "without vocals", "no vocals", "vocals only",
+        "isolated", "guitar tab", "guitar tabs", "bass tab", "bass tabs", "leccion", "como tocar", "aula de",
+    ]),
+    (Thing::Reaction, &["reaction", "reacts", "reacting", "reaccion", "reacciona", "parody", "parodia", "parodie"]),
+    (Thing::Arranged, &[
+        "8 bit", "8bit", "16 bit", "16bit", "chiptune", "chiptunes", "music box", "lullaby version", "lullaby rendition",
+        "piano version", "piano arrangement", "orchestral version", "synthesia", "1 hour", "10 hours", "1 hora",
+    ]),
+];
+
+/// Whether a word is "official", in some language.
+pub(crate) fn is_official_word(word: &str) -> bool {
+    Text { plain: format!(" {word} "), marked: format!(" {word} ") }.says_official()
+}
+
 /// Lower case, without accents in Latin script. "…*": the word starts so. Several words: that phrase.
 type Words = &'static [&'static str];
 
@@ -247,6 +302,26 @@ impl Text {
             .filter(|(says, _)| !matches!(says, Says::Upload | Says::Beside))
             .find(|(_, words)| words.iter().any(|w| self.has(w)))
             .map(|(says, _)| *says)
+    }
+
+    /// Everything it says the recording is, anywhere in it: an upload has one text for all.
+    pub(crate) fn things(&self) -> BTreeSet<Thing> {
+        // "Original Mix" is the song itself.
+        let plain = |t: &str| PLAIN.iter().fold(t.to_owned(), |t, w| t.replace(&format!(" {w} "), " "));
+        let text = Self { plain: plain(&self.plain), marked: plain(&self.marked) };
+        let of_version = |says: &Says| match says {
+            Says::Version(Is::Live) => Some(Thing::Live),
+            Says::Version(Is::Cover) => Some(Thing::Cover),
+            Says::Version(Is::Remix) => Some(Thing::Remix),
+            Says::Version(Is::Karaoke) => Some(Thing::Karaoke),
+            Says::Version(Is::Instrumental) => Some(Thing::Instrumental),
+            Says::Version(Is::Acoustic) => Some(Thing::Acoustic),
+            Says::Version(Is::Demo) => Some(Thing::Demo),
+            _ => None,
+        };
+        let versions = TABLE.iter().filter_map(|(says, words)| Some((of_version(says)?, words)));
+        let all = versions.chain(THINGS.iter().map(|(thing, words)| (*thing, words)));
+        all.filter(|(_, words)| words.iter().any(|w| text.has(w))).map(|(thing, _)| thing).collect()
     }
 
     /// Whether an edition is named, whatever else it says: "(2004 Remix / Expanded Edition)".

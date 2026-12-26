@@ -12,7 +12,7 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, UserId,
 };
-use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
+use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,
@@ -20,8 +20,7 @@ use chorus_store::{
 };
 
 use crate::archive::{Archive, Numbers};
-use crate::discover::hits::Wished;
-use crate::discover::identify::{Identified, NotFound};
+use crate::discover::identify::{Identified, NotFound, names_of};
 use crate::discover::on_album::OnAlbum;
 use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
@@ -281,7 +280,7 @@ impl Playlists<'_> {
             }
             let found = voice(self.store, with, recording).await?;
             if let FoundEntry::Unsure { hits, .. } = &found {
-                self.guess(entry, hits, wished(&row.hints), with).await?;
+                self.guess(entry, hits, &row.hints, with).await?;
             }
             return Ok(found);
         }
@@ -291,7 +290,7 @@ impl Playlists<'_> {
         let hit = match with.discover.identify_on_album(self.store, &row.hints, on).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
-                self.guess(entry, &hits, wanted, with).await?;
+                self.guess(entry, &hits, &row.hints, with).await?;
                 return Ok(FoundEntry::Unsure { hits, partly });
             }
             Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
@@ -315,10 +314,11 @@ impl Playlists<'_> {
         &self,
         entry: PlaylistEntryId,
         hits: &[RemoteHit],
-        wanted: Wished<'_>,
+        asked: &EntryHints,
         with: Finder<'_>,
     ) -> Result<()> {
-        if let Some(guess) = best_guess(self.store, with, hits, wanted).await? {
+        let names = names_of(self.store, asked).await?;
+        if let Some(guess) = best_guess(self.store, with, hits, std::slice::from_ref(asked), &names).await? {
             write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
         }
         Ok(())

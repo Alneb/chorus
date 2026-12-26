@@ -47,6 +47,8 @@ pub enum ConfirmWhy {
     /// A video-origin song from an uploader that isn't the artist: owning it needs an explicit
     /// confirmation of that one match, never an automatic one (owner, session 016).
     VideoOrigin,
+    /// The song by every rule, posted by somebody who isn't the artist: it may be a cover that doesn't say so.
+    Upload,
 }
 
 /// The user said yes to keeping the file of one match, named by its stream (`K`: the stream's

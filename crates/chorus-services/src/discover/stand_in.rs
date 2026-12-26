@@ -1,5 +1,5 @@
 //! Another service's row of the same song, when the one it plays from refuses (YouTube's bot check,
-//! a video taken down). Only a sure match plays in its place, and it keeps the place for a while:
+//! a video taken down). Only a sure match plays, which a stranger's upload never is (nobody would see that it is a guess), in its place, and it keeps the place for a while:
 //! a player asks for a song's bytes in parts, and all must come from one recording.
 
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use chorus_domain::stream_match::Aliases;
 use chorus_providers::stream::{Kinds, RemoteHit, StreamError};
 
 use super::Discover;
-use super::identify::{Identified, judge_read};
+use super::identify::{Identified, judge_read, wanted_of};
 use super::search::SearchStatus;
 
 /// Longer than any one song plays with a few pauses.
@@ -123,9 +123,16 @@ impl Discover {
         // Not the one that refused: it was told to be left alone.
         let other = |p| house(p) != house(stream.provider());
         let answer = self.search_at(other, &words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
-        let others: Vec<RemoteHit> = answer.hits.into_iter().filter(|h| other(h.target.provider())).collect();
+        let mut others: Vec<RemoteHit> = answer.hits.into_iter().filter(|h| other(h.target.provider())).collect();
         let readings = self.readings(&wanted, names).await;
-        let Identified::Sure(hit) = judge_read(&wanted, &readings, names, &others) else {
+        let mut found = judge_read(&wanted, &readings, names, &others);
+        if !matches!(found, Identified::Sure(_))
+            && let Some(song) = wanted_of(&wanted)
+        {
+            self.learn_length(&song, names, &mut others).await;
+            found = judge_read(&wanted, &readings, names, &others);
+        }
+        let Identified::Sure(hit) = found else {
             // One that was late or failed may have it: the next try asks it again.
             if answer.providers.iter().all(|p| matches!(p.status, SearchStatus::Ok { .. })) {
                 self.inner.stand_ins.put_nobody(asked);

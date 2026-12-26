@@ -234,12 +234,15 @@ def soundcloud_track(t: Any) -> Row | None:
     """A SoundCloud api-v2 track as an ``upload`` item (the artist's own, or someone's upload).
 
     The artist is the label's credit (``publisher_metadata.artist``) when there is one, else the
-    uploader; the album likewise. Durations are in milliseconds there."""
+    uploader; the album likewise. Durations are in milliseconds there. The artist has the account's id only when
+    it is the artist's own: SoundCloud verified it and it is called so. Anybody can write a name into the credit."""
     if not isinstance(t, dict) or not t.get("id") or not soundcloud_playable(t):
         return None
     pm = t.get("publisher_metadata") or {}
-    user = (t.get("user") or {}).get("username")
+    account = t.get("user") or {}
+    user = account.get("username")
     artist = pm.get("artist") if isinstance(pm.get("artist"), str) and pm.get("artist") else user
+    vouched = account.get("verified") is True and user and artist.casefold().strip() == user.casefold().strip()
     album_name = pm.get("album_title") or pm.get("release_title")
     dur = t.get("full_duration") or t.get("duration")
     released = t.get("release_date") or t.get("display_date") or t.get("created_at") or ""
@@ -247,7 +250,9 @@ def soundcloud_track(t: Any) -> Row | None:
         "kind": "upload",
         "id": str(t["id"]),
         "title": t.get("title") or "",
-        "artists": [{"name": artist, "id": None}] if artist else [],
+        "artists": [{"name": artist, "id": str(account["id"]) if vouched and account.get("id") else None}]
+        if artist
+        else [],
         "album": {"name": album_name, "id": None} if album_name else None,
         "duration_s": int(round(dur / 1000)) if isinstance(dur, (int, float)) and dur > 0 else None,
         "year": year({"year": released[:4]}),

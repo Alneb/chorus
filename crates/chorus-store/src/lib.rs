@@ -276,6 +276,7 @@ pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use untagged::{TagProposal, UntaggedFile};
 pub use upload::SameSize;
+pub use uploads::Uploaded;
 pub use versions::{RelatedHere, VersionHere};
 pub use wanted::{AlbumFiles, NewWanted, WantedArtistRow, WantedRow};
 pub use write::WriteTx;

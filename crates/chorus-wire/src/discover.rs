@@ -136,7 +136,7 @@ pub struct ProviderSearchStatus {
 pub struct DiscoverSearch {
     pub query: String,
     /// Each song, album and artist once (`also`: who else has it). What the words name comes first,
-    /// then by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube).
+    /// then by provider preference (YouTube Music, Bandcamp, YouTube, SoundCloud).
     pub hits: Vec<RemoteHitDto>,
     /// Every configured provider, answered or not.
     pub providers: Vec<ProviderSearchStatus>,

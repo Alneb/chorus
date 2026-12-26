@@ -557,6 +557,10 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
         }]),
     };
     let nobody = crate::discover::Discover::new(Vec::new(), None);
+    let dir = tempfile::tempdir().unwrap();
+    let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let key = chorus_auth::ServerKey::fixed(7);
+    let with = crate::playlists::Finder { discover: &nobody, key: &key, art: &art, now: UnixMs(1_800_000_000_000) };
     let wrong = listen(&w, 1_700_000_000_000, "Band", "Prison Elegy", None).await;
     let right = listen(&w, 1_700_000_600_000, "Band", "Known", None).await;
     let unread = listen(&w, 1_700_001_200_000, "Band", "Unread", None).await;
@@ -565,6 +569,18 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
         hints: EntryHints { title: Some(title.into()), artist: Some("Band".into()), ..EntryHints::default() },
     };
     let mut tx = store.write().await.unwrap();
+    // The row's stream plays the song that was guessed.
+    let row = chorus_store::NewStream {
+        stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+        title: "Known".into(),
+        artists: vec![chorus_store::testutil::artist("Band")],
+        album: None,
+        year: None,
+        duration: Some(DurationMs(200_000)),
+        place: chorus_store::TrackPlace::default(),
+        explicit: false,
+    };
+    tx.stream_known(&row, w.archangel).await.unwrap();
     tx.keep_text_guess(w.user, &wrong.key(), &rows("Trip Trip Trip", "Somebody")).await.unwrap();
     tx.keep_text_guess(w.user, &right.key(), &rows("Known (Live)", "Band")).await.unwrap();
     let nothing = KeptGuess { recording: w.archangel, others: "[]".into() };
@@ -576,13 +592,13 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     tx.keep_entry_guess(entries[1], &rows("Known (Live)", "Band")).await.unwrap();
     tx.commit().await.unwrap();
 
-    assert_eq!(w.s.judge_guesses_again(&nobody).await.unwrap(), 2);
+    assert_eq!(w.s.judge_guesses_again(with).await.unwrap(), 2);
     let (a, b, c) = (wrong.key(), right.key(), unread.key());
     let texts = store.text_guesses(w.user, &[&a, &b, &c]).await.unwrap();
     assert!(!texts.contains_key(a.as_str()) && texts.contains_key(b.as_str()) && texts.contains_key(c.as_str()));
     assert_eq!(store.entry_guesses(&entries).await.unwrap().into_keys().collect::<Vec<_>>(), [entries[1]]);
     assert_eq!(store.entry_lookups(&entries).await.unwrap().get(&entries[0]), Some(&StreamLookup::NoResult));
-    assert_eq!(w.s.judge_guesses_again(&nobody).await.unwrap(), 0, "nothing left to go");
+    assert_eq!(w.s.judge_guesses_again(with).await.unwrap(), 0, "nothing left to go");
 }
 
 async fn person(w: &World, name: &str) -> UserId {
