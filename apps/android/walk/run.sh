@@ -50,6 +50,8 @@ python3 "$here/map.py" "$work/data/chorus.db"
 # Still pictures: no animation to wait for, and no keyboard over the page.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
 adb shell settings put secure show_ime_with_hard_keyboard 0
+# The keyboard's "Try out your stylus" tour came over a dialog and took what was typed.
+adb shell settings put secure stylus_handwriting_enabled 0
 adb uninstall org.chorus.android.debug > /dev/null 2>&1 || true
 adb install "$apk"
 adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATIONS || true
