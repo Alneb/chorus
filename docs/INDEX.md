@@ -52,8 +52,8 @@ Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.m
 [domain types](adr/0003-domain-types.md) · [quality tiers are derived](adr/0004-tier-is-derived.md) · [the scrobble hub](adr/0005-scrobble-hub.md) ·
 [sign-in](adr/0006-auth-oidc-gate.md) · [one client core](adr/0007-client-core.md) · [one writer](adr/0008-single-writer-pool-and-offline-sqlx.md)
 
-**Generated reports:** [Status](reports/STATUS.md) · [Technical debt](reports/DEBT.md) · [Layers](reports/LAYERS.md) ·
-[Complexity](reports/COMPLEXITY.md) · [Cohesion](reports/COHESION.md) · [Coupling](reports/COUPLING.md) · [Duplicates](reports/DUPLICATES.md) ·
-[Unused code](reports/UNUSED.md) · [Android parity](reports/ANDROID-PARITY.md) · [Progress on limitations](reports/GAPS-BURNDOWN.md)
+**Checked against the code:** [Status](reports/STATUS.md) of the schema and the API · [Android parity](reports/ANDROID-PARITY.md) ·
+[Closed limitations](GAPS-CLOSED.md). What the code-quality check measures is written to `target/reports/` by
+`python3 docs/scripts/debt.py --write`.
 
 [Credits](CREDITS.md): the projects and data chorus builds on.

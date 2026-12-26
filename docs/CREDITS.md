@@ -242,7 +242,6 @@ Earlier projects by the author of chorus (coldstore, tuna, ferrowarden, nitro-sa
 | V. Blondel, J.-L. Guillaume, R. Lambiotte and E. Lefebvre, "Fast unfolding of communities in large networks", 2008 | `docs/scripts/cohesion.py` |
 | M. Newman, "Modularity and community structure in networks", 2006 | `docs/scripts/cohesion.py` |
 | T. McCabe, "A Complexity Measure", 1976 | `docs/scripts/complexity.py` |
-| A. Tornhill, *Your Code as a Crime Scene*, 2015 | `docs/scripts/coupling.py` |
 
 ## Development tools
 
@@ -252,7 +251,6 @@ Not part of the released packages.
 |---|---|---|
 | [jscpd](https://github.com/kucherenko/jscpd) | MIT | Finding copied code |
 | [lizard](https://github.com/terryyin/lizard) | MIT | Its counting rules, reimplemented in `complexity.py` |
-| [code-maat](https://github.com/adamtornhill/code-maat) | GPL-3.0 | Its analyses, reimplemented in `coupling.py` |
 | [DuckDB](https://github.com/duckdb/duckdb) with httpfs | MIT | `catalogue-prepare.py` |
 | [Apache Arrow (pyarrow)](https://github.com/apache/arrow) | Apache-2.0 | Tests of `catalogue-prepare.py` |
 | [NumPy](https://github.com/numpy/numpy), [SciPy](https://github.com/scipy/scipy), pyarrow | BSD-3-Clause, BSD-3-Clause, Apache-2.0 | `music-map.py`, `song-map.py` |

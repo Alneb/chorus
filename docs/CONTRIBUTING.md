@@ -58,7 +58,8 @@ Commit these together with the change that affects them.
 | `.sqlx/` | a query or a migration | `bash docs/scripts/sqlx-prepare.sh` |
 | `docs/api/openapi.json` | a route or a wire type | `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::` |
 | `web/src/lib/api/schema.ts` | `openapi.json` | `npm --prefix web run gen:api` |
-| the totals in `docs/GAPS.md` | an entry there | `python3 docs/scripts/gaps.py --write` |
+| `docs/reports/STATUS.md` | the schema, the API, or what uses them | `python3 docs/scripts/drift.py --write` |
+| `docs/reports/ANDROID-PARITY.md` | the tables in `design/ANDROID.md` | `python3 docs/scripts/android_parity.py --write` |
 
 `sqlx-prepare.sh` needs `sqlx-cli` 0.9:
 `cargo install sqlx-cli --no-default-features --features sqlite`.

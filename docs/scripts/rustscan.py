@@ -2,8 +2,7 @@
 
 No parser and no build: a line scanner with a small lexer (strings, chars, comments) that is
 enough to find each `fn`, its owner (`impl` type, else the module), its exact body (brace depth),
-and the calls in that body, resolved by name, owner and receiver. Used by layers.py (API reach per
-client layer) and cohesion.py (function groups per file). A real parser (syn, rust-analyzer) would
+and the calls in that body, resolved by name, owner and receiver. Used by debt.py and what it runs. A real parser (syn, rust-analyzer) would
 be exact; this stays dependency-free and fast, and the scripts report what it can't resolve.
 """
 
@@ -250,6 +249,13 @@ def strip_code(body: str) -> str:
     """A body with literals and comments removed (for identifier matching)."""
     state: dict = {}
     return "\n".join(code_only(l, state) for l in body.splitlines())
+
+
+def report_path(name: str) -> Path:
+    """Where a report for reading is written: not kept in the repository, where it would be out of date."""
+    out = ROOT / "target" / "reports" / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def report_cli(doc: str, out: Path, count: Callable[[], str], render: Callable[[], str]) -> int:
