@@ -76,7 +76,7 @@
   }
   .sides {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
     gap: 16px 24px;
   }
   .more {
@@ -104,6 +104,10 @@
     cursor: pointer;
   }
   @media (max-width: 720px) {
+    .acts .go {
+      flex: 1 0 100%;
+      justify-content: center;
+    }
     .acts .quiet {
       flex: 1 1 auto;
       justify-content: center;

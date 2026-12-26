@@ -1,7 +1,7 @@
 <script lang="ts">
   // One side of a question: its picture (which plays it), its name, and what tells it from the other.
   import type { Schemas } from "../../api/client";
-  import { album, group, recording, track } from "../../data";
+  import { album, artistInfo, group, recording, track } from "../../data";
   import { clock, count } from "../../format";
   import { player } from "../../player";
   import { KINDS, named, origin, type Ref } from "../../tidy";
@@ -30,7 +30,7 @@
         const to = (await group(ref.id)).group.default_edition;
         return to === null || to === undefined ? { songs: [] } : await shown({ kind: "release", id: to });
       }
-      case "artist":
+      case "artist": return { cover: (await artistInfo(ref.id)).picture?.url, songs: [] };
       case "genre": return { songs: [] };
     }
   }
@@ -42,16 +42,19 @@
     const f = it.now;
     if (f === null || f === undefined) return [];
     const length = f.duration_ms === null || f.duration_ms === undefined ? "" : clock(f.duration_ms);
-    const songs = f.id.kind === "recording" ? "" : count(f.count, "song");
+    // Somebody may be here by a credit alone.
+    const songs = f.id.kind === "recording" ? "" : f.count === 0 ? "No song here" : count(f.count, "song");
     return [f.year === null || f.year === undefined ? "" : String(f.year), songs, length].filter((x) => x !== "");
   });
 </script>
 
 <div class="side">
-  {#await found}<span class="pic"><Cover url={undefined} {name} size={88} /></span>{:then f}
-    <button type="button" class="pic" data-play aria-label="Play {name}" disabled={f.songs.length === 0} onclick={() => { player.play({ kind: "tracks" }, f.songs); }}>
-      <Cover url={f.cover} {name} size={88} />{#if f.songs.length > 0}<span class="p"><Icon name="play" fill size={16} /></span>{/if}
-    </button>
+  {#await found}<span class="pic"><Cover url={undefined} {name} size={88} round={at.kind === "artist"} /></span>{:then f}
+    {#if f.songs.length === 0}<span class="pic"><Cover url={f.cover} {name} size={88} round={at.kind === "artist"} /></span>{:else}
+      <button type="button" class="pic" data-play aria-label="Play {name}" onclick={() => { player.play({ kind: "tracks" }, f.songs); }}>
+        <Cover url={f.cover} {name} size={88} /><span class="p"><Icon name="play" fill size={16} /></span>
+      </button>
+    {/if}
   {/await}
   <div class="what">
     {#if it.now !== null && it.now !== undefined && origin(it.now) !== ""}<small class="from">{origin(it.now)}</small>{/if}
