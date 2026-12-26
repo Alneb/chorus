@@ -2,7 +2,7 @@
 //! One read of `track_genre`, which works out each song's genres from every source's words: asked once for the
 //! counts, once for the songs and once for the albums it took 3 s of a large library.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{Id, ReleaseUid, TrackUid};
@@ -22,6 +22,7 @@ pub struct GenreContents {
 #[derive(sqlx::FromRow)]
 struct Held {
     genre: i64,
+    id: i64,
     track: String,
     song: i64,
     album: i64,
@@ -29,12 +30,15 @@ struct Held {
     edition: String,
     shelf: i64,
     plays: bool,
+    /// It has a file of its own here.
+    filed: bool,
 }
 
 const HELD: &str = "WITH own AS MATERIALIZED (
        SELECT t.id, t.uuid AS track, t.recording_id AS song, r.release_group_id AS album, r.id AS release, r.uuid AS edition,
               rec.hidden = 0 AND rec.owned = 1
                 AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS plays,
+              EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local') AS filed,
               row_number() OVER (ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id) AS place,
               dense_rank() OVER (ORDER BY ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id) AS shelf
          FROM release r
@@ -43,13 +47,20 @@ const HELD: &str = "WITH own AS MATERIALIZED (
          JOIN recording rec ON rec.id = t.recording_id
          JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
         WHERE r.hidden = 0 AND r.owned = 1)
-     SELECT DISTINCT tg.genre_id AS genre, o.place, o.track, o.song, o.album, o.release, o.edition, o.shelf, o.plays
+     SELECT DISTINCT tg.genre_id AS genre, o.id, o.place, o.track, o.song, o.album, o.release, o.edition, o.shelf, o.plays, o.filed
        FROM own o CROSS JOIN track_genre tg ON tg.track_id = o.id
       ORDER BY tg.genre_id, o.place";
 
 fn contents(id: Id<Genre>, uid: String, name: String, held: &[Held]) -> Result<GenreContents> {
     let playing = || held.iter().filter(|h| h.plays);
-    let songs: HashSet<_> = playing().map(|h| (h.song, h.album)).collect();
+    // A song of several editions of an album stands there once, as on the genre's page (`owned_in_order`).
+    let mut songs: HashMap<(i64, i64), &Held> = HashMap::new();
+    for h in playing() {
+        let best = songs.entry((h.song, h.album)).or_insert(h);
+        if (h.filed, best.id) > (best.filed, h.id) {
+            *best = h;
+        }
+    }
     let albums: HashSet<_> = playing().map(|h| h.release).collect();
     let mut shelf: Vec<_> = held.iter().map(|h| (h.shelf, &h.edition)).collect();
     shelf.sort_unstable();
@@ -63,7 +74,10 @@ fn contents(id: Id<Genre>, uid: String, name: String, held: &[Held]) -> Result<G
             songs: count(songs.len()),
             albums: count(albums.len()),
         },
-        tracks: playing().map(|h| uid_of("track", h.track.clone())).collect::<Result<_>>()?,
+        tracks: playing()
+            .filter(|h| songs.get(&(h.song, h.album)).is_some_and(|best| best.id == h.id))
+            .map(|h| uid_of("track", h.track.clone()))
+            .collect::<Result<_>>()?,
         albums: shelf.into_iter().map(|(_, e)| uid_of("release", e.clone())).collect::<Result<_>>()?,
     })
 }

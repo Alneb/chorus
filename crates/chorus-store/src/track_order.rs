@@ -90,6 +90,7 @@ mod tests {
         let genre = store.genre_named("Techno").await.unwrap().unwrap();
         let rows = store.genre_tracks(genre, 10, 0).await.unwrap();
         assert_eq!(rows.into_iter().map(|t| t.id).collect::<Vec<_>>(), [own]);
-        assert_eq!(store.genres().await.unwrap()[0].songs, 1, "as many as the page shows");
+        let whole = store.genre_contents().await.unwrap().remove(0);
+        assert_eq!((whole.genre.songs, whole.tracks.len()), (1, 1), "as many as the page shows");
     }
 }
