@@ -5,7 +5,7 @@ inputs:
     description: the debug APK
     required: true
   part:
-    description: which part of the walk, as 1/3; or pictures, for the README's
+    description: which part of the walk, as 1/6, or its steps with commas between; or pictures, for the README's
     required: true
 runs:
   using: composite
@@ -57,7 +57,7 @@ runs:
       shell: bash
       env:
         PART: ${{ inputs.part }}
-      run: echo "WALK_PART=${PART%/*}" >> "$GITHUB_ENV"
+      run: case $PART in */*) n=${PART%/*} ;; pictures) n=pictures ;; *) n=changed ;; esac; echo "WALK_PART=$n" >> "$GITHUB_ENV"
     - if: always()
       uses: actions/upload-artifact@v4
       with:

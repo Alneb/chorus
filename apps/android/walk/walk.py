@@ -10,6 +10,8 @@ Exit 1 when a step failed, the app crashed, or it asked the server for something
 
 from __future__ import annotations
 
+import ast
+import json
 import os
 import re
 import subprocess
@@ -1820,10 +1822,43 @@ def part(which: int, of: int) -> list[str]:
     return names[cut(which - 1) : cut(which)]
 
 
+# Emulators at once for the whole walk.
+PARTS = 6
+# Of so many changed steps or fewer, one emulator walks only those.
+FEW = 8
+
+
+def parts(before: str, now: str) -> list[str]:
+    """What to walk after a change of this file from `before` to `now`: the steps that changed, else all of it."""
+
+    def functions(source: str) -> tuple[dict[str, str], str]:
+        steps, rest = {}, []
+        for node in ast.parse(source).body:
+            is_step = isinstance(node, ast.FunctionDef) and any(isinstance(d, ast.Name) and d.id == "step" for d in node.decorator_list)
+            if is_step:
+                steps[node.name] = ast.dump(node)
+            else:
+                rest.append(ast.dump(node))
+        return steps, "".join(rest)
+
+    (old, old_rest), (new, new_rest) = functions(before), functions(now)
+    changed = [name for name, body in new.items() if old.get(name) != body]
+    if old_rest != new_rest or not changed or len(changed) > FEW:
+        return [f"{n}/{PARTS}" for n in range(1, PARTS + 1)]
+    names = [name for name, _ in STEPS]
+    of_the_playlist = names[names.index("a_playlist") : names.index("a_folder") + 1]
+    if set(changed) & set(of_the_playlist) and "a_playlist" not in changed:
+        changed.append("a_playlist")
+    return [",".join(changed)]
+
+
 def main() -> int:
+    if sys.argv[1] == "parts":
+        print(json.dumps(parts(sys.stdin.read(), Path(__file__).read_text())))
+        return 0
     url, shots, wanted = sys.argv[1], Path(sys.argv[2]), sys.argv[3:]
-    if len(wanted) == 1 and "/" in wanted[0]:
-        wanted = part(*map(int, wanted[0].split("/")))
+    if len(wanted) == 1:
+        wanted = part(*map(int, wanted[0].split("/"))) if "/" in wanted[0] else wanted[0].split(",")
     p = Phone(shots)
     p.crash()
     p.log()
