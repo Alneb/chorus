@@ -525,7 +525,6 @@ impl Storm {
                 engine.mend(engine.look_over().await.unwrap()).await.unwrap();
                 d = compare(api, phone.mirror(), &self.ever).await;
                 // The server places a name in another script by its reading, a phone by the name itself.
-                d.retain(|d| !d.starts_with("list_release_groups("));
             }
             wrong.extend(d.into_iter().map(|d| format!("{}: {d}", phone.name)));
         }

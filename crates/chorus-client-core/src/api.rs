@@ -85,6 +85,7 @@ impl Api {
     }
 
     /// The same connection, for a mirror.
+    #[must_use]
     pub fn for_keeping(self) -> Self {
         Self { keeps: true, ..self }
     }

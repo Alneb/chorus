@@ -127,8 +127,8 @@ pub(super) async fn all(api: &Api, keys: Vec<DocKey>, likes: u32) -> Result<Foun
         }
     }
     drop(singly);
-    let liked = got.iter().position(|(key, doc)| *key == DocKey::Likes && doc.is_some());
-    if let Some(at) = liked
+    let list_at = got.iter().position(|(key, doc)| *key == DocKey::Likes && doc.is_some());
+    if let Some(at) = list_at
         && let Some(Doc::Likes(list)) = &mut got[at].1
     {
         match more_likes(api, list, likes).await {

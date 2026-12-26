@@ -688,6 +688,8 @@ void test("the mark of a download says each step, fills, and turns when the file
 void test("Bandcamp is among the accounts, and in the side bar once one is connected", () =>
   flow("bandcamp", DESK, async (page) => {
     let mine: object | null = null;
+    // Each question by itself: inside a batch, the server's own answer would come instead of this one.
+    await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
     await page.route(/\/api\/bandcamp$/, (route) => (mine === null ? route.fulfill({ status: 404, json: { error: "none" } }) : route.fulfill({ json: mine })));
     const place = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Bandcamp purchases" });
     await page.goto("/settings/history");
