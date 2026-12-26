@@ -103,7 +103,7 @@ impl Live {
         let began = Instant::now();
         let options = Options { audio, connect: true, data_dir: files.clone(), music_dir: music };
         let (session, streams) = session::start(account, &options).await?;
-        let Streams { snapshots, connect, sync, mut problems, .. } = streams;
+        let Streams { snapshots, connect, sync, problems, .. } = streams;
         let (asks, mut asked) = mpsc::unbounded_channel();
         let live = Self {
             session,
@@ -129,13 +129,7 @@ impl Live {
         tracing::info!(?opened, ?read, albums = live.shelf().library.albums.len(), "the library is here");
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
-        let told = live.listener.clone();
-        live.follow(async move {
-            while let Some(says) = problems.recv().await {
-                tracing::warn!(problem = %says, "the player refused a command");
-                told.news(News::Said { says });
-            }
-        });
+        live.follow(refusals(live.listener.clone(), problems));
         let (here, mut pushes) = (live.clone(), live.session.pushes());
         let (fetched, fetches) = watch::channel(());
         live.follow(owning(live.clone(), fetches));
@@ -551,6 +545,14 @@ async fn owning(live: Live, mut fetches: watch::Receiver<()>) {
             r = fetches.changed() => if r.is_err() { return },
             r = reach.changed() => if r.is_err() { return },
         }
+    }
+}
+
+/// Say what the player refused.
+async fn refusals(told: Arc<dyn Listener>, mut problems: mpsc::UnboundedReceiver<String>) {
+    while let Some(says) = problems.recv().await {
+        tracing::warn!(problem = %says, "the player refused a command");
+        told.news(News::Said { says });
     }
 }
 

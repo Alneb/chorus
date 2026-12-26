@@ -1,7 +1,8 @@
 // The person's own music in a folder of this computer, in the app only (docs/design/DEVICE-FILES.md): the core's
 // `own_files` over IPC (`own_files_*` in apps/chorus).
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { inApp } from "./app";
+import { showing } from "./coreViews";
 
 interface View {
   folder: string | null;
@@ -25,12 +26,8 @@ class OwnFiles {
   start(): void {
     if (!inApp || this.#started) return;
     this.#started = true;
-    const views = new Channel<View>();
-    views.onmessage = (v) => {
-      this.view = v;
-    };
     // An app older than this page doesn't know it: nothing of it shows, and it is asked again the next time.
-    invoke("own_files_views", { channel: views }).catch(() => { this.#started = false; });
+    invoke("own_files_views", { channel: showing<View>((v) => { this.view = v; }) }).catch(() => { this.#started = false; });
   }
 
   /** Opens the system's window; nothing changes when it is closed. */

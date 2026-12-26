@@ -184,6 +184,12 @@ fn offline_mark(mirror: &Path) -> PathBuf {
     mirror.with_file_name("offline-mode")
 }
 
+async fn open_mirror(path: &Path, api: &Api, account: &Account) -> Result<Mirror, SessionError> {
+    take_over(path, api, &account.server).await;
+    let opened = Mirror::open(path, &account.server, account.stored.user.as_str()).await;
+    opened.map_err(|source| SessionError::Mirror { path: path.to_owned(), source })
+}
+
 /// Start everything for `account`.
 pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Streams), SessionError> {
     let user = account.stored.user.as_str();
@@ -192,10 +198,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     if offline_mark(&path).exists() {
         api.line().rest(true);
     }
-    take_over(&path, &api, &account.server).await;
-    let mirror = Mirror::open(&path, &account.server, user)
-        .await
-        .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;
+    let mirror = open_mirror(&path, &api, account).await?;
     let client = Client::new(api.clone(), mirror.clone());
     let kept = kept_beside(&path, &api, &mirror, opts.music_dir.clone());
     let (covers, lyrics) = (kept.covers.clone(), kept.lyrics.clone());

@@ -515,25 +515,24 @@ pub(crate) struct Parts {
 }
 
 #[cfg(test)]
-impl Parts {
-    /// All of it in `dir`, for the server at `url`.
-    async fn of_test(dir: &Path, url: &str) -> Self {
-        let api = Api::new(url, "chk_x".into()).unwrap();
-        Self {
-            mirror: Mirror::open(&dir.join("m.db"), url, "owner").await.unwrap(),
-            files: Files::new(dir.join("songs")),
-            covers: Covers::new(api.clone(), dir.join("covers")),
-            lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
-            look_ups: LookUps::new(),
-            own: OwnSongs::default(),
-            api,
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Parts {
+        /// All of it in `dir`, for the server at `url`.
+        pub(super) async fn of_test(dir: &Path, url: &str) -> Self {
+            let api = Api::new(url, "chk_x".into()).unwrap();
+            Self {
+                mirror: Mirror::open(&dir.join("m.db"), url, "owner").await.unwrap(),
+                files: Files::new(dir.join("songs")),
+                covers: Covers::new(api.clone(), dir.join("covers")),
+                lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
+                look_ups: LookUps::new(),
+                own: OwnSongs::default(),
+                api,
+            }
+        }
+    }
 
     #[test]
     fn what_is_kept_is_opus_whatever_was_chosen_before() {

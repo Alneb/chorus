@@ -1,9 +1,10 @@
 // Music kept on this device, in the app only (docs/design/APP.md §6): the core's offline module
 // over IPC (`offline_*` in apps/chorus). In the browser
 // `offline.available` is false and nothing here is shown.
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import type { Schemas } from "./api/client";
 import { inApp } from "./app";
+import { showing } from "./coreViews";
 
 export type PinKind = "album" | "artist" | "playlist" | "track" | "loved";
 /** A pinned album is the album as a whole, whichever edition is open. */
@@ -69,11 +70,7 @@ class Offline {
   start(): void {
     if (!inApp || this.#started) return;
     this.#started = true;
-    const views = new Channel<View>();
-    views.onmessage = (v) => {
-      this.view = v;
-    };
-    void invoke("offline_views", { channel: views });
+    void invoke("offline_views", { channel: showing<View>((v) => { this.view = v; }) });
   }
 
   /** Pressed, and not in the core's answer yet. */
