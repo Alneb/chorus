@@ -2868,8 +2868,8 @@ export interface paths {
         };
         /**
          * How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its
-         *     loudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,
-         *     which takes a few seconds.
+         *     loudest part [G-344]. Empty for silence, and for a stream that isn't here whole yet (`coming`). The first
+         *     request for a song decodes it, which takes a few seconds.
          */
         get: operations["track_waveform"];
         put?: never;
@@ -4829,7 +4829,11 @@ export interface paths {
         get: operations["taste"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Start again with everything: what the plays said so far no longer counts, nor what was set by hand. The history
+         *     stays, and so does what was turned away.
+         */
+        delete: operations["forget_taste"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9809,6 +9813,8 @@ export interface components {
         };
         /** @description More (1), less (-1), or as the plays say (0). */
         SayIn: {
+            /** @description What was forgotten of the artist's plays counts again. */
+            recall?: boolean;
             /** Format: int32 */
             say: number;
         };
@@ -11557,6 +11563,8 @@ export interface components {
         };
         /** @description How loud a song is along its length [G-344]. */
         WaveformDto: {
+            /** @description There will be some once the stream was fetched whole, which playing it through the server does: ask again. */
+            coming?: boolean;
             /** @description 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw. */
             levels: number[];
         };
@@ -25147,6 +25155,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TasteDto"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_taste: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
