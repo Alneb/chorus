@@ -69,7 +69,7 @@ pub async fn own_data(auth: Authed<ScrobbleScope>, State(state): State<Arc<ApiSt
         return Err(ApiError::Forbidden(Scope::Playlists));
     }
     let user = auth.principal.user().id;
-    Ok(OwnData::of(&state.store, user).await.map_err(store_err)?.answer())
+    Ok(OwnData::of(&state.store, user).await.map_err(|e| store_err(&e))?.answer())
 }
 
 /// The same for one playlist at YouTube or YouTube Music, by its address: a public or an unlisted one.
