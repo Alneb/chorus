@@ -16,7 +16,8 @@ use crate::views::Trouble;
 const TEXTS: usize = 1_000;
 
 /// Before the server is asked again for the waveform of a stream it is still fetching.
-const ASKS_AGAIN: [Duration; 4] = [4, 8, 16, 32].map(Duration::from_secs);
+const ASKS_AGAIN: [Duration; 4] =
+    [Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(16), Duration::from_secs(32)];
 
 #[uniffi::export]
 impl Chorus {
