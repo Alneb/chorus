@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "1.0.1"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/admin/background": {
@@ -14812,6 +14812,74 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/own-songs": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Tracks for songs a device has as files and the library may not have, so that they queue and count as plays like any\nsong. A song that is here is the library's own; the others only that device plays, and no list shows them.",
+        "operationId": "own_songs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnSongs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnSongTracks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "over 100 songs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
             ]
           },
           {
@@ -32038,6 +32106,96 @@
           },
           "user": {
             "type": "string"
+          }
+        }
+      },
+      "OwnSong": {
+        "type": "object",
+        "description": "A file, as its tags name it. The file itself stays where it is.",
+        "required": [
+          "title",
+          "artist",
+          "duration_ms"
+        ],
+        "properties": {
+          "album": {
+            "type": "string"
+          },
+          "album_artist": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "OwnSongTracks": {
+        "type": "object",
+        "description": "The songs' tracks, in the order asked. The server's ids; [`OwnSong::track`] leads to the same track.",
+        "required": [
+          "tracks"
+        ],
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TrackDto"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "`null` for a song without a title or an artist."
+          }
+        }
+      },
+      "OwnSongs": {
+        "type": "object",
+        "description": "`POST /api/own-songs`.",
+        "required": [
+          "songs"
+        ],
+        "properties": {
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnSong"
+            },
+            "description": "At most 100."
           }
         }
       },

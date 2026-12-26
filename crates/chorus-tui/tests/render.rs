@@ -273,7 +273,7 @@ async fn start(srv: &Server, data: &std::path::Path) -> (Services, App, Inputs) 
             gate: None,
         },
     };
-    let opts = Options { audio: Audio::None, connect: false, data_dir: data.to_owned() };
+    let opts = Options { audio: Audio::None, connect: false, data_dir: data.to_owned(), music_dir: None };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     let (services, inputs) = Services::new(session, streams, Files::default());
     let setup = Setup { art: Detection::fixed(Picker::halfblocks()), ..Setup::default() };

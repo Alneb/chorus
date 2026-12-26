@@ -90,7 +90,7 @@ async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Res
     // half-blocks fallback on `auto` is said once, with the reason (never silently).
     let art = art::detect(config.art);
     problems.extend(art.fallback_notice());
-    let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
+    let (session, streams) = session::start(&account, &Options { audio, connect, data_dir, music_dir: None }).await?;
     #[cfg(feature = "media-keys")]
     let media = {
         use chorus_client_core::media_keys::{App, MediaKeys, Request};

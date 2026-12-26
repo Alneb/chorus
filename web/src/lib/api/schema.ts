@@ -3617,6 +3617,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/own-songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tracks for songs a device has as files and the library may not have, so that they queue and count as plays like any
+         *     song. A song that is here is the library's own; the others only that device plays, and no list shows them.
+         */
+        post: operations["own_songs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlist-folders": {
         parameters: {
             query?: never;
@@ -8452,6 +8472,31 @@ export interface components {
             state: components["schemas"]["DeliveryState"];
             user: string;
         };
+        /** @description A file, as its tags name it. The file itself stays where it is. */
+        OwnSong: {
+            album?: string;
+            album_artist?: string;
+            artist: string;
+            /** Format: int32 */
+            disc?: number | null;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: int32 */
+            number?: number | null;
+            title: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description The songs' tracks, in the order asked. The server's ids; [`OwnSong::track`] leads to the same track. */
+        OwnSongTracks: {
+            /** @description `null` for a song without a title or an artist. */
+            tracks: (components["schemas"]["TrackDto"] | null)[];
+        };
+        /** @description `POST /api/own-songs`. */
+        OwnSongs: {
+            /** @description At most 100. */
+            songs: components["schemas"]["OwnSong"][];
+        };
         Page_AlbumDto: {
             items: {
                 /** @description The credit as it reads ("Metric feat. Brie Larson"). */
@@ -12007,6 +12052,9 @@ export type SchemaOpState = components['schemas']['OpState'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOtherVersion = components['schemas']['OtherVersion'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
+export type SchemaOwnSong = components['schemas']['OwnSong'];
+export type SchemaOwnSongTracks = components['schemas']['OwnSongTracks'];
+export type SchemaOwnSongs = components['schemas']['OwnSongs'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
@@ -21815,6 +21863,54 @@ export interface operations {
             };
             /** @description changed since, taken back already, a running scan, or a read-only library */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    own_songs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnSongs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnSongTracks"];
+                };
+            };
+            /** @description over 100 songs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
