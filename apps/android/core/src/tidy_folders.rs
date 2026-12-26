@@ -71,13 +71,14 @@ async fn folder_at(
 ) -> Result<Option<PlaylistFolderUid>, Trouble> {
     let mut at = None;
     for name in path {
-        at = Some(match all.iter().find(|f| f.parent == at && f.name == *name) {
-            Some(there) => there.id,
-            None => {
-                let made = live.session.client.api().create_folder(name, at).await.map_err(Trouble::of)?;
-                all.push(made);
-                all[all.len() - 1].id
-            }
+        let there = all.iter().find(|f| f.parent == at && f.name == *name).map(|f| f.id);
+        at = Some(if let Some(id) = there {
+            id
+        } else {
+            let made = live.session.client.api().create_folder(name, at).await.map_err(Trouble::of)?;
+            let id = made.id;
+            all.push(made);
+            id
         });
     }
     Ok(at)
