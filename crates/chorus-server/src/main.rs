@@ -400,6 +400,7 @@ async fn serve(
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     let (uploads, bandcamp) = chorus_server::bandcamp::taking_in(store, &scans, sealer(&key_file)?, db)?;
     let api = Arc::new(ApiState {
+        ahead: chorus_api::ahead::Ahead::default(),
         bandcamp,
         store: store.clone(),
         search,

@@ -12,6 +12,7 @@
 //!   asking ([`super::discover::identify`]).
 
 mod about;
+mod ahead;
 mod artist;
 mod best;
 mod bought;

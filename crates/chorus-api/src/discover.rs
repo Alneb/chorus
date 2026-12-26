@@ -21,10 +21,10 @@ use chorus_domain::time::UnixMs;
 use chorus_services::discover::cookies::{CookieError, MOST_BYTES};
 use chorus_services::discover::cover::{Picture, fetch_found, found_path, open_found};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
-use chorus_services::discover::once::once;
+use chorus_services::discover::once::{Once, once};
 use chorus_services::discover::{
-    Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
-    SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, Wait, set_hold,
+    Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderOutcome, ProviderState,
+    ProvidersReport, RemoteHit, SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, Wait, set_hold,
 };
 use chorus_services::model::RowSource;
 use chorus_services::playback::{self, http::Keep};
@@ -90,7 +90,7 @@ pub(crate) fn looks_up(headers: &HeaderMap) -> bool {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = DiscoverSearch), (status = 400, body = ErrorBody)))]
 pub async fn search(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<DiscoverQuery>,
 ) -> Result<Json<DiscoverSearch>, ApiError> {
@@ -100,13 +100,22 @@ pub async fn search(
     let limit = q.limit.unwrap_or(20);
     let answer = state.discover.search(&q.q, kinds, limit, wait).await.map_err(service_err)?;
     let now = UnixMs(crate::now_ms());
-    Ok(Json(search_dto(answer, &state.key, now)))
+    let SearchAnswer { query, hits, providers } = answer;
+    let shown = once(&query, hits);
+    crate::ahead::of_search(&state, auth.principal.user().id, shown.iter().map(|o| &o.hit));
+    Ok(Json(search_dto(query, &shown, providers, &state.key, now)))
 }
 
-fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
+fn search_dto(
+    query: String,
+    shown: &[Once],
+    providers: Vec<ProviderOutcome>,
+    key: &ServerKey,
+    now: UnixMs,
+) -> DiscoverSearch {
     DiscoverSearch {
-        query: a.query.clone(),
-        hits: once(&a.query, a.hits)
+        query,
+        hits: shown
             .iter()
             .map(|o| {
                 let also = o.also.iter().map(|h| {
@@ -116,8 +125,7 @@ fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
                 RemoteHitDto { also: also.collect(), ..hit_dto(&o.hit, key, now) }
             })
             .collect(),
-        providers: a
-            .providers
+        providers: providers
             .into_iter()
             .map(|p| {
                 let hits = u32::try_from(p.hits).unwrap_or(u32::MAX);

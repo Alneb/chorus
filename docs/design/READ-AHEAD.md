@@ -58,6 +58,22 @@ file. Songs that an app looks up itself have the server's stream as the spare
 ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)). When the server answers 502 or 503 for such a song, the app asks YouTube once more
 by itself.
 
+## Pages before they are opened
+
+The server loads the pages somebody is likely to open next while they read, so that every app opens them at once
+(`crates/chorus-api/src/ahead.rs`, `crates/chorus-services/src/whole/ahead.rs`):
+
+| Shown | Loaded ahead |
+|---|---|
+| A search of the services | the first artist with their best known songs, and the first 3 albums |
+| An artist's page | the first 3 albums that aren't here |
+
+- It starts 1.2 s after the answer, and only what a person looked at last is loaded. **Why:** a search is sent while
+  somebody still types, and each page is a question to a service.
+- The answers stay in the server's memory: pages for 6 hours, searches for 10 minutes. Nothing new is written down.
+- These are questions nobody waits for ([DISCOVERY](DISCOVERY.md) §4). None is asked while YouTube refuses the server,
+  or once half of what an hour has for such questions was used: the rest is for downloads and next songs.
+
 ## Constants
 
 | Constant | Value |

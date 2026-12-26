@@ -26,6 +26,7 @@ pub fn state(db: Store, dir: &Path) -> ApiState {
         scans,
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(db.clone()),
+        ahead: crate::ahead::Ahead::default(),
         store: db,
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
