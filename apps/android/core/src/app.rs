@@ -478,7 +478,9 @@ impl Chorus {
         let live = self.live()?;
         let ops = steer::arranged(&live.snapshots.borrow().queue, what, beside, after, &around);
         let says = ops.is_empty().then(|| steer::NO_PLACE.to_owned());
-        ops.into_iter().for_each(|op| self.edit(op));
+        for op in ops {
+            self.edit(op);
+        }
         says
     }
 

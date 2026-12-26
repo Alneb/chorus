@@ -9,8 +9,8 @@ use chorus_client_core::gate::Gate;
 use chorus_client_core::login::{self, LoginError, LoginPage, Offers, Prompt, Server, Way};
 use chorus_client_core::session::Account;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 
 use crate::Shared;
 use crate::gate::AtGate;
@@ -127,12 +127,12 @@ pub async fn log_in(
     name: Option<String>,
     admin: bool,
     prompts: Channel<Shown>,
-    at: State<'_, AtGate>,
-    shared: State<'_, Arc<Shared>>,
+    app: AppHandle,
 ) -> Result<(), String> {
+    let shared = app.state::<Arc<Shared>>();
     let gate = Gate::typed(gate.as_deref()).map_err(|e| e.to_string())?;
     let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(device_name);
-    let way = way.way(at.page().await);
+    let way = way.way(app.state::<AtGate>().page().await);
     let path = shared.credentials();
     let fresh = path.with_extension("new.json");
     let _ = std::fs::remove_file(&fresh);
