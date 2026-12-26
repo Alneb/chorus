@@ -252,21 +252,39 @@ fn main_artist(t: &Track) -> String {
 
 /// Songs of the library that play from the person's own files now. Shared by what reads the folder and the player.
 #[derive(Debug, Clone, Default)]
-pub struct OwnSongs(Arc<RwLock<HashMap<TrackUid, PathBuf>>>);
+pub struct OwnSongs(Arc<RwLock<Playing>>);
+
+#[derive(Debug, Default)]
+struct Playing {
+    /// By every id a song has.
+    files: HashMap<TrackUid, PathBuf>,
+    /// Each song once, by the id its lists have.
+    listed: HashSet<TrackUid>,
+}
 
 impl OwnSongs {
-    fn put(&self, songs: HashMap<TrackUid, PathBuf>) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = songs;
+    /// `true`: other songs than before.
+    fn put(&self, now: Playing) -> bool {
+        let mut playing = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let is_other = playing.listed != now.listed;
+        *playing = now;
+        is_other
     }
 
     /// The file that plays `track`, while it is there.
     pub fn file(&self, track: TrackUid) -> Option<PathBuf> {
-        let at = self.0.read().unwrap_or_else(PoisonError::into_inner).get(&track).cloned();
+        let at = self.0.read().unwrap_or_else(PoisonError::into_inner).files.get(&track).cloned();
         at.filter(|at| at.is_file())
     }
 
+    /// By every id they have: a queue may name them by any.
+    pub fn ids(&self) -> HashSet<TrackUid> {
+        self.0.read().unwrap_or_else(PoisonError::into_inner).files.keys().copied().collect()
+    }
+
+    /// Each of them once.
     pub fn tracks(&self) -> HashSet<TrackUid> {
-        self.0.read().unwrap_or_else(PoisonError::into_inner).keys().copied().collect()
+        self.0.read().unwrap_or_else(PoisonError::into_inner).listed.clone()
     }
 }
 
@@ -522,15 +540,15 @@ impl Parts {
         }
         songs.extend(known.clone());
         let counts = (of_library.len(), strange.songs.len(), nameless);
+        let listed = known.keys().copied().chain(strange.songs.iter().map(|t| t.id)).collect();
         others.send_replace(strange);
-        let other = self.songs.tracks() != songs.keys().copied().collect();
-        self.songs.put(songs);
+        let is_other = self.songs.put(Playing { files: songs, listed });
         view.send_if_modified(|v| {
             let other = (v.known, v.others, v.nameless) != counts;
             (v.known, v.others, v.nameless) = counts;
             other
         });
-        if other {
+        if is_other {
             self.offline.retry();
         }
     }

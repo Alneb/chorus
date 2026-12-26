@@ -136,6 +136,8 @@ async fn a_song_of_ones_own_folder_needs_no_server_even_the_first_time() {
     let outbox = chorus_client_core::outbox::Outbox::new(session.client.reads().clone());
     assert_eq!(outbox.refused().await.unwrap(), []);
     assert_eq!(session.own_files.others()[0].id, song.id, "it stays the song it was");
+    let here = session.offline.view().borrow().here.clone();
+    assert!(session.own_files.others().iter().all(|t| here.contains(&t.id)) && here.len() == 1, "one line: {here:?}");
     until(&streams.snapshots, "it still stands in the queue", |s| s.queue.current_track() == Some(song.id)).await;
     session.shutdown().await;
 }

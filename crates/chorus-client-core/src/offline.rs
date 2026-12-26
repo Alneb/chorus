@@ -480,7 +480,7 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
 
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         let (mirror, server) = (self.mirror.clone(), self.server.clone());
-        let (on_disc, own) = (self.in_drive.tracks(), self.own.tracks());
+        let (on_disc, own) = (self.in_drive.tracks(), self.own.ids());
         Box::pin(async move {
             server.kept_while_away().await?;
             let files = mirror.offline_files().await.unwrap_or_else(|e| {
