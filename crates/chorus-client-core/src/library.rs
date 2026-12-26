@@ -24,7 +24,7 @@ use chorus_wire::playlists::FolderDto;
 use serde::de::DeserializeOwned;
 
 use crate::cover::Of;
-use crate::format::{artists_of, credit, credited, sort_key};
+use crate::format::{self, credit, credited, sort_key};
 use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
 use crate::sorting::sorts_as;
@@ -257,7 +257,7 @@ impl Library {
             recording: t.recording,
             title: t.title.clone(),
             credit: t.artist.clone(),
-            by: artists_of(t),
+            by: format::artists_of(t),
             album: self.by_edition.get(&t.album_id).copied(),
             album_title: t.album.clone(),
             number: t.number.map(|n| n.to_string()),
