@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schemas } from "./api/client";
-import { areaName, areaNames, named, playsOf, sizes, under, whole, yearsOf, zoomed } from "./tasteMap.ts";
+import { areaName, areaNames, land, named, nameOf, playsOf, sizes, under, whole, yearsOf, zoomed } from "./tasteMap.ts";
 
 const place = (name: string, radius: number, years: [number, number][], x = 0, y = 0): Schemas["MapPlace"] => ({
   artist: { mbid: name, name, id: null, picture_url: null }, x, y, radius, area: 0, years: years.map(([year, plays]) => ({ year, plays })),
@@ -35,21 +35,27 @@ void test("a finger finds the nearest, and nothing far away", () => {
   assert.equal(under(circles, { x: 1.9, y: 5 }, 0.4), undefined);
 });
 
-void test("names that would lie on another are left out, the first keep theirs", () => {
+void test("names that would lie on another or on a circle are left out, the first keep theirs", () => {
   const view = { x: -10, y: -10, w: 20, h: 20 };
-  const names = [{ x: 0, y: 0, r: 0.5, name: "The first" }, { x: 0.3, y: 0, r: 0.5, name: "Its neighbour" }, { x: 5, y: 5, r: 0.5, name: "Far" }, { x: 50, y: 0, r: 1, name: "Outside" }];
-  assert.deepEqual([...named(names, view, 0.05).keys()], [0, 2]);
-  const x = named([{ x: 9.9, y: 0, r: 0.5, name: "At the edge" }], view, 0.05).get(0)?.x ?? 0;
+  const who = [{ x: 0, y: 0, r: 0.5, name: "The first" }, { x: 0.3, y: 0, r: 0.5, name: "Its neighbour" }, { x: 0, y: 0.1, r: 0.5, name: "One too many" }, { x: 5, y: 5, r: 0.5, name: "Far" }, { x: 50, y: 0, r: 1, name: "Outside" }];
+  const names = who.map((w) => nameOf(w, 0.05));
+  const said = named(names, [], view, 0.05);
+  assert.deepEqual([...said.keys()], [0, 1, 3]);
+  assert.ok((said.get(0)?.y ?? 0) > 0 && (said.get(1)?.y ?? 0) < 0, "under it, and over it where that is taken");
+  assert.equal(named(names, [{ x: 5, y: 6, r: 1 }, { x: 5, y: 4, r: 1 }], view, 0.05).has(3), false, "another artist is there");
+  const x = named([nameOf({ x: 9.9, y: 0, r: 0.5, name: "At the edge" }, 0.05)], [], view, 0.05).get(0)?.x ?? 0;
   assert.ok(x < 9 && x > 7, "moved in");
-  const areas = ["Heavy metal", "Power metal"].map((name) => ({ x: 0, y: 0, r: 0, name, size: 16 }));
-  const [one, two] = [...named(areas, view, 0.05).values()];
-  assert.ok(one !== undefined && two !== undefined && Math.abs(one.y - two.y) >= 1, "an area's name finds room above or below");
 });
 
 void test("an area's name stands among most of its artists, and one of two artists has none", () => {
   const places = [0, 1, 2, 90].map((x) => place(String(x), 1, [], x, x)).concat({ ...place("Alone", 1, []), area: 1 });
-  const [first, ...others] = areaNames(places, [{ genre: "dub", artists: [] }, { genre: null, artists: ["Alone"] }]);
-  assert.deepEqual([first?.name, first?.x, others.length], ["Dub", 2, 0]);
+  const [first, ...others] = areaNames(places, [{ genre: "dub", artists: [] }, { genre: null, artists: ["Alone"] }], 0.05);
+  assert.deepEqual([first?.name, first?.at[0]?.x, others.length], ["Dub", 2, 0]);
+});
+
+void test("an area is one land, and who is far from it an island", () => {
+  assert.equal(land([]), "");
+  assert.equal(land([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 0 }, { x: 90, y: 0 }]), "M0.00 0.00h.01M0.00 0.00L4.00 0.00M0.00 0.00L2.00 0.00M4.00 0.00h.01M4.00 0.00L2.00 0.00M2.00 0.00h.01M90.00 0.00h.01");
 });
 
 void test("an area is called by its genre, else by its artists", () => {
