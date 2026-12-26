@@ -29,6 +29,7 @@ from .protocol import (
     Search,
     Version,
     Watch,
+    TryCookies,
 )
 
 LOG = options.WarningLog()
@@ -424,6 +425,16 @@ def resolve(r: Resolve) -> dict[str, Any]:
     }
 
 
+def try_cookies(r: TryCookies) -> dict[str, Any]:
+    """Asked as the uploaded account alone; ``account.py`` counts the use and marks cookies YouTube refuses."""
+    try:
+        return {"works": bool(ACCOUNT.ask(f"https://www.youtube.com/watch?v={r.video_id}"))}
+    except ProtocolError:
+        raise
+    except Exception:  # noqa: BLE001 - counted with its reason beside the cookies
+        return {"works": False}
+
+
 def _item_url(r: ResolveItem) -> str:
     if r.provider == "soundcloud":
         return f"https://api.soundcloud.com/tracks/{r.item}"
@@ -548,6 +559,8 @@ def handle(req: Request) -> dict[str, Any]:
             return search(req)
         if isinstance(req, Resolve):
             return resolve(req)
+        if isinstance(req, TryCookies):
+            return try_cookies(req)
         if isinstance(req, ResolveItem):
             return resolve_item(req)
         if isinstance(req, Album):

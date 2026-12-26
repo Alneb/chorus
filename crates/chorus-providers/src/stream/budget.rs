@@ -30,6 +30,11 @@ use crate::extract::cookies::CookieFolder;
 /// Calls a second in the long run, and how many may come at once.
 pub const STEADY: f64 = 1.0;
 pub const BURST: f64 = 5.0;
+/// Searches and pages somebody waits for come at [`STEADY`] up to this many calls of people an hour, then at
+/// [`SLOWED`]: that many are a script's, and YouTube refuses the server for everybody (2026-12-26: 1,750 in 35 minutes).
+/// Plays aren't slowed.
+pub const MANY: u32 = 400;
+pub const SLOWED: f64 = 0.1;
 /// Calls an hour that chorus makes by itself.
 pub const BY_ITSELF: u32 = 12;
 /// Calls an hour nobody waits for, those included: downloads and next songs.
@@ -309,12 +314,14 @@ impl State {
         let (tokens, at) = self.tokens.unwrap_or((BURST, now));
         #[expect(clippy::cast_precision_loss, reason = "a few seconds in milliseconds")]
         let since = now.0.saturating_sub(at.0).max(0) as f64 / 1000.0;
-        let tokens = (tokens + since * STEADY).min(BURST);
+        let slowed = what == What::Look && self.sum(now, HOUR).person >= MANY;
+        let steady = if slowed { SLOWED } else { STEADY };
+        let tokens = (tokens + since * steady).min(BURST);
         // A person always finds one left.
         let need = if who == Who::Person { 1.0 } else { 2.0 };
         if tokens < need {
             self.tokens = Some((tokens, now));
-            return Says::Wait(Duration::from_secs_f64((need - tokens) / STEADY));
+            return Says::Wait(Duration::from_secs_f64((need - tokens) / steady));
         }
         self.tokens = Some((tokens - 1.0, now));
         let step = now.0.div_euclid(STEP_MS);
@@ -638,6 +645,20 @@ mod tests {
             assert_eq!(s.ask(at(0), Who::Person, What::Look, Session::Stranger), Says::Go);
         }
         assert!(matches!(s.ask(at(0), Who::Person, What::Look, Session::Stranger), Says::Wait(_)));
+    }
+
+    #[test]
+    fn a_script_is_slowed_and_a_play_is_not() {
+        let mut s = State::default();
+        let step = at(0).0.div_euclid(STEP_MS);
+        s.steps.insert(step, Step { person: MANY, ..Step::default() });
+        s.tokens = Some((0.0, at(0)));
+        let wait = |says| match says {
+            Says::Wait(w) => w.as_secs(),
+            _ => 0,
+        };
+        assert_eq!(wait(s.clone().ask(at(0), Who::Person, What::Look, Session::Stranger)), 10);
+        assert_eq!(wait(s.ask(at(0), Who::Person, What::Play, Session::Stranger)), 1);
     }
 
     #[test]

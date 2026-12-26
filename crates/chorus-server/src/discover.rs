@@ -623,6 +623,7 @@ pub fn background(
         looking_up_playlist_songs(store.clone(), discover.clone(), art.clone(), key.clone()),
         crate::smart::filling(store.clone()),
         learning_lengths(store.clone(), discover.clone()),
+        keeping_cookies(discover.clone()),
         replacing_uploads(store, discover.clone(), art.clone(), key.clone()),
         looking_up_listens(api.scrobbles.clone(), discover, art, key),
     ];
@@ -630,6 +631,17 @@ pub fn background(
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
     sweeps.extend(crate::suggesting::for_people(api, sealer, outside));
     Ok(sweeps)
+}
+
+/// YouTube ends cookies nobody uses.
+fn keeping_cookies(discover: Discover) -> Job {
+    Job::new("youtube cookies", Duration::from_secs(3600), move || {
+        let discover = discover.clone();
+        async move {
+            discover.keep_youtube_cookies(chorus_services::scrobble::now()).await;
+            Ok(false)
+        }
+    })
 }
 
 /// How many playlist songs one pass looks up, the pause between two, how often a pass runs, and

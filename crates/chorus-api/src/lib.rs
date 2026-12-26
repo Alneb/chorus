@@ -11,6 +11,7 @@
 //! depends on its deployment mode ([`mode`]).
 
 pub mod accounts;
+pub mod ahead;
 mod alerts;
 mod apps;
 mod bandcamp;
@@ -148,6 +149,8 @@ pub struct ApiState {
     pub bandcamp: chorus_services::bandcamp::Purchases,
     /// What the server does by itself, and how each job last went.
     pub background: chorus_services::background::Background,
+    /// Pages loaded before somebody opens them.
+    pub ahead: ahead::Ahead,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.

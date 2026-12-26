@@ -636,3 +636,22 @@ async fn a_saved_albums_songs_are_known_by_the_whole_list() {
         assert!(s.store.recording_of_stream(&stream).await.unwrap().is_some(), "{id}");
     }
 }
+
+/// What a search or an artist's page shows first is there before it is opened, and only of the last one looked at.
+#[tokio::test]
+async fn an_album_found_is_loaded_before_it_is_opened() {
+    let w = World::new(false).await;
+    let page = AlbumRef::parse(ProviderId::YtMusic, "MPREb_untrue01").unwrap();
+    let loaded = async |secs: u64| {
+        for _ in 0..secs * 10 {
+            if w.state.discover.has_album(&page) {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        false
+    };
+    w.call("GET", "/api/discover/search?q=untrue", None).await;
+    assert!(!w.state.discover.has_album(&page), "whoever still types isn't searching yet");
+    assert!(loaded(20).await);
+}

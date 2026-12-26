@@ -18,7 +18,7 @@ from unittest import mock
 
 from chorus_extract import __main__ as loop
 from chorus_extract import account, handlers, items, options
-from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, parse
+from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, TryCookies, parse
 
 
 class Parse(unittest.TestCase):
@@ -482,6 +482,18 @@ class WithCookies(unittest.TestCase):
         self.upload()
         self.account = [{"url": "a"}]
         self.assertEqual(self.play(), ({"url": "a"}, ["account"]), "another upload is tried at once")
+
+    def test_a_try_names_one_video(self):
+        self.assertEqual(parse({"id": 1, "kind": "try_cookies", "video_id": "4IJI6soiQhI"}), (1, TryCookies("4IJI6soiQhI")))
+
+    def test_an_upload_is_tried_as_the_account_alone(self):
+        upload = self.upload()
+        self.account = [{"url": "a"}, "signed out"]
+        ask = TryCookies("4IJI6soiQhI")
+        self.assertEqual(handlers.try_cookies(ask), {"works": True})
+        self.assertEqual(handlers.try_cookies(ask), {"works": False})
+        self.assertEqual(handlers.try_cookies(ask), {"works": False}, "nobody is asked any more")
+        self.assertEqual((self.asked, self.uses(upload)["used"]), (["account", "account"], 2))
 
     def uses(self, upload):
         return json.loads((self.folder / f"{upload}.uses").read_text())

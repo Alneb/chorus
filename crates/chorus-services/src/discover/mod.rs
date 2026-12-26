@@ -300,6 +300,11 @@ impl Discover {
         Ok(StreamAudio { audio, keep: self.inner.kept.get().cloned() })
     }
 
+    /// Whether [`Discover::album`] answers without asking the provider.
+    pub fn has_album(&self, at: &AlbumRef) -> bool {
+        self.inner.albums.get(at).is_some()
+    }
+
     /// A provider's album with all its tracks.
     pub async fn album(&self, at: &AlbumRef) -> Result<RemoteAlbum, StreamError> {
         if let Some(known) = self.inner.albums.get(at) {

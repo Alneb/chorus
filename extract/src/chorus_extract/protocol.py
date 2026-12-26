@@ -92,6 +92,13 @@ class Resolve:
 
 
 @dataclass(frozen=True)
+class TryCookies:
+    """Whether YouTube accepts the cookies uploaded just now, asked of one video."""
+
+    video_id: str
+
+
+@dataclass(frozen=True)
 class ResolveItem:
     """A SoundCloud track id or a Bandcamp track page, through yt-dlp."""
 
@@ -132,7 +139,7 @@ class Ping:
     """The workers' load (``__main__.Load``), answered on the reader thread."""
 
 
-Request = Union[Search, Resolve, ResolveItem, Album, Artist, Watch, Health, Version, Ping]
+Request = Union[Search, Resolve, TryCookies, ResolveItem, Album, Artist, Watch, Health, Version, Ping]
 
 # The longest ``deadline_ms`` taken (chorusd's longest deadline is 15 s).
 MAX_DEADLINE_MS = 10 * 60 * 1000
@@ -208,6 +215,8 @@ def parse(obj: object) -> tuple[int, Request]:
             if not isinstance(cookies, bool):
                 raise ProtocolError("bad_request", "`cookies` must be true or false")
             return rid, Resolve(provider, _id(obj, "video_id", VIDEO_ID), cookies)
+        if kind == "try_cookies":
+            return rid, TryCookies(_id(obj, "video_id", VIDEO_ID))
         if kind == "resolve_item":
             provider = _provider(obj)
             if provider not in ITEM_SHAPES:

@@ -65,7 +65,7 @@ The rules are pure code in `chorus-domain/src/radio.rs`. For every artist around
 | What | Effect |
 |---|---|
 | Nearness to the last few artists, and to the start | Shared listeners decide who is near. So does a band's family: its people, and the other bands they play in. The start counts more at first and less with *How far it goes*. One who stands far from the start leads on less, so a step aside doesn't become the whole way |
-| Genres in common | A family in common ("ska punk", "punk rock") lifts; nothing in common stops. Wide words such as "rock" join nobody |
+| Genres in common | A family in common ("ska punk", "punk rock") with the start lifts; the further it goes, the more one in common with the artist before counts instead. Nothing in common with either nearly stops. Wide words such as "rock" join nobody |
 | Language | Another one than the start's counts less, by the control |
 | What it learned of the artist and their genres | Half as likely at worst, twice at best, see below |
 
@@ -134,8 +134,9 @@ Without an `item`, the radio starts from what the listener likes (`radio/taste.r
 
 1. The 120 strongest favourites are taken, as for [suggested artists](DISCOVERY.md#similar-taste), those of them the library has.
 2. They are put in sides: a favourite near a stronger one on the map is of its side. Without the map each is a side.
-3. Eight are drawn, one of each side before a second of any. Stronger ones come more often, and every start draws anew.
-4. The radio goes around those eight, with controls of its own: 90 for new music, 60 for how far it goes, any language.
+3. One is drawn: a side first, then somebody of it. Stronger ones come more often, and every start draws anew.
+   It was eight until 26 December 2026. Songs near eight unlike artists have nothing to do with each other: it sounded random.
+4. The radio starts there and goes from song to song, with controls of its own: 90 for new music, 60 for how far it goes, any language.
 
 The controls of other radios stay as they were. Somebody without a taste yet is told to play or love a few songs first
 (409). An app older than this can't show such a radio's name and controls; its queue plays all the same.

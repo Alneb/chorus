@@ -23,6 +23,8 @@ const UPLOADED: &str = "uploaded.txt";
 const PART: &str = "uploaded.part";
 /// The lines kept are the ones of these sites.
 const SITES: [&str; 2] = ["youtube.com", "google.com"];
+/// Pages somebody has open in the browser they use every day, not in a window opened for this alone.
+const EVERYDAY: [&str; 6] = ["mail", "meet", "chat", "calendar", "docs", "drive"];
 
 /// Why cookies weren't kept. The texts say nothing of the content.
 #[derive(Debug, thiserror::Error)]
@@ -41,6 +43,8 @@ pub struct Uploaded {
     pub at: UnixMs,
     /// `false` once YouTube signed them out.
     pub accepted: bool,
+    /// They come from a browser in daily use, which renews its own and so ends these.
+    pub everyday: bool,
     pub uses: Uses,
 }
 
@@ -90,6 +94,9 @@ impl CookieFolder {
         // What was kept of the ones before.
         let now = self.stamp().map(stamp_name);
         self.sweep(now.as_deref())?;
+        if let Some(upload) = now.filter(|_| of_everyday(lines.expose())) {
+            std::fs::write(self.0.join(format!("{upload}.everyday")), "")?;
+        }
         Ok(())
     }
 
@@ -106,7 +113,12 @@ impl CookieFolder {
         let ms = stamp.duration_since(UNIX_EPOCH).ok()?.as_millis();
         let of = |what: &str| self.0.join(format!("{}.{what}", stamp_name(stamp)));
         let uses = std::fs::read(of("uses")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Some(Uploaded { at: UnixMs(i64::try_from(ms).ok()?), accepted: !of("refused").exists(), uses })
+        Some(Uploaded {
+            at: UnixMs(i64::try_from(ms).ok()?),
+            accepted: !of("refused").exists(),
+            everyday: of("everyday").exists(),
+            uses,
+        })
     }
 
     /// Whether YouTube can be asked with them.
@@ -190,6 +202,14 @@ fn sites_lines(text: &str) -> Option<String> {
         out.push('\n');
     }
     (out.len() > before).then_some(out)
+}
+
+/// Whether the lines have cookies of Google's other pages ([`EVERYDAY`]).
+fn of_everyday(lines: &str) -> bool {
+    lines.lines().filter_map(|l| l.split('\t').next()).any(|domain| {
+        let host = domain.trim_start_matches('.').to_ascii_lowercase();
+        host.strip_suffix(".google.com").is_some_and(|page| EVERYDAY.contains(&page))
+    })
 }
 
 fn of_our_sites(domain: &str) -> bool {
@@ -277,6 +297,11 @@ mod tests {
         assert!(at.usable(), "a new upload is tried");
         assert_eq!(at.state().unwrap().uses, Uses::default(), "and counted anew");
         assert_eq!(names(&at), [UPLOADED]);
+        assert!(!at.state().unwrap().everyday);
+
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        at.put(&secret(&format!("{EXPORT}mail.google.com\tFALSE\t/\tTRUE\t0\tOSID\tmade-up\n"))).unwrap();
+        assert!(at.state().unwrap().everyday, "a browser with the mail open");
     }
 
     #[test]

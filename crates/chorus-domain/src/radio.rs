@@ -106,7 +106,7 @@ crate::wire_enum! {
         Genre = "genre",
         /// The queue that ended.
         Queue = "queue",
-        /// The whole taste of who listens: artists from its different sides.
+        /// The whole taste of who listens: one favourite, another each time.
         Taste = "taste",
     }
 }
@@ -663,10 +663,14 @@ impl Radio<'_> {
         trail.iter().zip(says).map(|(n, s)| n * s).sum::<f64>() / says.iter().take(trail.len()).sum::<f64>().max(0.1)
     }
 
-    /// How the artist's genres and languages go with the start's.
-    fn of_a_kind(&self, it: &Around, w: f64, open: f64) -> f64 {
-        let from = self.world.start.iter().filter_map(|s| self.world.artists.get(*s));
+    /// How the artist's genres go with those of the start, or of who played last: a radio that goes far may leave the
+    /// start's behind, but each song goes with the one before it. And their languages with the start's.
+    fn of_a_kind(&self, walk: &Walk, it: &Around, w: f64, open: f64) -> f64 {
+        let of = |s: &usize| self.world.artists.get(*s);
+        let from = self.world.start.iter().filter_map(of);
         let fit = from.clone().map(|s| fits(s, it)).fold(0.0, f64::max);
+        let before = walk.trail.last().and_then(of).map_or(0.0, |s| fits(s, it));
+        let fit = fit.max(w * before);
         let heard = it.genres.iter().any(|g| self.heard.contains(g.as_str()));
         let mut e = if fit > 0.0 && (fit - 0.75).abs() < 1e-9 {
             // A hint opens up as the radio goes on.
@@ -676,7 +680,7 @@ impl Radio<'_> {
         } else if heard {
             0.75
         } else {
-            0.8_f64.mul_add(w, 0.15)
+            0.15
         };
         if from.clone().all(|s| is_metal(s) != is_metal(it)) {
             e *= 0.6_f64.mul_add(w, 0.3);
@@ -706,7 +710,7 @@ impl Radio<'_> {
         if e <= 0.02 {
             return 0.0;
         }
-        e *= self.of_a_kind(it, w, open);
+        e *= self.of_a_kind(walk, it, w, open);
         let genre = |by_hand: bool| {
             let leans =
                 || it.genres.iter().filter_map(|g| self.genres.get(g)).filter(|g| g.by_hand == by_hand).map(|g| g.lean);

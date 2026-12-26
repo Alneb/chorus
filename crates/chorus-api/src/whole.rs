@@ -201,6 +201,7 @@ pub async fn artist(
         None => whole.artist(&page(&p.at)?).await,
     };
     let found = found.map_err(service_err)?;
+    crate::ahead::of_artist(&state, auth.principal.user().id, &found.albums);
     Ok(Json(artist_dto(&state, &Urls::for_principal(&auth.principal), found)))
 }
 

@@ -11651,6 +11651,8 @@ export interface components {
         YoutubeCookies: {
             /** @description `false`: YouTube no longer accepts them, and they aren't used. */
             accepted: boolean;
+            /** @description They come from a browser in daily use, whose session renews itself: YouTube soon refuses the uploaded copy. */
+            everyday?: boolean;
             /**
              * Format: int32
              * @description Of those, how many failed.

@@ -199,6 +199,13 @@ the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
   written beside it and renamed. All its workers share one session and take turns. **Why:** two sessions with a copy each
   would make each other's cookies invalid. The sidecar looks at the upload for every song, so a new one or a removal needs
   no restart.
+- **Tried at once.** An upload is tried with one song, as the account alone, and the page says how it went. The upload is kept
+  either way. **Why:** on the owner's server the first song that needed the cookies came 19 hours after the upload, and by
+  then YouTube had ended them (2026-12-26).
+- **Kept in use.** YouTube renews cookies only as they are used. Unused for six hours, they are used for one song, and what
+  YouTube renewed is kept as after any other use. At most four requests a day; cookies it signed out are left alone.
+- **From a private window.** A browser in use renews its cookies every few minutes, and YouTube then refuses the copy.
+  An upload with cookies of Google's mail, calendar or documents comes from such a browser: the page says so (`everyday`).
 - **An end.** When YouTube signs the account out, the cookies aren't used again, and the Server page says so.
 - **A secret.** No answer, error or log line has any of the content.
 

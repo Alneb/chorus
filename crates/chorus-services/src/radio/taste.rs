@@ -1,5 +1,5 @@
-//! A radio that needs nothing to start from (docs/design/RADIO.md): it begins around favourites from the different sides
-//! of the user's taste, and its controls ask for new music.
+//! A radio that needs nothing to start from (docs/design/RADIO.md): it begins at one favourite, from another side of the
+//! user's taste each time, and its controls ask for new music.
 
 use std::collections::{HashMap, HashSet};
 
@@ -18,8 +18,9 @@ use crate::library::fresh_seed;
 use crate::playlists::Finder;
 use crate::recommend::{Recommend, SEEDS};
 
-/// Artists it begins around. With more, no two songs in a row have much to do with each other.
-const CORNERS: usize = 8;
+/// Artists it begins around. With more, no two songs in a row have much to do with each other: with eight it was "just
+/// very random songs" (owner, 2026-12-26). From one it is a way, each song near the last.
+const CORNERS: usize = 1;
 /// What it is called wherever a radio's start is named.
 const NAME: &str = "Something new";
 
@@ -47,7 +48,7 @@ impl Radio<'_> {
         self.set_up(user, of, controls, (start, here, first), with.now).await.map(Some)
     }
 
-    /// Favourites that are in the library, from the different sides of the user's taste.
+    /// A favourite that is in the library, from any side of the user's taste.
     async fn corners(&self, map: Option<&Map>, user: UserId, seed: u64, now: UnixMs) -> Result<Vec<RadioArtist>> {
         let taste = Recommend { store: self.store }.artist_taste(user, now).await?;
         let mut liked = favourites(&taste, Mbid::uuid, SEEDS);

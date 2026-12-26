@@ -47,7 +47,7 @@
 
   async function put(file: File | string): Promise<void> {
     it = must(await api.PUT("/api/admin/extractor/cookies", { body: "", bodySerializer: () => file, headers: { "Content-Type": "text/plain" } }));
-    notices.say("Uploaded");
+    notices.say(tried(it.youtube_cookies));
   }
 
   async function remove(): Promise<void> {
@@ -57,6 +57,13 @@
   function cookies(c: Schemas["YoutubeCookies"] | null | undefined): string {
     if (c === null || c === undefined) return "none";
     return c.accepted ? `uploaded ${ago(c.uploaded_at)}` : "YouTube no longer accepts them";
+  }
+
+  /** What the server's try of them right after the upload says. */
+  function tried(c: Schemas["YoutubeCookies"] | null | undefined): string {
+    if (c?.accepted === false) return "YouTube doesn't accept these cookies. Export new ones from a private window.";
+    if ((c?.used ?? 0) === 0) return "Uploaded, but they couldn't be tried yet";
+    return (c?.failed ?? 0) === 0 ? "Uploaded: YouTube accepts them" : "Uploaded, but YouTube didn't play a song with them";
   }
 
   function uses(c: Schemas["YoutubeCookies"]): string {
@@ -89,7 +96,7 @@
         {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(hold(false)); }}>Allow updates</button>{/if}
       {/if}
       {#if it.extractor !== null && it.extractor !== undefined}
-        <p class="wide">YouTube cookies: {cookies(it.youtube_cookies)}{#if it.youtube_cookies !== null && it.youtube_cookies !== undefined}<small class="under">{uses(it.youtube_cookies)}</small>{/if}<small class="under">Used only when YouTube refuses chorus. Use a spare account: YouTube can restrict it.</small></p>
+        <p class="wide">YouTube cookies: {cookies(it.youtube_cookies)}{#if it.youtube_cookies !== null && it.youtube_cookies !== undefined}<small class="under">{uses(it.youtube_cookies)}</small>{#if it.youtube_cookies.everyday}<small class="under">They come from a browser you use every day, which renews its cookies: these stop working soon. Export them from a private window, and close it without signing out.</small>{/if}{/if}<small class="under">Used only when YouTube refuses chorus. Use a spare account: YouTube can restrict it.</small></p>
         <button type="button" class="quiet small" onclick={() => { picker?.click(); }}>Upload…</button>
         <button type="button" class="quiet small" aria-expanded={pasting} onclick={() => { pasting = !pasting; pasted = ""; }}>Paste…</button>
         <input type="file" accept=".txt,text/plain" hidden aria-label="YouTube cookies file" bind:this={picker} onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; notices.attempt(upload(file)); }} />
