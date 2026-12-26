@@ -350,7 +350,7 @@ impl Storm {
         self.note(format!(
             "{}: delete {id} {way:?} -> {:?}",
             self.phones[at].name,
-            done.as_ref().map_err(|e| e.to_string())
+            done.as_ref().map_err(ToString::to_string)
         ));
         for phone in &mut self.phones {
             phone.said.retain(|f, _| f.list() != Some(id));
@@ -413,7 +413,7 @@ impl Storm {
         self.faults().storm(&key, rate, seed);
         let skip = self.w.dice.below(8);
         let (mut held, go) = self.faults().hold(&key, skip);
-        let mut pass = tokio::spawn(async move { work.done(&app).await });
+        let mut pass = tokio::spawn(async move { Box::pin(work.done(&app)).await });
         let mut wrong = Vec::new();
         let met = tokio::select! {
             what = &mut held => what.ok(),
