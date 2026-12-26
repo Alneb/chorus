@@ -7,7 +7,8 @@
 //!
 //! Every op is idempotent on the server (a feeling, a star, a rating or an exclusion is *set*;
 //! playlists and their entries carry client-chosen ids, removing a gone entry is a no-op, and a
-//! move or a rename says where things end up), so resending after a lost answer is harmless.
+//! move or a rename says where things end up). And each carries an id of its own, by which the server
+//! knows one sent again after a lost answer and doesn't do it twice: what another device said in between stays.
 //! Member changes and deletes are not ops: they stay online-only, because a late replay could undo
 //! someone else's change. Only its owner renames a playlist, so a late rename undoes nobody else's.
 
@@ -31,10 +32,11 @@ mod asked;
 mod playlists;
 mod sent;
 
-pub(crate) use sent::{Mark, Sent};
+pub(crate) use sent::{Act, Mark, Sent};
 
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
+use crate::sync::SyncError;
 
 /// What a star can be on, by public id (songs are liked, not starred).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,6 +241,11 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
     match op {
         Op::Like { recording, feeling } => {
             let Some(mut likes) = tx.get::<Vec<LikeDto>>(DocKey::Likes).await? else { return Ok(()) };
+            let had = likes.iter().find(|l| l.recording == Some(*recording)).map(|l| l.feeling);
+            if had == *feeling {
+                // As the server: said again, nothing changes, not even when it was.
+                return Ok(());
+            }
             likes.retain(|l| l.recording != Some(*recording));
             if let Some(feeling) = feeling {
                 let page = tx.get::<RecordingPage>(DocKey::Recording(*recording)).await?;
@@ -274,6 +281,9 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
         }
         Op::Rate { target, stars } => {
             let Some(mut ratings) = tx.get::<Vec<RatingDto>>(DocKey::Ratings).await? else { return Ok(()) };
+            if ratings.iter().find(|r| r.target == *target).map(|r| r.stars) == *stars {
+                return Ok(());
+            }
             ratings.retain(|r| r.target != *target);
             if let Some(s) = stars {
                 // Last set now, so last in the list, as the server orders it.
@@ -283,6 +293,10 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
         }
         Op::Exclude { target, scope, on } => {
             let Some(mut ex) = tx.get::<Vec<ExclusionDto>>(DocKey::Exclusions).await? else { return Ok(()) };
+            let had = ex.iter().any(|e| e.target == *target && e.scope == *scope);
+            if had == *on {
+                return Ok(());
+            }
             ex.retain(|e| !(e.target == *target && e.scope == *scope));
             if *on {
                 ex.push(ExclusionDto { scope: *scope, target: *target });
@@ -300,9 +314,12 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
 /// The person's writes again, oldest first, after the server's answers were written: those it took after it was
 /// asked for these answers (`taken`), then those still waiting. One this version can't read shows nothing;
 /// [`Writes::flush`] sets it aside.
-pub(crate) async fn reapply(tx: &mut MirrorTx, taken: &[(Op, UnixMs)]) -> Result<(), MirrorError> {
-    for (op, at) in taken {
-        apply(tx, op, *at).await?;
+pub(crate) async fn reapply(tx: &mut MirrorTx, taken: &[Act]) -> Result<(), MirrorError> {
+    for act in taken {
+        match act {
+            Act::Op(op, at) => apply(tx, op, *at).await?,
+            Act::Deleted(playlist) => playlists::forget(tx, *playlist).await?,
+        }
     }
     let rows = sqlx::query("SELECT op, created_at FROM write_outbox ORDER BY seq").fetch_all(tx.conn()).await?;
     for r in rows {
@@ -430,17 +447,13 @@ impl Writes {
         let mut report = FlushReport::default();
         let (mut last, mut failing, mut in_a_row) = (i64::MIN, Vec::new(), 0);
         loop {
-            let next: Option<(i64, String, i64)> =
-                sqlx::query_as("SELECT seq, op, created_at FROM write_outbox WHERE seq > ? ORDER BY seq LIMIT 1")
-                    .bind(last)
-                    .fetch_optional(self.mirror.pool())
-                    .await?;
-            let Some((seq, json, at)) = next else { break };
+            let Some(next) = self.next_after(last).await? else { break };
+            let (seq, json, at) = (next.seq, next.op, next.created_at);
             last = seq;
             let op = match op_of(&json) {
                 Ok(op) => op,
                 Err(e) => {
-                    self.set_aside(seq, &e.to_string()).await?;
+                    self.set_aside(seq, None, &e.to_string()).await?;
                     report.refused += 1;
                     continue;
                 }
@@ -448,7 +461,10 @@ impl Writes {
             if failing.contains(&op.subject()) {
                 continue;
             }
-            let failed = match op.send(api).await {
+            if matches!(op, Op::CreatePlaylist { .. }) {
+                self.tries(seq).await?;
+            }
+            let failed = match op.send(&api.for_write(next.uid)).await {
                 // Taken, by a server that says more about it than this version understands.
                 Ok(()) | Err(Failure::Unknown(_)) => {
                     self.taken(seq, op, UnixMs(at)).await?;
@@ -460,7 +476,7 @@ impl Writes {
             };
             if failed.is_its_fault() {
                 if self.failed_for_good(seq).await? {
-                    self.set_aside(seq, &failed.to_string()).await?;
+                    self.set_aside(seq, Some(&op), &failed.to_string()).await?;
                     report.undo.extend(op.changes());
                     report.refused += 1;
                     continue;
@@ -476,7 +492,7 @@ impl Writes {
             }
             match refusal(&op, &failed) {
                 Admission::Refused => {
-                    self.set_aside(seq, &failed.to_string()).await?;
+                    self.set_aside(seq, Some(&op), &failed.to_string()).await?;
                     report.undo.extend(op.changes());
                     report.refused += 1;
                 }
@@ -491,31 +507,68 @@ impl Writes {
         Ok(report)
     }
 
-    /// The server took op `seq`: it waits no longer.
-    async fn taken(&self, seq: i64, op: Op, at: UnixMs) -> Result<(), MirrorError> {
-        let turn = self.mirror.writing().await;
-        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(&*turn).await?;
-        // Before anybody else may write: an answer of before is put in place either with it waiting, or knowing of it.
-        self.mirror.sent().note(op, at);
+    /// The first one that waits after `last`.
+    async fn next_after(&self, last: i64) -> Result<Option<Next>, MirrorError> {
+        Ok(sqlx::query_as("SELECT seq, op, created_at, uid FROM write_outbox WHERE seq > ? ORDER BY seq LIMIT 1")
+            .bind(last)
+            .fetch_optional(self.mirror.pool())
+            .await?)
+    }
+
+    /// From now on the server may have done op `seq`.
+    async fn tries(&self, seq: i64) -> Result<(), MirrorError> {
+        sqlx::query("UPDATE write_outbox SET tried = 1 WHERE seq = ?")
+            .bind(seq)
+            .execute(&*self.mirror.writing().await)
+            .await?;
         Ok(())
     }
 
-    /// Forget playlist `id` and all that waits for it, if it waits to be made itself: the server never heard of it.
-    /// `false`: it did, or may have.
-    pub async fn forget_unmade(&self, id: PlaylistUid) -> Result<bool, MirrorError> {
-        let _alone = self.sending.lock().await;
-        let about: Vec<Pending> =
-            self.pending().await?.into_iter().filter(|p| p.op.subject() == Subject::Playlist(id)).collect();
-        if !about.iter().any(|p| matches!(p.op, Op::CreatePlaylist { .. })) {
-            return Ok(false);
-        }
+    /// The server took op `seq`: it waits no longer, and what it changed here is unsure until it was read again.
+    async fn taken(&self, seq: i64, op: Op, at: UnixMs) -> Result<(), MirrorError> {
         let mut tx = self.mirror.write().await?;
-        for p in about {
+        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(tx.conn()).await?;
+        tx.doubt(&op.changes()).await?;
+        tx.did(Act::Op(op, at));
+        tx.commit().await
+    }
+
+    /// Delete playlist `id` by `ask`ing the server, or here alone while it was never told of it. All that waits for it
+    /// goes too. Nothing is sent meanwhile: what waits must not come after.
+    pub(crate) async fn delete_playlist(
+        &self,
+        id: PlaylistUid,
+        ask: impl Future<Output = Result<(), Failure>>,
+    ) -> Result<(), SyncError> {
+        let _alone = self.sending.lock().await;
+        if !self.is_unmade(id).await? {
+            match ask.await {
+                // Gone already, or it never got there.
+                Ok(()) => {}
+                Err(e) if e.is_not_found() => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let waits = self.pending().await?.into_iter().filter(|p| p.op.subject() == Subject::Playlist(id));
+        let mut tx = self.mirror.write().await?;
+        for p in waits {
             sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(p.seq).execute(tx.conn()).await?;
         }
         playlists::forget(&mut tx, id).await?;
+        tx.doubt(&[DocKey::Playlists, DocKey::Playlist(id)]).await?;
+        tx.did(Act::Deleted(id));
         tx.commit().await?;
-        Ok(true)
+        Ok(())
+    }
+
+    /// Whether playlist `id` waits to be made and was never sent: the server never heard of it.
+    async fn is_unmade(&self, id: PlaylistUid) -> Result<bool, MirrorError> {
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT op FROM write_outbox WHERE tried = 0").fetch_all(self.mirror.pool()).await?;
+        Ok(rows
+            .iter()
+            .filter_map(|json| op_of(json).ok())
+            .any(|op| matches!(op, Op::CreatePlaylist { playlist, .. } if playlist == id)))
     }
 
     /// Count one more failure of the server at `seq`; whether that was enough.
@@ -532,11 +585,11 @@ impl Writes {
         Ok(times >= FAILS_BEFORE_ASIDE && at - since >= FAILS_FOR_MS)
     }
 
-    /// Out of the queue, kept with why.
-    async fn set_aside(&self, seq: i64, why: &str) -> Result<(), MirrorError> {
+    /// Out of the queue, kept with why. What it showed is read from the server again: of one this version can't read
+    /// (`None`), all of the person's own.
+    async fn set_aside(&self, seq: i64, op: Option<&Op>, why: &str) -> Result<(), MirrorError> {
         warn!(seq, why, "write outbox: an op the server doesn't take; set aside");
-        let turn = self.mirror.writing().await;
-        let mut tx = turn.begin().await?;
+        let mut tx = self.mirror.write().await?;
         sqlx::query(
             "INSERT INTO write_outbox_refused (seq, op, created_at, reason, refused_at)
              SELECT seq, op, created_at, ?, ? FROM write_outbox WHERE seq = ?",
@@ -544,12 +597,25 @@ impl Writes {
         .bind(why)
         .bind(now().0)
         .bind(seq)
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
-        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(&mut *tx).await?;
-        tx.commit().await?;
-        Ok(())
+        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(tx.conn()).await?;
+        match op {
+            Some(op) => tx.doubt(&op.changes()).await?,
+            None => tx.doubt_own().await?,
+        }
+        tx.commit().await
     }
+}
+
+/// A row of the outbox, about to be sent.
+#[derive(sqlx::FromRow)]
+struct Next {
+    seq: i64,
+    op: String,
+    created_at: i64,
+    /// Its name at the server, the same however often it is sent; none for one from a damaged file of an old version.
+    uid: Option<String>,
 }
 
 impl Pending {
@@ -577,11 +643,13 @@ pub(crate) fn op_of(json: &str) -> Result<Op, MirrorError> {
 impl MirrorTx {
     async fn push_op(&mut self, op: &Op, at: UnixMs) -> Result<i64, MirrorError> {
         let json = serde_json::to_string(op).map_err(|e| MirrorError::Corrupt(format!("write op: {e}")))?;
-        let seq: i64 = sqlx::query_scalar("INSERT INTO write_outbox (op, created_at) VALUES (?, ?) RETURNING seq")
-            .bind(json)
-            .bind(at.0)
-            .fetch_one(self.conn())
-            .await?;
+        let seq: i64 =
+            sqlx::query_scalar("INSERT INTO write_outbox (op, created_at, uid) VALUES (?, ?, ?) RETURNING seq")
+                .bind(json)
+                .bind(at.0)
+                .bind(uuid::Uuid::now_v7().simple().to_string())
+                .fetch_one(self.conn())
+                .await?;
         Ok(seq)
     }
 }

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use chorus_wire::likes::LikeDto;
-use futures_util::{StreamExt, TryStreamExt, future, stream};
+use futures_util::{StreamExt, stream};
 use tracing::{debug, warn};
 
 use crate::api::{Admission, Api, Failure, decode};
@@ -28,12 +28,24 @@ const RETRY_MOST: Duration = Duration::from_secs(30);
 /// One that got no answer: once, for a cut connection. A server that can't be reached is the next
 /// pass's to find, not a minute's wait in this one.
 const RETRIES_UNREACHABLE: u32 = 1;
+/// One the server fails at (500): it hardly does better a minute later.
+const RETRIES_FAILED: u32 = 2;
+/// So many pages it fails at are passed over at once.
+const FAILED_MOST: usize = 8;
 /// The longest `Retry-After` waited out in place.
 const RETRY_AFTER_MOST: Duration = Duration::from_secs(60);
 
 /// A document, or `None` when it is gone (404), or not for this account (403: a server before 0.0.27 mirrored
 /// nothing to a guest). A key that may do nothing at all never gets this far: the change feed refuses it first.
 pub(super) type Got = (DocKey, Option<Doc>);
+
+/// What came of the documents asked for.
+#[derive(Debug, Default)]
+pub(super) struct Found {
+    pub got: Vec<Got>,
+    /// The server fails at these: they are to be asked for again.
+    pub failed: Vec<DocKey>,
+}
 
 /// The route that mirrors `key`.
 fn path(key: DocKey, likes: u32) -> String {
@@ -78,7 +90,7 @@ fn read(key: DocKey, body: &[u8]) -> Result<Doc, Failure> {
 
 /// Read these documents. One this version can't read (a newer server's) is left out: what is held of it
 /// stays, and the upgrade that can read it copies everything afresh. `likes`: how many likes at a time.
-pub(super) async fn all(api: &Api, keys: Vec<DocKey>, likes: u32) -> Result<Vec<Got>, Failure> {
+pub(super) async fn all(api: &Api, keys: Vec<DocKey>, likes: u32) -> Result<Found, Failure> {
     // Owned clones in the futures: borrowing closures make the pass's future not provably
     // `Send` for every lifetime, so it couldn't be spawned.
     let groups: Vec<Vec<DocKey>> = keys.chunks(TOGETHER).map(<[_]>::to_vec).collect();
@@ -88,37 +100,48 @@ pub(super) async fn all(api: &Api, keys: Vec<DocKey>, likes: u32) -> Result<Vec<
             async move { together(&api, keys, likes).await }
         })
         .buffer_unordered(BATCHES);
-    let (mut got, mut left) = (Vec::new(), Vec::new());
+    let (mut got, mut failed, mut left) = (Vec::new(), Vec::new(), Vec::new());
     while let Some(batch) = batches.next().await {
         let (some, others) = batch?;
         got.extend(some);
         left.extend(others);
     }
     drop(batches);
-    let singly: Vec<Got> = stream::iter(left)
+    let mut singly = stream::iter(left)
         .map(|key| {
             let api = api.clone();
-            async move {
-                match retrying(|| alone(&api, key, likes)).await {
-                    Err(Failure::Unknown(why)) => {
-                        unreadable(key, &why);
-                        Ok(None)
-                    }
-                    got => got.map(|f| Some((key, f))),
-                }
-            }
+            async move { (key, whole(&api, key, likes).await) }
         })
-        .buffer_unordered(IN_FLIGHT)
-        .try_filter_map(future::ok)
-        .try_collect()
-        .await?;
-    got.extend(singly);
-    for (_, doc) in &mut got {
-        if let Some(Doc::Likes(list)) = doc {
-            more_likes(api, list, likes).await?;
+        .buffer_unordered(IN_FLIGHT);
+    while let Some((key, answer)) = singly.next().await {
+        match answer {
+            Ok(doc) => got.push((key, doc)),
+            Err(Failure::Unknown(why)) => unreadable(key, &why),
+            // One page the server fails at mustn't keep all the others from coming, now and for good. Many of them,
+            // and it is the server that fails.
+            Err(e) if e.is_its_fault() && failed.len() < FAILED_MOST => {
+                warn!(?key, error = %e, "sync: the server fails at this page; the next pass asks for it again");
+                failed.push(key);
+            }
+            Err(e) => return Err(e),
         }
     }
-    Ok(got)
+    drop(singly);
+    let liked = got.iter().position(|(key, doc)| *key == DocKey::Likes && doc.is_some());
+    if let Some(at) = liked
+        && let Some(Doc::Likes(list)) = &mut got[at].1
+    {
+        match more_likes(api, list, likes).await {
+            Err(e) if e.is_its_fault() => failed.push(got.swap_remove(at).0),
+            done => done?,
+        }
+    }
+    Ok(Found { got, failed })
+}
+
+/// One document by itself, asked again while that may help.
+async fn whole(api: &Api, key: DocKey, likes: u32) -> Result<Option<Doc>, Failure> {
+    retrying(|| alone(api, key, likes)).await
 }
 
 fn unreadable(key: DocKey, why: &str) {
@@ -134,7 +157,7 @@ async fn together(api: &Api, keys: Vec<DocKey>, likes: u32) -> Result<(Vec<Got>,
     let paths: Vec<String> = keys.iter().map(|k| format!("/{}", path(*k, likes))).collect();
     let answers = match retrying(|| api.read_many(&paths)).await {
         Ok(answers) => answers,
-        Err(e) if e.admission() == Admission::Refused || e.is_closed() => {
+        Err(e) if e.admission() == Admission::Refused || e.is_closed() || e.is_its_fault() => {
             debug!(error = %e, "sync: no batch from this server; asking one by one");
             return Ok((Vec::new(), keys));
         }
@@ -220,6 +243,7 @@ fn again_in(e: &Failure, tries: u32, roll: f64) -> Option<Duration> {
         // Whoever watches the line wakes the sync when the server is back; a page of a newer server reads no
         // better the second time.
         Failure::Away(_) | Failure::Unknown(_) => (0, None),
+        Failure::Status { .. } if e.is_its_fault() => (RETRIES_FAILED, None),
         Failure::Status { retry_after, .. } => (RETRIES, *retry_after),
         Failure::BadUrl(_) | Failure::Decode(_) => (RETRIES, None),
     };

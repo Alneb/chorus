@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use chorus_domain::change::SumKind;
 use tracing::{debug, info};
 
+use super::copy::Own;
 use super::fetch::retrying;
 use super::{
     Batch, MIRROR_SHAPES, PassReport, Place, Plan, QueueNews, SnapshotKind, SyncEngine, SyncError, both, list,
@@ -140,7 +141,12 @@ impl SyncEngine {
     ) -> Result<bool, SyncError> {
         let asked = self.mirror.sent().mark();
         // Before the catalogue: "show hidden" switched meanwhile is then found by the log, which starts before it.
-        let own = if which[5] { self.fetch_own().await? } else { Vec::new() };
+        let mut own = if which[5] { self.fetch_own().await? } else { Own::default() };
+        let flipped = to.is_none() && self.hidden_flipped(&own.docs).await?;
+        if flipped {
+            // The library is only compared in part: written here, the switch would no longer be seen as one.
+            own.docs.retain(|doc| !matches!(doc, Doc::Settings(_)));
+        }
         let mut docs = BTreeSet::new();
         for (((sums, held, at), kind), _) in KINDS.into_iter().zip(SnapshotKind::ALL).zip(which).filter(|(_, on)| *on) {
             let found = match self.compare(sums, held).await {
@@ -160,6 +166,7 @@ impl SyncEngine {
             docs.extend(found.unlisted);
         }
         let mut batch = self.refetch(&Plan { docs, ..Plan::default() }).await?;
+        // What was asked for first of all this.
         batch.asked = asked;
         self.add_own(own, &mut batch).await?;
         report.refetched += batch.len();
@@ -169,10 +176,15 @@ impl SyncEngine {
         }
         let mut tx = self.write_batch(&batch).await?;
         tx.set_shape(now.shape, now.shapes).await?;
+        if flipped {
+            tx.doubt(&[DocKey::Settings]).await?;
+        }
         if let Some(to) = to {
             tx.set_cursor(to.cursor).await?;
             tx.set_mark(to.mark).await?;
             tx.set_checked_at(crate::writes::now().0).await?;
+            // Read before the songs it shows.
+            tx.doubt(&[DocKey::Likes]).await?;
             report.alerts = true;
         }
         tx.commit().await?;
@@ -180,16 +192,19 @@ impl SyncEngine {
     }
 
     /// Of the person's lists just read, those that differ, and what they no longer name.
-    async fn add_own(&self, own: Vec<Doc>, batch: &mut Batch) -> Result<(), SyncError> {
-        let mut lists = BTreeSet::new();
-        for doc in own {
+    async fn add_own(&self, own: Own, batch: &mut Batch) -> Result<(), SyncError> {
+        let mut lists: BTreeSet<DocKey> = own.failed.iter().copied().collect();
+        // Without the list of them, no playlist is known to be gone.
+        let listed = !lists.contains(&DocKey::Playlists);
+        batch.failed.extend(own.failed);
+        for doc in own.docs {
             lists.insert(doc.key());
             if self.mirror.differs(&doc).await? {
                 batch.put.push(doc);
             }
         }
         // A playlist deleted without a word. One made here and not sent yet is put back by what waits for it.
-        if lists.contains(&DocKey::Playlists) {
+        if listed && lists.contains(&DocKey::Playlists) {
             for (id, _) in self.mirror.sums(DocKind::Playlist, "", u32::MAX).await? {
                 let key = DocKey::parse(DocKind::Playlist.as_str(), &id)?;
                 if !lists.contains(&key) {
@@ -203,13 +218,24 @@ impl SyncEngine {
     /// Fetch what a look found again, and the person's own lists with it (they are few, and show songs too).
     /// Not while a pass runs. Answers how many documents were put right.
     pub async fn mend(&self, suspects: Suspects) -> Result<u32, SyncError> {
+        let _alone = self.mirror.syncing().await;
         let mut batch = self.refetch(&Plan { docs: suspects.0, ..Plan::default() }).await?;
         let mut own = self.fetch_own().await?;
         // The queue goes to the player and the settings may ask for a new copy: a pass sees to both.
-        own.retain(|doc| !matches!(doc, Doc::Queue(_) | Doc::Settings(_)));
+        let version = self.mirror.queue().await?.map(|q| q.version);
+        let mut for_a_pass = Vec::new();
+        for doc in &own.docs {
+            match doc {
+                Doc::Queue(q) if version != Some(q.version) => for_a_pass.push(doc.key()),
+                Doc::Settings(_) if self.mirror.differs(doc).await? => for_a_pass.push(doc.key()),
+                _ => {}
+            }
+        }
+        own.docs.retain(|doc| !matches!(doc, Doc::Queue(_) | Doc::Settings(_)));
         self.add_own(own, &mut batch).await?;
         let mended = batch.len();
         let mut tx = self.write_batch(&batch).await?;
+        tx.doubt(&for_a_pass).await?;
         tx.set_checked_at(crate::writes::now().0).await?;
         tx.commit().await?;
         if mended > 0 {

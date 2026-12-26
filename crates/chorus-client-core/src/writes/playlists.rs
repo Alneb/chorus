@@ -40,9 +40,9 @@ pub(super) async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), 
                 });
                 added += 1;
             }
+            p.playlist.entries += added;
+            count_in_list(tx, *playlist, p.playlist.entries).await?;
             if added > 0 {
-                p.playlist.entries += added;
-                count_in_list(tx, *playlist, p.playlist.entries).await?;
                 tx.put(&Doc::Playlist(p)).await?;
             }
             Ok(())
@@ -52,9 +52,10 @@ pub(super) async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), 
             let before = p.entries.len();
             p.entries.retain(|e| !entries.contains(&e.id));
             let gone = u32::try_from(before - p.entries.len()).unwrap_or(u32::MAX);
+            p.playlist.entries = p.playlist.entries.saturating_sub(gone);
+            // Also when only the list was written anew, which doesn't know of it.
+            count_in_list(tx, *playlist, p.playlist.entries).await?;
             if gone > 0 {
-                p.playlist.entries = p.playlist.entries.saturating_sub(gone);
-                count_in_list(tx, *playlist, p.playlist.entries).await?;
                 tx.put(&Doc::Playlist(p)).await?;
             }
             Ok(())

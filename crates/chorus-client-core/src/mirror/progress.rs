@@ -106,12 +106,12 @@ impl MirrorTx {
         Ok(())
     }
 
-    /// Finish the snapshot: drop what it didn't see, set the cursor to where it started.
+    /// Finish the snapshot: drop what it didn't see of the library, set the cursor to where it started.
     pub async fn finish_snapshot(&mut self) -> Result<i64> {
         let from: Option<i64> =
             sqlx::query_scalar("SELECT snapshot_from FROM sync_state WHERE id = 1").fetch_one(&mut *self.tx).await?;
         let from = from.ok_or_else(|| MirrorError::Corrupt("finishing a snapshot that never began".into()))?;
-        sqlx::query("DELETE FROM doc WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
+        self.sweep_library().await?;
         sqlx::query("UPDATE sync_state SET cursor = ?, snapshot_from = NULL WHERE id = 1")
             .bind(from)
             .execute(&mut *self.tx)

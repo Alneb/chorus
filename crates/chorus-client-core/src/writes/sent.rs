@@ -1,18 +1,24 @@
-//! The writes the server took lately. What was read from it before it took one doesn't know of it: written to the
-//! mirror afterwards, a playlist just made vanished from the app until the log told of it, minutes later while an
-//! app was catching up (2026-12-25). The same for documents read by themselves after a change that isn't an [`Op`], as
-//! a deleted playlist's.
+//! What is newer here than an answer that is still on its way. Answers overtake each other, and each says what was true
+//! when it was asked for: so every reading takes a [`Mark`] first, and what it brings is put in place knowing what
+//! was asked for after it, and what the server took from this person meanwhile. Written without that, a playlist just
+//! made vanished from the app until the log told of it, minutes later while an app was catching up (2026-12-25).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use chorus_domain::id::PlaylistUid;
 use chorus_domain::time::UnixMs;
 
 use super::Op;
 use crate::mirror::DocKey;
 
-/// More than anybody writes while a page of changes is read.
-const KEPT: usize = 1000;
+/// Something the server did for this person.
+#[derive(Debug, Clone)]
+pub(crate) enum Act {
+    Op(Op, UnixMs),
+    /// A playlist was deleted: never queued, so no [`Op`].
+    Deleted(PlaylistUid),
+}
 
 /// See the module docs. Shared by all who hold the mirror.
 #[derive(Debug, Clone, Default)]
@@ -20,20 +26,57 @@ pub(crate) struct Sent(Arc<Mutex<Taken>>);
 
 #[derive(Debug, Default)]
 struct Taken {
-    /// How many there were ever.
+    /// How many acts there were ever.
     count: usize,
-    last: VecDeque<(Op, UnixMs)>,
+    /// Each with its number.
+    acts: VecDeque<(usize, Act)>,
     /// How often something was asked of the server ([`Sent::mark`]).
     asked: usize,
-    /// The last documents read by themselves, and when they were asked for.
-    seen: VecDeque<(DocKey, usize)>,
+    /// When the document here was asked for.
+    seen: HashMap<DocKey, usize>,
+    /// The readings under way: when each was asked for, and the acts there were then.
+    open: BTreeMap<usize, usize>,
 }
 
-/// A moment between writes and reads: when something is asked of the server.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Mark {
-    taken: usize,
+impl Taken {
+    /// Forget what no reading under way can be older than.
+    fn tidy(&mut self) {
+        let Some((&asked, &count)) = self.open.first_key_value() else {
+            self.acts.clear();
+            self.seen.clear();
+            return;
+        };
+        self.seen.retain(|_, at| *at > asked);
+        while self.acts.front().is_some_and(|(n, _)| *n <= count) {
+            self.acts.pop_front();
+        }
+    }
+}
+
+/// A moment between writes and reads: when something is asked of the server. What is newer is remembered while it lives.
+#[derive(Debug, Clone)]
+pub(crate) struct Mark(Arc<Reading>);
+
+#[derive(Debug)]
+struct Reading {
+    count: usize,
     asked: usize,
+    of: Sent,
+}
+
+impl Mark {
+    /// The number of this reading.
+    pub(crate) fn asked(&self) -> usize {
+        self.0.asked
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        let mut taken = self.of.taken();
+        taken.open.remove(&self.asked);
+        taken.tidy();
+    }
 }
 
 impl Sent {
@@ -41,46 +84,52 @@ impl Sent {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Now, for [`Self::since`]: taken before each reading from the server.
+    /// Now: taken before each reading from the server.
     pub(crate) fn mark(&self) -> Mark {
         let mut now = self.taken();
         now.asked += 1;
-        Mark { taken: now.count, asked: now.asked }
+        let (count, asked) = (now.count, now.asked);
+        now.open.insert(asked, count);
+        drop(now);
+        Mark(Arc::new(Reading { count, asked, of: self.clone() }))
     }
 
-    /// The server took `op`. Said while nobody else may write the mirror, in the step that takes it off the outbox.
-    pub(super) fn note(&self, op: Op, at: UnixMs) {
+    /// How many readings were asked for so far: a later one knows all that is true now.
+    pub(crate) fn asked(&self) -> usize {
+        self.taken().asked
+    }
+
+    /// The server did these, and documents asked for at those readings are here. Said by the transaction that wrote
+    /// it, once it is committed and before anybody else may write.
+    pub(crate) fn note(&self, acts: Vec<Act>, seen: &[(DocKey, usize)]) {
         let mut taken = self.taken();
-        taken.count += 1;
-        taken.last.push_back((op, at));
-        if taken.last.len() > KEPT {
-            taken.last.pop_front();
+        for act in acts {
+            taken.count += 1;
+            let n = taken.count;
+            taken.acts.push_back((n, act));
         }
+        for (key, asked) in seen {
+            let at = taken.seen.entry(*key).or_default();
+            *at = (*at).max(*asked);
+        }
+        taken.tidy();
     }
 
-    /// Those taken after `mark`, oldest first.
-    pub(crate) fn since(&self, mark: Mark) -> Vec<(Op, UnixMs)> {
-        let taken = self.taken();
-        let new = taken.count.saturating_sub(mark.taken).min(taken.last.len());
-        taken.last.iter().skip(taken.last.len() - new).cloned().collect()
+    /// What the server did after `mark`, oldest first.
+    pub(crate) fn since(&self, mark: &Mark) -> Vec<Act> {
+        self.taken().acts.iter().filter(|(n, _)| *n > mark.0.count).map(|(_, act)| act.clone()).collect()
     }
 
-    /// These were read by themselves, asked for at `mark`. Said in the transaction that writes them.
-    pub(crate) fn saw(&self, keys: &[DocKey], mark: Mark) {
-        let mut taken = self.taken();
-        taken.seen.extend(keys.iter().map(|k| (*k, mark.asked)));
-        let over = taken.seen.len().saturating_sub(KEPT);
-        taken.seen.drain(..over);
-    }
-
-    /// What was read by itself and asked for after `mark`: newer than an answer asked for then.
-    pub(crate) fn seen_since(&self, mark: Mark) -> HashSet<DocKey> {
-        self.taken().seen.iter().filter(|(_, asked)| *asked > mark.asked).map(|(k, _)| *k).collect()
+    /// The documents here that were asked for after `mark`: newer than an answer asked for then.
+    pub(crate) fn seen_since(&self, mark: &Mark) -> HashSet<DocKey> {
+        self.taken().seen.iter().filter(|(_, asked)| **asked > mark.0.asked).map(|(k, _)| *k).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::id::Uid;
+
     use super::*;
 
     /// A document read twice at once: whichever answer comes last, the one asked for last stays.
@@ -88,11 +137,28 @@ mod tests {
     fn of_two_readings_the_one_asked_for_later_is_newer() {
         let sent = Sent::default();
         let (first, second) = (sent.mark(), sent.mark());
-        sent.saw(&[DocKey::Playlists], second);
-        assert!(sent.seen_since(first).contains(&DocKey::Playlists));
-        assert!(sent.seen_since(second).is_empty());
-        sent.saw(&[DocKey::Playlists], first);
-        assert!(sent.seen_since(first).contains(&DocKey::Playlists), "the older one takes nothing back");
-        assert!(sent.seen_since(sent.mark()).is_empty(), "asked for after both");
+        sent.note(Vec::new(), &[(DocKey::Playlists, second.asked())]);
+        assert!(sent.seen_since(&first).contains(&DocKey::Playlists));
+        assert!(sent.seen_since(&second).is_empty());
+        sent.note(Vec::new(), &[(DocKey::Playlists, first.asked())]);
+        assert!(sent.seen_since(&first).contains(&DocKey::Playlists), "the older one takes nothing back");
+        assert!(sent.seen_since(&sent.mark()).is_empty(), "asked for after both");
+    }
+
+    /// However much happens while a slow answer is on its way, none of it is forgotten; and nothing is kept for nobody.
+    #[test]
+    fn what_happened_is_remembered_for_as_long_as_a_reading_lasts() {
+        let sent = Sent::default();
+        let slow = sent.mark();
+        let deleted = |n: u128| Act::Deleted(Uid::from_u128(n));
+        for n in 0..5_000 {
+            let quick = sent.mark();
+            sent.note(vec![deleted(n)], &[(DocKey::Playlist(Uid::from_u128(n)), quick.asked())]);
+        }
+        assert_eq!((sent.since(&slow).len(), sent.seen_since(&slow).len()), (5_000, 5_000));
+        assert!(sent.since(&sent.mark()).is_empty());
+        drop(slow);
+        let taken = sent.taken();
+        assert!(taken.acts.is_empty() && taken.seen.is_empty() && taken.open.is_empty());
     }
 }

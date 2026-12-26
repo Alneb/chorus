@@ -32,6 +32,7 @@ use thiserror::Error;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tracing::warn;
 
+mod answers;
 mod doc;
 mod genres;
 mod history;
@@ -42,7 +43,7 @@ mod progress;
 mod salvage;
 mod search;
 
-use crate::writes::Sent;
+use crate::writes::{Act, Sent};
 pub use doc::{Doc, DocKey, DocKind, unsigned};
 pub use progress::{Shapes, SyncState};
 
@@ -89,6 +90,8 @@ pub struct Mirror {
     turn: Arc<Mutex<()>>,
     /// What the server took lately, for whoever writes what was read before.
     sent: Sent,
+    /// One pass at a time ([`Mirror::syncing`]).
+    pass: Arc<Mutex<()>>,
 }
 
 /// The right to write, and the database to do it on. Held for one write or one short transaction; asking
@@ -146,7 +149,7 @@ impl Mirror {
                 opened => break opened?,
             }
         };
-        let mirror = Self { pool, turn: Arc::default(), sent: Sent::default() };
+        let mirror = Self { pool, turn: Arc::default(), sent: Sent::default(), pass: Arc::default() };
         if let Err(e) = mirror.prepare(path, server, user).await {
             // The last to close it deletes the log beside it, by its name: not that of a file made after this.
             mirror.pool.close().await;
@@ -158,6 +161,7 @@ impl Mirror {
     async fn prepare(&self, path: &Path, server: &str, user: &str) -> Result<()> {
         self.check_when_doubted(path).await?;
         MIGRATOR.run(&self.pool).await?;
+        answers::begin(self).await?;
         self.claim(server, user).await
     }
 
@@ -193,7 +197,14 @@ impl Mirror {
         let turn = self.writing().await;
         let mut tx = turn.begin_with("BEGIN IMMEDIATE").await?;
         let snap: i64 = sqlx::query_scalar("SELECT snap FROM sync_state WHERE id = 1").fetch_one(&mut *tx).await?;
-        Ok(MirrorTx { tx, snap, _turn: turn })
+        let (sent, seen, acts, only) = (self.sent.clone(), Vec::new(), Vec::new(), None);
+        Ok(MirrorTx { tx, snap, sent, seen, acts, only, _turn: turn })
+    }
+
+    /// Wait for one's turn to bring the mirror up to date: of two passes at once, one would move the cursor over
+    /// changes that only the other had read.
+    pub(crate) async fn syncing(&self) -> OwnedMutexGuard<()> {
+        self.pass.clone().lock_owned().await
     }
 
     pub(crate) fn sent(&self) -> &Sent {
@@ -392,6 +403,13 @@ pub struct MirrorTx {
     tx: Transaction<'static, Sqlite>,
     /// The snapshot generation documents written now are marked with.
     snap: i64,
+    sent: Sent,
+    /// The answers written: which document, and when it was asked for.
+    seen: Vec<(DocKey, usize)>,
+    /// What the server did for the person.
+    acts: Vec<Act>,
+    /// The documents a write applied again may change.
+    only: Option<HashSet<DocKey>>,
     /// Last, so the transaction ends before the next writer's turn.
     _turn: Writing,
 }
@@ -404,7 +422,7 @@ impl MirrorTx {
 
     /// Store a document and its references (replacing both).
     pub async fn put(&mut self, doc: &Doc) -> Result<()> {
-        self.put_many(std::slice::from_ref(doc)).await
+        if self.may_change(doc.key()) { self.put_many(std::slice::from_ref(doc)).await } else { Ok(()) }
     }
 
     /// [`Self::put`] for many documents in three statements, whatever their number (a first sync
@@ -460,6 +478,9 @@ impl MirrorTx {
     /// Remove a document (and, by cascade, its references), and where it once led: a merge that was undone
     /// leaves nothing to follow.
     pub async fn delete(&mut self, key: DocKey) -> Result<()> {
+        if !self.may_change(key) {
+            return Ok(());
+        }
         for sql in ["DELETE FROM doc WHERE kind = ? AND id = ?", "DELETE FROM doc_moved WHERE kind = ? AND id = ?"] {
             sqlx::query(sql).bind(key.kind().as_str()).bind(key.id()).execute(&mut *self.tx).await?;
         }
@@ -511,6 +532,8 @@ impl MirrorTx {
 
     pub async fn commit(self) -> Result<()> {
         self.tx.commit().await?;
+        // While the turn is still this one's: the next to write knows of it.
+        self.sent.note(self.acts, &self.seen);
         Ok(())
     }
 }
