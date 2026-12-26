@@ -97,9 +97,9 @@ void test("a guest is shown what a member with an empty library is", { timeout: 
       await send(page, "post", "/api/admin/users", { name, guest, password: `${name}-password` });
     }
     const albums = await send<{ items: { id: string; name: string }[] }>(page, "get", "/api/library/albums?limit=50");
-    album = albums.items.find((a) => a.name === "First Light")?.id ?? "";
+    album = albums.items.find((a) => a.name === "Fence")?.id ?? "";
     const songs = await send<{ items: { recording: string; title: string }[] }>(page, "get", "/api/library/tracks?limit=50");
-    song = songs.items.find((t) => t.title === "Morning")?.recording ?? "";
+    song = songs.items.find((t) => t.title === "Gate")?.recording ?? "";
   });
   assert.ok(album !== "" && song !== "", "the library is as run.sh made it");
   const seen = new Map<string, Map<string, Set<string>>>();
@@ -122,5 +122,5 @@ void test("a guest is shown what a member with an empty library is", { timeout: 
   }
   assert.deepEqual(faults, []);
   // The same is not enough: what both loved is there.
-  for (const at of ["/", "/albums"]) assert.ok([...(guest.get(at) ?? [])].some((s) => s.includes("First Light")), `the loved album is on ${at}`);
+  for (const at of ["/", "/albums"]) assert.ok([...(guest.get(at) ?? [])].some((s) => s.includes("Fence")), `the loved album is on ${at}`);
 });

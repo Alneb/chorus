@@ -69,6 +69,9 @@ for _ in $(seq 60); do
   [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/me" || true)" = 401 ] && break
   sleep 1
 done
+# "Fence" streams too, as if somebody had opened it at a service: it is the album a guest can be told of.
+"$engine" exec --user 0 "$name" chmod -R a+rwX /data
+python3 "$here/streamed.py" "$work/data/chorus.db" Gate
 if [ -n "${CHORUS_E2E_WEB:-}" ]; then
   (cd "$here/.." && CHORUS_SERVER="http://127.0.0.1:$port" exec npx vite --port "$web" --strictPort --host 127.0.0.1) > "$work/vite.log" 2>&1 &
   vite=$!

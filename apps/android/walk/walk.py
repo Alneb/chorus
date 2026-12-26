@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from found import ALBUM as FOUND_ALBUM
 from found import found
 from gate import Gate
 from phone import APP, Missing, Phone
@@ -1330,7 +1331,7 @@ def not_told_of(p: Phone, *names: str) -> None:
         raise Missing(f"another library's music is on the screen: {seen}")
 
 
-def a_guest_hears_what_they_found(p: Phone) -> None:
+def a_guest_hears_what_they_found(p: Phone) -> list[str]:
     """A playlist of theirs plays, from files of a library that isn't theirs, and nothing says so [G-442]."""
     server = os.environ["WALK_SERVER"].split()
     # A server started again made its database's other files anew, which only it may write.
@@ -1347,6 +1348,7 @@ def a_guest_hears_what_they_found(p: Phone) -> None:
     on(p, "Drift", 40)
     look(p, "guest-playing")
     p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
+    return songs
 
 
 # What only a member is shown, being about files on the server (web/e2e/standing.test.ts has the web's).
@@ -1383,14 +1385,13 @@ def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:
     return seen
 
 
-def a_guest_beside_a_member(p: Phone, url: str) -> None:
+def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
     """A guest and a member whose library is empty do the same, and are then shown the same (owner, 2026-12-26)."""
     port = urlsplit(url).port or 80
     owner = Admin(port)
     owner.person("mia")
     owner.person("gus", guest=True)
-    album = next(a["id"] for a in owner.ask("GET", "library/albums?limit=50")["items"] if a["name"] == "First Light")
-    song = owner.ask("GET", "library/tracks?limit=1")["items"][0]["recording"]
+    album = next(a["id"] for a in owner.ask("GET", "library/albums?limit=50")["items"] if a["name"] == FOUND_ALBUM)
     seen = {}
     for name in ("mia", "gus"):
         them = Admin(port, name)
@@ -1401,7 +1402,7 @@ def a_guest_beside_a_member(p: Phone, url: str) -> None:
         sign_in(p, url, name, "Home")
         library(p)
         library_tab(p, "Albums")
-        p.see("First Light", 40)
+        p.see(FOUND_ALBUM, 40)
         look(p, f"beside-{name}")
         seen[name] = everything_shown(p, name)
     faults = []
@@ -1436,8 +1437,8 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("Library", last=True)
     p.see("Your library is empty")
     look(p, "guest-library")
-    a_guest_hears_what_they_found(p)
-    a_guest_beside_a_member(p, url)
+    songs = a_guest_hears_what_they_found(p)
+    a_guest_beside_a_member(p, url, songs[0])
     # Nor is a part of the library offered that is always empty for them.
     library(p)
     library_tab(p, "Songs")
