@@ -219,7 +219,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
-| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen`, `listen_is`, `listen_is_not`, `listen_was` |  |  |
+| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen`, `listen_is`, `listen_is_not`, `listen_was`, `choosable` |  |  |
 | Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
