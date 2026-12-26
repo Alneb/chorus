@@ -1726,6 +1726,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.gone("Correct it")
     look(p, "own-artist-menu")
     p.back()
+    p.back()  # out of “More…”, then out of the menu
     p.tap("Search", last=True)
     look_for(p, "Lantern")
     p.see("Not in your library.", 20)
