@@ -59,6 +59,9 @@ pub struct OwnFile {
     /// The track the server has for it, where it is no song of the library by [`known_as`].
     #[serde(default)]
     pub track: Option<TrackDto>,
+    /// It played under its own ids once: a queue may name it so, also when the library has it since.
+    #[serde(default)]
+    pub on_its_own: bool,
 }
 
 impl OwnFile {
@@ -197,6 +200,7 @@ fn told(at: PathBuf, mark: (u64, u64)) -> Option<OwnFile> {
         year,
         duration_ms: u64::try_from(file.properties().duration().as_millis()).unwrap_or(u64::MAX),
         track: None,
+        on_its_own: false,
         at,
     })
 }
@@ -471,6 +475,11 @@ impl Parts {
             warn!(error = %e, "own files: they can't be kept for the server; they wait");
             return false;
         }
+        for i in &unknown {
+            if let Some(f) = files.get_mut(*i) {
+                f.on_its_own = true;
+            }
+        }
         self.tell(files, &known, &of_library, view, others);
         if unknown.is_empty() {
             return true;
@@ -536,7 +545,7 @@ impl Parts {
             if is_first && !of_library.contains(&f.at) && theirs.is_none_or(|t| !known.contains_key(&t.id)) {
                 strange.songs.push(f.track());
                 strange.elsewhere.extend(theirs.cloned());
-            } else if theirs.is_some() {
+            } else if is_first && f.on_its_own {
                 // Loved, say, so the library has it: a queue of before still names it by its first id.
                 strange.elsewhere.push(f.track());
             }
@@ -611,6 +620,7 @@ mod tests {
             year: None,
             duration_ms,
             track: None,
+            on_its_own: false,
         }
     }
 

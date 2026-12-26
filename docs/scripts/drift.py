@@ -45,6 +45,7 @@ RESERVED_COLUMNS = {
 }
 # Operations the web doesn't call, and why.
 NOT_WEB = {
+    "own_songs": "the apps ask it for the files of their device; a browser reads no folder",
     **dict.fromkeys(["device_start", "device_token", "oidc_device_exchange", "token", "device_sign_out"],
                     "the apps' own sign-in and sign-out"),
     **dict.fromkeys(["cover", "found_cover", "artist_image", "playlist_cover", "stream", "stream_copy"], "a signed address inside an answer"),
