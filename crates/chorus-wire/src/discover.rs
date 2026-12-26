@@ -263,6 +263,9 @@ pub struct YoutubeCookies {
     pub uploaded_at: UnixMs,
     /// `false`: YouTube no longer accepts them, and they aren't used.
     pub accepted: bool,
+    /// They come from a browser in daily use, whose session renews itself: YouTube soon refuses the uploaded copy.
+    #[serde(default)]
+    pub everyday: bool,
     /// How many times a song was asked for with them.
     #[serde(default)]
     pub used: u32,

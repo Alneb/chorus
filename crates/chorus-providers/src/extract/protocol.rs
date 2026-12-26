@@ -111,6 +111,24 @@ impl Ask for Resolve {
     const DEADLINE: Deadline = Deadline::Resolve;
 }
 
+/// Whether YouTube accepts the uploaded cookies: one video asked for as that account, never as a stranger. The use is
+/// counted beside the cookies like any other.
+#[derive(Debug, Clone, Serialize)]
+pub struct TryCookies {
+    pub video_id: VideoId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Tried {
+    pub works: bool,
+}
+
+impl Ask for TryCookies {
+    type Answer = Tried;
+    const KIND: &'static str = "try_cookies";
+    const DEADLINE: Deadline = Deadline::Resolve;
+}
+
 /// A SoundCloud or Bandcamp stream through yt-dlp. Only built from a validated [`StreamRef`].
 #[derive(Debug, Clone, Serialize)]
 pub struct ResolveItem {

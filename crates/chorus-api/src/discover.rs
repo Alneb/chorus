@@ -284,6 +284,7 @@ async fn admin_dto(d: &Discover) -> ExtractorAdmin {
     let youtube_cookies = d.youtube_cookies().map(|c| YoutubeCookies {
         uploaded_at: c.at,
         accepted: c.accepted,
+        everyday: c.everyday,
         used: c.uses.used,
         failed: c.uses.failed,
         last_used_at: c.uses.last_used_at,
