@@ -1,0 +1,39 @@
+# The random fault test of the sync, over more seeds than the gate has time for.
+name: Storms
+
+on:
+  push:
+    branches: [work/30-sync]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storm-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_BACKTRACE: short
+  SQLX_OFFLINE: true
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  storm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/system-libs
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-24.04
+      - name: Tests of the core and what it asks
+        run: |
+          cargo test --no-fail-fast -p chorus-client-core -p chorus-store --lib -- once:: sync:: writes:: mirror::
+          cargo test --no-fail-fast -p chorus-client-core --test it -- --skip phones_and_server
+      - name: Many seeds
+        if: always()
+        run: STORM_SEEDS=60 STORM_SHRINK=1 timeout 40m cargo test -p chorus-client-core --test it -- phones_and_server --nocapture
