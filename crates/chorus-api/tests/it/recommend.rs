@@ -35,7 +35,12 @@ fn similar(to: &str, name: &str, share: Share) -> RelatedRecord {
 }
 
 /// The same as a map: nothing until it is made, then the place and who is suggested beside it.
-async fn the_map_shows_them_too(store: &Store, user: UserId, because: &Value, get: impl AsyncFn() -> Value) {
+async fn the_map_shows_them_too(
+    store: &Store,
+    (user, client): (UserId, chorus_domain::id::DeviceId),
+    because: &Value,
+    get: impl AsyncFn() -> Value,
+) {
     assert_eq!(get().await["made_at"], Value::Null);
     let recommend = chorus_services::Services::new(store).recommend();
     assert!(recommend.make_taste_map(None, user).await.unwrap());
@@ -47,6 +52,31 @@ async fn the_map_shows_them_too(store: &Store, user: UserId, because: &Value, ge
     let fresh: Vec<&Value> = map["fresh"].as_array().unwrap().iter().map(|f| &f["artist"]["name"]).collect();
     assert_eq!(fresh, ["Kode9", "The Spaceape"]);
     assert_eq!(map["fresh"][0]["because"], json!([BURIAL]));
+
+    // Played today: this year is counted when the map is shown, the years before are kept with it.
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+    let now = UnixMs(i64::try_from(since).unwrap());
+    let mut text = ListenText::new("Burial", "Another song", None).unwrap();
+    text.artist_mbids = vec![chorus_domain::id::Mbid::parse(BURIAL).unwrap()];
+    let l = NewListen { user, at: now, text, origin: ListenOrigin::External { client }, recording: None };
+    let mut tx = store.write().await.unwrap();
+    tx.insert_listen(&l, None, None).await.unwrap();
+    tx.commit().await.unwrap();
+    let year: i32 = now.date()[..4].parse().unwrap();
+    let both = json!([{"year": 2020, "plays": 12}, {"year": year, "plays": 1}]);
+    assert_eq!(get().await["places"][0]["years"], both);
+
+    // A map from before the years were kept has them all the same, and gets them when it is made again.
+    let (_, kept) = store.taste_map(user).await.unwrap().unwrap();
+    let mut old: Value = serde_json::from_str(&kept).unwrap();
+    assert!(old["places"][0].as_object_mut().unwrap().remove("years").is_some());
+    old["plays"] = json!(13);
+    let mut tx = store.write().await.unwrap();
+    tx.put_taste_map(user, &old.to_string()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(get().await["places"][0]["years"], both);
+    assert!(recommend.make_taste_map(None, user).await.unwrap(), "for the years");
+    assert_eq!(get().await["places"][0]["years"], both);
 }
 
 #[tokio::test]
@@ -106,7 +136,7 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(because["name"], "Burial");
     assert_eq!((&songs["songs"][0]["track"]["title"], &songs["songs"][0]["plays"]), (&json!("Archangel"), &json!(12)));
 
-    the_map_shows_them_too(&store, user, because, async || get(key, "/api/discover/map").await).await;
+    the_map_shows_them_too(&store, (user, client), because, async || get(key, "/api/discover/map").await).await;
     assert_eq!(get(theirs.expose(), "/api/discover/map").await["places"], json!([]));
 
     let burial = because["id"].as_str().unwrap();

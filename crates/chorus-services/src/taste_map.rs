@@ -35,8 +35,13 @@ struct KeptPlace {
     y: f64,
     radius: f64,
     area: usize,
+    /// The plays of each year, as they were then. None in a map from before they were kept.
+    #[serde(default)]
+    years: Vec<(i32, u32)>,
 }
 
+/// Counting the plays of every year takes a third of a second of a hundred thousand listens, and seconds on a busy
+/// server: those of past years are kept, and only this year's counted when the map is shown.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct KeptMap {
     /// The plays it was made from: with no more of them there is nothing new to draw.
@@ -52,6 +57,12 @@ pub struct Area {
     pub genre: Option<String>,
     /// Its most played artists, two at most.
     pub artists: Vec<String>,
+}
+
+impl KeptMap {
+    fn has_years(&self) -> bool {
+        self.places.iter().any(|p| !p.years.is_empty())
+    }
 }
 
 /// An artist's place.
@@ -93,6 +104,23 @@ struct Played {
     mbid: Mbid<Artist>,
     name: String,
     plays: u32,
+}
+
+/// The first moment of the year `now` is in, and that year (UTC).
+fn this_year(now: UnixMs) -> (UnixMs, i32) {
+    let date = now.date();
+    let year = date.split('-').next().unwrap_or_default();
+    (UnixMs::of_date(year).unwrap_or(UnixMs(0)), year.parse().unwrap_or_default())
+}
+
+type Years = HashMap<Mbid<Artist>, Vec<(i32, u32)>>;
+
+fn by_artist(years: &[ArtistYear]) -> Years {
+    let mut of = Years::new();
+    for y in years {
+        of.entry(y.artist).or_default().push((y.year, y.listens));
+    }
+    of
 }
 
 /// The most played first.
@@ -202,12 +230,13 @@ impl Recommend<'_> {
 
     /// Make the user's map again, from the places of the one before. `false`: nothing was played since.
     pub async fn make_taste_map(&self, map: Option<&Map>, user: UserId) -> Result<bool> {
-        let years = self.store.artist_years(user).await?;
+        let years = self.store.artist_years(user, UnixMs(i64::MIN)).await?;
         let plays = years.iter().map(|y| u64::from(y.listens)).sum();
         let before = self.kept_map(user).await?.map(|(_, m)| m).unwrap_or_default();
-        if before.plays == plays {
+        if before.plays == plays && before.has_years() == (plays > 0) {
             return Ok(false);
         }
+        let mut of_year = by_artist(&years);
         let played = most_played(years);
         let ids: Vec<Mbid<Artist>> = played.iter().map(|p| p.mbid).collect();
         let (me, near) = self.nearness(map, &ids).await?;
@@ -220,6 +249,7 @@ impl Recommend<'_> {
         let (areas, of) = numbered(&spots);
         let areas = named(areas, &of, &played, &Self::genres_on(map, &played).await);
         let place = |((p, s), area): ((Played, Spot), usize)| KeptPlace {
+            years: of_year.remove(&p.mbid).unwrap_or_default(),
             mbid: p.mbid,
             name: p.name,
             x: s.x,
@@ -240,10 +270,9 @@ impl Recommend<'_> {
         let Some((at, kept)) = self.kept_map(user).await? else { return Ok(TasteMap::default()) };
         let ids: Vec<Mbid<Artist>> = kept.places.iter().map(|p| p.mbid).collect();
         let mut known = self.store.known_artists(&ids).await?;
-        let mut years: HashMap<Mbid<Artist>, Vec<(i32, u32)>> = HashMap::new();
-        for y in self.store.artist_years(user).await? {
-            years.entry(y.artist).or_default().push((y.year, y.listens));
-        }
+        let (since, this) = this_year(now);
+        let since = if kept.has_years() { since } else { UnixMs(i64::MIN) };
+        let mut new = by_artist(&self.store.artist_years(user, since).await?);
         let at_of: HashMap<Mbid<Artist>, (f64, f64)> = kept.places.iter().map(|p| (p.mbid, (p.x, p.y))).collect();
         let mut full: Vec<(f64, f64, f64)> = kept.places.iter().map(|p| (p.x, p.y, p.radius)).collect();
         let mut fresh = Vec::new();
@@ -262,7 +291,8 @@ impl Recommend<'_> {
         let place = |p: KeptPlace| {
             let known = known.remove(&p.mbid);
             let name = known.as_ref().map_or(p.name, |k| k.name.clone());
-            let years = years.remove(&p.mbid).unwrap_or_default();
+            let mut years: Vec<(i32, u32)> = p.years.into_iter().filter(|(year, _)| *year < this).collect();
+            years.extend(new.remove(&p.mbid).unwrap_or_default());
             let artist = NamedArtist { mbid: p.mbid, name, known };
             Place { artist, x: p.x, y: p.y, radius: p.radius, area: p.area, years }
         };

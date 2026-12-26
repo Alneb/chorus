@@ -43,14 +43,14 @@ impl Store {
         Ok(row.map(|(at, map)| (UnixMs(at), map)))
     }
 
-    /// How often the user played each artist in each year (UTC). A listen counts for the first artist it credits, as
+    /// How often the user played each artist in each year (UTC), of the listens from `since` on. A listen counts for the first artist it credits, as
     /// in [`Store::artists_heard`]; one that names nobody by id isn't counted.
-    pub async fn artist_years(&self, user: UserId) -> Result<Vec<ArtistYear>> {
+    pub async fn artist_years(&self, user: UserId, since: UnixMs) -> Result<Vec<ArtistYear>> {
         let rows: Vec<(Option<String>, String, i64, i64)> = sqlx::query_as(
             "WITH heard AS (
                  SELECT messy_key, artist, artist_mbids ->> 0 AS listed,
                         CAST(strftime('%Y', listened_at / 1000, 'unixepoch') AS INTEGER) AS year, count(*) AS n
-                 FROM listen WHERE user_id = ?1 GROUP BY messy_key, listed, year)
+                 FROM listen WHERE user_id = ?1 AND listened_at >= ?2 GROUP BY messy_key, listed, year)
              SELECT coalesce(
                  (SELECT a.mbid FROM listen_link k JOIN recording c ON c.id = k.recording_id
                     JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
@@ -60,6 +60,7 @@ impl Store {
              GROUP BY 1, 3 ORDER BY 1, 3",
         )
         .bind(user.raw())
+        .bind(since.0)
         .fetch_all(self.reader())
         .await?;
         let year = |(artist, name, year, n): (Option<String>, String, i64, i64)| {
