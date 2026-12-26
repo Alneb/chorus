@@ -8,6 +8,7 @@
 //! live transcodes), so adapters don't each keep a copy of it.
 
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::time::Duration;
 
 use chorus_domain::audio::{AudioClass, Codec};
@@ -407,39 +408,22 @@ async fn deliver_somehow(
     let source = PlaySource::Stream(stream.clone());
     let mut own = std::pin::pin!(deliver(store, media, &source, user, wish, watch));
     let mut search = std::pin::pin!(elsewhere(store, media, track, &stream.stream));
-    let mut found = None;
-    let early = tokio::select! {
-        biased;
-        done = &mut own => Some(done),
-        () = tokio::time::sleep(OTHERS_AFTER), if wish.at_start => None,
-    };
-    let done = match early {
-        Some(done) => done,
-        None => tokio::select! {
-            biased;
-            done = &mut own => done,
-            other = &mut search => {
-                let other = other?;
-                if let Some((other, _)) = &other
-                    && let Ok(planned) = by(other.clone()).await
-                {
+    let (done, found) = match sooner(own.as_mut(), search.as_mut(), wish.at_start).await {
+        Ok(done) => (done, None),
+        Err(found) => {
+            if let Some((other, duration_ms)) = found? {
+                if let Ok(planned) = by(other.clone()).await {
                     info!(slow = %stream.stream, by = %other, "another service plays the song sooner");
                     return Ok(planned);
                 }
-                found = Some(other);
-                own.await
+                media.discover.stand_in_failed(&stream.stream, duration_ms);
             }
-        },
+            (own.await, Some(None))
+        }
     };
     let refused = match done {
         Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => e,
-        done => {
-            // Another that was found and didn't play is not to be asked for the song's next part.
-            if found.is_some() {
-                media.discover.forget_stand_in(&stream.stream);
-            }
-            return done;
-        }
+        done => return done,
     };
     let found = match found {
         Some(found) => found,
@@ -452,6 +436,24 @@ async fn deliver_somehow(
         // The first refusal says more than the second service's.
         refused.into()
     })
+}
+
+/// What `own` came to; `Err`: what `search` found, which was there sooner.
+async fn sooner<T, F>(
+    mut own: Pin<&mut impl Future<Output = T>>,
+    search: Pin<&mut impl Future<Output = F>>,
+    at_start: bool,
+) -> Result<T, F> {
+    tokio::select! {
+        biased;
+        done = &mut own => return Ok(done),
+        () = tokio::time::sleep(OTHERS_AFTER), if at_start => {}
+    }
+    tokio::select! {
+        biased;
+        done = own => Ok(done),
+        found = search => Err(found),
+    }
 }
 
 /// A song that begins waits this long for its own service alone. Then the others are asked beside it, and whoever has
