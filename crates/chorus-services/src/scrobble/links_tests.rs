@@ -685,17 +685,17 @@ async fn another_take_is_neither_linked_nor_asked_about() {
     assert!(tx.link_key(w.user, &concert.key(), &old(w.archangel, LinkMethod::MusicBrainz)).await.unwrap());
     tx.commit().await.unwrap();
     assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap(), []);
-    assert_eq!(w.s.judge_links_again().await.unwrap(), 2);
+    assert_eq!(w.s.judge_links_again().await.unwrap(), (2, 0));
     resolve::link_unlinked_all(store, 100).await.unwrap();
     sweep_user(store, &mb, w.user, 10).await.unwrap();
     assert_eq!(store.links_for_review(w.user).await.unwrap(), []);
-    assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "settled");
+    assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0), "settled");
 
     // An id is somebody's word for it: that is a question.
     let mut tx = store.write().await.unwrap();
     assert!(tx.link_key(w.user, &long.key(), &old(w.near_dark, LinkMethod::Mbid)).await.unwrap());
     tx.commit().await.unwrap();
-    assert_eq!(w.s.judge_links_again().await.unwrap(), 0);
+    assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0));
     assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 1);
 }
 
@@ -718,7 +718,7 @@ async fn a_text_with_several_lengths_is_judged_once() {
         resolve::link_unlinked_all(store, 100).await.unwrap();
         sweep_user(store, &mb, w.user, 10).await.unwrap();
         assert_eq!(store.link_of(w.user, &key).await.unwrap(), None, "pass {pass}: most say it is the video");
-        assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "pass {pass}: settled");
+        assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0), "pass {pass}: settled");
     }
 
     for nth in 3..7 {
@@ -727,7 +727,84 @@ async fn a_text_with_several_lengths_is_judged_once() {
     listen(&w, at(7), "Burial", "Near Dark", Some(video)).await;
     resolve::link_unlinked_all(store, 100).await.unwrap();
     assert_eq!(store.link_of(w.user, &key).await.unwrap().map(|l| l.recording), Some(w.near_dark));
-    assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "one odd length takes nothing back");
+    assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0), "one odd length takes nothing back");
+}
+
+/// Two takes on one album, and a remaster on another: the length tells them apart, and an edition's words don't matter
+/// (a song played 79 times had none, 2026-12-26).
+#[tokio::test]
+async fn of_several_takes_the_one_as_long_was_heard() {
+    let w = world().await;
+    let store = w.s.store();
+    let mut ids = Vec::new();
+    for (nth, title, album, secs) in [
+        (1, "Nightmare", "Harbour (Special Edition)", 430),
+        (2, "Nightmare", "Harbour (Special Edition)", 323),
+        (3, "Nightmare", "Best Of", 429),
+        (4, "Heroes - 2017 Remaster", "Lake", 371),
+    ] {
+        let mut f = file(&format!("Takes/{nth}.opus"), title, nth, Codec::Opus);
+        f.tags.album = album.to_owned();
+        f.duration = Some(DurationMs(secs * 1000));
+        ids.push(add_file(store, &f).await.0);
+    }
+    let found = async |title: &str, album: Option<&str>, secs: Option<u64>| {
+        let mut text = ListenText::new("Burial", title, album).unwrap();
+        text.duration = secs.map(|s| DurationMs(s * 1000));
+        resolve::find(store, &text).await.unwrap().map(|l| l.found.target)
+    };
+    assert_eq!(found("Nightmare", Some("Harbour (Expanded & Remastered)"), Some(430)).await, Some(ids[0]));
+    assert_eq!(found("Nightmare", Some("Harbour"), Some(322)).await, Some(ids[1]));
+    assert_eq!(found("Nightmare", Some("Harbour"), None).await, None, "nothing tells which");
+    assert_eq!(found("Nightmare", None, None).await, None);
+    assert_eq!(found("Nightmare", None, Some(600)).await, None, "none is as long");
+    assert_eq!(found("Heroes", None, Some(371)).await, Some(ids[3]), "a remaster is the song");
+    assert_eq!(found("Heroes - 2002 Remaster", Some("Lake"), None).await, Some(ids[3]));
+    assert_eq!(found("Heroes", None, None).await, None, "neither album nor length");
+}
+
+/// What a new version makes of a real history: every link that goes or comes, written to `CHORUS_HISTORY_OUT`, and
+/// nothing on a second look. On a copy: it is written to.
+#[tokio::test]
+#[ignore = "needs a copy of a real library (CHORUS_HISTORY_DB)"]
+async fn a_real_history_is_judged_once() {
+    let [db, out] = ["CHORUS_HISTORY_DB", "CHORUS_HISTORY_OUT"].map(|v| std::env::var(v).expect(v));
+    let store = Store::open(std::path::Path::new(&db), &chorus_store::StoreOptions::default()).await.unwrap();
+    let s = Scrobbles::new(store.clone());
+    let linked = async || {
+        let mut all = std::collections::BTreeMap::new();
+        for user in store.users_with_listens().await.unwrap() {
+            for l in store.links_for_review(user).await.unwrap() {
+                all.insert((user.raw(), l.key.as_str().to_owned()), l);
+            }
+        }
+        all
+    };
+    let before = linked().await;
+    let told = s.judge_links_again().await.unwrap();
+    let after = linked().await;
+    let mut lines = vec![format!("{told:?}")];
+    for (sign, one, other) in [("-", &before, &after), ("+", &after, &before)] {
+        for (key, l) in one.iter().filter(|(k, l)| other.get(*k).is_none_or(|o| o.recording != l.recording)) {
+            let song = store.recording_facts(l.recording).await.unwrap().unwrap();
+            let secs = |d: Option<DurationMs>| d.map_or(0, |d| d.0 / 1000);
+            let (n, t, method) = (l.listens, &l.text, l.method.as_str());
+            lines.push(format!(
+                "{sign}\t{}\t{n}\t{method}\t{}\t{}\t{}\t{}\t=>\t{}\t{}\t{:?}\t{}",
+                key.1,
+                t.artist(),
+                t.title(),
+                t.release().unwrap_or(""),
+                secs(t.duration),
+                song.names.artist,
+                song.names.titles.join(" / "),
+                song.names.releases,
+                secs(song.length)
+            ));
+        }
+    }
+    std::fs::write(out, lines.join("\n")).unwrap();
+    assert_eq!(s.judge_links_again().await.unwrap(), (0, 0), "settled");
 }
 
 /// Last.fm's loves, brought over: nobody here listened to them.

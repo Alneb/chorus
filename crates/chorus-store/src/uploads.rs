@@ -1,7 +1,7 @@
 //! Songs that play from somebody's upload, and the artist's own stream in its place (owner, 2026-12-26: a mashup
 //! played for Mano Negra's song, since the first stream that was found stayed for good).
 
-use chorus_domain::change::Change;
+use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::Copy;
 use chorus_domain::id::{Id, RecordingId};
 use chorus_domain::stream::{ProviderId, StreamRef};
@@ -24,9 +24,9 @@ const BY_HAND: &str = "(EXISTS (SELECT 1 FROM copy_preference p WHERE p.copy_id 
     OR EXISTS (SELECT 1 FROM playlist_entry e JOIN playlist_entry_lookup k ON k.entry_id = e.id
                 WHERE e.recording_id = c.recording_id AND k.outcome <> 'found'))";
 
-/// A service's own stream of the song of `c`.
-const OFFICIAL: &str = "(o.recording_id = c.recording_id AND o.playable = 1 AND o.kind = 'remote'
-    AND o.provider IN ('ytmusic', 'bandcamp') AND o.poster IS NOT 'other')";
+/// `o` is a service's own stream.
+const OWN_STREAM: &str =
+    "(o.playable = 1 AND o.kind = 'remote' AND o.provider IN ('ytmusic', 'bandcamp') AND o.poster IS NOT 'other')";
 
 /// An upload that plays a song somebody keeps, and nothing better does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl Store {
         let sql = format!(
             "SELECT {COLUMNS} FROM copy c JOIN recording r ON r.id = c.recording_id
               WHERE {STRANGERS} AND c.playable = 1 AND NOT {BY_HAND}
-                AND NOT EXISTS (SELECT 1 FROM copy o WHERE {OFFICIAL})
+                AND NOT EXISTS (SELECT 1 FROM copy o WHERE o.recording_id = c.recording_id AND {OWN_STREAM})
                 AND NOT EXISTS (SELECT 1 FROM copy f WHERE f.recording_id = c.recording_id AND f.playable = 1 AND f.kind = 'local')
                 AND (EXISTS (SELECT 1 FROM play p WHERE p.recording_id = r.id)
                   OR EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = r.id)
@@ -89,6 +89,26 @@ impl Store {
             .fetch_all(self.reader())
             .await?;
         Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    /// How long `song` is by the listens other players sent and by the lists people brought: the length most of them
+    /// say. The one kept for a song an upload plays was read from that upload, and says nothing about the song.
+    pub async fn length_told(&self, song: RecordingId) -> Result<Option<u64>> {
+        let told: Option<i64> = sqlx::query_scalar(
+            "WITH told (ms) AS (
+                 SELECT l.duration_ms FROM listen_link k
+                   JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+                  WHERE k.recording_id = ?1 AND l.play_id IS NULL AND l.duration_ms > 0
+                 UNION ALL
+                 SELECT json_extract(e.hints, '$.duration_ms') FROM playlist_entry e
+                  WHERE e.recording_id = ?1 AND json_extract(e.hints, '$.duration_ms') > 0
+             )
+             SELECT CAST(min(ms) AS INTEGER) FROM told GROUP BY ms / 2000 ORDER BY count(*) DESC, ms LIMIT 1",
+        )
+        .bind(song.raw())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(told.and_then(|ms| u64::try_from(ms).ok()))
     }
 
     /// The uploads nobody worked out the poster of: the stream, its channel, and the artist of its song.
@@ -143,10 +163,43 @@ impl WriteTx {
     /// only. Returns them.
     pub async fn retire_uploads(&mut self, of: Option<RecordingId>) -> Result<Vec<Uploaded>> {
         self.retire(
-            &format!("EXISTS (SELECT 1 FROM copy o WHERE {OFFICIAL}) AND (?1 IS NULL OR c.recording_id = ?1)"),
+            &format!("EXISTS (SELECT 1 FROM copy o WHERE o.recording_id = c.recording_id AND {OWN_STREAM}) AND (?1 IS NULL OR c.recording_id = ?1)"),
             of,
         )
         .await
+    }
+
+    /// Songs that kept the length of an upload that plays no more are as long as the service's own stream. `of`: this
+    /// song only. How many changed.
+    pub async fn take_own_lengths(&mut self, of: Option<RecordingId>) -> Result<usize> {
+        let songs: Vec<(i64, i64, i64)> = sqlx::query_as(audited(format!(
+            "SELECT r.id, r.duration_ms,
+                    (SELECT o.duration_ms FROM copy o
+                      WHERE o.recording_id = r.id AND {OWN_STREAM} AND o.duration_ms > 0 ORDER BY o.pick_rank DESC, o.id LIMIT 1) AS own
+               FROM recording r
+              WHERE r.owned = 0 AND r.mbid IS NULL AND (?1 IS NULL OR r.id = ?1) AND own IS NOT NULL
+                AND abs(own - r.duration_ms) > 2000
+                AND EXISTS (SELECT 1 FROM copy u WHERE u.recording_id = r.id AND u.status = 'retired'
+                             AND abs(u.duration_ms - r.duration_ms) <= 2000)"
+        )))
+        .bind(of.map(Id::raw))
+        .fetch_all(self.conn())
+        .await?;
+        for (song, was, own) in &songs {
+            sqlx::query("UPDATE recording SET duration_ms = ?2 WHERE id = ?1")
+                .bind(song)
+                .bind(own)
+                .execute(self.conn())
+                .await?;
+            sqlx::query("UPDATE track SET duration_ms = ?3 WHERE recording_id = ?1 AND abs(duration_ms - ?2) <= 2000")
+                .bind(song)
+                .bind(was)
+                .bind(own)
+                .execute(self.conn())
+                .await?;
+            self.record(Change::Recording { id: Id::from_raw(*song), op: Op::Upsert });
+        }
+        Ok(songs.len())
     }
 
     /// This upload isn't the song it was taken for: it plays no more, unless a person chose it. Whether it did until now.

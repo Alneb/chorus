@@ -2,6 +2,7 @@
 # The web's main flows in a real browser, against a real server [G-452]:
 #   web/e2e/run.sh <chorusd image>          the pages inside the image (what CI runs)
 #   CHORUS_E2E_WEB=1 web/e2e/run.sh <image>  the pages of this checkout (Vite), that image's server
+#   CHORUS_E2E_ONLY="lists of downloads"      only the tests whose name has this
 # The library is made here: a few seconds of tone a song. Nothing is asked of any outside service.
 set -euo pipefail
 image=${1:?an image of chorusd}
@@ -73,4 +74,7 @@ if [ -n "${CHORUS_E2E_WEB:-}" ]; then
   vite=$!
   for _ in $(seq 30); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$web/" && break; sleep 1; done
 fi
-CHORUS_E2E_URL="http://127.0.0.1:$web" CHORUS_E2E_SHOTS="${CHORUS_E2E_SHOTS:-$here/shots}" node --test --test-concurrency=1 "$here"/*.test.ts
+# Only the files with such a test: one whose tests are all left out never ends.
+mapfile -t files < <(grep -lE "^( )*void test\\([\"\`][^\"\`]*(${CHORUS_E2E_ONLY:-.})" "$here"/*.test.ts)
+CHORUS_E2E_URL="http://127.0.0.1:$web" CHORUS_E2E_SHOTS="${CHORUS_E2E_SHOTS:-$here/shots}" \
+  node --test --test-concurrency=1 --test-name-pattern="${CHORUS_E2E_ONLY:-.}" "${files[@]}"

@@ -302,6 +302,7 @@ void test("an album's files are saved as one ZIP", () =>
   flow("files", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
     await page.getByRole("main").getByRole("button", { name: "More about Lo fi" }).click();
+    await page.getByRole("menuitem", { name: "More…" }).click();
     const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save its files (ZIP)" }).click()]);
     assert.match(saved.suggestedFilename(), /\.zip$/);
     assert.equal(await saved.failure(), null);
@@ -614,6 +615,11 @@ void test("an artist turned away is on the page of what was learned, and comes b
     assert.ok(who !== undefined);
     await page.goto(`/artist/${who.id}`);
     await page.getByRole("button", { name: "More about The Testers" }).click();
+    await page.getByRole("menuitem", { name: "Less like this…" }).click();
+    // One step in, and out again with the keyboard.
+    await page.getByRole("menuitem", { name: "No more of this artist" }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
     await page.getByRole("menuitem", { name: "No more of this artist" }).click();
     await page.getByRole("link", { name: "History" }).first().click();
     await page.getByRole("link", { name: "What it learned" }).click();
@@ -621,7 +627,8 @@ void test("an artist turned away is on the page of what was learned, and comes b
     await page.getByRole("button", { name: "Bring back" }).click();
     await page.getByRole("heading", { name: "Never played unasked" }).waitFor({ state: "detached" });
     await page.reload();
-    await page.getByText("Nothing is hidden unless you say so.").waitFor();
+    await page.getByRole("link", { name: "What it learned" }).waitFor();
+    await page.waitForLoadState("networkidle");
     assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
   }));
 

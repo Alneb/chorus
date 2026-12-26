@@ -1,6 +1,6 @@
 // Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
-import { ACTIONS, actionsFor, SECTION_NAMES, sectionOf, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
+import { ACTIONS, actionsFor, FOLDED, partsOf, specOf, subjectName, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
 import { apps } from "../apps.svelte";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
@@ -28,7 +28,7 @@ import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
 import { downloadCatalogue } from "./catalogue";
-import { menu, type Item, type Place } from "./menu.svelte";
+import { menu, type About, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { keeping, ruling, sharing } from "./sharing.svelte";
 import { tagging } from "../tagging.svelte";
@@ -548,8 +548,6 @@ function checked(a: Action, s: Subject, of: Target | undefined): boolean | undef
 /** "Love" a song, "Love 3 songs": a menu of many says how many. */
 function label(a: Action, s: Subject): string {
   const base: string = ACTIONS[a].label;
-  // Of a song it is one song; of an album or artist all of theirs.
-  if (a === "hide" && s.kind === "songs") return "Don’t play this again";
   if (a === "pasteSongs") return `Paste ${count(clip.tracks.length, "song")}`;
   if (s.kind !== "songs" || s.tracks.length < 2) return base;
   const n = count(s.tracks.length, "song");
@@ -564,22 +562,46 @@ function label(a: Action, s: Subject): string {
   return base;
 }
 
+/** What stands under the words: where a line leads, or what it does. */
+function noteOf(a: Action, s: Subject): string | undefined {
+  const one = s.kind === "songs" ? s.tracks[0] : undefined;
+  if (a === "goAlbum") return one?.album;
+  if (a === "goArtist") return one?.artist ?? (s.kind === "album" ? s.album.artist : undefined);
+  return specOf(a).note;
+}
+
 /** The menu of this thing, from the model. */
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
-  const list = actionsFor(s, can(s, of)).filter((a) => a !== "rate" || of !== undefined);
-  const more = s.kind === "songs" && s.place.in === "playing" ? [sleepItem(e)] : [];
-  return list.map((a, i): Item => {
+  const item = (a: Action): Item => {
     const spec = specOf(a);
-    const on = checked(a, s, of);
+    const [on, note] = [checked(a, s, of), noteOf(a, s)];
     return {
       label: label(a, s),
       ...(spec.icon === undefined ? {} : { icon: spec.icon }),
+      ...(note === undefined || note === "" ? {} : { note }),
       ...(on === undefined ? {} : { checked: on }),
       ...(a === "rate" && of !== undefined ? { stars: of } : {}),
-      ...(sectionOf(a, s.kind) === "quick" ? { quick: true } : startsSection(list, i, s.kind) ? { split: true, group: SECTION_NAMES[sectionOf(a, s.kind)] } : {}),
       act: () => { run(a, s, e, of); },
     };
-  }).concat(more);
+  };
+  const list = actionsFor(s, can(s, of)).filter((a) => a !== "rate" || of !== undefined);
+  const parts = partsOf(list, s.kind).map(({ section, actions, folded }): Item[] => {
+    const items = actions.map(item);
+    if (section === "quick") return items.map((i) => ({ ...i, quick: true }));
+    // The sleep timer is for what plays.
+    if (section === "main" && s.kind === "songs" && s.place.in === "playing") items.push(sleepItem(e));
+    const line = FOLDED[section];
+    if (folded && line !== undefined) return [{ label: line.label, icon: line.icon, checked: items.some((i) => i.checked === true), opens: items, act: () => undefined }];
+    return section === "last" ? items.map((i, n) => ({ ...i, split: n === 0 })) : items;
+  });
+  return parts.flat();
+}
+
+/** What is over its menu. */
+function aboutOf(s: Subject, note: string | undefined): About {
+  const one = s.kind === "songs" && s.tracks.length === 1 ? s.tracks[0] : undefined;
+  const by = one?.artist ?? (s.kind === "album" ? s.album.artist : undefined);
+  return { name: subjectName(s), under: [by, note].filter((x) => x !== undefined && x !== "").join(" · "), ...(one === undefined ? {} : { cover: one.cover_url ?? null }) };
 }
 
 /** Open its menu: the "…" button, a right click, a long press, the menu key. */
@@ -591,7 +613,7 @@ export function openMenu(e: MouseEvent, s: Subject, note?: string): void {
 /** The same, where the event's place was read before an `await`. */
 export function menuAt(at: Place, s: Subject, note?: string): void {
   // An album's marks are on its release group, which may have to be asked for first.
-  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), note === undefined ? subjectName(s) : `${subjectName(s)} · ${note}`); }));
+  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), aboutOf(s, note)); }));
 }
 
 /** Do an action from a key, or from a button of its own (the bar over picked rows). */

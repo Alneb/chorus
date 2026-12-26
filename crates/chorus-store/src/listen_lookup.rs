@@ -1,6 +1,8 @@
 //! Which unlinked listen texts to look up at the stream providers, and what was found
 //! (docs/design/SCROBBLES.md §"Texts not in the library").
 
+use std::collections::{BTreeSet, HashMap};
+
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::key::NameKey;
 use chorus_domain::link::StreamLookup;
@@ -33,7 +35,8 @@ impl Store {
     /// `retry.answered` (before `retry.failed` when the look-up broke off), or tried before
     /// MusicBrainz told what the text is (it brings the length a sure match needs). The never tried
     /// come first, of them those MusicBrainz has answered about (the others would be looked up
-    /// twice), then the most listened. Texts a person keeps unlinked are left out.
+    /// twice), then the most listened. Texts a person keeps unlinked are left out. Each says the length its listens
+    /// usually say, as whatever judges the link later goes by that one.
     pub async fn texts_to_look_up(&self, retry: RetryBefore, limit: u32) -> Result<Vec<TextToLookUp>> {
         let (answered, failed, limit) = (retry.answered.0, retry.failed.0, i64::from(limit));
         let rows = sqlx::query!(
@@ -57,15 +60,23 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let mut lengths = HashMap::new();
+        for user in rows.iter().map(|r| r.user).collect::<BTreeSet<_>>() {
+            let keys = rows.iter().filter(|r| r.user == user).map(|r| r.messy_key.as_str());
+            lengths.insert(user, self.usual_lengths(Id::from_raw(user), keys).await?);
+        }
         rows.into_iter()
             .map(|r| {
+                let length = lengths.get(&r.user).and_then(|of| of.get(&r.messy_key)).copied();
                 let key = MessyKey::from_stored(&r.messy_key).ok_or_else(|| StoreError::Corrupt {
                     table: "listen",
                     column: "messy_key",
                     value: r.messy_key.clone(),
                 })?;
-                let text = raw_text!(r).into_text("listen")?;
-                Ok(TextToLookUp { user: Id::from_raw(r.user), key, text })
+                let user = Id::from_raw(r.user);
+                let mut text = raw_text!(r).into_text("listen")?;
+                text.duration = length;
+                Ok(TextToLookUp { user, key, text })
             })
             .collect()
     }

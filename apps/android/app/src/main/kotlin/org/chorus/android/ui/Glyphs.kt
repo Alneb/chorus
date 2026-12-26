@@ -54,6 +54,7 @@ enum class Glyph(private val path: String) {
   WANTED("M6 4h12v16l-6-4.5L6 20z"),
   FOLDER("M4 6h5l2 2h9v11H4z"),
   PLUS("M12 5v14M5 12h14"),
+  LESS("M5 12h14"),
   EDIT("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"),
   CHECK("M5 12.5l4.5 4.5L19 7.5"),
   TRASH("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),

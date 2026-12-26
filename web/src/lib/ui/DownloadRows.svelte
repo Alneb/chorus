@@ -61,18 +61,18 @@
 </script>
 
 {#snippet more(key: string, name: string)}
-  <button type="button" class="quiet more" aria-expanded={open.has(key)} aria-label="More about {name}" title="More" onclick={() => { turn(key); }}><Icon name={open.has(key) ? "up" : "down"} size={18} /></button>
+  <button type="button" class="round more" aria-expanded={open.has(key)} aria-label="More about {name}" title={open.has(key) ? "Less" : "More"} onclick={() => { turn(key); }}><Icon name="forth" size={18} /></button>
 {/snippet}
 
 {#snippet row(d: Row, inAlbum: boolean)}
-  <li>
+  <li class:bare={inAlbum}>
     {#if !inAlbum}<span class="pic"><Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} /></span>{/if}
     <span class="what">
       <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
       <small>{under(d, inAlbum)}</small>
       {#if d.trouble}<small class="reason">{d.trouble.says} {d.trouble.help}</small>{/if}
     </span>
-    {@render acts?.([d])}
+    {#if acts !== undefined}<span class="acts">{@render acts([d])}</span>{/if}
     {@render more(d.recording, title(d))}
     {#if open.has(d.recording)}
       <dl>{#each facts(d) as [name, value] (name)}<dt>{name}</dt><dd>{value}</dd>{/each}</dl>
@@ -92,7 +92,7 @@
           <a href={href({ page: "album", id: first.track.album_id })}><b>{first.track.album}</b></a>
           <small>{[first.track.artist, count(g.rows.length, "song"), g.came === g.asked ? "" : `${String(g.came)} of ${String(g.asked)} came`].filter((x) => x !== "").join(" · ")}</small>
         </span>
-        {@render acts?.(g.rows)}
+        {#if acts !== undefined}<span class="acts">{@render acts(g.rows)}</span>{/if}
         {@render more(g.key, first.track.album)}
       </li>
       {#if open.has(g.key)}
@@ -114,9 +114,19 @@
     width: 40px;
     --cover-radius: 6px;
   }
-  /* Room for the names beside the cover and the last button on a phone too. */
-  ul > li > .what {
-    flex-basis: 150px;
+  /* What can be done with a row, and the arrow that opens it, each keep their place. */
+  ul > li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto 40px;
+    gap: 4px 14px;
+    align-items: center;
+  }
+  ul > .bare {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+  }
+  .acts {
+    display: flex;
+    gap: 8px;
   }
   .what a:hover {
     text-decoration: underline;
@@ -125,15 +135,21 @@
     color: var(--accent);
   }
   .more {
-    flex: none;
+    grid-column: -2;
+    color: var(--ink-soft);
+    transform: rotate(90deg);
+    transition: transform 0.15s ease;
   }
-  .within {
+  .more[aria-expanded="true"] {
+    transform: rotate(-90deg);
+  }
+  ul > .within {
     display: block;
     padding: 0 0 0 52px;
   }
   dl {
     display: grid;
-    flex-basis: 100%;
+    grid-column: 2 / -1;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: 2px 14px;
     margin: 0 0 8px;
@@ -146,9 +162,32 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+  .bare dl {
+    grid-column: 1 / -1;
+  }
   @media (max-width: 720px) {
-    .within {
+    ul > .within {
       padding-left: 16px;
+    }
+    ul > li {
+      grid-template-columns: 40px minmax(0, 1fr) 40px;
+    }
+    ul > .bare {
+      grid-template-columns: minmax(0, 1fr) 40px;
+    }
+    .more {
+      grid-row: 1;
+    }
+    /* Under the names, not beside them. */
+    .acts {
+      grid-column: 2 / -1;
+      grid-row: 2;
+    }
+    .bare .acts {
+      grid-column: 1 / -1;
+    }
+    .acts:empty {
+      display: none;
     }
   }
 </style>

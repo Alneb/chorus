@@ -70,10 +70,17 @@ impl World {
     }
 
     async fn listen(&self) {
+        self.listen_of(Some(DurationMs(174_000))).await;
+    }
+
+    /// Another player says that the song was heard, and how long it is.
+    async fn listen_of(&self, duration: Option<DurationMs>) {
+        let mut text = Self::text();
+        text.duration = duration;
         let one = NewListen {
             user: self.user,
             at: UnixMs(1_700_000_000_000),
-            text: Self::text(),
+            text,
             origin: ListenOrigin::External { client: self.client },
             recording: None,
         };
@@ -83,6 +90,11 @@ impl World {
     /// As it was: the mashup became the song, which was heard, loved and put into a playlist.
     async fn mashup_plays(&self, method: LinkMethod) -> RecordingId {
         self.listen().await;
+        self.upload_plays(method, TEXT, 174_000).await
+    }
+
+    /// A stranger's upload that long, called `said`, plays for the song.
+    async fn upload_plays(&self, method: LinkMethod, said: (&str, &str), ms: u64) -> RecordingId {
         let stream: StreamRef = MASHUP.parse().unwrap();
         let new = NewStream {
             stream: stream.clone(),
@@ -90,13 +102,13 @@ impl World {
             artists: vec![chorus_store::testutil::artist("Kite")],
             album: None,
             year: None,
-            duration: Some(DurationMs(174_000)),
+            duration: Some(DurationMs(ms)),
             place: TrackPlace::default(),
             explicit: false,
         };
         let mut tx = self.store.write().await.unwrap();
         let song = tx.materialise_stream(&new).await.unwrap().recording;
-        tx.keep_poster(&stream, Poster::Other, Some(TEXT)).await.unwrap();
+        tx.keep_poster(&stream, Poster::Other, Some(said)).await.unwrap();
         tx.link_key(self.user, &Self::text().key(), &Link::new(song, method, "found").unwrap()).await.unwrap();
         let love = LikeKey { recording: Some(song), text: None, recording_mbid: None };
         tx.set_like(self.user, &love, Some(Feeling::Love)).await.unwrap();
@@ -166,6 +178,44 @@ async fn a_mashup_of_another_length_is_replaced_too() {
     let w = world().await;
     let song = w.mashup_plays(LinkMethod::Provider).await;
     assert_eq!(w.pass(&providers(&[("4IJI6soiQhI", "Night Forest", "Kite", 230)])).await.found, 1);
+    assert_eq!(w.plays().await, (song, vec![OWN.to_owned()]));
+}
+
+const PLAIN: (&str, &str) = ("Kite - Night Forest", "Somebody");
+
+async fn lengths(w: &World) -> Vec<String> {
+    texts(
+        &w.store,
+        "SELECT CAST(duration_ms AS TEXT) FROM recording UNION ALL SELECT CAST(duration_ms AS TEXT) FROM track",
+    )
+    .await
+}
+
+/// Sped up by whoever put it there: the length chorus keeps is the upload's own, and no reason against the song.
+#[tokio::test]
+async fn an_uploads_own_length_says_nothing_about_the_song() {
+    let w = world().await;
+    w.listen_of(None).await;
+    let song = w.upload_plays(LinkMethod::Provider, PLAIN, 158_000).await;
+    assert_eq!(w.pass(&providers(&[SONG])).await.found, 1);
+    assert_eq!(w.plays().await, (song, vec![OWN.to_owned()]));
+    assert_eq!(lengths(&w).await, ["175000", "175000"], "the song is as long as its own stream");
+}
+
+/// What another player said is the song's length: the stream that long is it, and another one isn't.
+#[tokio::test]
+async fn a_length_told_elsewhere_counts() {
+    let w = world().await;
+    w.listen().await;
+    let song = w.upload_plays(LinkMethod::Provider, PLAIN, 158_000).await;
+    assert_eq!(w.pass(&providers(&[("4IJI6soiQhI", "Night Forest", "Kite", 230)])).await.found, 0);
+    assert_eq!(w.plays().await, (song, vec![MASHUP.to_owned()]));
+
+    let w = world().await;
+    w.listen().await;
+    let song = w.upload_plays(LinkMethod::Provider, PLAIN, 158_000).await;
+    let two = [("aaaaaaaaaab", "Night Forest", "Kite", 230), SONG];
+    assert_eq!(w.pass(&providers(&two)).await.found, 1);
     assert_eq!(w.plays().await, (song, vec![OWN.to_owned()]));
 }
 

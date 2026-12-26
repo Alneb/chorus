@@ -15,7 +15,11 @@ data class Sight(val x: Float, val y: Float, val scale: Float) {
 }
 
 private const val NONE = 0.12f
-private const val ROOM = 1.5f
+private const val ROOM = 2.6f
+
+/** How far an area reaches beyond its artists, and how far apart two may stand and still be joined. */
+const val SHORE = 1.5f
+private const val APART = 4.2f
 
 fun MapSpot.plays(year: Int?): Long = years.filter { year == null || it.year == year }.sumOf { it.plays.toLong() }
 
@@ -63,26 +67,30 @@ data class Room(val left: Float, val top: Float, val right: Float, val bottom: F
 /** Where a name's middle is: under its place, or moved in from the edge. */
 fun moveIn(x: Float, half: Float, width: Float): Float = if (2 * half >= width) width / 2 else x.coerceIn(half, width - half)
 
-/** The middle of each area with three artists and more; half of them are on each side, so that a few far away don't pull it
- *  along. */
-fun areaMiddles(spots: List<MapSpot>, areas: Int): Map<Int, Pair<Float, Float>> = (0 until areas).mapNotNull { a ->
-  val its = spots.filter { it.area?.toInt() == a }
-  if (its.size < 3) null else a to (its.map { it.x }.sorted()[its.size / 2] to its.map { it.y }.sorted()[its.size / 2])
-}.toMap()
+/** An area as land: the pairs of its artists that lines join, drawn `2 * SHORE` wide with round ends. Everybody is joined
+ *  to themselves too, so one who is far from all others is an island. */
+fun land(its: List<MapSpot>): List<Pair<MapSpot, MapSpot>> = its.flatMapIndexed { i, a ->
+  its.drop(i).filter { hypot(it.x - a.x, it.y - a.y) <= APART }.map { a to it }
+}
 
-/** Which names can be read, and how far down each goes: those before in the list first, and none across another. The
- *  first [free] of them, the areas', may go up or down to where there is room. */
-fun readable(rooms: List<Room?>, free: Int = 0): Map<Int, Float> {
+/** Where an area's name may stand: in its middle, else over (`true`) or under one of the artists nearest to it. Areas of
+ *  an artist or two have no name. Half of them are on each side of the middle: a few far away don't pull it along. */
+fun areaPlaces(its: List<MapSpot>): List<Triple<Float, Float, Boolean?>> {
+  if (its.size < 3) return emptyList()
+  val (x, y) = its.map { it.x }.sorted()[its.size / 2] to its.map { it.y }.sorted()[its.size / 2]
+  val near = its.sortedBy { hypot(it.x - x, it.y - y) }.take(12)
+  return listOf<Triple<Float, Float, Boolean?>>(Triple(x, y, null)) + near.flatMap { listOf(Triple(it.x, it.y - it.radius, true), Triple(it.x, it.y + it.radius, false)) }
+}
+
+/** Which names can be read, and where: each has the rooms it may take, the best first; those before in the list go first,
+ *  and none lies across another nor over one of `circles`. */
+fun readable(names: List<List<Room>>, circles: List<Room> = emptyList()): Map<Int, Room> {
   val taken = mutableListOf<Room>()
-  val out = mutableMapOf<Int, Float>()
-  rooms.forEachIndexed { i, room ->
-    if (room == null) return@forEachIndexed
-    val line = room.bottom - room.top
-    val down = (if (i < free) listOf(0f, -line, line, -2 * line, 2 * line) else listOf(0f)).firstOrNull { d ->
-      taken.none { it.meets(room.copy(top = room.top + d, bottom = room.bottom + d)) }
-    } ?: return@forEachIndexed
-    taken += room.copy(top = room.top + down, bottom = room.bottom + down)
-    out[i] = down
+  val out = mutableMapOf<Int, Room>()
+  names.forEachIndexed { i, rooms ->
+    val room = rooms.firstOrNull { r -> taken.none(r::meets) && circles.none(r::meets) } ?: return@forEachIndexed
+    taken += room
+    out[i] = room
   }
   return out
 }

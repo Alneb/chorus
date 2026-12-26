@@ -71,7 +71,7 @@ const THINGS: &[(Thing, Words)] = &[
     (Thing::Reaction, &["reaction", "reacts", "reacting", "reaccion", "reacciona", "parody", "parodia", "parodie"]),
     (Thing::Arranged, &[
         "8 bit", "8bit", "16 bit", "16bit", "chiptune", "chiptunes", "music box", "lullaby version", "lullaby rendition",
-        "piano version", "piano arrangement", "orchestral version", "synthesia", "1 hour", "10 hours", "1 hora",
+        "piano version", "piano arrangement", "piano collections", "orchestral version", "synthesia", "1 hour", "10 hours", "1 hora",
     ]),
 ];
 

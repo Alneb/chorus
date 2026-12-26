@@ -3,7 +3,7 @@
 //! without one (a rename, a split) is still found, being compared itself, and [`fill`] gives it its key
 //! the next time the store opens.
 
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, RecordingId};
 use chorus_domain::matching::title_key;
 use sqlx::SqlitePool;
 
@@ -72,12 +72,30 @@ impl Store {
             })
             .collect())
     }
+
+    /// Recordings called `title` or that and more ("Harbour" and "Harbour (2020 Remaster)"); none when there are
+    /// `limit` of them, as such a title tells nothing.
+    pub async fn recordings_called(&self, title: &str, limit: u32) -> Result<Vec<RecordingId>> {
+        let key = title_key(title);
+        let found: Vec<i64> = sqlx::query_scalar(
+            "SELECT recording_id FROM recording_alias WHERE title_key = ?1
+             UNION SELECT recording_id FROM recording_alias WHERE title_key > ?1 || ' ' AND title_key < ?1 || '!'
+             LIMIT ?2",
+        )
+        .bind(key)
+        .bind(i64::from(limit))
+        .fetch_all(self.reader())
+        .await?;
+        if found.len() >= limit as usize {
+            return Ok(Vec::new());
+        }
+        Ok(found.into_iter().map(Id::from_raw).collect())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::RecordingId;
 
     use super::*;
     use crate::testutil::{add_file, file, store};

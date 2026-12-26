@@ -31,4 +31,15 @@ class NavTest {
     nav.instead(far, Screen.Settings)
     assertEquals(here, nav.here)
   }
+
+  @Test fun aPageThatWasClosedKeepsNothing() {
+    val nav = Nav(emptyMap(), Screen.Library)
+    val before = nav.pages
+    nav.open(Place.Artist("1"))
+    nav.tab(Screen.Home)
+    assertEquals("open on another tab", 1, (nav.pages - before).size)
+    nav.tab(Screen.Library)
+    nav.back()
+    assertEquals(before, nav.pages)
+  }
 }

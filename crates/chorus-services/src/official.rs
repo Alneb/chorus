@@ -41,6 +41,10 @@ pub async fn replace_uploads(store: &Store, with: Finder<'_>, budget: u32, pause
             "an upload beside a service's own stream plays no more"
         );
     }
+    let mended = write(store, async |tx| tx.take_own_lengths(None).await).await?;
+    if mended > 0 {
+        info!(songs = mended, "songs are as long as their own stream, no more as an upload that is gone");
+    }
     let mut due = songs_due(store).await?;
     due.truncate(usize::try_from(budget).unwrap_or(usize::MAX));
     EntryLookups::pass(due, budget, pause, |one| async move {
@@ -106,20 +110,26 @@ fn instead(wanted: &Wanted<'_>, upload: &Uploaded) -> Option<Thing> {
     says_it_is_other(wanted, title, std::slice::from_ref(channel), OfferKind::Upload)
 }
 
+/// Whether the album of `hit` says that the song was made again for it, with other instruments: only the length told
+/// the two apart.
+fn is_arranged(hints: &EntryHints, hit: &RemoteHit) -> bool {
+    let (Some(wanted), Some(album)) = (wanted_of(hints), hit.album.as_deref()) else { return false };
+    matches!(says_it_is_other(&wanted, album, &[], OfferKind::Song), Some(Thing::Arranged | Thing::Karaoke))
+}
+
 async fn replace(store: &Store, with: Finder<'_>, due: Due) -> Result<Looked> {
-    // Without a length another take can't be told from it.
-    if due.hints.duration_ms.is_none() {
-        return Ok(Looked::Nothing);
-    }
-    let names = names_of(store, &due.hints).await?;
-    let Some(mut official) = with.discover.official_row(&due.hints, &names).await? else {
+    // The length kept is the upload's own: what other players and people's lists say comes first.
+    let told = store.length_told(due.song).await?;
+    let hints = EntryHints { duration_ms: told.or(due.hints.duration_ms), ..due.hints.clone() };
+    let names = names_of(store, &hints).await?;
+    let Some(mut official) = with.discover.official_row(&hints, &names).await? else {
         return Ok(Looked::NoProvider);
     };
-    if official.hit.is_none() && due.other.is_some() {
-        // The length kept for the song is that of something else. The same search, so nobody is asked twice.
-        let hints = EntryHints { duration_ms: None, ..due.hints.clone() };
+    if official.hit.is_none() && (due.other.is_some() || told.is_none()) {
+        // Nothing but the upload says how long the song is. The same search, so nobody is asked twice.
+        let hints = EntryHints { duration_ms: None, ..hints };
         if let Some(any_length) = with.discover.official_row(&hints, &names).await? {
-            official.hit = any_length.hit;
+            official.hit = any_length.hit.filter(|hit| !is_arranged(&hints, hit));
         }
     }
     if let Some(hit) = &official.hit
@@ -151,7 +161,9 @@ async fn put_in_place(store: &Store, with: Finder<'_>, due: &Due, hit: &RemoteHi
             return Ok(None);
         }
         tx.drop_upload_pictures(own).await?;
-        tx.retire_uploads(Some(own)).await.map(Some)
+        let gone = tx.retire_uploads(Some(own)).await?;
+        tx.take_own_lengths(Some(own)).await?;
+        Ok(Some(gone))
     })
     .await?;
     let Some(gone) = gone else { return Ok(false) };

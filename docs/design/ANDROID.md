@@ -285,7 +285,8 @@ missing, or "web only" with the reason.
 | Undo a change… | Changes, on the playlist's page |  |
 | Label | About, on the album's page |  |
 | Rate | the stars in the menu |  |
-| Keep out of shuffle; a song: Don’t play this again | the same |  |
+| Never play this unasked | the same |  |
+| Less like this…, More…: what is done seldom, one step in | the same |  |
 | Hate this song | the same |  |
 | Copy, Paste songs | web only: for a keyboard; Pick several, then Add to a playlist, does it on the phone |  |
 | Save its files (ZIP), Save its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |

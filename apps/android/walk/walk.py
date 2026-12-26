@@ -247,12 +247,13 @@ def what_came_before_lies_over_the_queue(p: Phone) -> None:
     p.tap("Next")
     p.see("Harbour")
     p.tap("Queue")
-    p.tap("Show 1 previous song")
+    # What earlier steps played counts too.
+    p.tap("previous song")
     p.see("Hide previous songs")
     p.see("Morning")
     look(p, "queue-before")
     p.tap("Hide previous songs")
-    p.see("Show 1 previous song")
+    p.gone("Hide previous songs")
     p.tap("Close the queue")
 
 
@@ -380,7 +381,9 @@ def marks_on_a_song(p: Phone) -> None:
     look(p, "song-menu")
     p.tap("4 stars")
     p.tap("More about Lantern")
-    p.scroll_tap("Hate this song")
+    p.scroll_tap("Less like this…")
+    look(p, "song-menu-less")
+    p.tap("Hate this song")
     look(p, "album-marked")
     home(p)
     p.tap("Settings")
@@ -575,6 +578,7 @@ def a_folder(p: Phone) -> None:
     p.tap("Playlists")
     p.tap("Walked")
     p.tap("More about Walked")
+    p.scroll_tap("More…")
     p.scroll_tap("Put in a folder")
     p.tap("New folder")
     p.type("Name", "Walks", last=True)
@@ -673,8 +677,11 @@ def an_artist(p: Phone) -> None:
 def a_link_to_an_artists_page(p: Phone) -> None:
     library(p)
     p.tap("Artists")
+    # An earlier step left this page far down: opened again it begins at its top.
     p.scroll_tap("Harbour Lights")
     p.tap("More about Harbour Lights")
+    look(p, "artist-menu")
+    p.scroll_tap("More…")
     p.scroll_tap("Copy link")
     p.gone("Pick several")
     p.see("In your library")
@@ -737,8 +744,7 @@ def lists_with_nothing_in_them(p: Phone) -> None:
 
 @step
 def wanted_says_how_it_works(p: Phone) -> None:
-    home(p)
-    p.tap("Library", last=True)
+    library(p)
     p.tap("Wanted")
     p.see("ticked off by itself")
     look(p, "wanted")
@@ -1031,15 +1037,18 @@ def an_artist_turned_away_comes_back(p: Phone) -> None:
     """From the page of what was learned, in the history."""
     library(p)
     library_tab(p, "Artists")
+    # An earlier step left this page far down: opened again it begins at its top.
     p.scroll_tap("Harbour Lights")
     p.tap("More about Harbour Lights")
-    p.scroll_tap("No more of this artist")
+    p.scroll_tap("Less like this…")
+    p.tap("No more of this artist")
     home(p)
     p.tap("History", last=True)
     library_tab(p, "What it learned")
-    p.see("Never played unasked")
-    p.see("Harbour Lights")
     look(p, "learned")
+    p.reach("Bring back")
+    p.see("Harbour Lights")
+    look(p, "learned-hidden")
     p.tap("Bring back")
     p.gone("Never played unasked")
     # Refused and brought back: one line each, though the server keeps two changes of both.

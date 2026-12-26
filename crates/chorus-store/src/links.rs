@@ -268,7 +268,7 @@ impl Store {
 
     /// The length `user`'s listens of each of these texts say most often, the newest first: one app says none and
     /// another a video's, and what links a text must judge it by the same length as what takes the link back.
-    async fn usual_lengths(
+    pub(crate) async fn usual_lengths(
         &self,
         user: UserId,
         keys: impl Iterator<Item = &str>,

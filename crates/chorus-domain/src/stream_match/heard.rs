@@ -2,6 +2,8 @@
 //! links"). The names, the album and the length settle it one way or the other for most; only what they
 //! leave open is worth a person's time.
 
+use std::collections::BTreeSet;
+
 use super::text::roman_words;
 use super::titles::{contained, credit_parts, same_words, says_music, sim, work_key};
 use super::{
@@ -61,13 +63,19 @@ pub fn heard(text: &ListenText, song: &Candidate, names: &dyn NameEvidence) -> H
         names,
         credits,
         near: apart.is_some_and(|by| by <= LENGTH_GRACE_MS),
-        on_it: text
-            .release()
-            .map(album_name)
-            .is_some_and(|a| !a.is_empty() && song.releases.iter().any(|r| album_name(r) == a)),
+        on_it: same_album(text, &song.releases),
     };
+    let longer = text.duration.zip(song.length).is_some_and(|(said, has)| said.0 > has.0);
     if far {
-        return Heard::Another;
+        // An app may count a page's or a whole album's length for a song. Its album can't be mistaken.
+        return if longer && pair.on_it && pair.is_the_same() && !pair.sounds_otherwise() {
+            Heard::Same
+        } else {
+            Heard::Another
+        };
+    }
+    if pair.sounds_otherwise() {
+        return if pair.near { Heard::Unsure } else { Heard::Another };
     }
     if matching::score(text, song).another_version {
         // "Harbour" and "Harbour (Live)" may be one album whose tags left the word out, or two.
@@ -81,6 +89,11 @@ pub fn heard(text: &ListenText, song: &Candidate, names: &dyn NameEvidence) -> H
     } else {
         Heard::Unsure
     }
+}
+
+/// Whether the text's album is one of `releases`, whatever its edition.
+pub fn same_album(text: &ListenText, releases: &[String]) -> bool {
+    text.release().map(album_name).is_some_and(|a| !a.is_empty() && releases.iter().any(|r| album_name(r) == a))
 }
 
 /// An album's name without its edition.
@@ -105,6 +118,43 @@ fn only_numbers_differ(one: &str, other: &str) -> bool {
         && (sim(&words, &their_words) >= ALIKE || contained(&words, &their_words))
 }
 
+/// Words that tell one sound of a song from another, by what they mean. Read only where one side says them and the
+/// other doesn't: "Piano Man" is called so on both.
+const SOUNDS: &[(&str, &[&str])] = &[
+    ("mixed", &["remix", "rmx", "mashup", "bootleg", "rework"]),
+    ("speed", &["slowed", "sped", "nightcore"]),
+    ("cover", &["cover", "utau", "tribute", "karaoke", "backing", "kara"]),
+    ("no voice", &["instrumental", "instrumentals"]),
+    ("alternate", &["alternate", "outtake", "demo", "naked"]),
+    ("long", &["extended", "maxi"]),
+    ("session", &["session", "sessions"]),
+    ("concert", &["directo"]),
+    ("solo", &["solo"]),
+    ("duo", &["duo", "duet"]),
+    ("piano", &["piano"]),
+    ("guitar", &["guitar"]),
+    ("cello", &["cello", "celli", "cellos"]),
+    ("violin", &["violin"]),
+    ("flute", &["flute"]),
+    ("orchestra", &["orchestral", "symphonic"]),
+    ("chip", &["chiptune", "8bit"]),
+    ("english", &["english", "inglés"]),
+    ("japanese", &["japanese"]),
+    ("spanish", &["spanish"]),
+];
+
+/// What `title` says of its sound.
+fn sounds(title: &str) -> BTreeSet<&'static str> {
+    let key = text_key(title);
+    let words: Vec<&str> = key.split(' ').collect();
+    let mut said: BTreeSet<&str> =
+        SOUNDS.iter().filter(|(_, of)| of.iter().any(|w| words.contains(w))).map(|(what, _)| *what).collect();
+    if title.contains("カバー") || title.contains("歌ってみた") {
+        said.insert("cover");
+    }
+    said
+}
+
 /// Whether both say one word of their take that is no number: "Kite Remix" and "Remix by Kite".
 fn share_a_word(one: &Title, other: &Title) -> bool {
     let theirs = other.take_words();
@@ -118,6 +168,22 @@ impl Pair<'_> {
         let artist = self.song.artist.as_str();
         let titles = || self.song.titles.iter().map(String::as_str);
         titles().map(move |t| (t, artist)).chain(titles().map(move |t| (artist, t)))
+    }
+
+    /// One says how it sounds and nothing of the other does: "Tide (Guitar Version)" for "Tide", a remix, a cover.
+    fn sounds_otherwise(&self) -> bool {
+        let beside = |albums: &mut dyn Iterator<Item = &str>| albums.flat_map(sounds).collect::<BTreeSet<_>>();
+        let (ours, our_album) = (sounds(self.text.title()), beside(&mut self.text.release().into_iter()));
+        let their_albums = beside(&mut self.song.releases.iter().map(String::as_str));
+        let lacks = |a: &BTreeSet<_>, b: &BTreeSet<_>, albums: &BTreeSet<_>| {
+            a.iter().any(|w| !b.contains(w) && !albums.contains(w))
+        };
+        let titles = &self.song.titles;
+        !titles.is_empty()
+            && titles.iter().all(|t| {
+                let theirs = sounds(t);
+                lacks(&ours, &theirs, &their_albums) || lacks(&theirs, &ours, &our_album)
+            })
     }
 
     fn same_title(&self, title: &str, who: &str) -> bool {
@@ -383,6 +449,60 @@ mod tests {
         );
     }
 
+    /// Taken for the song itself in a real history (2026-12-26): a remix, a guitar's version, another take.
+    #[test]
+    fn a_title_that_says_how_it_sounds_is_not_the_plain_one() {
+        let plain = ("Ana Ruiz", "Tide", "Harbour", 0);
+        for theirs in [
+            "Tide - Kite's hip-hop remix - kite #FREE DOWNLOAD in description",
+            "Tide (guitar backing track)",
+            "Tide (Alternate Version)",
+            "Tide - Piano Solo",
+            "Tide (Naked Version / Remastered 2013)",
+            "Tide ft. Somebody【UTAUカバー】",
+            "Tide - Extended Version",
+        ] {
+            all(
+                Heard::Another,
+                &[(plain, ("Ana Ruiz", theirs, "Best Of", 215)), (plain, ("Ana Ruiz", theirs, "Harbour", 215))],
+            );
+        }
+        all(
+            Heard::Another,
+            &[
+                (
+                    ("Ana Ruiz", "Tide - Cello Version", "Harbour", 0),
+                    ("Ana Ruiz", "Tide (Guitar Version)", "Harbour", 99),
+                ),
+                (
+                    ("Ana Ruiz", "Tide - Sounds Of The 70s Session / 1971", "Harbour", 0),
+                    ("Ana Ruiz", "Tide", "Harbour", 99),
+                ),
+                (("Ana Ruiz", "Tide - Directo Lake 2024", "", 243), ("Ana Ruiz", "Tide", "Harbour", 272)),
+            ],
+        );
+        all(
+            Heard::Same,
+            &[(("Ana Ruiz", "Piano Tide", "Harbour", 200), ("Ana Ruiz", "Piano Tide - 2011 Remaster", "Best Of", 201))],
+        );
+    }
+
+    /// An app that counts the page's length, or the whole album's (nine songs of one album, 2026-12-26).
+    #[test]
+    fn a_length_no_song_of_the_album_has_says_nothing() {
+        all(
+            Heard::Same,
+            &[(("Ana Ruiz", "Tide", "Harbour", 2_061), ("Ana Ruiz", "Tide", "Harbour (Deluxe Edition)", 284))],
+        );
+        all(
+            Heard::Another,
+            &[
+                (("Ana Ruiz", "Tide", "Best Of", 2_061), ("Ana Ruiz", "Tide", "Harbour", 284)),
+                (("Ana Ruiz", "Tide", "Harbour", 200), ("Ana Ruiz", "Tide", "Harbour", 284)),
+            ],
+        );
+    }
+
     #[test]
     fn what_the_names_leave_open_is_asked() {
         all(
@@ -413,5 +533,29 @@ mod tests {
         let mut names = Aliases::default();
         names.add("加藤花", "Hana Kato", AliasRelation::Same, AliasSource::Library);
         assert_eq!(judged_with(ours, ("Hana Kato", "Tide", "Best Of", 201), &names), Heard::Same);
+    }
+
+    /// Judges pairs of a real history: a line each of artist, title, album and seconds as heard, and the same of the
+    /// song, after a name for it; tabs between. Prints each with the verdict.
+    #[test]
+    #[ignore = "needs a file of pairs (CHORUS_HEARD_PAIRS)"]
+    fn real_pairs() {
+        let file = std::fs::read_to_string(std::env::var("CHORUS_HEARD_PAIRS").unwrap()).unwrap();
+        for line in file.lines() {
+            let v: Vec<&str> = line.split('\t').collect();
+            let secs = |at: usize| v[at].parse().unwrap_or(0);
+            let judged = judged_with((v[1], v[2], v[3], secs(4)), (v[5], v[6], v[7], secs(8)), &Aliases::default());
+            let mut text = ListenText::new(v[1], v[2], Some(v[3]).filter(|a| !a.is_empty())).unwrap();
+            text.duration = (secs(4) > 0).then_some(DurationMs(secs(4) * 1000));
+            let song = Candidate {
+                titles: vec![v[6].into()],
+                artist: v[5].into(),
+                length: (secs(8) > 0).then_some(DurationMs(secs(8) * 1000)),
+                releases: vec![v[7].into()],
+            };
+            let score = matching::score(&text, &song);
+            let sure = score.clear || (score.value >= 0.9 && score.accepted());
+            println!("PAIR\t{judged:?}{}\t{line}", if sure { "+sure" } else { "" });
+        }
     }
 }

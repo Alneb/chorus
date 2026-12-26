@@ -68,6 +68,6 @@ private fun Wants(a: WantedAlbum, remove: () -> Unit) {
 
 /** In the menu of an album, or of an artist: their new albums. */
 fun wantChoice(what: To, name: String, artist: Boolean, model: Model) =
-  Choice(Glyph.WANTED, if (artist) "Want their new albums" else "Add to Wanted", group = Group.LIBRARY) {
+  Choice(Glyph.WANTED, if (artist) "Want their new albums" else "Add to Wanted", group = Group.MAIN) {
     model.attempt { model.said.value = model.core.want(what, name) }
   }

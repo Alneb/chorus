@@ -67,6 +67,16 @@ fn is_another(rows: &[Row], songs: &[&str]) -> bool {
     shared * 2 < files && shared * 2 < songs.len().saturating_sub(shared)
 }
 
+/// The streamed songs at the places of files with other titles, which no list of the album has. One alone may be
+/// another version of the file's song.
+fn clashing<'r>(rows: &'r [Row], kept: &[ListedSong]) -> Vec<&'r str> {
+    let held = |r: &Row| rows.iter().any(|f| f.filed && f.disc == r.disc && f.position == r.position);
+    let strange = rows.iter().filter(|r| r.loose && r.position.is_some() && held(r) && !ours(rows, &r.title));
+    let songs: Vec<&str> =
+        strange.map(|r| r.title.as_str()).filter(|t| !kept.iter().any(|k| same_title(&k.title, t))).collect();
+    if songs.len() > 1 { songs } else { Vec::new() }
+}
+
 impl Store {
     /// The albums to ask a listing for ([`WriteTx::part_album`]).
     pub async fn mixed_albums(&self) -> Result<Vec<MixedAlbum>> {
@@ -131,7 +141,7 @@ impl WriteTx {
         }
         let unlisted = list_is_ours && is_named_by_artist(facts);
         let clashes = is_held(&rows, s.place.disc, s.place.number) || unlisted;
-        if !clashes || songs.is_empty() && self.mostly_streams(release, s.stream.provider().as_str()).await? {
+        if !clashes || songs.is_empty() && self.mostly_streams(release, Some(s.stream.provider().as_str())).await? {
             return Ok(release);
         }
         self.make_namesake(release, facts).await
@@ -175,13 +185,14 @@ impl WriteTx {
         Ok(kept.and_then(|k| serde_json::from_str(&k).ok()).unwrap_or_default())
     }
 
-    /// Whether at least half the files' songs on `release` have a stream of `provider` too: that has the
-    /// album as well, and one of its songs that is not here is from a fuller edition.
-    async fn mostly_streams(&mut self, release: Id<Release>, provider: &str) -> Result<bool> {
+    /// Whether at least half the files' songs on `release` have a stream of `provider` too (`None`: of any): that has
+    /// the album as well, and one of its songs that is not here is from a fuller edition.
+    async fn mostly_streams(&mut self, release: Id<Release>, provider: Option<&str>) -> Result<bool> {
         Ok(sqlx::query_scalar(
             "SELECT 2 * COUNT(DISTINCT c.track_id) >= COUNT(DISTINCT t.id) FROM track t
                JOIN copy f ON f.track_id = t.id AND f.kind <> 'remote'
-               LEFT JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.provider = ?2 WHERE t.release_id = ?1",
+               LEFT JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND (?2 IS NULL OR c.provider = ?2)
+              WHERE t.release_id = ?1",
         )
         .bind(release.raw())
         .bind(provider)
@@ -230,11 +241,16 @@ impl WriteTx {
 
     /// `album` of a provider, with these `songs`, was asked for because of the streams that stand on
     /// `release` beside its files. When they are its songs and ours hardly are, they go to a release of
-    /// their own. Returns how many left. `None`: there is no album left to ask for.
+    /// their own. Returns how many left. `None`: there is no album left to ask for, and what stands at the places of
+    /// our files goes by the rule for a stream that comes now ([`Self::release_of_stream`]).
     pub async fn part_album(&mut self, release: Id<Release>, album: Option<(&str, &[&str])>) -> Result<u32> {
         let rows = self.rows_to_number(release.raw()).await?;
-        let songs = album.map_or(&[][..], |a| a.1);
         let kept = self.kept_list(release).await?;
+        let clashing = match album {
+            None if !self.mostly_streams(release, None).await? => clashing(&rows, &kept),
+            _ => Vec::new(),
+        };
+        let songs = album.map_or(&clashing[..], |a| a.1);
         // One without a number may be a song of ours that both albums have.
         let listed = |r: &Row| kept.iter().any(|k| same_title(&k.title, &r.title));
         let away: Vec<&Row> = rows
@@ -455,6 +471,25 @@ mod tests {
         assert_eq!(store.album_tracks(release).await.unwrap().len(), 13);
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
         assert_eq!(store.mixed_albums().await.unwrap(), [], "not done again");
+    }
+
+    /// No search finds the other album (any more): its songs stand where ours do, and that is enough.
+    #[tokio::test]
+    async fn streams_at_the_places_of_our_songs_leave_without_a_listing() {
+        let (store, _dir, release) = mixed().await;
+        assert_eq!(part(&store, release, None).await, 5);
+        identify(&store).await;
+        assert_eq!(store.album_tracks(release).await.unwrap().len(), 8);
+        assert_eq!(count(&store, "SELECT COUNT(DISTINCT release_group_id) FROM release").await, 2, "no edition of it");
+        assert_eq!(store.mixed_albums().await.unwrap(), []);
+
+        // An album whose own songs stream too has them from a fuller edition.
+        let (store, _dir, release) = mixed().await;
+        for (n, title) in (1..).zip(OURS) {
+            take(&store, &stream(n, title)).await;
+        }
+        assert_eq!(part(&store, release, None).await, 0);
+        assert_eq!(store.album_tracks(release).await.unwrap().len(), 13);
     }
 
     #[tokio::test]

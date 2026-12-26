@@ -34,6 +34,7 @@ pub struct MapSpot {
     pub at: String,
     /// "near Björk and Portishead", of one that is suggested.
     pub why: String,
+    pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -66,6 +67,7 @@ fn spot(a: &DiscoverArtist, (x, y, radius): (f64, f64, f64)) -> MapSpot {
         place: a.id.map(|id| Place::Artist { id: id.to_string() }),
         at: format!("musicbrainz:{}", a.mbid),
         why: String::new(),
+        cover: a.picture_url.clone(),
     }
 }
 
@@ -104,7 +106,7 @@ mod tests {
         const B: &str = "22222222-2222-4222-8222-222222222222";
         let map = json!({
             "made_at": 5,
-            "places": [{"artist": {"mbid": A, "name": "Burial", "id": null}, "x": 1.0, "y": 2.0, "radius": 1.3,
+            "places": [{"artist": {"mbid": A, "name": "Burial", "id": null, "picture_url": "/api/a/1"}, "x": 1.0, "y": 2.0, "radius": 1.3,
                 "area": 0, "years": [{"year": 2020, "plays": 12}]}],
             "areas": [{"genre": "dubstep", "artists": ["Burial"]}, {"genre": null, "artists": ["A", "B"]}],
             "fresh": [{"artist": {"mbid": B, "name": "Kode9", "id": null}, "x": 3.0, "y": 2.0, "radius": 0.4,
@@ -113,6 +115,7 @@ mod tests {
         let map = told(serde_json::from_value(map).unwrap());
         assert_eq!(map.areas, ["Dubstep", "A and B"]);
         assert_eq!((map.spots[0].area, map.spots[0].years[0].plays), (Some(0), 12));
+        assert_eq!(map.spots[0].cover.as_deref(), Some("/api/a/1"));
         assert_eq!((map.spots[1].area, map.spots[1].why.as_str()), (None, "near Burial"));
         assert_eq!(map.spots[1].at, format!("musicbrainz:{B}"));
     }

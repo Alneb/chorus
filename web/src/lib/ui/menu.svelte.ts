@@ -12,11 +12,20 @@ export interface Item {
   split?: boolean;
   /** The name of the group that starts with it, instead of the line. */
   group?: string;
+  /** The lines behind this one: they take the menu's place, with a way back. */
+  opens?: Item[];
   /** One of the usual ones: an icon in the row on top. */
   quick?: boolean;
   /** Five stars for this in place of a line; the menu stays open. */
   stars?: Target;
   act: () => void;
+}
+
+/** What a menu is about, over its lines. */
+export interface About {
+  name: string;
+  under?: string;
+  cover?: string | null;
 }
 
 /** Where a menu opens and the element the keyboard returns to. */
@@ -27,8 +36,10 @@ export interface Place {
 
 class Menu {
   items: Item[] = $state.raw([]);
-  /** What the menu is about ("Signal Fires", "Play on"): shown over the items on a phone's sheet. */
-  heading = $state("");
+  /** "Signal Fires", "Play on". */
+  about: About = $state.raw({ name: "" });
+  /** The line whose own lines are shown now. */
+  inside: Item | undefined = $state.raw();
   /** Where it opens: at the pointer, or under its button. */
   at = $state.raw(new DOMRect());
   #from: HTMLElement | undefined;
@@ -49,15 +60,16 @@ class Menu {
     return { at: pointer ? new DOMRect(e.clientX, e.clientY) : el.getBoundingClientRect(), from: on instanceof HTMLElement && el.contains(on) ? on : el };
   }
 
-  show(where: Place, items: Item[], heading = ""): void {
-    this.heading = heading;
+  show(where: Place, items: Item[], about: About | string = ""): void {
+    this.about = typeof about === "string" ? { name: about } : about;
+    this.inside = undefined;
     this.at = where.at;
     this.#from = where.from;
     this.items = items;
   }
 
-  open(e: MouseEvent, items: Item[], heading = ""): void {
-    this.show(this.place(e), items, heading);
+  open(e: MouseEvent, items: Item[], about: About | string = ""): void {
+    this.show(this.place(e), items, about);
   }
 
   close(): void {

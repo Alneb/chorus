@@ -88,6 +88,9 @@ internal fun screen(text: String): Screen {
   }
 }
 
+/** A page's name for the state it keeps: where it stands counts, for one can be open twice. */
+fun pageName(tab: Screen, depth: Int, page: Screen) = "$tab $depth $page"
+
 /** One stack for each tab: coming back to a tab finds it as it was left. */
 @Stable
 class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
@@ -107,6 +110,8 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
 
   val stack: List<Screen> get() = stacks[tab] ?: listOf(tab)
   val here: Screen get() = stack.last()
+  /** Every page that is open, on any tab, by the name its state is kept under. */
+  val pages: Set<String> get() = TABS.flatMap { t -> (stacks[t] ?: listOf(t)).mapIndexed { i, page -> pageName(t, i + 1, page) } }.toSet()
   val deep: Boolean get() = stack.size > 1 || tab != TABS.first()
 
   fun go(to: Screen) {

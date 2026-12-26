@@ -81,12 +81,12 @@
 
 {#snippet waitingActs(rows: Row[])}
   {@const mine = rows.filter((d) => d.state === "waiting")}
-  {#if mine.some((d) => (d.attempts ?? 0) > 0)}<button type="button" class="quiet" onclick={() => { notices.attempt(retry(mine)); }}>Try now</button>{/if}
-  {#if mine.length > 0}<button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(mine)); }}>Cancel</button>{/if}
+  {#if mine.some((d) => (d.attempts ?? 0) > 0)}<button type="button" class="quiet small" onclick={() => { notices.attempt(retry(mine)); }}>Try now</button>{/if}
+  {#if mine.length > 0}<button type="button" class="quiet small" onclick={() => { notices.attempt(takeOff(mine)); }}>Cancel</button>{/if}
 {/snippet}
 {#snippet failedActs(rows: Row[])}
-  {#if rows.some((d) => d.track)}<button type="button" class="quiet" onclick={() => { notices.attempt(retry(rows)); }}>Try again</button>{/if}
-  <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(rows)); }}>Remove</button>
+  {#if rows.some((d) => d.track)}<button type="button" class="quiet small" onclick={() => { notices.attempt(retry(rows)); }}>Try again</button>{/if}
+  <button type="button" class="quiet small" onclick={() => { notices.attempt(takeOff(rows)); }}>Remove</button>
 {/snippet}
 
 <PageHead title="Downloads">

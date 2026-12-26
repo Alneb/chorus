@@ -64,9 +64,10 @@ A play heard to 80 % is a yes, one left before 35 % a no, and between them half 
 | An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -3 or above 2 |
 | A genre | This radio only | Speaks after three different artists, and only against the rest of this radio, so somebody who skips half of everything has nothing against a genre |
 
-**A skip never hides anything.** Only *Don't play this again* and *No more of this artist* do, and both are taken back in
-the same menu. The history's page **What it learned** (`GET /api/taste`) lists everything: artists and genres can be set to
-more or less by hand or forgotten, and what is hidden brought back. Every user learns for themselves.
+**A skip never hides anything.** Only *Never play this unasked* and *No more of this artist* do, and both are taken back in
+the same menu. The history's page **What it learned** (`GET /api/taste`) shows everything: the artists stand on one
+field from less to more, the often played larger. Artists and genres can be set to more or less by hand (on the web an
+artist is also pulled there) or forgotten, and what is hidden brought back. Every user learns for themselves.
 
 <a id="outside-the-radio"></a>
 ### Outside the radio
@@ -79,7 +80,7 @@ suggests, gently:
 - The page of what was learned leads from an artist to the plays behind it. A song left early is no play, so skips are
   only counted there.
 - What an artist plays can be corrected by anyone who may edit the library ([Genres](GENRES.md)); radios follow at once.
-- Nobody disappears because of skips. Only "Don't play this again" and "No more of this artist" do that, and both can
+- Nobody disappears because of skips. Only "Never play this unasked" and "No more of this artist" do that, and both can
   be taken back.
 
 ## New music

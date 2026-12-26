@@ -3,16 +3,36 @@
   // On a phone it is a sheet from the bottom edge with rows a thumb can hit (Spotify's, YouTube
   // Music's and Symfonium's long-press menus), over a dimmed page that closes it.
   import { DropdownMenu } from "bits-ui";
+  import { tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { marks, STARS } from "../marks.svelte";
+  import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
-  import { menu } from "./menu.svelte";
+  import { menu, type Item } from "./menu.svelte";
 
   /** Once this menu has closed: what it does may open the next one. */
   const after = (act: () => void) => (): void => { setTimeout(act); };
   const anchor = { getBoundingClientRect: () => menu.at };
-  const quick = $derived(menu.items.filter((i) => i.quick === true));
-  const rest = $derived(menu.items.filter((i) => i.quick !== true));
+  const quick = $derived(menu.inside === undefined ? menu.items.filter((i) => i.quick === true) : []);
+  const rest = $derived(menu.inside?.opens ?? menu.items.filter((i) => i.quick !== true));
+  let box: HTMLElement | undefined = $state();
+
+  /** Into the lines behind one, or back out: the keyboard goes on at the line that was opened, or the first. */
+  async function step(to: Item | undefined): Promise<void> {
+    const from = menu.inside;
+    menu.inside = to;
+    await tick();
+    const lines = [...(box?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    (to === undefined ? lines.find((l) => l.dataset["opens"] === from?.label) : lines[1])?.focus({ preventScroll: true });
+  }
+  /** As in every menu: right goes in, left comes out. */
+  function arrows(e: KeyboardEvent): void {
+    const on = rest.find((i) => i.opens !== undefined && e.target instanceof HTMLElement && e.target.dataset["opens"] === i.label);
+    if (e.key === "ArrowRight" && on !== undefined) void step(on);
+    else if (e.key === "ArrowLeft" && menu.inside !== undefined) void step(undefined);
+    else return;
+    e.preventDefault();
+  }
   const sheet = new MediaQuery("max-width: 720px");
 </script>
 
@@ -30,8 +50,19 @@
         {#if open}
           {#if sheet.current}<div class="dim" aria-hidden="true"></div>{/if}
           <div {...wrapperProps} class:sheet={sheet.current}>
-            <div {...props} class="menu">
-              {#if sheet.current && menu.heading !== ""}<p class="heading">{menu.heading}</p>{/if}
+            <div {...props} class="menu" bind:this={box} onkeydowncapture={arrows}>
+              {#if menu.inside !== undefined}
+                <DropdownMenu.Item closeOnSelect={false} onSelect={() => { void step(undefined); }} textValue="Back">
+                  {#snippet child({ props: row })}
+                    <div {...row} class="item back" aria-label="Back"><Icon name="back" size={18} /><b>{menu.inside?.label.replace("…", "")}</b></div>
+                  {/snippet}
+                </DropdownMenu.Item>
+              {:else if menu.about.name !== ""}
+                <div class="about">
+                  {#if menu.about.cover !== undefined}<div class="pic"><Cover url={menu.about.cover} name={menu.about.name} size={44} /></div>{/if}
+                  <span class="whose"><b>{menu.about.name}</b>{#if menu.about.under}<small>{menu.about.under}</small>{/if}</span>
+                </div>
+              {/if}
               {#if quick.length > 0}
                 <div class="quick">
                   {#each quick as item, i (i)}
@@ -43,8 +74,8 @@
                   {/each}
                 </div>
               {/if}
-              {#each rest as item, i (i)}
-                {#if item.group !== undefined && item.group !== ""}<p class="group">{item.group}</p>
+              {#each rest as item, i (item)}
+                {#if item.group !== undefined}<p class="group">{item.group}</p>
                 {:else if item.split === true && (i > 0 || quick.length > 0)}<DropdownMenu.Separator class="split" />{/if}
                 {#if item.stars !== undefined}
                   {@const of = item.stars}
@@ -60,11 +91,12 @@
                     {/each}
                   </div>
                 {:else}
-                <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
+                <DropdownMenu.Item closeOnSelect={item.opens === undefined} onSelect={item.opens === undefined ? after(item.act) : (): void => { void step(item); }} textValue={item.label}>
                   {#snippet child({ props: row })}
-                    <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
+                    <div {...row} class="item" class:checked={item.checked} aria-current={item.checked} data-opens={item.opens === undefined ? undefined : item.label} aria-haspopup={item.opens === undefined ? undefined : "menu"}>
                       {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if rest.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
                       <span class="says">{item.label}{#if item.note !== undefined}<small>{item.note}</small>{/if}</span>
+                      {#if item.opens !== undefined}<span class="on"><Icon name="forth" size={16} /></span>{/if}
                     </div>
                   {/snippet}
                 </DropdownMenu.Item>
@@ -120,6 +152,39 @@
     padding: 9px 12px 3px;
     color: var(--ink-soft);
     font-size: var(--size-small);
+  }
+  .about {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 12px 10px;
+  }
+  .pic {
+    flex: none;
+    width: 44px;
+  }
+  .whose {
+    display: grid;
+    min-width: 0;
+  }
+  .about b,
+  .about small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.3;
+  }
+  .about small {
+    color: var(--ink-soft);
+  }
+  .back {
+    margin-bottom: 4px;
+  }
+  .on {
+    margin-inline-start: auto;
+    color: var(--ink-soft);
   }
   .stars {
     display: grid;
@@ -225,13 +290,7 @@
     flex: none;
     width: 18px;
   }
-  .heading {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    margin: 2px 12px 8px;
+  .sheet .about b {
     font: var(--weight-title) 18px / 1.3 var(--font-title);
   }
   .sheet .item {

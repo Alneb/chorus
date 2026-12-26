@@ -42,18 +42,23 @@ pub struct RadioSong {
 }
 
 /// An artist or a genre the radio plays more or less.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Learned {
     /// An artist's; `None` for a genre.
     pub id: Option<String>,
     pub name: String,
     pub cover: Option<String>,
-    /// The radio plays it more (or less) than before.
-    pub more: bool,
+    /// How much more (up to 2) or less (down to -3) of it the radio plays.
+    pub lean: f32,
     pub heard: u32,
     pub skipped: u32,
     /// Set by hand: 1 more, -1 less, 0 as the plays say.
     pub say: i8,
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "it is drawn")]
+const fn leaning(lean: f64) -> f32 {
+    lean as f32
 }
 
 /// Something never played unasked: `place` is for [`Chorus::hide`], an artist's for [`Chorus::refuse`].
@@ -66,7 +71,7 @@ pub struct HiddenThing {
 }
 
 /// Everything the radio has learned of the person.
-#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
 pub struct Taste {
     pub artists: Vec<Learned>,
     pub genres: Vec<Learned>,
@@ -192,7 +197,7 @@ impl Chorus {
                 cover: shelf.cover(Hit::Artist(a.id)),
                 id: Some(a.id.to_string()),
                 name: a.name,
-                more: a.say > 0 || (a.say == 0 && a.lean > 0.0),
+                lean: leaning(a.lean),
                 heard: a.heard,
                 skipped: a.skipped,
                 say: a.say,
@@ -201,7 +206,7 @@ impl Chorus {
                 id: None,
                 name: g.name,
                 cover: None,
-                more: g.say > 0 || (g.say == 0 && g.lean > 0.0),
+                lean: leaning(g.lean),
                 heard: g.heard,
                 skipped: g.skipped,
                 say: g.say,
