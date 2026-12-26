@@ -12,7 +12,7 @@ use crate::{Result, Store};
 /// Seldom: the first commit after each still waits for the disk once. What a power cut can take back is as old as this.
 const EVERY: Duration = Duration::from_secs(60);
 /// The query planner's numbers are read again this often. It takes the writer, for seconds on a large library.
-const NUMBERS_EVERY: Duration = Duration::from_hours(24);
+const NUMBERS_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// A log of so many pages (100 MB) is brought in by the commit that made it so, whatever it takes: nothing else did.
 pub(crate) const AT_MOST: u32 = 25_000;
 
