@@ -55,7 +55,8 @@ impl Store {
         let Some(copy) = copy else { return Ok(()) };
         let mut tx = self.write().await?;
         tx.learn_stream_length(Id::from_raw(copy), length).await?;
-        tx.commit().await
+        tx.commit().await?;
+        Ok(())
     }
 }
 
