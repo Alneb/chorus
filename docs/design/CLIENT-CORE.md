@@ -574,6 +574,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `tell_kept` | `PUT /api/sync/kept` | online | `tell_kept` |
 | `tag_write` | `GET /api/tag-writes/{id}` | online | `tag_write` |
 | `tag_writes` | `GET /api/tag-writes` | online | `tag_writes` |
+| `song_folders` | `GET /api/song-folders` | online | `song_folders` |
 | `moves` | `GET /api/moves` | online | — (browser only, or a person's own account action) |
 | `file_move` | `GET /api/moves/{id}` | online | — (browser only, or a person's own account action) |
 | `move_rules` | `GET /api/moves/rules` | online | — (browser only, or a person's own account action) |

@@ -85,6 +85,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("scan_status", "curation: live server state"),
     ("tag_writes", "curation: what the server did to its own files"),
     ("tag_write", "curation: what the server does to its own files"),
+    ("song_folders", "curation: the server's own files, by folder"),
     ("moves", "curation: what the server did to its own files"),
     ("file_move", "curation: what the server does to its own files"),
     ("move_rules", "curation: what the server does to its own files"),

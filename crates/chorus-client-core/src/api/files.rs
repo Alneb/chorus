@@ -19,6 +19,11 @@ impl Api {
         self.send(Method::POST, "api/tag-writes", Some(of)).await
     }
 
+    /// The folders right below `under` that have songs of the library in them; "": the top.
+    pub async fn song_folders(&self, under: &str) -> Result<Vec<chorus_wire::tag_writes::SongFolderDto>, Failure> {
+        self.with_query(Method::GET, "api/song-folders", &[("under", under.to_owned())], None::<&()>).await
+    }
+
     /// What the files of these songs or albums hold in their own tags now.
     pub async fn file_tags(
         &self,
