@@ -244,14 +244,17 @@ void test("a song moved in a radio stays where it was put, whatever is skipped",
     const to = Math.min(were.length, 6) - 1;
     const [moved = "", ...others] = were;
     const { title } = await ask<Track>(page, `/api/library/tracks/${moved}`);
-    const grip = page.getByRole("grid", { name: "Next songs" }).getByRole("button", { name: `Move ${title}`, exact: true });
-    await grip.hover();
-    const at = await grip.boundingBox();
+    // With a mouse the row itself is dragged; its handle is for fingers and keys.
+    const grip = page.getByRole("button", { name: `Move ${title}`, exact: true });
+    const held = page.getByRole("grid", { name: "Next songs" }).getByRole("row").filter({ has: grip });
+    await held.hover();
+    const at = await held.boundingBox();
     assert.ok(at !== null);
     const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x, y + 56 * to, { steps: 12 });
+    // A little under the middle of the row it goes behind.
+    await page.mouse.move(x, y + at.height * to + 8, { steps: 12 });
     await page.mouse.up();
     const wanted = [...others.slice(0, to), moved, ...others.slice(to)];
     // The move's own way to the server, and the radio's look at it.
