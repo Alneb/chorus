@@ -32,6 +32,13 @@ fn own_kinds() -> String {
 }
 
 impl Mirror {
+    /// What must be read from the server again, whether or not its log names it.
+    pub async fn unsure(&self) -> Result<Vec<DocKey>> {
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT kind, id FROM doc_unsure ORDER BY kind, id").fetch_all(self.pool()).await?;
+        rows.iter().map(|(kind, id)| DocKey::parse(kind, id)).collect()
+    }
+
     /// At most `limit` documents of the library that the snapshot under way hasn't written.
     pub(crate) async fn not_copied(&self, limit: usize) -> Result<BTreeSet<DocKey>> {
         let rows: Vec<(String, String)> = sqlx::query_as(
