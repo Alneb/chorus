@@ -490,8 +490,9 @@ def a_cover_is_chosen_and_put_back(p: Phone) -> None:
     p.see("The cover is changed", 30)
     p.see("chose this cover")
     look(p, "cover-chosen")
-    p.tap("Undo")
-    p.see("The cover is as it was", 30)
+    # Undo is gone after a few seconds; this stays.
+    p.tap("Take it back")
+    p.see("The cover of before is shown", 30)
     p.gone("Take it back", 30)
     p.back()
     p.see("More about Bone Dry", 30)
