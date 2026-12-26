@@ -18,6 +18,7 @@ use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, LossyAlbum, Materialised,
     MixCandidate, PlaySource, SeriesRow, Spares, Store, TrackOrder, TrackRow, YearRow, Years, one_each, one_of_each,
+    over_all,
 };
 use tracing::warn;
 
@@ -253,7 +254,9 @@ impl Library<'_> {
     /// `album`'s cover as a file in the art cache, if it has one: the chosen one, the embedded front cover, another
     /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
-        Ok(art::cover(self.store, art, album, size).await?)
+        // The address of a cover is given for what its caller may know of, and the picture may lie in another library's
+        // files: a guest was shown empty squares for songs only the owner has (2026-12-25).
+        Ok(over_all(art::cover(self.store, art, album, size)).await?)
     }
 
     /// `playlist`'s picture as a file in the art cache: four covers in one (`art::playlist_cover`).
@@ -263,7 +266,7 @@ impl Library<'_> {
         playlist: Id<Playlist>,
         size: Option<u32>,
     ) -> Result<Option<PathBuf>> {
-        Ok(art::playlist_cover(self.store, art, playlist, size).await?)
+        Ok(over_all(art::playlist_cover(self.store, art, playlist, size)).await?)
     }
 
     /// Keep a stream's cover for its edition, unless it has one; waits only a moment.

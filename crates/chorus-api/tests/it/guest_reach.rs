@@ -226,6 +226,24 @@ async fn a_guest_reads_the_words_of_the_owners_file() {
     assert_eq!(fetched["lyrics"], shown);
 }
 
+/// The cover that lies with the owner's files is shown to a guest too: its address was given, and
+/// answered that there was none (2026-12-25).
+#[tokio::test]
+async fn a_guest_sees_the_cover_of_the_owners_album() {
+    const PICTURE: &[u8] = b"\xff\xd8\xffcover";
+    let w = World::new().await;
+    let at = w.dir.path().join("lib/Sync/Burial/Untrue");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("cover.jpg"), PICTURE).unwrap();
+    for who in [&w.owner, &w.guest] {
+        let song = w.open(who, "Archangel").await;
+        let r = Request::builder().uri(song["cover_url"].as_str().unwrap()).body(Body::empty()).unwrap();
+        let answer = w.app.clone().oneshot(r).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!(answer.into_body().collect().await.unwrap().to_bytes(), PICTURE);
+    }
+}
+
 /// A guest's app signs itself out like anybody's.
 #[tokio::test]
 async fn a_guests_app_signs_out() {

@@ -12,7 +12,7 @@
   import Icon from "./Icon.svelte";
   import Load from "./Load.svelte";
   import Keeping from "./Keeping.svelte";
-  import { current, libraryPlaces, mainPlaces, type Place } from "./places";
+  import { current, mainPlaces, PLAYLISTS, sidePlaces, type Place } from "./places";
   import PlaylistPicture from "./PlaylistPicture.svelte";
   import SortBy from "./SortBy.svelte";
   import { playlistKeys, sorts } from "./sorting.svelte";
@@ -25,6 +25,8 @@
     void changes.playlists;
     return () => playlists();
   });
+
+  $effect(() => { if (sidePlaces.more.some(([route]) => current(route))) prefs.morePlaces = true; });
 
   /** The playlist filter: open while typing, its words matched in any order. */
   let seeking = $state(false);
@@ -71,10 +73,15 @@
   {@render places(mainPlaces())}
   {#if !offline.away}
     <h2>Your library</h2>
-    {@render places(libraryPlaces())}
+    {@render places(sidePlaces.library)}
+    <!-- As it was left; whoever comes to a page in it finds it open. -->
+    <details class="rest" open={prefs.morePlaces}>
+      <summary onclick={(e) => { e.preventDefault(); prefs.morePlaces = !prefs.morePlaces; }}><Icon name="more" />More<span class="turn"><Icon name="forth" size={16} /></span></summary>
+      {@render places(sidePlaces.more)}
+    </details>
   {/if}
   <div class="over">
-    <h2>Playlists</h2>
+    <h2><a href={href(PLAYLISTS[0])} aria-current={current(PLAYLISTS[0]) ? "page" : undefined}>Playlists</a></h2>
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
       <SortBy view="playlists" small />
@@ -133,16 +140,31 @@
   }
   .over {
     display: flex;
-    align-items: end;
+    align-items: center;
     justify-content: space-between;
+    margin: 14px 0 4px;
   }
   /* Beside four buttons in a narrow bar. */
   .over h2 {
-    margin-inline-end: 0;
+    margin: 0 0 0 10px;
   }
-  .over .round {
+  .over a:hover,
+  .over a[aria-current] {
+    color: var(--ink);
+  }
+  /* The order's button is another component's: it was larger than the others and stood lower. */
+  .tools :global(.round) {
     width: 30px;
     height: 30px;
+  }
+  .turn {
+    display: grid;
+    margin-left: auto;
+    color: var(--ink-soft);
+    rotate: 90deg;
+  }
+  .rest[open] .turn {
+    rotate: -90deg;
   }
   .place,
   .list {

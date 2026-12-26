@@ -47,6 +47,8 @@ class Prefs {
   speed = $state(100);
   /** Playlists in their folders. Usually they are one list (owner, 2026-12-24). */
   inFolders = $state(false);
+  /** The side bar's "More" is open. */
+  morePlaces = $state(false);
   /** Artist and search pages leave out what isn't in the library. */
   ownedOnly = $state(false);
   where: Where = $state("all");
@@ -68,6 +70,7 @@ class Prefs {
     this.equaliser = typeof s["equaliser"] === "string" ? s["equaliser"] : "Off";
     this.speed = typeof s["speed"] === "number" ? Math.min(200, Math.max(50, s["speed"])) : 100;
     this.inFolders = s["inFolders"] === true;
+    this.morePlaces = s["morePlaces"] === true;
     this.ownedOnly = s["ownedOnly"] === true;
     this.where = one(WHERES, s["where"], "all");
   }
@@ -79,8 +82,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, ownedOnly, where } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, ownedOnly, where }));
+      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, morePlaces, ownedOnly, where } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, inFolders, morePlaces, ownedOnly, where }));
     });
   }
 }

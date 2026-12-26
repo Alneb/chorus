@@ -15,19 +15,26 @@ export function mainPlaces(): Place[] {
   ];
 }
 
-const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
-
-/** The playlists are last: in the side bar they stand under their place. */
-export const libraryPlaces = (): Place[] => [
+/** The library's places everybody uses. */
+const LIBRARY: readonly Place[] = [
   [{ page: "albums" }, "Albums", "albums"],
   [{ page: "artists" }, "Artists", "artists"],
   [{ page: "songs" }, "Songs", "songs"],
   [{ page: "loved" }, "Loved songs", "heart"],
+];
+
+/** Those the side bar keeps under "More", so that the playlists have its room. */
+const MORE: readonly Place[] = [
   [{ page: "genres" }, "Genres", "genres"],
   [{ page: "composers" }, "Composers", "composers"],
   [{ page: "wanted" }, "Wanted", "wanted"],
-  PLAYLISTS,
 ];
+
+export const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
+
+export const sidePlaces = { library: LIBRARY, more: MORE };
+
+export const libraryPlaces = (): Place[] => [...LIBRARY, ...MORE, PLAYLISTS];
 
 const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {
   history: ["stats", "map", "learned", "recap", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],

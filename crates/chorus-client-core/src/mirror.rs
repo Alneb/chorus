@@ -15,6 +15,7 @@
 //! Queries are runtime-checked (`sqlx::query`): the workspace's offline query data describes the
 //! server's schema, not this one. Every query is exercised by a test.
 
+use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::str::FromStr;
@@ -409,14 +410,15 @@ impl MirrorTx {
     /// [`Self::put`] for many documents in three statements, whatever their number (a first sync
     /// writes thousands; three statements per document were most of its client time, session
     /// 012). A document given twice is stored as its last occurrence.
-    pub async fn put_many(&mut self, docs: &[Doc]) -> Result<()> {
+    pub async fn put_many<D: Borrow<Doc> + Sync>(&mut self, docs: &[D]) -> Result<()> {
         let json = |v: &serde_json::Value| serde_json::to_string(v).map_err(|e| MirrorError::Corrupt(e.to_string()));
         let mut last = std::collections::HashMap::new();
         for (i, d) in docs.iter().enumerate() {
-            last.insert(d.key(), i);
+            last.insert(d.borrow().key(), i);
         }
         let (mut rows, mut keys, mut refs) = (Vec::new(), Vec::new(), Vec::new());
         for (i, doc) in docs.iter().enumerate() {
+            let doc = doc.borrow();
             let key = doc.key();
             if last.get(&key) != Some(&i) {
                 continue;
@@ -625,7 +627,7 @@ mod tests {
         // A batch: one statement per table; a document given twice is stored as its last one.
         let mut tx = m.write().await.unwrap();
         tx.put_many(&[artist(1, "Burial", &[2]), artist(2, "Four Tet", &[1]), artist(1, "Burial", &[])]).await.unwrap();
-        tx.put_many(&[]).await.unwrap();
+        tx.put_many::<Doc>(&[]).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(m.referrers(DocKey::Artist(n(1))).await.unwrap(), vec![DocKey::Artist(n(2))]);
         assert_eq!(

@@ -151,7 +151,7 @@ impl Chorus {
         self.on_core(async move {
             let api = live.session.client.api();
             let made = api.make_smart(&name, smart_draft::first()).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(made.id)).await;
             Ok(made.id.to_string())
         })
         .await
@@ -182,7 +182,7 @@ impl Chorus {
         let patch = PlaylistPatch { rules: Some(rules(&draft)?), ..PlaylistPatch::default() };
         self.on_core(async move {
             live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await

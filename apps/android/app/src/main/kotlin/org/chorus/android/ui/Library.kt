@@ -58,6 +58,8 @@ import uniffi.chorus.Where
 /** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
 val PLAYLISTS = KINDS.indexOf("Playlists")
+/** The first kinds are the music itself; the others are ways to look at it. */
+private const val MUSIC = 4
 val GUTTER = 16.dp
 
 /** Where the music of the lists is: its mark, and how it is said. */
@@ -102,19 +104,22 @@ fun LibraryScreen() {
       ToDownloads { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
-    val kinds = if (at == Where.PHONE) KINDS.take(4) else KINDS
+    val kinds = if (at == Where.PHONE) KINDS.take(MUSIC) else KINDS
     // What the server alone knows isn't listed then.
     LaunchedEffect(at) { if (kind >= kinds.size) kind = 0 }
     val chips = rememberLazyListState()
+    // Wanted stands after the music itself: at the end of the row nobody found it.
+    val chip = kind + if (at != Where.PHONE && kind >= MUSIC) 1 else 0
     // The chosen one is seen whole.
-    LaunchedEffect(kind) {
-      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == kind }
-      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(kind)
+    LaunchedEffect(chip) {
+      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == chip }
+      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(chip)
     }
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
+      itemsIndexed(kinds.take(MUSIC)) { i, says -> Quiet(says, on = i == kind) { kind = i } }
       // A page of its own, as the server keeps it.
       if (at != Where.PHONE) item("wanted") { Quiet("Wanted", glyph = Glyph.WANTED) { nav.go(Screen.Aside(Side.WANTED)) } }
+      itemsIndexed(kinds.drop(MUSIC)) { i, says -> Quiet(says, on = i + MUSIC == kind) { kind = i + MUSIC } }
     }
     // The first playlist is made there.
     if (whole.empty && kind != PLAYLISTS) return@Column Empty()
@@ -161,6 +166,11 @@ fun Empty() {
   val nav = LocalNav.current
   val status by model.status.collectAsStateWithLifecycle()
   val why = noMusic(status.copying, status.reached, model.core.adds())
+  if (why.does == null) {
+    val (done, all) = status.done.toInt() to status.total.toInt()
+    val far = if (all > 0) "${"%,d".format(done)} of ${"%,d".format(all)}\n" else ""
+    return Opening(why.title, far + why.text, if (all > 0) done.toFloat() / all else null)
+  }
   Message(why.title, why.text, why.does) {
     when {
       status.copying == Copying.REFUSED -> model.signOut()

@@ -14,6 +14,10 @@ import org.chorus.android.Model
 import uniffi.chorus.To
 import uniffi.chorus.WantedAlbum
 
+/** How the list works; the web says the same (Wanted.svelte). */
+private const val HOW = "Albums you would like to have. An album is ticked off by itself once its songs are on your server. " +
+  "Follow an artist and their new albums come here too. Nothing is bought or downloaded by itself: each album has links to shops."
+
 /** The music to get: what is missing of each album, where to buy it, and whose new albums come by themselves. */
 @Composable
 fun WantedScreen() {
@@ -22,10 +26,13 @@ fun WantedScreen() {
   Column(Modifier.fillMaxSize()) {
     Top("Wanted")
     Answered({ model.core.wanted(LocalDate.now().toString()) }, "Asking the server…", keep = "wanted") { all, again ->
-      if (all.albums.isEmpty() && all.artists.isEmpty()) return@Answered Message("Nothing wanted yet", "“Add to Wanted” is in the menu of every album.", null) {}
+      if (all.albums.isEmpty() && all.artists.isEmpty()) return@Answered Message(
+        "Nothing wanted yet", "$HOW\n\nOpen an album or an artist, tap ⋯ and choose “Add to Wanted” or “Want their new albums”.", "Search for music",
+      ) { nav.tab(Screen.Search) }
       val (got, open) = all.albums.partition { it.got }
       fun remove(albums: List<WantedAlbum>) = model.then({ model.core.forgetWanted(albums.map { it.id }) }, again)
       LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item("how") { Text(HOW, Modifier.padding(GUTTER, 4.dp, GUTTER, 12.dp), style = Type.small, color = LocalColours.current.soft) }
         items(open, { it.id }) { a -> Wants(a) { remove(listOf(a)) } }
         if (got.isNotEmpty()) item("got") { Headed("Here now", "Clear") { remove(got) } }
         items(got, { it.id }) { a -> Wants(a) { remove(listOf(a)) } }

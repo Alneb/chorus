@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import sh.calvin.reorderable.ReorderableItem
@@ -49,7 +53,7 @@ import uniffi.chorus.RadioSong
 import uniffi.chorus.Setting
 import uniffi.chorus.Trouble
 
-/** What plays and comes next, which is dragged by its handle, or taken out. What played is in the history. */
+/** What plays and comes next, which is dragged by its handle, or taken out. What played before lies above it, once it is asked for. */
 @Composable
 fun QueueScreen(player: Player, sheet: Sheet) {
   val model = LocalModel.current
@@ -58,6 +62,8 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   val turn by model.queueTurn.collectAsStateWithLifecycle()
   fun now() = queueLines(core.queue())
   var lines by remember { mutableStateOf(now()) }
+  var played by remember { mutableStateOf(emptyList<PlayedBefore>()) }
+  var showing by rememberSaveable { mutableStateOf(false) }
   // A row under the finger stays: news waits until it is let go.
   var dragged by remember { mutableStateOf<String?>(null) }
   var read by remember { mutableIntStateOf(-1) }
@@ -65,21 +71,34 @@ fun QueueScreen(player: Player, sheet: Sheet) {
     if (dragged != null) return@LaunchedEffect
     // Just dropped: the core's word on it comes in a moment. If none does, its queue is the one that counts.
     if (read == turn) delay(1_500)
-    lines = withContext(Dispatchers.Default) { now() }
+    val (next, before) = withContext(Dispatchers.Default) { now() to core.queuePlayed().asReversed() }
+    lines = next
+    played = before
     read = turn
   }
   val radio = rememberRadio()
   val list = rememberLazyListState()
+  val scope = rememberCoroutineScope()
+  // The rows over the queue's own.
+  val above = if (played.isEmpty()) 0 else 1 + if (showing) played.size else 0
   val order = rememberReorderableLazyListState(list) { from, to ->
-    val place = to.index.coerceAtLeast(firstPlace(lines))
+    val place = (to.index - above).coerceAtLeast(firstPlace(lines))
     if (place < lines.size) {
-      lines = lines.toMutableList().apply { add(place, removeAt(from.index)) }
+      lines = lines.toMutableList().apply { add(place, removeAt(from.index - above)) }
       haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
   }
   Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pulls(sheet).systemBarsPadding()) {
     QueueHead(player, lines, sheet)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
+      if (showing) itemsIndexed(played, { i, _ -> "before $i" }) { _, p -> Before(p) }
+      if (played.isNotEmpty()) item("show") {
+        Quiet(if (showing) "Hide previous songs" else "Show ${played.size} previous ${if (played.size == 1) "song" else "songs"}", Modifier.padding(GUTTER, 6.dp), glyph = Glyph.HISTORY) {
+          showing = !showing
+          // The last ones are seen at once, the others by scrolling up.
+          if (showing) scope.launch { list.scrollToItem((played.size - 3).coerceAtLeast(0)) }
+        }
+      }
       items(lines, { it.key }) { line ->
         when (line) {
           is QueueLine.Head -> ReorderableItem(order, line.key, enabled = false) {
@@ -142,21 +161,25 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, sheet: Sheet) {
     Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
     Press(Glyph.MORE, "More about the queue", {
       val now = core.queue()
-      val played = core.queuePlayed()
       menus.open("Queue", songs(now.size), null, listOfNotNull(
         Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
         Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
-        Choice(Glyph.QUEUE, "Played in this queue…") { menus.played(played, model) }.takeIf { played.isNotEmpty() },
         Choice(Glyph.HISTORY, "Earlier queues…") { model.slowly { menus.earlier(core.pastQueues(), model) } },
       ))
     })
   }
 }
 
-/** What played before this song, the last one first: a tap plays it again. */
-private fun MenuHost.played(all: List<PlayedBefore>, model: Model) = open("Played in this queue", songs(all.size), null, all.map { p ->
-  Choice(Glyph.PLAY, "${p.song.title} · ${p.song.artist}") { model.jump(p.entry) }
-})
+/** A song that played before this one: a tap plays it again. */
+@Composable
+private fun Before(p: PlayedBefore) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val menu = { menus.song(p.song, emptyList(), "") }
+  Line(p.song.title, p.song.artist, { model.jump(p.entry) }, strong = LocalColours.current.soft, onHold = menu, lead = { Cover(p.song.cover, p.song.album, 44.dp) }) {
+    Press(Glyph.MORE, "More about ${p.song.title}", menu, size = 20.dp, tint = LocalColours.current.soft)
+  }
+}
 
 /** The queues left by starting something else: one goes on with the song it was at. */
 private fun MenuHost.earlier(all: List<PastQueue>, model: Model) = open("Earlier queues", if (all.isEmpty()) "None yet" else "", null, all.map { q ->

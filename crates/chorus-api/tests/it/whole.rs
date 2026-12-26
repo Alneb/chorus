@@ -359,6 +359,16 @@ async fn an_artist_known_by_name_has_one_page() {
     assert_eq!(titles, ["Archangel", "Raver"], "by the name too: {songs}");
     let (status, _) = common::call(&app, req("GET", "/api/discover/artist?at=name:Nobody", &key, None)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Known by one streamed song that is on none of the page's albums: the page is theirs all the same.
+    let found = json_of(&common::call(&app, req("GET", "/api/discover/search?q=Archangel", &key, None)).await.1);
+    let hit = json!({ "hit": found["hits"][0]["hit"] });
+    let (status, text) = common::call(&app, req("POST", "/api/discover/materialise", &key, Some(&hit))).await;
+    assert!(status.is_success(), "{text}");
+    let page = json_of(&common::call(&app, req("GET", "/api/discover/artist?at=name:Burial", &key, None)).await.1);
+    assert!(page["at"].as_str().unwrap().starts_with("chorus:"), "{page}");
+    let titles: Vec<_> = page["albums"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
+    assert!(titles.contains(&"Tunes") && titles.contains(&"Untrue"), "{page}");
 }
 
 /// The page of an artist nobody here has says who of the library is near them, but not to a guest.

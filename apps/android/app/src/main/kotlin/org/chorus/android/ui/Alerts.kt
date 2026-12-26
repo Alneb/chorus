@@ -2,6 +2,8 @@ package org.chorus.android.ui
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +29,7 @@ fun Alerts(all: List<Alert>) {
   val kept = LocalContext.current.getSharedPreferences("alerts", Context.MODE_PRIVATE)
   var seen by remember { mutableStateOf(kept.getStringSet("seen", null).orEmpty().toSet()) }
   for (alert in all.filter { it.key !in seen }) {
-    Notice(alert.says) {
+    Notice(alert.says, { Drawn(Glyph.SERVER, null, size = 22.dp, tint = LocalColours.current.accent) }) {
       // Only what still stands is remembered, so the list doesn't grow for good.
       seen = seen.intersect(all.map { it.key }.toSet()) + alert.key
       kept.edit { putStringSet("seen", seen) }
@@ -46,23 +48,31 @@ fun Newer() {
   var later by remember { mutableStateOf(kept.getString(LATER, null)) }
   val version = newer.takeIf { it != later } ?: return
   val here by model.updates.here.collectAsStateWithLifecycle()
-  Notice(here?.let { "Getting chorus $version… $it %" } ?: "chorus $version is out", { if (here == null) Word("Update") { model.update() } }) {
+  val comes = here
+  Notice(
+    if (comes == null) "chorus $version is out" else "Getting chorus $version…",
+    { Mark(26.dp) },
+    if (comes == null) "Your server already has it." else "$comes %",
+    comes?.let { it.toFloat() / 100 },
+    { if (comes == null) Fill("Update") { model.update() } },
+  ) {
     later = version
     kept.edit { putString(LATER, version) }
   }
 }
 
+/** A card over the page. `lead`: its mark. `share`: how far what it tells of is. */
 @Composable
-private fun Word(says: String, act: () -> Unit) =
-  Text(says, Modifier.presses(act = act).padding(horizontal = 12.dp, vertical = 10.dp), style = Type.strong, color = LocalColours.current.accent)
-
-@Composable
-private fun Notice(says: String, does: @Composable () -> Unit = {}, putAway: () -> Unit) =
-  Row(
-    Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(LocalColours.current.hover).padding(start = 14.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(says, Modifier.weight(1f).padding(vertical = 10.dp), style = Type.small)
-    does()
-    Press(Glyph.CLOSE, "Put this away", putAway, size = 18.dp)
+private fun Notice(says: String, lead: @Composable () -> Unit, under: String = "", share: Float? = null, does: @Composable () -> Unit = {}, putAway: () -> Unit) =
+  Column(Modifier.padding(horizontal = GUTTER, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LocalColours.current.hover)) {
+    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+      lead()
+      Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+        Text(says, style = if (under == "") Type.small else Type.strong)
+        if (under != "") Text(under, style = Type.small, color = LocalColours.current.soft)
+      }
+      does()
+      Press(Glyph.CLOSE, "Put this away", putAway, size = 18.dp)
+    }
+    if (share != null) HowFar(share, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
   }

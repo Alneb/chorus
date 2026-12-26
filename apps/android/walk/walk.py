@@ -240,6 +240,22 @@ def the_queue(p: Phone) -> None:
     p.tap("Close the queue")
 
 
+@step
+def what_came_before_lies_over_the_queue(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    open_player(p, "Morning")
+    p.tap("Next")
+    p.see("Noon")
+    p.tap("Queue")
+    p.tap("Show 1 previous song")
+    p.see("Hide previous songs")
+    p.see("Morning")
+    look(p, "queue-before")
+    p.tap("Hide previous songs")
+    p.see("Show 1 previous song")
+    p.tap("Close the queue")
+
+
 def to_come(p: Phone) -> list[tuple[str, int]]:
     """The songs under the queue's "Next from", each with how high it stands."""
     seen = p.settled()
@@ -686,6 +702,15 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     p.tap("Queue")
     p.see("Nothing is queued after this song.")
     look(p, "queue-end")
+
+
+@step
+def wanted_says_how_it_works(p: Phone) -> None:
+    home(p)
+    p.tap("Library", last=True)
+    p.tap("Wanted")
+    p.see("ticked off by itself")
+    look(p, "wanted")
 
 
 @step

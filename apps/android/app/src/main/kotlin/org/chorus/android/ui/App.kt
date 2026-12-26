@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +39,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -92,7 +92,7 @@ private fun Starting() {
     delay(800)
     long = true
   }
-  if (long) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Opening your library…", color = LocalColours.current.soft) }
+  if (long) Opening("Opening your library…")
 }
 
 @Composable
@@ -192,29 +192,23 @@ private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
     status.reached == Reached.LOGIN_PAGE -> "A login page is in the way. Tap to sign in."
     else -> null
   }
-  if (text != null) {
-    Text(
-      text,
-      Modifier
-        .fillMaxWidth()
-        .background(colours.hover)
-        .then(if (status.reached == Reached.LOGIN_PAGE) Modifier.presses("Sign in", gate) else Modifier)
-        .padding(horizontal = 16.dp, vertical = 8.dp)
-        .semantics { liveRegion = LiveRegionMode.Polite },
-      style = Type.small,
-      textAlign = TextAlign.Center,
-    )
+  val stands = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colours.hover)
+  if (text != null) Row(
+    stands
+      .then(if (status.reached == Reached.LOGIN_PAGE) Modifier.presses("Sign in", gate) else Modifier)
+      .padding(horizontal = 14.dp, vertical = 10.dp)
+      .semantics { liveRegion = LiveRegionMode.Polite },
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+  ) {
+    Drawn(if (status.reached == Reached.LOGIN_PAGE || status.copying == Copying.REFUSED) Glyph.KEY else Glyph.SERVER, null, size = 20.dp, tint = colours.accent)
+    Text(text, Modifier.weight(1f), style = Type.small)
   }
-  if (status.total > 0u) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-      Text("Copying your library: ${status.done} of ${status.total}", style = Type.number, color = colours.soft)
-      LinearProgressIndicator(
-        progress = { status.done.toFloat() / status.total.toFloat() },
-        Modifier.fillMaxWidth().padding(top = 6.dp),
-        color = colours.accent,
-        trackColor = colours.hover,
-      )
-    }
+  // A library that isn't here yet says it on its own page.
+  val lists by LocalModel.current.lists.collectAsStateWithLifecycle()
+  if (status.total > 0u && !lists.empty) Column(stands.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+    Text("Copying your library: ${status.done} of ${status.total}", style = Type.small)
+    HowFar(status.done.toFloat() / status.total.toFloat())
   }
 }
 
@@ -310,10 +304,10 @@ private fun Said(modifier: Modifier) {
   val remedy by model.remedy.collectAsStateWithLifecycle()
   AnimatedVisibility(said != null, modifier.navigationBarsPadding().padding(16.dp, 16.dp, 16.dp, 132.dp), fadeIn(), fadeOut()) {
     val colours = LocalColours.current
-    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(colours.ink).clickable { model.said.value = null }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.shadow(8.dp, RoundedCornerShape(16.dp)).background(colours.ink).clickable { model.said.value = null }, verticalAlignment = Alignment.CenterVertically) {
       Text(
         last,
-        Modifier.weight(1f, fill = false).padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier.weight(1f, fill = false).padding(horizontal = 18.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = colours.panel,
       )
       remedy?.takeIf { it.about == last }?.let { o ->

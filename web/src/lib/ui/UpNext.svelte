@@ -2,6 +2,7 @@
   // What plays after this song: first what the user queued, then the rest of the list, as long as it
   // is. Rows go anywhere among them: by their handle with a finger or a mouse, several at once when
   // picked, or dragged to a playlist with a mouse. A finger swipes one out of the queue.
+  import { tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { clip } from "../clip.svelte";
   import { count, span } from "../format";
@@ -79,8 +80,18 @@
   // --- Rows --------------------------------------------------------------------------------------
   /** With repeat on, the list begins again after its end; its first songs are shown. */
   const AGAIN = 50;
-  /** Songs shown of what played before. */
+  /** Songs shown of what played before, over the queue: hidden until they are asked for. */
   const BEFORE = 100;
+  let showing = $state(false);
+  let shows: HTMLElement | undefined = $state();
+  /** One played again at once is there only once. */
+  const before = $derived(player.played.filter((e, i, all) => e.track !== all[i + 1]?.track).slice(-BEFORE));
+  async function look(): Promise<void> {
+    showing = !showing;
+    await tick();
+    // The last ones are seen at once, the others by scrolling up.
+    if (showing) shows?.scrollIntoView({ block: "center" });
+  }
   const round = $derived(player.again.slice(0, AGAIN));
   /** The rows drawn: those in sight, and the one held, whose handle has the pointer. */
   const drawn = $derived.by(() => {
@@ -88,7 +99,7 @@
     const row = order.from === undefined ? undefined : rows[order.from];
     return row === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { row, i: order.from }];
   });
-  const names = new QueueNames(() => [...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...picks.chosen]);
+  const names = new QueueNames(() => [...(showing ? before : []), ...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...picks.chosen]);
 
   /** How long it all plays: counted once every song of it is known. */
   const lasts = $derived.by(() => {
@@ -107,15 +118,8 @@
     const at = menu.place(e);
     menu.show(at, [
       ...(entries.length === 0 ? [] : [{ label: "Save as a playlist", icon: "playlists" as const, act: () => { notices.attempt(save()); } }]),
-      ...(player.played.length === 0 ? [] : [{ label: "Played in this queue…", icon: "queue" as const, act: () => { notices.attempt(before(at)); } }]),
       { label: "Earlier queues…", icon: "history", act: () => { notices.attempt(past(at)); } },
     ], "Queue");
-  }
-  /** What played before this song, the last one first and one played again at once only once. */
-  async function before(at: ReturnType<typeof menu.place>): Promise<void> {
-    const some = player.played.filter((e, i, all) => e.track !== all[i + 1]?.track).slice(-BEFORE).toReversed();
-    const songs = await names.whole(some);
-    menu.show(at, some.map((e, i) => ({ label: songs[i]?.title ?? "", note: songs[i]?.artist ?? "", act: () => { player.jump(e.id); } })), "Played in this queue");
   }
   async function past(at: ReturnType<typeof menu.place>): Promise<void> {
     const all = await earlier();
@@ -228,6 +232,12 @@
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
+{#if before.length > 0}
+  {#if showing}{@render beside(before)}{/if}
+  <button type="button" class="small before" aria-expanded={showing} bind:this={shows} onclick={() => { notices.attempt(look()); }}>
+    <span class="turn" class:up={!showing}><Icon name="forth" size={15} /></span>{showing ? "Hide previous songs" : `Show ${count(before.length, "previous song")}`}
+  </button>
+{/if}
 {#if entries.length === 0}
   <RadioBar />
   <div class="head"><h3 class:hidden={!titled} aria-level="2">Next</h3><span></span>{@render ofAll()}</div>
@@ -382,6 +392,16 @@
     color: var(--ink-soft);
     font-size: var(--size-small);
     font-weight: 600;
+  }
+  .before {
+    margin: 0 -8px 14px;
+  }
+  .turn {
+    display: grid;
+    rotate: 90deg;
+  }
+  .up {
+    rotate: -90deg;
   }
   .small:hover {
     background: var(--hover);

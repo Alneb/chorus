@@ -89,14 +89,26 @@ impl Client {
     pub async fn write_and_see(&self, op: Op) -> Result<(), String> {
         let changed = op.changes();
         self.write_or_why(op).await?;
-        if self.api.line().away().is_none() {
-            match tokio::time::timeout(SEE, self.engine.read_again(changed)).await {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => tracing::warn!(error = %e, "a change taken by the server is read again later"),
-                Err(_) => tracing::warn!("a change taken by the server is read again later: no answer in time"),
-            }
-        }
+        self.seen(self.engine.read_again(changed)).await;
         Ok(())
+    }
+
+    /// The server changed playlists or folders without an [`Op`], `one` of them: they are read from it at once, where the
+    /// log would tell of it only after all that changed before.
+    pub async fn see_playlists(&self, one: Option<PlaylistUid>) {
+        self.seen(self.engine.read_playlists_again(one)).await;
+    }
+
+    /// Reading what the server just changed, for a moment: the log tells of it too.
+    async fn seen(&self, read: impl Future<Output = Result<(), SyncError>>) {
+        if self.api.line().away().is_some() {
+            return;
+        }
+        match tokio::time::timeout(SEE, read).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => tracing::warn!(error = %e, "a change taken by the server is read again later"),
+            Err(_) => tracing::warn!("a change taken by the server is read again later: no answer in time"),
+        }
     }
 
     /// Send the queue; what a refused write had changed here is read again from the server.
@@ -115,7 +127,9 @@ impl Client {
         if self.writes.forget_unmade(id).await? {
             return Ok(());
         }
-        Ok(self.api.delete_playlist(id).await?)
+        self.api.delete_playlist(id).await?;
+        self.see_playlists(Some(id)).await;
+        Ok(())
     }
 
     /// Send the outbox, then pull the server's changes.

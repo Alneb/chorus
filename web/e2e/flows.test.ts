@@ -98,9 +98,15 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
     const panel = page.getByRole("complementary").last();
+    // What came before lies over the queue, once it is asked for.
+    assert.equal(await panel.getByText("Evening").count(), 0);
+    await panel.getByRole("button", { name: "Show 1 previous song" }).click();
+    await panel.getByText("Evening").waitFor();
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/queue-before.png` });
+    await panel.getByRole("button", { name: "Hide previous songs" }).click();
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
-     // By keys alone: a song is picked, and taken out.
+    // By keys alone: a song is picked, and taken out.
     await panel.getByRole("grid", { name: "Next songs" }).focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Delete");
@@ -238,6 +244,21 @@ void test("a song put on a playlist is taken back", () =>
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     for (let i = 0; i < 20 && (await held()) !== 0; i++) await page.waitForTimeout(200);
     assert.equal(await held(), 0);
+  }));
+
+void test("a playlist is made from a song's menu, and holds it", () =>
+  flow("playlist from a song", DESK, async (page) => {
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Add to a playlist" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "New playlist…" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("From a song");
+    await page.getByRole("button", { name: "Create with 1 song" }).click();
+    await page.getByText("Added 1 song to From a song").waitFor();
+    await page.goto("/playlists");
+    await page.getByRole("main").getByText("From a song").first().click();
+    await page.getByRole("heading", { level: 1, name: "From a song" }).waitFor();
+    await row(page, "Tape").waitFor();
   }));
 
 void test("every playlist is in one list, and folders an import made are tidied", () =>
@@ -633,6 +654,7 @@ void test("a guest has every place, and an empty library", async () => {
       const refused: string[] = [];
       page.on("response", (r) => { if (r.status() === 403) refused.push(`${r.request().method()} ${r.url()}`); });
       const places = page.getByRole("navigation", { name: "Places" });
+      if (on === DESK) await places.getByText("More", { exact: true }).click();
       for (const name of has) await places.getByRole("link", { name }).first().waitFor();
       for (const name of not) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
       await page.goto("/");

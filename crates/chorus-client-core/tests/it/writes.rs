@@ -215,6 +215,39 @@ async fn a_playlist_made_while_changes_are_read_stays_and_so_do_its_songs() {
     assert_eq!(j(&mirror.playlist(pl).await.unwrap()), j(&api.playlist(pl).await.unwrap()));
 }
 
+/// Deleting one isn't kept to be sent later, as other writes are: the list read just before must not bring it back.
+#[tokio::test]
+async fn a_playlist_deleted_while_changes_are_read_stays_away() {
+    let app: Arc<OnceLock<(Client, chorus_domain::id::PlaylistUid)>> = Arc::default();
+    let (fired, held) = (Arc::new(AtomicBool::new(false)), app.clone());
+    let once = fired.clone();
+    let hook: support::Hook = Arc::new(move |_, path: String| {
+        let (once, held) = (once.clone(), held.clone());
+        Box::pin(async move {
+            let Some((client, id)) = held.get() else { return };
+            if (path.starts_with("/api/batch") || path.starts_with("/api/playlists")) && !once.swap(true, Relaxed) {
+                client.delete_playlist(*id).await.unwrap();
+            }
+        })
+    });
+    let server = support::start_hooked(Some(hook)).await;
+    let api = server.api();
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(api.clone(), mirror.clone());
+    let old = api.create_playlist("Old", None).await.unwrap().id;
+    engine.pass().await.unwrap();
+    assert_eq!(Reads::playlists(&mirror).await.unwrap().playlists.len(), 1);
+
+    let new = api.create_playlist("New", None).await.unwrap().id;
+    assert!(app.set((Client::new(api.clone(), mirror.clone()), old)).is_ok());
+    engine.pass().await.unwrap();
+    assert!(fired.load(Relaxed));
+    let here: Vec<_> = Reads::playlists(&mirror).await.unwrap().playlists.into_iter().map(|p| p.id).collect();
+    assert_eq!(here, [new]);
+    assert!(mirror.playlist(new).await.is_ok(), "what the list names is here too");
+}
+
 /// With its name and what plays it, though the log of changes was not read yet.
 #[tokio::test]
 async fn a_song_added_to_a_playlist_is_whole_at_once() {

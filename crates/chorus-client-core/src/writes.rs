@@ -31,7 +31,7 @@ mod asked;
 mod playlists;
 mod sent;
 
-pub(crate) use sent::Sent;
+pub(crate) use sent::{Mark, Sent};
 
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};

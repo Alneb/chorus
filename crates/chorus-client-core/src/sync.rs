@@ -9,12 +9,13 @@
 //! merged id answers with the survivor (the redirect is followed), which replaces it. A page's
 //! documents and its new cursor are written in one mirror transaction.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
+use chorus_wire::playlists::PlaylistList;
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{
     ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, SHAPES_OF_0_0_14, SyncChange as Change, SyncPage,
@@ -31,6 +32,7 @@ mod beside;
 mod fetch;
 mod sums;
 
+use crate::writes::Mark;
 use fetch::{MAX_LIKES, retrying};
 pub use sums::Suspects;
 
@@ -242,6 +244,11 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
     p
 }
 
+/// `docs` without what is `newer` here.
+fn but<'a>(docs: &'a [Doc], newer: &HashSet<DocKey>) -> Vec<&'a Doc> {
+    docs.iter().filter(|d| !newer.contains(&d.key())).collect()
+}
+
 /// Documents fetched for one page, ready to be written.
 #[derive(Debug, Default)]
 struct Batch {
@@ -249,8 +256,8 @@ struct Batch {
     gone: Vec<DocKey>,
     /// Merged-away ids and their survivors.
     moved: Vec<(DocKey, DocKey)>,
-    /// When they began to be read ([`crate::writes::Sent::mark`]).
-    asked: usize,
+    /// When they began to be read.
+    asked: Mark,
 }
 
 impl Batch {
@@ -259,15 +266,15 @@ impl Batch {
         !self.gone.is_empty() || !self.moved.is_empty() || self.put.iter().any(|d| !matches!(d, Doc::Queue(_)))
     }
 
-    /// What is gone or moved, and the documents of `put` not written before.
-    async fn write_rest(&self, put: &[Doc], tx: &mut MirrorTx) -> Result<(), MirrorError> {
-        for k in &self.gone {
+    /// What is gone or moved, and the documents of `put` not written before; what is `newer` here stays.
+    async fn write_rest(&self, put: &[Doc], newer: &HashSet<DocKey>, tx: &mut MirrorTx) -> Result<(), MirrorError> {
+        for k in self.gone.iter().filter(|k| !newer.contains(k)) {
             tx.delete(*k).await?;
         }
         for (from, into) in &self.moved {
             tx.moved(*from, *into).await?;
         }
-        tx.put_many(put).await?;
+        tx.put_many(&but(put, newer)).await?;
         Ok(())
     }
 }
@@ -523,19 +530,20 @@ impl SyncEngine {
         let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
         for some in first.chunks(AT_ONCE) {
             let mut tx = self.mirror.write().await?;
-            tx.put_many(some).await?;
+            let newer = self.mirror.sent().seen_since(batch.asked);
+            tx.put_many(&but(some, &newer)).await?;
             self.on_top(batch.asked, &mut tx).await?;
             tx.commit().await?;
         }
         let mut tx = self.mirror.write().await?;
-        batch.write_rest(last, &mut tx).await?;
+        batch.write_rest(last, &self.mirror.sent().seen_since(batch.asked), &mut tx).await?;
         self.on_top(batch.asked, &mut tx).await?;
         Ok(tx)
     }
 
     /// The user's writes stay visible on top of what the server sent: the unsent ones, and those it took only after
     /// it was `asked`. For the transaction that writes its answer.
-    async fn on_top(&self, asked: usize, tx: &mut MirrorTx) -> Result<(), MirrorError> {
+    async fn on_top(&self, asked: Mark, tx: &mut MirrorTx) -> Result<(), MirrorError> {
         crate::writes::reapply(tx, &self.mirror.sent().since(asked)).await
     }
 
@@ -677,8 +685,9 @@ impl SyncEngine {
     /// showed for a refused write is taken back.
     pub(crate) async fn read_again(&self, keys: Vec<DocKey>) -> Result<(), SyncError> {
         let asked = self.mirror.sent().mark();
-        let got = self.fetch_all(keys).await?;
+        let got = self.fetch_all(keys.clone()).await?;
         let mut tx = self.mirror.write().await?;
+        self.mirror.sent().saw(&keys);
         for (key, doc) in got {
             match doc {
                 Some(d) => tx.put(&d).await?,
@@ -688,6 +697,20 @@ impl SyncEngine {
         self.on_top(asked, &mut tx).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// The lists of playlists and folders again, with what they name that isn't here, and `one` of them.
+    pub(crate) async fn read_playlists_again(&self, one: Option<PlaylistUid>) -> Result<(), SyncError> {
+        self.read_again([DocKey::Playlists].into_iter().chain(one.map(DocKey::Playlist)).collect()).await?;
+        let listed: Option<PlaylistList> = self.mirror.get(DocKey::Playlists).await?;
+        let mut new = Vec::new();
+        for p in listed.iter().flat_map(|l| &l.playlists) {
+            let key = DocKey::Playlist(p.id);
+            if !self.mirror.has(key).await? {
+                new.push(key);
+            }
+        }
+        if new.is_empty() { Ok(()) } else { self.read_again(new).await }
     }
 
     async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<fetch::Got>, Failure> {

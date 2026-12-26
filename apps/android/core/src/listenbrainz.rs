@@ -77,7 +77,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let made = live.session.client.api().follow_playlist(address.trim()).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(made.id)).await;
             Ok(made.id.to_string())
         })
         .await

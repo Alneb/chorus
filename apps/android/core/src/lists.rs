@@ -79,7 +79,7 @@ impl Chorus {
         self.on_core(async move {
             let copy = CopyPlaylist { name: Some(name.trim().to_owned()), folder: None };
             let made = live.session.client.api().copy_playlist(id, &copy).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(made.id)).await;
             Ok(made.id.to_string())
         })
         .await
@@ -90,7 +90,7 @@ impl Chorus {
         let (live, id) = self.playlist(&playlist)?;
         self.on_core(async move {
             let done = live.session.client.api().like_all(id, false).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             live.read_marks().await;
             Ok(match done.liked {
                 0 => "You love all of them already.".to_owned(),
@@ -124,7 +124,7 @@ impl Chorus {
         let (live, id) = self.playlist(&playlist)?;
         self.on_core(async move {
             live.session.client.api().transfer_playlist(id, to.trim()).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await
@@ -146,7 +146,7 @@ impl Chorus {
         let change = change.parse().map_err(Trouble::of)?;
         self.on_core(async move {
             live.session.client.api().undo_playlist_edit(id, change).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await
@@ -164,7 +164,7 @@ impl Chorus {
             let last =
                 last_out(&history.items, &me).ok_or_else(|| Trouble::of("There is nothing left to take back."))?;
             api.undo_playlist_edit(id, last.id).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await
@@ -179,7 +179,7 @@ impl Chorus {
             let nothing = |why: &str| Sought::Nothing { why: why.to_owned() };
             Ok(match found.outcome {
                 EntryLookup::Found => {
-                    changed(&live).await;
+                    changed(&live, Some(id)).await;
                     Sought::Found
                 }
                 EntryLookup::Unsure => Sought::Pick { songs: found.offers.iter().filter_map(offered).collect() },
@@ -223,7 +223,7 @@ impl Chorus {
             let track = crate::listed::had(&live, &play).await?;
             let recording = crate::app::recording_of(&live, track).await?;
             live.session.client.api().match_entry(id, entry, recording).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await
@@ -271,7 +271,7 @@ impl Chorus {
             let api = live.session.client.api();
             if whole {
                 api.restore_playlist(key.parse().map_err(Trouble::of)?).await.map_err(Trouble::of)?;
-                changed(&live).await;
+                changed(&live, None).await;
             } else {
                 api.restore_import(&key).await.map_err(Trouble::of)?;
             }
@@ -296,8 +296,9 @@ impl Chorus {
     }
 }
 
-pub async fn changed(live: &Live) {
-    crate::playlists::pulled(live).await;
+/// Playlists changed on the server, `one` of them: those on the screen follow at once.
+pub async fn changed(live: &Live, one: Option<PlaylistUid>) {
+    live.session.client.see_playlists(one).await;
     live.playlists_changed().await;
 }
 

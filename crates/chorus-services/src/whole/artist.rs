@@ -252,20 +252,25 @@ impl Whole<'_> {
         }
     }
 
-    /// A provider's page of the artist of this name. Names are shared, so the page must have an album
-    /// of ours too.
+    /// A provider's page of the artist of this name. Names are shared, so the page must have an album of ours too.
+    /// With no file of theirs here it need not: they came by a stream, maybe a single remix that no page lists as an
+    /// album, and are found by name like anybody who isn't here ([`Self::artist_named`]).
     pub(super) async fn provider_artist(&self, name: &str, ours: &[AlbumRow]) -> Option<RemoteArtist> {
         let kinds = Kinds { tracks: false, albums: false, artists: true };
         let answer = self.discover.search(name, kinds, 5, SEARCH_WAIT).await.ok()?;
         let titles: Vec<_> = ours.iter().map(|a| album_key(&a.name)).collect();
+        let mut first = None;
         for hit in answer.hits.iter().filter(|h| NameKey::artist(&h.title) == NameKey::artist(name)).take(NAMESAKES) {
             let RemoteRef::Artist(at) = &hit.target else { continue };
             let Ok(page) = self.discover.artist(at).await else { continue };
             if page.albums.iter().chain(&page.singles).any(|a| titles.contains(&album_key(&a.title))) {
                 return Some(page);
             }
+            first = first.or(Some(page));
         }
-        None
+        let first = first?;
+        let held = self.store.files_held(&ours.iter().map(|a| a.id).collect::<Vec<_>>()).await.ok()?;
+        held.values().all(|n| *n == 0).then_some(first)
     }
 
     /// The listed albums with ours in place ([`together`]), the latest first.

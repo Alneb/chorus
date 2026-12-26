@@ -38,7 +38,7 @@ impl Chorus {
         let within = within.map(|f| f.parse()).transpose().map_err(Trouble::of)?;
         self.on_core(async move {
             let made = live.session.client.api().create_folder(name.trim(), within).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, None).await;
             Ok(made.id.to_string())
         })
         .await
@@ -50,7 +50,7 @@ impl Chorus {
         self.on_core(async move {
             let patch = FolderPatch { name: Some(name.trim().to_owned()), parent: None };
             live.session.client.api().patch_folder(id, &patch).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, None).await;
             Ok(())
         })
         .await
@@ -62,7 +62,7 @@ impl Chorus {
         let id = folder.parse().map_err(Trouble::of)?;
         self.on_core(async move {
             live.session.client.api().delete_folder(id, FolderContents::Keep).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, None).await;
             Ok(())
         })
         .await
@@ -77,7 +77,7 @@ impl Chorus {
             let patch =
                 PlaylistPatch { name: None, folder: Some(folder.map_or(Within::Top, Within::Folder)), rules: None };
             live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
-            changed(&live).await;
+            changed(&live, Some(id)).await;
             Ok(())
         })
         .await
