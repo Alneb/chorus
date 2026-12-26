@@ -89,6 +89,7 @@ mod lyrics;
 mod lyrics_own;
 mod lyrics_say;
 mod lyrics_search;
+mod main_names;
 mod merge;
 mod merge_marks;
 mod misplaced;
@@ -222,7 +223,7 @@ pub use library::{
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
-pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTags, printed};
+pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTags, SongFolder, printed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};

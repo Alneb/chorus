@@ -496,7 +496,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "editTags":
       attempt(tracksOf(s).then((tracks) => {
-        tagging.pick(tracks, of?.kind === "release_group" ? of : undefined);
+        tagging.songs(tracks, of?.kind === "release_group" ? of : undefined);
         router.go({ page: "tidy", tab: "files" });
       }));
       return;

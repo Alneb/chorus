@@ -7138,7 +7138,7 @@
             }
           },
           "400": {
-            "description": "an artist",
+            "description": "a folder without a name",
             "content": {
               "application/json": {
                 "schema": {
@@ -18706,6 +18706,59 @@
         ]
       }
     },
+    "/api/song-folders": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The folders right below one that have songs of the library in them, to pick files by.",
+        "operationId": "song_folders",
+        "parameters": [
+          {
+            "name": "under",
+            "in": "query",
+            "description": "Its path; none: the top of the library.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SongFolderDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/stars": {
       "get": {
         "tags": [
@@ -19653,7 +19706,7 @@
             }
           },
           "400": {
-            "description": "an artist, or no fields",
+            "description": "no fields, or a folder without a name",
             "content": {
               "application/json": {
                 "schema": {
@@ -19717,6 +19770,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only the files in this state.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemState"
             }
           },
           {
@@ -27568,7 +27630,7 @@
           "also": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryRef"
+              "$ref": "#/components/schemas/FilesOf"
             },
             "description": "More of them."
           },
@@ -27579,10 +27641,129 @@
             }
           },
           "of": {
-            "$ref": "#/components/schemas/LibraryRef",
-            "description": "A song (all its files), an edition or an album."
+            "$ref": "#/components/schemas/FilesOf",
+            "description": "Whose files."
           }
         }
+      },
+      "FilesOf": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "All files of a song.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/RecordingUid",
+                "description": "All files of a song."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recording"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An edition.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "An edition."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "release"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An album, in all its editions.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseGroupUid",
+                "description": "An album, in all its editions."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "release_group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The songs and albums an artist is credited on.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid",
+                "description": "The songs and albums an artist is credited on."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Everything below this folder.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Everything below this folder."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "everything"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Files of the library: `{\"kind\": \"recording\", \"id\": \"…\"}`, `{\"kind\": \"folder\", \"id\": \"Rips/Burial\"}`,\n`{\"kind\": \"everything\"}`."
       },
       "FindEntry": {
         "type": "object",
@@ -31229,9 +31410,9 @@
           "of": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryRef"
+              "$ref": "#/components/schemas/FilesOf"
             },
-            "description": "Songs, editions or albums; none: the whole library."
+            "description": "Whose files; none: the whole library."
           },
           "rules": {
             "type": [
@@ -38678,6 +38859,25 @@
           }
         }
       },
+      "SongFolderDto": {
+        "type": "object",
+        "description": "A folder with songs of the library in it.",
+        "required": [
+          "name",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The songs' files at any depth below it.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SongFound": {
         "type": "object",
         "description": "What the providers have for it. Nothing is stored or chosen.",
@@ -40654,7 +40854,7 @@
           "also": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryRef"
+              "$ref": "#/components/schemas/FilesOf"
             },
             "description": "More of them, written in the same go."
           },
@@ -40679,8 +40879,8 @@
             "description": "Which tags; without it the usual ones (title, artist, album, its artist, numbers, date)."
           },
           "of": {
-            "$ref": "#/components/schemas/LibraryRef",
-            "description": "A song (all its files), an edition or an album."
+            "$ref": "#/components/schemas/FilesOf",
+            "description": "Whose files."
           },
           "replace_cover": {
             "type": "boolean",

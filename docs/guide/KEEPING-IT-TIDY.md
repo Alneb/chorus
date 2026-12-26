@@ -68,11 +68,15 @@ corrections included. **Which tags** narrows it, or adds more: tick **The album�
 have no picture, and **Also over a picture the file has** to put it into all of them. The old pictures are kept, so you
 can take that back too.
 
-**To type the tags yourself**, choose **Edit the tags in the files…** in the menu of a song or an album. For many songs at once, open
-**Tidy up → Files**, and pick them under **Tags of many songs**. **The same into all** writes one album, year or genre
-into every file. **Each file its own** shows a table of what each file says now, where you change single cells. You can
-paste a list of titles down a column, or a part of a spreadsheet. **Number them 1, 2, 3…** gives the files their track
-numbers in the order of their names.
+**For many files at once**, open **Tidy up → Files → Tags of many songs** and pick them there: search for an artist or an
+album, or open the folders and press **Pick** beside one. **Every file of the library** is there too. Songs you selected in a
+list come here with **Edit the tags in the files…** from their menu. Then choose what to write:
+
+- **What chorus knows** writes the names, numbers and dates chorus shows, for all of them.
+- **The same into all** writes one album, year or genre into every file.
+- **Each file its own** shows a table of what each file says now, where you change single cells, for up to 300 files. You
+  can paste a list of titles down a column, or a part of a spreadsheet. **Number them 1, 2, 3…** gives the files their track
+  numbers in the order of their names.
 
 1. Press **See what would change**. Each file is listed with its old and new values. Nothing has been written yet.
 2. Press **Write into … files**.

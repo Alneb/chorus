@@ -10,7 +10,7 @@ import { menu } from "./ui/menu.svelte";
 
 type Library = Schemas["LibraryDto"];
 type Move = Schemas["MoveDto"];
-type Of = Schemas["LibraryRef"];
+type Of = Schemas["FilesOf"];
 
 const LOOK_AGAIN = 1000;
 

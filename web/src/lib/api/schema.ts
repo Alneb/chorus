@@ -4525,6 +4525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/song-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders right below one that have songs of the library in them, to pick files by. */
+        get: operations["song_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stars": {
         parameters: {
             query?: never;
@@ -6982,10 +6999,43 @@ export interface components {
         /** @description `POST /api/file-tags`: whose files to read. */
         FileTagsIn: {
             /** @description More of them. */
-            also?: components["schemas"]["LibraryRef"][];
+            also?: components["schemas"]["FilesOf"][];
             fields: components["schemas"]["TagField"][];
-            /** @description A song (all its files), an edition or an album. */
-            of: components["schemas"]["LibraryRef"];
+            /** @description Whose files. */
+            of: components["schemas"]["FilesOf"];
+        };
+        /**
+         * @description Files of the library: `{"kind": "recording", "id": "…"}`, `{"kind": "folder", "id": "Rips/Burial"}`,
+         *     `{"kind": "everything"}`.
+         */
+        FilesOf: {
+            /** @description All files of a song. */
+            id: components["schemas"]["RecordingUid"];
+            /** @enum {string} */
+            kind: "recording";
+        } | {
+            /** @description An edition. */
+            id: components["schemas"]["ReleaseUid"];
+            /** @enum {string} */
+            kind: "release";
+        } | {
+            /** @description An album, in all its editions. */
+            id: components["schemas"]["ReleaseGroupUid"];
+            /** @enum {string} */
+            kind: "release_group";
+        } | {
+            /** @description The songs and albums an artist is credited on. */
+            id: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            kind: "artist";
+        } | {
+            /** @description Everything below this folder. */
+            id: string;
+            /** @enum {string} */
+            kind: "folder";
+        } | {
+            /** @enum {string} */
+            kind: "everything";
         };
         /** @description Find the stream an unmatched entry names. */
         FindEntry: {
@@ -8209,8 +8259,8 @@ export interface components {
         /** @description `POST /api/moves`: what to look at. */
         MoveIn: {
             library?: components["schemas"]["LibraryUid"] | null;
-            /** @description Songs, editions or albums; none: the whole library. */
-            of?: components["schemas"]["LibraryRef"][];
+            /** @description Whose files; none: the whole library. */
+            of?: components["schemas"]["FilesOf"][];
             /** @description Rules to try; without them the saved ones. */
             rules?: string | null;
         };
@@ -10502,6 +10552,15 @@ export interface components {
             id: components["schemas"]["ArtistUid"];
             name: string;
         };
+        /** @description A folder with songs of the library in it. */
+        SongFolderDto: {
+            /**
+             * Format: int32
+             * @description The songs' files at any depth below it.
+             */
+            files: number;
+            name: string;
+        };
         /** @description What the providers have for it. Nothing is stored or chosen. */
         SongFound: {
             /** @description The likeliest first; play one through `/api/discover/materialise`. */
@@ -11094,13 +11153,13 @@ export interface components {
         /** @description `POST /api/tag-writes`: what to look at. */
         TagWriteIn: {
             /** @description More of them, written in the same go. */
-            also?: components["schemas"]["LibraryRef"][];
+            also?: components["schemas"]["FilesOf"][];
             /** @description Values typed for each file, as `POST /api/file-tags` lists them; a file not named here is left out. */
             each?: components["schemas"]["TagWriteEach"][] | null;
             /** @description Which tags; without it the usual ones (title, artist, album, its artist, numbers, date). */
             fields?: components["schemas"]["TagField"][] | null;
-            /** @description A song (all its files), an edition or an album. */
-            of: components["schemas"]["LibraryRef"];
+            /** @description Whose files. */
+            of: components["schemas"]["FilesOf"];
             /**
              * @description With `cover` among `fields`: the album's cover also takes the place of the one a file has, which is kept, so
              *     that it can be taken back. Without this only files that have no picture get it.
@@ -11800,6 +11859,7 @@ export type SchemaFetchPurchases = components['schemas']['FetchPurchases'];
 export type SchemaFieldSources = components['schemas']['FieldSources'];
 export type SchemaFileTagsDto = components['schemas']['FileTagsDto'];
 export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
+export type SchemaFilesOf = components['schemas']['FilesOf'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
 export type SchemaFitsDto = components['schemas']['FitsDto'];
@@ -12126,6 +12186,7 @@ export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_
 export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSongArtistDto = components['schemas']['SongArtistDto'];
+export type SchemaSongFolderDto = components['schemas']['SongFolderDto'];
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
 export type SchemaSongPeopleDto = components['schemas']['SongPeopleDto'];
@@ -17212,7 +17273,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileTagsDto"][];
                 };
             };
-            /** @description an artist */
+            /** @description a folder without a name */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -24324,6 +24385,36 @@ export interface operations {
             };
         };
     };
+    song_folders: {
+        parameters: {
+            query?: {
+                /** @description Its path; none: the top of the library. */
+                under?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongFolderDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     stars: {
         parameters: {
             query?: never;
@@ -24915,7 +25006,7 @@ export interface operations {
                     "application/json": components["schemas"]["TagWriteDto"];
                 };
             };
-            /** @description an artist, or no fields */
+            /** @description no fields, or a folder without a name */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -24954,6 +25045,8 @@ export interface operations {
     tag_write: {
         parameters: {
             query?: {
+                /** @description Only the files in this state. */
+                state?: components["schemas"]["ItemState"];
                 /** @description The last page's `next`. */
                 after?: number;
             };

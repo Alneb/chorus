@@ -61,6 +61,10 @@ pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
     if named > 0 {
         info!(artists = named, "housekeeping: artists got the name their songs print");
     }
+    let spelt = store.spell_main_names().await?;
+    if spelt > 0 {
+        info!(artists = spelt, "housekeeping: artists got MusicBrainz's spelling of their name");
+    }
     let renamed = chorus_services::upload_names::repair(store).await?;
     let guesses = store.drop_spent_guesses(GUESSES_KEPT_FOR).await?;
     let streams = store.drop_unkept(STREAMS_KEPT_FOR).await?;

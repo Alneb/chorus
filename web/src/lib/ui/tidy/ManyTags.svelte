@@ -1,16 +1,17 @@
 <script lang="ts">
-  // Tags written into the files of many songs: the same values for all, where a field left empty stays as
-  // it is in each file and one ticked "empty it" goes; or a table of each file's own (EachTags). What
-  // would change is shown first (WriteTags).
+  // Tags written into many files, picked here (PickFiles) or as songs in any list: what the library knows; or the same
+  // values for all, where a field left empty stays as it is in each file and one ticked "empty it" goes; or a table of
+  // each file's own (EachTags). What would change is shown first (WriteTags).
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
   import { count } from "../../format";
-  import { tagging } from "../../tagging.svelte";
+  import { tagging, type FilesOf } from "../../tagging.svelte";
   import { MANY, valuesOf, type Each, type Tag } from "../../tagTable";
-  import { words, type Ref } from "../../tidy";
+  import { words } from "../../tidy";
   import Load from "../Load.svelte";
   import EachTags from "./EachTags.svelte";
+  import PickFiles from "./PickFiles.svelte";
   import WriteTags from "./WriteTags.svelte";
 
   const SHOWN: readonly Tag[] = ["album", "album_artist", "artist", "date", "genre", "disc_number"];
@@ -30,13 +31,13 @@
     return out.length === 0 ? undefined : out;
   });
 
-  const refs = $derived(tagging.album !== undefined ? [tagging.album] : [...new Set(tagging.songs.map((t) => t.recording))].map((id): Ref => ({ kind: "recording", id })));
-
-  let apart = $state(false);
+  type Way = "known" | "same" | "each";
+  const WAYS: readonly [Way, string][] = [["known", "What chorus knows"], ["same", "The same into all"], ["each", "Each file its own"]];
+  let way: Way = $state("known");
   /** What is typed in the table, kept while the changes are looked at. */
   const cells = new SvelteMap<string, string>();
   let each: Each[] = $state.raw([]);
-  const read = async (of: Ref, also: readonly Ref[]): Promise<Schemas["FileTagsDto"][]> => must(await api.POST("/api/file-tags", { body: { of, also: [...also], fields: [...COLUMNS] } }));
+  const read = async (of: FilesOf, also: readonly FilesOf[]): Promise<Schemas["FileTagsDto"][]> => must(await api.POST("/api/file-tags", { body: { of, also: [...also], fields: [...COLUMNS] } }));
 </script>
 
 {#snippet field(tag: Tag)}
@@ -47,24 +48,27 @@
   </div>
 {/snippet}
 
-{#if refs[0] === undefined}
-  <p>Pick songs or an album, open the menu and choose “Edit the tags in the files”.</p>
+{#if tagging.picked === undefined}
+  <PickFiles />
 {:else}
-  {@const [first, ...others] = refs}
-  <div class="which"><p>{count(tagging.songs.length, "song")}: {tagging.songs.slice(0, 3).map((t) => t.title).join(", ")}{tagging.songs.length > 3 ? "…" : ""}</p>
-    <button type="button" class="quiet small" onclick={() => { tagging.pick([]); cells.clear(); each = []; }}>Choose other songs</button></div>
+  {@const [first, ...others] = tagging.picked.of}
+  <div class="which"><p>{tagging.picked.says}</p>
+    <button type="button" class="quiet small" onclick={() => { tagging.clear(); cells.clear(); each = []; }}>Choose other files</button></div>
   <div class="segments" role="group" aria-label="What to write">
-    <button type="button" aria-pressed={!apart} onclick={() => { apart = false; }}>The same into all</button>
-    <button type="button" aria-pressed={apart} onclick={() => { apart = true; }}>Each file its own</button>
+    {#each WAYS as [to, name] (to)}<button type="button" aria-pressed={way === to} onclick={() => { way = to; }}>{name}</button>{/each}
   </div>
-  {#key [tagging.songs, apart]}
-    <WriteTags of={first} also={others} typed={apart ? (each.length === 0 ? undefined : { each }) : typed === undefined ? undefined : { set: typed }}>
+  {#key [tagging.picked, way]}
+    {#if way === "known"}
+      <p>Writes the names, numbers and dates chorus shows into the files, your corrections included. What it doesn’t know stays as it is.</p>
+      <WriteTags of={first} also={others} />
+    {:else}
+    <WriteTags of={first} also={others} typed={way === "each" ? (each.length === 0 ? undefined : { each }) : typed === undefined ? undefined : { set: typed }}>
       {#snippet form()}
-        {#if apart}
+        {#if way === "each"}
           <p>What the files say now. Change what is wrong, or paste a list down a column; an empty cell takes the tag out of the file.</p>
           <Load load={() => read(first, others)} waiting="Reading the files…">
             {#snippet children(files)}
-              {#if files.length > tagging.songs.length}<p>These are {count(files.length, "file")}: some songs have more than one.</p>{/if}
+              <p>{count(files.length, "file")}.</p>
               <EachTags {files} tags={COLUMNS} typed={cells} onedit={(now) => { each = now; }} />
             {/snippet}
           </Load>
@@ -78,6 +82,7 @@
         {/if}
       {/snippet}
     </WriteTags>
+    {/if}
   {/key}
 {/if}
 

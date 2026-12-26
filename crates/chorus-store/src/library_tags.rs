@@ -3,7 +3,7 @@
 //! means by a song, an edition or an album.
 
 use chorus_domain::catalog::CreditRole;
-use chorus_domain::entity::{Recording, Release, ReleaseGroup};
+use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::loudness::Loudness;
 use chorus_domain::path::FileLoc;
@@ -18,15 +18,27 @@ use crate::library_dir::stored_at;
 use crate::{Result, Store, StoreError};
 
 /// What a person means by "these files".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileScope {
     /// Every edition of an album.
     Group(Id<ReleaseGroup>),
     Release(Id<Release>),
     /// Every copy of a song.
     Recording(Id<Recording>),
+    /// The songs and albums it is credited on.
+    Artist(Id<Artist>),
+    /// What lies at or below this path, in any of the library's directories.
+    Folder(String),
     /// The whole library.
     Everything,
+}
+
+/// A folder with songs in it.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SongFolder {
+    pub name: String,
+    /// The songs' files at any depth below it.
+    pub files: u32,
 }
 
 /// A path the index holds, present or not.
@@ -60,9 +72,9 @@ struct IndexedRow {
     divided: bool,
 }
 
-/// One name of a credit: the artist's name as printed, what joins it to the next, and who it is.
+/// One name of a credit: the artist's name as printed, what joins it to the next, who it is, and the name it goes by.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CreditName(pub String, pub String, pub Option<String>, pub Option<String>);
+pub struct CreditName(pub String, pub String, pub Option<String>, pub Option<String>, pub Option<String>);
 
 impl CreditName {
     pub fn name(&self) -> &str {
@@ -76,6 +88,10 @@ impl CreditName {
     }
     pub fn mbid(&self) -> Option<&str> {
         self.3.as_deref()
+    }
+    /// The one name of this artist, however this credit spells it.
+    pub fn own(&self) -> &str {
+        self.4.as_deref().unwrap_or(&self.0)
     }
 }
 
@@ -196,12 +212,15 @@ impl Store {
 
     /// The present audio files of `scope`, by directory and path.
     pub async fn files_in(&self, scope: FileScope) -> Result<Vec<IndexedFile>> {
-        let (group, release, recording) = match scope {
-            FileScope::Group(g) => (Some(g.raw()), None, None),
-            FileScope::Release(r) => (None, Some(r.raw()), None),
-            FileScope::Recording(r) => (None, None, Some(r.raw())),
-            FileScope::Everything => (None, None, None),
-        };
+        let (mut group, mut release, mut recording, mut artist, mut folder) = (None, None, None, None, None);
+        match scope {
+            FileScope::Group(g) => group = Some(g.raw()),
+            FileScope::Release(r) => release = Some(r.raw()),
+            FileScope::Recording(r) => recording = Some(r.raw()),
+            FileScope::Artist(a) => artist = Some(a.raw()),
+            FileScope::Folder(path) => folder = Some(path),
+            FileScope::Everything => {}
+        }
         let rows: Vec<IndexedRow> = sqlx::query_as(
             "SELECT f.id AS file, f.dir_id AS dir, d.path AS dir_path, f.path, f.size, f.mtime_ms AS mtime,
                     max(c.segment_start_ms IS NOT NULL) AS divided
@@ -212,12 +231,17 @@ impl Store {
                AND (?1 IS NULL OR r.release_group_id = ?1)
                AND (?2 IS NULL OR r.id = ?2)
                AND (?3 IS NULL OR c.recording_id = ?3)
+               AND (?4 IS NULL OR EXISTS (SELECT 1 FROM artist_credit_part p
+                                          WHERE p.artist_id = ?4 AND p.credit_id IN (r.credit_id, t.credit_id)))
+               AND (?5 IS NULL OR f.path = ?5 OR substr(f.path, 1, length(?5) + 1) = ?5 || '/')
              GROUP BY f.id
              ORDER BY f.dir_id, f.path",
         )
         .bind(group)
         .bind(release)
         .bind(recording)
+        .bind(artist)
+        .bind(folder)
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
@@ -231,6 +255,23 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// The folders right below `under` ("" for the top) that have songs of the library in them, by name.
+    pub async fn song_folders(&self, under: &str) -> Result<Vec<SongFolder>> {
+        let below = if under.is_empty() { String::new() } else { format!("{under}/") };
+        Ok(sqlx::query_as(
+            "WITH below AS (
+                 SELECT DISTINCT f.id, substr(f.path, length(?1) + 1) AS path
+                 FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library'
+                 JOIN copy c ON c.file_id = f.id AND c.kind = 'local'
+                 WHERE f.kind = 'audio' AND f.missing_since IS NULL AND substr(f.path, 1, length(?1)) = ?1)
+             SELECT substr(path, 1, instr(path, '/') - 1) AS name, COUNT(*) AS files FROM below
+             WHERE instr(path, '/') > 0 GROUP BY 1 ORDER BY name COLLATE NOCASE",
+        )
+        .bind(below)
+        .fetch_all(self.reader())
+        .await?)
     }
 
     /// What the library says about a file; `None` for one on no edition (nothing to say).
@@ -303,11 +344,12 @@ impl Store {
     }
 
     async fn credit_names(&self, credit: i64) -> Result<Vec<CreditName>> {
-        let json = sqlx::query_scalar!(
-            r#"SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.sort_name, a.mbid) ORDER BY p.position) AS "j!: String"
-               FROM artist_credit_part p JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = ?"#,
-            credit
+        let json: String = sqlx::query_scalar(
+            "SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.sort_name, a.mbid,
+                        (SELECT al.text FROM artist_alias al WHERE al.artist_id = a.id AND al.is_primary = 1)) ORDER BY p.position)
+             FROM artist_credit_part p JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = ?",
         )
+        .bind(credit)
         .fetch_one(self.reader())
         .await?;
         list("credit_id", &json)

@@ -6,14 +6,42 @@ use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
-use crate::curation::LibraryRef;
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+
+/// Files of the library: `{"kind": "recording", "id": "…"}`, `{"kind": "folder", "id": "Rips/Burial"}`,
+/// `{"kind": "everything"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+pub enum FilesOf {
+    /// All files of a song.
+    Recording(RecordingUid),
+    /// An edition.
+    Release(ReleaseUid),
+    /// An album, in all its editions.
+    ReleaseGroup(ReleaseGroupUid),
+    /// The songs and albums an artist is credited on.
+    Artist(ArtistUid),
+    /// Everything below this folder.
+    Folder(String),
+    Everything,
+}
+
+/// A folder with songs of the library in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SongFolderDto {
+    pub name: String,
+    /// The songs' files at any depth below it.
+    pub files: u32,
+}
 
 /// `POST /api/tag-writes`: what to look at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TagWriteIn {
-    /// A song (all its files), an edition or an album.
-    pub of: LibraryRef,
+    /// Whose files.
+    pub of: FilesOf,
     /// Which tags; without it the usual ones (title, artist, album, its artist, numbers, date).
     #[serde(default)]
     pub fields: Option<Vec<TagField>>,
@@ -23,7 +51,7 @@ pub struct TagWriteIn {
     pub replace_cover: bool,
     /// More of them, written in the same go.
     #[serde(default)]
-    pub also: Vec<LibraryRef>,
+    pub also: Vec<FilesOf>,
     /// Values typed by the person, the same for every file, instead of what the library says.
     #[serde(default)]
     pub set: Option<Vec<TagSet>>,
@@ -46,11 +74,11 @@ pub struct TagWriteEach {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct FileTagsIn {
-    /// A song (all its files), an edition or an album.
-    pub of: LibraryRef,
+    /// Whose files.
+    pub of: FilesOf,
     /// More of them.
     #[serde(default)]
-    pub also: Vec<LibraryRef>,
+    pub also: Vec<FilesOf>,
     pub fields: Vec<TagField>,
 }
 

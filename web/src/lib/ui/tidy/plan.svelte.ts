@@ -62,7 +62,7 @@ export class Plan<F> {
   }
 
   /** What would be done; nothing is yet. `first`: which of its files to show. */
-  async look(make: () => Promise<Work>, first?: (w: Work) => State): Promise<void> {
+  async look(make: () => Promise<Work>, first?: (w: Work) => State | undefined): Promise<void> {
     this.looking = true;
     try {
       const w = await make();

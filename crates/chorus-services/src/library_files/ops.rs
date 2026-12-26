@@ -14,7 +14,8 @@ use chorus_domain::release::PrimaryType;
 use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    FileScope, FileSeen, IndexedFile, LibraryTags, NewItem, OpItem, OpRow, Outcome, Store, StoreError, printed,
+    FileScope, FileSeen, IndexedFile, LibraryTags, NewItem, OpItem, OpRow, Outcome, SongFolder, Store, StoreError,
+    printed,
 };
 use tokio::sync::Mutex;
 use tracing::{info, warn};
@@ -34,7 +35,7 @@ use crate::scans::Scans;
 use crate::services::{area, pass};
 
 /// Files a plan may hold: an album or an artist, not a library by accident.
-pub const MOST_FILES: usize = 2_000;
+pub const MOST_FILES: usize = 20_000;
 /// A preview nobody applied is forgotten.
 const KEPT_MS: i64 = 24 * 3600 * 1000;
 /// Why a file is never written to, renamed or moved for one of the songs in it.
@@ -95,7 +96,7 @@ pub(super) async fn files_of(store: &Store, scopes: &[FileScope], most: usize) -
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     for scope in scopes {
-        files.extend(store.files_in(*scope).await?.into_iter().filter(|f| seen.insert(f.file)));
+        files.extend(store.files_in(scope.clone()).await?.into_iter().filter(|f| seen.insert(f.file)));
     }
     if files.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
@@ -526,6 +527,7 @@ impl TagWrites<'_> {
         fn library_op(uuid: &str) -> Option<OpRow>;
         fn library_op_items(op: i64, state: Option<ItemState>, after: Option<u32>, limit: u32) -> Vec<OpItem>;
         fn library_op_given_back(op: i64) -> HashSet<i64>;
+        fn song_folders(under: &str) -> Vec<SongFolder>;
     }
 
     /// [`plan`].

@@ -107,7 +107,7 @@ async fn asked_for(store: &Store, scopes: &[FileScope]) -> Result<Vec<IndexedFil
     let mut seen = HashSet::new();
     let all = [FileScope::Everything];
     for scope in if scopes.is_empty() { &all[..] } else { scopes } {
-        found.extend(store.files_in(*scope).await?.into_iter().filter(|f| seen.insert(f.file)));
+        found.extend(store.files_in(scope.clone()).await?.into_iter().filter(|f| seen.insert(f.file)));
     }
     if found.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
@@ -200,7 +200,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
     let filed_under = composer
         .as_deref()
         .filter(|_| soundtrack)
-        .or_else(|| t.album_credit.first().map(chorus_store::CreditName::name));
+        .or_else(|| t.album_credit.first().map(chorus_store::CreditName::own));
     let (artist, album_artist) = (printed(&t.credit), printed(&t.album_credit));
     let kind = t.primary_type.map(kind_name);
     let year = |d: Option<chorus_domain::release::PartialDate>| d.and_then(|d| u32::try_from(d.year()).ok());

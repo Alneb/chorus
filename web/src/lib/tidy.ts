@@ -132,3 +132,7 @@ export function knownRecord(it: Schemas["ProposalDto"]): Known {
     version: [text(it.format), where(it.country)].filter((x) => x !== "").join(", "),
   };
 }
+
+/** Services songs are played and downloaded from. Their names come along with a song; files aren't looked up there. */
+const PLAYS: ReadonlySet<string> = new Set(["ytmusic", "youtube", "soundcloud", "bandcamp_stream", "mixcloud", "soulseck", "chorus_peer"]);
+export const onlyPlays = (source: string): boolean => PLAYS.has(source);

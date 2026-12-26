@@ -6,15 +6,15 @@ use chorus_domain::path_rules::PathRuleSet;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
-use crate::curation::LibraryRef;
+use crate::tag_writes::FilesOf;
 
 /// `POST /api/moves`: what to look at.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MoveIn {
-    /// Songs, editions or albums; none: the whole library.
+    /// Whose files; none: the whole library.
     #[serde(default)]
-    pub of: Vec<LibraryRef>,
+    pub of: Vec<FilesOf>,
     /// Rules to try; without them the saved ones.
     #[serde(default)]
     pub rules: Option<String>,

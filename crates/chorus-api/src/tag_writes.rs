@@ -7,14 +7,14 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chorus_domain::library_op::{ItemChange, OpKind};
+use chorus_domain::library_op::{ItemChange, ItemState, OpKind};
 use chorus_domain::scope::CurateScope;
 use chorus_services::library_files::ops::{Fill, OpError, USUAL};
 use chorus_services::library_files::table::Held;
 use chorus_services::model::{FileScope, OpItem, OpRow};
-use chorus_wire::curation::LibraryRef;
 use chorus_wire::tag_writes::{
-    FileTagsDto, FileTagsIn, TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage, TagWriteUndoFiles,
+    FileTagsDto, FileTagsIn, FilesOf, SongFolderDto, TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn,
+    TagWritePage, TagWriteUndoFiles,
 };
 use serde::Deserialize;
 use tracing::warn;
@@ -45,20 +45,23 @@ pub(crate) fn op_err(e: OpError) -> ApiError {
     }
 }
 
-/// The files a person means by a song, an edition or an album.
-pub(crate) async fn scope(state: &ApiState, of: LibraryRef) -> Result<FileScope, ApiError> {
+/// The files a person means.
+pub(crate) async fn scope(state: &ApiState, of: FilesOf) -> Result<FileScope, ApiError> {
     Ok(match of {
-        LibraryRef::ReleaseGroup(g) => FileScope::Group(named(state, g, "album").await?),
-        LibraryRef::Release(r) => FileScope::Release(named(state, r, "edition").await?),
-        LibraryRef::Recording(r) => FileScope::Recording(named(state, r, "song").await?),
-        LibraryRef::Artist(_) | LibraryRef::Genre(_) => {
-            return Err(ApiError::Invalid("pick an album or a song".into()));
+        FilesOf::ReleaseGroup(g) => FileScope::Group(named(state, g, "album").await?),
+        FilesOf::Release(r) => FileScope::Release(named(state, r, "edition").await?),
+        FilesOf::Recording(r) => FileScope::Recording(named(state, r, "song").await?),
+        FilesOf::Artist(a) => FileScope::Artist(named(state, a, "artist").await?),
+        FilesOf::Folder(path) if path.trim_matches('/').is_empty() => {
+            return Err(ApiError::Invalid("a folder has a name".into()));
         }
+        FilesOf::Folder(path) => FileScope::Folder(path.trim_matches('/').to_owned()),
+        FilesOf::Everything => FileScope::Everything,
     })
 }
 
 /// The files of `of` and of all of `also`.
-async fn scopes(state: &ApiState, of: LibraryRef, also: Vec<LibraryRef>) -> Result<Vec<FileScope>, ApiError> {
+async fn scopes(state: &ApiState, of: FilesOf, also: Vec<FilesOf>) -> Result<Vec<FileScope>, ApiError> {
     if also.len() >= MOST_REFS {
         return Err(ApiError::Invalid(format!("at most {MOST_REFS} songs or albums at once")));
     }
@@ -135,11 +138,33 @@ pub async fn list(
     Ok(Json(ops.into_iter().map(dto).collect()))
 }
 
+/// Which folder to look into.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Under {
+    /// Its path; none: the top of the library.
+    #[serde(default)]
+    under: String,
+}
+
+/// The folders right below one that have songs of the library in them, to pick files by.
+#[utoipa::path(get, path = "/api/song-folders", tag = "curation", operation_id = "song_folders", params(Under),
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = [SongFolderDto]), (status = 403, body = ErrorBody)))]
+pub async fn folders(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<Under>,
+) -> Result<Json<Vec<SongFolderDto>>, ApiError> {
+    let found = state.svc().tag_writes().song_folders(q.under.trim_matches('/')).await.map_err(service_err)?;
+    Ok(Json(found.into_iter().map(|f| SongFolderDto { name: f.name, files: f.files }).collect()))
+}
+
 /// What the files of these songs or albums hold in their own tags now, to be corrected one by one. At most
 /// 300 files.
 #[utoipa::path(post, path = "/api/file-tags", tag = "curation", operation_id = "file_tags",
     request_body = FileTagsIn, security(("device_key" = ["curate"]), ("session" = [])),
-    responses((status = 200, body = [FileTagsDto]), (status = 400, body = ErrorBody, description = "an artist"),
+    responses((status = 200, body = [FileTagsDto]), (status = 400, body = ErrorBody, description = "a folder without a name"),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no files here, or too many at once")))]
 pub async fn held(
@@ -162,7 +187,7 @@ pub async fn held(
 /// (`each`) into these files would change. Nothing is written; a preview not applied is forgotten after a day.
 #[utoipa::path(post, path = "/api/tag-writes", tag = "curation", operation_id = "preview_tag_write",
     request_body = TagWriteIn, security(("device_key" = ["curate"]), ("session" = [])),
-    responses((status = 201, body = TagWriteDto), (status = 400, body = ErrorBody, description = "an artist, or no fields"),
+    responses((status = 201, body = TagWriteDto), (status = 400, body = ErrorBody, description = "no fields, or a folder without a name"),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "no files here, or too many at once")))]
 pub async fn preview(
@@ -181,27 +206,29 @@ pub async fn preview(
     Ok((StatusCode::CREATED, Json(dto(op))))
 }
 
-/// Where a page of files starts.
+/// Which files of a tag write, and where the page starts.
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
-pub struct After {
+pub struct Which {
+    /// Only the files in this state.
+    state: Option<ItemState>,
     /// The last page's `next`.
     after: Option<u32>,
 }
 
 /// One tag write (or preview): how far it is, and its files with what changes in each.
 #[utoipa::path(get, path = "/api/tag-writes/{id}", tag = "curation", operation_id = "tag_write",
-    params(("id" = String, Path), After), security(("device_key" = ["curate"]), ("session" = [])),
+    params(("id" = String, Path), Which), security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = TagWritePage), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get(
     _auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<String>,
-    Query(q): Query<After>,
+    Query(q): Query<Which>,
 ) -> Result<Json<TagWritePage>, ApiError> {
     let op = state.svc().tag_writes().library_op(&id).await.map_err(service_err)?;
     let op = op.filter(|o| o.kind == OpKind::TagWrite).ok_or(ApiError::NotFound("tag write"))?;
-    let items = state.svc().tag_writes().library_op_items(op.id, None, q.after, PAGE).await.map_err(service_err)?;
+    let items = state.svc().tag_writes().library_op_items(op.id, q.state, q.after, PAGE).await.map_err(service_err)?;
     let back = state.svc().tag_writes().library_op_given_back(op.id).await.map_err(service_err)?;
     let full = u32::try_from(items.len()).is_ok_and(|n| n == PAGE);
     let next = items.last().filter(|_| full).map(|i| i.seq);

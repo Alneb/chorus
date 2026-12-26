@@ -7,14 +7,15 @@
   import { must } from "../../data";
   import { count } from "../../format";
   import { notices } from "../../notices.svelte";
-  import { tagName, type Ref } from "../../tidy";
+  import type { FilesOf } from "../../tagging.svelte";
+  import { tagName } from "../../tidy";
   import { Plan } from "./plan.svelte";
   import PlanActs from "./PlanActs.svelte";
   type File = Schemas["TagWriteFileDto"];
   interface Props {
-    of: Ref;
+    of: FilesOf;
     /** More of them, in the same go. */
-    also?: readonly Ref[];
+    also?: readonly FilesOf[];
     /** Values typed for all of them or for each file, instead of what the library says; none yet: `undefined`. */
     typed?: Pick<Schemas["TagWriteIn"], "set" | "each"> | undefined;
     /** Where they are typed. */
@@ -32,8 +33,8 @@
   let replacing = $state(false);
 
   const plan = new Plan<File>({
-    page: async (id, _, after) => {
-      const got = must(await api.GET("/api/tag-writes/{id}", { params: { path: { id }, query: after === undefined ? {} : { after } } }));
+    page: async (id, state, after) => {
+      const got = must(await api.GET("/api/tag-writes/{id}", { params: { path: { id }, query: { ...(state === undefined ? {} : { state }), ...(after === undefined ? {} : { after }) } } }));
       return { work: got.write, files: got.files, next: got.next };
     },
     apply: async (w) => must(await api.POST("/api/tag-writes/{id}/apply", { params: { path: { id: w.id } }, body: { plan_hash: w.plan_hash } })),
@@ -52,7 +53,10 @@
     return swap && (side === "before") !== back ? "the file’s own" : "the album’s cover";
   };
 
-  const look = (): Promise<void> => plan.look(async () => must(await api.POST("/api/tag-writes", { body: form === undefined ? { of, also: [...also], fields: [...chosen], replace_cover: replacing && chosen.has("cover") } : { of, also: [...also], ...(typed ?? { set: [] }) } })));
+  /** Of many files those that would change; of few all, each that can't with its reason. */
+  const first = (w: { planned: number; refused: number; unchanged: number }): "planned" | "refused" | undefined =>
+    w.planned + w.refused + w.unchanged <= 200 ? undefined : w.planned > 0 ? "planned" : "refused";
+  const look = (): Promise<void> => plan.look(async () => must(await api.POST("/api/tag-writes", { body: form === undefined ? { of, also: [...also], fields: [...chosen], replace_cover: replacing && chosen.has("cover") } : { of, also: [...also], ...(typed ?? { set: [] }) } })), first);
 </script>
 
 {#if plan.work === undefined && form !== undefined}
@@ -77,6 +81,12 @@
     {:else if w.state === "planned"}{w.planned === 0 ? (w.refused > 0 ? "Nothing can be written." : "Nothing to write: the files say it already.") : `${count(w.planned, "file")} would change. Nothing has been written yet.`}{w.refused > 0 ? ` ${count(w.refused, "file")} can’t be written; each says why.` : ""}{w.unchanged > 0 && w.planned > 0 ? ` ${count(w.unchanged, "file")} ${w.unchanged === 1 ? "says" : "say"} it already.` : ""}
     {:else}{w.state === "stopped" ? "chorus was stopped on the way. " : ""}{w.undoes === null || w.undoes === undefined ? "Written into" : "Taken back in"} {count(w.done, "file")}.{w.failed > 0 ? ` ${count(w.failed, "file")} stayed as ${w.failed === 1 ? "it was" : "they were"}.` : ""}{/if}
   </p>
+  {#if w.state === "planned" && w.refused > 0 && plan.shown !== undefined && w.planned > 0}
+    <div class="plan-acts">
+      <button type="button" class="quiet small" aria-pressed={plan.shown === "planned"} onclick={() => { notices.attempt(plan.page(w.id, "planned")); }}>Would change</button>
+      <button type="button" class="quiet small" aria-pressed={plan.shown === "refused"} onclick={() => { notices.attempt(plan.page(w.id, "refused")); }}>Can’t be written</button>
+    </div>
+  {/if}
   {#if told.length > 0}
     <ul>
       {#each told as f (f.path)}

@@ -808,7 +808,37 @@ async fn tags_are_previewed_before_they_are_written() {
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
     assert_eq!(w.call("POST", "/api/tag-writes/nothing/undo", None).await.0, StatusCode::NOT_FOUND);
     let artist = json!({"of": {"kind": "artist", "id": song.artist_uid}});
-    assert_eq!(w.call("POST", "/api/tag-writes", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+    let (status, plan) = w.call("POST", "/api/tag-writes", Some(artist)).await;
+    assert_eq!((status, plan["refused"].as_u64().is_some_and(|n| n > 0)), (StatusCode::CREATED, true), "{plan}");
+}
+
+#[tokio::test]
+async fn files_are_picked_by_folder_or_all_of_them() {
+    let w = World::new().await;
+    assert_eq!(w.call_as(&w.friend, "GET", "/api/song-folders", None).await.0, StatusCode::FORBIDDEN);
+    let count = async |of: serde_json::Value| {
+        let ask = json!({"of": of, "fields": ["title"]});
+        let (status, rows) = w.call("POST", "/api/file-tags", Some(ask)).await;
+        (status, rows.as_array().map_or(0, Vec::len))
+    };
+    let (_, all) = count(json!({"kind": "everything"})).await;
+    assert!(all > 0);
+
+    // Down the first folder each time, as far as it goes.
+    let mut at = String::new();
+    loop {
+        let under = at.replace(' ', "%20");
+        let folders = w.ok("GET", &format!("/api/song-folders?under={under}"), None).await;
+        let Some(first) = folders.as_array().unwrap().first() else { break };
+        let name = first["name"].as_str().unwrap();
+        at = if at.is_empty() { name.to_owned() } else { format!("{at}/{name}") };
+        let (status, files) = count(json!({"kind": "folder", "id": at})).await;
+        assert_eq!((status, Some(files as u64)), (StatusCode::OK, first["files"].as_u64()), "{at}");
+    }
+    assert!(!at.is_empty(), "no folder at the top");
+    let half = &at[..at.len() - 1];
+    assert_eq!(count(json!({"kind": "folder", "id": half})).await.0, StatusCode::CONFLICT, "half a name is no folder");
+    assert_eq!(count(json!({"kind": "folder", "id": "/"})).await.0, StatusCode::BAD_REQUEST);
 }
 
 /// A table of each file's own tags: the files are only rows here, so each says why it can't be read.
@@ -883,7 +913,9 @@ async fn moves_are_previewed_before_they_are_done() {
     assert_eq!(w.call("POST", &undo, None).await.0, StatusCode::CONFLICT, "nothing was moved");
     assert_eq!(w.call("GET", "/api/moves/nothing", None).await.0, StatusCode::NOT_FOUND);
     let artist = json!({"of": [{"kind": "artist", "id": song.artist_uid}]});
-    assert_eq!(w.call("POST", "/api/moves", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call("POST", "/api/moves", Some(artist)).await.0, StatusCode::CREATED);
+    let nameless = json!({"of": [{"kind": "folder", "id": "/"}]});
+    assert_eq!(w.call("POST", "/api/moves", Some(nameless)).await.0, StatusCode::BAD_REQUEST);
 }
 
 /// Files on disk go where the rules say, and all of them come back.

@@ -30,7 +30,7 @@ pub use chorus_store::{
 // settings and the journal's actor
 pub use chorus_store::{Actor, LibraryDirRow, LibraryOverview, Removed, SettingEvent};
 // tags written into files
-pub use chorus_store::{FileScope, OpItem, OpRow};
+pub use chorus_store::{FileScope, OpItem, OpRow, SongFolder};
 // curation and edits
 pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, GenresFor, LibraryCounts, LinkCandidate, MbLookupCounts,

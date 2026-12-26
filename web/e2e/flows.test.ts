@@ -379,6 +379,35 @@ void test("every playlist is in one list, and folders an import made are tidied"
     await main.getByRole("button", { name: "Folders", exact: true }).click();
   }));
 
+void test("the files to write tags into are picked by folder, artist or all of them", () =>
+  flow("mass tags", DESK, async (page) => {
+    const tags = page.getByRole("group", { name: "Tags of many songs" });
+    const folders = async (): Promise<number> => await tags.getByRole("button", { name: /^Pick / }).count();
+    await page.goto("/tidy/files");
+    await tags.getByRole("button", { name: /^Pick / }).first().waitFor();
+    assert.ok(await folders() > 0);
+    // Into the first folder, and all of it.
+    await tags.locator("button.open").first().click();
+    await tags.getByText(/^Everything in /).waitFor();
+    await tags.getByRole("button", { name: "Pick", exact: true }).click();
+    await tags.getByRole("button", { name: "What chorus knows", pressed: true }).waitFor();
+    await tags.getByRole("button", { name: "See what would change" }).click();
+    await tags.getByRole("status").filter({ hasText: /would change|Nothing to write|Nothing can be written/ }).waitFor();
+    await tags.getByRole("button", { name: "Close" }).click();
+    await tags.getByRole("button", { name: "The same into all" }).click();
+    await tags.getByLabel("Genre").fill("Test genre");
+    await tags.getByRole("button", { name: "See what would change" }).click();
+    await tags.getByRole("status").filter({ hasText: /would change|Nothing can be written/ }).waitFor();
+    await tags.getByRole("button", { name: "Close" }).click();
+    await tags.getByRole("button", { name: "Choose other files" }).click();
+    await tags.getByRole("searchbox").fill("Testers");
+    await tags.getByText("Artist, everything by them").first().waitFor();
+    await tags.getByRole("button", { name: "Pick The Testers" }).click();
+    await tags.getByText("Everything by The Testers").waitFor();
+    await tags.getByRole("button", { name: "Each file its own" }).click();
+    await tags.getByRole("table").waitFor();
+  }));
+
 void test("everything is shuffled of the part of the library that is listed", () =>
   flow("shuffle a part", DESK, async (page) => {
     await page.goto("/songs");
