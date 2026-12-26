@@ -6,16 +6,16 @@ use chorus_wire::library::SongArtistDto;
 use chorus_wire::per_user::TargetRef;
 
 use super::Shelf;
-use crate::views::Credited;
+use crate::views::SongBy;
 
 impl Shelf {
     /// Everybody credited on a song, the main artist first.
-    pub fn credited(&self, id: TrackUid) -> Vec<Credited> {
+    pub fn credited(&self, id: TrackUid) -> Vec<SongBy> {
         let by = match self.library.track(id) {
             Some(t) => t.by.clone(),
             None => self.strangers.get(&id).map(artists_of).unwrap_or_default(),
         };
-        let one = |(i, a): (usize, SongArtistDto)| Credited {
+        let one = |(i, a): (usize, SongArtistDto)| SongBy {
             away: self.marks.is_away(a.id),
             main: i == 0,
             id: a.id.to_string(),

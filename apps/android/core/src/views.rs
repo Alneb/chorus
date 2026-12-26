@@ -49,7 +49,7 @@ pub struct Song {
 
 /// Somebody credited on a song, for its menu.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Credited {
+pub struct SongBy {
     pub id: String,
     pub name: String,
     /// The first named, by whom the song counts as theirs: turned away, it goes with them.
