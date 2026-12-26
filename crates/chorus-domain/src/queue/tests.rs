@@ -117,6 +117,45 @@ fn a_previous_song_takes_the_whole_queue_back() {
     assert_eq!(again, [1, 90, 91, 2, 3, 4, 5], "all that followed comes again, by hand first as always");
 }
 
+/// The owner, 2026-12-26: "if i skip a song the ones i did not play dont end up of the previous list".
+#[test]
+fn songs_passed_over_are_previous_songs() {
+    let before = |q: &Queue| q.history().map(|e| num(e.track)).collect::<Vec<_>>();
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4, 5], Some(0));
+    let ids: Vec<_> = q.entries().iter().map(|e| e.id).collect();
+    q.apply(QueueOp::Jump { entry: ids[3] }).unwrap();
+    assert_eq!((now(&q), before(&q)), (Some(4), vec![1, 2, 3]));
+    let mut q = q.validate().unwrap();
+    q.apply(QueueOp::Previous { from: q.current() }).unwrap();
+    assert_eq!((now(&q), before(&q)), (Some(3), vec![1, 2]), "back is one up in that list");
+    q.apply(QueueOp::Jump { entry: ids[1] }).unwrap();
+    advance(&mut q);
+    assert_eq!((now(&q), before(&q)), (Some(3), vec![1, 2]), "and nothing is there twice");
+
+    // Those queued by hand are not lost either.
+    q.apply(QueueOp::Append { tracks: ts(&[7, 8, 9]) }).unwrap();
+    let nine = q.user()[2].id;
+    q.apply(QueueOp::Jump { entry: nine }).unwrap();
+    assert_eq!((now(&q), before(&q)), (Some(9), vec![1, 2, 3, 7, 8]));
+    advance(&mut q);
+    assert_eq!(now(&q), Some(4));
+}
+
+/// The same for a list that begins in the middle; mixed, nothing lies before its first song.
+#[test]
+fn a_list_begun_in_the_middle_has_the_songs_above_as_previous_ones() {
+    let before = |q: &Queue| q.history().map(|e| num(e.track)).collect::<Vec<_>>();
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4], Some(2));
+    assert_eq!((now(&q), before(&q)), (Some(3), vec![1, 2]));
+    q.apply(QueueOp::Previous { from: q.current() }).unwrap();
+    assert_eq!((now(&q), before(&q)), (Some(2), vec![1]));
+    q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 5 }).unwrap();
+    album(&mut q, &[1, 2, 3, 4], Some(2));
+    assert_eq!((now(&q), before(&q)), (Some(3), vec![]));
+}
+
 /// Repeated, a list comes to a song again that played before: tapped among what comes, it is gone on to.
 #[test]
 fn a_song_to_come_again_is_gone_on_to() {
@@ -205,7 +244,7 @@ fn previous_goes_back_and_the_user_entry_returns_to_the_queue() {
 }
 
 #[test]
-fn jump_into_the_user_queue_drops_the_entries_before_it() {
+fn jump_into_the_user_queue_leaves_the_entries_before_it_behind() {
     let mut q = Queue::default();
     album(&mut q, &[1, 2], Some(0));
     q.apply(QueueOp::Append { tracks: ts(&[7, 8, 9]) }).unwrap();

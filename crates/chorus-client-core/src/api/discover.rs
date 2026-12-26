@@ -93,7 +93,18 @@ impl Api {
 
     /// Save an album: love it, and give its songs with a known stream a place here.
     pub async fn save_album(&self, at: &str) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
-        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.save_album_as(at, false, false).await
+    }
+
+    /// [`Self::save_album`]. `own`: the server downloads each song of it, those found later too. `unloved`: its songs
+    /// only get their place.
+    pub async fn save_album_as(
+        &self,
+        at: &str,
+        own: bool,
+        unloved: bool,
+    ) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned(), own, format: None, unloved };
         self.send(Method::POST, "api/discover/save", Some(&body)).await
     }
 

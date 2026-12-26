@@ -2,7 +2,7 @@
 //! endpoints and knows no sockets; [`super::Hub`] sends what its answers call for.
 //!
 //! ```text
-//! Idle ──claim──▶ Active{seat} ──hand──▶ Handing{from, to, deadline} ──answered──▶ Active{to}
+//! Idle ──claim──▶ Active{seat} ──hand──▶ Handing{from, to, deadline} ──it sounds──▶ Active{to}
 //!                      ▲                              │
 //!                      └── called off, timed out ─────┘   (a new turn for `from`)
 //! ```
@@ -31,7 +31,7 @@ enum State {
     #[default]
     Idle,
     Active(Seat),
-    /// `to` was told to start. `from` plays on until `to` answers.
+    /// `to` was told to start. `from` plays on until `to` sounds.
     Handing {
         from: Option<Seat>,
         to: Seat,
@@ -121,6 +121,17 @@ impl Session {
         let to = self.turn(to, now);
         self.state = State::Handing { from, to, deadline: UnixMs(now.0 + ANSWER_WITHIN_MS) };
         (to, dropped)
+    }
+
+    /// `seat` took its `start` and loads: it has until `deadline` to sound. `false`: nothing waits for it.
+    pub fn waits_for(&mut self, seat: Seat, deadline: UnixMs) -> bool {
+        match &mut self.state {
+            State::Handing { to, deadline: until, .. } if *to == seat => {
+                *until = deadline;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// `seat` answered its `start`: it is the player. `None` when nothing waits for this answer

@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.waits
+import uniffi.chorus.At
 import uniffi.chorus.Downloads
 import uniffi.chorus.KeepChoice
 import uniffi.chorus.KeptHere
@@ -78,6 +79,7 @@ private fun Keeping() {
   val turn by model.turn.collectAsStateWithLifecycle()
   var read by remember { mutableStateOf(model.core.downloads()) }
   LaunchedEffect(status, turn) { read = withContext(Dispatchers.Default) { model.core.downloads() } }
+  val playing = playingSong()
   val d = read ?: return Soft("Looking at what is on this phone…")
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("room") { Room(d, status) }
@@ -99,7 +101,12 @@ private fun Keeping() {
       }
     }
     item("choices") { KeepChoices(d, model::emptyCache) { model.changeKeeping(it) } }
-    item("own") { OwnMusicFolder() }
+    if (d.cached.isNotEmpty()) {
+      item("cached") { Section("In the cache · ${songs(d.cached.size)}") }
+      items(d.cached, { "cached ${it.id}" }, { "song" }) { song ->
+        SongLine(song, song.id == playing, { model.play(Place.Picked(d.cached.map { it.id }), At(d.cached.indexOf(song).toUInt(), song.id), false) })
+      }
+    }
   }
 }
 

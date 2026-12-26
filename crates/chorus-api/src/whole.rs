@@ -10,7 +10,8 @@ use chorus_services::discover::cover::{Picture, found_path, record_path};
 use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{
-    AlbumAt, AlbumCard, ArtistAt, BestKnown, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
+    AlbumAt, AlbumCard, ArtistAt, BestKnown, FullAlbum, FullArtist, FullTrack, ListFrom, Own, PlayWith, SaveState,
+    Whole, Wish,
 };
 use chorus_wire::discover::{DiscoverArtist, RemoteHitDto};
 use chorus_wire::info::InfoDto;
@@ -321,18 +322,35 @@ pub async fn find(
 }
 
 /// Save an album: its songs with a known stream get their place here and the album is loved. The
-/// others are looked for in the background, and only the sure ones are taken. Nothing is downloaded.
+/// others are looked for in the background, and only the sure ones are taken. Nothing is downloaded but with `own`:
+/// then every song is, those found later too.
 #[utoipa::path(post, path = "/api/discover/save", tag = "discover", operation_id = "discover_save_album",
     request_body = SaveAlbum,
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 200, body = AlbumSaved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
+    responses((status = 200, body = AlbumSaved), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
 pub async fn save_album(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<SaveAlbum>,
 ) -> Result<Json<AlbumSaved>, ApiError> {
     let user = auth.principal.user().id;
-    let s = whole(&state).save(&page(&body.at)?, user, now()).await.map_err(service_err)?;
-    Ok(Json(AlbumSaved { album: s.album, songs: s.songs, left: s.left }))
+    if body.own {
+        auth.principal.must_add(&state)?;
+    }
+    let at = page(&body.at)?;
+    let whole = whole(&state);
+    let wish = Wish { love: !body.unloved, own: body.own.then_some(Own { format: body.format }) };
+    let s = whole.save_as(&at, user, wish, now()).await.map_err(service_err)?;
+    let mut asked = 0;
+    if let Some(release) = s.release.filter(|_| body.own) {
+        let songs = whole.songs_to_own(user, release).await.map_err(service_err)?;
+        let a = crate::downloads::ask(&state, user, &songs, body.format).await?;
+        if a.bought > 0 {
+            // Bandcamp sends the whole album: what is found of it elsewhere would be there twice.
+            whole.comes_otherwise(user, &at).await.map_err(service_err)?;
+        }
+        asked = a.waiting + a.bought;
+    }
+    Ok(Json(AlbumSaved { album: s.album, songs: s.songs, left: s.left, asked }))
 }

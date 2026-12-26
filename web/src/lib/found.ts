@@ -2,7 +2,6 @@
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
 import { learn, messageOf, must, type Track } from "./data";
-import { ask, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player, type Source } from "./player";
@@ -194,27 +193,24 @@ export async function saveAlbum(at: string): Promise<void> {
 }
 
 interface Fetched {
-  /** Songs asked for now, and those still being looked for. */
+  /** Songs asked for now, and those still being looked for: they are downloaded when they are found. */
   asked: number;
   left: number;
-  /** None of its songs has a stream yet. */
+  /** None of its songs was found, and none is looked for. */
   nothing: boolean;
 }
 
-/** Save an album and ask for the file of every song of it that has a stream now, in one go (the owner,
- *  2026-12-13: "can we easily download whole albums?"). */
+/** Save an album and have the server download every song of it, those it finds later too (the owner, 2026-12-13:
+ *  "can we easily download whole albums?"; 2026-12-26: "i had to redownload the album several times"). */
 export async function fetchAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<Fetched> {
-  const { album, left } = must(await api.POST("/api/discover/save", { body: { at } }));
+  const { album, asked = 0, left } = must(await api.POST("/api/discover/save", { body: { at, own: true, ...(format === undefined ? {} : { format }) } }));
   changes.saw("library");
-  if (album === null || album === undefined) return { asked: 0, left, nothing: true };
-  const { tracks } = must(await api.GET("/api/library/albums/{id}", { params: { path: { id: album } } }));
-  const own = ownable(tracks);
-  return { asked: own.length === 0 ? 0 : await ask(own, format), left, nothing: false };
+  return { asked, left, nothing: (album === null || album === undefined) && left === 0 };
 }
 
 /** The same, and say what came of it: also the songs still being looked for. */
 export async function downloadAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<void> {
   const { asked, left, nothing } = await fetchAlbum(at, format);
-  const what = nothing ? "None of its songs has a stream yet." : asked === 0 ? "All of it is here or on its way." : `The server is downloading ${count(asked, "song")}. See Downloads.`;
-  notices.say(left > 0 ? `${what} ${count(left, "song")} still being looked for: download them when they appear.` : what);
+  const what = asked > 0 ? `The server is downloading ${count(asked, "song")}. See Downloads.` : left > 0 ? "" : nothing ? "None of its songs was found." : "All of it is here or on its way.";
+  notices.say(left > 0 ? `${what} Looking for ${count(left, "song")}: each is downloaded when it’s found.`.trim() : what);
 }

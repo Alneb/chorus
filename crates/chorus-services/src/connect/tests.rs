@@ -139,7 +139,7 @@ fn remote_control_reaches_the_player_only() {
 }
 
 #[test]
-fn a_handoff_stops_the_old_player_once_the_new_one_answered() {
+fn a_handoff_stops_the_old_player_once_the_new_one_sounds() {
     let hub = Hub::new();
     let (mut phone, mut desk, _) = phone_plays(&hub);
     assert_eq!(phone.pick(&hub, &desk, 4_000).map(|s| s.ms), Some(3_000));
@@ -152,10 +152,12 @@ fn a_handoff_stops_the_old_player_once_the_new_one_answered() {
     assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), Some(desk.id), true));
     assert_eq!(phone.commands(), [], "the music goes on");
     desk.say(&hub, ClientMsg::Ack { epoch }, 4_100);
-    assert!(phone.stopped());
-    let p = view(&hub, 4_100);
-    assert_eq!((p.active, p.moving_to, p.epoch, p.playing), (Some(desk.id), Some(desk.id), epoch, false));
+    desk.report(&hub, epoch, false, 0, 4_150);
+    assert_eq!(phone.commands(), [], "also while it loads there");
+    let p = view(&hub, 4_200);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), Some(desk.id), true));
     desk.report(&hub, epoch, true, 3_000, 5_000);
+    assert!(phone.stopped());
     let p = view(&hub, 6_000);
     assert_eq!((p.active, p.moving_to, p.playing, p.position_ms), (Some(desk.id), None, true, 4_000));
 }
@@ -171,21 +173,14 @@ fn a_device_that_answers_and_stays_silent_is_never_said_to_play() {
     phone.drain();
     hub.tick(U, UnixMs(4_100 + SOUNDS_WITHIN_MS - 1));
     let p = view(&hub, 20_000);
-    assert_eq!((p.playing, p.position_ms), (false, 3_000), "it stands where it was handed over");
+    assert_eq!((p.active, p.playing), (Some(phone.id), true), "it plays on where it sounds");
     hub.tick(U, UnixMs(4_100 + SOUNDS_WITHIN_MS));
     let told = phone.drain();
     let failure = |m: &ConnectOut| matches!(m, ConnectOut::Failed { failure: ConnectFailure::CouldNotPlay { back: Some(b), .. } } if b == "phone");
     assert!(told.iter().any(failure), "{told:?}");
-    let back = |m: &ConnectOut| {
-        matches!(
-            m,
-            ConnectOut::Command {
-                command: Command::Handoff(Handoff::Start { position_ms: 3_000, play: true, .. }),
-                ..
-            }
-        )
-    };
-    assert!(told.iter().any(back), "{told:?}");
+    assert!(!told.iter().any(|m| matches!(m, ConnectOut::Command { .. })), "it never stopped: {told:?}");
+    assert!(desk.stopped());
+    assert_eq!(view(&hub, 40_000).active, Some(phone.id));
 }
 
 #[test]
@@ -196,10 +191,36 @@ fn music_picked_on_while_it_loads_plays_where_it_arrives() {
     let epoch = desk.started();
     desk.say(&hub, ClientMsg::Ack { epoch }, 4_100);
     phone.drain();
-    // What the phone sees isn't playing.
-    phone.say(&hub, ClientMsg::Transfer { to: phone.id, play: false, position_ms: None }, 5_000);
-    let commands = phone.commands();
-    assert!(matches!(commands.as_slice(), [Command::Handoff(Handoff::Start { play: true, .. })]), "{commands:?}");
+    let mut web = Client::join(&hub, "web", 4_500);
+    phone.pick(&hub, &web, 5_000);
+    assert!(desk.stopped());
+    let there = web.started();
+    web.say(&hub, ClientMsg::Ack { epoch: there }, 5_001);
+    web.report(&hub, there, true, 4_000, 6_000);
+    assert!(phone.stopped());
+    assert_eq!(view(&hub, 6_000).active, Some(web.id));
+}
+
+/// The buttons are for the music where it goes: it must not begin there after somebody paused it.
+#[test]
+fn music_paused_while_it_moves_stays_silent() {
+    for at_the_phone in [true, false] {
+        let hub = Hub::new();
+        let (mut phone, mut desk, here) = phone_plays(&hub);
+        phone.pick(&hub, &desk, 4_000);
+        let epoch = desk.started();
+        desk.say(&hub, ClientMsg::Ack { epoch }, 4_100);
+        phone.drain();
+        if at_the_phone {
+            phone.report(&hub, here, false, 3_500, 5_000);
+        } else {
+            desk.say(&hub, ClientMsg::Command { target: None, command: Remote::Pause }, 5_000);
+        }
+        assert_eq!(desk.commands(), [Command::Remote(Remote::Pause)]);
+        assert!(phone.stopped());
+        let p = view(&hub, 5_000);
+        assert_eq!((p.active, p.playing), (Some(desk.id), false));
+    }
 }
 
 /// The owner's report (2026-12-14, item 11): handed to the browser and at once back, the browser
@@ -213,8 +234,7 @@ fn a_late_report_never_takes_playback_back() {
     web.say(&hub, ClientMsg::Ack { epoch: first }, 2_001);
     phone.drain();
     phone.pick(&hub, &phone, 2_100);
-    let back = phone.started();
-    phone.say(&hub, ClientMsg::Ack { epoch: back }, 2_101);
+    assert_eq!(phone.commands(), [], "it never stopped");
     assert!(web.stopped());
     web.report(&hub, first, true, 0, 2_200);
     assert_eq!(view(&hub, 2_200).active, Some(phone.id));
@@ -240,6 +260,7 @@ fn two_handoffs_at_once_leave_one_player() {
     desk.say(&hub, ClientMsg::Ack { epoch: *stale }, 2_010);
     assert_eq!(view(&hub, 2_010).active, Some(phone.id));
     web.say(&hub, ClientMsg::Ack { epoch: to_web }, 2_020);
+    web.report(&hub, to_web, true, 0, 2_020);
     assert!(phone.stopped());
     assert_eq!(view(&hub, 2_020).active, Some(web.id));
 }
@@ -285,15 +306,10 @@ fn music_goes_back_when_the_new_device_can_not_play_it() {
     let told = phone.drain();
     let failure = ConnectFailure::CouldNotPlay { device: "desk".into(), why: why(), back: Some("phone".into()) };
     assert!(told.contains(&ConnectOut::Failed { failure }), "{told:?}");
-    let start = told.iter().find_map(|m| match m {
-        ConnectOut::Command { command: Command::Handoff(Handoff::Start { epoch, position_ms, play }), .. } => {
-            Some((*epoch, *position_ms, *play))
-        }
-        _ => None,
-    });
-    let Some((here, 3_000, true)) = start else { panic!("from where it was handed over: {told:?}") };
-    phone.say(&hub, ClientMsg::Ack { epoch: here }, 5_001);
-    assert_eq!(view(&hub, 5_001).active, Some(phone.id));
+    assert!(!told.iter().any(|m| matches!(m, ConnectOut::Command { .. })), "it never stopped: {told:?}");
+    let p = view(&hub, 5_001);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), None, true));
+    let here = p.epoch;
     // The phone can't either: it stays there, silent, and is not passed to and fro.
     phone.say(&hub, ClientMsg::CouldNotPlay { epoch: here, why: why() }, 5_002);
     let p = view(&hub, 5_003);

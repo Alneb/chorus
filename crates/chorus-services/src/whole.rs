@@ -23,8 +23,8 @@ use pictures::record_picture;
 mod save;
 
 pub use best::BestKnown;
-pub use chorus_store::SaveState;
-pub use save::Saved;
+pub use chorus_store::{Own, SaveState};
+pub use save::{Saved, Wish};
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;

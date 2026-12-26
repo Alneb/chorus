@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
+use chorus_domain::download::DownloadFormat;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::RecordingUid;
+use chorus_domain::id::{RecordingId, RecordingUid, UserId};
 use chorus_domain::naming::{EXAMPLE, NamePattern};
 use chorus_domain::scope::{AdminScope, Scope};
 use chorus_services::budget::{self, What, Who};
@@ -176,18 +177,40 @@ pub async fn ask_downloads(
         return Err(e);
     }
     let user = who.user().id;
-    let svc = state.svc().downloads();
     let waiting = if let Some(library) = into {
-        svc.ask_downloads_into(library, user, &songs, body.format).await.map_err(service_err)?
+        let svc = state.svc().downloads();
+        let waiting = svc.ask_downloads_into(library, user, &songs, body.format).await.map_err(service_err)?;
+        state.discover.downloads_wake().notify_one();
+        waiting
     } else {
-        let left = state.bandcamp.instead(user, &songs).await.map_err(crate::bandcamp::bandcamp_err)?;
-        let bought = u32::try_from(songs.len() - left.len()).unwrap_or(u32::MAX);
-        let waiting =
-            if left.is_empty() { 0 } else { svc.ask_downloads(user, &left, body.format).await.map_err(service_err)? };
-        waiting + bought
+        let asked = ask(&state, user, &songs, body.format).await?;
+        asked.waiting + asked.bought
     };
-    state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
+}
+
+/// What came of asking for songs' files.
+pub(crate) struct Asked {
+    /// Songs that are downloaded one by one.
+    pub waiting: u32,
+    /// Songs that come from Bandcamp, with the album they were bought on.
+    pub bought: u32,
+}
+
+/// Fetch these songs into the asker's library.
+pub(crate) async fn ask(
+    state: &ApiState,
+    user: UserId,
+    songs: &[RecordingId],
+    format: Option<DownloadFormat>,
+) -> Result<Asked, ApiError> {
+    let left = state.bandcamp.instead(user, songs).await.map_err(crate::bandcamp::bandcamp_err)?;
+    let bought = u32::try_from(songs.len() - left.len()).unwrap_or(u32::MAX);
+    let svc = state.svc().downloads();
+    let waiting =
+        if left.is_empty() { 0 } else { svc.ask_downloads(user, &left, format).await.map_err(service_err)? };
+    state.discover.downloads_wake().notify_one();
+    Ok(Asked { waiting, bought })
 }
 
 /// Take a song off the list; one being fetched now stops. Its file in the library stays. One

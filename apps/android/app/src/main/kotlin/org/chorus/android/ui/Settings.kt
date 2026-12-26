@@ -49,6 +49,7 @@ fun SettingsScreen() {
     Subject("This phone") {
       newer?.version?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
+      Goes("Local files", "Play the music in a folder of this phone") { nav.go(Screen.Aside(Side.OWN_MUSIC)) }
       if (account != null) Toggle("Offline mode", "Uses no network. Downloaded and cached songs play", status.reached == Reached.CHOSEN) { model.offlineMode(it) }
       Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }

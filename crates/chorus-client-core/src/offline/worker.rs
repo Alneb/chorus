@@ -147,8 +147,12 @@ struct Worker {
     skipped: BTreeMap<TrackUid, String>,
     /// Songs that failed by themselves, and until when each is left alone.
     waiting: HashMap<TrackUid, Instant>,
-    /// Songs in a row that the server couldn't get.
+    /// Which of `wanted` the server has to get from their service first.
+    streams: HashSet<TrackUid>,
+    /// Songs in a row that the server couldn't get, and until when it isn't asked for others it has to get. What it
+    /// has as files comes meanwhile.
     refused: u32,
+    held: Option<Instant>,
     paused: Option<Instant>,
     problem: Option<String>,
     /// Nothing downloads for want of room, and `problem` says so.
@@ -183,7 +187,9 @@ impl Worker {
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
             waiting: HashMap::new(),
+            streams: HashSet::new(),
             refused: 0,
+            held: None,
             paused: None,
             problem: None,
             full: false,
@@ -236,7 +242,7 @@ impl Worker {
                 }
             }
             () = news.changed.notified() => {
-                self.paused = None;
+                (self.paused, self.held) = (None, None);
                 self.waiting.clear();
                 return Some(true);
             }
@@ -259,12 +265,13 @@ impl Worker {
 
     /// When something that failed may be asked for again.
     fn next_try(&self) -> Option<Instant> {
-        self.paused.into_iter().chain(self.waiting.values().copied()).min()
+        self.paused.into_iter().chain(self.held).chain(self.waiting.values().copied()).min()
     }
 
     fn try_again(&mut self) {
         let now = Instant::now();
         self.paused = self.paused.filter(|until| *until > now);
+        self.held = self.held.filter(|until| *until > now);
         self.waiting.retain(|_, until| *until > now);
     }
 
@@ -452,6 +459,13 @@ impl Worker {
             let mut seen = HashSet::new();
             self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
             let songs = || self.wanted.iter().filter_map(|t| lib.track(*t));
+            let streams = songs().filter(|t| t.streamed.is_some()).map(|t| t.id).collect();
+            // One the server has as a file by now doesn't sit out what its service refused.
+            for t in std::mem::replace(&mut self.streams, streams) {
+                if !self.streams.contains(&t) {
+                    self.waiting.remove(&t);
+                }
+            }
             self.told = songs().map(|t| (t.id, Told::of(t, &lib))).collect();
             self.editions = songs().filter_map(|t| Some((t.id, lib.album(t.album?)?.edition?))).collect();
             self.covers.keep(&self.parts.covers, self.parts.api.line(), editions(shown, &lib));
@@ -483,12 +497,15 @@ impl Worker {
 
     /// Start as many downloads as there is room for.
     fn start_next(&mut self, quality: Quality) {
-        // Songs about to play first, then the pins in order.
+        // Songs about to play first, then the pins in order: what the server has before what it still has to get.
+        let (streams, files): (Vec<_>, Vec<_>) = self.wanted.iter().partition(|t| self.streams.contains(t));
+        let streams = if self.held.is_some() { Vec::new() } else { streams };
         let next: Vec<TrackUid> = self
             .ahead
             .iter()
             .filter(|t| self.parts.own.file(**t).is_none())
-            .chain(&self.wanted)
+            .chain(files)
+            .chain(streams)
             .filter(|t| !self.is_here(**t) && !self.running.contains(t) && !self.skipped.contains_key(t))
             .filter(|t| !self.waiting.contains_key(t))
             .take(AT_ONCE.saturating_sub(self.jobs.len()))
@@ -625,7 +642,7 @@ impl Worker {
                         self.refused += 1;
                         if self.refused >= REFUSED_AT_MOST {
                             self.refused = 0;
-                            self.paused = Some(Instant::now() + PAUSE);
+                            self.held = Some(Instant::now() + PAUSE);
                         }
                     }
                     Verdict::Skip => {
@@ -636,6 +653,13 @@ impl Worker {
         }
     }
 
+    /// The songs nobody asked to keep, the last played first.
+    fn loose_songs(&self) -> Vec<TrackUid> {
+        let mut loose: Vec<_> = self.here.values().filter(|f| !f.pinned).map(|f| (f.used_at, f.track)).collect();
+        loose.sort_unstable_by(|a, b| b.cmp(a));
+        loose.into_iter().map(|(_, t)| t).collect()
+    }
+
     fn publish(&self) {
         let left = |t: &&TrackUid| !self.is_here(**t) && !self.skipped.contains_key(t);
         let left: Vec<_> = self.wanted.iter().filter(left).collect();
@@ -644,6 +668,7 @@ impl Worker {
         let failed: Vec<_> = self.skipped.iter().map(|(t, why)| (*t, why.clone())).collect();
         let bytes = self.here.values().map(|f| f.bytes).sum();
         let loose = self.loose();
+        let songs = self.loose_songs();
         let kept = self.kept();
         // A song newer than the last look at the library is there by its own track.
         let here: HashSet<TrackUid> = self.parts.files.songs(|s| {
@@ -661,9 +686,13 @@ impl Worker {
                 || v.problem != self.problem
                 || v.full != self.full
                 || v.kept != kept
+                || *v.loose != songs
                 || v.failed != failed;
             (v.kept, v.loose_bytes, v.failed) = (kept, loose, failed);
             (v.bytes, v.waiting, v.downloading, v.left, v.wanted) = now;
+            if *v.loose != songs {
+                v.loose = Arc::new(songs);
+            }
             v.problem.clone_from(&self.problem);
             v.full = self.full;
             !same || moved
@@ -777,7 +806,10 @@ mod tests {
         }
         assert!(w.paused.is_none() && w.waiting.len() == 2, "the others go on");
         w.finished(songs[2], answers("YouTube is limiting this server")).await;
-        assert!(w.paused.is_some(), "it isn't about the songs");
+        assert!(
+            w.held.is_some() && w.paused.is_none(),
+            "it isn't about the songs: what the server has comes meanwhile"
+        );
         // chorus itself is away: that says nothing of the song.
         w.paused = None;
         w.finished(songs[3], answers("")).await;

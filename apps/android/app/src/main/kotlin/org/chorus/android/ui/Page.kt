@@ -346,6 +346,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
   val album = place as? Place.Album
   // Of an album the server can also get what nobody has played yet.
   val missing = maxOf(page.songs.count { it.asks }, if (album != null && full?.canOwn == true) (full.all - full.here).toInt() else 0)
+  val all = songsOf(page, full)
   fun own() {
     val go = { if (album != null) model.ownAlbum(album.id) else model.own(place) }
     if (missing < MANY) go()
@@ -357,7 +358,11 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
       when {
         !keepable(place) -> null
         page.kept -> Choice(Glyph.CLOSE, "Remove from this phone") { keeping(place, page, model) }
-        else -> Choice(Glyph.PHONE, "To this phone: ${songs(page.songs.size)}") { keeping(place, page, model) }
+        else -> Choice(Glyph.PHONE, "To this phone: ${songs(all)}") {
+          keeping(place, page, model)
+          // Songs of it nobody played yet have no place on the server, so the phone couldn’t ask for them.
+          if (album != null && all > page.songs.size) model.completeAlbum(album.id)
+        }
       },
       when {
         missing > 0 -> Choice(Glyph.GET, "To the server: ${songs(missing)}", act = ::own)
@@ -368,6 +373,9 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
     ),
   )
 }
+
+/** How many songs it has: all of an album’s, also those nobody played yet. */
+private fun songsOf(page: Page, full: WholeAlbum?) = maxOf(page.songs.size, full?.all?.toInt() ?: 0)
 
 /** It can be kept on this phone as a whole. */
 private fun keepable(place: Place) = place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved
@@ -393,11 +401,11 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
           Modifier.align(Alignment.CenterVertically).then(if (to == null) Modifier else Modifier.presses { nav.open(Place.Artist(to)) }),
           style = Type.strong, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        Text(page.facts, Modifier.align(Alignment.CenterVertically), style = Type.text, color = colours.soft)
+        Text(full?.facts?.takeIf { full.all.toInt() > page.songs.size } ?: page.facts, Modifier.align(Alignment.CenterVertically), style = Type.text, color = colours.soft)
       }
       if (place is Place.Artist) PlayedOften(place)
-      full?.takeIf { (it.canOwn || it.here > 0u) && it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
-      val all = page.songs.size
+      full?.takeIf { (it.canOwn || it.here > 0u) && it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server" + if (it.looking) ", looking for the rest" else "", style = Type.number, color = colours.soft) }
+      val all = songsOf(page, full)
       if (page.kept && page.here.toInt() < all) {
         val missed = page.songs.count { it.missed }
         Text(arrivingSays(page.here.toInt(), all, missed, LocalAway.current), style = Type.number, color = colours.soft)
@@ -413,7 +421,7 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
           tint = if (page.starred) colours.accent else colours.ink,
           state = if (page.starred) "On" else "Off",
         )
-        if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page) { menus.downloads(place, page, full, model) }
+        if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page, all) { menus.downloads(place, page, full, model) }
         Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
       }
     }

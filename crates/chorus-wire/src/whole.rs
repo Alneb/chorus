@@ -1,5 +1,6 @@
 //! Albums and artists in full: every track and every album, whatever part of them is here.
 
+use chorus_domain::download::DownloadFormat;
 use chorus_domain::id::ReleaseUid;
 use serde::{Deserialize, Serialize};
 
@@ -170,6 +171,16 @@ pub struct SongFound {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SaveAlbum {
     pub at: String,
+    /// Download it whole: its songs with a stream now, and each other one once it is found. Takes the right to add
+    /// files.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
+    /// What those files are made as; left out: the server's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<DownloadFormat>,
+    /// Its songs get their place here without the album being loved: to keep it on a phone, for example.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unloved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,4 +192,7 @@ pub struct AlbumSaved {
     pub songs: u32,
     /// Songs without a known stream: the server looks for them now, and takes only the sure ones.
     pub left: u32,
+    /// With `own`: the songs that are downloaded now because of this.
+    #[serde(default)]
+    pub asked: u32,
 }

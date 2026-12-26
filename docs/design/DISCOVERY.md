@@ -330,6 +330,10 @@ matched by its title, its artist and all known songs; anything less links nothin
    service doesn't answer, chorus tries again every 2 hours, 24 times at most.
 3. What isn't sure stays on the album's page for a person to choose.
 
+With `own` the album is downloaded, and the wish is kept with the search (`album_save.owns`): what is found later is
+downloaded too, without anybody asking again. While YouTube refuses the server the search goes on at the other services,
+and at YouTube once it answers. With `unloved` the songs only get their places, for a phone that keeps the album.
+
 A single song played from an album's page is looked for by itself. If that isn't sure, the album at the services decides:
 the song there with the same title and length, or the one at the same place when no other song on it is as long. A song
 of a playlist whose file names the album is looked for there too, by title and length.
@@ -410,7 +414,8 @@ too.
 | `done` | the song has its file |
 | `failed` | with the reason; it can be asked for again |
 
-- One song is fetched at a time. A failure that may pass is tried 4 times, 10 minutes apart.
+- One song is fetched at a time. When its service refuses it, its other streams here are tried, then a sure match at another
+  service. A failure that may pass is tried 4 times, 10 minutes apart.
 - If the library is read-only, its folder is missing or the disk is full, the songs wait, and this doesn't count as a try.
 - A file whose length differs from the song's by more than 5 s or 2.5 %, whichever is larger, is refused.
 - Title, artists, album, date, numbers, genre and cover are written into the file, with the service's address as the

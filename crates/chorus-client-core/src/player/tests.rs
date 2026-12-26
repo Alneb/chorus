@@ -20,10 +20,14 @@ mod pauses;
 const T0: UnixMs = UnixMs(1_800_000_000_000);
 
 #[derive(Debug, Default)]
-struct VecSink(Mutex<Vec<PlayEventRecord>>, AtomicU32);
+struct VecSink(Mutex<Vec<PlayEventRecord>>, AtomicU32, AtomicBool);
 
 impl EventSink for VecSink {
     fn record(&self, event: PlayEventRecord) -> BoxFuture<'_, Result<(), String>> {
+        // `.2`: a sync is writing, for as long as it is set.
+        if self.2.load(Ordering::SeqCst) {
+            return Box::pin(std::future::pending());
+        }
         // `.1`: how many more calls find the store busy.
         if self.1.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
             return Box::pin(async { Err("database is locked".into()) });
@@ -35,7 +39,7 @@ impl EventSink for VecSink {
 
 /// Track n plays from `t<n>`; track 99 can't be played. Tracks 80 to 89 need the server, which is away for
 /// them until it is `back`; of the rest, 1 to 9 are on this device. Track 50 streams: a minute long, with a
-/// 10 s intro and talk from 0:40 to its end.
+/// 10 s intro and talk from 0:40 to its end. Track 60 is looked for without end.
 #[derive(Debug)]
 struct Urls {
     away: bool,
@@ -59,6 +63,9 @@ impl TrackSource for Urls {
         } else {
             Ok(found)
         };
+        if n == 60 {
+            return Box::pin(std::future::pending());
+        }
         Box::pin(async move { r })
     }
 
@@ -254,6 +261,45 @@ async fn a_play_event_the_busy_store_refused_is_kept_in_order() {
     }
     assert_eq!(r.events(), vec![(1, 0, 0, started(0)), (1, 1, 10_000, PlayEventKind::Paused { at: Position(10_000) })]);
     assert_eq!(r.snaps.borrow().error, None, "one busy moment is nobody's business");
+}
+
+/// "it took like 15 seconds to start while the previous song played" (owner, 2026-12-26): a play's note waited
+/// for a sync that was writing, and the song with it.
+#[tokio::test]
+async fn a_song_does_not_wait_for_the_store() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.playing(1).await;
+    r.sink.2.store(true, Ordering::SeqCst);
+    r.send(Command::Next).await;
+    r.playing(2).await;
+    r.sink.2.store(false, Ordering::SeqCst);
+    for _ in 0..600 {
+        if r.events().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let of: Vec<_> = r.events().iter().map(|(track, seq, ..)| (*track, *seq)).collect();
+    assert_eq!(of, [(1, 0), (1, 1), (2, 0)], "all are stored once it is free, in order");
+}
+
+/// The other half of it: the song before must not sound on while the next one is looked for.
+#[tokio::test]
+async fn the_song_before_falls_silent_when_the_next_takes_long() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 60]), start: 0 })).await;
+    r.playing(1).await;
+    r.send(Command::Next).await;
+    let s = r.until("the next one looked for", |s| s.transport == Transport::Loading).await;
+    assert!(s.wanted, "handed to another device now, it plays there");
+    for _ in 0..400 {
+        if r.ctl.loaded().is_none() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("the first song sounds on");
 }
 
 #[tokio::test]

@@ -158,6 +158,7 @@ mod tests {
             speed: Speed::default(),
             length: None,
             volume: Volume::default(),
+            wanted: transport == Transport::Playing,
             error: None,
             pending_edits: 0,
             picked: None,

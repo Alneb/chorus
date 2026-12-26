@@ -48,7 +48,8 @@ If the page says "Waiting: the music folders are read-only (Server settings).", 
 
 ## Keep music on an Android phone
 **To keep an album, artist or playlist**, open it and tap the arrow, or choose **Download to this phone** in its menu.
-Kept playlists follow their changes: a song added later is fetched too.
+Kept playlists follow their changes: a song added later is fetched too. An album comes whole, also the songs of it nobody
+played yet: your server looks for them, and each comes when it is found.
 
 The arrow becomes a ring that fills as the songs arrive, and so does **Downloads** in the **Library** tab. A line at the
 bottom says when everything is there. A song that couldn't be fetched has a small cross; **Try again** on its album's
@@ -56,7 +57,7 @@ page or under **Downloads** fetches it once more.
 
 **To see what is on the phone**, open **Downloads** in the **Library** tab and choose **This phone**.
 **Shuffle what is here** plays it. The page has two parts: **Downloaded** is what you chose, has no limit and stays until you
-remove it. **Cache** is what chorus keeps by itself, up to a limit. The options:
+remove it. **Cache** is what chorus keeps by itself, up to a limit; its songs are listed at the end of the page. The options:
 
 | Option | What it does |
 |---|---|
@@ -74,7 +75,7 @@ On Android 11 and later, what you download are plain files with their tags and c
 can play them, and they stay when you sign out. On older versions they stay inside the app.
 
 ### Play music that is already on your phone
-Open **Downloads → This phone** and go to **Music already on this phone**. Press **Pick a folder…**, allow chorus to read your
+Open **Settings → Local files**. Press **Pick a folder…**, allow chorus to read your
 music, and choose the folder. Songs in it that are in your library too then play from there instead of being streamed, also
 without a connection. The others are listed under **On this device** and play too, only from this phone. You need no
 connection for that, not even the first time: what you heard is counted when there is one again. No file is changed or sent

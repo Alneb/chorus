@@ -42,7 +42,10 @@ fun downloadsFolder(): String? =
 
 /** A folder of the phone's own music: songs of the library that are in it play from there. */
 @Composable
-fun OwnMusicFolder() {
+fun OwnMusicScreen() = SettingsPage("Local files") { OwnMusicFolder() }
+
+@Composable
+private fun OwnMusicFolder() {
   val model = LocalModel.current
   val context = LocalContext.current
   val turn by model.ownTurn.collectAsStateWithLifecycle()
@@ -60,9 +63,8 @@ fun OwnMusicFolder() {
     if (may) folders.launch(null) else model.said.value = "Without that permission chorus can’t see your music files."
   }
   val pick = { if (mayRead(context)) folders.launch(null) else ask.launch(READ) }
-  val own = read ?: return
   val soft = LocalColours.current.soft
-  Section("Music already on this phone")
+  val own = read ?: return Text("Sign in first.", Modifier.padding(horizontal = GUTTER), color = soft)
   Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
     val folder = own.folder
     if (folder == null) {

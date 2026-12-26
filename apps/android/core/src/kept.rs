@@ -8,7 +8,7 @@ use chorus_client_core::offline::{BUDGETS, Kept, OPUS, OfflineSettings, OfflineV
 
 use crate::app::Chorus;
 use crate::shelf::{self, Shelf, count};
-use crate::views::{Place, Trouble};
+use crate::views::{Place, Song, Trouble};
 
 /// Choices are places in their lists.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -23,6 +23,8 @@ pub struct Downloads {
     pub chosen: String,
     /// The size of what nobody asked to keep: songs played lately and the next ones.
     pub loose: String,
+    /// Those songs, the last played first.
+    pub cached: Vec<Song>,
     /// They are kept at all, and up to how much.
     pub smart: bool,
     pub limits: Vec<String>,
@@ -143,6 +145,7 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
         loved: shelf.pins.contains(&Pin::Loved),
         chosen: size_label(v.chosen_bytes()),
         loose: size_label(v.loose_bytes),
+        cached: v.loose.iter().filter_map(|t| shelf.song(*t)).collect(),
         smart: settings.smart,
         limits: BUDGETS.iter().map(|b| size_label(*b)).collect(),
         limit: count(limit),
@@ -199,6 +202,14 @@ mod tests {
         shelf.here = Arc::new(here);
         assert!(at_once(&shelf, Pin::Loved).unwrap().contains("already"));
         assert!(at_once(&Shelf::default(), Pin::Loved).unwrap().contains("no song yet"));
+    }
+
+    /// The owner, 2026-12-26: the cache said how large it was, and never what was in it.
+    #[test]
+    fn the_cache_lists_its_songs() {
+        let view = OfflineView { loose: Arc::new(vec![Uid::from_u128(1)]), ..OfflineView::default() };
+        let d = shown(&crate::shelf::tests::shelf(), &view);
+        assert_eq!(d.cached.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["The Zebra"]);
     }
 
     #[test]

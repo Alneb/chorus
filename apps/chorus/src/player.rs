@@ -223,6 +223,7 @@ mod tests {
             speed: Speed::default(),
             length: None,
             volume: Volume::MAX,
+            wanted: false,
             error: None,
             pending_edits: 0,
             picked: None,

@@ -57,8 +57,12 @@ pub use source::{CopyChoice, Playable, ServerSource, TrackSource};
 pub const RESTART_AFTER: Position = Position(3_000);
 /// While playing, a snapshot is republished this often so the UI's extrapolation stays honest.
 const TICK: Duration = Duration::from_secs(1);
-/// The listener is told after this many ticks in a row couldn't store a play (each waits some seconds).
-const TELL_AFTER: u32 = 10;
+/// The listener is told after this many ticks in a row couldn't store a play: longer than any sync writes at once.
+const TELL_AFTER: u32 = 60;
+/// A play event the store doesn't take in this time is stored at a later tick.
+const STORED_WITHIN: Duration = Duration::from_millis(150);
+/// The song before sounds on this long at most while the next one is looked for.
+const SOUNDS_ON: Duration = Duration::from_millis(600);
 /// How often a track with parts to skip is looked at: at most this much of one is heard.
 const SKIP_TICK: Duration = Duration::from_millis(250);
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -113,6 +117,8 @@ pub struct Snapshot {
     /// The song's length, where it is known: the position never runs past it.
     pub length: Option<DurationMs>,
     pub volume: Volume,
+    /// Music is asked for: it plays, or will once it is loaded.
+    pub wanted: bool,
     /// The last problem (a track that can't be played, a sink that failed), for the status line.
     pub error: Option<String>,
     /// Queue edits the server hasn't confirmed yet (offline, or in flight): "syncing…".
@@ -328,6 +334,8 @@ struct Current {
 /// What a track's lookups answer, off the actor's loop.
 #[derive(Debug)]
 enum Found {
+    /// It takes a while: the song before must not sound on meanwhile.
+    Slow,
     Source(Result<Playable, String>),
     Skips(Vec<SkipSegment>),
 }
@@ -467,6 +475,7 @@ impl Actor {
             speed: self.backend.speed(),
             length: self.current.as_ref().and_then(|c| c.skips.duration),
             volume: self.volume,
+            wanted: self.current.as_ref().is_some_and(|c| c.want_play),
             error: self.error.clone(),
             pending_edits: self.qs.pending(),
             picked: self.queue.current().filter(|_| self.qs.picks()),
@@ -563,7 +572,9 @@ impl Actor {
     /// next event or tick tries again, so no play is lost.
     async fn store_events(&mut self) -> Result<(), String> {
         while let Some(&event) = self.unstored.front() {
-            self.sink.record(event).await?;
+            // A sync may be writing: the music doesn't wait for it, and an event stored twice counts once.
+            let stored = tokio::time::timeout(STORED_WITHIN, self.sink.record(event)).await;
+            stored.unwrap_or_else(|_| Err("the store is busy".into()))?;
             self.unstored.pop_front();
         }
         Ok(())

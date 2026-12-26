@@ -258,6 +258,7 @@ private fun Pages(nav: Nav) {
           Side.IMPORTS -> ImportsScreen()
           Side.BRING -> BringScreen()
           Side.DOWNLOADS -> DownloadsScreen()
+          Side.OWN_MUSIC -> OwnMusicScreen()
           Side.HOLES -> MissingSongsScreen()
           Side.WANTED -> WantedScreen()
           Side.BANDCAMP -> BandcampScreen()

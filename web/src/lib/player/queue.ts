@@ -9,7 +9,7 @@ export interface Sections {
   following: QueueEntry[];
   /** With repeat on, the list from its start, up to the current song (a shuffled list mixes anew). */
   again: QueueEntry[];
-  /** What played before the current song, the last one last. */
+  /** What came before the current song, played or passed over, the last one last. */
   played: QueueEntry[];
   shuffled: boolean;
   repeat: Repeat;

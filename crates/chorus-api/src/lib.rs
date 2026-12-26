@@ -676,6 +676,18 @@ impl Principal {
         let own = state.svc().has_own_library();
         !self.user().standing.is_guest() && self.carries(Scope::Curate) && (own || self.user().curates())
     }
+
+    /// [`Self::adds`], or what to tell who may not.
+    pub(crate) fn must_add(&self, state: &ApiState) -> Result<(), ApiError> {
+        if self.adds(state) {
+            Ok(())
+        } else if self.carries(Scope::Curate) {
+            // No other sign-in helps: a guest, or a member who may not change the library they share.
+            Err(ApiError::NotAllowed("your account can't save music on the server; its administrator can change that"))
+        } else {
+            Err(ApiError::Forbidden(Scope::Curate))
+        }
+    }
 }
 
 /// A request by somebody who may put songs in the library as files ([`Principal::adds`]).
@@ -687,14 +699,8 @@ impl FromRequestParts<Arc<ApiState>> for Adder {
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
         let who = caller(parts, state).await?;
-        if who.adds(state) {
-            Ok(Self(who))
-        } else if who.carries(Scope::Curate) {
-            // No other sign-in helps: a guest, or a member who may not change the library they share.
-            Err(ApiError::NotAllowed("your account can't save music on the server; its administrator can change that"))
-        } else {
-            Err(ApiError::Forbidden(Scope::Curate))
-        }
+        who.must_add(state)?;
+        Ok(Self(who))
     }
 }
 

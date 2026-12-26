@@ -54,6 +54,9 @@ pub const GRACE_MS: i64 = 15_000;
 pub const PAUSED_FOR_MS: i64 = 10 * 60_000;
 /// How long a device that took the music over may load before it sounds; then the music goes back.
 pub const SOUNDS_WITHIN_MS: i64 = 30_000;
+/// A device that was just handed music may still say that it is silent: it hasn't begun to load. After that it was
+/// paused there.
+const STILL_SILENT_MS: i64 = 2_000;
 /// A queue longer than this isn't sent around with every edit (some 100 bytes an entry, uncompressed).
 const QUEUE_TOLD: usize = 500;
 /// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
@@ -184,6 +187,13 @@ struct Starting {
     deadline: UnixMs,
 }
 
+/// The device the music moves to took it and loads the song. The old one plays on until this one sounds: a song that
+/// takes ten seconds to come left ten seconds of silence (the owner, 2026-12-26).
+#[derive(Debug, Clone, Copy)]
+struct Loading {
+    since: UnixMs,
+}
+
 #[derive(Debug, Default)]
 struct Room {
     conns: BTreeMap<EndpointId, Conn>,
@@ -194,6 +204,7 @@ struct Room {
     owed: Option<Owed>,
     came: Option<Came>,
     starting: Option<Starting>,
+    loading: Option<Loading>,
 }
 
 impl Room {
@@ -369,6 +380,9 @@ impl Room {
         // A client from before epochs speaks for whatever turn it has.
         let mine = |seat: Option<Seat>| seat.is_some_and(|s| s.who == who && epoch.is_none_or(|e| e == s.epoch));
         if mine(self.session.moving_to()) {
+            if !said.playing && self.loading.is_some_and(|l| now.0 - l.since.0 < STILL_SILENT_MS) {
+                return None;
+            }
             // The first report answers the handoff, when the `ack` is still to come.
             self.answered(who, None, now);
         }
@@ -387,6 +401,24 @@ impl Room {
             }
             self.claim(who, now);
         }
+        if self.loading.is_some()
+            && let Some(Seat { who: to, .. }) = self.session.moving_to()
+        {
+            if self.heard.playing && !said.playing {
+                // Paused where it still sounds: it doesn't begin elsewhere a moment later.
+                self.settle();
+                self.heard.position_ms = said.position_ms;
+                self.order(to, who, Command::Remote(Remote::Pause));
+                return Some(SavePosition { ms: said.position_ms, entry: said.entry });
+            }
+            if said.playing && said.entry != self.heard.entry {
+                // The next song began meanwhile: that is what the new device is to play.
+                let position_ms = said.position_ms;
+                self.heard = Heard { volume: said.volume.or(self.heard.volume), ..said };
+                self.hand(who, to, Asked { position_ms, play: true }, now);
+                return Some(SavePosition { ms: position_ms, entry: said.entry });
+            }
+        }
         // Silent again (paused there while it loaded), it isn't waited for either.
         self.starting = None;
         if said.playing {
@@ -400,16 +432,38 @@ impl Room {
     }
 
     fn claim(&mut self, who: EndpointId, now: UnixMs) {
-        (self.asked, self.owed, self.came, self.starting) = (None, None, None, None);
+        (self.asked, self.owed, self.came, self.starting, self.loading) = (None, None, None, None, None);
         for other in self.session.claim(who, now) {
             self.stop(other, who);
         }
     }
 
-    /// `who` answered its `start` (in turn `epoch`, if it says): the old player stops.
+    /// `who` took its `start` in turn `epoch`. Music that plays goes on where it is until it sounds there.
+    fn took(&mut self, who: EndpointId, epoch: Epoch, now: UnixMs) {
+        let goes_on = self.heard.playing
+            && self.asked.is_some_and(|a| a.play)
+            && self.session.player().is_some_and(|s| s.who != who && self.reachable(s.who).is_ok());
+        if !goes_on {
+            self.answered(who, Some(epoch), now);
+        } else if self.session.waits_for(Seat { who, epoch }, UnixMs(now.0 + SOUNDS_WITHIN_MS)) {
+            self.loading = Some(Loading { since: now });
+        }
+    }
+
+    /// The buttons are for the music where it goes: the device that loads it is the player at once.
+    fn settle(&mut self) {
+        if let Some(Loading { since }) = self.loading
+            && let Some(Seat { who, .. }) = self.session.moving_to()
+        {
+            self.answered(who, None, since);
+        }
+    }
+
+    /// `who` sounds, or is the player for another reason (in turn `epoch`, if it says): the old player stops.
     fn answered(&mut self, who: EndpointId, epoch: Option<Epoch>, now: UnixMs) {
         let Some(seat) = self.session.moving_to().filter(|s| s.who == who) else { return };
         let Some(taken) = self.session.answered(Seat { epoch: epoch.unwrap_or(seat.epoch), ..seat }) else { return };
+        self.loading = None;
         if let Some(old) = taken.stops {
             self.stop(old, who);
         }
@@ -434,7 +488,7 @@ impl Room {
         if self.session.player().is_some_and(|s| s.who == to) {
             // Already there. Picking it while the music is on its way elsewhere keeps it there.
             if let Some(other) = self.session.call_off(now) {
-                self.asked = None;
+                (self.asked, self.loading) = (None, None);
                 self.stop(other, by);
                 self.tell_player(now);
             }
@@ -455,7 +509,7 @@ impl Room {
         if let Some(d) = dropped {
             self.stop(d, by);
         }
-        (self.asked, self.owed, self.came, self.starting) = (Some(asked), None, None, None);
+        (self.asked, self.owed, self.came, self.starting, self.loading) = (Some(asked), None, None, None, None);
         let Asked { position_ms, play } = asked;
         let start = Handoff::Start { epoch: seat.epoch, position_ms, play };
         self.order(to, by, Command::Handoff(start));
@@ -465,17 +519,23 @@ impl Room {
     /// The player `who` can't play the song. Music that had just come to it goes back; either way the other devices
     /// hear why.
     fn could_not_play(&mut self, who: EndpointId, epoch: Epoch, why: &str, now: UnixMs) {
+        if self.session.moving_to() == Some(Seat { who, epoch }) {
+            if let Some(Seat { who: old, .. }) = self.session.player().filter(|_| self.loading.is_some()) {
+                // It never stopped where it was.
+                self.session.call_off(now);
+                (self.asked, self.loading) = (None, None);
+                self.stop(who, who);
+                self.tell_failed(who, why, Some(old));
+                self.tell_player(now);
+                return;
+            }
+            self.answered(who, Some(epoch), now);
+        }
         if self.session.player() != Some(Seat { who, epoch }) {
             return;
         }
         self.starting = None;
         let back = self.came.take().filter(|c| self.session.is_settled() && self.reachable(c.from).is_ok());
-        let failure = ConnectFailure::CouldNotPlay {
-            device: self.name(who),
-            why: why.chars().take(WHY_CHARS).collect(),
-            back: back.map(|c| self.name(c.from)),
-        };
-        info!(%failure, "connect: the player can't play");
         self.rest_at(now);
         if let Some(Came { from, position_ms }) = back {
             self.heard.position_ms = position_ms;
@@ -483,6 +543,17 @@ impl Room {
         } else {
             self.tell_player(now);
         }
+        self.tell_failed(who, why, back.map(|c| c.from));
+    }
+
+    /// Tell the other devices that `who` can't play, and where the music is because of that.
+    fn tell_failed(&mut self, who: EndpointId, why: &str, back: Option<EndpointId>) {
+        let failure = ConnectFailure::CouldNotPlay {
+            device: self.name(who),
+            why: why.chars().take(WHY_CHARS).collect(),
+            back: back.map(|b| self.name(b)),
+        };
+        info!(%failure, "connect: the player can't play");
         // It shows its own reason already.
         let others: Vec<_> = self.conns.iter().filter(|(_, c)| c.device != Some(who)).map(|(&id, _)| id).collect();
         for conn in others {
@@ -527,7 +598,7 @@ impl Room {
     /// The device a handoff waited for didn't answer: playback stays where it was.
     fn no_answer(&mut self, now: UnixMs) {
         let Some(asked) = self.session.call_off(now) else { return };
-        self.asked = None;
+        (self.asked, self.loading) = (None, None);
         self.stop(asked, asked);
         let failure = ConnectFailure::NoAnswer { device: self.name(asked) };
         info!(%failure, "connect: a handoff failed");
@@ -538,7 +609,10 @@ impl Room {
     /// What time alone changes: see [`Hub::tick`].
     fn tick(&mut self, now: UnixMs) -> Option<SavePosition> {
         if self.session.is_overdue(now) {
-            self.no_answer(now);
+            match self.session.moving_to().filter(|_| self.loading.is_some()) {
+                Some(s) => self.could_not_play(s.who, s.epoch, "no sound came from it", now),
+                None => self.no_answer(now),
+            }
         }
         if let Some(Starting { by, .. }) = self.starting.take_if(|s| now >= s.deadline) {
             self.could_not_play(by.who, by.epoch, "no sound came from it", now);
@@ -675,7 +749,7 @@ impl Hub {
             }
             ClientMsg::Ack { epoch } => {
                 let who = room.speaker(conn)?;
-                room.answered(who, Some(epoch), now);
+                room.took(who, epoch, now);
                 Ok(None)
             }
             ClientMsg::CouldNotPlay { epoch, why } => {
@@ -691,6 +765,9 @@ impl Hub {
                 Ok(None)
             }
             ClientMsg::Command { target, command } => {
+                if !matches!(command, Remote::Volume { .. }) {
+                    room.settle();
+                }
                 let current = room.session.player().or(room.session.moving_to()).map(|s| s.who);
                 let to = room.reachable(target.or(current).ok_or(ConnectError::NoActivePlayer)?)?;
                 if matches!(command, Remote::Pause) {
@@ -721,6 +798,9 @@ impl Hub {
         let mut rooms = self.rooms();
         let Some(room) = rooms.get_mut(&user) else { return };
         let entry = queue.current;
+        if play {
+            room.settle();
+        }
         if queue.entries.len() <= QUEUE_TOLD {
             room.broadcast(&ConnectOut::Queue { queue: Box::new(queue) });
         }
@@ -747,6 +827,7 @@ impl Hub {
     pub fn quiet(&self, user: Id<User>) {
         let mut rooms = self.rooms();
         let Some(room) = rooms.get_mut(&user) else { return };
+        room.settle();
         if let Some(Seat { who, .. }) = room.session.player().or(room.session.moving_to()) {
             room.order(who, who, Command::Remote(Remote::Pause));
         }

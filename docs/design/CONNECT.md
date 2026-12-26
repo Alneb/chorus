@@ -117,18 +117,19 @@ The same socket carries the sync log ([SYNC](SYNC.md)).
 
 ```text
 Idle ──claim──► Active{who, epoch} ──transfer──► Handing{from, to, epoch, deadline}
-                     ▲                               │ ack from `to`: `from` gets `stop`
-                     └───────────────────────────────┘ no ack in time: `from` goes on, in a new turn
+                     ▲                               │ `to` sounds: `from` gets `stop`
+                     └───────────────────────────────┘ no ack or sound in time: `from` goes on, in a new turn
 ```
 
 - **A turn has a number, the epoch**, which only grows, also across restarts. `start`, `stop`, `ack` and `state` carry
   it, and one from an older turn is ignored. A late report can't undo a newer handoff.
 - **A claim takes effect at once**, because the user is at that device. The old player gets `stop`.
-- **A transfer asks first.** The old player plays on until the new one answers. Without an answer nothing moves, and the
-  devices get `failed`.
-- **A new player counts as playing once it sounds.** Until its first `state` with `playing: true`, `moving_to` names it and
-  `playing` is false. Without sound in time it is treated as `could_not_play`.
-- **Without sound the music goes back** to the device it came from, to the place where that one stopped. This happens
+- **A transfer asks first.** Music that plays goes on where it is until the new device sounds: its first `state` with
+  `playing: true`. Until then `active` is the old player and `moving_to` names the new one. A song that takes seconds to
+  load leaves no silence. Without an answer or without sound in time nothing moves, and the devices get `failed`.
+- **The buttons are for the music where it goes.** A pause, a skip or another song meanwhile makes the new device the
+  player at once, and it gets the command. `playing` is then false until it sounds.
+- **Without sound the music goes back** to the device it came from, if that one had stopped already. This happens
   once, so playback never goes to and fro.
 - **A device is its `instance`, not its socket.** When a connection breaks, the device shows as `reconnecting` and stays
   the player for a while. A client that closes its socket has left.

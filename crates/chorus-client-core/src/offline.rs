@@ -224,6 +224,8 @@ pub struct OfflineView {
     pub kept: Vec<Kept>,
     /// What no pin keeps: the smart cache's part of `bytes`.
     pub loose_bytes: u64,
+    /// Its songs, the last played first.
+    pub loose: Arc<Vec<TrackUid>>,
     /// The files kept here: one for a song, whatever number of albums it is on.
     pub files: usize,
     /// The tracks that play without the server: every one of a song that is kept [G-480].
@@ -443,9 +445,12 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
         let from = files.file_of(track);
         Box::pin(async move {
             if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, from).await {
-                if let Err(e) = mirror.touch_offline_file(from).await {
-                    warn!(error = %e, "offline: couldn't note the play");
-                }
+                // Noted beside the play: a write waits its turn behind a sync, and the song with it (2026-12-26).
+                tokio::spawn(async move {
+                    if let Err(e) = mirror.touch_offline_file(from).await {
+                        warn!(error = %e, "offline: couldn't note the play");
+                    }
+                });
                 return Ok(Playable {
                     source: Source::File(files.at(&f)),
                     streamed: !f.skips.is_empty(),

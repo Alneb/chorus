@@ -83,6 +83,10 @@ pub struct WholeAlbum {
     /// Songs the server has as files, of all.
     pub here: u32,
     pub all: u32,
+    /// "2007 · 13 songs · 52 min", of all of them.
+    pub facts: String,
+    /// The server looks for the songs that have no stream yet.
+    pub looking: bool,
     /// `false`: nobody could say for sure which songs the album has.
     pub known: bool,
     /// Those that aren't there can be asked for: this person may, and the folders can be written.
@@ -122,7 +126,7 @@ pub struct Asked {
     /// Songs it downloads now, and those it still looks for.
     pub songs: u32,
     pub left: u32,
-    /// None of its songs has a stream yet.
+    /// None of its songs was found, and none is looked for.
     pub nothing: bool,
 }
 
@@ -275,12 +279,19 @@ impl Chorus {
             let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
             let (here, all, known) =
                 (count(a.tracks.iter().filter(file).count()), count(a.tracks.len()), a.list_from != "ours");
+            let ms: u64 = a.tracks.iter().filter_map(|t| t.duration_ms).sum();
+            let year = a.date.as_deref().and_then(|d| d.get(..4)).map(str::to_owned);
+            let facts = [year, Some(plural(a.tracks.len(), "song")), (ms > 0).then(|| length(ms / 1000))];
+            let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            let looking = a.saving == Some(AlbumSavingDto::Looking);
             let songs: Vec<Listed> = a.tracks.into_iter().map(|t| listed(&live, t)).collect();
             let missing = songs.iter().any(|s| s.song.is_none());
             Ok(Some(WholeAlbum {
                 songs: if missing { songs } else { Vec::new() },
                 here,
                 all,
+                facts,
+                looking,
                 known,
                 can_own: live.shelf().coming.is_some(),
             }))
@@ -297,6 +308,21 @@ impl Chorus {
             let edition = live.shelf().library.album(id).and_then(|a| a.edition);
             let edition = edition.ok_or_else(|| Trouble::of("This album is no longer in the library."))?;
             fill(&live, edition).await
+        })
+        .await
+    }
+
+    /// An album is kept on this phone: have the server give every song of it a place, those it still has to find too, so
+    /// that each comes here by itself. It isn't loved for that, and the server keeps no files of it.
+    pub async fn complete_album(self: Arc<Self>, id: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let id = id.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let Some(edition) = live.shelf().library.album(id).and_then(|a| a.edition) else { return Ok(()) };
+            let at = format!("chorus:{edition}");
+            live.session.client.api().save_album_as(&at, false, true).await.map_err(Trouble::of)?;
+            live.library_changed().await;
+            Ok(())
         })
         .await
     }
@@ -779,26 +805,25 @@ pub async fn fill(live: &Live, edition: ReleaseUid) -> Result<String, Trouble> {
     fetch(live, &format!("chorus:{edition}"), Some(edition)).await.map(|a| asked_says(&a))
 }
 
-/// Save an album and have the server download every song of it that has a stream now. `edition`: the library's.
+/// Save an album and have the server download every song of it, those it finds later too. `edition`: the library's.
 async fn fetch(live: &Live, at: &str, edition: Option<ReleaseUid>) -> Result<Asked, Trouble> {
     let api = live.session.client.api();
-    let saved = api.save_album(at).await.map_err(Trouble::of)?;
-    let Some(album) = saved.album.or(edition) else { return Ok(Asked { songs: 0, left: saved.left, nothing: true }) };
-    let page = api.album(album).await.map_err(Trouble::of)?;
-    let songs: Vec<_> = page.tracks.iter().filter(|t| t.streamed.is_some()).map(|t| t.recording).collect();
-    let songs = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
+    let saved = api.save_album_as(at, true, false).await.map_err(Trouble::of)?;
     live.read_coming().await;
-    Ok(Asked { songs, left: saved.left, nothing: false })
+    Ok(Asked { songs: saved.asked, left: saved.left, nothing: saved.album.or(edition).is_none() && saved.left == 0 })
 }
 
 fn asked_says(a: &Asked) -> String {
     let songs = |n: u32| plural(usize::try_from(n).unwrap_or(usize::MAX), "song");
-    let going = match a.songs {
-        _ if a.nothing => "None of its songs has a stream yet.".to_owned(),
-        0 => "There is nothing to download now.".to_owned(),
-        n => format!("The server is downloading {}.", songs(n)),
-    };
-    if a.left == 0 { going } else { format!("{going} It still looks for {} of it.", songs(a.left)) }
+    match (a.songs, a.left) {
+        (0, 0) if a.nothing => "None of its songs was found.".to_owned(),
+        (0, 0) => "All of it is there or on its way.".to_owned(),
+        (0, left) => format!("The server looks for {} and downloads each one it finds.", songs(left)),
+        (n, 0) => format!("The server is downloading {}.", songs(n)),
+        (n, left) => {
+            format!("The server is downloading {}. It looks for {} more and downloads those too.", songs(n), left)
+        }
+    }
 }
 
 #[cfg(test)]

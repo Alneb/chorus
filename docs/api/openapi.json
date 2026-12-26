@@ -6109,7 +6109,7 @@
         "tags": [
           "discover"
         ],
-        "summary": "Save an album: its songs with a known stream get their place here and the album is loved. The\nothers are looked for in the background, and only the sure ones are taken. Nothing is downloaded.",
+        "summary": "Save an album: its songs with a known stream get their place here and the album is loved. The\nothers are looked for in the background, and only the sure ones are taken. Nothing is downloaded but with `own`:\nthen every song is, those found later too.",
         "operationId": "discover_save_album",
         "requestBody": {
           "content": {
@@ -6132,6 +6132,15 @@
             }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -22081,6 +22090,12 @@
               }
             ]
           },
+          "asked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "With `own`: the songs that are downloaded now because of this.",
+            "minimum": 0
+          },
           "left": {
             "type": "integer",
             "format": "int32",
@@ -36986,6 +37001,25 @@
         "properties": {
           "at": {
             "type": "string"
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat",
+                "description": "What those files are made as; left out: the server's setting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own": {
+            "type": "boolean",
+            "description": "Download it whole: its songs with a stream now, and each other one once it is found. Takes the right to add\nfiles."
+          },
+          "unloved": {
+            "type": "boolean",
+            "description": "Its songs get their place here without the album being loved: to keep it on a phone, for example."
           }
         }
       },

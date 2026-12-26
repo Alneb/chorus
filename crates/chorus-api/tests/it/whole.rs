@@ -156,10 +156,10 @@ async fn an_album_of_ours_opens_whole_and_is_saved_whole() {
     assert_eq!((&album["list_from"], &album["complete"]), (&json!("ytmusic"), &json!(true)));
 
     let saved = w.call("POST", "/api/discover/save", Some(json!({"at": format!("chorus:{id}")}))).await;
-    assert_eq!(saved, json!({"album": id, "songs": 1, "left": 0}));
+    assert_eq!(saved, json!({"album": id, "songs": 1, "left": 0, "asked": 0}));
     assert_eq!(rows(&w.call("GET", &at, None).await), ["Archangel: ours", "Raver: ours"], "its stream is here now");
     let again = w.call("POST", "/api/discover/save", Some(json!({"at": format!("chorus:{id}")}))).await;
-    assert_eq!(again, json!({"album": id, "songs": 0, "left": 0}), "twice changes nothing");
+    assert_eq!(again, json!({"album": id, "songs": 0, "left": 0, "asked": 0}), "twice changes nothing");
     let stars = w.call("GET", "/api/stars", None).await.to_string();
     assert!(stars.contains("release_group"), "loved: {stars}");
 }
@@ -213,6 +213,30 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
     let album = w.call("GET", &page, None).await;
     assert_eq!(rows(&album), ["Archangel: ours", "Raver: ours", "Nobody Has This: find"], "only the sure one: {album}");
     assert!(album["saving"].is_null(), "{album}");
+}
+
+/// One press downloads the whole of it: a song found only later is on its way without another (2026-12-26: the album
+/// had to be asked for several times).
+#[tokio::test]
+async fn an_album_asked_for_once_is_downloaded_with_what_is_found_later() {
+    let w = World::new(true).await;
+    let at = format!("musicbrainz:{MBID}");
+    let waiting = async || w.call("GET", "/api/downloads", None).await["items"].as_array().unwrap().len();
+    let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at, "own": true }))).await;
+    assert_eq!((&saved["asked"], &saved["left"]), (&json!(0), &json!(2)), "one is a file, two are looked for: {saved}");
+    assert_eq!(waiting().await, 0);
+    assert!(w.look(FAR).await);
+    let list = w.call("GET", "/api/downloads", None).await;
+    let titles: Vec<_> = list["items"].as_array().unwrap().iter().map(|d| &d["track"]["title"]).collect();
+    assert_eq!(titles, [&json!("Raver")], "{list}");
+
+    // Only loved, or only given its place for a phone: nothing is downloaded.
+    let w = World::new(true).await;
+    let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at, "unloved": true }))).await;
+    assert_eq!(saved["left"], 2, "{saved}");
+    assert!(!w.call("GET", "/api/stars", None).await.to_string().contains("release_group"), "not loved");
+    assert!(w.look(FAR).await);
+    assert_eq!(w.call("GET", "/api/downloads", None).await["items"], json!([]));
 }
 
 #[tokio::test]

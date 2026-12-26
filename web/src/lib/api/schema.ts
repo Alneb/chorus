@@ -1552,7 +1552,8 @@ export interface paths {
         put?: never;
         /**
          * Save an album: its songs with a known stream get their place here and the album is loved. The
-         *     others are looked for in the background, and only the sure ones are taken. Nothing is downloaded.
+         *     others are looked for in the background, and only the sure ones are taken. Nothing is downloaded but with `own`:
+         *     then every song is, those found later too.
          */
         post: operations["discover_save_album"];
         delete?: never;
@@ -5301,6 +5302,11 @@ export interface components {
         };
         AlbumSaved: {
             album?: components["schemas"]["ReleaseUid"] | null;
+            /**
+             * Format: int32
+             * @description With `own`: the songs that are downloaded now because of this.
+             */
+            asked?: number;
             /**
              * Format: int32
              * @description Songs without a known stream: the server looks for them now, and takes only the sure ones.
@@ -9900,6 +9906,14 @@ export interface components {
         /** @description `POST /api/discover/save`. */
         SaveAlbum: {
             at: string;
+            format?: components["schemas"]["DownloadFormat"] | null;
+            /**
+             * @description Download it whole: its songs with a stream now, and each other one once it is found. Takes the right to add
+             *     files.
+             */
+            own?: boolean;
+            /** @description Its songs get their place here without the album being loved: to keep it on a phone, for example. */
+            unloved?: boolean;
         };
         SayGenreIn: {
             genre: string;
@@ -16663,6 +16677,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

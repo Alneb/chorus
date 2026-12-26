@@ -53,6 +53,9 @@ fun Model.own(place: Place) = slowly(ASKING) {
   said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
 }
 
+/** The rest of an album that is kept on this phone: the server finds a place for each song, and the phone gets it then. */
+fun Model.completeAlbum(id: String) = attempt { core.completeAlbum(id) }
+
 /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
 fun Model.ownAlbum(id: String) = slowly(ASKING) {
   val known = core.own(Place.Album(id)).toInt()

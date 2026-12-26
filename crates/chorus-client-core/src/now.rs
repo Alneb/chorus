@@ -370,7 +370,7 @@ fn there(command: &Command, playing: bool) -> Option<Remote> {
     })
 }
 
-/// Play on `to` from now on. It plays there when music is on anywhere.
+/// Play on `to` from now on. It plays there when music is on anywhere, or still loads here.
 pub async fn transfer(stage: &Stage, to: EndpointId) {
     let Some(connect) = stage.session.connect() else { return };
     let (here, playing_there) = {
@@ -380,7 +380,7 @@ pub async fn transfer(stage: &Stage, to: EndpointId) {
     if Some(to) == here {
         return connect.play_here().await;
     }
-    let playing = playing_there || stage.snapshots.borrow().transport == Transport::Playing;
+    let playing = playing_there || stage.snapshots.borrow().wanted;
     connect.transfer(to, playing).await;
 }
 

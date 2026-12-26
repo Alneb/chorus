@@ -193,9 +193,9 @@ fun arrivingSays(here: Int, all: Int, missed: Int, away: Boolean): String = when
 
 /** The one download button of a page. It shows how things stand; a tap offers this phone and the server. */
 @Composable
-fun DownloadButton(page: Page, choose: () -> Unit) {
+fun DownloadButton(page: Page, all: Int = page.songs.size, choose: () -> Unit) {
   val colours = LocalColours.current
-  val (here, all) = page.here.toInt() to page.songs.size
+  val here = page.here.toInt()
   val under = page.songs.filter { it.own == Own.COMING }
   val coming = under.isNotEmpty()
   val on = arrival(if (page.kept) emptyList() else under)

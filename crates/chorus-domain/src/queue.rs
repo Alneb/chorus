@@ -46,7 +46,7 @@ use crate::shuffle::{self, Algorithm, Seed};
 pub const MAX_ENTRIES: usize = 10_000;
 /// Longest user queue ("Next in queue").
 pub const MAX_USER: usize = 1_000;
-/// Played entries kept (for "previous").
+/// Entries kept that came before the current one (for "previous").
 pub const MAX_HISTORY: usize = 100;
 
 /// A queue entry's own id (see the module docs).
@@ -194,9 +194,9 @@ pub enum QueueOp {
         #[serde(default)]
         after: bool,
     },
-    /// Make an entry current: a context entry moves the context there; a user entry plays now and
-    /// the user entries before it are dropped (Spotify); one that played before takes the whole
-    /// queue back to when it did, and what followed it comes again (owner, 2026-12-26).
+    /// Make an entry current: a context entry moves the context there; a user entry plays now. The
+    /// entries passed over go to the history as if they had played (owner, 2026-12-26). One of the
+    /// history takes the whole queue back to it, and what followed it comes again.
     Jump {
         entry: EntryId,
     },
@@ -442,7 +442,7 @@ impl Queue {
         &self.user
     }
 
-    /// What played before the current entry, the last one last.
+    /// What came before the current entry, played or passed over, the last one last.
     pub fn history(&self) -> impl Iterator<Item = Entry> {
         self.history.iter().map(|p| p.entry)
     }
@@ -615,7 +615,13 @@ impl Queue {
             (None, None) => (!ctx.entries.is_empty()).then_some(0),
         };
         self.now = first.map(|s| Now::Context { slot: to_u32(s) });
-        ctx.position = first.and_then(|s| ctx.play_order().iter().position(|x| *x == s)).map(to_u32);
+        let order = ctx.play_order();
+        let at = first.and_then(|s| order.iter().position(|x| *x == s));
+        ctx.position = at.map(to_u32);
+        // Begun in the middle, the songs above it are its previous songs, as when they are passed over.
+        let above = order.iter().take(at.unwrap_or(0));
+        let above: Vec<_> = above.map(|s| Played { entry: ctx.entries[*s], from: Layer::Context }).collect();
+        self.goes_before(above);
         self.context = Some(ctx);
         Ok(applied)
     }
@@ -674,10 +680,13 @@ impl Queue {
             },
             None => return,
         };
-        self.history.push_back(played);
-        while self.history.len() > MAX_HISTORY {
-            self.history.pop_front();
-        }
+        self.goes_before([played]);
+    }
+
+    /// `entries` lie before the current one from now on.
+    fn goes_before(&mut self, entries: impl IntoIterator<Item = Played>) {
+        self.history.extend(entries);
+        self.history.drain(..self.history.len().saturating_sub(MAX_HISTORY));
     }
 
     /// Next: the user queue first, then the context, then (repeat all) a new pass, else stop.
@@ -864,7 +873,9 @@ impl Queue {
         if let Some(i) = self.user.iter().position(|e| e.id == entry) {
             self.push_history_now();
             let e = self.user[i];
-            self.user.drain(..=i);
+            let passed: Vec<_> =
+                self.user.drain(..=i).take(i).map(|entry| Played { entry, from: Layer::User }).collect();
+            self.goes_before(passed);
             self.now = Some(Now::User { entry: e });
             return Ok(());
         }
@@ -880,7 +891,11 @@ impl Queue {
         };
         self.push_history_now();
         let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;
+        let order = ctx.play_order();
+        let passed = order.get(ctx.next_place()..pos).unwrap_or_default().iter();
+        let passed: Vec<_> = passed.map(|s| Played { entry: ctx.entries[*s], from: Layer::Context }).collect();
         ctx.position = Some(to_u32(pos));
+        self.goes_before(passed);
         self.now = Some(Now::Context { slot: to_u32(slot) });
         Ok(())
     }

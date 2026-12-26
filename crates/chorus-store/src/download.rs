@@ -9,7 +9,7 @@ use chorus_domain::download::DownloadFormat;
 use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryDirId, LibraryId, UserId};
 use chorus_domain::path::LibPath;
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use crate::catalog::wire;
@@ -367,6 +367,23 @@ impl Store {
             .bind(crate::library::path_str(file)?)
             .fetch_one(self.reader())
             .await?)
+    }
+
+    /// The streams a song has here, the one that plays first.
+    pub async fn streams_of_song(&self, song: Id<Recording>) -> Result<Vec<StreamRef>> {
+        let copies: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM copy WHERE recording_id = ? AND kind = 'remote' AND playable = 1 ORDER BY pick_rank DESC, id",
+        )
+        .bind(song.raw())
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::new();
+        for copy in copies {
+            if let Some(PlaySource::Stream(s)) = self.copy_source(Id::from_raw(copy)).await? {
+                out.push(s.stream);
+            }
+        }
+        Ok(out)
     }
 
     /// The song whose turn it is, the longest waiting first.

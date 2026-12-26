@@ -284,6 +284,34 @@ mod tests {
         assert!(fetcher.scans.progress().is_none(), "and no second one");
     }
 
+    /// YouTube refused the server, and an album's songs waited for it although another service had them (2026-12-26).
+    #[tokio::test]
+    async fn a_song_its_service_refuses_is_had_from_another() {
+        use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
+        use chorus_providers::stream::canned::Canned;
+
+        let (store, dir) = store().await;
+        let theirs = Canned::ytmusic(&[("4IJI6soiQhI", "Por Ti", "Nobody", 200)]);
+        let shop: StreamRef = "bandcamp:https://nobody.bandcamp.com/track/por-ti".parse().unwrap();
+        let mut sold = Canned { id: shop.provider(), ..theirs.clone() };
+        sold.rows[0].target = RemoteRef::Track { stream: shop.clone(), kind: TrackKind::Song };
+        let mut tx = store.write().await.unwrap();
+        let mut stream = streamed("4IJI6soiQhI", "Por Ti");
+        stream.duration = Some(chorus_domain::time::DurationMs(200_000));
+        let refused = stream.stream.clone();
+        let song = tx.materialise_stream(&stream).await.unwrap().recording;
+        tx.commit().await.unwrap();
+        assert_eq!(store.streams_of_song(song).await.unwrap(), [refused.clone()]);
+        let track = store.playable_tracks(&[song]).await.unwrap().remove(&song).unwrap();
+
+        let mut f = fetcher(&store, dir.path());
+        f.discover = Discover::new(vec![Arc::new(sold)], None);
+        assert_eq!(f.found_elsewhere(&track, &[refused.clone()]).await, Some(shop.clone()));
+        assert_eq!(f.found_elsewhere(&track, &[refused.clone(), shop]).await, None, "that one was tried");
+        f.discover = Discover::new(vec![Arc::new(theirs)], None);
+        assert_eq!(f.found_elsewhere(&track, &[refused]).await, None, "its own service again is no other");
+    }
+
     /// A heart asks for a song too ("own what I love"), and nobody told the fetcher: it waited for its next round.
     #[tokio::test]
     async fn whoever_asks_wakes_the_fetcher() {

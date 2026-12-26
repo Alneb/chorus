@@ -21,8 +21,9 @@ use chorus_domain::download::{DownloadFormat, Kind, Making, source_folder};
 use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryId, UserId};
 use chorus_domain::naming::Placed;
+use chorus_domain::playlist::EntryHints;
 use chorus_domain::settings::ServerSettings;
-use chorus_domain::stream::StreamRef;
+use chorus_domain::stream::{RemoteRef, StreamRef};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::StreamError;
 use chorus_store::{Download, DownloadFacts, DownloadRow, DownloadState, FiledAt, PlaySource, Store, TrackRow};
@@ -36,6 +37,7 @@ use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
 use crate::art::{self, ArtCache};
+use crate::discover::identify::Identified;
 use crate::discover::{ByteRange, Discover, StreamAudio, StreamCache};
 use crate::disk_cache::Part;
 use crate::library_files::disk::{has_room, is_same};
@@ -271,6 +273,18 @@ pub(crate) enum Trouble {
     Stopped,
 }
 
+impl Trouble {
+    /// What to say when another stream of the song failed too: whatever lets it be tried again the soonest, else the
+    /// first.
+    fn or(self, other: Self) -> Self {
+        match (&self, &other) {
+            (Self::Paused(_, a), Self::Paused(_, b)) if b.0 < a.0 => other,
+            (Self::Final(_), Self::Paused(..) | Self::Later(_)) | (Self::Later(_), Self::Paused(..)) => other,
+            _ => self,
+        }
+    }
+}
+
 /// A stream that can't be had now.
 fn unanswered(e: StreamError) -> Trouble {
     match e {
@@ -463,17 +477,72 @@ impl Fetcher {
             return self.shared(theirs, track, folder, settings).await;
         }
         let source = self.store.best_source(track.id, None, chorus_domain::copy_rule::Network::Any).await;
-        let stream = match source.map_err(later)? {
+        let first = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,
             Some(PlaySource::File(_)) => return Err(Trouble::Final("it is here already")),
             None => return Err(Trouble::Final("nothing plays this song any more")),
         };
-        let own = source_folder(stream.provider());
-        let (placed, album_artist, into) = self.make_place(&track, own, &folder, settings).await?;
         let format = next.format.unwrap_or(settings.download_format);
+        let mut why = match self.from_stream(first.clone(), &track, &folder, settings, format).await {
+            Ok(ready) => return Ok(ready),
+            Err(e) => e,
+        };
+        // What one service refuses, another often has: its other streams here first, then a search.
+        let mut tried = vec![first];
+        for stream in self.store.streams_of_song(song).await.map_err(later)? {
+            if tried.contains(&stream) {
+                continue;
+            }
+            match self.from_stream(stream.clone(), &track, &folder, settings, format).await {
+                Ok(ready) => return Ok(ready),
+                Err(e) => why = why.or(e),
+            }
+            tried.push(stream);
+        }
+        if let Some(stream) = self.found_elsewhere(&track, &tried).await {
+            info!(stage = "download", song = song.raw(), %stream, "another service has the song");
+            match self.from_stream(stream, &track, &folder, settings, format).await {
+                Ok(ready) => return Ok(ready),
+                Err(e) => why = why.or(e),
+            }
+        }
+        Err(why)
+    }
+
+    /// The song's audio from this stream, made and ready to be filed.
+    async fn from_stream(
+        &self,
+        stream: StreamRef,
+        track: &TrackRow,
+        folder: &Folder,
+        settings: &ServerSettings,
+        format: DownloadFormat,
+    ) -> Result<Ready, Trouble> {
+        self.discover.downloads_board().step(Step::Resolving, Watch::Nothing);
+        let own = source_folder(stream.provider());
+        let (placed, album_artist, into) = self.make_place(track, own, folder, settings).await?;
         let (part, kind) = self.audio(&stream, into.path(), placed.stem.as_str(), format).await?;
         let ending = kind.ending().to_owned();
+        let (folder, track) = (folder.clone(), track.clone());
         Ok(Ready { part, ending, folder, into, placed, track, album_artist, stream: Some(stream) })
+    }
+
+    /// The same song at a service none of `tried` is of, when one surely has it.
+    async fn found_elsewhere(&self, track: &TrackRow, tried: &[StreamRef]) -> Option<StreamRef> {
+        let hints = EntryHints {
+            title: Some(track.title.clone()),
+            artist: Some(track.artist.clone()),
+            album: Some(track.album.clone()),
+            duration_ms: track.duration_ms,
+            ..EntryHints::default()
+        };
+        let found = self.discover.identify(&self.store, &hints).await;
+        let Ok(Identified::Sure(hit)) = found.inspect_err(|e| warn!(stage = "download", "no other service: {e}"))
+        else {
+            return None;
+        };
+        let RemoteRef::Track { stream, .. } = hit.target else { return None };
+        tried.iter().all(|t| t.provider() != stream.provider()).then_some(stream)
     }
 
     /// Where the song's file goes, its folder made.
@@ -758,6 +827,15 @@ mod tests {
         assert_eq!(placed(None), format!("{folder}/04 What is Life.opus"));
         assert_eq!(placed(Some(1)), format!("{folder}/04 What is Life.opus"));
         assert_eq!(placed(Some(2)), format!("{folder}/1-04 What is Life.opus"), "the first disc of two");
+    }
+
+    #[test]
+    fn of_two_failures_the_one_that_is_tried_again_soonest_counts() {
+        let paused = |t| Trouble::Paused("refused".into(), UnixMs(t));
+        assert!(matches!(paused(9).or(paused(5)), Trouble::Paused(_, UnixMs(5))));
+        assert!(matches!(paused(9).or(Trouble::Later("cut".into())), Trouble::Paused(..)), "a pause is no try");
+        assert!(matches!(Trouble::Final("gone").or(Trouble::Later("cut".into())), Trouble::Later(_)));
+        assert!(matches!(Trouble::Later("first".into()).or(Trouble::Final("gone")), Trouble::Later(_)));
     }
 
     #[tokio::test]

@@ -135,15 +135,21 @@ impl Playlisting {
         shuffle: bool,
         place: Option<Place>,
     ) -> Result<Option<String>, Trouble> {
-        self.known(from.unwrap_or(0)).await;
+        let mut asked = self.known(from.unwrap_or(0)).await;
         // The song asked for begins, however long it takes to find; else the first there is.
         let mut slow: Vec<usize> = (0..self.songs.len()).filter(|i| matches!(self.songs[*i], How::Find(_))).collect();
         if let Some(from) = from.filter(|f| slow.contains(f)) {
             self.find(from).await;
             slow.retain(|i| *i != from);
         }
-        while self.got.iter().all(Option::is_none) && !slow.is_empty() {
-            self.find(slow.remove(0)).await;
+        while self.got.iter().all(Option::is_none) {
+            if let Some(Ok((i, answer))) = asked.join_next().await {
+                self.put(i, answer);
+            } else if slow.is_empty() {
+                break;
+            } else {
+                self.find(slow.remove(0)).await;
+            }
         }
         if !self.start.is_last() {
             return Ok(None);
@@ -168,6 +174,12 @@ impl Playlisting {
         let wanted = shuffle.then_some(shelf.shuffler);
         let at = begun.at.or_else(|| steer::opens(&self.live, &queue, &tracks, wanted));
         self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, wanted)));
+        while let Some(Ok((i, answer))) = asked.join_next().await {
+            self.put(i, answer);
+            if !self.start.is_last() || !self.join(i).await {
+                return Ok(begun.says);
+            }
+        }
         for i in slow {
             self.find(i).await;
             if !self.start.is_last() || !self.join(i).await {
@@ -179,16 +191,27 @@ impl Playlisting {
         Ok(begun.says.or_else(|| (left > 0).then(|| format!("{} couldn’t be found{lost}", plural(left, "song")))))
     }
 
-    /// The songs whose stream is known, all at once; song `first` begins.
-    async fn known(&mut self, first: usize) {
+    /// The songs that have a place here, and song `first`, which begins. The others whose stream is known are asked
+    /// for at once, and nobody waits for them: a song kept on the phone began only once the server had answered for
+    /// every other one of its album (the owner, 2026-12-26).
+    async fn known(&mut self, first: usize) -> JoinSet<(usize, Result<TrackUid, Trouble>)> {
         let mut asked = JoinSet::new();
-        for (i, song) in self.songs.iter().enumerate().filter(|(_, s)| !matches!(s, How::Find(_))) {
-            let (live, song) = (self.live.clone(), song.clone());
-            asked.spawn(async move { (i, song.track(&live, i == first).await) });
+        for (i, song) in self.songs.iter().enumerate() {
+            match song {
+                How::Track(track) => self.got[i] = Some(*track),
+                How::Hit(_) => {
+                    let (live, song) = (self.live.clone(), song.clone());
+                    asked.spawn(async move { (i, song.track(&live, i == first).await) });
+                }
+                How::Find(_) => {}
+            }
         }
-        while let Some(Ok((i, answer))) = asked.join_next().await {
+        let mut waits = matches!(self.songs.get(first), Some(How::Hit(_)));
+        while waits && let Some(Ok((i, answer))) = asked.join_next().await {
+            waits = i != first;
             self.put(i, answer);
         }
+        asked
     }
 
     async fn find(&mut self, i: usize) {

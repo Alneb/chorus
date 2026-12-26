@@ -13,7 +13,7 @@ use tracing::warn;
 
 use super::{
     AWAY_FIRST, AWAY_MOST, AWAY_TRIES, Actor, Current, Found, MENDED_MS, NEAR_END_MS, PRELOAD_AGAIN, PRELOAD_WITHIN_MS,
-    Playable, Preload, SILENT_AT_MOST, Skips, Transport,
+    Playable, Preload, SILENT_AT_MOST, SOUNDS_ON, Skips, Transport,
 };
 use crate::audio::{BackendEvent, LoadId};
 
@@ -26,13 +26,25 @@ impl Actor {
             if !wait.is_zero() {
                 tokio::time::sleep(wait).await;
             }
-            let _ = tx.send((load, Found::Source(source.source(track).await)));
+            let mut found = source.source(track);
+            let answer = if let Ok(answer) = tokio::time::timeout(SOUNDS_ON, &mut found).await {
+                answer
+            } else {
+                let _ = tx.send((load, Found::Slow));
+                found.await
+            };
+            let _ = tx.send((load, Found::Source(answer)));
         })
         .abort_handle()
     }
 
     pub(super) async fn found(&mut self, load: LoadId, found: Found) {
         match found {
+            // Only a song just begun has another one before it.
+            Found::Slow if self.current.as_ref().is_some_and(|c| c.load == load && !c.loaded && c.play.is_none()) => {
+                self.backend.stop();
+            }
+            Found::Slow => {}
             Found::Source(res) => self.resolved(load, res).await,
             Found::Skips(segments) => self.skips_found(load, segments),
         }
