@@ -96,7 +96,7 @@ impl<'a> Columns<'a> {
     }
 
     fn pairs<T>(&mut self, n: usize, read: fn([u8; 2]) -> T) -> Option<Vec<T>> {
-        Some(self.bytes(n.checked_mul(2)?)?.chunks_exact(2).map(|b| read([b[0], b[1]])).collect())
+        Some(self.bytes(n.checked_mul(2)?)?.as_chunks::<2>().0.iter().map(|b| read(*b)).collect())
     }
 }
 

@@ -19,7 +19,7 @@ use crate::discography::{self, KnownAlbum, Tie};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
-use crate::views::{Place, Song, Trouble, unanswered};
+use crate::views::{Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]

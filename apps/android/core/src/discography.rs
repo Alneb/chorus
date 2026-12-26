@@ -290,7 +290,7 @@ mod tests {
         let shelf = library();
         let own = shelf.discography(Some(Uid::from_u128(1)), &[], &Sorting::default(), false);
         assert_eq!(told(&own), ["Albums: Album 2, Album 1"]);
-        assert!(shelf.discography(None, &[], &Sorting::default(), false).is_empty());
+        assert_eq!(told(&shelf.discography(None, &[], &Sorting::default(), false)), Vec::<String>::new());
     }
 
     #[test]
