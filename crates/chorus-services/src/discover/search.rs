@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use chorus_domain::concert::is_concert_of;
 use chorus_domain::provider::ProviderRef;
-use chorus_domain::stream::{ProviderId, RemoteRef, is_link};
+use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef, is_link};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_providers::stream::budget::{self, Who};
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider, Tongue};
@@ -220,12 +220,21 @@ impl Discover {
         }
     }
 
-    /// The song the address `link` leads to.
+    /// The song the address `link` leads to. YouTube Music has every video of YouTube, and is asked for one when
+    /// YouTube isn't.
     pub(crate) async fn song_at(&self, link: &str) -> Result<Identified> {
         // An address of a service that isn't asked, or of an album: nothing to find, now or later.
-        let Some(RemoteRef::Track { .. }) = RemoteRef::from_url(link) else {
+        let Some(RemoteRef::Track { stream, .. }) = RemoteRef::from_url(link) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
+        let mut found = self.asked_at(link).await?;
+        if let (Identified::NotFound(NotFound::NoProvider), StreamRef::YouTube(video)) = (&found, &stream) {
+            found = self.asked_at(&format!("https://music.youtube.com/watch?v={}", video.as_str())).await?;
+        }
+        Ok(found)
+    }
+
+    async fn asked_at(&self, link: &str) -> Result<Identified> {
         let answer = self.search(link, Kinds::TRACKS, 1, MAX_DEADLINE).await?;
         if let Some(hit) = answer.hits.into_iter().next() {
             return Ok(Identified::Sure(Box::new(hit)));

@@ -15232,6 +15232,156 @@
         ]
       }
     },
+    "/api/playlists/exports": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Look for playlists in the files of an export: Exportify's, Spotify's \"Account data\", Google Takeout's, a converter's\nCSV, or playlist files. Nothing is brought in yet.",
+        "operationId": "look_at_export",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFound"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no file, or one that can't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "over 1 GiB"
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/exports/{id}": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Make one of the playlists found the caller's. Songs the library lacks are looked for in the background and stream.",
+        "operationId": "bring_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "of the export looked at",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BringPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "the export is no longer kept: look at it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/follow": {
       "post": {
         "tags": [
@@ -22490,6 +22640,21 @@
           }
         }
       },
+      "BringPlaylist": {
+        "type": "object",
+        "description": "Which of the playlists found to bring in.",
+        "required": [
+          "playlist"
+        ],
+        "properties": {
+          "playlist": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place in [`ExportFound::playlists`], from 0.",
+            "minimum": 0
+          }
+        }
+      },
       "CacheName": {
         "type": "string",
         "description": "chorus's disk caches; each can be emptied at any time (it is filled again on demand).",
@@ -26539,6 +26704,48 @@
           "recommendations",
           "release_radar"
         ]
+      },
+      "ExportFound": {
+        "type": "object",
+        "description": "The playlists found in an export of another service, to choose from.",
+        "required": [
+          "id",
+          "playlists"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What to bring them in by. It is good for an hour, or until the next export is looked at."
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedPlaylist"
+            }
+          }
+        }
+      },
+      "ExportedPlaylist": {
+        "type": "object",
+        "required": [
+          "name",
+          "songs",
+          "there"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "there": {
+            "type": "boolean",
+            "description": "The caller has a playlist of this name."
+          }
+        }
       },
       "ExtractorAdmin": {
         "type": "object",

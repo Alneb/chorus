@@ -3724,6 +3724,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for playlists in the files of an export: Exportify's, Spotify's "Account data", Google Takeout's, a converter's
+         *     CSV, or playlist files. Nothing is brought in yet.
+         */
+        post: operations["look_at_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make one of the playlists found the caller's. Songs the library lacks are looked for in the background and stream. */
+        post: operations["bring_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/follow": {
         parameters: {
             query?: never;
@@ -5487,6 +5524,14 @@ export interface components {
             from: string;
             to: string;
         };
+        /** @description Which of the playlists found to bring in. */
+        BringPlaylist: {
+            /**
+             * Format: int32
+             * @description Its place in [`ExportFound::playlists`], from 0.
+             */
+            playlist: number;
+        };
         /**
          * @description chorus's disk caches; each can be emptied at any time (it is filled again on demand).
          * @enum {string}
@@ -6729,6 +6774,19 @@ export interface components {
         };
         /** @enum {string} */
         ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
+        /** @description The playlists found in an export of another service, to choose from. */
+        ExportFound: {
+            /** @description What to bring them in by. It is good for an hour, or until the next export is looked at. */
+            id: string;
+            playlists: components["schemas"]["ExportedPlaylist"][];
+        };
+        ExportedPlaylist: {
+            name: string;
+            /** Format: int32 */
+            songs: number;
+            /** @description The caller has a playlist of this name. */
+            there: boolean;
+        };
         /** @description `GET /api/admin/extractor`: the extractor, its environments and its update history [G-161]. */
         ExtractorAdmin: {
             /** @description The updater's active and previous environments (`None`: the image's baseline). */
@@ -11492,6 +11550,7 @@ export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
 export type SchemaBecauseSongDto = components['schemas']['BecauseSongDto'];
 export type SchemaBeside = components['schemas']['Beside'];
+export type SchemaBringPlaylist = components['schemas']['BringPlaylist'];
 export type SchemaCacheName = components['schemas']['CacheName'];
 export type SchemaCacheUse = components['schemas']['CacheUse'];
 export type SchemaCandidateDto = components['schemas']['CandidateDto'];
@@ -11611,6 +11670,8 @@ export type SchemaEvidence = components['schemas']['Evidence'];
 export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
+export type SchemaExportFound = components['schemas']['ExportFound'];
+export type SchemaExportedPlaylist = components['schemas']['ExportedPlaylist'];
 export type SchemaExtractorAdmin = components['schemas']['ExtractorAdmin'];
 export type SchemaExtractorHealth = components['schemas']['ExtractorHealth'];
 export type SchemaExtractorStatusDto = components['schemas']['ExtractorStatusDto'];
@@ -21830,6 +21891,112 @@ export interface operations {
                 };
             };
             /** @description Not a deleted playlist of the caller's, or deleted too long ago */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    look_at_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportFound"];
+                };
+            };
+            /** @description no file, or one that can't be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description over 1 GiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bring_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description of the export looked at */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BringPlaylist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the export is no longer kept: look at it again */
             404: {
                 headers: {
                     [name: string]: unknown;
