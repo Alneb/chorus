@@ -64,11 +64,11 @@ mod tests {
     async fn a_song_of_two_editions_is_listed_once() {
         let (store, _dir) = store().await;
         let mut other = file("Sync/Gijutsu 2/6.opus", "Forces", 6, Codec::Opus);
-        other.tags.album = Some("Gijutsu (Remaster)".to_owned());
+        other.tags.album = "Gijutsu (Remaster)".to_owned();
         other.tags.genres = vec!["Techno".to_owned()];
         let (_, stream) = add_file(&store, &other).await;
         let mut mine = file("Sync/Gijutsu/6.opus", "Forces", 6, Codec::Opus);
-        mine.tags.album = Some("Gijutsu".to_owned());
+        mine.tags.album = "Gijutsu".to_owned();
         mine.tags.genres = vec!["Techno".to_owned()];
         let (song, own) = add_file(&store, &mine).await;
         // The same song on both, editions of one album; the first plays only as a stream.
