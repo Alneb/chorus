@@ -2,6 +2,7 @@ package org.chorus.android.ui
 
 import uniffi.chorus.Part
 import uniffi.chorus.Queued
+import uniffi.chorus.Stood
 
 /** A line of the queue's screen: a heading, or a song. */
 sealed interface QueueLine {
@@ -52,6 +53,14 @@ fun dropped(lines: List<QueueLine>, index: Int): Drop? {
   val last = lines.take(index).lastOrNull { it is QueueLine.Row } as? QueueLine.Row
   return last?.let { Drop(what.entry, it.queued.entry, true) }
 }
+
+/** Rows on each side of a dropped song that the core is told of: one of them is still there, whatever changed meanwhile. */
+private const val AROUND = 30
+
+/** The songs around the one at `index`, as they stand on the screen. */
+fun around(lines: List<QueueLine>, index: Int): List<Stood> =
+  lines.subList((index - AROUND).coerceIn(0, lines.size), (index + AROUND + 1).coerceIn(0, lines.size))
+    .mapNotNull { line -> (line as? QueueLine.Row)?.queued?.let { Stood(it.entry, it.song.id) } }
 
 /** Where the song at `index` goes one place up (`by` -1) or down (1), without being dragged; `null` where it can't. */
 fun stepped(lines: List<QueueLine>, index: Int, by: Int): Drop? {

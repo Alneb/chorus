@@ -8,9 +8,11 @@
 //!   changes (an edit confirmed, a 409 carrying the server's queue, someone else's edit).
 //! - An intent that no longer fits (it removes an entry someone else removed) is dropped and
 //!   reported; the others still apply.
+//! - A move is aimed again ([`aim`]) when the queue changed around it: at the nearest neighbour that is left, and with
+//!   its song put in again if a radio had replaced it. It is dropped only when nothing around it is left.
 //! - An intent that waited long (no server, a restart) is *late*. When the queue moved on meanwhile,
 //!   the late ones that say what plays are forgotten ([`QueueSync::forget_late`]): a phone opened
-//!   hours later replaced what the desktop was playing. Songs added late are still added.
+//!   hours later replaced what the desktop was playing. Songs added late are still added, and moves still made.
 //! - **Entry ids.** The server mints ids with its own counter, which `QueueDto` doesn't carry,
 //!   and a rebase mints new ones anyway. Each intent remembers the ids it created; when a
 //!   re-derivation (or the server's answer) gives them other ids, later intents that name them
@@ -27,6 +29,9 @@ use chorus_domain::queue::{Entry, EntryId, Queue, QueueError, QueueOp};
 use chorus_wire::queue::{Edit, QueueDto};
 
 use crate::taste::Known;
+
+mod aim;
+pub use aim::{Aimed, aim};
 
 /// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
 /// enough for a client (ids it mints are provisional until the server answers).
@@ -68,6 +73,11 @@ struct Intent {
 /// Whether `op` adds songs and leaves what plays alone.
 const fn only_adds(op: &QueueOp) -> bool {
     matches!(op, QueueOp::Append { .. } | QueueOp::PlayNext { .. } | QueueOp::Insert { .. } | QueueOp::Fill { .. })
+}
+
+/// Whether `op` puts songs in another place of the queue.
+const fn moves(op: &QueueOp) -> bool {
+    matches!(op, QueueOp::Arrange { .. } | QueueOp::Move { .. })
 }
 
 /// The songs an order is drawn for when `op` is applied to `queue`; none when it draws no new one.
@@ -208,13 +218,13 @@ impl QueueSync {
     }
 
     /// Before adopting `server`: if the queue moved on, forget the late intents that don't only
-    /// add songs. Answers how many.
+    /// add or move songs. Answers how many.
     pub fn forget_late(&mut self, server: &Queue) -> usize {
         if server.version() == self.base.version() {
             return 0;
         }
         let before = self.pending.len();
-        self.pending.retain(|i| !i.late || only_adds(&i.op));
+        self.pending.retain(|i| !i.late || only_adds(&i.op) || moves(&i.op));
         before - self.pending.len()
     }
 
@@ -284,21 +294,51 @@ impl QueueSync {
         let mut local = self.base.clone();
         let mut kept = VecDeque::with_capacity(self.pending.len());
         let mut dropped = Vec::new();
+        let seen = std::mem::take(&mut self.local).entries();
         for intent in std::mem::take(&mut self.pending) {
-            let op = rewrite(intent.op, &ids);
+            let op = rewrite(intent.op.clone(), &ids);
             match apply(&mut local, &op, &intent.known) {
                 Ok(created) => {
                     pair(&intent.created, &created, &mut ids);
                     kept.push_back(Intent { op, created, ..intent });
                 }
-                // The server had it already, only its answer was lost: a song moved on from is not current now.
-                Err(_) if intent.unsure => {}
-                Err(e) => dropped.push((op, e)),
+                Err(e) => match self.aimed(&mut local, &seen, &op, &intent, &mut ids) {
+                    Some(again) => kept.extend(again),
+                    // The server had it already, only its answer was lost: a song moved on from is not current now.
+                    None if intent.unsure => {}
+                    None => dropped.push((op, e)),
+                },
             }
         }
         self.pending = kept;
         self.local = local;
         Remap { ids, dropped }
+    }
+
+    /// `op`, a move that no longer fits `local`, [aimed](aim) again and applied: the intents that take its place.
+    /// `seen`: the list as it was here, under the ids of then.
+    fn aimed(
+        &mut self,
+        local: &mut Queue,
+        seen: &[Entry],
+        op: &QueueOp,
+        intent: &Intent,
+        ids: &mut HashMap<EntryId, EntryId>,
+    ) -> Option<Vec<Intent>> {
+        let QueueOp::Arrange { entries, beside, after } = op else { return None };
+        let now = |e: &Entry| Entry { id: ids.get(&e.id).copied().unwrap_or(e.id), track: e.track };
+        let seen: Vec<Entry> = seen.iter().map(now).collect();
+        let Aimed { ops, lost } = aim(local, &seen, (entries, *beside, *after))?;
+        let mut next = local.clone();
+        let mut again = Vec::with_capacity(ops.len());
+        for op in ops {
+            let created = apply(&mut next, &op, &intent.known).ok()?;
+            pair(&lost, &created, ids);
+            self.next_seq += 1;
+            again.push(Intent { seq: self.next_seq, op, created, unsure: false, ..intent.clone() });
+        }
+        *local = next;
+        Some(again)
     }
 }
 
@@ -527,6 +567,91 @@ mod tests {
         let (seq, _) = s.next_to_send().unwrap();
         s.refused(seq);
         assert_eq!((s.pending(), tracks(s.local())), (0, vec![1, 3]));
+    }
+
+    /// A list of 1 to 6 that plays the first, and its entries.
+    fn list() -> (Queue, Vec<EntryId>) {
+        let q = server(&[QueueOp::Replace { tracks: t(&[1, 2, 3, 4, 5, 6]), start: 0 }]);
+        let ids = q.entries().iter().map(|e| e.id).collect();
+        (q, ids)
+    }
+
+    /// The server's word after what waits here was sent to it.
+    fn sent(s: &mut QueueSync, srv: &mut Queue) {
+        while let Some((seq, Edit { expect, op, .. })) = s.next_to_send() {
+            assert_eq!(expect, srv.version());
+            srv.apply(op).unwrap();
+            s.confirmed(seq, srv.clone());
+        }
+    }
+
+    /// Owner, 2026-12-26: "at some point the move would not be applied". The radio had replaced the song it was
+    /// put beside, or the moved one itself.
+    #[test]
+    fn a_move_finds_its_place_in_a_queue_that_changed_meanwhile() {
+        let (base, e) = list();
+        // 6 goes behind 3.
+        let put = QueueOp::Arrange { entries: vec![e[5]], beside: e[2], after: true };
+        for (gone, expected) in [
+            (vec![e[2]], vec![1, 2, 6, 4, 5, 9]),
+            (vec![e[2], e[1]], vec![1, 6, 4, 5, 9]),
+            (vec![e[5]], vec![1, 2, 3, 6, 4, 5, 9]),
+            (vec![e[5], e[2]], vec![1, 2, 6, 4, 5, 9]),
+        ] {
+            let mut s = QueueSync::new(base.clone());
+            s.edit(put.clone()).unwrap();
+            let mut srv = base.clone();
+            srv.apply(QueueOp::Remove { entries: gone.clone() }).unwrap();
+            let last = srv.entries().last().unwrap().id;
+            srv.apply(QueueOp::Fill { tracks: t(&[9]), beside: last, after: true }).unwrap();
+            assert_eq!(s.adopt(srv.clone()).dropped, vec![], "{gone:?}");
+            assert_eq!(tracks(s.local()), expected, "{gone:?}");
+            sent(&mut s, &mut srv);
+            assert_eq!((tracks(&srv), s.local()), (expected, &srv));
+        }
+    }
+
+    /// Songs are taken from the front while it is on its way.
+    #[test]
+    fn a_move_lands_though_the_songs_before_it_play_meanwhile() {
+        let (base, e) = list();
+        let mut s = QueueSync::new(base.clone());
+        s.edit(QueueOp::Arrange { entries: vec![e[5]], beside: e[1], after: true }).unwrap();
+        let mut srv = base;
+        for _ in 0..2 {
+            srv.apply(QueueOp::Advance { from: srv.current() }).unwrap();
+        }
+        assert_eq!(s.adopt(srv).dropped, vec![]);
+        assert_eq!(tracks(s.local()), [1, 2, 3, 6, 4, 5], "3 plays, it comes next");
+    }
+
+    /// Moved twice before the server heard of it, and replaced there: the second move is of the song put in again.
+    #[test]
+    fn a_song_put_in_again_can_be_moved_on() {
+        let (base, e) = list();
+        let mut s = QueueSync::new(base.clone());
+        for beside in [e[1], e[3]] {
+            s.edit(QueueOp::Arrange { entries: vec![e[5]], beside, after: true }).unwrap();
+        }
+        s.mark_late();
+        let mut srv = base;
+        srv.apply(QueueOp::Remove { entries: vec![e[5]] }).unwrap();
+        assert_eq!(s.forget_late(&srv), 0, "a move says nothing of what plays");
+        assert_eq!(s.adopt(srv.clone()).dropped, vec![]);
+        assert_eq!(tracks(s.local()), [1, 2, 3, 4, 6, 5]);
+        sent(&mut s, &mut srv);
+        assert_eq!(tracks(&srv), [1, 2, 3, 4, 6, 5]);
+    }
+
+    #[test]
+    fn a_move_in_a_list_that_is_gone_is_told() {
+        let (base, e) = list();
+        let mut s = QueueSync::new(base.clone());
+        s.edit(QueueOp::Arrange { entries: vec![e[5]], beside: e[1], after: true }).unwrap();
+        let mut srv = base;
+        srv.apply(QueueOp::Replace { tracks: t(&[20, 21]), start: 0 }).unwrap();
+        assert_eq!(s.adopt(srv.clone()).dropped.len(), 1);
+        assert_eq!(s.local(), &srv);
     }
 
     /// The server shuffles the same songs into another order: every entry keeps its song.

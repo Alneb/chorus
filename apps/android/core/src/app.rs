@@ -29,7 +29,7 @@ use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
     Account, Album, Artist, At, Found, InLyrics, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued,
-    Song, Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
+    Song, Status, Stood, Taker, Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -465,11 +465,15 @@ impl Chorus {
         says
     }
 
-    /// Drop the row `what` right after (or before) the row `beside`.
-    pub fn arrange(&self, what: u64, beside: u64, after: bool) {
-        if let (Some(what), Some(beside)) = (entry(what), entry(beside)) {
-            self.edit(QueueOp::Arrange { entries: vec![what], beside, after });
-        }
+    /// Drop the row `what` right after (or before) the row `beside`. `around`: the rows as they stand on the screen, with
+    /// `what` where it was put. The queue may have changed while the finger held it. What to tell the person, when it
+    /// has no place there any more.
+    pub fn arrange(&self, what: u64, beside: u64, after: bool, around: Vec<Stood>) -> Option<String> {
+        let live = self.live()?;
+        let ops = steer::arranged(&live.snapshots.borrow().queue, what, beside, after, &around);
+        let says = ops.is_empty().then(|| steer::NO_PLACE.to_owned());
+        ops.into_iter().for_each(|op| self.edit(op));
+        says
     }
 
     pub fn unqueue(&self, what: u64) {

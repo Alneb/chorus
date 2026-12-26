@@ -9,9 +9,10 @@ use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::now;
 use chorus_client_core::player::Command;
 use chorus_client_core::playing::{self, new_seed, toggle_shuffle};
+use chorus_client_core::queue_sync::aim;
 use chorus_client_core::queue_view::{self, Row, Section};
 use chorus_domain::id::TrackUid;
-use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
+use chorus_domain::queue::{ContextRef, Entry, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 use chorus_wire::connect::EndpointId;
@@ -20,7 +21,7 @@ use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
 use crate::shelf::{Playing, Shelf};
-use crate::views::{Again, Beside, Device, Part, Place, PlayedBefore, Player, Queued, Ready};
+use crate::views::{Again, Beside, Device, Part, Place, PlayedBefore, Player, Queued, Ready, Stood};
 
 /// The app hears of the position again when it is this far from where time brought it: a sung line isn't early.
 const STRAYS_MS: u64 = 150;
@@ -153,6 +154,17 @@ pub fn number(id: EntryId) -> u64 {
 
 pub fn entry(number: u64) -> Option<EntryId> {
     serde_json::from_value(number.into()).ok()
+}
+
+/// Why a song that was let go is where it was.
+pub const NO_PLACE: &str = "The queue changed meanwhile, so the song couldn’t be moved.";
+
+/// The edits that put the row `what` beside another one, in the queue as it is by now ([`aim`]).
+pub fn arranged(queue: &Queue, what: u64, beside: u64, after: bool, around: &[Stood]) -> Vec<QueueOp> {
+    let (Some(what), Some(beside)) = (entry(what), entry(beside)) else { return Vec::new() };
+    let seen = around.iter().filter_map(|s| Some(Entry { id: entry(s.entry)?, track: s.song.parse().ok()? }));
+    let seen: Vec<Entry> = seen.collect();
+    aim(queue, &seen, (&[what], beside, after)).map(|a| a.ops).unwrap_or_default()
 }
 
 /// What a screen asks of the player.
@@ -359,6 +371,31 @@ mod tests {
     fn an_entrys_number_comes_back() {
         let id = entry(7).unwrap();
         assert_eq!(number(id), 7);
+    }
+
+    /// The radio chose other songs while the finger held one.
+    #[test]
+    fn a_row_let_go_lands_though_the_rows_around_it_changed() {
+        let tracks: Vec<TrackUid> = (1..=5).map(Uid::from_u128).collect();
+        let mut queue = Queue::default();
+        queue.apply(QueueOp::Replace { tracks: tracks.clone(), start: 0 }).unwrap();
+        let ids: Vec<EntryId> = queue.entries().iter().map(|e| e.id).collect();
+        let around: Vec<Stood> =
+            [0, 1, 2, 4, 3].map(|i| Stood { entry: number(ids[i]), song: tracks[i].to_string() }).into();
+        let let_go = |queue: &Queue| {
+            let mut after = queue.clone();
+            let ops = arranged(queue, number(ids[4]), number(ids[2]), true, &around);
+            for op in ops {
+                after.apply(op).unwrap();
+            }
+            after.entries().iter().map(|e| e.track).collect::<Vec<_>>()
+        };
+        assert_eq!(let_go(&queue), [0, 1, 2, 4, 3].map(|i| tracks[i]));
+        let mut other = queue.clone();
+        other.apply(QueueOp::Remove { entries: vec![ids[2], ids[4]] }).unwrap();
+        assert_eq!(let_go(&other), [0, 1, 4, 3].map(|i| tracks[i]));
+        queue.apply(QueueOp::Clear).unwrap();
+        assert_eq!(arranged(&queue, number(ids[4]), number(ids[2]), true, &around), []);
     }
 
     #[test]

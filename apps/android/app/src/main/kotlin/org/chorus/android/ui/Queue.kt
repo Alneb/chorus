@@ -116,7 +116,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
           }
           is QueueLine.Row -> {
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
-              fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { core.arrange(it.what, it.beside, it.after) } }
+              fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { model.arrange(it, around(lines, lines.indexOf(line))) } }
               QueueRow(
                 line, radio.now?.songs?.find { it.entry == line.queued.entry }, lifted, dragged == null, step(-1), step(1),
                 Modifier.size(48.dp).draggableHandle(
@@ -125,7 +125,12 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                     haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                   },
                   onDragStopped = {
-                    dropped(lines, lines.indexOfFirst { it.key == line.key })?.let { core.arrange(it.what, it.beside, it.after) }
+                    val at = lines.indexOfFirst { it.key == line.key }
+                    dropped(lines, at)?.let {
+                      // What was put here stays on the screen until the core tells of it: its queue of this moment doesn't have it yet.
+                      read = turn
+                      model.arrange(it, around(lines, at))
+                    }
                     dragged = null
                   },
                 ),
