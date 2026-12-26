@@ -295,6 +295,9 @@ async fn remote_control_transfer_and_a_player_leaving() {
         }
     }
     say(&mut tui, json!({"type": "ack", "epoch": start["command"]["epoch"]})).await;
+    // It loads: the phone plays on until it sounds.
+    let sounds = json!({"type": "state", "epoch": start["command"]["epoch"], "playing": true, "position_ms": 10_000, "entry": 0});
+    say(&mut tui, sounds).await;
     assert_eq!(expect(&mut phone, "command").await["command"]["kind"], "stop");
 
     // The TUI (now the player) disconnects: the phone sees nothing playing, and the position

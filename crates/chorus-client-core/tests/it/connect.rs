@@ -344,10 +344,11 @@ async fn music_handed_on_before_its_queue_is_known_plays_once_it_is() {
     a.player.send(Command::Edit(list.clone())).await.unwrap();
     until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
     a.connect.transfer(eb, true).await;
-    until(&b.view, "b is the player", |v| v.player.active == Some(eb)).await;
+    until(&b.view, "b is asked to play", |v| v.player.moving_to == Some(eb)).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     server.api().edit_queue(QueueVersion(0), &list).await.unwrap();
     until(&b.snaps, "b plays the song", |s| playing(s, t2)).await;
+    until(&b.view, "b is the player", |v| v.player.active == Some(eb)).await;
 }
 
 /// Taking playback back at once, before the other device's song loaded (2026-12-14, item 11).

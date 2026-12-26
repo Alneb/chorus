@@ -115,7 +115,7 @@ impl Whole<'_> {
         // of an artist asked for in one go.
         let fresh = save.attempts == 0 && now.0.saturating_sub(save.due.0) < FRESH_MS;
         let who = if save.own.is_some() && fresh { Who::Person } else { budget::who() };
-        let found = match budget::asked_by(who, self.look_for(&save, now)).await {
+        let found = match Box::pin(budget::asked_by(who, self.look_for(&save, now))).await {
             Ok(found) => found,
             // The address names nothing any more: asking again won't help.
             Err(e @ (ServiceError::NotFound(_) | ServiceError::Refused(_) | ServiceError::Forbidden(_))) => {

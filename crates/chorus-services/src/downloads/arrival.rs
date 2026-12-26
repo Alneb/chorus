@@ -301,12 +301,12 @@ mod tests {
         let refused = stream.stream.clone();
         let song = tx.materialise_stream(&stream).await.unwrap().recording;
         tx.commit().await.unwrap();
-        assert_eq!(store.streams_of_song(song).await.unwrap(), [refused.clone()]);
+        assert_eq!(store.streams_of_song(song).await.unwrap(), std::slice::from_ref(&refused));
         let track = store.playable_tracks(&[song]).await.unwrap().remove(&song).unwrap();
 
         let mut f = fetcher(&store, dir.path());
         f.discover = Discover::new(vec![Arc::new(sold)], None);
-        assert_eq!(f.found_elsewhere(&track, &[refused.clone()]).await, Some(shop.clone()));
+        assert_eq!(f.found_elsewhere(&track, std::slice::from_ref(&refused)).await, Some(shop.clone()));
         assert_eq!(f.found_elsewhere(&track, &[refused.clone(), shop]).await, None, "that one was tried");
         f.discover = Discover::new(vec![Arc::new(theirs)], None);
         assert_eq!(f.found_elsewhere(&track, &[refused]).await, None, "its own service again is no other");
