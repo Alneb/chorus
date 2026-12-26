@@ -6291,7 +6291,7 @@ export interface components {
         DiscoverSearch: {
             /**
              * @description Each song, album and artist once (`also`: who else has it). What the words name comes first,
-             *     then by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube).
+             *     then by provider preference (YouTube Music, Bandcamp, YouTube, SoundCloud).
              */
             hits: components["schemas"]["RemoteHitDto"][];
             /** @description Every configured provider, answered or not. */
@@ -7222,12 +7222,9 @@ export interface components {
             links: components["schemas"]["WebLinkDto"][];
             /** @description Its MusicBrainz id (an album's: the release group's). */
             mbid?: string | null;
-            /** @description The bands of an artist the library doesn't have. */
+            /** @description The bands of an artist. */
             member_of?: components["schemas"]["CreditedArtistDto"][];
-            /**
-             * @description The members of a band the library doesn't have, each with their page. Empty for the library's own
-             *     (its profile has them).
-             */
+            /** @description The members of a band, each with their page. */
             members?: components["schemas"]["CreditedArtistDto"][];
             picture?: components["schemas"]["PictureDto"] | null;
             /** @description The series an album of the library belongs to. */
@@ -8881,7 +8878,7 @@ export interface components {
         /** @enum {string} */
         Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "stream" | "upload" | "capture" | "unknown";
         /** @enum {string} */
-        ProviderId: "ytmusic" | "soundcloud" | "bandcamp" | "youtube";
+        ProviderId: "ytmusic" | "bandcamp" | "youtube" | "soundcloud";
         ProviderSearchStatus: {
             /**
              * Format: int32

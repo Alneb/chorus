@@ -713,14 +713,17 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
     .when_due()
 }
 
-/// Give songs that play from somebody's upload the artist's own stream, at the pace of
-/// [`looking_up_playlist_songs`].
+/// Twice the pace of [`looking_up_playlist_songs`]: a wrong song plays until its turn comes.
+const UPLOADS_BUDGET: u32 = 24;
+const UPLOADS_PAUSE: Duration = Duration::from_secs(2 * 60);
+
+/// Give songs that play from somebody's upload the artist's own stream.
 pub fn replacing_uploads(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
     Job::new("songs on uploads", ENTRIES_EVERY, move || {
         let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
         budget::asked_by(Who::Itself, async move {
             let with = Finder { discover: &discover, key: &key, art: &art, now: chorus_services::scrobble::now() };
-            let done = chorus_services::official::replace_uploads(&store, with, ENTRY_BUDGET, ENTRY_PAUSE).await?;
+            let done = chorus_services::official::replace_uploads(&store, with, UPLOADS_BUDGET, UPLOADS_PAUSE).await?;
             if done.tried > 0 {
                 info!(tried = done.tried, found = done.found, more = done.more, "songs on uploads looked up");
             }

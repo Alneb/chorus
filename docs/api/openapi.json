@@ -25036,7 +25036,7 @@
             "items": {
               "$ref": "#/components/schemas/RemoteHitDto"
             },
-            "description": "Each song, album and artist once (`also`: who else has it). What the words name comes first,\nthen by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube)."
+            "description": "Each song, album and artist once (`also`: who else has it). What the words name comes first,\nthen by provider preference (YouTube Music, Bandcamp, YouTube, SoundCloud)."
           },
           "providers": {
             "type": "array",
@@ -28095,14 +28095,14 @@
             "items": {
               "$ref": "#/components/schemas/CreditedArtistDto"
             },
-            "description": "The bands of an artist the library doesn't have."
+            "description": "The bands of an artist."
           },
           "members": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreditedArtistDto"
             },
-            "description": "The members of a band the library doesn't have, each with their page. Empty for the library's own\n(its profile has them)."
+            "description": "The members of a band, each with their page."
           },
           "picture": {
             "oneOf": [
@@ -33235,9 +33235,9 @@
         "type": "string",
         "enum": [
           "ytmusic",
-          "soundcloud",
           "bandcamp",
-          "youtube"
+          "youtube",
+          "soundcloud"
         ]
       },
       "ProviderSearchStatus": {
