@@ -377,6 +377,7 @@ pub fn mentions_live(s: &str) -> bool {
     Title::parse(s).version() == RecordingVersion::Live
         || k.contains(" live at ")
         || k.contains(" live in ")
+        || k.contains(" live from ")
         || Text::of(s).has_live_phrase()
         // "How We Want to Live?" is a sentence.
         || (k.ends_with(" live ") && !k.ends_with(" to live "))
@@ -770,7 +771,13 @@ mod tests {
 
     #[test]
     fn album_titles_say_live_or_compilation() {
-        for t in ["Radical Action (Live)", "Live in Paris", "Nightwatch - Live at the Rainbow", "One Night Live"] {
+        for t in [
+            "Radical Action (Live)",
+            "Live in Paris",
+            "Nightwatch - Live at the Rainbow",
+            "One Night Live",
+            "Live From the Harbour Hall, Porto (May 12, 1977)",
+        ] {
             assert!(mentions_live(t) && !names_compilation(t), "{t}");
         }
         for t in ["2012\u{2010}08\u{2010}24: Reading Festival, Reading, UK", "1981-01-15: Los Angeles, CA, USA"] {
@@ -788,7 +795,14 @@ mod tests {
         ] {
             assert!(names_compilation(t) && !mentions_live(t), "{t}");
         }
-        for t in ["Live Wire", "How Do You Want to Live?", "Hitsville", "In the Court of the Crimson King", "Alive"] {
+        for t in [
+            "Live Wire",
+            "How Do You Want to Live?",
+            "Hitsville",
+            "In the Court of the Crimson King",
+            "Alive",
+            "You Only Live Once",
+        ] {
             assert!(!mentions_live(t) && !names_compilation(t), "{t}");
         }
     }

@@ -95,12 +95,23 @@ impl World {
 
     /// A stranger's upload that long, called `said`, plays for the song.
     async fn upload_plays(&self, method: LinkMethod, said: (&str, &str), ms: u64) -> RecordingId {
+        self.upload_plays_on(None, method, said, ms).await
+    }
+
+    /// The same for a song of `album`.
+    async fn upload_plays_on(
+        &self,
+        album: Option<&str>,
+        method: LinkMethod,
+        said: (&str, &str),
+        ms: u64,
+    ) -> RecordingId {
         let stream: StreamRef = MASHUP.parse().unwrap();
         let new = NewStream {
             stream: stream.clone(),
             title: "Night Forest".into(),
             artists: vec![chorus_store::testutil::artist("Kite")],
-            album: None,
+            album: album.map(str::to_owned),
             year: None,
             duration: Some(DurationMs(ms)),
             place: TrackPlace::default(),
@@ -200,6 +211,17 @@ async fn an_uploads_own_length_says_nothing_about_the_song() {
     assert_eq!(w.pass(&providers(&[SONG])).await.found, 1);
     assert_eq!(w.plays().await, (song, vec![OWN.to_owned()]));
     assert_eq!(lengths(&w).await, ["175000", "175000"], "the song is as long as its own stream");
+}
+
+/// A concert's song (the owner's "Sheep", 2026-12-26) got the studio's, as nothing but the album says that it is live.
+#[tokio::test]
+async fn a_song_of_a_concert_is_not_the_studios() {
+    let w = world().await;
+    w.listen_of(None).await;
+    let album = Some("Live From the Harbour Hall, Porto (May 12, 1977)");
+    let song = w.upload_plays_on(album, LinkMethod::Provider, PLAIN, 198_000).await;
+    assert_eq!(w.pass(&providers(&[SONG])).await.found, 0);
+    assert_eq!(w.plays().await, (song, vec![MASHUP.to_owned()]));
 }
 
 /// What another player said is the song's length: the stream that long is it, and another one isn't.
