@@ -1318,7 +1318,7 @@ def offline_mode(p: Phone) -> None:
     p.see("Offline mode. Songs on this phone play", 30)
     library(p)
     only_what_is_here(p)
-    p.tap("Go online")
+    p.tap("Offline mode. Songs on this phone play; changes are sent later. Tap to go online.")
     p.gone("Offline mode. Songs on this phone play", 40)
     home(p)
 
