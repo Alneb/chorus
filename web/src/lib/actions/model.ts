@@ -111,11 +111,11 @@ export const ACTIONS = {
   rename: { label: "Rename…", icon: "edit", section: "main", asks: true },
   sharePlaylist: { label: "Share…", icon: "artists", section: "main", asks: true },
   identify: { label: "Say which song it is…", icon: "songs", section: "main", asks: true },
-  select: { label: "Pick several", icon: "check", section: "main" },
-  hide: { label: "Never play this again", icon: "minus", section: "never", note: "Out of shuffles, radios and mixes. It still plays when you pick it." },
-  refuse: { label: "Never play this artist again", icon: "noArtist", section: "never", note: "Not suggested, shuffled or in a radio. They still play when you pick them." },
+  select: { label: "Pick several", icon: "check", section: "more" },
+  hide: { label: "Never play this again", icon: "minus", section: "never" },
+  refuse: { label: "Never play this artist again", icon: "noArtist", section: "never" },
   goSong: { label: "About this song", icon: "songs", section: "more" },
-  hate: { label: "Hate this song", icon: "hate", section: "more", note: "The opposite of a heart: ListenBrainz is told, and smart playlists leave it out." },
+  hate: { label: "Hate this song", icon: "hate", section: "more", note: "ListenBrainz is told too" },
   moveUp: { label: "Move up", icon: "up", section: "more" },
   moveDown: { label: "Move down", icon: "down", section: "more" },
   copySongs: { label: "Copy", icon: "copy", section: "more" },
@@ -255,12 +255,12 @@ export function whoOf(s: Subject): Who[] {
   return one.artist_id === null || one.artist_id === undefined ? [] : [{ id: one.artist_id, name: one.artist, main: true }];
 }
 
-/** The line that turns something away, or takes that back, and what it does. The same words as in the Kotlin app
- *  (ui/Menus.kt `awayChoice`). `what`: "this song", an artist's name. */
-export function awayWords(what: string, by: "it" | "them" | "guest", away: boolean): { label: string; note: string } {
-  if (away) return { label: `Play ${what} again`, note: by === "it" ? "Back in shuffles, radios and mixes." : "Back in suggestions, shuffles and radios." };
-  const note = by === "it" ? ACTIONS.hide.note : by === "them" ? ACTIONS.refuse.note : "Goes for their own songs. One they are a guest on, like this, still plays.";
-  return { label: `Never play ${what} again`, note };
+/** The line that turns something away, or takes that back. What it does is said once it is done, with Undo. The same
+ *  words as in the Kotlin app (ui/Menus.kt `awayChoice`). `what`: "this song", an artist's name. */
+export function awayWords(what: string, by: "it" | "them" | "guest", away: boolean): { label: string; note?: string } {
+  if (away) return { label: `Play ${what} again` };
+  const label = `Never play ${what} again`;
+  return by === "guest" ? { label, note: "Not this one: they are a guest on it" } : { label };
 }
 
 /** What can be done with it, in the menu's order. */

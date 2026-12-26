@@ -109,31 +109,30 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.open(Place.Artist(id)) } },
     keepChoice(song, model),
     ownChoice(listOf(song)) { model.own(place) },
-    Choice(Glyph.SHARE, "Share", group = Group.MAIN) { model.tell(song.id) },
-    Choice(Glyph.GOT, "Pick several", group = Group.MAIN) { if (!picking.has(place)) picking.toggle(song) },
+    Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) },
+    Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
     awayChoice("this song", Away.IT, song.hidden) { model.turnAway(place, !song.hidden, song.title) },
     artistChoice(song, model, open),
     Choice(Glyph.SONGS, "About this song", group = Group.MORE) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
-    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "The opposite of a heart: ListenBrainz is told, and smart playlists leave it out.", group = Group.MORE) { model.hate(song) },
+    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "ListenBrainz is told too", group = Group.MORE) { model.hate(song) },
     linkChoice(To.Here(place), model),
   )
 }
 
 /** What a line turns away: a song or an album, an artist, or a guest on the song it stands at. */
-enum class Away(val note: String, val back: String) {
-  IT("Out of shuffles, radios and mixes. It still plays when you pick it.", "Back in shuffles, radios and mixes."),
-  THEM("Not suggested, shuffled or in a radio. They still play when you pick them.", "Back in suggestions, shuffles and radios."),
+enum class Away(val note: String = "") {
+  IT, THEM,
   // A song goes with its main artist only (docs/design/SHUFFLE.md).
-  GUEST("Goes for their own songs. One they are a guest on, like this, still plays.", "Back in suggestions, shuffles and radios."),
+  GUEST("Not this one: they are a guest on it"),
 }
 
-/** Never again unless it is picked, or that taken back: the same words as on the web (web/src/lib/actions/model.ts
+/** Never again unless it is picked, or that taken back; what it does is said once it is done, with Undo. The same words as on the web (web/src/lib/actions/model.ts
  *  `awayWords`). `what`: "this song", an artist's name. */
 fun awayChoice(what: String, of: Away, away: Boolean, act: () -> Unit) = Choice(
   if (of == Away.IT) Glyph.MINUS else Glyph.NO_ARTIST,
   if (away) "Play $what again" else "Never play $what again",
   fill = away,
-  note = if (away) of.back else of.note,
+  note = if (away) "" else of.note,
   group = Group.NEVER,
   act = act,
 )

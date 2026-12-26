@@ -66,7 +66,7 @@ void test("who is turned away is named: the artist, or each of a song’s", () =
   assert.deepEqual(whoOf(songs([duet])).map((w) => [w.name, w.main]), [["Someone", true], ["Another", false]]);
   assert.equal(awayWords("Someone", "them", false).label, "Never play Someone again");
   assert.equal(awayWords("Someone", "them", true).label, "Play Someone again");
-  assert.match(awayWords("Another", "guest", false).note, /guest/);
+  assert.match(awayWords("Another", "guest", false).note ?? "", /guest/);
 });
 
 void test("many songs: no per-song actions, but shuffle", () => {

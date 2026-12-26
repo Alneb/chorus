@@ -404,7 +404,7 @@ def marks_on_a_song(p: Phone) -> None:
 def several_songs(p: Phone) -> None:
     album(p, "First Light")
     p.tap("More about Harbour")
-    p.scroll_tap("Pick several")
+    further(p, "Pick several")
     p.see("1 song picked")
     # The bar for the picked songs takes the lower rows' place.
     p.scroll_tap("Lantern")
@@ -418,7 +418,7 @@ def several_songs(p: Phone) -> None:
     p.gone("Loved 2 songs")
     p.see("Loved")
     p.tap("More about Harbour")
-    p.scroll_tap("Pick several")
+    further(p, "Pick several")
     p.back()
     p.gone("1 song picked")
 

@@ -327,7 +327,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(Choice(Glyph.PLUS, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
   }
   if (record || list != null) add(linkChoice(To.Here(place), model))
-  if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MAIN) { if (!picking.has(place)) picking.toggle(place) })
+  if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
   if (list != null && page.mine) add(
     Choice(Glyph.TRASH, "Delete the playlist", group = Group.LAST) {
       menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library, and you can bring it back for 30 days.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })

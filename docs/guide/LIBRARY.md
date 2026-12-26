@@ -58,7 +58,7 @@ its own order.
 you turned away are listed at the top of **History → What it learned**. In the Android app, **Settings → Never played again**
 leads there. Albums are under **Loved and rated**.
 
-**To act on several songs**, choose **Pick several** in the menu and select them. In the web app you can also click a song
+**To act on several songs**, choose **Pick several** in the menu, under **More…**, and select them. In the web app you can also click a song
 and hold Ctrl or Shift for more, drag songs onto a playlist in the side bar, and copy and paste them with Ctrl+C and
 Ctrl+V.
 
