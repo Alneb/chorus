@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.chorus.android.said
+import uniffi.chorus.Card
 import uniffi.chorus.Found
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
@@ -153,6 +154,7 @@ fun SearchScreen() {
 private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, all: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val menus = LocalMenus.current
   val context = LocalContext.current
   val playing = playingSong()
   // Something found was opened or played: this search is worth offering again.
@@ -179,13 +181,13 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
     }
     items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
     items(songs, { "s ${it.id}" }, { "song" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
-    if (kind != Among.PLAYLISTS) elsewhere(far, none, isLink(words), asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+    if (kind != Among.PLAYLISTS) elsewhere(far, none, isLink(words), asking, unheard, again, playing, { led { nav.follow(it) } }, { menus.far(it, model) }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }
 
 /** What the streaming services have: their songs right under the library's own, then artists and albums. `none`: the library has nothing; `link`: a link was searched for;
  *  `unheard`: why they said nothing. */
-private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, link: Boolean, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
+private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, link: Boolean, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, more: (Card) -> Unit, play: (Listed) -> Unit) {
   // One list of songs: a row says itself that it only streams.
   if (streams != null) itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
   val word = when {
@@ -203,10 +205,10 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, link: Bool
   if (streams == null || streams.artists.isEmpty() && streams.albums.isEmpty()) return
   item("elsewhere") { Section("More on the streaming services") }
   itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
-    Line(a.title, "Artist", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
+    Line(a.title, "Artist", { follow(a.to) }, onHold = { more(a) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
   }
   itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
-    Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp) })
+    Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, onHold = { more(a) }, lead = { Cover(a.cover, a.title, 52.dp) })
   }
 }
 

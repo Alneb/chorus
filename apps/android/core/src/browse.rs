@@ -12,6 +12,8 @@ pub enum Browsed {
     Artists,
     Playlists,
     Songs,
+    /// An artist's albums, here and elsewhere.
+    Discography,
 }
 
 /// How a list is sorted: [`SortWay::by`], and whether it is turned round.
@@ -49,6 +51,12 @@ impl Browsed {
                 (Order::Title, "Name"),
                 (Order::Added, "Last song added"),
                 (Order::Made, "Date made"),
+                (Order::Songs, "Number of songs"),
+            ],
+            Self::Discography => &[
+                (Order::Year, "Year"),
+                (Order::Title, "Title"),
+                (Order::Added, "Date added"),
                 (Order::Songs, "Number of songs"),
             ],
             Self::Songs => &[

@@ -46,6 +46,7 @@ import org.chorus.android.Model
 import uniffi.chorus.Own
 import uniffi.chorus.Place
 import uniffi.chorus.Song
+import uniffi.chorus.To
 
 /** The parts of a thing's menu, the same everywhere and as on the web (web/src/lib/actions/model.ts): the usual ones
  *  as icons on top, the rest under these names, what can't be taken back last. */
@@ -108,6 +109,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
     Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
     Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) },
+    linkChoice(To.Here(place), model),
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }

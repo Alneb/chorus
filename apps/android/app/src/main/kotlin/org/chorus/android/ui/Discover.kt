@@ -85,7 +85,10 @@ private fun Things(shelf: Cards, tile: Dp, gone: Set<String>) {
         val away = artist != null && artist in gone
         CardTile(
           card, tile, shelf.round, gone = away,
-          onHold = if (artist == null || away) null else ({ menus.open(card.title, card.note, card.cover, listOf(Choice(Glyph.NO_ARTIST, "Don’t suggest this artist") { model.dismiss(artist, true) })) }),
+          onHold = if (away) null else ({
+            val dismiss = artist?.let { Choice(Glyph.NO_ARTIST, "Don’t suggest this artist", group = Group.LAST) { model.dismiss(it, true) } }
+            menus.open(card.title, card.note, card.cover, farChoices(card.to, card.title, model, menus, null) + listOfNotNull(dismiss))
+          }),
         ) { if (artist != null && away) model.dismiss(artist, false) else nav.follow(card.to) }
       }
     }
