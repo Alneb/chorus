@@ -97,7 +97,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::catalog::Codec;
+    use chorus_domain::audio::Codec;
 
     use crate::testutil::{add_file, file, store};
 
@@ -109,7 +109,7 @@ mod tests {
             [(2, "Untrue", vec!["Dubstep"]), (1, "Untrue", vec!["Dubstep", "Ambient"]), (1, "Burial", vec!["Dubstep"])]
         {
             let mut f = file(&format!("Sync/Burial/{album}/{n}.opus"), &format!("{album} {n}"), n, Codec::Opus);
-            f.tags.album = Some(album.to_owned());
+            f.tags.album = album.to_owned();
             f.tags.genres = genres.into_iter().map(str::to_owned).collect();
             add_file(&store, &f).await;
         }
