@@ -59,6 +59,19 @@ impl Chorus {
         .await
     }
 
+    /// Write the user's own data as a ZIP to `file`: their listens, playlists and what they love.
+    pub async fn own_data(self: Arc<Self>, file: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let zip = live.session.client.api().own_data().await.map_err(|e| Trouble::asking(&e))?;
+            tokio::task::spawn_blocking(move || std::fs::write(file, zip))
+                .await
+                .map_err(Trouble::of)?
+                .map_err(Trouble::of)
+        })
+        .await
+    }
+
     /// Send every file of `folder` as one import. It is with the server once this returns.
     pub async fn import_listens(self: Arc<Self>, format: u32, folder: String) -> Result<Import, Trouble> {
         let live = self.signed_in()?;

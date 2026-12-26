@@ -65,6 +65,7 @@ fun SettingsScreen() {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Import playlists", "From Spotify, YouTube and others") { nav.go(Screen.Aside(Side.BRING)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
+        OwnData()
         ToBandcamp()
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
       }

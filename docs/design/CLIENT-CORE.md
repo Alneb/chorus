@@ -284,6 +284,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) |
 | `look_at_export` | `POST /api/playlists/exports` | online | `look_at_export` |
+| `own_data` | `GET /api/data` | online | `own_data` |
 | `look_at_playlist_link` | `POST /api/playlists/exports/link` | online | `look_at_playlist_link` |
 | `taste_map` | `GET /api/discover/map` | online | `taste_map` (one's music as a map; `made_at` null: not made yet) |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) |

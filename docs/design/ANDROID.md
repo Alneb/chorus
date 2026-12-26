@@ -239,6 +239,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
 | Pin a playlist to the top of one's own lists | `pin_playlist` |  |  |
 | Playlist folders | `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder` |  |  |
+| Take one's own data away as a ZIP | `own_data` |  |  |
 | Bring one's playlists from another service's export, chosen from a list | `playlist_sources`, `look_at_export`, `look_at_playlist_link`, `bring_playlist` |  |  |
 | Bring back a deleted playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Restore a deleted imported playlist | `deleted_playlists`, `restore_playlist` |  |  |

@@ -87,6 +87,11 @@ impl Api {
         self.json_at(Method::POST, &at, Some(&BringPlaylist { playlist })).await
     }
 
+    /// The user's own data as a ZIP: their listens, playlists and what they love.
+    pub async fn own_data(&self) -> Result<Vec<u8>, Failure> {
+        self.bytes(Method::GET, "api/data").await
+    }
+
     /// The user's listen imports since the server started, newest first.
     pub async fn imports(&self) -> Result<Vec<ImportStatus>, Failure> {
         self.get("api/imports").await

@@ -129,3 +129,12 @@ the server in the app.
 
 ## Limitations
 - The old Audioscrobbler 1.2 protocol isn't supported [G-047].
+
+## Taking your data with you
+**Settings → Scrobbling & history → Download your data** (on Android **Settings → Download your data**) saves one zip with
+your whole listening history, your playlists and the songs, albums and artists you love. Guests can do this too.
+
+- The history is in the format of ListenBrainz's own export.
+- Each playlist is there as `.xspf` for music players, and as `.csv` for services that convert playlists.
+- It holds no music files, passwords or keys.
+- Another chorus takes the whole zip under **Import playlists…**, with the history in it.

@@ -421,6 +421,7 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(exports::look))
         .routes(routes!(exports::look_at_link))
         .routes(routes!(exports::bring))
+        .routes(routes!(exports::own_data))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

@@ -199,6 +199,11 @@
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}
   </fieldset>
+  <fieldset>
+    <legend>Download your data</legend>
+    <p>Your whole listening history, your playlists and what you love, in one zip that other apps and another chorus can read. It holds no music and no passwords.</p>
+    <a class="quiet" href="/api/data" download="chorus-data.zip">Download</a>
+  </fieldset>
 </Load>
 
 <style>

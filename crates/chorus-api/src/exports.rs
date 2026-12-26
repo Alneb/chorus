@@ -7,18 +7,21 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::playlist::Access;
-use chorus_domain::scope::PlaylistsScope;
+use chorus_domain::scope::{PlaylistsScope, Scope, ScrobbleScope};
 use chorus_domain::stream::playlist_at;
 use chorus_services::discover::StreamError;
+use chorus_services::own_data::OwnData;
 use chorus_services::playlist_files::exports::{ExportError, Found, found, from_page, history_in};
 use chorus_wire::imports::{BringPlaylist, ExportFound, ExportedPlaylist, ImportUpload, PlaylistLink};
 use chorus_wire::playlists::PlaylistDto;
 
 use crate::extract::{Json, Path};
 use crate::imports::{form, spool, spool_failed};
+use crate::library::store_err;
 use crate::playlists::playlist_dto;
 use crate::service_call::{service_err, sync_err};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -52,6 +55,21 @@ pub async fn look(
     });
     let (all, history) = read.await.map_err(|e| spool_failed(&e))?.map_err(|e| ApiError::Invalid(e.to_string()))?;
     listed(&state, user, all, history).await
+}
+
+/// The caller's own data as one ZIP, made while it is sent: every listen in ListenBrainz's export format, every playlist
+/// of theirs as XSPF and CSV, and what they love. A key needs both scopes. Another chorus takes it at
+/// `/api/playlists/exports` and `/api/imports?format=listenbrainz`.
+#[utoipa::path(get, operation_id = "own_data", path = "/api/data", tag = "imports",
+    security(("device_key" = ["scrobble", "playlists"]), ("session" = [])),
+    responses((status = 200, description = "the archive", content_type = "application/zip"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn own_data(auth: Authed<ScrobbleScope>, State(state): State<Arc<ApiState>>) -> Result<Response, ApiError> {
+    if !auth.principal.allows(Scope::Playlists) {
+        return Err(ApiError::Forbidden(Scope::Playlists));
+    }
+    let user = auth.principal.user().id;
+    Ok(OwnData::of(&state.store, user).await.map_err(store_err)?.answer())
 }
 
 /// The same for one playlist at YouTube or YouTube Music, by its address: a public or an unlisted one.
