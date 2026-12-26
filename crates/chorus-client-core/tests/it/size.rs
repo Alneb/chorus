@@ -35,6 +35,7 @@ async fn a_library_of_real_size_is_quick() {
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();
     });
+    placing(&store).await;
     for (who, user) in [("member", 2), ("guest", 3)] {
         let device = chorus_auth::register_device(&store, UserId::from_raw(user), "size", DeviceKind::ChorusApp).await;
         let key = device.unwrap().api_key.expose().clone();
@@ -43,6 +44,29 @@ async fn a_library_of_real_size_is_quick() {
         std::fs::create_dir(&place).unwrap();
         phone(who, &url, &key, &place).await;
     }
+}
+
+/// A song that only streams is played for the first time: it gets its row before it sounds.
+async fn placing(store: &Store) {
+    let mut took = Vec::new();
+    for (n, by) in ["Radiohead", "Burial", "Nobody Knows This Name", "Aphex Twin", "Portishead"].iter().enumerate() {
+        let new = chorus_store::NewStream {
+            stream: format!("youtube:sizeTEST00{n}").parse().unwrap(),
+            title: format!("A song for measuring {n}"),
+            artists: vec![chorus_store::TagArtist { name: (*by).to_owned(), join: String::new(), mbid: None }],
+            album: None,
+            year: None,
+            duration: Some(chorus_domain::time::DurationMs(200_000)),
+            place: chorus_store::TrackPlace::default(),
+            explicit: false,
+        };
+        let began = Instant::now();
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&new).await.unwrap();
+        tx.commit().await.unwrap();
+        took.push(began.elapsed());
+    }
+    println!("SIZE a stream gets its row: {took:.0?}");
 }
 
 /// What the web and the phone ask for as a person looks around, each five times.
@@ -67,6 +91,7 @@ async fn screens(who: &str, url: &str, key: &str) {
         "/api/library/albums?order=newest&limit=24".to_owned(),
         "/api/library/albums?order=random&limit=24".to_owned(),
         "/api/listens?limit=500".to_owned(),
+        "/api/genres".to_owned(),
         "/api/genres/index".to_owned(),
         "/api/discover/home".to_owned(),
         "/api/playlists".to_owned(),

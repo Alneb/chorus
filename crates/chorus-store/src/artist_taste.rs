@@ -3,6 +3,9 @@
 //! to (a person may have corrected it), else by the one the listen names itself: so artists the library
 //! doesn't have count too.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::rating::ExclusionScope;
@@ -73,12 +76,75 @@ impl WriteTx {
     }
 }
 
+/// How long a count of the listens is used as it is, and how long while a newer one is made: what somebody likes
+/// doesn't turn with the last song, and counting a long history takes seconds where a page or a radio waits for it.
+const COUNT_FRESH_MS: i64 = 10 * 60_000;
+const COUNT_KEPT_MS: i64 = DAY_MS;
+
+/// The last counts, by the user and when they were made one (a row's id is given again).
+#[derive(Debug, Default)]
+pub(crate) struct Counted(Mutex<HashMap<(UserId, i64), LastCount>>);
+
+#[derive(Debug, Clone)]
+struct LastCount {
+    /// When it was made, or when a newer one was begun.
+    at: UnixMs,
+    heard: Arc<[ArtistHeard]>,
+}
+
+impl Counted {
+    fn all(&self) -> MutexGuard<'_, HashMap<(UserId, i64), LastCount>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 impl Store {
+    /// [`Self::count_heard`] as counted lately. With a count from earlier today nobody waits: a newer one is made
+    /// meanwhile, for who asks next.
+    pub async fn artists_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
+        let since: Option<i64> = sqlx::query_scalar("SELECT created_at FROM user WHERE id = ?")
+            .bind(user.raw())
+            .fetch_optional(self.reader())
+            .await?;
+        let key = (user, since.unwrap_or(0));
+        let last = {
+            let mut all = self.heard.all();
+            all.get_mut(&key).and_then(|last| {
+                let age = now.0 - last.at.0;
+                let stale = age >= COUNT_FRESH_MS;
+                (1..COUNT_KEPT_MS).contains(&age).then(|| {
+                    if stale {
+                        last.at = now;
+                    }
+                    (last.heard.clone(), stale)
+                })
+            })
+        };
+        if let Some((heard, stale)) = last {
+            if stale {
+                let store = self.clone();
+                tokio::spawn(crate::pass_on(crate::behind(async move {
+                    if let Err(e) = store.count_again(key, now).await {
+                        tracing::warn!(error = %e, "what a person listens to could not be counted again");
+                    }
+                })));
+            }
+            return Ok(heard.to_vec());
+        }
+        Ok(self.count_again(key, now).await?.to_vec())
+    }
+
+    async fn count_again(&self, key: (UserId, i64), now: UnixMs) -> Result<Arc<[ArtistHeard]>> {
+        let heard: Arc<[ArtistHeard]> = self.count_heard(key.0, now).await?.into();
+        self.heard.all().insert(key, LastCount { at: now, heard: heard.clone() });
+        Ok(heard)
+    }
+
     /// How often the user played each artist, by period (module docs). A listen counts for the
     /// first artist it credits. The listens are counted per song and day first, so the four
     /// joins run once per song heard rather than once per listen (a slow statement on the
     /// Discover home with a long imported history).
-    pub async fn artists_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
+    async fn count_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
         let user = user.raw();
         let rows = sqlx::query!(
             r#"WITH heard AS (
@@ -291,6 +357,20 @@ mod tests {
         assert_eq!(asked, both, "an artist the library lacks, played often");
         let known = store.known_artists(&[id(BURIAL), id(KODE9)]).await.unwrap();
         assert_eq!((known.len(), known[&id(BURIAL)].name.as_str()), (1, "Burial"));
+
+        // Counted moments ago: used as it is. Older: used once more, while it is counted again.
+        let now_heard = async |after: i64| {
+            let heard = store.artists_heard(user, UnixMs(now.0 + after)).await.unwrap();
+            heard.iter().filter(|h| h.periods_ago == 0).map(|h| h.listens).sum::<u32>()
+        };
+        assert_eq!((now_heard(60_000).await, now_heard(COUNT_FRESH_MS).await), (1, 1));
+        for _ in 0..500 {
+            if now_heard(COUNT_FRESH_MS + 1).await == 4 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(now_heard(COUNT_FRESH_MS + 1).await, 4, "the listens since are in the next count");
 
         let mut tx = store.write().await.unwrap();
         assert!(tx.dismiss_artist(user, id(KODE9), true).await.unwrap());
