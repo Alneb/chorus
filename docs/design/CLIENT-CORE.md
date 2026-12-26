@@ -189,6 +189,8 @@ Every edit is applied to `local` at once, and one edit at a time is sent to `POS
 
 - **Your edits are replayed, never discarded.** Edits made offline are applied on top of what other devices did
   meanwhile. One that no longer fits, such as removing a song that is already gone, is dropped with a notice.
+- **A move finds its place again** by the songs that were around it, in a queue that changed meanwhile
+  ([RADIO](RADIO.md#what-a-person-placed-stays)).
 - **Entry ids** made on the device are provisional. When the server gives others, pending edits and the playing entry
   are renamed, and playback goes on.
 - **A restart keeps the pending edits:** they are in the mirror's `queue_pending` row.
