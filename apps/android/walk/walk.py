@@ -1409,6 +1409,7 @@ def a_guest_hears_what_they_found(p: Phone) -> list[str]:
     look(p, "guest-playlist")
     p.tap("Signal")
     on(p, "Signal", 40)
+    time.sleep(33)  # more than half of its minute, so it is in their history
     p.shell("input keyevent KEYCODE_MEDIA_NEXT")
     on(p, "Drift", 40)
     look(p, "guest-playing")
@@ -1534,9 +1535,9 @@ def everybody_has_their_own_library(p: Phone) -> None:
     look(p, "guest-home")
     # Which song a listen was is theirs to say, as for everybody.
     p.tap("History", last=True)
-    p.tap("More about Drift")
+    p.tap("More about Signal")
     p.scroll_tap("It was another song…")
-    p.see("You played Drift")
+    p.see("You played Signal")
     p.tap("Clear")
     p.type("Find a song", "Harbour")
     time.sleep(4)
@@ -1547,7 +1548,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
         p.back()
     p.gone("Which song is it?")
     # Nor may they correct what everybody sees, so the song's page doesn't offer it.
-    p.tap("More about Drift")
+    p.tap("More about Signal")
     p.scroll_tap("About this song")
     p.see("On the album", 30)
     p.gone("Correct it")
