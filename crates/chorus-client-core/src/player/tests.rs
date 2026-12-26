@@ -16,6 +16,7 @@ use crate::clock::ManualClock;
 
 mod held;
 mod pauses;
+mod slow;
 
 const T0: UnixMs = UnixMs(1_800_000_000_000);
 
@@ -66,7 +67,19 @@ impl TrackSource for Urls {
         if n == 60 {
             return Box::pin(std::future::pending());
         }
-        Box::pin(async move { r })
+        Box::pin(async move {
+            if n == 62 {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+            r
+        })
+    }
+
+    fn known(&self, tracks: Vec<TrackUid>) -> BoxFuture<'static, crate::taste::Known> {
+        if tracks.contains(&tid(61)) {
+            return Box::pin(std::future::pending());
+        }
+        Box::pin(async { crate::taste::Known::default() })
     }
 
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
