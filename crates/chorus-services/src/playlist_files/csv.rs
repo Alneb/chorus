@@ -34,7 +34,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             entries.push(DocEntry { hints, added_at: said(added).and_then(|t| moment(&t)), ..DocEntry::default() });
         }
     }
-    Some(Doc { title: None, identifier: None, entries })
+    Some(Doc { entries, ..Doc::default() })
 }
 
 fn text(field: &[u8]) -> String {

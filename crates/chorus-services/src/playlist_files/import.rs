@@ -184,28 +184,31 @@ async fn link(store: &Store, playlist: PlaylistId, format: Format, path: &Path) 
     }
 }
 
-/// Entries keep the dates their file gives: an import is not when its songs were added. Runs on
-/// every import, so a playlist imported before gets its dates too. Songs named twice take their
-/// dates in order.
-async fn date_entries(store: &Store, playlist: PlaylistId, doc: &Doc) -> Result<(), SyncError> {
-    let mut dates: HashMap<String, VecDeque<UnixMs>> = HashMap::new();
+/// Entries keep the dates their file gives: an import is not when its songs were added. Where it says only when
+/// the list was made, they were in it since then at the latest. Runs on every import, so a playlist imported before
+/// gets its dates too. Songs named twice take their dates in order.
+pub(super) async fn date_entries(store: &Store, playlist: PlaylistId, doc: &Doc) -> Result<(), SyncError> {
+    let mut dates: HashMap<String, VecDeque<Option<UnixMs>>> = HashMap::new();
     for e in &doc.entries {
-        if let (Some(song), Some(at)) = (e.hints.identity(), e.added_at) {
-            dates.entry(song).or_default().push_back(at);
+        if let Some(song) = e.hints.identity().filter(|_| e.added_at.or(doc.made_at).is_some()) {
+            dates.entry(song).or_default().push_back(e.added_at);
         }
     }
-    if dates.is_empty() {
+    if dates.is_empty() && doc.made_at.is_none() {
         return Ok(());
     }
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
     let mut wrong = Vec::new();
     for e in store.playlist_entries(place.owner, playlist).await? {
-        let said = e.hints.identity().and_then(|song| dates.get_mut(&song)?.pop_front());
-        wrong.extend(said.filter(|at| *at != e.added_at).map(|at| (e.id, at)));
+        let Some(said) = e.hints.identity().and_then(|song| dates.get_mut(&song)?.pop_front()) else { continue };
+        let at = said.or_else(|| doc.made_at.filter(|made| *made < e.added_at));
+        wrong.extend(at.filter(|at| *at != e.added_at).map(|at| (e.id, at)));
     }
-    if !wrong.is_empty() {
+    let made = store.playlist(place.owner, playlist).await?.created_at;
+    let older = doc.made_at.filter(|at| *at < made);
+    if !wrong.is_empty() || older.is_some() {
         let mut tx = store.write().await?;
-        tx.date_playlist_entries(playlist, &wrong).await?;
+        tx.date_playlist_entries(playlist, &wrong, older).await?;
         tx.commit().await?;
     }
     Ok(())
@@ -724,6 +727,52 @@ mod tests {
         let made = store.playlists(owner).await.unwrap()[0].created_at;
         assert_eq!(made, UnixMs(1_614_834_367_000), "as old as its oldest song, not as its import");
         assert_eq!(import_dir(&store, &places, owner, dir.path()).await.unwrap().unchanged, 1);
+    }
+
+    /// A list that says only when it was made is from then, with or without songs, and one ListenBrainz made is
+    /// from the week in its name: not from the day they were imported.
+    #[tokio::test]
+    async fn an_import_is_as_old_as_its_file_says() {
+        let (store, dir) = store().await;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let exports = dir.path().join("Exports");
+        std::fs::create_dir_all(&exports).unwrap();
+        let old = r#"{"title":"Raver","creator":"Burial","extension":{"x":{"added_at":"1970-01-01T00:00:00Z"}}}"#;
+        for (file, about, track) in [
+            ("songs", r#""title":"Songs","date":"2025-03""#, old),
+            ("empty", r#""title":"Empty","date":"2025-03""#, ""),
+            (
+                "week",
+                r#""title":"Weekly Jams for owner, week of 2026-06-22 Mon","identifier":"https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c""#,
+                old,
+            ),
+        ] {
+            let text = format!(r#"{{"playlist":{{{about},"track":[{track}]}}}}"#);
+            std::fs::write(exports.join(file).with_extension("jspf"), text).unwrap();
+        }
+        assert_eq!(import_dir(&store, &places, owner, dir.path()).await.unwrap().created, 3);
+        assert_eq!(import_dir(&store, &places, owner, dir.path()).await.unwrap().unchanged, 3);
+        let mut dates: Vec<_> = store
+            .playlists(owner)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.name, p.created_at.date(), p.last_added_at.map(UnixMs::date)))
+            .collect();
+        dates.sort();
+        let march = "2025-03-01".to_owned();
+        let week = "2026-06-22".to_owned();
+        assert_eq!(
+            dates,
+            [
+                ("Empty".to_owned(), march.clone(), None),
+                ("Songs".to_owned(), march.clone(), Some(march)),
+                ("Weekly Jams for owner, week of 2026-06-22 Mon".to_owned(), week.clone(), Some(week)),
+            ]
+        );
     }
 
     /// A Navidrome smart playlist becomes one here, follows its file, and stays deleted.

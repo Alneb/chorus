@@ -59,7 +59,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e
         })
         .collect();
-    Some(Doc { title: p.title, identifier: p.identifier, entries })
+    Some(Doc { title: p.title, identifier: p.identifier, made_at: None, entries })
 }
 
 #[cfg(test)]
@@ -73,6 +73,7 @@ mod tests {
         let doc = Doc {
             title: Some("Night bus & <friends>".into()),
             identifier: Some("https://listenbrainz.org/playlist/x".into()),
+            made_at: None,
             entries: vec![
                 DocEntry {
                     hints: EntryHints {

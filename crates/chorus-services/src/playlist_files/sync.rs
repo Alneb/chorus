@@ -234,6 +234,7 @@ pub async fn sync_playlist(
         let doc = Doc {
             title: Some(place.name.clone()),
             identifier: place.source_uri.clone(),
+            made_at: None,
             entries: entries
                 .iter()
                 .map(|e| doc_entry(e, e.matched.recording().and_then(|r| facts.get(&r)), *format, places, &abs))
