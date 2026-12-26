@@ -6,12 +6,14 @@ use std::sync::Arc;
 use chorus_client_core::offline::Pin;
 use chorus_client_core::writes::{Op, StarTarget};
 use chorus_domain::like::Feeling;
+use chorus_domain::queue::QueueOp;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::per_user::TargetRef;
 
 use crate::app::{Chorus, recording_of};
 use crate::live::Live;
 use crate::shelf::pin;
+use crate::steer::Ask;
 use crate::views::{Place, Trouble};
 
 #[uniffi::export]
@@ -55,12 +57,14 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let target = target(&live, &place).await?;
-            send(live, Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }).await
+            send(live.clone(), Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }).await?;
+            turn_away(&live);
+            Ok(())
         })
         .await
     }
 
-    /// Hate an artist, or take it back: never suggested, and out of shuffles, mixes and radios. Picked on
+    /// Turn an artist away, or take it back: never suggested, and out of shuffles, mixes and radios. Picked on
     /// purpose they still play.
     pub async fn refuse(self: Arc<Self>, artist: String, on: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
@@ -69,9 +73,22 @@ impl Chorus {
             for scope in [ExclusionScope::Recommendations, ExclusionScope::ShuffleRadio] {
                 send(live.clone(), Op::Exclude { target, scope, on }).await?;
             }
+            turn_away(&live);
             Ok(())
         })
         .await
+    }
+}
+
+/// What was turned away leaves the shuffle that plays. The server does it; without it, this phone.
+fn turn_away(live: &Live) {
+    if !live.away() {
+        return;
+    }
+    let (queue, shelf) = (live.snapshots.borrow().queue.clone(), live.shelf());
+    let entries: Vec<_> = queue.by_chance().iter().filter(|e| shelf.kept_out(e.track)).map(|e| e.id).collect();
+    if !entries.is_empty() {
+        live.ask(Ask::Edit(vec![QueueOp::Remove { entries }]));
     }
 }
 

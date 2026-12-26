@@ -179,6 +179,7 @@ mod tests {
             title: "Song".into(),
             artist: "Artist".into(),
             artist_id: None,
+            artists: Vec::new(),
             album: String::new(),
             album_id: Uid::from_u128(1),
             disc: None,

@@ -86,6 +86,9 @@ impl App {
         for op in ops {
             self.services.write(op);
         }
-        self.say(if on { "no more of this artist" } else { "this artist may play again" }.to_owned());
+        self.say(
+            if on { "this artist won’t play again unless you pick them" } else { "this artist can play again" }
+                .to_owned(),
+        );
     }
 }

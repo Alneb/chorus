@@ -21,7 +21,7 @@ use chorus_wire::catalog::{
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
 use chorus_wire::settings::UserSettingsDto;
 
-use crate::format::credit;
+use crate::format::{credit, credited};
 use crate::mirror::{DocKey, DocKind, Mirror};
 use crate::reads::{Answer, Query, ReadError, ReadResult, Reads, json, page_size};
 use crate::sorting::sorts_as;
@@ -337,6 +337,7 @@ async fn song(
         title: printed.title.clone(),
         artist: credit(&printed.credit),
         artist_id: printed.credit.first().map(|c| c.artist),
+        artists: if printed.credit.len() > 1 { credited(&printed.credit) } else { Vec::new() },
         album: page.edition.title.clone(),
         album_id: page.edition.id,
         disc: Some(medium.position),

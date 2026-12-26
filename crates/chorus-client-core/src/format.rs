@@ -1,10 +1,30 @@
 //! Text every client shows the same way: credits as printed, durations, name sort keys.
 
 use chorus_wire::catalog::CreditPartDto;
+use chorus_wire::library::{SongArtistDto, TrackDto};
 
 /// A display credit as printed ("Burial feat. Four Tet").
 pub fn credit(parts: &[CreditPartDto]) -> String {
     parts.iter().flat_map(|p| [p.credited_as.as_str(), p.join.as_str()]).collect()
+}
+
+/// Everybody a credit names, each once and by their main name, the main artist first.
+pub fn credited(parts: &[CreditPartDto]) -> Vec<SongArtistDto> {
+    let mut all: Vec<SongArtistDto> = Vec::with_capacity(parts.len());
+    for p in parts {
+        if all.iter().all(|a| a.id != p.artist) {
+            all.push(SongArtistDto { id: p.artist, name: p.name.clone() });
+        }
+    }
+    all
+}
+
+/// Everybody credited on a song the server named, as [`credited`].
+pub fn artists_of(t: &TrackDto) -> Vec<SongArtistDto> {
+    if !t.artists.is_empty() {
+        return t.artists.clone();
+    }
+    t.artist_id.map(|id| SongArtistDto { id, name: t.artist.clone() }).into_iter().collect()
 }
 
 /// `m:ss`, or `h:mm:ss` past an hour.
