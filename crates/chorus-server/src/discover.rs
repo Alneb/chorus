@@ -250,7 +250,7 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
     Ok(l)
 }
 
-/// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
+/// The providers in the owner's order (YouTube Music, Bandcamp, YouTube, SoundCloud), each
 /// behind its breaker and bucket.
 /// YouTube Music searches natively when `native` (and the client builds); both YouTube providers
 /// ask `skips` about what they resolve, and `mirrors` for it when YouTube refuses.
@@ -277,15 +277,9 @@ pub fn providers(
         }
         None => YtMusic::new(x.clone()),
     };
-    let mut out: Vec<Arc<dyn StreamProvider>> = vec![
-        Arc::new(
-            Guarded::new(ytm)
-                .with_skips(skips.cloned())
-                .with_budget(youtube_budget.clone())
-                .with_mirrors(mirrors.cloned()),
-        ),
-        Arc::new(Guarded::new(soundcloud::new(x.clone()))),
-    ];
+    let mut out: Vec<Arc<dyn StreamProvider>> = vec![Arc::new(
+        Guarded::new(ytm).with_skips(skips.cloned()).with_budget(youtube_budget.clone()).with_mirrors(mirrors.cloned()),
+    )];
     // Bandcamp is native; yt-dlp answers the pages it can't read.
     match Bandcamp::new(bandcamp::DEFAULT_BASE, Some(x.clone())) {
         Ok(b) => out.push(Arc::new(Guarded::new(b))),
@@ -297,6 +291,7 @@ pub fn providers(
             .with_budget(youtube_budget.clone())
             .with_mirrors(mirrors.cloned()),
     ));
+    out.push(Arc::new(Guarded::new(soundcloud::new(x.clone()))));
     out
 }
 
@@ -641,9 +636,6 @@ pub fn background(
 const ENTRY_BUDGET: u32 = 12;
 /// Long: 40 in two minutes, every hour of the day, is how a bot asks.
 const ENTRY_PAUSE: Duration = Duration::from_secs(4 * 60);
-/// Songs on uploads are asked for faster: one search of one service each, and each may be the wrong song.
-const UPLOADS_BUDGET: u32 = 60;
-const UPLOADS_PAUSE: Duration = Duration::from_secs(30);
 const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
 const ENTRY_RETRY_MS: i64 = 60 * 24 * 3600 * 1000;
 /// The same for a song whose look-up broke off: that was no answer.
@@ -694,6 +686,8 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         let (scrobbles, discover, art, key) = (scrobbles.clone(), discover.clone(), art.clone(), key.clone());
         let judged = judged.clone();
         async move {
+            let now = chorus_services::scrobble::now();
+            let with = Finder { discover: &discover, key: &key, art: &art, now };
             // Once a start: a new version may judge the old guesses and links otherwise. What is let go is looked
             // up with the rest, a few an hour.
             if !judged.load(Ordering::Relaxed) {
@@ -701,14 +695,12 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
                 if links > 0 {
                     info!(links, "listens let go of a song that wasn't the one heard");
                 }
-                let gone = scrobbles.judge_guesses_again(&discover).await?;
+                let changed = scrobbles.judge_guesses_again(with).await?;
                 judged.store(true, Ordering::Relaxed);
-                if gone > 0 {
-                    info!(gone, "best guesses that couldn't be the song went");
+                if changed > 0 {
+                    info!(changed, "best guesses that couldn't be the song went, or changed to a better row");
                 }
             }
-            let now = chorus_services::scrobble::now();
-            let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = retry_before(now);
             let done = scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await?;
             if done.tried > 0 {
@@ -723,16 +715,11 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
 /// Give songs that play from somebody's upload the artist's own stream, at the pace of
 /// [`looking_up_playlist_songs`].
 pub fn replacing_uploads(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
-    let tried = Arc::new(tokio::sync::Mutex::new(Vec::new()));
     Job::new("songs on uploads", ENTRIES_EVERY, move || {
-        let (store, discover, art, key, tried) =
-            (store.clone(), discover.clone(), art.clone(), key.clone(), tried.clone());
+        let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
         budget::asked_by(Who::Itself, async move {
             let with = Finder { discover: &discover, key: &key, art: &art, now: chorus_services::scrobble::now() };
-            let mut tried = tried.lock().await;
-            let done =
-                chorus_services::official::replace_uploads(&store, with, &mut tried, UPLOADS_BUDGET, UPLOADS_PAUSE)
-                    .await?;
+            let done = chorus_services::official::replace_uploads(&store, with, ENTRY_BUDGET, ENTRY_PAUSE).await?;
             if done.tried > 0 {
                 info!(tried = done.tried, found = done.found, more = done.more, "songs on uploads looked up");
             }

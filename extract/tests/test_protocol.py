@@ -123,6 +123,13 @@ class Items(unittest.TestCase):
         self.assertIsNone(items.soundcloud_track({**row, "publisher_metadata": {"isrc": ""}})["isrc"])
         # The uploader stands in when the label says nothing.
         self.assertEqual(items.soundcloud_track({**row, "publisher_metadata": None})["artists"][0]["name"], "uploader")
+        # An account is told only when SoundCloud verified it and it is called as the artist.
+        for user, account in (
+            ({"username": "Kai Moreno", "id": 7, "verified": True}, "7"),
+            ({"username": "Kai Moreno", "id": 7, "verified": False}, None),
+            ({"username": "A Label", "id": 7, "verified": True}, None),
+        ):
+            self.assertEqual(items.soundcloud_track({**row, "user": user})["artists"][0]["id"], account)
         drm = {"format": {"protocol": "ctr-encrypted-hls"}}
         for unplayable in (
             {**row, "policy": "SNIP"},

@@ -132,7 +132,7 @@ impl Scrobbles {
                 // The place it got may be another version's than its row says, or an old one's.
                 if is_another_song(&self.store, text, known.as_ref(), recording).await? {
                     let hits = vec![*hit];
-                    self.guess(user, key, &hits, wanted, with).await?;
+                    self.guess(user, key, &hits, (&readings, &names), with).await?;
                     self.note(user, key, StreamLookup::Unsure).await?;
                     return Ok(FoundEntry::Unsure { hits, partly: false });
                 }
@@ -149,7 +149,7 @@ impl Scrobbles {
             Identified::NotFound(why) => FoundEntry::NotFound(why),
         };
         if let FoundEntry::Unsure { hits, .. } = &found {
-            self.guess(user, key, hits, wanted, with).await?;
+            self.guess(user, key, hits, (&readings, &names), with).await?;
         }
         let outcome = match found {
             // Nobody answered: not an answer, so nothing is remembered.
@@ -168,10 +168,10 @@ impl Scrobbles {
         user: UserId,
         key: &MessyKey,
         hits: &[RemoteHit],
-        wanted: Wished<'_>,
+        (asked, names): (&[EntryHints], &Aliases),
         with: Finder<'_>,
     ) -> Result<()> {
-        if let Some(guess) = best_guess(&self.store, with, hits, wanted).await? {
+        if let Some(guess) = best_guess(&self.store, with, hits, asked, names).await? {
             let mut tx = self.store.write().await?;
             tx.keep_text_guess(user, key, &guess).await?;
             tx.commit().await?;

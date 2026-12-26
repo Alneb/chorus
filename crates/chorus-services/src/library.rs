@@ -29,7 +29,7 @@ use crate::discover::hits::open_hit;
 use crate::discover::{Ahead, Discover};
 use crate::error::{Result, ServiceError};
 use crate::playback::{self, LookUp, Media, Planned, PlaybackError, Playing, StreamWish};
-use crate::services::{Services, area, pass};
+use crate::services::{Services, area, pass, write};
 use crate::song_file::SongFile;
 use crate::transcode::Transcoder;
 
@@ -111,6 +111,7 @@ impl Library<'_> {
         looks_up: bool,
     ) -> Result<Materialised> {
         let done = discover.materialise(self.store, key, hit, now, None).await?;
+        write(self.store, async |tx| tx.play_again(done.copy).await).await?;
         prepare(discover, open_hit(key, hit, now)?.stream, looks_up);
         Ok(done)
     }

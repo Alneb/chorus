@@ -153,7 +153,8 @@ pub struct RemoteHit {
     /// How often YouTube Music says it was played: a weak popularity prior for ranking.
     pub plays: Option<u64>,
     /// The page of each of `artists` at YouTube Music, for a song whose artists all have one; else empty. A page's id is
-    /// the same whatever language its name is told in.
+    /// the same whatever language its name is told in. For an upload at SoundCloud: the account, when it is proven the
+    /// artist's.
     pub pages: Vec<String>,
 }
 
@@ -439,10 +440,11 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         isrc: item.isrc.as_deref().and_then(|i| Isrc::parse(i).ok()),
         album_type: item.album_type.clone(),
         plays: item.plays,
-        pages: if provider == ProviderId::YtMusic && item.kind == RemoteKind::Song {
-            pages_of(item)
-        } else {
-            Vec::new()
+        pages: match (provider, item.kind) {
+            (ProviderId::YtMusic, RemoteKind::Song) => pages_of(item),
+            // Told only of an account SoundCloud verified as the artist's.
+            (ProviderId::SoundCloud, RemoteKind::Upload) => item.artists.iter().filter_map(|a| a.id.clone()).collect(),
+            _ => Vec::new(),
         },
     })
 }
