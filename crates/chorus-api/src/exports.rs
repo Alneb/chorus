@@ -114,11 +114,12 @@ pub async fn bring(
     if at >= kept.len() {
         return Err(ApiError::NotFound("playlist in that export"));
     }
-    // It goes on without the client: a long one takes a while, and half a playlist helps nobody.
+    // It goes on without the client: a long one takes a while, and half a playlist helps nobody. What plays is the
+    // caller's to say: a song only another library has a file of needs its stream.
     let work = {
         let state = state.clone();
         async move { state.svc().playlists().bring(user, &kept[at]).await }
     };
-    let made = tokio::spawn(work).await.map_err(|_| ApiError::Internal)?.map_err(sync_err)?;
+    let made = tokio::spawn(chorus_services::pass_on(work)).await.map_err(|_| ApiError::Internal)?.map_err(sync_err)?;
     Ok((StatusCode::CREATED, Json(playlist_dto(&state, &auth.principal, made).await?)))
 }
