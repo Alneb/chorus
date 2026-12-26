@@ -180,26 +180,18 @@ fn shown_as(one: &OneAlbum) -> Option<String> {
 /// How two artists belong together, read from this one to the other (`outgoing`) and back (the web's `ties.ts`).
 const fn tie(kind: ArtistRelationKind, outgoing: bool) -> &'static str {
     use ArtistRelationKind as Kind;
-    match (kind, outgoing) {
-        (Kind::MemberOf, true) => "Member of",
-        (Kind::MemberOf, false) => "Members",
-        (Kind::SubgroupOf, true) => "Part of",
-        (Kind::SubgroupOf, false) => "Smaller groups",
-        (Kind::RenamedTo, true) => "Later called",
-        (Kind::RenamedTo, false) => "Formerly",
-        (Kind::FounderOf, true) => "Founded",
-        (Kind::FounderOf, false) => "Founded by",
-        (Kind::SupportingMusicianOf, true) => "Plays with",
-        (Kind::SupportingMusicianOf, false) => "Supporting musicians",
-        (Kind::TributeTo, true) => "Tribute to",
-        (Kind::TributeTo, false) => "Tributes",
-        (Kind::Collaboration, true) => "Collaboration of",
-        (Kind::Collaboration, false) => "Collaborations",
-        (Kind::IsPerson, true) => "Is",
-        (Kind::IsPerson, false) => "Also known as",
-        (Kind::SpinOff, true) => "Spun off from",
-        (Kind::SpinOff, false) => "Spin-offs",
-    }
+    let (to, back) = match kind {
+        Kind::MemberOf => ("Member of", "Members"),
+        Kind::SubgroupOf => ("Part of", "Smaller groups"),
+        Kind::RenamedTo => ("Later called", "Formerly"),
+        Kind::FounderOf => ("Founded", "Founded by"),
+        Kind::SupportingMusicianOf => ("Plays with", "Supporting musicians"),
+        Kind::TributeTo => ("Tribute to", "Tributes"),
+        Kind::Collaboration => ("Collaboration of", "Collaborations"),
+        Kind::IsPerson => ("Is", "Also known as"),
+        Kind::SpinOff => ("Spun off from", "Spin-offs"),
+    };
+    if outgoing { to } else { back }
 }
 
 /// Who an artist belongs with. What the library was told of them (`relations`) comes before MusicBrainz's word.
