@@ -512,15 +512,6 @@ mod tests {
         let counts = store.album_play_counts(&store.play_counts(user).await.unwrap()).await.unwrap();
         assert_eq!(counts.get(&albums[0].item.id.raw()), Some(&(3, albums[0].last)), "added up from its songs");
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
-
-    use super::*;
-    use crate::testutil::{add_file, file, scrobbler, store};
 
     /// The things played last are read from the newest listens, and say what all of them say.
     #[tokio::test]

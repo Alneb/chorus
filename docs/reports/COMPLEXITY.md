@@ -7,16 +7,16 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/reports/DEBT.md); long functions (lines) are a separate metric there.
 
-**11948 functions; 45 over 15.**
+**11951 functions; 43 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 10330 |
-| 6–10 | 1202 |
-| 11–15 | 371 |
-| 16–25 | 33 |
+| 1–5 | 10333 |
+| 6–10 | 1203 |
+| 11–15 | 372 |
+| 16–25 | 31 |
 | 26–50 | 8 |
 | 51–… | 4 |
 
@@ -46,7 +46,6 @@ that nests decisions is the real target.
 | 21 | `m3u8::read` | `crates/chorus-services/src/playlist_files/m3u8.rs:133` | 47 |
 | 21 | `rawtags::id3v2` | `crates/chorus-services/src/rawtags.rs:421` | 46 |
 | 20 | `journal::kind_phrase` | `crates/chorus-client-core/src/journal.rs:218` | 23 |
-| 20 | `StreamScore::pick` | `crates/chorus-domain/src/stream_match/mod.rs:200` | 18 |
 | 20 | `Scanner::object` | `crates/chorus-providers/src/import/json_stream.rs:240` | 56 |
 | 20 | `Key::label` | `crates/chorus-tui/src/action.rs:424` | 31 |
 | 20 | `App::change_setting` | `crates/chorus-tui/src/app/settings.rs:61` | 58 |
@@ -69,6 +68,5 @@ that nests decisions is the real target.
 | 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:185` | 56 |
 | 16 | `Queue::validate` | `crates/chorus-domain/src/queue.rs:870` | 36 |
 | 16 | `synth::plan` | `crates/chorus-perf/src/synth.rs:127` | 85 |
-| 16 | `stream::hit_from_item` | `crates/chorus-providers/src/stream/mod.rs:401` | 50 |
 | 16 | `Edit::place` | `crates/chorus-store/src/edit.rs:172` | 80 |
 | 16 | `queue::plan` | `crates/chorus-subsonic/src/queue.rs:38` | 29 |
