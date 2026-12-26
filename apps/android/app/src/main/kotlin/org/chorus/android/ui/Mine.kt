@@ -100,13 +100,20 @@ private fun Accounts(all: Scrobblers, change: (suspend () -> Scrobblers?) -> Uni
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
-  val core = LocalModel.current.core
+  val model = LocalModel.current
+  val core = model.core
   val menus = LocalMenus.current
   Toggle(a.name, a.note, a.on) { on -> change { core.switchScrobbler(a.id, on) } }
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (a.note != "") Quiet("Send now") { change { core.retryScrobbler(a.id) } }
+    if (a.takesPast) Quiet("Send all my listens") {
+      menus.ask(Question.Sure("Send all your listens?", "Every listen in your history is sent to ${a.name}, the newest first. What you play meanwhile still goes at once. ListenBrainz keeps only one of two listens that are the same.", "Send them") {
+        change { core.sendAllListens(a.id).also { model.said.value = it.says }.scrobblers }
+      })
+    }
     Quiet("Remove") {
       menus.ask(Question.Sure("Remove ${a.name}?", "What still waits for it is not sent. What it has stays there.", "Remove") { change { core.removeScrobbler(a.id) } })
     }

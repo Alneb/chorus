@@ -49,7 +49,9 @@ if [[ "$only" == all || "$only" == docs ]]; then
     'python3 "$here/normal.py" --self-test; python3 "$here/normal.py" --check'
   check "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)" \
     'python3 "$here/test_metadata_report.py" -q'
-  check "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json (docs/reports/DEBT.md)" \
+  check "the map of music: its update, on made-up data" \
+    'python3 -m unittest docs/scripts/test_music_map.py'
+  check "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json" \
     'python3 "$here/cohesion.py" --self-test; python3 "$here/debt.py" --check'
   check "queries: none reads a growing table whole or sorts it in memory, but those listed (docs/reports/query-plans.json)" \
     'python3 "$here/queryplan.py" --self-test; python3 "$here/queryplan.py" --check'

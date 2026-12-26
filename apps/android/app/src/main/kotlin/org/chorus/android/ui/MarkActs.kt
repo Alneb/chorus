@@ -21,17 +21,6 @@ fun Model.hate(song: Song) = attempt {
   }
 }
 
-/** Ask what an artist plays, and keep the answer: what a radio near it goes by. */
-fun Model.changeGenres(artist: String, name: String, menus: MenuHost) = attempt {
-  val now = core.artistGenres(artist).joinToString("; ")
-  menus.ask(Question.Name("Genres of $name", "Save", now, "The main one first; empty: what the sources say", empty = true) { typed ->
-    attempt {
-      core.changeGenres(artist, typed.split(";").map { it.trim() }.filter { it != "" })
-      said.value = "The genres of $name are changed."
-    }
-  })
-}
-
 fun Model.rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
 
 fun Model.star(place: Place, on: Boolean) = attempt { core.star(place, on) }

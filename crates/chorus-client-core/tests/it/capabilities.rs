@@ -99,7 +99,7 @@ fn every_name_in_the_capability_matrix_exists_and_every_missing_layer_is_a_regis
     let tui_actions = read("crates/chorus-tui/src/action.rs");
     let tui_app = read("crates/chorus-tui/src/app.rs");
     let subsonic = read("crates/chorus-subsonic/src/lib.rs");
-    let gaps = read("docs/GAPS.md");
+    let gaps = read("docs/GAPS.md") + &read("docs/GAPS-CLOSED.md");
 
     let mut wrong = Vec::new();
     for r in &rows {

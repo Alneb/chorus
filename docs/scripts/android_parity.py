@@ -24,6 +24,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from gaps import registry_lines
+
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs" / "reports" / "ANDROID-PARITY.md"
 TABLE = "## 10. Parity with the web"
@@ -85,8 +87,7 @@ def defined() -> set[str]:
 
 
 def registered() -> set[str]:
-    lines = (ROOT / "docs/GAPS.md").read_text().splitlines()
-    return {m.group(1) for line in lines if (m := re.match(r"\|\s*(G-\d+)\s*\|", line))}
+    return {m.group(1) for _, _, line in registry_lines() if (m := re.match(r"\|\s*(G-\d+)\s*\|", line))}
 
 
 def problems(table: list[Row], features: list[str]) -> list[str]:

@@ -15,6 +15,10 @@ use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
+/// The past goes to an account so many listens at a time (`ListenBrainz` takes no more in one request), this far apart.
+const PAST_BATCH: i64 = 1_000;
+const PAST_EVERY_MS: i64 = 20_000;
+
 fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
     StoreError::Corrupt { table: "scrobble_account", column, value: value.into() }
 }
@@ -378,36 +382,58 @@ impl WriteTx {
         self.release_held(account).await?;
         if let Some(since) = new.backfill_since {
             let home = (*new.base_url == new.protocol.default_url()).then_some(new.protocol);
-            self.backfill(account, new.user, since, home).await?;
+            self.backfill((account, new.user), since, home, i64::MAX).await?;
         }
         Ok((account, generation(r.g)?))
     }
 
-    /// Queue `user`'s listens since `since` for `account` (those it hasn't got already). When the
-    /// account is at `home`'s own service, listens imported from that service are left out: they
-    /// came from there (the two protocols' names are also their home services' import sources).
+    /// Queue `user`'s listens since `since` for `account` (those it hasn't got and doesn't wait for already), the
+    /// newest first, at most `limit`. When the account is at `home`'s own service, listens imported from that service
+    /// are left out: they came from there (the two protocols' names are also their home services' import sources).
+    /// They are due a batch at a time: all at once they'd go before what is played now, and every pass would sort
+    /// them all while nobody else can write (4.6 s for 106,000 listens).
     async fn backfill(
         &mut self,
-        account: ScrobbleAccountId,
-        user: UserId,
+        (account, user): (ScrobbleAccountId, UserId),
         since: UnixMs,
         home: Option<Sink>,
+        limit: i64,
     ) -> Result<u64> {
-        let (a, u, t, now, from_home) = (account.raw(), user.raw(), since.0, self.now().0, home.map(Sink::as_str));
-        let done = sqlx::query!(
-            r#"INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)
-               SELECT l.id, ?1, 'pending', 0, ?4, ?4 FROM listen l
-               WHERE l.user_id = ?2 AND l.listened_at >= ?3 AND l.import_source IS NOT ?5
-                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = ?1)"#,
-            a,
-            u,
-            t,
-            now,
-            from_home
+        let done = sqlx::query(
+            "INSERT INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)
+             SELECT id, ?1, 'pending', 0,
+                    max(?4, ifnull((SELECT max(o.next_at) + ?8 FROM outbox o WHERE o.account_id = ?1
+                                      AND o.state = 'pending' AND o.attempts = 0), 0))
+                      + ((row_number() OVER (ORDER BY listened_at DESC, id DESC) - 1) / ?7) * ?8, ?4
+             FROM (SELECT l.id, l.listened_at FROM listen l
+                   WHERE l.user_id = ?2 AND l.listened_at >= ?3 AND l.import_source IS NOT ?5
+                     AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = ?1)
+                     AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.listen_id = l.id AND o.account_id = ?1)
+                   ORDER BY l.listened_at DESC, l.id DESC LIMIT ?6)",
         )
+        .bind(account.raw())
+        .bind(user.raw())
+        .bind(since.0)
+        .bind(self.now().0)
+        .bind(home.map(Sink::as_str))
+        .bind(limit)
+        .bind(PAST_BATCH)
+        .bind(PAST_EVERY_MS)
         .execute(self.conn())
         .await?;
         Ok(done.rows_affected())
+    }
+
+    /// Queue up to `limit` listens of its owner's whole past for `account`, those that came from its service too: an
+    /// account that is empty has none of them, and `ListenBrainz` keeps one of two that are the same. 0: all of
+    /// them wait or are there.
+    pub async fn queue_past(&mut self, account: ScrobbleAccountId, limit: u32) -> Result<u64> {
+        let user: Option<i64> = sqlx::query_scalar("SELECT user_id FROM scrobble_account WHERE id = ?")
+            .bind(account.raw())
+            .fetch_optional(self.conn())
+            .await?;
+        let user = Id::from_raw(user.ok_or(StoreError::NotFound("scrobble account"))?);
+        self.backfill((account, user), UnixMs(i64::MIN), None, i64::from(limit)).await
     }
 
     /// Record how the account fared, if `generation` is still the current one (returns whether
@@ -581,16 +607,15 @@ impl WriteTx {
         Ok(done.rows_affected() > 0)
     }
 
-    /// "Try now": every pending delivery of the account is due at once, and held ones are
-    /// released. Returns how many deliveries were touched.
+    /// "Try now": every delivery that failed for now is due at once, and held ones are released. The past that is sent
+    /// a batch at a time ([`Self::queue_past`]) keeps its turns. Returns how many deliveries were touched.
     pub async fn retry_sink_now(&mut self, account: ScrobbleAccountId) -> Result<u64> {
-        let (a, now) = (account.raw(), self.now().0);
-        let done = sqlx::query!(
-            r#"UPDATE outbox SET next_at = ?1, updated_at = ?1
-               WHERE account_id = ?2 AND state = 'pending' AND next_at > ?1"#,
-            now,
-            a
+        let done = sqlx::query(
+            "UPDATE outbox SET next_at = ?1, updated_at = ?1
+             WHERE account_id = ?2 AND state = 'pending' AND next_at > ?1 AND (attempts > 0 OR last_error IS NOT NULL)",
         )
+        .bind(self.now().0)
+        .bind(account.raw())
         .execute(self.conn())
         .await?;
         Ok(done.rows_affected() + self.retry_jobs_now(account).await? + self.release_held(account).await?)
@@ -791,6 +816,42 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(store.account_outbox_counts(lb).await.unwrap(), [(DeliveryState::Pending, 1)]);
         assert_eq!(store.account_outbox_counts(koito).await.unwrap(), []);
+    }
+
+    /// The whole past goes to an account that is connected already: in portions, the newest first, once each, a batch
+    /// at a time, with what came from its own service, and "try now" doesn't make all of it due.
+    #[tokio::test]
+    async fn the_whole_past_is_queued_in_turns() {
+        let (store, _dir) = store().await;
+        let u = user(&store).await;
+        let mut tx = store.write().await.unwrap();
+        for at in 1..=2_500 {
+            let text = ListenText::new("Burial", &format!("t{at}"), None).unwrap();
+            let origin = ListenOrigin::Imported { source: ImportSource::ListenBrainz };
+            let l = NewListen { user: u, at: UnixMs(at * 1_000), text, origin, recording: None };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        let account = test_support::add_account(&mut tx, u, Sink::ListenBrainz).await;
+        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 1_500);
+        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 1_000);
+        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 0, "each of them once");
+        let turns: Vec<(i64, i64, i64)> = sqlx::query_as(
+            "SELECT o.next_at - (SELECT min(next_at) FROM outbox), count(*), max(l.listened_at)
+             FROM outbox o JOIN listen l ON l.id = o.listen_id GROUP BY o.next_at ORDER BY o.next_at",
+        )
+        .fetch_all(tx.conn())
+        .await
+        .unwrap();
+        let step = PAST_EVERY_MS;
+        assert_eq!(
+            turns,
+            [(0, 1_000, 2_500_000), (step, 500, 1_500_000), (2 * step, 1_000, 1_000_000)],
+            "what is queued later waits for what was queued before"
+        );
+        assert_eq!(tx.retry_sink_now(account).await.unwrap(), 0);
+        let now = tx.now();
+        assert_eq!(tx.claim_due(Sink::ListenBrainz, now, 5_000, 1).await.unwrap().len(), 1_000);
+        tx.commit().await.unwrap();
     }
 
     /// Backfill queues past listens from a date on, but never sends a listen back to the

@@ -4466,6 +4466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sinks/{account}/past": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes
+         *     first. Not to Last.fm, which refuses listens older than two weeks.
+         */
+        post: operations["sink_send_past"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sinks/{account}/retry": {
         parameters: {
             query?: never;
@@ -8537,6 +8557,19 @@ export interface components {
             /** @description In the order they played. */
             tracks: components["schemas"]["TrackUid"][];
         };
+        /** @description The whole past, on its way to an account that was connected before. */
+        PastSent: {
+            /**
+             * Format: int64
+             * @description About as many minutes until the last of them is sent.
+             */
+            minutes: number;
+            /**
+             * Format: int64
+             * @description Listens that wait to be sent now and didn't before. 0: all of them wait or are there.
+             */
+            queued: number;
+        };
         /** @description Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`. */
         PathRuleSet: {
             name: string;
@@ -11867,6 +11900,7 @@ export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
 export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
+export type SchemaPastSent = components['schemas']['PastSent'];
 export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -24005,6 +24039,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SinkDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such account of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_send_past: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: components["schemas"]["ScrobbleAccountUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastSent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             401: {

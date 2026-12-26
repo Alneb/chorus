@@ -3,6 +3,9 @@
 //! for a member (`accounts.rs`, `listenbrainz.rs`).
 
 use axum::http::StatusCode;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+use chorus_domain::time::UnixMs;
 use serde_json::{Value, json};
 
 use crate::common::json_of;
@@ -122,6 +125,42 @@ async fn a_guest_has_a_day_like_anybody() {
     w.ok(&w.guest, "PUT", &format!("{list}/members"), Some(json!({"user": "owner", "role": "viewer"}))).await;
     let shown = w.ok(&w.owner, "GET", &list, None).await;
     assert_eq!(shown["entries"][0]["track"]["title"], "Karma Police", "a guest shares too: {shown}");
+}
+
+/// Their history is theirs to correct: a listen is said to be a song they found, or none, and it can be taken back, also
+/// where chorus had taken it for a song that is only in the owner's library.
+#[tokio::test]
+async fn a_guest_says_which_song_a_listen_was() {
+    let w = world().await;
+    chorus_auth::register_device(&w.store, w.guest_id, "pano", DeviceKind::Scrobbler).await.unwrap();
+    let client = w.store.devices().await.unwrap().into_iter().find(|d| d.name == "pano").unwrap().id;
+    let heard = NewListen {
+        user: w.guest_id,
+        at: UnixMs(1_700_000_000_000),
+        text: ListenText::new("Burial", "Ghost Hardware", None).unwrap(),
+        origin: ListenOrigin::External { client },
+        recording: None,
+    };
+    let taken_for = chorus_services::scrobble::resolve::find(&w.store, &heard.text).await.unwrap();
+    assert!(taken_for.is_some(), "the owner has it, or this shows nothing");
+    let mut tx = w.store.write().await.unwrap();
+    tx.insert_listen(&heard, None, taken_for.as_ref()).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let listen = async || w.ok(&w.guest, "GET", "/api/listens", None).await[0].clone();
+    let link = format!("/api/listens/links/{}", id(&listen().await["key"]));
+    let song = w.open(&w.guest, "Karma Police").await;
+    let said = w.ok(&w.guest, "PUT", &link, Some(json!({"recording": song["recording"]}))).await;
+    let now = listen().await;
+    assert_eq!((&now["song"]["kind"], &now["song"]["track"]["id"]), (&json!("sure"), &song["id"]), "{now}");
+    assert_eq!(now["title"], "Ghost Hardware", "it stays as it was heard");
+
+    w.ok(&w.guest, "PUT", &link, Some(json!({"recording": said["before"]}))).await;
+    let back = listen().await;
+    assert!(!back.to_string().contains("Karma Police"), "{back}");
+    assert!(!back.to_string().contains("Untrue"), "nor does it tell of the owner's album: {back}");
+    w.ok(&w.guest, "DELETE", &link, None).await;
+    assert_eq!(listen().await["song"]["kind"], "unknown");
 }
 
 /// The refusals say why, and none asks for a sign-in that wouldn't help.

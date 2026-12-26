@@ -35,6 +35,7 @@ mod browse;
 mod browser_device;
 mod by_mbid;
 mod catalog;
+mod checkpoint;
 mod claim;
 mod composer;
 mod copy_pin;
@@ -384,6 +385,8 @@ pub struct Store {
     /// Read connections kept to one library each ([`narrowed`]), and how those are opened.
     narrowed: Arc<narrowed::Pools>,
     read_only: SqliteConnectOptions,
+    /// How the writer is opened.
+    writing: SqliteConnectOptions,
     /// There is more than one library.
     several: Arc<AtomicBool>,
     /// What people listened to, artist by artist, as last counted.
@@ -420,10 +423,16 @@ impl Store {
             // Not a warning: the Server page lists those, and nobody reading it can do anything here.
             .log_slow_statements(log::LevelFilter::Info, Duration::from_secs(1));
 
+        // The log is brought into the file beside the writer ([`checkpoint`]).
+        let writing = base.clone().pragma("wal_autocheckpoint", checkpoint::AT_MOST.to_string());
         let writer = SqlitePoolOptions::new()
             .max_connections(1)
             .min_connections(1)
-            .connect_with(base.clone().create_if_missing(true).optimize_on_close(true, None))
+            // Kept: made anew every half hour, each time the planner's numbers were read again meanwhile, for up to
+            // 4 s, and whoever saved something waited (measured 2026-12-26).
+            .max_lifetime(None)
+            .idle_timeout(None)
+            .connect_with(writing.clone().create_if_missing(true).optimize_on_close(true, None))
             .await?;
         MIGRATOR.run(&writer).await?;
         title_key::fill(&writer).await?;
@@ -437,6 +446,9 @@ impl Store {
         let reader = SqlitePoolOptions::new()
             .max_connections(readers)
             .min_connections(readers)
+            // Kept, with the pages and statements they know.
+            .max_lifetime(None)
+            .idle_timeout(None)
             .connect_with(read_only.clone())
             .await?;
         let behind =
@@ -459,6 +471,7 @@ impl Store {
             behind,
             narrowed: Arc::default(),
             read_only,
+            writing,
             several,
             heard: Arc::default(),
             signals,

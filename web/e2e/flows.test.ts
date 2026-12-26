@@ -730,6 +730,31 @@ void test("the mark of a download says each step, fills, and turns when the file
     assert.equal(await page.getByText("YouTube Music").count(), 0, "nor does anything say it streams");
   }));
 
+void test("the whole history is sent to a connected ListenBrainz, and it says how much and how long", () =>
+  flow("send all listens", DESK, async (page) => {
+    let waiting: { state: string; count: number }[] = [];
+    const account = { id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c2", protocol: "listenbrainz", base_url: "https://api.listenbrainz.org", user: "owner", account_name: "somebody", enabled: true, state: "active", last_error: null, last_ok_at: null, listens: waiting, jobs: [] };
+    const lastfm = { ...account, id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c3", protocol: "lastfm", base_url: "https://ws.audioscrobbler.com/2.0", account_name: "other" };
+    let asked = 0;
+    await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
+    await page.route(/\/api\/sinks$/, (route) => route.fulfill({ json: { accounts: [{ ...account, listens: waiting }, lastfm], lastfm_available: true } }));
+    await page.route(/\/api\/sinks\/[^/]+\/past$/, (route) => {
+      asked += 1;
+      waiting = [{ state: "pending", count: 106361 }];
+      return route.fulfill({ json: { queued: 106361, minutes: 36 } });
+    });
+    await page.goto("/settings/history");
+    // Last.fm takes nothing older than two weeks: only one of the two accounts offers it.
+    const send = page.getByRole("button", { name: "Send all my listens" });
+    await send.click();
+    assert.equal(await send.count(), 1);
+    assert.equal(asked, 0, "it asks first");
+    await page.getByRole("button", { name: "Send them" }).click();
+    await page.getByText("106,361 listens on the way. It takes about 36 minutes.").waitFor();
+    await page.getByText("106,361 listens waiting").waitFor();
+    assert.equal(asked, 1);
+  }));
+
 void test("what was bought at Bandcamp is marked in the library, and the account is in the settings", () =>
   flow("bandcamp", DESK, async (page) => {
     const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums");

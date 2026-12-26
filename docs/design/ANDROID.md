@@ -208,24 +208,24 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
 | Write a song's words, or correct them, for oneself | web only: long texts are written at a keyboard; the phone shows them |  |  |
 | A year or a month told back, with a picture to share | `recap` |  |  |
-| Choose an artist's picture, and take it back | web only: editing the library stays on the web |  |  |
-| Choose an album's cover, and take it back | web only: editing the library stays on the web |  |  |
-| Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
+| Choose an artist's picture, and take it back | `choose_picture`, `unchoose_picture` |  |  |
+| Choose an album's cover, and take it back | `choose_picture`, `unchoose_picture` |  |  |
+| Where each value came from: every source's claims and the links (sources explorer) | `correcting` (what the sources disagree on, and what it is matched with) |  |  |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
-| "This match is wrong": unlink from a source for good | web only: curating the library stays on the web |  |  |
-| "Use this value": a source's claim becomes the field's manual edit | web only: curating the library stays on the web |  |  |
+| "This match is wrong": unlink from a source for good | `not_this_match`, `take_back_corrections` |  |  |
+| "Use this value": a source's claim becomes the field's manual edit | `use_claim` |  |  |
 | The metadata sources: on/off and what each has said | web only: curating the library stays on the web |  |  |
 | Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
-| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
+| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen`, `listen_is`, `listen_is_not`, `listen_was`, `choosable` |  |  |
 | Recently and most played albums and songs | `home`, `read_heard`, `most_of` |  |  |
 | How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | One's music as a map: artists as places, areas, plays by year, the day's suggestions among them | `taste_map` |  |  |
 | Who took part in an album and its songs, by Discogs' public file | `took_part` |  |  |
-| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
+| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `listen_is`, `listen_is_not`, `listen_was` (one listen, from its menu; guests too); the lists of doubtful ones web only: for a big screen |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Another app's player (what it plays now; pause, next, volume from here; the queue there and back) | `steer_app`, `hand_app`, `take_app` |  |  |
@@ -233,7 +233,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
-| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `pick_song`, `love_playlist` |  |  |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `guess_offers`, `pick_entry`, `love_playlist` |  |  |
 | Keep a playlist at ListenBrainz, and follow one of there | `put_on_listenbrainz`, `take_off_listenbrainz`, `follow_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
@@ -250,23 +250,23 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
 | My scrobble accounts: see them | `scrobblers` |  |  |
 | Alerts (an account needing credentials) | `alerts` |  |  |
-| My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler` |  |  |
+| My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`, `send_all_listens` |  |  |
 | My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out`, `webPage` |  | the server lets only a signed-in browser do the rest: the phone opens its page |
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |
 | Library history and undo | web only: curating the library stays on the web |  |  |
 | Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |
 | Put the files where the naming rules say (rules, preview, move, take back) | web only: curating the library stays on the web |  |  |
-| Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
-| What genres a song or an album has, to correct them | web only: curating the library stays on the web |  |  |
+| Edit the library (artist, album, edition, song, copy; move a track) | `correct` (names, artists of an album, kinds and genres of a song, album or artist; editions, copies and moving tracks stay on the web) |  |  |
+| What genres a song or an album has, to correct them | `correcting` |  |  |
 | Rename a genre, hide it, show it again | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums, artists; genres are only merged) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
-| Library scans (start one, see its progress, end it) | web only: administration stays on the web |  |  |
+| Library scans (start one, see its progress, end it) | `server_now`, `scan` (Settings, Server; for who may correct the library) |  |  |
 | Users (create, admin, curator, guest, disable, delete, bring back, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
 | YouTube cookies for when YouTube refuses the server: upload, remove (admin) | web only: administration stays on the web |  |  |
-| The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
+| The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | `server_now` (what needs looking at, for who manages the server); the rest web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
 | The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
@@ -294,14 +294,14 @@ missing, or "web only" with the reason.
 | Hate this song | the same |  |
 | Copy, Paste songs | web only: for a keyboard; Pick several, then Add to a playlist, does it on the phone |  |
 | Save its files (ZIP), Save its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |
-| Correct it… | web only: curating the library stays on the web; the phone changes an artist's genres |  |
+| Correct it… | `Correct it`, for who may |  |
 | Edit the tags in the files… | web only: curating the library stays on the web |  |
 | Put into another library… | web only: administration stays on the web |  |
 | Tidy up | web only: curating the library stays on the web |  |
 | Hidden genres | web only: curating the library stays on the web |  |
-| Say which song it is… (a listen no song is linked to) | — | Such a listen offers “Find and play this song”. Linking it needs a call in `chorus-client-core`, a search and a question first: about a day |
-| Tidy folders (playlists) | — | One question and the web's `tidying` in Rust: a few hours |
-| “Nothing is written so, this comes close” over a search | — | The server says it already; a word through `chorus-client-core`: an hour |
+| Say which song it is… (a listen no song is linked to) | “Choose the song…” in the listen's menu; one with a song has “It was another song…” |  |
+| Tidy folders (playlists) | the same, under “Folders” |  |
+| “Nothing is written so, this comes close” over a search | the same |  |
 
 ## Limitations
 

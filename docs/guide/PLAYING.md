@@ -68,7 +68,7 @@ this artist**. Everything the radio learned is listed under [History](HISTORY-AN
 with a way to change each.
 
 **If a radio takes an artist for something else**, correct what they play: press the genres under the artist's name, on
-Android **Change genres** in the artist's menu. It counts for everybody on the server.
+Android **Correct it** in the artist's menu. It counts for everybody on the server.
 
 The page of a genre has **Start radio** too, and **Shuffle** for that genre from your library.
 

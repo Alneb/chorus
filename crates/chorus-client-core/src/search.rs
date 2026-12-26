@@ -42,6 +42,8 @@ pub struct Answer {
     pub hits: Vec<Hit>,
     /// Songs with the words in their lyrics, each with the line meant. Only the server knows them.
     pub sung: Vec<(TrackUid, String)>,
+    /// Nothing is written as the words were typed: these come close.
+    pub close: bool,
     pub source: Source,
 }
 
@@ -51,14 +53,14 @@ pub async fn search(client: &Client, library: &Library, query: &str, mode: Mode)
         match tokio::time::timeout(SERVER_WAIT, client.api().search(query, Some(SERVER_LIMIT))).await {
             Ok(Ok(found)) => {
                 let hits = with_playlists(library, query, server_hits(library, &found));
-                return Ok(Answer { hits, sung: sung(library, &found), source: Source::Server });
+                return Ok(Answer { hits, sung: sung(library, &found), close: found.guessed, source: Source::Server });
             }
             Ok(Err(e)) => tracing::debug!(error = %e, "server search failed; searching the mirror"),
             Err(_) => tracing::debug!("server search too slow; searching the mirror"),
         }
     }
     let hits = with_playlists(library, query, library.search(client.reads(), query).await?);
-    Ok(Answer { hits, sung: Vec::new(), source: Source::Mirror })
+    Ok(Answer { hits, sung: Vec::new(), close: false, source: Source::Mirror })
 }
 
 /// The playlists the query names, between the albums and the songs. Both answers get them here:

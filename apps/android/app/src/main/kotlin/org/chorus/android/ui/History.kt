@@ -38,6 +38,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.chorus.android.Model
 import org.chorus.android.Past
 import org.chorus.android.note
 import org.chorus.android.said
@@ -45,6 +46,7 @@ import uniffi.chorus.Beside
 import uniffi.chorus.Listen
 import uniffi.chorus.Place
 import uniffi.chorus.PlayedTimes
+import uniffi.chorus.Song
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
@@ -148,6 +150,9 @@ private fun Played() {
     delay(TYPING_MS)
     found = found.under(model.seekPast(words, Past())).also { model.answers.keep(keep, it) }
   }
+  LaunchedEffect(words) {
+    model.saidOf.collect { now -> found = found.copy(listens = found.listens.map(now)).also { if (seeking) model.answers.keep(keep, it) } }
+  }
   val forgotten by model.forgotten.collectAsStateWithLifecycle()
   val shown = if (seeking) found.copy(listens = found.listens.filter { it.id !in forgotten }) else past
   val problem = past.problem
@@ -221,8 +226,8 @@ private fun Listened(listen: Listen) {
     val forget = Choice(Glyph.TRASH, "Delete this listen") {
       menus.ask(Question.Sure("Delete this listen?", "The services it was sent to are asked to delete it too.", "Delete") { model.forget(listen) })
     }
-    if (song != null) menus.song(song, listOf(forget))
-    else menus.open(listen.title, listen.artist, null, listOf(Choice(Glyph.SEARCH, "Find and play this song") { model.play(listen) }, forget))
+    if (song != null) menus.song(song, whichChoices(listen, song, model, menus) + forget)
+    else menus.open(listen.title, listen.artist, null, listOf(Choice(Glyph.SEARCH, "Find and play this song") { model.play(listen) }) + whichChoices(listen, null, model, menus) + forget)
   }
   val row: @Composable (Modifier, () -> Unit, () -> Unit) -> Unit = { mark, tap, hold ->
     Line(
@@ -241,4 +246,16 @@ private fun Listened(listen: Listen) {
   // One without a place here can't be picked: held, it opens its menu.
   if (song == null) row(Modifier, { model.play(listen) }, menu)
   else Picked(Place.Song(song.id)) { mark, tap, hold -> row(mark, tap { model.play(listen) }, hold) }
+}
+
+/** Which song a listen was, for a person to say. */
+private fun whichChoices(listen: Listen, song: Song?, model: Model, menus: MenuHost): List<Choice> {
+  val named = listOf(listen.title, listen.artist).filter { it != "" }
+  return listOfNotNull(
+    song?.takeIf { listen.guess }?.let { Choice(Glyph.CHECK, "This is the right song", note = "It is only the best guess until you say so.") { model.slowly { model.listenIs(listen, it.title, model.core.choosable(it.id)) } } },
+    Choice(Glyph.SONGS, if (song == null) "Choose the song…" else "It was another song…") {
+      menus.ask(Question.Song("You played ${named.joinToString(" by ")}", named.joinToString(" ")) { title, play -> model.listenIs(listen, title, play) })
+    },
+    song?.let { Choice(Glyph.CLOSE, "Not this song", note = "It stays in your history, without a song.") { model.slowly { model.listenIsNot(listen) } } },
+  )
 }

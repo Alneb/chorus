@@ -429,6 +429,7 @@ def about_a_song(p: Phone) -> None:
     p.tap("More about Morning")
     p.scroll_tap("About this song")
     p.see("Copies")
+    p.see("Correct it")
     look(p, "about-song")
     # Who wrote it leads to what else they wrote.
     p.tap("Ada Moor")
@@ -442,9 +443,32 @@ def an_albums_menu(p: Phone) -> None:
     album(p, "First Light")
     p.tap("More about First Light")
     look(p, "album-menu")
+    p.scroll_tap("More…")
     p.scroll_tap("Which files play")
     p.see("As for everything")
     look(p, "copy-rules")
+
+
+@step
+def an_album_is_corrected_and_put_back(p: Phone) -> None:
+    """Who may correct the library changes a name for everybody, and undoes it."""
+    album(p, "Long Road")
+    p.tap("More about Long Road")
+    p.scroll_tap("More…")
+    p.scroll_tap("Correct it")
+    p.see("The Quiet Mile", 30)
+    p.see("Choose a cover")
+    look(p, "correct-album")
+    p.tap("Title")
+    # The name there is stands selected: typing replaces it.
+    p.shell("input text 'Longer%sRoad'")
+    p.tap("Save")
+    p.see("Changed: title")
+    p.tap("Undo")
+    p.gone("Longer Road", 30)
+    p.see("Long Road")
+    p.back()
+    p.see("More about Long Road", 30)
 
 
 @step
@@ -622,6 +646,16 @@ def a_folder(p: Phone) -> None:
     p.tap("Folders")
     p.see("Walks")
     look(p, "playlist-folder")
+    # One an import would have made for nothing.
+    p.tap("New")
+    p.tap("New folder")
+    p.type("Name", "Imports", last=True)
+    p.tap("Make it")
+    p.tap("Tidy folders")
+    p.see("No playlist is lost.")
+    p.tap("Tidy", last=True)
+    p.gone("Imports")
+    p.see("Walks")
     p.tap("Walks")
     p.tap("New")
     p.tap("New playlist")
@@ -641,8 +675,8 @@ def a_folder(p: Phone) -> None:
     p.tap("Which music")
     p.tap("On this phone")
     p.tap("Playlists")
-    # The folder is open as it was left; its name now leads out of it.
-    p.see("Back to where it is")
+    # Another tab was open in between, so it begins at the top again.
+    p.tap("Walks")
     p.tap("Morning walk")
     p.see("More about Signal")
     look(p, "playlist-filled")
@@ -845,6 +879,13 @@ def search(p: Phone) -> None:
     p.see("No albums in your library.")
     p.tap("All")
     look(p, "search")
+    # Mistyped: what comes close is said to be only that.
+    look_for(p, "Lantren")
+    p.see("This comes close.", 20)
+    p.see("Marrow")
+    look(p, "search-close")
+    look_for(p, "Lantern")
+    p.see("Marrow", 20)
     # What a search led to makes it worth offering again.
     # Moving the list by hand sends the keyboard away.
     p.shell("input swipe 540 1200 540 1000 300")
@@ -860,6 +901,23 @@ def search(p: Phone) -> None:
     look(p, "search-lyrics")
 
 
+def which_song_it_was(p: Phone) -> None:
+    """A listen of a song that isn't here is said to be one that is, and taken back."""
+    p.tap("More about Hollow Bell")
+    p.scroll_tap("Choose the song…")
+    p.see("You played Hollow Bell by Wren & Salt")
+    p.tap("Clear")
+    p.type("Find a song", "Harbour")
+    look(p, "history-which-song")
+    p.tap("Marrow")
+    p.see("“Harbour” it is")
+    p.tap("Undo")
+    p.tap("More about Hollow Bell")
+    p.see("Choose the song…")
+    p.back()
+    p.gone("Choose the song…")
+
+
 @step
 def history_and_statistics(p: Phone) -> None:
     p.tap("History", last=True)
@@ -872,6 +930,7 @@ def history_and_statistics(p: Phone) -> None:
     look(p, "history-found")
     p.tap("Clear")
     p.see("Hollow Bell")
+    which_song_it_was(p)
     p.tap("Statistics")
     p.see("Week")
     look(p, "statistics")
@@ -1345,6 +1404,12 @@ def sign_out(p: Phone) -> None:
     p.see("Server address")
 
 
+def no_way_to_the_server(p: Phone) -> None:
+    """Its entry would stand right over “More settings”."""
+    p.reach("More settings")
+    p.gone("What needs looking at")
+
+
 def not_told_of(p: Phone, *names: str) -> None:
     said = [n.says for n in p.settled()]
     if seen := [s for s in said if any(name in s for name in names)]:
@@ -1364,6 +1429,7 @@ def a_guest_hears_what_they_found(p: Phone) -> list[str]:
     look(p, "guest-playlist")
     p.tap("Signal")
     on(p, "Signal", 40)
+    time.sleep(33)  # more than half of its minute, so it is in their history
     p.shell("input keyevent KEYCODE_MEDIA_NEXT")
     on(p, "Drift", 40)
     look(p, "guest-playing")
@@ -1438,6 +1504,21 @@ def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
 
 
 @step
+def the_server_and_a_scan(p: Phone) -> None:
+    home(p)
+    p.tap("Settings")
+    p.scroll_tap("What needs looking at")
+    p.see("New music", 20)
+    look(p, "server")
+    p.tap("Scan now")
+    # It may be over before it was seen to run.
+    p.see("Last scan", 60)
+    p.see("Scan now")
+    p.back()
+    home(p)
+
+
+@step
 def everybody_has_their_own_library(p: Phone) -> None:
     """A guest's is empty, a member has one of their own, and nobody is told of another's. From here on the server has two."""
     url = sys.argv[1]
@@ -1473,9 +1554,32 @@ def everybody_has_their_own_library(p: Phone) -> None:
     # "The Quiet Mile" is what they just played, and stands in the player.
     not_told_of(p, "Harbour Lights", "Marrow", "Tin Orchard")
     look(p, "guest-home")
+    # Which song a listen was is theirs to say, as for everybody.
+    p.tap("History", last=True)
+    p.tap("More about Signal")
+    p.scroll_tap("It was another song…")
+    p.see("You played Signal")
+    p.tap("Clear")
+    p.type("Find a song", "Harbour")
+    time.sleep(4)
+    not_told_of(p, "Harbour Lights", "Second Wind")
+    look(p, "guest-which-song")
+    p.back()
+    if p.find("Which song is it?"):
+        p.back()
+    p.gone("Which song is it?")
+    # Nor may they correct what everybody sees, so the song's page doesn't offer it.
+    p.tap("More about Signal")
+    p.scroll_tap("About this song")
+    p.see("On the album", 30)
+    p.gone("Correct it")
+    look(p, "guest-about-song")
+    p.back()
+    p.tap("Home", last=True)
     p.tap("Settings")
     p.see("Downloads")
     look(p, "guest-settings")
+    no_way_to_the_server(p)
     sign_out(p)
     sign_in(p, url, "ben", "Shuffle everything")
     album(p, "Kites")
@@ -1493,7 +1597,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("More about Paper Sailors")
     p.scroll_tap("More…")
     p.see("Copy link")
-    p.gone("Change genres")
+    p.gone("Correct it")
     look(p, "own-artist-menu")
     p.back()
     p.tap("Search", last=True)
@@ -1501,6 +1605,10 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("Not in your library.", 20)
     not_told_of(p, "Marrow", "Tin Orchard")
     look(p, "own-search")
+    home(p)
+    p.tap("Settings")
+    no_way_to_the_server(p)
+    p.back()
     home(p)
     sign_out(p)
     # With songs played, what is new begins below the screen.

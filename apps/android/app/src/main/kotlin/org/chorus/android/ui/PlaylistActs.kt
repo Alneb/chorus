@@ -103,3 +103,10 @@ fun Model.copyPlaylist(id: String, name: String, made: (String) -> Unit) = slowl
 }
 
 fun Model.lovePlaylist(id: String) = slowly("Loving its songs…") { said.value = core.lovePlaylist(id) }
+
+/** Which song a line of a playlist is; `asked`: what the playlist says of it. */
+fun Model.whichLine(asked: String, words: String, playlist: String, entry: String) =
+  Question.Song(if (asked == "") "" else "The playlist says $asked", words) { title, play ->
+    core.pickEntry(playlist, entry, play)
+    said.value = "“$title” it is"
+  }

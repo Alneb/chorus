@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public Rust functions nothing calls, and those only tests call (docs/reports/UNUSED.md).
+"""Public Rust functions nothing calls, and those only tests call (target/reports/UNUSED.md).
 
 rustc's dead_code lint stops at `pub`: a `pub fn` in a library crate counts as used even when no
 crate in the workspace names it. This finds them by name, conservatively: a function is *used*
@@ -8,7 +8,7 @@ if its name appears anywhere in the workspace's Rust code (string literals inclu
 hides it. It errs toward missing a dead function, never toward flagging a live one.
 
   unused.py            print the report
-  unused.py --write    write docs/reports/UNUSED.md
+  unused.py --write    write target/reports/UNUSED.md
   unused.py --count    print "<unused> <test_only>"
 """
 from __future__ import annotations
@@ -19,9 +19,9 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rustscan import ROOT, Fn, code_only, report_cli, scan_tree  # noqa: E402
+from rustscan import ROOT, Fn, code_only, report_cli, scan_tree, report_path  # noqa: E402
 
-OUT = ROOT / "docs/reports/UNUSED.md"
+OUT = report_path("UNUSED.md")
 WORD = re.compile(r"[A-Za-z_]\w*")
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 # Not a call site anyone writes: entry points and functions the runtime or a macro calls by name.
@@ -93,7 +93,7 @@ def render(unused: list[Fn], test_only: list[Fn]) -> str:
         "",
         "What to do with an entry: delete it, or make it `pub(crate)`/private so rustc watches it; a",
         "test-only function usually belongs under `#[cfg(test)]` or in the test module. The count is",
-        "in the debt ratchet (docs/reports/DEBT.md).",
+        "in the debt ratchet (target/reports/DEBT.md).",
         "",
         f"**{len(unused)} unused, {len(test_only)} test-only.** Unused per crate: "
         + ", ".join(f"{c} {n}" for c, n in sorted(by_crate.items(), key=lambda x: -x[1])) + ".",

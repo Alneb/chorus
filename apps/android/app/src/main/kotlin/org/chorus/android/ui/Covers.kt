@@ -40,11 +40,16 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.chorus.android.ChorusApp
 
+/** Counts how often somebody chose another picture here: what is drawn is asked for again. */
+object Pictures {
+  var turn by mutableIntStateOf(0)
+}
+
 /** A cover as a list names it, at one of the sizes the server makes. */
-data class CoverRef(val name: String, val edge: Int)
+data class CoverRef(val name: String, val edge: Int, val turn: Int)
 
 object CoverKeyer : Keyer<CoverRef> {
-  override fun key(data: CoverRef, options: Options): String = "${data.name}@${data.edge}"
+  override fun key(data: CoverRef, options: Options): String = "${data.name}@${data.edge} ${data.turn}"
 }
 
 /** The core has the file, or gets it and keeps it. */
@@ -97,7 +102,8 @@ private val ASK_AGAIN = listOf(5, 30, 120, 600)
 @Composable
 private fun Picture(name: String, size: Dp) {
   val pixels = with(LocalDensity.current) { size.roundToPx() }
-  val ref = remember(name, pixels) { CoverRef(name, edge(pixels)) }
+  val turn = Pictures.turn
+  val ref = remember(name, pixels, turn) { CoverRef(name, edge(pixels), turn) }
   val away = LocalAway.current
   var tries by remember(ref) { mutableIntStateOf(0) }
   var missing by remember(ref) { mutableStateOf(false) }

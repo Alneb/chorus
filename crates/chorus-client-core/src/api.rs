@@ -160,6 +160,13 @@ impl Api {
         decode(path, &self.checked(req).await?)
     }
 
+    /// A picture as the body.
+    pub(crate) async fn send_picture(&self, path: &str, picture: Vec<u8>) -> Result<(), Failure> {
+        let req = self.asking(Method::PUT, self.at(path)?).timeout(std::time::Duration::from_secs(2 * 60));
+        let req = req.header(reqwest::header::CONTENT_TYPE, "application/octet-stream").body(picture);
+        self.checked(req).await.map(drop)
+    }
+
     /// The answer as it came.
     pub(crate) async fn bytes(&self, method: Method, path: &str) -> Result<Vec<u8>, Failure> {
         self.call::<()>(method, self.at(path)?, None).await

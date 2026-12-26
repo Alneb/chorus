@@ -172,6 +172,7 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
     if (none && !isLink(words)) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
+    if (found.close && !none) item("close") { Soft("Nothing in your library is written “${words.trim()}”. This comes close.") }
     if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
     items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
     items(albums, { "g ${it.id}" }, { "album" }) { a ->

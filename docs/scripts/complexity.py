@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cyclomatic complexity per Rust function (docs/reports/COMPLEXITY.md).
+"""Cyclomatic complexity per Rust function (target/reports/COMPLEXITY.md).
 
 McCabe's number, counted the way lizard counts it (lizard, MIT, is the reference, not a
 dependency; one shared lexer with the other scripts keeps test code and string contents out):
@@ -8,7 +8,7 @@ dependency; one shared lexer with the other scripts keeps test code and string c
 has to follow. Production code only (`#[cfg(test)]` and tests/ excluded), every crate.
 
   complexity.py            print the report
-  complexity.py --write    write docs/reports/COMPLEXITY.md
+  complexity.py --write    write target/reports/COMPLEXITY.md
   complexity.py --count    print how many functions exceed LIMIT
 """
 from __future__ import annotations
@@ -18,9 +18,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rustscan import ROOT, Fn, report_cli, rust_fns, strip_code  # noqa: E402
+from rustscan import ROOT, Fn, report_cli, rust_fns, strip_code, report_path  # noqa: E402
 
-OUT = ROOT / "docs/reports/COMPLEXITY.md"
+OUT = report_path("COMPLEXITY.md")
 LIMIT = 15  # lizard's default warning threshold
 BRANCH = re.compile(r"\b(?:if|while|for|loop)\b|=>|&&|\|\|")
 # `for` in `impl X for Y` / `for<'a>` is no branch; neither is `|| expr` (a closure with no arguments).
@@ -55,7 +55,7 @@ def render(scored: list[tuple[int, Fn]]) -> str:
         "and `&&`/`||`; `?` is not counted (lizard's rules, minus Rust's error propagation). CCN is the",
         "number of independent paths a test suite needs to cover; past 15 (lizard's default) a function",
         "usually mixes decisions that belong in separate functions. The count over the limit is in the",
-        "debt ratchet (docs/reports/DEBT.md); long functions (lines) are a separate metric there.",
+        "debt ratchet (target/reports/DEBT.md); long functions (lines) are a separate metric there.",
         "",
         f"**{len(scored)} functions; {len(over)} over {LIMIT}.**",
         "",

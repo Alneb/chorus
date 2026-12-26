@@ -229,12 +229,6 @@ impl Chorus {
         .await
     }
 
-    /// The same for a song of the library or this phone ([`crate::views::Song::id`]).
-    pub async fn pick_song(self: Arc<Self>, playlist: String, entry: String, song: String) -> Result<(), Trouble> {
-        let play = crate::listed::How::Track(song.parse().map_err(Trouble::of)?).text();
-        self.pick_entry(playlist, entry, play).await
-    }
-
     /// The playlists that were deleted and can come back, the last deleted first; then the imported ones an import
     /// leaves out until they are let back.
     pub async fn deleted_playlists(self: Arc<Self>) -> Result<Vec<Deleted>, Trouble> {

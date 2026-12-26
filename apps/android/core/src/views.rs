@@ -477,6 +477,8 @@ pub struct Found {
     pub songs: Vec<Song>,
     /// Songs with the words in their lyrics; none without the server.
     pub sung: Vec<InLyrics>,
+    /// Nothing is written as the words were typed: these come close.
+    pub close: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

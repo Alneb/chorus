@@ -29,6 +29,22 @@ impl Sinks<'_> {
         Ok(all.into_iter().filter(|s| s.enabled && s.loves_refused_at.is_some()).collect())
     }
 
+    /// Queue every listen its owner has for `account`; how many. In portions: whoever saves something in between
+    /// doesn't wait for a hundred thousand rows.
+    pub async fn queue_past(&self, account: ScrobbleAccountId) -> crate::error::Result<u64> {
+        const PORTION: u32 = 10_000;
+        let mut queued = 0;
+        loop {
+            let mut tx = self.store.write().await?;
+            let some = tx.queue_past(account, PORTION).await?;
+            tx.commit().await?;
+            queued += some;
+            if some < u64::from(PORTION) {
+                return Ok(queued);
+            }
+        }
+    }
+
     pass! {
         fn user_sink_summaries(user: UserId) -> Vec<SinkSummary>;
         /// One of `user`'s accounts (another user's is `None`).

@@ -18,9 +18,10 @@ use chorus_api::router;
 use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportFormat;
+use chorus_domain::listen::{ImportFormat, ImportSource, ListenOrigin, ListenText, NewListen};
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
 use chorus_store::testutil::store;
 use chorus_store::{SessionMethod, Store};
 use chorus_wire::imports::ImportFileReport;
@@ -116,6 +117,21 @@ struct World {
     alice_session: String,
     bob_session: String,
     dir: tempfile::TempDir,
+}
+
+impl World {
+    /// So many listens of theirs from before any account was connected.
+    async fn heard_before(&self, name: &str, listens: i64) {
+        let user = self.store.user_by_name(name).await.unwrap().unwrap().id;
+        let mut tx = self.store.write().await.unwrap();
+        for at in 1..=listens {
+            let text = ListenText::new("Burial", &format!("Song {at}"), None).unwrap();
+            let origin = ListenOrigin::Imported { source: ImportSource::Spotify };
+            let listen = NewListen { user, at: UnixMs(at * 1_000), text, origin, recording: None };
+            tx.insert_listen(&listen, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
 }
 
 async fn session(store: &Store, user: UserId) -> String {
@@ -348,6 +364,7 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials_for(w: World) {
     assert_eq!((status, list["accounts"].as_array().unwrap().len()), (StatusCode::OK, 0));
     assert_eq!(list["lastfm_available"], true);
 
+    w.heard_before("alice", 3).await;
     let put = |token: &str| Some(json!({"token": token}));
     let uri = "/api/sinks/listenbrainz/token";
     assert_eq!(w.call("PUT", uri, &w.alice, put("bad")).await.0, StatusCode::BAD_REQUEST);
@@ -358,6 +375,15 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials_for(w: World) {
         (lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str(), lb["base_url"].as_str()),
         (Some("lb-name"), Some(true), Some("active"), Some("https://api.listenbrainz.org"))
     );
+    // What was heard before goes there when asked for, once; a guest's as well as a member's.
+    let past = format!("/api/sinks/{}/past", lb["id"].as_str().unwrap());
+    let (status, sent) = w.call("POST", &past, &w.alice, None).await;
+    assert_eq!((status, &sent), (StatusCode::OK, &json!({"queued": 3, "minutes": 1})));
+    assert_eq!(w.call("POST", &past, &w.alice, None).await.1["queued"], 0, "each of them once");
+    assert_eq!(w.call("POST", &past, &w.bob, None).await.0, StatusCode::NOT_FOUND);
+    let (_, list) = w.call("GET", "/api/sinks", &w.alice, None).await;
+    assert_eq!(list["accounts"][0]["listens"], json!([{"state": "pending", "count": 3}]));
+
     // The same address again replaces the token; another server is another account.
     let (_, again) = w.call("PUT", uri, &w.alice, put("good")).await;
     assert_eq!(again["id"], lb["id"]);
@@ -387,6 +413,8 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials_for(w: World) {
 
     // Switches, retry and removal, by account; bob has none of it.
     let at = |id: &serde_json::Value, action: &str| format!("/api/sinks/{}{action}", id.as_str().unwrap());
+    let (status, no) = w.call("POST", &at(&lfm["id"], "/past"), &w.alice, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "Last.fm takes nothing old: {no}");
     let (status, off) = w.call("POST", &at(&lfm["id"], "/disable"), &w.alice, None).await;
     assert_eq!((status, off["enabled"].as_bool()), (StatusCode::OK, Some(false)));
     let (status, on) = w.call("POST", &at(&lfm["id"], "/enable"), &w.alice, None).await;
