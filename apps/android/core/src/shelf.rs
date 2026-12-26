@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
-use chorus_client_core::format::artists_of;
 use chorus_client_core::heard::Heard;
 use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
@@ -16,14 +15,15 @@ use chorus_domain::like::Feeling;
 use chorus_domain::queue::ContextRef;
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::stream::ProviderId;
-use chorus_wire::library::{SongArtistDto, TrackDto};
+use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
 use crate::browse::{Browsed, Sorting};
 use crate::groups::decade;
 use crate::orders::Orders;
-use crate::views::{Album, Artist, Credited, Own, Place, Playlist, Song, Taker, Weight, Where};
+use crate::views::{Album, Artist, Own, Place, Playlist, Song, Taker, Weight, Where};
 
+mod credited;
 mod pages;
 mod pins;
 
@@ -164,32 +164,6 @@ impl Shelf {
             });
         }
         self.strangers.get(&id).map(|t| self.stranger(t))
-    }
-
-    /// Everybody credited on a song, the main artist first.
-    pub fn credited(&self, id: TrackUid) -> Vec<Credited> {
-        let by = match self.library.track(id) {
-            Some(t) => t.by.clone(),
-            None => self.strangers.get(&id).map(artists_of).unwrap_or_default(),
-        };
-        let one = |(i, a): (usize, SongArtistDto)| Credited {
-            away: self.marks.is_away(a.id),
-            main: i == 0,
-            id: a.id.to_string(),
-            name: a.name,
-        };
-        by.into_iter().enumerate().map(one).collect()
-    }
-
-    /// The person keeps this song out of what plays by itself: it, its album or its main artist.
-    pub fn kept_out(&self, id: TrackUid) -> bool {
-        let Some(t) = self.library.track(id) else { return false };
-        let on = [
-            Some(TargetRef::Recording(t.recording)),
-            t.album.map(TargetRef::ReleaseGroup),
-            t.by.first().map(|a| TargetRef::Artist(a.id)),
-        ];
-        on.iter().flatten().any(|on| self.marks.hidden.contains(on))
     }
 
     /// A song as the library has it, else by the names the server gave.
@@ -613,10 +587,12 @@ pub mod tests {
     use chorus_domain::id::Uid;
     use chorus_domain::time::UnixMs;
 
+    use chorus_wire::library::SongArtistDto;
+
     use super::*;
     use crate::views::Page;
 
-    fn n<T>(i: u128) -> Uid<T> {
+    pub fn n<T>(i: u128) -> Uid<T> {
         Uid::from_u128(i)
     }
 
@@ -674,23 +650,6 @@ pub mod tests {
         let mut shelf = Shelf::default();
         shelf.put(library);
         shelf
-    }
-
-    #[test]
-    fn everybody_on_a_song_can_be_turned_away_and_the_main_one_takes_it_along() {
-        let mut s = shelf();
-        let mut library = (*s.library).clone();
-        let guest = SongArtistDto { id: n(7), name: "Guest".into() };
-        library.tracks.get_mut(&n(1)).unwrap().by.push(guest);
-        s.put(library);
-        let turned_away = |s: &mut Shelf, artist| {
-            s.marks = Arc::new(Marks { hidden: [TargetRef::Artist(artist)].into(), ..Marks::default() });
-            let all = s.credited(n(1));
-            (all.iter().map(|a| (a.name.clone(), a.main, a.away)).collect::<Vec<_>>(), s.kept_out(n(1)))
-        };
-        let (one, two) = ("Someone".to_owned(), "Guest".to_owned());
-        assert_eq!(turned_away(&mut s, n(1)), (vec![(one.clone(), true, true), (two.clone(), false, false)], true));
-        assert_eq!(turned_away(&mut s, n(7)), (vec![(one, true, false), (two, false, true)], false));
     }
 
     fn by(order: &str) -> Sorting {
