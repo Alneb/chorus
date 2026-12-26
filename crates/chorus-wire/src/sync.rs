@@ -29,6 +29,10 @@ pub struct ChangeDto {
 /// opened by its address shows it.
 pub const KEEPS: &str = "x-chorus-keeps";
 
+/// Names a write, so that one sent again because its answer was lost isn't done a second time: the server then answers
+/// 208 and `{}`. Any text of 16 to 64 letters, digits and hyphens that no other write has.
+pub const WRITE: &str = "x-chorus-write";
+
 /// What changed, as a client sees it: `chorus_domain::change::Change` with library entities
 /// named by their public uuids, and without the user (a client only ever sees its own user's
 /// private changes). The server maps one to the other; the store's log keeps both.

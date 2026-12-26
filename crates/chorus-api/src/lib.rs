@@ -85,7 +85,7 @@ use axum::routing::get;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::scope::{RequiredScope, Scope, presets};
-use chorus_services::model::{DeviceRow, Reached, Says, UserRow};
+use chorus_services::model::{DeviceRow, Once, Reached, Says, UserRow};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
@@ -521,6 +521,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
     let router = router
         .route("/api/openapi.json", spec_route)
         .layer(axum::middleware::from_fn_with_state(state.clone(), in_own_library))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), once))
         .with_state(state);
     // What a batch reads from is this same router, without the means to batch again.
     router.clone().route_layer(axum::Extension(batch::Reads(router))).layer(axum::middleware::from_fn(own_pages_write))
@@ -565,6 +566,25 @@ async fn in_own_library(
         // Nobody: the handler says what is open to them (signing in).
         Err(ApiError::Unauthenticated) => next.run(req).await,
         Err(e) => e.into_response(),
+    }
+}
+
+/// A write that names itself ([`chorus_wire::sync::WRITE`]) is done once: sent again, it is answered as taken.
+async fn once(
+    axum::extract::State(state): axum::extract::State<Arc<ApiState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let uid = req.headers().get(chorus_wire::sync::WRITE).and_then(|v| v.to_str().ok()).filter(|uid| {
+        !req.method().is_safe()
+            && (16..=64).contains(&uid.len())
+            && uid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    let Some(uid) = uid.map(str::to_owned) else { return next.run(req).await };
+    match state.svc().once(&uid, next.run(req), |answer| answer.status().is_success()).await {
+        Ok(Once::Done(answer)) => answer,
+        Ok(Once::Before) => (StatusCode::ALREADY_REPORTED, axum::Json(serde_json::json!({}))).into_response(),
+        Err(e) => service_err(e).into_response(),
     }
 }
 

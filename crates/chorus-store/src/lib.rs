@@ -94,6 +94,7 @@ mod misplaced;
 mod nameless;
 mod namesake;
 mod narrowed;
+mod once;
 mod origin;
 mod own_library;
 mod packed;
@@ -235,6 +236,7 @@ pub use merge::{
     StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
+pub use once::Once;
 pub use own_library::{
     Asker, LibraryChange, LibraryOverview, LibraryRow, current as current_library, over_all, pass_on, within,
 };

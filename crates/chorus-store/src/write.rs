@@ -154,7 +154,11 @@ impl WriteTx {
             .await?;
             last = Some(seq);
         }
+        let named = self.name_write(changes.iter().flatten().any(crate::once::is_a_write)).await?;
         self.tx.commit().await?;
+        if named {
+            crate::once::named();
+        }
         if let Some(seq) = last {
             // Nobody listening is fine (no WebSocket clients yet); the value is kept for new ones.
             self.signals.latest_seq.send_replace(seq);
