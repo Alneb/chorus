@@ -5,11 +5,10 @@
   import { artistSongs, foundArtistInfo, fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
-  import { artistCard, playListed, remembered } from "../lib/found";
+  import { artistCard, bandOf, playListed, remembered } from "../lib/found";
   import { player } from "../lib/player";
-  import { parse, router, type Route } from "../lib/router.svelte";
+  import { parse, router } from "../lib/router.svelte";
   import About from "../lib/ui/About.svelte";
-  import Concerts from "../lib/ui/Concerts.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import FoundCards from "../lib/ui/FoundCards.svelte";
@@ -29,13 +28,6 @@
     if (a.at.startsWith("chorus:") && route.page === "artist") router.instead(route);
     return a;
   }
-
-  /** One who is here has the library’s page. */
-  function page({ at: where, name }: Schemas["CreditedArtistDto"]): Route {
-    const ours = parse(`/artist/${(where ?? "").replace(/^chorus:/, "")}`);
-    return where?.startsWith("chorus:") === true && ours.page === "artist" ? ours : { page: "found", what: "artist", at: where ?? `name:${name}` };
-  }
-  const people = (who: readonly Schemas["CreditedArtistDto"][] | undefined): { name: string; to: Route }[] => (who ?? []).map((p) => ({ name: p.name, to: page(p) }));
 </script>
 
 {#snippet meanwhile()}
@@ -63,12 +55,11 @@
       {/snippet}
     </PageHead>
     {#key a.at}
-      <Popular at={a.at} />
+      <Popular at={a.at} name={a.name} />
       <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
-      <Concerts name={a.name} />
       <FoundCards title="Near artists you have" cards={(a.near ?? []).map((n) => artistCard(n))} row round />
       <!-- Once their page is answered, not remembered: by its albums the server tells them from a namesake. -->
-      <Load extra load={() => fullArtist(at).then((w) => foundArtistInfo(w.at)).catch(() => foundArtistInfo.last(a.at))} last={() => foundArtistInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<Relations groups={[["Members", people(info.members)], ["Member of", people(info.member_of)]]} /><About {info} name={a.name} />{/if}{/snippet}</Load>
+      <Load extra load={() => fullArtist(at).then((w) => foundArtistInfo(w.at)).catch(() => foundArtistInfo.last(a.at))} last={() => foundArtistInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<Relations groups={bandOf(info)} /><About {info} name={a.name} />{/if}{/snippet}</Load>
     {/key}
   {/snippet}
 </Load>

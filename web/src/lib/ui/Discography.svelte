@@ -5,13 +5,14 @@
   import { prefs } from "../prefs.svelte";
   import { href } from "../router.svelte";
   import AlbumCard from "./AlbumCard.svelte";
+  import Kinds from "./Kinds.svelte";
   import FoundOne from "./FoundOne.svelte";
   import OwnedOnly from "./OwnedOnly.svelte";
   import SortBy from "./SortBy.svelte";
   import { sorts } from "./sorting.svelte";
-  /** `name`: the artist's, left out under their own albums. `from`: who told of them, said beside `title`. */
-  interface Props { name: string; albums: readonly Mine[]; elsewhere: readonly Elsewhere[]; title?: string; from?: string }
-  const { name, albums, elsewhere, title = "Discography", from = "" }: Props = $props();
+  /** `name`: the artist's, left out under their own albums. */
+  interface Props { name: string; albums: readonly Mine[]; elsewhere: readonly Elsewhere[] }
+  const { name, albums, elsewhere }: Props = $props();
   const FIRST = 12;
 
   let picked: Shelf = $state(SHELVES[0]);
@@ -26,18 +27,14 @@
 {#if here !== undefined}
   <section>
     <div class="bar">
-      <h2>{title} {#if from !== ""}<small>from {from}</small>{/if}</h2>
+      <h2>Discography</h2>
       <div class="views">
         {#if albums.length > 0}<OwnedOnly />{/if}
         <SortBy view="artist" />
       </div>
     </div>
     {#if shelves.length > 1}
-      <div class="kinds" role="group" aria-label="Kind of album">
-        {#each shelves as x (x.s)}
-          <button type="button" aria-pressed={x.s === here.s} onclick={() => { picked = x.s; whole = false; }}>{x.s} <span class="figures">{x.of.length}</span></button>
-        {/each}
-      </div>
+      <Kinds label="Kind of album" kinds={shelves.map((x) => ({ is: x.s, many: x.of.length }))} picked={here.s} pick={(kind) => { picked = kind; whole = false; }} />
     {/if}
     <div class="grid">
       {#each whole ? here.of : here.of.slice(0, FIRST) as x ("id" in x ? x.id : href(x.to))}{#if "id" in x}<AlbumCard album={x} owned={elsewhere.length > 0 && !only} note={x.artist === name ? String(x.year ?? "") : [x.year, x.artist].filter((y) => y !== null).join(" · ")} />{:else}<FoundOne card={x} />{/if}{/each}
@@ -58,11 +55,6 @@
     gap: 4px 18px;
     padding: 0 var(--side);
   }
-  h2 small {
-    margin-inline-start: 8px;
-    color: var(--ink-soft);
-    font-weight: 450;
-  }
   .views {
     display: flex;
     gap: 18px;
@@ -75,28 +67,6 @@
   }
   .views :global(.quiet:hover) {
     color: var(--ink);
-  }
-  .kinds {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 10px var(--side) 14px;
-    scrollbar-width: none;
-  }
-  .kinds button {
-    flex: none;
-    min-height: 34px;
-    padding: 0 14px;
-    border-radius: 17px;
-    background: var(--hover);
-  }
-  .kinds button[aria-pressed="true"] {
-    background: var(--ink);
-    color: var(--panel);
-  }
-  .kinds span {
-    margin-inline-start: 4px;
-    opacity: 0.65;
   }
   .rest {
     min-height: 44px;

@@ -84,8 +84,9 @@ const forgetters: { kind: Kind; forget: (changed: Changed) => boolean }[] = [];
 
 /** One request per key until `forget(kind)` drops it; a failed one is asked again next time.
     `listing`: the answer lists what exists, so new rows make it stale (see `stale`).
-    `lasting`: a name under which the last answers stay on this device, for `last`. */
-export function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting }: { listing?: boolean; lasting?: string } = {}): Kept<K, T> {
+    `lasting`: a name under which the last answers stay on this device, for `last`.
+    `partly`: an answer that wasn't whole yet: whoever asks again asks anew. */
+export function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting, partly }: { listing?: boolean; lasting?: string; partly?: (value: T) => boolean } = {}): Kept<K, T> {
   const held = new Map<K, Held<T>>();
   forgetters.push({
     kind,
@@ -107,6 +108,7 @@ export function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<
       (value) => {
         h.shows = idsIn(value);
         if (lasting !== undefined) keepLast(`${lasting} ${key}`, value);
+        if (partly?.(value) === true && held.get(key) === h) held.delete(key);
       },
       () => {
         if (held.get(key) === h) held.delete(key);
@@ -258,7 +260,7 @@ export const series = kept("library", async (id: string) => must(await api.GET("
 
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
-export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
+export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist", partly: (a) => !a.complete });
 /** The songs they are named on that stand on other people's albums. */
 export const appearsOn = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/appears-on", { params: { path: { id } } })),

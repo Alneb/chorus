@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { changes } from "../lib/changes.svelte";
-  import { album, appearsOn, artistInfo, artistSongs, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
-  import { artistCard, nearness, playListed } from "../lib/found";
+  import { album, appearsOn, artistInfo, artistSongs, fullArtist, learn, messageOf, profile, relatedArtists } from "../lib/data";
+  import { artistCard, bandOf, nearness, playListed } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
-  import { count, source } from "../lib/format";
+  import { count } from "../lib/format";
   import { player } from "../lib/player";
   import { begun } from "../lib/player/latest";
   import { href, type Route } from "../lib/router.svelte";
@@ -14,7 +13,6 @@
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
-  import Concerts from "../lib/ui/Concerts.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -33,23 +31,32 @@
 
   const of = $derived({ kind: "artist", id } as const);
 
-  /** Their albums that aren't here. Known from the last visit they stand among the library's from the
-   *  start; heard of only now they come in a place of their own, so nothing on screen moves. */
-  let before: Elsewhere[] | undefined = $state.raw();
-  let now: { albums: Elsewhere[]; from: string } | "asking" | { silent: string } = $state.raw("asking");
+  /** Their albums that aren't here, in one list with the library's (owner, 2026-12-26): as they were known at the last
+   *  visit, then as they are told now. */
+  let elsewhere: readonly Elsewhere[] = $state.raw([]);
+  let told: "asking" | "partly" | "whole" | { silent: string } = $state.raw("asking");
+  /** A slow source goes on looking after the page was answered. */
+  const AGAIN_MS = 5000;
   $effect(() => {
     const of = id;
-    before = undefined;
-    now = "asking";
-    void fullArtist.last(`chorus:${of}`).then((w) => { if (w !== undefined && of === id && now === "asking") before = others(w.albums); });
-    fullArtist(`chorus:${of}`).then(
-      (w) => {
-        if (of !== id) return;
-        const albums = others(w.albums);
-        now = albums.length === 0 && w.why !== null && w.why !== undefined ? { silent: unanswered(w.why) } : { albums, from: source(w.list_from) };
-      },
-      (e: unknown) => { if (of === id) now = { silent: messageOf(e) }; },
-    );
+    elsewhere = [];
+    told = "asking";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (again: boolean): void => {
+      fullArtist(`chorus:${of}`).then(
+        (w) => {
+          if (of !== id) return;
+          const albums = others(w.albums);
+          told = albums.length === 0 && w.why !== null && w.why !== undefined ? { silent: unanswered(w.why) } : w.complete ? "whole" : "partly";
+          if (albums.length > 0 || w.complete) elsewhere = albums;
+          if (!w.complete && again) timer = setTimeout(() => { ask(false); }, AGAIN_MS);
+        },
+        (e: unknown) => { if (of === id) told = { silent: messageOf(e) }; },
+      );
+    };
+    void fullArtist.last(`chorus:${of}`).then((w) => { if (w !== undefined && of === id && told === "asking") elsewhere = others(w.albums); });
+    ask(true);
+    return () => { clearTimeout(timer); };
   });
 
   async function play(albums: readonly Mine[], shuffled: boolean): Promise<void> {
@@ -102,27 +109,26 @@
       {#snippet children(info)}{@render head(info?.picture?.url ?? album)}{/snippet}
     </Load>
     {#key id}
-      <Popular at={`chorus:${id}`} source={of} />
-      <!-- One or two songs say nothing about what one plays most. -->
-      <Load extra on={changes.history} load={() => mostOf(id)} last={() => mostOf.last(id)}>
-        {#snippet children(songs)}{#if songs.length > 2}<div class="most"><MostPlayed title="You play most" {songs} under="album" /></div>{/if}{/snippet}
-      </Load>
-      <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
-      {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}
-        {#if now === "asking"}<p class="asking soft" role="status">Looking for their other albums…</p>
-        {:else if "silent" in now}<p class="asking soft">Their other albums can’t be looked up now. {now.silent}</p>
-        {:else if now.albums.length > 0}<Discography name={a.name} albums={[]} elsewhere={now.albums} title={owned.length > 0 ? "Not in your library" : "Discography"} from={now.from} />{/if}
+      <Popular at={`chorus:${id}`} name={a.name} {id} source={of} />
+      <Discography name={a.name} albums={owned} {elsewhere} />
+      {#if !(prefs.ownedOnly && owned.length > 0)}
+        {#if told === "asking" && elsewhere.length === 0}<p class="asking soft" role="status">Looking for their other albums…</p>
+        {:else if told === "partly"}<p class="asking soft">There may be more albums than these.</p>
+        {:else if typeof told === "object"}<p class="asking soft">Their other albums can’t be looked up now. {told.silent}</p>{/if}
       {/if}
       <Load extra load={() => appearsOn(id)} last={() => appearsOn.last(id)}>
         {#snippet children(songs)}{#if songs.length > 0}<div class="most"><MostPlayed title="Also on" songs={songs.map((track) => ({ track }))} under="album" source={of} all /></div>{/if}{/snippet}
       </Load>
-      <Concerts name={a.name} />
     {/key}
-    <Relations groups={related(a)} />
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
       {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist, nearness(r)))} row round />{/snippet}
     </Load>
-    <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} name={a.name} />{/snippet}</Load>
+    <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}
+      <!-- What the library was told of them comes before MusicBrainz's word. -->
+      {@const ours = related(a)}
+      <Relations groups={[...ours, ...bandOf(info).filter(([what]) => !ours.some(([known]) => known === what))]} />
+      <About {info} name={a.name} />
+    {/snippet}</Load>
   {/snippet}
 </Load>
 

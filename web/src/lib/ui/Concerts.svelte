@@ -1,45 +1,23 @@
 <script lang="ts">
-  // The whole concerts of an artist on YouTube, to listen to. Looked for when somebody asks: every search
+  // The whole concerts of an artist on YouTube, to listen to. Shown only when somebody asks for them: every search
   // counts against what YouTube lets the server ask.
   import { concerts } from "../data";
   import ListedSongs from "./ListedSongs.svelte";
   import Load from "./Load.svelte";
   const { name }: { name: string } = $props();
-  let asked = $state(false);
 </script>
 
-<section>
-  <h2>Concerts</h2>
-  {#if asked}
-    <Load load={() => concerts(name)}>
-      {#snippet meanwhile()}<p role="status">Looking on YouTube…</p>{/snippet}
-      {#snippet children(found)}
-        {#if found.songs.length > 0}<ListedSongs tracks={found.songs} cover={undefined} loose />
-        {:else}<p>YouTube has no whole concert of theirs.</p>{/if}
-      {/snippet}
-    </Load>
-  {:else}
-    <button type="button" class="quiet" onclick={() => { asked = true; }}>Look for whole concerts on YouTube</button>
-  {/if}
-</section>
+<Load load={() => concerts(name)}>
+  {#snippet meanwhile()}<p role="status">Looking for whole concerts on YouTube…</p>{/snippet}
+  {#snippet children(found)}
+    {#if found.songs.length > 0}<ListedSongs tracks={found.songs} cover={undefined} loose />
+    {:else}<p>YouTube has no whole concert of theirs.</p>{/if}
+  {/snippet}
+</Load>
 
 <style>
-  section {
-    padding: 8px 0 14px;
-  }
-  h2 {
-    padding: 0 var(--side) 8px;
-  }
   p {
-    padding: 0 var(--side);
+    padding: 8px var(--side) 14px;
     color: var(--ink-soft);
-  }
-  button {
-    margin-inline-start: var(--side);
-  }
-  @media (max-width: 720px) {
-    button {
-      margin-inline-start: 18px;
-    }
   }
 </style>

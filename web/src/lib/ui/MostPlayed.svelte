@@ -7,10 +7,10 @@
   import { player, type Source } from "../player";
   import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
-  /** `under`: what stands under a title. On an artist's page it is the album. `all`: the rest can be shown too.
+  /** `title`: left out where the place says it. `under`: what stands under a title. On an artist's page it is the album. `all`: the rest can be shown too.
    *  `alone`: a song that is picked goes on as a radio around it, else the rest of the list follows. */
-  interface Props { title: string; songs: readonly { track: Schemas["TrackDto"]; plays?: number }[]; under?: "artist" | "album"; source?: Source; all?: boolean; alone?: boolean }
-  const { title, songs, under = "artist", source = { kind: "tracks" }, all = false, alone = false }: Props = $props();
+  interface Props { title?: string; songs: readonly { track: Schemas["TrackDto"]; plays?: number }[]; under?: "artist" | "album"; source?: Source; all?: boolean; alone?: boolean }
+  const { title = "", songs, under = "artist", source = { kind: "tracks" }, all = false, alone = false }: Props = $props();
   const FIRST = 5;
   let more = $state(false);
 
@@ -27,7 +27,7 @@
 </script>
 
 <section>
-  <h2>{title} <button type="button" class="these" onclick={() => { play(); }}>Play these</button></h2>
+  <h2 class:bare={title === ""}>{title} <button type="button" class="these" onclick={() => { play(); }}>Play these</button></h2>
   <ol>
     {#each songs.slice(0, more ? songs.length : FIRST) as { track: t, plays }, i (t.id)}
       <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { pick(i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
@@ -46,6 +46,10 @@
     align-items: baseline;
     justify-content: space-between;
     margin-bottom: 8px;
+  }
+  .bare {
+    justify-content: flex-end;
+    margin-bottom: 0;
   }
   ol {
     margin-inline: -8px;

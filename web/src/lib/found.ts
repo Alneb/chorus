@@ -7,7 +7,7 @@ import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player, type Source } from "./player";
 import { begun } from "./player/latest";
-import type { Route } from "./router.svelte";
+import { parse, type Route } from "./router.svelte";
 import { lost, unanswered } from "./trouble";
 
 export type Listed = Schemas["FullTrackDto"];
@@ -36,11 +36,22 @@ export const artistCard = (a: Schemas["DiscoverArtist"], note = ""): FoundCard =
   cover: a.picture_url,
 });
 
+/** One who is here has the library’s page. */
+function page({ at, name }: Schemas["CreditedArtistDto"]): Route {
+  const ours = parse(`/artist/${(at ?? "").replace(/^chorus:/, "")}`);
+  return at?.startsWith("chorus:") === true && ours.page === "artist" ? ours : { page: "found", what: "artist", at: at ?? `name:${name}` };
+}
+
+/** The members of a band, and the bands of an artist, each with their page. */
+export function bandOf(info: Schemas["InfoDto"]): [string, { name: string; to: Route }[]][] {
+  const people = (who: readonly Schemas["CreditedArtistDto"][] | undefined): { name: string; to: Route }[] => (who ?? []).map((p) => ({ name: p.name, to: page(p) }));
+  const all: [string, { name: string; to: Route }[]][] = [["Members", people(info.members)], ["Member of", people(info.member_of)]];
+  return all.filter(([, who]) => who.length > 0);
+}
+
 /** What a near artist is to the one whose page it is on, where that is plain. */
 export function nearness({ said, through = [] }: Schemas["RelatedArtistDto"]): string {
   const relation = said[0]?.relation;
-  if (relation === "member") return "Member";
-  if (relation === "member_of") return "Their band";
   if (through.length > 0) return `Shares ${through.join(", ")}`;
   return relation === "shared_songs" ? "On the same songs" : "";
 }

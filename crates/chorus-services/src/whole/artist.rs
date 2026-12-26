@@ -421,10 +421,9 @@ fn record_card(r: Record) -> Option<AlbumCard> {
     // A release can't be opened by its own page: only an album can.
     let opens = [RecordKind::Album, RecordKind::ReleaseGroup].contains(&r.reference.kind);
     // A concert or a collection says so before it says that it is an album.
-    let mut says = [ReleaseGroupField::SecondaryType, ReleaseGroupField::PrimaryType]
+    let kind = [ReleaseGroupField::SecondaryType, ReleaseGroupField::PrimaryType]
         .into_iter()
-        .flat_map(|field| r.values(FieldId::ReleaseGroup(field)));
-    let kind = says.next().map(str::to_owned);
+        .find_map(|field| r.values(FieldId::ReleaseGroup(field)).next().map(str::to_owned));
     opens.then(|| AlbumCard {
         kind,
         title: r.facts.title.unwrap_or_default(),
