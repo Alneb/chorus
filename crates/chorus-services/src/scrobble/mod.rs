@@ -21,6 +21,7 @@
 
 pub mod apps;
 mod guesses;
+mod judged;
 pub mod likes;
 pub mod links;
 mod loves_by_id;
@@ -113,6 +114,7 @@ pub struct Scrobbles {
     now_playing_out: Arc<OnceLock<mpsc::Sender<NowPlayingReport>>>,
     reports: Arc<reports::Reports>,
     apps: Arc<apps::Apps>,
+    judged: Arc<judged::Memory>,
     musicbrainz_on: Arc<AtomicBool>,
     musicbrainz_wake: Arc<Notify>,
 }
@@ -126,6 +128,7 @@ impl Scrobbles {
             now_playing_out: Arc::default(),
             reports: Arc::default(),
             apps: Arc::default(),
+            judged: Arc::default(),
             musicbrainz_on: Arc::default(),
             musicbrainz_wake: Arc::default(),
         }

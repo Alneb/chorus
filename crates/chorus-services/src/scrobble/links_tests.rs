@@ -374,6 +374,7 @@ async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list()
     assert_eq!(store.link_of(w.user, &main_artist.key()).await.unwrap().unwrap().recording, gimme);
     let s = w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap();
     assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap(), s, "and from memory");
     assert_eq!(s[0].link.key, main_artist.key());
     assert!(s[0].score.why.contains("artist exact without decorations"), "{}", s[0].score.why);
     assert!(s.iter().all(|x| x.link.key != exact.key() && x.link.key != clear.key()));

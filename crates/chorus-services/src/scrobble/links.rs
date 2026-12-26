@@ -14,6 +14,8 @@
 //! * [`Scrobbles::resolve_now`]: run the library resolver over the user's unlinked keys and
 //!   likes, and wake the MusicBrainz sweep if it is on.
 
+use std::collections::HashMap;
+
 use chorus_domain::id::{RecordingId, UserId};
 use chorus_domain::link::TextState;
 use chorus_domain::listen::{ListenText, MessyKey};
@@ -22,6 +24,7 @@ use chorus_domain::stream_match::{Aliases, Heard, heard, same_artist_with};
 use chorus_store::{Reached, RecordingFacts, Relinked, ReviewLink, StoredLink, TextProgress, UnlinkedGroup};
 use tracing::info;
 
+use super::judged::{self, Judged};
 use super::{ScrobbleError, Scrobbles, likes, resolve};
 
 /// Below this score a link is listed as possibly wrong (unless the caller asks otherwise).
@@ -66,28 +69,40 @@ impl Scrobbles {
     /// ([`resolve::drop_other_songs`]).
     pub async fn suspicious(&self, user: UserId, below: f64, limit: usize) -> Result<Vec<Suspect>, ScrobbleError> {
         let facts = self.store.facts_for_review(user).await?;
-        let mut out = Vec::new();
+        let known = self.judged.of(user);
+        let (mut now, mut out) = (HashMap::new(), Vec::new());
         for link in self.store.links_for_review(user).await? {
             let Some(f) = facts.get(&link.recording) else { continue };
             let song = resolve::candidate(f);
-            let score = matching::score(&link.text, &song);
-            if score.clear || (score.value >= below && score.accepted()) {
+            let of = judged::key(&link.text, &song);
+            let seen = known.get(&of).copied();
+            if seen.is_none() {
+                // Thousands after a start: the other requests get their turn in between.
+                tokio::task::yield_now().await;
+            }
+            let judged = now.entry(of).or_insert_with(|| seen.unwrap_or_else(|| Judged::new(&link.text, &song)));
+            if judged.clear || (judged.value >= below && judged.accepted) {
                 continue;
             }
-            match self.judge(&link, &song).await? {
+            let first = judged.heard(&link.text, &song);
+            match self.judge(&link, &song, first).await? {
                 Heard::Same => {}
                 Heard::Another if resolve::rests_on_names(link.method) => {}
-                Heard::Another | Heard::Unsure => out.push(Suspect { link, recording: f.clone(), score }),
+                Heard::Another | Heard::Unsure => {
+                    let score = matching::score(&link.text, &song);
+                    out.push(Suspect { link, recording: f.clone(), score });
+                }
             }
         }
+        self.judged.keep(user, now);
         out.sort_by(|a, b| a.score.value.total_cmp(&b.score.value).then(b.link.listens.cmp(&a.link.listens)));
         out.truncate(limit);
         Ok(out)
     }
 
-    /// [`heard`]; what else the artist is called is looked up only where their names differ.
-    async fn judge(&self, link: &ReviewLink, song: &Candidate) -> Result<Heard, ScrobbleError> {
-        let first = heard(&link.text, song, &Aliases::default());
+    /// [`heard`], which said `first` of the names as they stand; what else the artist is called is looked up only
+    /// where their names differ.
+    async fn judge(&self, link: &ReviewLink, song: &Candidate, first: Heard) -> Result<Heard, ScrobbleError> {
         if first != Heard::Unsure
             || same_artist_with(link.text.artist(), std::slice::from_ref(&song.artist), &Aliases::default())
         {
@@ -106,6 +121,8 @@ impl Scrobbles {
         for user in self.store.users_with_listens().await? {
             gone += resolve::drop_other_songs(&self.store, user).await?;
             came += resolve::link_unlinked(&self.store, user, RESOLVE_PAGE).await?;
+            // The list to check then opens at once.
+            self.suspicious(user, SUSPICIOUS_BELOW, 0).await?;
         }
         Ok((gone, came))
     }
