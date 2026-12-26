@@ -1,4 +1,5 @@
 // The places there are, for the side bar and for the line of them in the wide layout.
+import { bandcamp } from "../bandcamp.svelte";
 import { offline } from "../offline.svelte";
 import { router, type Route } from "../router.svelte";
 import type { IconName } from "./icons";
@@ -32,9 +33,12 @@ const MORE: readonly Place[] = [
 
 export const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
 
-export const sidePlaces = { library: LIBRARY, more: MORE };
+/** Only for who connected an account there; the others find it in the settings. */
+const bought = (): Place[] => (bandcamp.mine ? [[{ page: "bandcamp" }, "Bandcamp purchases", "down"]] : []);
 
-export const libraryPlaces = (): Place[] => [...LIBRARY, ...MORE, PLAYLISTS];
+export const sidePlaces = { library: (): Place[] => [...LIBRARY, ...bought()], more: MORE };
+
+export const libraryPlaces = (): Place[] => [...LIBRARY, ...bought(), ...MORE, PLAYLISTS];
 
 const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {
   history: ["stats", "map", "learned", "recap", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],

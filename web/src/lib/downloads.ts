@@ -59,13 +59,6 @@ export const STATES: Record<Schemas["DownloadStateDto"], string> = {
   waiting: "Waiting", filed: "Downloaded, being added", done: "In the library", failed: "Failed",
 };
 
-export const STEPS: Record<Schemas["DownloadStepDto"], string> = {
-  resolving: "Asking the service where the audio is",
-  fetching: "Downloading",
-  converting: "Converting",
-  filing: "Tagging and filing",
-};
-
 /** A format's name and cost; an unset one is the server default (`original`). */
 export function formatOf(format?: Format | null): { name: string; cost: string } {
   return (format !== null && format !== undefined ? FORMATS[format] : undefined) ?? FORMATS.original;

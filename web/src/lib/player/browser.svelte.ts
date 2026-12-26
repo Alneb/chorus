@@ -413,6 +413,14 @@ export class BrowserPlayer extends Queued implements Player {
     this.#describe();
   }
 
+  /** The file of the song that is on came to the server: what is said of it is read again; the sound goes on. */
+  async facts(): Promise<void> {
+    const before = this.track;
+    if (before === undefined) return;
+    const now = await fetchTrack(before.id);
+    if (this.track === before) this.track = now;
+  }
+
   #current(): Schemas["Entry"] | undefined {
     const q = this.queue;
     return q?.entries.find((e) => e.id === q.current);

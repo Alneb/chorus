@@ -47,7 +47,7 @@
             <dt class="rating">Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>
             <dt>Album</dt><dd><To to={albumTo(t.album_id)}>{t.album}</To></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
-            <dt>Plays from</dt><dd><Source streamed={t.streamed} also={t.also_streams} track={t.id} /> {formatFrom(t)}</dd>
+            <dt>Plays from</dt><dd><Source streamed={t.streamed} also={t.also_streams} track={t.id} song={t.recording} /> {formatFrom(t)}</dd>
             <dt>Length</dt><dd>{clock(t.duration_ms)}</dd>
             {#if r.credit.length > 0}
               <dt>Artists</dt>

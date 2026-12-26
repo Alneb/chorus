@@ -276,6 +276,14 @@ export class CorePlayer extends Queued implements Player {
     if (this.#at === entry) this.#song = song;
   }
 
+  /** The file of the song that is on came to the server: what is said of it is read again; the sound goes on. */
+  async facts(): Promise<void> {
+    const before = this.#song;
+    if (before === undefined) return;
+    const now = await fetchTrack(before.id);
+    if (this.#song === before) this.#song = now;
+  }
+
   #show(): void {
     this.position = Math.min(this.#head.at(performance.now()), this.duration || Infinity);
   }

@@ -62,7 +62,7 @@
   <span class="first">
     <To to={songTo(t.recording)} cut><b class="title"><Title text={t.title} /></b></To>
     <Explicit of={t.explicit} />
-    {#if !has("format")}<Source streamed={t.streamed} also={t.also_streams} track={t.id} />{/if}
+    {#if !has("format")}<Source streamed={t.streamed} also={t.also_streams} track={t.id} song={t.recording} />{/if}
   </span>
   {#if has("artist") || has("cover")}
     <small class="cut">
@@ -75,7 +75,7 @@
 {/if}
 {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
 {#if has("format")}
-  <span class="soft format"><Source streamed={t.streamed} also={t.also_streams} track={t.id} /><span class="cut">{formatFrom(t)}</span></span>
+  <span class="soft format"><Source streamed={t.streamed} also={t.also_streams} track={t.id} song={t.recording} /><span class="cut">{formatFrom(t)}</span></span>
 {/if}
 <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
 {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}

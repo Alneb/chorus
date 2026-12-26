@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type WebSocketRoute } from "playwright";
+import { listed, row as asked, type Known, type Row } from "./downloads.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -590,6 +591,71 @@ void test("an artist turned away is on the page of what was learned, and comes b
     await page.reload();
     await page.getByText("Nothing is hidden unless you say so.").waitFor();
     assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
+  }));
+
+/** The words and the filled part of the mark beside the song that plays. */
+async function markSays(page: Page, says: RegExp, filled?: number): Promise<void> {
+  const mark = page.getByRole("region", { name: "Player" }).getByRole("button", { name: says });
+  await mark.waitFor();
+  if (filled === undefined) return;
+  assert.match(await mark.locator(".far").getAttribute("stroke-dasharray") ?? "", new RegExp(`^${String(filled)} `));
+}
+
+// The owner, 2026-12-26: the ring only turned, and stayed after the file had come.
+void test("the mark of a download says each step, fills, and turns when the file is there", () =>
+  flow("download mark", DESK, async (page) => {
+    const { items } = await ask<{ items: Known[] }>(page, "/api/library/tracks?limit=50");
+    const found = items.find((t) => t["title"] === "Drift");
+    assert.ok(found !== undefined);
+    const song: Known = found;
+    let streamed = true;
+    let rows: Row[] = [];
+    await listed(page, () => rows);
+    await page.route(new RegExp(`/api/library/tracks/${String(song["id"])}$`), async (route) => {
+      await route.fulfill({ json: { ...song, streamed: streamed ? "ytmusic" : null } });
+    });
+    let events: WebSocketRoute | undefined;
+    await page.routeWebSocket(/\/api\/events/, (ws) => { ws.connectToServer(); events = ws; });
+    await openAlbum(page, "Slow");
+    await row(page, "Drift").dblclick({ position: { x: 600, y: 8 } });
+    await page.getByRole("button", { name: "Download Drift to the server" }).waitFor();
+
+    const tell = (state: Row["state"] | undefined, now: object | null = null, more: Record<string, unknown> = {}): void => {
+      if (state !== undefined) rows = [asked(song, state, more)];
+      const at = now === null ? null : { recording: song.recording, bytes: 0, total: null, started_at: Date.now(), elapsed_ms: 1, ...now };
+      events?.send(JSON.stringify({ type: "downloads", now: at, changed: state !== undefined }));
+    };
+    tell("waiting");
+    await markSays(page, /Waiting its turn/, 8);
+    tell(undefined, { step: "resolving" });
+    await markSays(page, /Asking YouTube Music…/);
+    tell(undefined, { step: "fetching", bytes: 400, total: 1000 });
+    await markSays(page, /Downloading, 40%/, 40);
+    tell("filed");
+    await markSays(page, /Adding to the library/, 100);
+    const trouble = { says: "The service refused.", help: "Try again later." };
+    tell("failed", null, { reason: "refused", trouble });
+    await markSays(page, /Couldn’t be downloaded\. The service refused\./);
+    assert.equal(await page.getByRole("region", { name: "Player" }).locator(".far").count(), 0, "a failed one isn't on its way");
+    streamed = false;
+    tell("done", null, { finished_at: Date.now() });
+    await page.getByRole("img", { name: "On the server", exact: true }).first().waitFor({ timeout: 3000 });
+    assert.equal(await page.getByText("YouTube Music").count(), 0, "nor does anything say it streams");
+  }));
+
+void test("Bandcamp is among the accounts, and in the side bar once one is connected", () =>
+  flow("bandcamp", DESK, async (page) => {
+    let mine: object | null = null;
+    await page.route(/\/api\/bandcamp$/, (route) => (mine === null ? route.fulfill({ status: 404, json: { error: "none" } }) : route.fulfill({ json: mine })));
+    const place = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Bandcamp purchases" });
+    await page.goto("/settings/history");
+    await page.getByRole("link", { name: "Connect Bandcamp" }).waitFor();
+    assert.equal(await place.count(), 0);
+    mine = { name: "somebody", automatic: true, looked_at: Date.now(), purchases: [] };
+    await page.reload();
+    await page.getByRole("link", { name: "Your purchases" }).waitFor();
+    await place.click();
+    await page.waitForURL("**/bandcamp");
   }));
 
 void test("every page opens, on a desktop and on a phone", async () => {

@@ -79,7 +79,7 @@
       <p class="on facts">
         {#if first !== undefined}<span>From <a href={href({ page: "album", id: first.edition })}>{first.edition_title}</a>{year(plays)}</span>{/if}
         <span>{clock(r.duration_ms)}</span>
-        {#if plays !== undefined}<Source streamed={plays.streamed} also={plays.also_streams} track={plays.id} named />{/if}
+        {#if plays !== undefined}<Source streamed={plays.streamed} also={plays.also_streams} track={plays.id} song={plays.recording} named />{/if}
       </p>
       <PlayedOften of={{ kind: "song", id }} />
       <Stars {of} title={r.title} />
