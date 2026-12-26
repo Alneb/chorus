@@ -26,12 +26,12 @@ use crate::archive::{Archive, Numbers};
 use crate::art::portraits::PictureOf;
 use crate::art::{self, ArtCache};
 use crate::discover::hits::open_hit;
-use crate::discover::{Ahead, Discover};
+use crate::discover::{Ahead, Discover, StreamCache};
 use crate::error::{Result, ServiceError};
 use crate::playback::{self, LookUp, Media, Planned, PlaybackError, Playing, StreamWish};
 use crate::services::{Services, area, pass, write};
 use crate::song_file::SongFile;
-use crate::transcode::Transcoder;
+use crate::transcode::{SourceKey, Transcoder};
 
 /// Start resolving a stream about to play; not YouTube's for an app that `looks_up` those by itself.
 fn prepare(discover: &Discover, stream: StreamRef, looks_up: bool) {
@@ -233,23 +233,41 @@ impl Library<'_> {
         Ok((algorithm, seed, ids.iter().filter_map(|id| names.get(id).copied()).collect()))
     }
 
-    /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
-    pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
-        let file = match self.source_of(track, Some(user)).await? {
-            Some(PlaySource::File(file)) => Some(file),
+    /// `track`'s waveform (`transcode::waveform`); of a stream once `kept` has it whole.
+    pub async fn waveform(
+        &self,
+        transcoder: &Transcoder,
+        kept: Option<&StreamCache>,
+        track: Id<Track>,
+        user: UserId,
+    ) -> Result<Waveform> {
+        let (file, stream) = match self.source_of(track, Some(user)).await? {
+            Some(PlaySource::File(file)) => (Some(file), None),
             // The file they hear in the place of the stream, where there is one.
-            Some(PlaySource::Stream(_)) => self.store.others_file(track).await?,
-            None => None,
+            Some(PlaySource::Stream(s)) => (self.store.others_file(track).await?, Some(s.stream)),
+            None => (None, None),
         };
-        let Some(file) = file else { return Ok(Vec::new()) };
-        let drawn = async {
-            let song = SongFile::of(transcoder, &file).await?;
-            transcoder.waveform(&song.path, song.key()).await
+        let drawn = if let Some(file) = file {
+            async {
+                let song = SongFile::of(transcoder, &file).await?;
+                transcoder.waveform(&song.path, song.key()).await
+            }
+            .await
+        } else if let Some((stream, kept)) = stream.zip(kept) {
+            let Some(song) = kept.holds(&stream) else {
+                return Ok(Waveform { levels: Vec::new(), coming: kept.may_keep(&stream) });
+            };
+            // Named by the stream: its file's time is when it was last played.
+            let name = stream.to_string();
+            transcoder.waveform(&song.path, SourceKey { path: &name, size: 0, mtime_ms: 0 }).await
+        } else {
+            return Ok(Waveform::default());
         };
-        Ok(drawn.await.unwrap_or_else(|e| {
+        let levels = drawn.unwrap_or_else(|e| {
             warn!(track = track.raw(), error = %e, "no waveform");
             Vec::new()
-        }))
+        });
+        Ok(Waveform { levels, coming: false })
     }
 
     /// `album`'s cover as a file in the art cache, if it has one: the chosen one, the embedded front cover, another
@@ -306,6 +324,15 @@ impl Library<'_> {
 }
 
 /// What [`Library::mix`] picked, and how.
+/// How loud a song is along its length (`chorus_domain::waveform`).
+#[derive(Debug, Default)]
+pub struct Waveform {
+    /// Empty when there is nothing to draw.
+    pub levels: Vec<u8>,
+    /// Of a stream that isn't here whole: there will be some once it is.
+    pub coming: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Mix {
     pub algorithm: Algorithm,

@@ -80,19 +80,56 @@ fn a_new_context_replaces_the_user_queue_too() {
     assert_eq!(flat(&q), [5, 6]);
 }
 
+/// The owner, 2026-12-26: the previous songs are those of this queue, not of what played before it.
 #[test]
-fn a_song_of_a_list_that_is_gone_plays_again_then_the_queue_goes_on() {
+fn another_list_begins_without_previous_songs() {
     let mut q = Queue::default();
     album(&mut q, &[1, 2], Some(0));
+    advance(&mut q);
     let old = q.current().unwrap();
     album(&mut q, &[5, 6], Some(0));
-    q.apply(QueueOp::Jump { entry: old }).unwrap();
-    assert_eq!(now(&q), Some(1));
+    assert_eq!(q.history().count(), 0);
+    assert_eq!(q.apply(QueueOp::Jump { entry: old }), Err(QueueError::UnknownEntry(old)));
+    assert_eq!(now(&q), Some(5));
+}
+
+/// The owner, 2026-12-26: "it literally goes back on the queue, not only replace the current song".
+#[test]
+fn a_previous_song_takes_the_whole_queue_back() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4, 5], Some(0));
+    let first = q.current().unwrap();
     advance(&mut q);
-    assert_eq!(now(&q), Some(6));
-    let q = q.validate().unwrap();
-    let played: Vec<i64> = q.history().map(|e| num(e.track)).collect();
-    assert_eq!(played, [5, 1], "each once, the last one last");
+    q.apply(QueueOp::Append { tracks: ts(&[90, 91]) }).unwrap();
+    for _ in 0..3 {
+        advance(&mut q);
+    }
+    let played = |q: &Queue| q.history().map(|e| num(e.track)).collect::<Vec<_>>();
+    assert_eq!((now(&q), played(&q)), (Some(3), vec![1, 2, 90, 91]));
+    q.apply(QueueOp::Jump { entry: first }).unwrap();
+    assert_eq!((now(&q), played(&q)), (Some(1), vec![]), "nothing played before it yet");
+    let mut q = q.validate().unwrap();
+    let mut again = Vec::new();
+    while let Some(track) = now(&q) {
+        again.push(track);
+        advance(&mut q);
+    }
+    assert_eq!(again, [1, 90, 91, 2, 3, 4, 5], "all that followed comes again, by hand first as always");
+}
+
+/// Repeated, a list comes to a song again that played before: tapped among what comes, it is gone on to.
+#[test]
+fn a_song_to_come_again_is_gone_on_to() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3], Some(0));
+    q.apply(QueueOp::SetRepeat { repeat: Repeat::All }).unwrap();
+    let third = q.entries()[2].id;
+    for _ in 0..3 {
+        advance(&mut q);
+    }
+    assert_eq!(now(&q), Some(1), "the second round");
+    q.apply(QueueOp::Jump { entry: third }).unwrap();
+    assert_eq!((now(&q), q.history().count()), (Some(3), 4));
 }
 
 #[test]

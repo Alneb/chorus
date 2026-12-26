@@ -531,8 +531,8 @@ pub async fn track(
 }
 
 /// How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its
-/// loudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,
-/// which takes a few seconds.
+/// loudest part [G-344]. Empty for silence, and for a stream that isn't here whole yet (`coming`). The first
+/// request for a song decodes it, which takes a few seconds.
 #[utoipa::path(get, path = "/api/library/tracks/{id}/waveform", tag = "library", operation_id = "track_waveform",
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = WaveformDto), (status = 404, body = ErrorBody)))]
@@ -542,8 +542,9 @@ pub async fn track_waveform(
     Found { id, .. }: Found<Track>,
 ) -> Result<Json<WaveformDto>, ApiError> {
     let user = auth.principal.user().id;
-    let levels = state.svc().library().waveform(&state.transcoder, id, user).await.map_err(|e| store_err(&e))?;
-    Ok(Json(WaveformDto { levels }))
+    let kept = state.discover.stream_cache();
+    let w = state.svc().library().waveform(&state.transcoder, kept, id, user).await.map_err(|e| store_err(&e))?;
+    Ok(Json(WaveformDto { levels: w.levels, coming: w.coming }))
 }
 
 /// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)

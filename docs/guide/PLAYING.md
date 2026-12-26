@@ -17,6 +17,7 @@ search, all songs, the history or Discover goes on as a [radio](#radio) around i
 | Take a song out | Swipe it to the side, or use its menu |
 | Empty what you queued | **Clear** beside **In your queue**; on Android **Clear what I queued** in the queue's menu |
 | Keep the queue | **Save as a playlist** in the queue's menu |
+| Go back to a song this queue played | Press **… previous** above the queue, then the song. What followed it comes again |
 | Go back to an earlier queue | **Earlier queues…** in the queue's menu |
 
 When the queue ends, chorus can go on as a [radio](#radio) around its last songs. The switch is at the end of the queue,

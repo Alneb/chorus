@@ -93,8 +93,8 @@ nothing (`apps/chorus/src/network.rs`).
 
 - The request comes from the device's address, not the server's, and saves the server's budget
   ([DISCOVERY](DISCOVERY.md) §4).
-- The song isn't put into the server's stream cache. It has no waveform or measured loudness until it was played
-  through the server.
+- The song isn't put into the server's stream cache. It has no measured loudness until it was played
+  through the server. Its waveform the app draws itself ([READ-AHEAD](READ-AHEAD.md)).
 - It doesn't appear among the streams that the server is loading.
 
 The web page can't do this, because YouTube doesn't let pages of other sites read its answers.

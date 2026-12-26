@@ -308,7 +308,7 @@ pub async fn say_artist(
 ) -> Result<StatusCode, ApiError> {
     let user = auth.principal.user().id;
     let artist = live(&state, id).await?;
-    state.svc().radio().say_artist(user, artist, body.say).await.map_err(service_err)?;
+    state.svc().radio().say_artist(user, artist, body.say, body.recall).await.map_err(service_err)?;
     follow(&state, user, Look::Asked);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -326,6 +326,21 @@ pub async fn forget_artist(
     let user = auth.principal.user().id;
     let artist = live(&state, id).await?;
     state.svc().radio().forget_artist(user, artist).await.map_err(service_err)?;
+    follow(&state, user, Look::Asked);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Start again with everything: what the plays said so far no longer counts, nor what was set by hand. The history
+/// stays, and so does what was turned away.
+#[utoipa::path(delete, path = "/api/taste", tag = "personal", operation_id = "forget_taste",
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 204), (status = 403, body = ErrorBody)))]
+pub async fn forget_taste(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<StatusCode, ApiError> {
+    let user = auth.principal.user().id;
+    state.svc().radio().forget_all(user, now()).await.map_err(service_err)?;
     follow(&state, user, Look::Asked);
     Ok(StatusCode::NO_CONTENT)
 }

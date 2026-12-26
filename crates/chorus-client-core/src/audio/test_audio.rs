@@ -31,6 +31,9 @@ fn codec(ext: &str) -> &'static [&'static str] {
         "mp3" => &["-c:a", "libmp3lame", "-b:a", "256k"],
         "flac" => &["-c:a", "flac"],
         "wav" => &["-c:a", "pcm_s16le"],
+        // As YouTube sends them: Opus in WebM, AAC in pieces.
+        "webm" => &["-c:a", "libopus", "-b:a", "128k"],
+        "m4a" => &["-c:a", "aac", "-b:a", "128k", "-movflags", "frag_keyframe+empty_moov+default_base_moof"],
         other => panic!("no test codec for .{other}"),
     }
 }

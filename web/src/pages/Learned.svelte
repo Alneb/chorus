@@ -8,9 +8,11 @@
   import { marks, type Target } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
+  import { plain } from "../lib/search";
   import { asks, field } from "../lib/tasteField";
   import { named, nameOf } from "../lib/tasteMap";
   import Cover from "../lib/ui/Cover.svelte";
+  import FindBox from "../lib/ui/FindBox.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -27,6 +29,17 @@
   let chosen: string | undefined = $state();
   const artist = $derived(taste?.artists.find((a) => a.id === chosen));
   const genre = $derived(taste?.genres.find((g) => g.name === chosen));
+
+  /** Typed to find somebody: the others stand back, and those found are listed by name. */
+  let words = $state("");
+  let sure = $state(false);
+  const found = $derived.by(() => {
+    const typed = plain(words.trim());
+    if (typed === "") return undefined;
+    const has = (x: { name: string }): boolean => plain(x.name).includes(typed);
+    return { artists: (taste?.artists ?? []).filter(has), genres: (taste?.genres ?? []).filter(has) };
+  });
+  const isFound = $derived(new Set(found?.artists.map((a) => a.id)));
 
   let wide = $state(0);
   /** On a phone the line goes down the page, with more at its top. */
@@ -67,16 +80,34 @@
   }
 
   async function sayArtist(id: Schemas["ArtistUid"], say: number): Promise<void> {
+    const was = taste?.artists.find((a) => a.id === id);
     mustBeDone(await api.PUT("/api/taste/artists/{id}", { params: { path: { id } }, body: { say } }));
+    if (was !== undefined) told(was.name, say, () => sayArtist(id, was.say));
     await read();
   }
+  /** What was set is said, and can be taken back. */
+  function told(name: string, say: number, back: () => Promise<void>): void {
+    notices.say(say > 0 ? `More of ${name} from now on.` : say < 0 ? `Less of ${name} from now on.` : `${name}: as your plays say.`, { label: "Undo", act: back });
+  }
   async function forget(id: Schemas["ArtistUid"], name: string): Promise<void> {
+    const say = taste?.artists.find((a) => a.id === id)?.say ?? 0;
     mustBeDone(await api.DELETE("/api/taste/artists/{id}", { params: { path: { id } } }));
-    notices.say(`Starting again with ${name}. The plays stay in your history.`);
+    notices.say(`Starting again with ${name}. The plays stay in your history.`, { label: "Undo", act: async () => {
+      mustBeDone(await api.PUT("/api/taste/artists/{id}", { params: { path: { id } }, body: { say, recall: true } }));
+      await read();
+    } });
+    await read();
+  }
+  async function forgetAll(): Promise<void> {
+    mustBeDone(await api.DELETE("/api/taste"));
+    [sure, chosen] = [false, undefined];
+    notices.say("Starting again with everything. The plays stay in your history.");
     await read();
   }
   async function sayGenre(genre: string, say: number): Promise<void> {
+    const was = taste?.genres.find((g) => g.name === genre)?.say ?? 0;
     mustBeDone(await api.PUT("/api/taste/genres", { body: { genre, say } }));
+    told(genre, say, () => sayGenre(genre, was));
     await read();
   }
   async function bringBack(h: Hidden): Promise<void> {
@@ -115,6 +146,16 @@
           </div>
         </section>
       {/if}
+      {#if taste.artists.length + taste.genres.length > 0}
+        <div class="seek">
+          <FindBox bind:words what="what it learned" />
+          {#if found !== undefined}
+            {#each found.artists as a (a.id)}<button type="button" class="hit" aria-pressed={chosen === a.id} onclick={() => { chosen = a.id; }}><Cover url={a.picture_url} name={a.name} size={24} round />{a.name}<small>{plays(a.heard, a.skipped) || asked(a.say)}</small></button>{/each}
+            {#each found.genres as g (g.name)}<button type="button" class="hit" aria-pressed={chosen === g.name} onclick={() => { chosen = g.name; }}>{g.name}<small>Genre</small></button>{/each}
+            {#if found.artists.length + found.genres.length === 0}<small role="status">Nothing learned about “{words.trim()}” yet.</small>{/if}
+          {/if}
+        </div>
+      {/if}
       {#if taste.artists.length > 0}
         <p class="about">What you finish moves an artist towards more, what you skip towards less, and the large ones you played most. Press one to change it{upright ? "" : ", or pull it to where you want it"}.</p>
         <div class="field" class:upright bind:clientWidth={wide} style:height="{high}px">
@@ -124,7 +165,7 @@
             {@const s = spots[i]}
             {@const by = pulled?.id === a.id ? pulled : undefined}
             {#if s !== undefined && wide > 0}
-              <button type="button" class="one" class:set={a.say !== 0} class:chosen={chosen === a.id} class:pulled={by !== undefined}
+              <button type="button" class="one" class:set={a.say !== 0} class:chosen={chosen === a.id} class:pulled={by !== undefined} class:back={found !== undefined && !isFound.has(a.id)}
                 style:left="{s.x - s.r + (by?.dx ?? 0)}px" style:top="{s.y - s.r + (by?.dy ?? 0)}px" style:width="{2 * s.r}px"
                 aria-label="{a.name}: {plays(a.heard, a.skipped) || asked(a.say)}" title={a.name} aria-pressed={chosen === a.id}
                 onpointerdown={(e) => { pull(e, a.id); }} onpointermove={pulling} onpointerup={() => { letGo(a); }} onpointercancel={() => { pulled = undefined; }}
@@ -133,7 +174,7 @@
               </button>
             {/if}
           {/each}
-          {#each names as n (n.i)}{#if pulled?.id !== taste.artists[n.i]?.id}<span class="name" aria-hidden="true" style:left="{n.x}px" style:top="{n.y}px">{n.name}</span>{/if}{/each}
+          {#each names as n (n.i)}{@const who = taste.artists[n.i]}{#if who !== undefined && pulled?.id !== who.id}<span class="name" class:back={found !== undefined && !isFound.has(who.id)} aria-hidden="true" style:left="{n.x}px" style:top="{n.y}px">{n.name}</span>{/if}{/each}
         </div>
       {/if}
       {#if taste.genres.length > 0}
@@ -145,6 +186,18 @@
             {/each}
           </div>
         </section>
+      {/if}
+      {#if taste.artists.length + taste.genres.length > 0}
+        <p class="about over">
+          {#if sure}
+            Start again with everything? What was heard so far no longer counts, nor what you set here. Your history stays.
+            <button type="button" class="quiet small" onclick={() => { notices.attempt(forgetAll()); }}>Start again</button>
+            <button type="button" class="quiet small" onclick={() => { sure = false; }}>Cancel</button>
+          {:else}
+            What it learns only nudges: an artist comes at most twice as often, or half as often.
+            <button type="button" class="quiet small" onclick={() => { sure = true; }}>Start again with everything…</button>
+          {/if}
+        </p>
       {/if}
       {#if taste.artists.length === 0 && taste.hidden.length === 0 && taste.genres.length === 0}
         <p><small>Nothing yet. Listen for a while and it shows up here.</small></p>
@@ -183,6 +236,27 @@
     max-width: 76ch;
     margin: 0;
     color: var(--ink-soft);
+  }
+  .seek {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .hit {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    background: var(--hover);
+  }
+  .hit[aria-pressed="true"] {
+    outline: 2px solid var(--accent);
+  }
+  .back {
+    opacity: 0.18;
   }
   h2 + .about {
     margin-bottom: 10px;

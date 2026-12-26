@@ -167,9 +167,10 @@ export const albumPeople = kept("library", async (id: Schemas["ReleaseUid"]) =>
   must(await api.GET("/api/library/releases/{id}/people", { params: { path: { id } } })),
 );
 
-/** How loud a song is along its length; empty when there is nothing to draw. */
+/** How loud a song is along its length; empty when there is nothing to draw, or nothing yet (`coming`). */
 export const waveform = kept("library", async (id: Schemas["TrackUid"]) =>
-  must(await api.GET("/api/library/tracks/{id}/waveform", { params: { path: { id } } })).levels,
+  must(await api.GET("/api/library/tracks/{id}/waveform", { params: { path: { id } } })),
+  { partly: (w) => w.coming === true },
 );
 
 const fileShelf = kept(

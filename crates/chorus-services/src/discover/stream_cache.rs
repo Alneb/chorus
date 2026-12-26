@@ -146,6 +146,11 @@ impl StreamCache {
         })
     }
 
+    /// Whether a song that isn't here would be kept if it played.
+    pub fn may_keep(&self, stream: &StreamRef) -> bool {
+        self.inner.budget.limit() > 0 && !self.passed().contains(&name_of(stream))
+    }
+
     /// How far a song on its way here is: bytes written, of how many. One that is here is whole.
     pub fn fetched(&self, stream: &StreamRef) -> Option<(u64, u64)> {
         let running = self.running().get(&name_of(stream)).map(|f| (f.progress.borrow().written, f.total));

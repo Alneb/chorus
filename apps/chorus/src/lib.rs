@@ -252,6 +252,7 @@ pub fn run() {
             player::player,
             player::player_views,
             player::sound,
+            player::drawn,
             player::change_sound,
             disc::disc_views,
             disc::disc_songs,

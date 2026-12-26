@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use symphonia::core::io::MediaSource;
 
+use super::super::drawn::Pen;
 use super::super::sound::Held;
 use super::{GIVEN_UP, HttpSource, Wait, Waits, nothing_left};
 
@@ -87,6 +88,8 @@ struct Window {
     /// The same stream without its connection, to read on from elsewhere.
     like: HttpSource,
     held: Held,
+    /// Hears every byte that comes.
+    pen: Option<Pen>,
 }
 
 impl Window {
@@ -113,6 +116,9 @@ impl Window {
     }
 
     fn put(&mut self, mut bytes: &[u8]) {
+        if let Some(pen) = self.pen.as_mut() {
+            pen.give(self.read_at, bytes);
+        }
         if self.read_at == self.head.len() as u64 {
             let room = HEAD - self.head.len().min(HEAD);
             self.head.extend_from_slice(&bytes[..room.min(bytes.len())]);
@@ -289,7 +295,7 @@ impl Opened {
 }
 
 impl Ahead {
-    pub(super) fn new(source: HttpSource, waits: Waits) -> io::Result<Self> {
+    pub(super) fn new(source: HttpSource, waits: Waits, pen: Option<Pen>) -> io::Result<Self> {
         let window = Window {
             head: Vec::new(),
             pieces: VecDeque::new(),
@@ -307,6 +313,7 @@ impl Ahead {
             alive: false,
             like: source.again(),
             held: Held::default(),
+            pen,
         };
         let mut ahead = Self {
             waits,
@@ -467,7 +474,7 @@ mod tests {
     }
 
     fn open(url: &super::super::StreamUrl) -> Ahead {
-        Ahead::new(HttpSource::open(url).unwrap(), Arc::new(|| Wait::Quietly)).unwrap()
+        Ahead::new(HttpSource::open(url).unwrap(), Arc::new(|| Wait::Quietly), None).unwrap()
     }
 
     fn soon(what: &str, mut is: impl FnMut() -> bool) {
@@ -494,7 +501,7 @@ mod tests {
         let wanted = away.clone();
         let http = HttpSource::open(&server.url.clone().into()).unwrap();
         let waits = move || if wanted.load(Ordering::SeqCst) { Wait::NoMore } else { Wait::Quietly };
-        let mut src = Ahead::new(http, Arc::new(waits)).unwrap();
+        let mut src = Ahead::new(http, Arc::new(waits), None).unwrap();
         let mut first = vec![0; 1_000];
         src.read_exact(&mut first).unwrap();
         assert_eq!(first, whole[..1_000]);
@@ -620,7 +627,7 @@ mod tests {
         let silent = dry.clone();
         let http = HttpSource::open(&server.url.clone().into()).unwrap();
         let waits = move || if silent.load(Ordering::SeqCst) { Wait::Dry } else { Wait::Quietly };
-        let mut src = Ahead::new(http, Arc::new(waits)).unwrap();
+        let mut src = Ahead::new(http, Arc::new(waits), None).unwrap();
         // 10 kB a second.
         src.opened().tell(Some(MB as u64 / 10_000));
         assert_eq!(part(&mut src, 0, 100_000), whole[..100_000]);

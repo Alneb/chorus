@@ -754,9 +754,26 @@ impl Radio<'_> {
         Ok(Learned { artists, genres, hidden: self.store.hidden_things(user).await? })
     }
 
-    /// More of an artist (1), less (-1), or as their plays say (0).
-    pub async fn say_artist(&self, user: UserId, artist: Id<Artist>, say: i8) -> Result<()> {
-        write(self.store, async |tx| tx.say_artist(user, artist, say).await).await
+    /// More of an artist (1), less (-1), or as their plays say (0). `recall`: those forgotten too.
+    pub async fn say_artist(&self, user: UserId, artist: Id<Artist>, say: i8, recall: bool) -> Result<()> {
+        write(self.store, async |tx| {
+            tx.say_artist(user, artist, say).await?;
+            if recall { tx.recall_artist(user, artist).await } else { Ok(()) }
+        })
+        .await
+    }
+
+    /// Start again with everybody, and with what was set by hand. The plays stay in the history, and what was turned
+    /// away stays away.
+    pub async fn forget_all(&self, user: UserId, now: UnixMs) -> Result<()> {
+        let all: Vec<_> = leans(self.store, user, now).await?.into_keys().collect();
+        write(self.store, async |tx| {
+            for artist in &all {
+                tx.forget_artist(user, *artist).await?;
+            }
+            tx.forget_genres(user).await
+        })
+        .await
     }
 
     /// Start again with an artist. Their plays stay in the history.

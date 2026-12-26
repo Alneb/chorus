@@ -20,6 +20,7 @@ use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptio
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Duration, Time, TimeBase, Timestamp};
 
+use super::drawn::Drawn;
 use super::sound::Held;
 
 /// Why a track can't be (or stopped being) decoded. The message is for logs and the UI.
@@ -79,6 +80,8 @@ pub struct TrackDecoder {
     buf: Vec<f32>,
     /// How much of a stream is read ahead; none of a file.
     pub(super) held: Option<Held>,
+    /// The picture of a stream only this app reads.
+    pub(super) drawn: Option<Drawn>,
 }
 
 impl std::fmt::Debug for TrackDecoder {
@@ -138,6 +141,7 @@ impl TrackDecoder {
             preroll_ms,
             buf: Vec::new(),
             held: None,
+            drawn: None,
         })
     }
 

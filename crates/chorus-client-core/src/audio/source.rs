@@ -16,7 +16,7 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 
 use super::decode::{DecodeError, TrackDecoder};
 use super::disc::DiscSound;
-use super::{Hears, LastWay, Source, StreamUrl};
+use super::{Hears, LastWay, Source, StreamUrl, drawn};
 use crate::gate::Gate;
 use crate::line::Why;
 use crate::lookup::NOR_HERE;
@@ -51,11 +51,14 @@ pub fn open(source: &Source, waits: Waits) -> Result<TrackDecoder, DecodeError> 
             let opened = Arc::new(AtomicBool::new(false));
             let begun = opened.clone();
             let waits: Waits = Arc::new(move || if begun.load(Ordering::Acquire) { waits() } else { Wait::Quietly });
-            let ahead = Ahead::new(http, waits).map_err(|e| DecodeError::Open(e.to_string()))?;
+            // Read past the server, which then has nothing to measure.
+            let (pen, drawn) = remote.part.and_then(|_| drawn::begin(ext.clone()).ok()).unzip();
+            let ahead = Ahead::new(http, waits, pen).map_err(|e| DecodeError::Open(e.to_string()))?;
             let window = ahead.opened();
             let held = ahead.held();
             let mut decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
             decoder.held = Some(held);
+            decoder.drawn = drawn;
             window.tell(decoder.seconds());
             opened.store(true, Ordering::Release);
             Ok(decoder)

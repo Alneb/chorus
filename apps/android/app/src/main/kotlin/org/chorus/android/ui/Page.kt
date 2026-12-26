@@ -427,7 +427,7 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
 /** From this many songs on, a list is worth looking through by words. */
 internal const val LONG = 20
 
-private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).filter { it.isLetterOrDigit() || it.isWhitespace() }.lowercase()
+internal fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).filter { it.isLetterOrDigit() || it.isWhitespace() }.lowercase()
 
 /** Every word is somewhere in it, for a song its title, artist or album; accents don't count. */
 fun hasWords(words: String, song: Song) = hasWords(words, "${song.title} ${song.artist} ${song.album}")

@@ -123,6 +123,9 @@ pub struct TasteDto {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SayIn {
     pub say: i8,
+    /// What was forgotten of the artist's plays counts again.
+    #[serde(default)]
+    pub recall: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -160,6 +160,14 @@ pub async fn cdn(dir: &std::path::Path) -> (String, Vec<u8>) {
     (url, bytes)
 }
 
+/// Five seconds of a tone, as the provider would send them.
+fn music(to: &std::path::Path) -> Vec<u8> {
+    let tone = ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=d=5", "-c:a", "libopus"];
+    let done = std::process::Command::new("ffmpeg").args(tone).args(["-b:a", "128k", "-vbr", "off"]).arg(to).status();
+    assert!(done.unwrap().success());
+    std::fs::read(to).unwrap()
+}
+
 /// B3's bar (DISCOVERY.md §16): a hit plays, can be liked and put in a playlist beside an owned
 /// song, and the .m3u8 holds both. Until somebody keeps it, the library doesn't show it.
 #[tokio::test]
@@ -172,7 +180,8 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let key = common::session(&store, alice).await;
-    let (url, bytes) = cdn(dir.path()).await;
+    let (url, _) = cdn(dir.path()).await;
+    let bytes = music(&dir.path().join("song.webm"));
     let talk = SkipSegment { start_ms: 0, end_ms: 9_000, kind: SkipKind::NonMusic };
     let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
     let canned = Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]).playing(url, "webm", vec![talk]);
@@ -206,6 +215,8 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
         let resp = app.clone().oneshot(r.body(axum::body::Body::empty()).unwrap()).await.unwrap();
         (resp.status(), resp.into_body().collect().await.unwrap().to_bytes().to_vec())
     };
+    let waveform = format!("/api/library/tracks/{}/waveform", track["id"].as_str().unwrap());
+    assert_eq!(call("GET", &waveform, None).await, json!({"levels": [], "coming": true}), "once it is here");
     assert_eq!(get(None).await, (StatusCode::OK, bytes.clone()));
     assert_eq!(get(Some("bytes=40000-")).await, (StatusCode::PARTIAL_CONTENT, bytes[40_000..].to_vec()));
     // Played once, it is here: the provider isn't needed again.
@@ -216,6 +227,8 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     std::fs::remove_file(dir.path().join("song.webm")).unwrap();
     assert_eq!(get(None).await, (StatusCode::OK, bytes.clone()));
     assert_eq!(get(Some("bytes=40000-")).await, (StatusCode::PARTIAL_CONTENT, bytes[40_000..].to_vec()));
+    let drawn = call("GET", &waveform, None).await;
+    assert_eq!((drawn["levels"].as_array().unwrap().len(), &drawn["coming"]), (200, &json!(false)));
     let skips = call("GET", &format!("/api/library/tracks/{}/skips", track["id"].as_str().unwrap()), None).await;
     assert_eq!(skips, json!([{"start_ms": 0, "end_ms": 9000, "kind": "non_music"}]));
     let edit = json!({"expect": 0, "op": {"op": "replace", "tracks": [track["id"]], "start": 0}});

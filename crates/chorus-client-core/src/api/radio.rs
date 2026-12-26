@@ -41,7 +41,17 @@ impl Api {
 
     /// More of an artist (1), less (-1), or as the plays say (0).
     pub async fn say_artist(&self, artist: ArtistUid, say: i8) -> Result<(), Failure> {
-        self.send_empty(Method::PUT, &format!("api/taste/artists/{artist}"), Some(&SayIn { say })).await
+        self.send_empty(Method::PUT, &format!("api/taste/artists/{artist}"), Some(&SayIn { say, recall: false })).await
+    }
+
+    /// Take back [`Self::forget_artist`]: what the plays said counts again, and what was set.
+    pub async fn recall_artist(&self, artist: ArtistUid, say: i8) -> Result<(), Failure> {
+        self.send_empty(Method::PUT, &format!("api/taste/artists/{artist}"), Some(&SayIn { say, recall: true })).await
+    }
+
+    /// Start again with everything that was learned. The plays stay in the history.
+    pub async fn forget_taste(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, "api/taste", None).await
     }
 
     /// Start again with an artist: what the plays said so far no longer counts.

@@ -44,6 +44,8 @@ export interface Snapshot {
   readonly wantsPress: boolean;
   /** How much of the song is buffered, 0–100; `undefined` when the platform can't say. */
   readonly buffered: number | undefined;
+  /** The waveform of a stream the app reads past the server, as far as it is here; the server draws all else. */
+  drawn?(): Promise<number[] | null>;
   readonly shuffled: boolean;
   /** How the user wants songs mixed. */
   readonly shuffler: Shuffler;

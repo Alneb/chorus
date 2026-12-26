@@ -302,7 +302,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `follow_playlist` | `POST /api/playlists/follow` | online | — (the web's; the phone doesn't have it yet) |
 | `put_on_listenbrainz` | `PUT /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |
 | `take_off_listenbrainz` | `DELETE /api/playlists/{id}/listenbrainz` | online | — (the web's; the phone doesn't have it yet) |
-| `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) |
+| `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline: a plain position bar; a stream the app reads past the server is drawn by `audio/drawn.rs`) |
 | `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) |
 | `track_look_up` | `GET /api/library/tracks/{id}/look-up` | online | `track_look_up` (`lookup::LookUps` asks YouTube with it; the player and the offline worker fall back to the server, CLIENT-LOOKUPS.md) |
 | `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) |
@@ -492,6 +492,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `taste` | `GET /api/taste` | online | `taste` |
 | `say_artist` | `PUT /api/taste/artists/{id}` | online | `say_artist` |
 | `forget_artist` | `DELETE /api/taste/artists/{id}` | online | `forget_artist` |
+| `forget_taste` | `DELETE /api/taste` | online | `forget_taste` |
 | `say_genre` | `PUT /api/taste/genres` | online | `say_genre` |
 | `genres` | `GET /api/genres` | derived | `genres` |
 | `genre_index` | `GET /api/genres/index` | online | `genre_index` |
@@ -547,6 +548,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `sink_lastfm_finish` | `POST /api/sinks/lastfm/finish` | online | `lastfm_finish` |
 | `sink_lastfm_start` | `POST /api/sinks/lastfm/start` | online | `lastfm_start` |
 | `sink_list` | `GET /api/sinks` | online | `sinks` |
+| `sink_past` | `GET /api/sinks/{account}/past` | online | `past` |
 | `sink_remove` | `DELETE /api/sinks/{account}` | online | `remove_sink` |
 | `sink_retry` | `POST /api/sinks/{account}/retry` | online | `retry_sink` |
 | `sink_send_past` | `POST /api/sinks/{account}/past` | online | `send_past` |

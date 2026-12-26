@@ -109,7 +109,8 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | `POST /api/radio` | The first songs of a radio around a song, album, artist, playlist or genre, to play as a queue |
 | `GET`, `PUT`, `DELETE /api/radio` | The radio the queue plays, with why each song comes; turn its controls; stop it |
 | `GET /api/taste` | What the caller's plays say of artists and genres, and what they hid |
-| `PUT`, `DELETE /api/taste/artists/{id}` | More or less of an artist; start again with them |
+| `DELETE /api/taste` | Start again with everything that was learned or set; the history and what was hidden stay |
+| `PUT`, `DELETE /api/taste/artists/{id}` | More or less of an artist (`recall`: what was forgotten counts again); start again with them |
 | `PUT /api/taste/genres` | More or less of a genre |
 
 How it works is in [Radio](RADIO.md). Of the mixes, the first two take `from_year`, `to_year` and `genre`; all three take `seed`, which repeats a mix while the library is

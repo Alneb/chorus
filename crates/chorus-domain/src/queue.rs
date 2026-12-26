@@ -195,8 +195,8 @@ pub enum QueueOp {
         after: bool,
     },
     /// Make an entry current: a context entry moves the context there; a user entry plays now and
-    /// the user entries before it are dropped (Spotify); one only the history still has plays
-    /// again, then the queue goes on.
+    /// the user entries before it are dropped (Spotify); one that played before takes the whole
+    /// queue back to when it did, and what followed it comes again (owner, 2026-12-26).
     Jump {
         entry: EntryId,
     },
@@ -574,9 +574,10 @@ impl Queue {
         if tracks.len() > MAX_ENTRIES {
             return Err(QueueError::TooLong(tracks.len()));
         }
-        self.push_history_now();
-        // Something else is opened: what was queued by hand goes too (owner, 2026-12-16).
+        // Something else is opened: what was queued by hand goes too (owner, 2026-12-16), and what played before was
+        // of the other queue (owner, 2026-12-26), which is kept among the earlier ones.
         self.user.clear();
+        self.history.clear();
         let entries = self.mint(tracks);
         let mut ctx = Context { source, entries, order: None, position: None };
         let mut applied = Applied::default();
@@ -845,12 +846,8 @@ impl Queue {
             self.now = Some(Now::User { entry: e });
             return Ok(());
         }
-        let in_context = self.context.as_ref().is_some_and(|c| c.slot_of(entry).is_some());
-        if !in_context && let Some(played) = self.history.iter().find(|p| p.entry.id == entry).copied() {
-            // Played earlier, from a list that is gone: it plays on its own, then the queue goes on.
-            self.history.retain(|p| p.entry.id != entry);
-            self.push_history_now();
-            self.now = Some(Now::User { entry: played.entry });
+        if !self.is_ahead(entry) && self.history.iter().any(|p| p.entry.id == entry) {
+            self.back_to(entry);
             return Ok(());
         }
         let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;
@@ -864,6 +861,21 @@ impl Queue {
         ctx.position = Some(to_u32(pos));
         self.now = Some(Now::Context { slot: to_u32(slot) });
         Ok(())
+    }
+
+    /// Whether the context still comes to `entry`; repeated, it does so though it played before.
+    fn is_ahead(&self, entry: EntryId) -> bool {
+        let Some(c) = &self.context else { return false };
+        let place = c.slot_of(entry).and_then(|slot| c.play_order().iter().position(|s| *s == slot));
+        place.is_some_and(|p| p >= c.next_place())
+    }
+
+    /// The whole queue goes back to when `entry` played last: what played after it comes again, in the same order.
+    fn back_to(&mut self, entry: EntryId) {
+        while self.current() != Some(entry) && !self.history.is_empty() {
+            self.previous();
+        }
+        self.user.truncate(MAX_USER);
     }
 
     /// Check the invariants of a queue read back from storage.

@@ -105,6 +105,9 @@ const fn codec_known() -> bool {
 pub struct WaveformDto {
     /// 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw.
     pub levels: Vec<u8>,
+    /// There will be some once the stream was fetched whole, which playing it through the server does: ask again.
+    #[serde(default)]
+    pub coming: bool,
 }
 
 /// The request header of an app that asks YouTube for its streams by itself: the server then resolves none

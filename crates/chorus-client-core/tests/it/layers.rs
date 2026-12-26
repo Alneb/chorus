@@ -1,6 +1,5 @@
-//! Layer parity, API ↔ client-core (owner,
-//! session 008: "a very important check that we need to mecanize"). Every operation in the
-//! server's OpenAPI document is either **reached by a client-core method**, proven here by
+//! Layer parity, API ↔ client-core (owner, session 008: "a very important check that we need to
+//! mecanize"). Every operation in the server's OpenAPI document is either **reached by a client-core method**, proven here by
 //! calling every method once against a real in-process server and mapping each request it made
 //! to its operation, or **exempt with a stated reason**. A new route without a client method
 //! fails, a client method whose path or verb matches no route fails, and an exemption for a
@@ -273,6 +272,8 @@ async fn call_the_radio(
     seen.note(&api.taste().await);
     seen.note(&api.say_artist(artist, 1).await);
     seen.note(&api.forget_artist(artist).await);
+    seen.note(&api.recall_artist(artist, 0).await);
+    seen.note(&api.forget_taste().await);
     seen.note(&api.say_genre("rock", 0).await);
     seen.note(&api.stop_radio().await);
 }

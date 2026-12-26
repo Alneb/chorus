@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Where the song is: its waveform [G-344], or a plain bar until the server has measured one and
-  // for streams, which have none.
+  // Where the song is: its waveform [G-344], or a plain bar until the server has measured one, which it
+  // can for a stream once it has all of it.
   import { waveform } from "../data";
   import { clock } from "../format";
   import { player } from "../player";
@@ -21,6 +21,8 @@
   const share = $derived(player.duration === 0 ? 0 : Math.min(100, (at / player.duration) * 100));
   /** Few enough bars that each one can be seen on a phone; the server sends two hundred levels. */
   const BARS = 100;
+  /** A stream still on its way to the server is asked for again, ever later. */
+  const LONGEST_PAUSE = 32_000;
   let levels: readonly number[] = $state.raw([]);
   const id = $derived(player.track?.id);
   $effect(() => {
@@ -28,12 +30,26 @@
     levels = [];
     drag = undefined;
     if (of === undefined || edge) return;
-    waveform(of).then(
-      (w) => {
-        if (of === id) levels = w;
-      },
-      () => undefined, // the plain bar stays
-    );
+    let measured = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = (pause: number): void => {
+      waveform(of).then(
+        (w) => {
+          if (of !== id) return;
+          if (w.levels.length > 0) { levels = w.levels; measured = true; }
+          if (w.coming === true && pause <= LONGEST_PAUSE) again = setTimeout(() => { ask(pause * 2); }, pause);
+        },
+        () => undefined, // the plain bar stays
+      );
+    };
+    ask(4_000);
+    // What the app reads by itself grows as it comes. An older app doesn't know the question.
+    const draw = (): void => {
+      if (measured || player.elsewhere) return;
+      player.drawn?.().then((l) => { if (of === id && !measured && l !== null && l.length > 0) levels = l; }, () => { clearInterval(grows); });
+    };
+    const grows = player.drawn === undefined ? undefined : setInterval(draw, 2_000);
+    return () => { clearTimeout(again); clearInterval(grows); };
   });
   const bars = $derived.by(() => {
     if (levels.length === 0) return "";

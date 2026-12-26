@@ -72,8 +72,10 @@ fun PositionBar(heard: Heard, song: Song) {
   val colours = LocalColours.current
   val length = song.durationMs.toLong()
   val now = position(heard)
-  // None for a stream: a plain bar then. Never the song's before it, while the server is asked or can't be.
-  val levels = key(song.id) { asked<ByteArray?>(song.id, null) { core.waveform(song.id) } }?.takeIf { it.isNotEmpty() }
+  // Never the song's before it, while the server is asked or can't be: a plain bar then.
+  val measured = key(song.id) { asked<ByteArray?>(song.id, null) { core.waveform(song.id) } }?.takeIf { it.isNotEmpty() }
+  // A stream this phone reads by itself is drawn as it comes.
+  val levels = measured ?: if (heard.player.on == null) remember(now) { core.drawn() } else null
   // How much of a stream is here already. What another device plays isn't held here.
   val here = if (heard.player.on == null && levels == null) remember(now) { core.held() } else null
   // While a finger is on it, and until the core says it is there.

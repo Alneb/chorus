@@ -14,6 +14,8 @@ use chorus_domain::num::{float, narrow};
 use chorus_domain::time::Speed;
 use serde::{Deserialize, Serialize};
 
+use super::drawn::Drawn;
+
 /// The equaliser's band centres, Hz (ISO octaves).
 pub const BANDS: [f32; 10] = [31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];
 /// The most a band moves either way, dB.
@@ -151,6 +153,7 @@ struct Inner {
     version: AtomicU64,
     tap: Tap,
     held: Mutex<Option<Held>>,
+    drawn: Mutex<Option<Drawn>>,
 }
 
 /// How far a stream is read ahead, in thousandths of its file; 0 while nobody can say.
@@ -170,8 +173,15 @@ impl Sound {
         &self.0.tap
     }
 
-    pub(super) fn hold(&self, held: Option<Held>) {
+    pub(super) fn hold(&self, held: Option<Held>, drawn: Option<Drawn>) {
         *self.0.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        *self.0.drawn.lock().unwrap_or_else(PoisonError::into_inner) = drawn;
+    }
+
+    /// The waveform of a stream this app reads past the server, as far as it is here: 200 levels of 0 to 100, those
+    /// to come 0. `None` for anything else; the server draws that.
+    pub fn drawn(&self) -> Option<Vec<u8>> {
+        self.0.drawn.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Drawn::levels)
     }
 
     /// The part of the song (0 to 1) that is here already, to be drawn beside the position. An estimate where the

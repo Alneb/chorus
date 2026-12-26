@@ -110,6 +110,7 @@ pub mod time;
 pub mod title;
 pub mod upload;
 pub mod user;
+pub mod waveform;
 pub mod why;
 pub mod wire;
 mod words;

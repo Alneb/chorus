@@ -104,7 +104,12 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await panel.getByRole("button", { name: "Show 1 previous song" }).click();
     await panel.getByText("Evening").waitFor();
     if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/queue-before.png` });
-    await panel.getByRole("button", { name: "Hide previous songs" }).click();
+    // Pressed, it goes back to that song, and what followed it comes again.
+    await panel.getByText("Evening").click();
+    await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
+    await panel.getByRole("button", { name: /previous song/ }).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Next", exact: true }).first().click();
+    await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
     // By keys alone: a song is picked, and taken out.
@@ -715,6 +720,24 @@ void test("an artist turned away is on the page of what was learned, and comes b
     await page.getByRole("link", { name: "What it learned" }).waitFor();
     await page.waitForLoadState("networkidle");
     assert.equal(await page.getByRole("button", { name: "Play again" }).count(), 0);
+    // Somebody is found by name, what is set can be taken back, and all of it forgotten.
+    const set = (say: number) => page.evaluate(async ([id, to]) => { await fetch(`/api/taste/artists/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ say: to }) }); }, [who.id, say] as const);
+    await set(1);
+    await page.reload();
+    const find = page.getByRole("searchbox", { name: "Find in what it learned" });
+    await find.fill("nobody like this");
+    await page.getByText("Nothing learned about “nobody like this” yet.").waitFor();
+    await find.fill("tésters");
+    await page.locator(".hit", { hasText: "The Testers" }).click();
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/learned-find.png` });
+    const much = page.getByRole("group", { name: "How much of The Testers" });
+    await much.getByRole("button", { name: "Less" }).click();
+    await page.getByText("Less of The Testers from now on.").waitFor();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await much.getByRole("button", { name: "More", pressed: true }).waitFor();
+    await page.getByRole("button", { name: "Start again with everything…" }).click();
+    await page.getByRole("button", { name: "Start again", exact: true }).click();
+    await page.getByText("Nothing yet. Listen for a while and it shows up here.").waitFor();
   }));
 
 void test("a song's own menu turns its artist away, says so there, and takes it back", () =>

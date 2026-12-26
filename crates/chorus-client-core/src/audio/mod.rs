@@ -18,6 +18,7 @@ use chorus_domain::time::{Position, Speed};
 pub mod convert;
 pub mod decode;
 pub mod disc;
+mod drawn;
 pub mod engine;
 pub mod fake;
 pub mod output;

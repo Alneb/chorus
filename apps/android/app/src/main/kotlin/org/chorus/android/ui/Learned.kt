@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +84,9 @@ fun LearnedView() {
 
   fun say(l: Learned, say: Int) = change {
     val id = l.id
-    if (id == null) model.core.sayGenre(l.name, say.toByte()) else model.core.sayArtist(id, say.toByte())
+    suspend fun set(to: Byte) = if (id == null) model.core.sayGenre(l.name, to) else model.core.sayArtist(id, to)
+    set(say.toByte())
+    model.backTaking(if (say > 0) "More of ${l.name} from now on." else if (say < 0) "Less of ${l.name} from now on." else "${l.name}: as your plays say.") { change { set(l.say) } }
   }
   /** Pressed: more or less of it, one of three, and what else can be done with an artist. */
   fun open(l: Learned) {
@@ -99,13 +102,15 @@ fun LearnedView() {
         Choice(Glyph.CLOSE, "Forget what was learned", group = Group.LAST) {
           change {
             model.core.forgetArtist(it)
-            model.said.value = "Starting again with ${l.name}. The plays stay in your history."
+            model.backTaking("Starting again with ${l.name}. The plays stay in your history.") { change { model.core.recallArtist(it, l.say) } }
           }
         }
       },
     ))
   }
 
+  var words by rememberSaveable { mutableStateOf("") }
+  val typed = words.trim()
   val now = taste
   val problem = why
   when {
@@ -123,6 +128,14 @@ fun LearnedView() {
           Quiet("Play again", Modifier.padding(end = 12.dp)) { change { model.core.bringBack(h) } }
         }
       }
+      if (now.artists.size + now.genres.size > 0) item("find") { Find(words, "Find an artist or a genre", Modifier.padding(vertical = 8.dp)) { words = it } }
+      if (typed != "") {
+        val found = (now.artists + now.genres).filter { plain(typed) in plain(it.name) }
+        items(found, { "found ${it.id ?: it.name}" }) { l ->
+          Line(l.name, if (l.id == null) "Genre" else learnedFrom(l), { open(l) }, lead = { if (l.id != null) Cover(l.cover, l.name, 44.dp, round = true) })
+        }
+        if (found.isEmpty()) item("not found") { Soft("Nothing learned about “$typed” yet.") }
+      }
       if (now.artists.isNotEmpty()) item("field") {
         Column {
           Soft("What you finish moves an artist up, what you skip moves them down, and the large ones you played most. Press one to change it.")
@@ -134,6 +147,16 @@ fun LearnedView() {
           Section("Genres")
           FlowRow(Modifier.padding(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (g in now.genres.sortedByDescending { it.lean }) Leans(g) { open(g) }
+          }
+        }
+      }
+      if (now.artists.size + now.genres.size > 0) item("over") {
+        Column {
+          Soft("What it learns only nudges: an artist comes at most twice as often, or half as often.")
+          Quiet("Start again with everything…", Modifier.padding(GUTTER, 6.dp)) {
+            menus.ask(Question.Sure("Start again with everything?", "What was heard so far no longer counts, nor what you set here. Your history stays.", "Start again") {
+              change { model.core.forgetTaste(); model.said.value = "Starting again with everything. The plays stay in your history." }
+            })
           }
         }
       }

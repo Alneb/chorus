@@ -25,6 +25,13 @@ between two longer reads.
 `Sound::held()` tells which part of the song is here, as a share of its bytes. It is `None` for a file and for a stream
 of unknown length. The Android app draws it in the position bar.
 
+**The waveform of a stream** (`audio/drawn.rs`): a song that the app fetches from YouTube or Bandcamp by itself
+([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)) never passes the server, so the app measures it. Every piece that is read goes to a
+second decoder on a thread of its own as well, which keeps ten loudness readings a second and no sound. The picture so
+reaches as far as the reading: about two minutes ahead of the position. After a jump further ahead it stops growing until
+the reading passes the place it had reached. `Sound::drawn()` gives it. A stream that comes through the server is
+measured there, once the server has all of it; the answer says `coming` until then and the apps ask again.
+
 ## Start and seek
 
 - A song starts once 128 KB past its opening are read and 100 ms of sound are decoded.

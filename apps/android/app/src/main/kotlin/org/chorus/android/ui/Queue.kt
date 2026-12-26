@@ -1,13 +1,16 @@
 package org.chorus.android.ui
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -31,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -95,8 +100,14 @@ fun QueueScreen(player: Player, sheet: Sheet) {
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
       if (showing) itemsIndexed(played, { i, _ -> "before $i" }) { _, p -> Before(p) }
       if (played.isNotEmpty()) item("show") {
-        Quiet(if (showing) "Hide previous songs" else "Show ${played.size} previous ${if (played.size == 1) "song" else "songs"}", Modifier.padding(GUTTER, 6.dp), glyph = Glyph.HISTORY) {
-          showing = !showing
+        val soft = LocalColours.current.soft
+        val says = if (showing) "Hide previous songs" else "Show ${played.size} previous ${if (played.size == 1) "song" else "songs"}"
+        Row(
+          Modifier.clickable(role = Role.Button) { showing = !showing }.semantics { contentDescription = says }.heightIn(min = 40.dp).padding(horizontal = GUTTER),
+          Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+          Drawn(if (showing) Glyph.DOWN else Glyph.UP, null, size = 12.dp, tint = soft)
+          Text(if (showing) "Hide" else "${played.size} previous", style = Type.small, color = soft)
         }
       }
       items(lines, { it.key }) { line ->
@@ -175,7 +186,7 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, sheet: Sheet) {
   }
 }
 
-/** A song that played before this one: a tap plays it again. */
+/** A song that played before this one: a tap goes back to it, and what followed it comes again. */
 @Composable
 private fun Before(p: PlayedBefore) {
   val model = LocalModel.current

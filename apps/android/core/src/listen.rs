@@ -2,6 +2,7 @@
 //! yet, and names and words in Latin letters.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use chorus_client_core::flat;
 use chorus_client_core::offline::size_label;
@@ -14,13 +15,33 @@ use crate::views::Trouble;
 /// The server reads at most so many texts at once.
 const TEXTS: usize = 1_000;
 
+/// Before the server is asked again for the waveform of a stream it is still fetching.
+const ASKS_AGAIN: [Duration; 4] = [4, 8, 16, 32].map(Duration::from_secs);
+
 #[uniffi::export]
 impl Chorus {
-    /// Levels of 0 to 100 along a song; none for a stream, or before the server measured it.
+    /// Levels of 0 to 100 along a song, from the server; none where there is nothing to draw. A stream is waited for
+    /// until the server has all of it, unless this phone reads it by itself ([`Self::drawn`]).
     pub async fn waveform(self: Arc<Self>, song: String) -> Result<Vec<u8>, Trouble> {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
-        self.on_core(async move { live.session.client.api().track_waveform(track).await.map_err(Trouble::of) }).await
+        self.on_core(async move {
+            for pause in ASKS_AGAIN {
+                let w = live.session.client.api().track_waveform(track).await.map_err(Trouble::of)?;
+                if !w.coming || live.session.sound.drawn().is_some() {
+                    return Ok(w.levels);
+                }
+                tokio::time::sleep(pause).await;
+            }
+            Ok(Vec::new())
+        })
+        .await
+    }
+
+    /// As [`Self::waveform`], of the stream that plays and that this phone reads by itself: what is here of it, the
+    /// levels to come 0.
+    pub fn drawn(&self) -> Option<Vec<u8>> {
+        self.live().and_then(|l| l.session.sound.drawn()).filter(|l| !l.is_empty())
     }
 
     /// How a song sounds from its usual place, "Opus · 160 kbps"; `None` while nobody knows: a stream that never

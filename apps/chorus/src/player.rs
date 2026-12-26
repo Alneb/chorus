@@ -161,6 +161,12 @@ pub async fn sound(shared: State<'_, Arc<Shared>>) -> Result<SoundMenu, String> 
     Ok(sound_choice::menu(&core.session.sound))
 }
 
+/// The waveform of the stream that plays, where this app reads it by itself: what is here of it, the rest 0.
+#[tauri::command]
+pub async fn drawn(shared: State<'_, Arc<Shared>>) -> Result<Option<Vec<u8>>, String> {
+    Ok(shared.core().await.and_then(|core| core.session.sound.drawn()))
+}
+
 #[tauri::command]
 pub async fn change_sound(to: SoundChoice, shared: State<'_, Arc<Shared>>) -> Result<SoundMenu, String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;

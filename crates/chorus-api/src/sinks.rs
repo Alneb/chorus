@@ -14,8 +14,7 @@
 
 use std::sync::Arc;
 
-use crate::extract::Json;
-use crate::extract::{Path, Query};
+use crate::extract::{Json, Path, Query};
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_auth::seal::Sealer;

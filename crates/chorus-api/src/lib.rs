@@ -207,7 +207,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(queue::past))
         .routes(routes!(radio::get, radio::start, radio::control, radio::stop))
-        .routes(routes!(radio::taste))
+        .routes(routes!(radio::taste, radio::forget_taste))
         .routes(routes!(radio::say_artist, radio::forget_artist))
         .routes(routes!(radio::say_genre))
         .routes(routes!(queue::past_songs))

@@ -362,6 +362,13 @@ async fn what_is_said_of_an_artist_shows_and_can_be_forgotten() {
         s.ask("PUT", "/api/taste/genres", Some(json!({"genre": " ", "say": 1}))).await.0,
         StatusCode::BAD_REQUEST
     );
+
+    // Taken back, an artist is as before; and all of it can be forgotten at once.
+    s.ok("PUT", &uri, Some(json!({"say": 1, "recall": true}))).await;
+    assert_eq!(s.ok("GET", "/api/taste", None).await["artists"][0]["say"], json!(1));
+    s.ok("DELETE", "/api/taste", None).await;
+    let taste = s.ok("GET", "/api/taste", None).await;
+    assert_eq!((&taste["artists"], &taste["genres"]), (&json!([]), &json!([])));
 }
 
 #[tokio::test]

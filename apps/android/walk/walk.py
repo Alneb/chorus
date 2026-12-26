@@ -254,13 +254,19 @@ def what_came_before_lies_over_the_queue(p: Phone) -> None:
     p.tap("Next")
     p.see("Harbour")
     p.tap("Queue")
-    # What earlier steps played counts too.
-    p.tap("previous song")
+    # Only what this queue played.
+    p.tap("Show 1 previous song")
     p.see("Hide previous songs")
     p.see("Morning")
     look(p, "queue-before")
     p.tap("Hide previous songs")
     p.gone("Hide previous songs")
+    # Tapped, the queue goes back to it, and what followed it comes again.
+    p.tap("Show 1 previous song")
+    p.tap("Morning")
+    p.gone("previous song")
+    if (first := to_come(p)[0][0]) != "Harbour":
+        raise Missing(f"Harbour next again: {first}")
     p.tap("Close the queue")
 
 

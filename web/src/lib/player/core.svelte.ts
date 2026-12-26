@@ -95,6 +95,7 @@ export class CorePlayer extends Queued implements Player {
     // Never asked.
   }
   buffered: number | undefined = undefined;
+  drawn = (): Promise<number[] | null> => invoke<number[] | null>("drawn");
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.#loud.over(this.#view?.volume ?? prefs.volume));
   stopsAfterSong = false;

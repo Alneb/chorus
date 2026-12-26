@@ -19,7 +19,11 @@ ListenBrainz is asked to delete it too. Last.fm can't delete plays for other pro
 **History → What it learned** shows which artists and genres a [radio](PLAYING.md#radio) plays more or less for you, and
 how many of their songs you heard and skipped lately.
 
-- **More**, **By my plays** and **Less** set it yourself. **Forget** starts again with an artist; the plays stay.
+- **Find** an artist or a genre by name with the field at the top.
+- **More**, **By my plays** and **Less** set it yourself. **Forget** starts again with an artist; the plays stay. Both offer
+  **Undo** right after.
+- **Start again with everything…**, at the end of the page, forgets all it learned and all you set there.
+- What it learns only nudges: a radio plays an artist at most twice as often because of it, or half as often.
 - Press **12 heard** to see those plays, on Android **See these plays** in the artist's menu. A song skipped early isn't in
   the history.
 - **Never played again** lists the songs and artists [you turned away](LIBRARY.md#never-play-it-again). **Play again** lets

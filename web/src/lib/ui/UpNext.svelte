@@ -243,8 +243,8 @@
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if before.length > 0}
   {#if showing}{@render beside(before)}{/if}
-  <button type="button" class="small before" aria-expanded={showing} bind:this={shows} onclick={() => { notices.attempt(look()); }}>
-    <span class="turn" class:up={!showing}><Icon name="forth" size={15} /></span>{showing ? "Hide previous songs" : `Show ${count(before.length, "previous song")}`}
+  <button type="button" class="before" aria-expanded={showing} aria-label={showing ? "Hide previous songs" : `Show ${count(before.length, "previous song")}`} bind:this={shows} onclick={() => { notices.attempt(look()); }}>
+    <span class="turn" class:up={!showing}><Icon name="forth" size={12} /></span>{showing ? "Hide" : `${String(before.length)} previous`}
   </button>
 {/if}
 {#if entries.length === 0}
@@ -403,7 +403,16 @@
     font-weight: 600;
   }
   .before {
-    margin: 0 -8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+    padding: 2px 0;
+    color: var(--ink-soft);
+    font-size: var(--size-small);
+  }
+  .before:hover {
+    color: var(--ink);
   }
   .turn {
     display: grid;

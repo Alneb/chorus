@@ -479,7 +479,8 @@ impl Worker {
         let heard = self.previous.as_ref().or(self.current.as_ref());
         if self.told != heard.map(|t| t.load) {
             self.told = heard.map(|t| t.load);
-            self.sound.hold(heard.and_then(|t| t.decoder.held.clone()));
+            let of = heard.map(|t| &t.decoder);
+            self.sound.hold(of.and_then(|d| d.held.clone()), of.and_then(|d| d.drawn.clone()));
         }
     }
 

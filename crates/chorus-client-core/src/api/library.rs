@@ -56,10 +56,9 @@ impl Api {
         self.get(&format!("api/library/tracks/{id}/look-up?as_it_is={as_it_is}")).await
     }
 
-    /// How loud the song is along its length (empty for streams) [G-344].
-    pub async fn track_waveform(&self, id: TrackUid) -> Result<Vec<u8>, Failure> {
-        let w: chorus_wire::library::WaveformDto = self.get(&format!("api/library/tracks/{id}/waveform")).await?;
-        Ok(w.levels)
+    /// How loud the song is along its length [G-344]. Of a stream the server knows it once it has fetched all of it.
+    pub async fn track_waveform(&self, id: TrackUid) -> Result<chorus_wire::library::WaveformDto, Failure> {
+        self.get(&format!("api/library/tracks/{id}/waveform")).await
     }
 
     /// `GET /api/library/stats`: library totals and files per codec.

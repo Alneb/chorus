@@ -241,6 +241,19 @@ impl Chorus {
         self.on_core(async move { live.session.client.api().forget_artist(id).await.map_err(Trouble::of) }).await
     }
 
+    /// Take that back: what was heard counts again, and `say` is as it was.
+    pub async fn recall_artist(self: Arc<Self>, id: String, say: i8) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let id = artist(&id)?;
+        self.on_core(async move { live.session.client.api().recall_artist(id, say).await.map_err(Trouble::of) }).await
+    }
+
+    /// Start again with everything.
+    pub async fn forget_taste(self: Arc<Self>) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move { live.session.client.api().forget_taste().await.map_err(Trouble::of) }).await
+    }
+
     pub async fn say_genre(self: Arc<Self>, name: String, say: i8) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { live.session.client.api().say_genre(&name, say).await.map_err(Trouble::of) }).await

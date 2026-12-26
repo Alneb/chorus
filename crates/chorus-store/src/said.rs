@@ -43,6 +43,22 @@ impl WriteTx {
         Ok(())
     }
 
+    /// What was forgotten of an artist counts again.
+    pub async fn recall_artist(&mut self, user: UserId, artist: Id<Artist>) -> Result<()> {
+        sqlx::query("UPDATE artist_say SET counts_from = 0 WHERE user_id = ? AND artist_id = ?")
+            .bind(user.raw())
+            .bind(artist.raw())
+            .execute(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// What the user set for genres is as if never said.
+    pub async fn forget_genres(&mut self, user: UserId) -> Result<()> {
+        sqlx::query("DELETE FROM genre_say WHERE user_id = ?").bind(user.raw()).execute(self.conn()).await?;
+        Ok(())
+    }
+
     /// What the plays of an artist said so far doesn't count any more. The plays themselves stay.
     pub async fn forget_artist(&mut self, user: UserId, artist: Id<Artist>) -> Result<()> {
         sqlx::query(
