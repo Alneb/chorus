@@ -543,7 +543,14 @@ def a_playlist(p: Phone) -> None:
     p.tap("More about Walked")
     p.scroll_tap("Pin to the top")
     p.gone("Pin to the top")
-    p.tap("More about Walked")
+    # An open menu says what was so when it was opened: before the server's answer, still the old.
+    for _ in range(5):
+        p.tap("More about Walked")
+        p.see("Change the order")
+        if p.find("Unpin"):
+            break
+        p.back()
+        time.sleep(2)
     p.see("Unpin")
     look(p, "playlist-menu")
     p.scroll_tap("Change the order")
