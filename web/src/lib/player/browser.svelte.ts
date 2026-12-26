@@ -417,7 +417,7 @@ export class BrowserPlayer extends Queued implements Player {
   async facts(): Promise<void> {
     const before = this.track;
     if (before === undefined) return;
-    const now = await fetchTrack(before.id);
+    const now = await fetchTrack(before.id, true);
     if (this.track === before) this.track = now;
   }
 

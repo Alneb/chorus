@@ -280,7 +280,7 @@ export class CorePlayer extends Queued implements Player {
   async facts(): Promise<void> {
     const before = this.#song;
     if (before === undefined) return;
-    const now = await fetchTrack(before.id);
+    const now = await fetchTrack(before.id, true);
     if (this.#song === before) this.#song = now;
   }
 

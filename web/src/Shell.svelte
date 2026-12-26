@@ -116,9 +116,13 @@
   });
 
   // The player's song can come to the server while it plays: it says so then, not at the next song.
+  let read: { of: string; came: ReadonlySet<string> } | undefined;
   $effect(() => {
-    const on = player.track;
-    if (typeof on?.streamed === "string" && downloading.came.has(on.recording)) untrack(() => void player.facts().catch(() => undefined));
+    const [on, came] = [player.track, downloading.came];
+    if (typeof on?.streamed === "string" && came.has(on.recording) && (read?.of !== on.recording || read.came !== came)) {
+      read = { of: on.recording, came };
+      untrack(() => void player.facts().catch(() => undefined));
+    }
   });
 
   // A new page starts at its top; Back returns to where it was left.
