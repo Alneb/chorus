@@ -44,7 +44,7 @@ Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.m
 **Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Separate libraries](design/LIBRARIES.md) · [Settings](design/SETTINGS.md) ·
 [Scrobbles](design/SCROBBLES.md) · [Services and imports](design/SINKS-IMPORTS.md) · [Merging listens](design/LISTEN-MERGE.md)
 
-**Apps:** [Client core](design/CLIENT-CORE.md) · [Local copy and offline](design/MIRROR.md) · [Web](design/WEB.md) · [Android](design/ANDROID.md) ·
+**Apps:** [Client core](design/CLIENT-CORE.md) · [Local copy and offline](design/MIRROR.md) · [Files on the device](design/DEVICE-FILES.md) · [Web](design/WEB.md) · [Android](design/ANDROID.md) ·
 [Desktop](design/APP.md) · [Terminal](design/TUI.md) · [Server page](design/SERVER-PAGE.md) · [Style](design/STYLE.md) · [Icon](design/ICON.md) ·
 [Features by layer](design/CAPABILITIES.md) · [Performance](design/PERF.md)
 
