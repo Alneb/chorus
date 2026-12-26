@@ -1436,6 +1436,9 @@ def ones_own_music_goes_into_the_library(p: Phone) -> None:
 
 
 def sign_out(p: Phone) -> None:
+    # The page of a playlist or an album has no way to the settings.
+    if not p.find("Settings"):
+        p.tap("Home", last=True)
     p.tap("Settings", last=True)
     p.scroll_tap("Sign out")
     p.tap("Sign out", last=True)
