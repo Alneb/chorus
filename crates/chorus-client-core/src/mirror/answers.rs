@@ -32,25 +32,6 @@ fn own_kinds() -> String {
 }
 
 impl Mirror {
-    /// What of the library the snapshot that runs hasn't written: gone, or merged into another.
-    pub(crate) async fn unlisted(&self) -> Result<Vec<DocKey>> {
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT kind, id FROM doc WHERE snap <> (SELECT snap FROM sync_state WHERE id = 1)
-                AND kind NOT IN (SELECT value FROM json_each(?)) ORDER BY kind, id",
-        )
-        .bind(own_kinds())
-        .fetch_all(self.pool())
-        .await?;
-        rows.iter().map(|(kind, id)| DocKey::parse(kind, id)).collect()
-    }
-
-    /// What must be read from the server again, whether or not its log names it.
-    pub async fn unsure(&self) -> Result<Vec<DocKey>> {
-        let rows: Vec<(String, String)> =
-            sqlx::query_as("SELECT kind, id FROM doc_unsure ORDER BY kind, id").fetch_all(self.pool()).await?;
-        rows.iter().map(|(kind, id)| DocKey::parse(kind, id)).collect()
-    }
-
     /// At most `limit` documents of the library that the snapshot under way hasn't written.
     pub(crate) async fn not_copied(&self, limit: usize) -> Result<BTreeSet<DocKey>> {
         let rows: Vec<(String, String)> = sqlx::query_as(

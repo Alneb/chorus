@@ -67,7 +67,6 @@ impl SyncEngine {
         }
 
         self.ask_for_the_rest().await?;
-        self.follow_unlisted().await?;
         let mut tx = self.mirror.write().await?;
         let from = tx.finish_snapshot().await?;
         tx.set_checked_at(crate::writes::now().0).await?;
@@ -89,26 +88,6 @@ impl SyncEngine {
         }
         let batch = self.refetch(&Plan { docs, ..Plan::default() }).await?;
         self.write_batch(&batch).await?.commit().await?;
-        Ok(())
-    }
-
-    /// What was here and isn't listed any more may have been merged into another: only asking for it tells, and what is
-    /// known by the old id (a page that is open, music kept here) must lead on. Not for a whole other library.
-    async fn follow_unlisted(&self) -> Result<(), SyncError> {
-        let left = self.mirror.unlisted().await?;
-        if left.is_empty() || left.len() > COPY_OVER {
-            return Ok(());
-        }
-        info!(unlisted = left.len(), "sync: asking where they went");
-        let found = self.fetch_all(left).await?;
-        let mut tx = self.mirror.write().await?;
-        for (key, doc) in found.got {
-            if let Some(into) = doc.map(|d| d.key()).filter(|into| *into != key) {
-                tx.moved(key, into).await?;
-            }
-        }
-        tx.doubt(&found.failed).await?;
-        tx.commit().await?;
         Ok(())
     }
 

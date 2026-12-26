@@ -14,6 +14,7 @@ use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_store::testutil::{add_file, file};
+use chorus_wire::curation::LibraryRef;
 use serde_json::json;
 
 /// (track, recording, title) of an edition's tracks, in order, as the mirror shows them.
