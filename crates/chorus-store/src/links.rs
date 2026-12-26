@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use chorus_domain::id::{Id, ListenId, Mbid, RecordingId, UserId};
 use chorus_domain::link::{LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::matching::LENGTH_GRACE_MS;
 use chorus_domain::time::{DurationMs, UnixMs};
 
 use musicbrainz::mb_cached;
@@ -231,7 +232,8 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
+        let mut lengths = self.usual_lengths(user, rows.iter().map(|r| r.messy_key.as_str())).await?;
+        lengths.extend(self.fitting_lengths(user).await?);
         rows.into_iter()
             .map(|r| {
                 let method = LinkMethod::parse(&r.method).ok_or_else(|| corrupt("listen_link", "method", &r.method))?;
@@ -283,6 +285,23 @@ impl Store {
         )
         .bind(user.raw())
         .bind(keys)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect())
+    }
+
+    /// For the texts whose listens don't agree on a length: the one that is the linked song's, if any says it. Some apps
+    /// say 6:00 for whatever is longer, and that mustn't outvote the ones that know.
+    async fn fitting_lengths(&self, user: UserId) -> Result<Vec<(String, DurationMs)>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT k.messy_key, MAX(l.duration_ms) FROM listen_link k
+             JOIN recording r ON r.id = k.recording_id
+             JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+             WHERE k.user_id = ?1 AND l.duration_ms > 0 AND abs(l.duration_ms - r.duration_ms) <= ?2
+             GROUP BY k.messy_key",
+        )
+        .bind(user.raw())
+        .bind(i64::try_from(LENGTH_GRACE_MS).unwrap_or(i64::MAX))
         .fetch_all(self.reader())
         .await?;
         Ok(rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect())

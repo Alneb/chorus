@@ -728,6 +728,12 @@ async fn a_text_with_several_lengths_is_judged_once() {
     resolve::link_unlinked_all(store, 100).await.unwrap();
     assert_eq!(store.link_of(w.user, &key).await.unwrap().map(|l| l.recording), Some(w.near_dark));
     assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0), "one odd length takes nothing back");
+    // An app that says 6:00 for whatever is longer: 79 listens of a real history lost their song for it.
+    for nth in 8..14 {
+        listen(&w, at(nth), "Burial", "Near Dark", Some(video)).await;
+    }
+    assert_eq!(w.s.judge_links_again().await.unwrap(), (0, 0), "some say the song's very length");
+    assert_eq!(store.link_of(w.user, &key).await.unwrap().map(|l| l.recording), Some(w.near_dark));
 }
 
 /// Two takes on one album, and a remaster on another: the length tells them apart, and an edition's words don't matter
