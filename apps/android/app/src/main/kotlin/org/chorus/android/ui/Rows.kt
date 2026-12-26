@@ -194,7 +194,11 @@ fun From(song: Song) {
     Drawn(Glyph.DISC, if (also == null) "A file on your server" else "A file on your server, and $also has it too", size = 15.dp, tint = soft)
     if (also != null) Drawn(Glyph.STREAM, null, size = 12.dp, tint = soft)
   }
-  else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
+  else if (song.own == Own.COMING) {
+    val on = arrival(listOf(song))
+    Arriving(on.far(), "Downloading to the server. ${on?.says.orEmpty()}", 15.dp)
+  }
+  else if (song.own == Own.FAILED) Drawn(Glyph.CLOSE, arrival(listOf(song))?.says ?: "Couldn’t be downloaded to the server", size = 15.dp, tint = LocalColours.current.accent)
   else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)
 }
 

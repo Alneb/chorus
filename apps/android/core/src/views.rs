@@ -77,6 +77,15 @@ pub enum Own {
     Can,
     /// Its download waits or runs.
     Coming,
+    /// Its last download failed; it can be asked for again.
+    Failed,
+}
+
+impl Own {
+    /// The server can be asked for its file.
+    pub const fn asks(self) -> bool {
+        matches!(self, Self::Can | Self::Failed)
+    }
 }
 
 /// What downloading some places would come to, before anybody is asked.

@@ -322,11 +322,11 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `begin_upload` | `POST /api/uploads` | online | `begin_upload` |
 | `send_upload` | `POST /api/uploads/{id}` | online | `send_upload` |
 | `give_up_upload` | `DELETE /api/uploads/{id}` | online | `give_up_upload` |
-| `bandcamp` | `GET /api/bandcamp` | online | — (the web's) |
-| `connect_bandcamp` | `PUT /api/bandcamp` | online | — (the web's) |
-| `set_bandcamp` | `PATCH /api/bandcamp` | online | — (the web's) |
-| `disconnect_bandcamp` | `DELETE /api/bandcamp` | online | — (the web's) |
-| `fetch_purchases` | `POST /api/bandcamp/fetch` | online | — (the web's) |
+| `bandcamp` | `GET /api/bandcamp` | online | `bandcamp` |
+| `connect_bandcamp` | `PUT /api/bandcamp` | online | `connect_bandcamp` |
+| `set_bandcamp` | `PATCH /api/bandcamp` | online | `set_bandcamp` |
+| `disconnect_bandcamp` | `DELETE /api/bandcamp` | online | `disconnect_bandcamp` |
+| `fetch_purchases` | `POST /api/bandcamp/fetch` | online | `fetch_purchases` |
 | `admin_discs` | `GET /api/admin/discs` | online | `admin_discs` |
 | `admin_copy_disc_again` | `POST /api/admin/discs/{id}/again` | online | `admin_copy_disc_again` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |

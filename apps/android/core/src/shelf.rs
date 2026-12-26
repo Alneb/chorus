@@ -47,7 +47,7 @@ pub struct Shelf {
     /// The songs of kept albums, artists and playlists, with the name of what keeps them ([`Shelf::cover_pins`]).
     covered: Arc<HashMap<TrackUid, Arc<str>>>,
     /// What the server downloads now; `None`: this person can't have it download anything.
-    pub coming: Option<Arc<HashSet<RecordingUid>>>,
+    pub coming: Option<Arc<HashMap<RecordingUid, Way>>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
     pub strangers: Arc<HashMap<TrackUid, TrackDto>>,
     /// Genres and composers that were opened.
@@ -60,6 +60,21 @@ pub struct Shelf {
     pub plays: Arc<HashMap<RecordingUid, i64>>,
     /// The person's choice of shuffler.
     pub shuffler: Algorithm,
+}
+
+/// How a song's download on the server stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Way {
+    /// It waits or runs. `why`: what kept it from coming so far, when it was tried.
+    Coming {
+        from: Option<ProviderId>,
+        why: Option<String>,
+    },
+    /// Its file is in its folder.
+    Filed,
+    /// It is in the library, and the copy of it here doesn't say so yet.
+    Came,
+    Failed(String),
 }
 
 /// What the server says is of a genre, or by a composer.
@@ -169,13 +184,12 @@ impl Shelf {
 
     fn own(&self, recording: RecordingUid, streams: bool) -> Own {
         match &self.coming {
-            Some(coming) if streams => {
-                if coming.contains(&recording) {
-                    Own::Coming
-                } else {
-                    Own::Can
-                }
-            }
+            Some(coming) if streams => match coming.get(&recording) {
+                Some(Way::Coming { .. } | Way::Filed) => Own::Coming,
+                Some(Way::Failed(_)) => Own::Failed,
+                Some(Way::Came) => Own::No,
+                None => Own::Can,
+            },
             _ => Own::No,
         }
     }
@@ -201,7 +215,7 @@ impl Shelf {
         let songs = self.rows(&self.songs_of(places));
         Weight {
             songs: count(songs.len()),
-            to_server: count(songs.iter().filter(|s| s.own == Own::Can).count()),
+            to_server: count(songs.iter().filter(|s| s.own.asks()).count()),
             to_phone: count(songs.iter().filter(|s| !s.here).count()),
         }
     }
@@ -212,10 +226,10 @@ impl Shelf {
         let coming = Arc::make_mut(coming);
         for song in songs {
             if on {
-                coming.insert(*song)
+                coming.insert(*song, Way::Coming { from: None, why: None });
             } else {
-                coming.remove(song)
-            };
+                coming.remove(song);
+            }
         }
     }
 
@@ -223,6 +237,8 @@ impl Shelf {
     /// rest of the row is filled by the caller.
     fn marked(&self, recording: RecordingUid, from: (Option<ProviderId>, Option<ProviderId>), explicit: bool) -> Song {
         let on = TargetRef::Recording(recording);
+        let came = self.coming.as_ref().is_some_and(|c| c.get(&recording) == Some(&Way::Came));
+        let from = (from.0.filter(|_| !came), from.1);
         Song {
             streams: from.0.map(service),
             also_streams: from.1.map(service),

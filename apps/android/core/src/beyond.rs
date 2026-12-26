@@ -19,7 +19,7 @@ use crate::discography::{self, KnownAlbum, Tie};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
-use crate::views::{Own, Place, Song, Trouble, unanswered};
+use crate::views::{Place, Song, Trouble, unanswered};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -427,7 +427,7 @@ impl Chorus {
         self.on_core(async move {
             let shelf = live.shelf();
             let tracks = shelf.playing(&place).map(|p| p.tracks).unwrap_or_default();
-            let missing = tracks.into_iter().filter(|t| shelf.song(*t).is_some_and(|s| s.own == Own::Can));
+            let missing = tracks.into_iter().filter(|t| shelf.song(*t).is_some_and(|s| s.own.asks()));
             let songs: Vec<_> = missing.filter_map(|t| recording(&live, t)).collect();
             if songs.is_empty() {
                 return Ok(0);

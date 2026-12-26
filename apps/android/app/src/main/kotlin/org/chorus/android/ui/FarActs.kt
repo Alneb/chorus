@@ -8,7 +8,6 @@ import org.chorus.android.said
 import uniffi.chorus.Card
 import uniffi.chorus.KnownAlbum
 import uniffi.chorus.Listed
-import uniffi.chorus.Own
 import uniffi.chorus.Place
 import uniffi.chorus.To
 import uniffi.chorus.Trouble
@@ -78,7 +77,7 @@ private fun Model.stoppable(text: String, run: Run) {
 fun Model.ownEvery(ours: Place.Artist?, name: String, menus: MenuHost, albums: suspend () -> List<KnownAlbum>) = slowly("Asking for their albums…") {
   going?.let { return@slowly stoppable("Still asking for the albums of ${it.name}.", it) }
   val missing = lacking(albums())
-  val streamed = ours?.let { core.page(it) }?.songs?.count { it.own == Own.CAN } ?: 0
+  val streamed = ours?.let { core.page(it) }?.songs?.count { it.asks } ?: 0
   if (missing.isEmpty() && streamed == 0) {
     said.value = "There is nothing to download."
     return@slowly

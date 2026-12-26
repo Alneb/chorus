@@ -141,10 +141,13 @@ fun keepChoice(song: Song, model: Model): Choice {
   }
 }
 
+/** The server can be asked for its file, also after it failed once. */
+val Song.asks: Boolean get() = own == Own.CAN || own == Own.FAILED
+
 /** "Download to the server" for those of `songs` that only stream, how many when others are files already; that they
  *  are on their way, when all of them are; nothing when there is nothing to ask for. */
 fun ownChoice(songs: List<Song>, own: () -> Unit): Choice? {
-  val missing = songs.filter { it.own == Own.CAN }.distinctBy { it.id }.size
+  val missing = songs.filter { it.asks }.distinctBy { it.id }.size
   val coming = songs.any { it.own == Own.COMING }
   return when {
     missing > 0 -> Choice(

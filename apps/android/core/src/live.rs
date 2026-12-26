@@ -19,9 +19,9 @@ use chorus_client_core::session::{self, Account, Audio, Options, Session, Stream
 use chorus_client_core::sorting::Order;
 use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
-use chorus_domain::id::{RecordingUid, TrackUid};
+use chorus_domain::id::TrackUid;
 use chorus_domain::time::UnixMs;
-use chorus_wire::downloads::{DownloadDto, DownloadStateDto};
+use chorus_wire::downloads::DownloadNowDto;
 use chorus_wire::library::TrackDto;
 use chorus_wire::sync::{Push, SyncPush};
 use tokio::sync::broadcast::error::RecvError;
@@ -52,12 +52,6 @@ struct HeardAt {
     song: Option<String>,
 }
 
-/// A download that ended this lately may not be in the copy of the library yet.
-const JUST_CAME_MS: i64 = 10 * 60_000;
-
-/// A song the server downloads now, and how far it is in percent when that is known.
-type Arriving = (RecordingUid, Option<u8>);
-
 /// The library is read by several at once, and the one that began last knows most.
 #[derive(Debug, Default)]
 struct LibraryReads {
@@ -80,8 +74,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Tells a list or radio still being looked for that another was started.
     pub starts: Starts,
-    /// What the server downloads now, and how far it is in percent when that is known.
-    pub arriving: Arc<Mutex<Option<Arriving>>>,
+    /// What the server downloads now, and how far it is.
+    pub arriving: Arc<Mutex<Option<DownloadNowDto>>>,
     reads: Arc<LibraryReads>,
     /// When what was played was read last.
     heard_at: Arc<tokio::sync::Mutex<Option<HeardAt>>>,
@@ -141,8 +135,7 @@ impl Live {
             loop {
                 match pushes.recv().await {
                     Ok(Push::Sync(SyncPush::Downloads { changed, now })) => {
-                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) =
-                            now.as_ref().map(|n| (n.recording, crate::fetched::part(n)));
+                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) = now;
                         if changed {
                             fetched.send_replace(());
                         }
@@ -378,16 +371,7 @@ impl Live {
         let coming = match self.session.client.api().downloads().await {
             // Its music folders can't be written: nothing would come of asking.
             Ok(all) if all.read_only => None,
-            Ok(all) => {
-                // Its file is there, and the copy of the library here doesn't say so yet.
-                let just = |at: Option<UnixMs>| at.is_some_and(|at| unix_now().0 - at.0 < JUST_CAME_MS);
-                let on = |d: &&DownloadDto| match d.state {
-                    DownloadStateDto::Waiting | DownloadStateDto::Filed => true,
-                    DownloadStateDto::Done => just(d.finished_at),
-                    DownloadStateDto::Failed => false,
-                };
-                Some(all.items.iter().filter(on).map(|d| d.recording).collect::<HashSet<_>>())
-            }
+            Ok(all) => Some(crate::fetched::ways(&all, unix_now())),
             // Who may not add files.
             Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
             Err(e) => {

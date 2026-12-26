@@ -184,10 +184,10 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `add` |  |  |
-| Bring what one bought on Bandcamp into one's library | web only: the sign-in is copied from a browser on a computer; what comes is in the library everywhere |  |  |
+| Bring what one bought on Bandcamp into one's library | `bandcamp`, `set_bandcamp`, `fetch_purchases` |  | The account is connected and disconnected on the web: the sign-in is copied from a browser on a computer |
 | Discover home: new releases, artists for you, albums you don't have, albums magazines praise, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  | An article opens on the web only |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
-| Own a streamed song: its file comes into the library | `own`, `own_far`, `ownEvery`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
+| Own a streamed song: its file comes into the library | `own`, `own_far`, `ownEvery`, `arriving`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
 | An album or a playlist as one archive, a song as its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
