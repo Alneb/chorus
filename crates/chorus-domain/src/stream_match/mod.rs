@@ -198,22 +198,27 @@ impl StreamScore {
     /// session 016). The album never decides (a compilation or a single holds the same
     /// recording): it is a small share only.
     pub fn pick(&self, profile: MatchProfile) -> Pick {
-        let base = self.total_for(profile) >= AUTO_ACCEPT
+        let strict = self.exact && self.length_ok(profile) == Some(true);
+        if !self.agrees(profile) || (self.kind != OfferKind::Song && !strict) {
+            return Pick::Ask;
+        }
+        match (self.kind, self.basis, profile) {
+            (OfferKind::Song, _, _) | (_, ArtistBasis::VideoOrigin, MatchProfile::Stream) => Pick::Take,
+            (_, ArtistBasis::Unmatched, _) => Pick::Ask,
+            (_, ArtistBasis::VideoOrigin, MatchProfile::Own) => Pick::Confirm(ConfirmWhy::VideoOrigin),
+            _ if self.poster == Poster::Other => Pick::Confirm(ConfirmWhy::Upload),
+            _ => Pick::Take,
+        }
+    }
+
+    /// Whether it scores high enough and nothing speaks against it. A known length must agree: a sure pick is played
+    /// (or kept) without asking.
+    fn agrees(&self, profile: MatchProfile) -> bool {
+        self.total_for(profile) >= AUTO_ACCEPT
             && self.version != VersionAgreement::Conflicting
             && !self.length_conflict
-            // A known length must agree: a sure pick is played (or kept) without asking.
             && self.length_ok(profile) != Some(false)
-            && self.other.is_none();
-        let strict = base && self.exact && self.length_ok(profile) == Some(true);
-        match (self.kind, self.basis, profile) {
-            (OfferKind::Song, _, _) if base => Pick::Take,
-            (OfferKind::Song, _, _) | (_, ArtistBasis::Unmatched, _) => Pick::Ask,
-            (_, ArtistBasis::VideoOrigin, MatchProfile::Stream) if strict => Pick::Take,
-            (_, ArtistBasis::VideoOrigin, MatchProfile::Own) if strict => Pick::Confirm(ConfirmWhy::VideoOrigin),
-            _ if strict && self.poster == Poster::Other => Pick::Confirm(ConfirmWhy::Upload),
-            _ if strict => Pick::Take,
-            _ => Pick::Ask,
-        }
+            && self.other.is_none()
     }
 }
 

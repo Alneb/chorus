@@ -32,7 +32,9 @@ use std::future::Future;
 use std::pin::Pin;
 
 use chorus_domain::id::Isrc;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteRef, StreamRef};
+use chorus_domain::stream::{
+    AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteKind, RemoteRef, StreamRef, TrackKind, VideoId,
+};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
 
@@ -398,25 +400,35 @@ fn pages_of(item: &Item) -> Vec<String> {
     item.artists.iter().map(page).collect::<Option<_>>().unwrap_or_default()
 }
 
-pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteHit> {
-    use chorus_domain::stream::{RemoteKind, TrackKind, VideoId};
-    let target = match item.kind {
-        RemoteKind::Song | RemoteKind::Video | RemoteKind::Upload => {
-            let stream = match provider {
-                ProviderId::YtMusic => StreamRef::YtMusic(VideoId::parse(&item.id).ok()?),
-                ProviderId::YouTube => StreamRef::YouTube(VideoId::parse(&item.id).ok()?),
-                ProviderId::SoundCloud | ProviderId::Bandcamp => StreamRef::parse(provider, &item.id).ok()?,
-            };
-            let kind = match item.kind {
-                RemoteKind::Song => TrackKind::Song,
-                RemoteKind::Upload => TrackKind::Upload,
-                _ => TrackKind::Video,
-            };
-            RemoteRef::Track { stream, kind }
-        }
-        RemoteKind::Album => RemoteRef::Album(AlbumRef::parse(provider, &item.id).ok()?),
-        RemoteKind::Artist => RemoteRef::Artist(ArtistRef::parse(provider, &item.id).ok()?),
+/// What `item` is and its id there; `None`: no valid id.
+fn target_of(provider: ProviderId, item: &Item) -> Option<RemoteRef> {
+    let kind = match item.kind {
+        RemoteKind::Song => TrackKind::Song,
+        RemoteKind::Upload => TrackKind::Upload,
+        RemoteKind::Video => TrackKind::Video,
+        RemoteKind::Album => return Some(RemoteRef::Album(AlbumRef::parse(provider, &item.id).ok()?)),
+        RemoteKind::Artist => return Some(RemoteRef::Artist(ArtistRef::parse(provider, &item.id).ok()?)),
     };
+    let stream = match provider {
+        ProviderId::YtMusic => StreamRef::YtMusic(VideoId::parse(&item.id).ok()?),
+        ProviderId::YouTube => StreamRef::YouTube(VideoId::parse(&item.id).ok()?),
+        ProviderId::SoundCloud | ProviderId::Bandcamp => StreamRef::parse(provider, &item.id).ok()?,
+    };
+    Some(RemoteRef::Track { stream, kind })
+}
+
+/// [`RemoteHit::pages`] of `item`.
+fn proven_pages(provider: ProviderId, item: &Item) -> Vec<String> {
+    match (provider, item.kind) {
+        (ProviderId::YtMusic, RemoteKind::Song) => pages_of(item),
+        // Told only of an account SoundCloud verified as the artist's.
+        (ProviderId::SoundCloud, RemoteKind::Upload) => item.artists.iter().filter_map(|a| a.id.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteHit> {
+    let target = target_of(provider, item)?;
     let title = item.title.trim().to_owned();
     if title.is_empty() {
         return None;
@@ -440,12 +452,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         isrc: item.isrc.as_deref().and_then(|i| Isrc::parse(i).ok()),
         album_type: item.album_type.clone(),
         plays: item.plays,
-        pages: match (provider, item.kind) {
-            (ProviderId::YtMusic, RemoteKind::Song) => pages_of(item),
-            // Told only of an account SoundCloud verified as the artist's.
-            (ProviderId::SoundCloud, RemoteKind::Upload) => item.artists.iter().filter_map(|a| a.id.clone()).collect(),
-            _ => Vec::new(),
-        },
+        pages: proven_pages(provider, item),
     })
 }
 
@@ -462,7 +469,6 @@ pub fn hits_from_items(provider: ProviderId, items: &[Item]) -> Vec<RemoteHit> {
 mod tests {
     use super::*;
     use crate::extract::protocol::{ItemAlbum, ItemArtist};
-    use chorus_domain::stream::RemoteKind;
 
     /// Review R1/R6: only what a provider did trips its breaker. A request that never left the
     /// sidecar's queue, or a sidecar that didn't start, says nothing about any provider.
