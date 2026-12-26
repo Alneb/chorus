@@ -117,6 +117,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     // One star hates a song; here it is only taken back.
     if (song.hated) Choice(Glyph.HATE, "No longer hated", fill = true, group = Group.MORE) { model.hate(song) } else null,
     linkChoice(To.Here(place), model),
+    if (model.corrects.value) Choice(Glyph.EDIT, "Correct it", note = "Names, genres, picture, wrong matches", group = Group.MORE) { nav.correct(place) } else null,
   )
 }
 

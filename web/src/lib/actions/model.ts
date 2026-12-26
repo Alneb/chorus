@@ -106,6 +106,8 @@ export const ACTIONS = {
   goArtist: { label: "Go to the artist", icon: "artists", section: "main" },
   keepHere: { label: "Download to this device", icon: "keep", section: "main" },
   dropHere: { label: "Remove from this device", icon: "keep", section: "main" },
+  saveFile: { label: "Save its file to this device", icon: "keep", section: "main" },
+  saveFiles: { label: "Save its files (ZIP)", icon: "keep", section: "main" },
   download: { label: "Download to the server", icon: "get", section: "main" },
   coming: { label: "Downloading to the server: see how far", icon: "get", section: "main" },
   want: { label: "Add to Wanted", icon: "wanted", section: "main" },
@@ -124,8 +126,6 @@ export const ACTIONS = {
   copySongs: { label: "Copy", icon: "copy", section: "more" },
   copyLink: { label: "Copy link", icon: "link", section: "more" },
   whichFiles: { label: "Which files play…", icon: "disc", section: "more", asks: true },
-  saveFile: { label: "Save its file", icon: "get", section: "more" },
-  saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
   saveCopy: { label: "Save a copy…", icon: "plus", section: "more", asks: true },
   likeAll: { label: "Love every song…", icon: "heart", section: "more", asks: true },
   pin: { label: "Pin to the top", icon: "pin", section: "main" },
@@ -280,8 +280,11 @@ export function actionsFor(s: Subject, can: Can): Action[] {
 export function partsOf(list: readonly Action[], of: Subject["kind"]): { section: Section; actions: Action[]; folded: boolean }[] {
   // One song plays with a press on it.
   const one = list.includes("goSong");
+  // An app has a line of its own to have it on this device; there the bare file is wanted seldom.
+  const keeps = list.includes("keepHere") || list.includes("dropHere");
+  const folds = (a: Action): boolean => (a === "play" && one) || ((a === "saveFile" || a === "saveFiles") && keeps);
   return SECTIONS.flatMap((section) => {
-    const actions = list.filter((a) => (a === "play" && one ? "more" : sectionOf(a, of)) === section);
+    const actions = list.filter((a) => (folds(a) ? "more" : sectionOf(a, of)) === section);
     const from = FOLDED[section]?.from;
     return actions.length === 0 ? [] : [{ section, actions, folded: from !== undefined && actions.length >= from }];
   });

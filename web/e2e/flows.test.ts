@@ -397,7 +397,6 @@ void test("an album's files are saved as one ZIP", () =>
   flow("files", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
     await page.getByRole("main").getByRole("button", { name: "More about Lo fi" }).click();
-    await page.getByRole("menuitem", { name: "More…" }).click();
     const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save its files (ZIP)" }).click()]);
     assert.match(saved.suggestedFilename(), /\.zip$/);
     assert.equal(await saved.failure(), null);
