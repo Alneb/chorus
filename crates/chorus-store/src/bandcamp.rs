@@ -382,6 +382,8 @@ mod tests {
         };
         let mut tx = store.write().await.unwrap();
         tx.connect_bandcamp(user, "some-one", &sealed).await.unwrap();
+        // Bought albums stream; that they are downloaded too is one's own choice.
+        tx.set_bandcamp_automatic(user, true).await.unwrap();
         assert_eq!(tx.put_bandcamp_sales(user, &[listed("p1"), listed("p2")], later).await.unwrap(), 0);
         assert_eq!(tx.put_bandcamp_sales(user, &[listed("p1"), listed("p3")], later).await.unwrap(), 1);
         tx.commit().await.unwrap();
