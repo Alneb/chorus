@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.alneb.authelia.Authelia
 import io.github.alneb.authelia.AutheliaTrouble
@@ -172,6 +173,7 @@ internal fun AutheliaLogin(authelia: Authelia, close: () -> Unit, web: () -> Uni
       Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Text(if (ways == null) "Sign in" else "One more step", Modifier.semantics { heading() }, style = Type.title)
         Text(authelia.host, color = LocalColours.current.soft)
+        if (ways == null) Text("The app needs a sign-in of its own here. Your browser’s doesn’t reach it.", style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center)
       }
       if (ways == null) First(login, user, { user = it }, remembers) { remembers = it } else Second(login, ways)
       Quiet("Use the web page", Modifier.padding(top = 8.dp), glyph = Glyph.GLOBE) { if (!login.busy) web() }

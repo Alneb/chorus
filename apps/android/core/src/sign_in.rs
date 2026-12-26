@@ -120,7 +120,10 @@ pub async fn log_in(
     let fresh = path.with_extension("new.json");
     let _ = std::fs::remove_file(&fresh);
     let way = match way {
-        Way::Here => login::Way::Here,
+        Way::Here => {
+            let browser = prompt.clone();
+            login::Way::Here(login::LoginPage::new(move |url| browser.cookies(url.to_string())))
+        }
         Way::Pair => login::Way::Pair,
         Way::Idp => login::Way::Idp,
         Way::Password { user, password } => login::Way::Password { user, password },

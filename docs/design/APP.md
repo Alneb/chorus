@@ -108,6 +108,17 @@ On the phone, passkeys and security keys work on that page as in a browser, and 
 manager (`CREDENTIAL_MANAGER_SET_ORIGIN`), and only the login shown is ever named. The person's passkey app must accept that
 from chorus. Authnkey accepts it from any app; one that keeps a list of browsers, such as Google's, refuses.
 
+**After that login nobody is asked again.** The app goes through chorus's own sign-in with the session it just got, approves
+its own code as that person and ends the browser session (`sign_in_here.rs`). A login page may give its sites a lesser cookie
+than it keeps for itself: porter does, and signs in to apps only with its own. So the app also sends the page the cookies it
+set for its own address (`LoginPage`). They go to that address only, are never stored with the login and never reach chorus.
+Where the page wants more, such as another account or a PIN, `<server>/pair` opens in the app with the code filled in.
+
+**Why not the phone's browser there.** The gate asks for its cookie on every request, and an app can't read a browser's
+cookies. A sign-in in the browser would give the app a chorus key that the gate then stops. Where no gate is in the way (at
+home, over a VPN, or in the modes without one), **Sign in with the browser** uses the session the browser has: one press on
+Approve, no code to type. The press stays: without it, a link somebody sends could let their device into your account.
+
 **The stored login.** A new login replaces the old one only once the server has accepted its key. Only a key the server
 refuses leads back to this screen; a server that can't be reached doesn't.
 

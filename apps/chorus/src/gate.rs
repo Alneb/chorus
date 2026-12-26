@@ -12,7 +12,7 @@ use authelia_login::{
 };
 use chorus_client_core::credentials;
 use chorus_client_core::gate::Gate;
-use chorus_client_core::login::{self, Server};
+use chorus_client_core::login::{self, LoginPage, Server};
 use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -166,6 +166,13 @@ impl Person for AtPage {
 }
 
 impl AtGate {
+    /// What the login just done holds for its own address.
+    pub async fn page(&self) -> LoginPage {
+        let login = self.login.lock().await;
+        let held = login.as_ref().and_then(|it| Some((it.address(), it.cookie(it.address())?)));
+        held.map(|(address, cookies)| LoginPage::at(address, cookies)).unwrap_or_default()
+    }
+
     fn ask(&self, says: Box<dyn Fn(AtKey) + Send>) -> AtPage {
         let (pin, typed) = channel();
         let cancel = Cancel::new();

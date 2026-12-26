@@ -217,7 +217,7 @@
   <div class="sign-in">
     {#if way?.kind === "browser"}
       {@render title("Go on in the browser")}
-      <p class="soft">Sign in there as usual and let this device in. If it asks for a code, it is this one:</p>
+      <p class="soft">Sign in there if it asks, then press Approve. There is nothing to type: the page shows this code.</p>
     {:else}
       {@render title("Enter this code")}
       <p class="soft">On a phone or computer where you are signed in, open <b>{shown.page}</b></p>
