@@ -165,7 +165,8 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   fun <T> List<T>.only(of: Among) = if (kind == Among.ALL || kind == of) this else emptyList()
   val (artists, albums) = found.artists.only(Among.ARTISTS) to found.albums.only(Among.ALBUMS)
   val (playlists, songs) = found.playlists.only(Among.PLAYLISTS) to found.songs.only(Among.SONGS)
-  val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
+  val sung = found.sung.only(Among.SONGS)
+  val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty() && sung.isEmpty()
   val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
   // Other words or another kind: from the top.
   val list = key(words.trim(), kind) { rememberPlace() }
@@ -181,6 +182,11 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
     }
     items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
     items(songs, { "s ${it.id}" }, { "song" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
+    if (sung.isNotEmpty()) {
+      item("sung") { Section("In the lyrics") }
+      items(sung, { "sung ${it.song.id}" }, { "song" }) { SongLine(it.song, it.song.id == playing, { led { model.play(Place.Song(it.song.id), null, false) } }, under = "${it.song.artist} · “${it.line}”") }
+      if (far?.songs?.isNotEmpty() == true) item("more songs") { Section("More songs") }
+    }
     if (kind != Among.PLAYLISTS) elsewhere(far, none, isLink(words), asking, unheard, again, playing, { led { nav.follow(it) } }, { menus.far(it, model) }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }

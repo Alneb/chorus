@@ -118,7 +118,7 @@ fn unjoined(words: &str) -> Option<String> {
 
 /// Where a hit plays from. A song goes on with its album; without the server, only what is here counts.
 fn best(shelf: &Shelf, hit: Hit, away: bool) -> Option<(Place, Option<At>)> {
-    let Found { artists, albums, playlists, songs } = shelf.found(vec![hit], false);
+    let Found { artists, albums, playlists, songs, .. } = shelf.found(vec![hit], false);
     let there = |here: u32| !away || here > 0;
     if let Some(a) = artists.into_iter().find(|a| there(a.here)) {
         return Some((Place::Artist { id: a.id }, None));
