@@ -15,11 +15,10 @@ use chorus_store::{LookupAnswer, Store, Uploaded};
 use tracing::{info, warn};
 
 use crate::discover::RemoteHit;
-use crate::discover::cover::keep_cover_soon;
-use crate::discover::hits::{hit_cover, sign_found};
+use crate::discover::hits::sign_found;
 use crate::discover::identify::{names_of, wanted_of};
 use crate::error::Result;
-use crate::guess::wished;
+use crate::guess::{keep_picture, wished};
 use crate::playlists::{EntryLookups, Finder, Looked};
 use crate::services::write;
 
@@ -147,11 +146,7 @@ async fn put_in_place(store: &Store, with: Finder<'_>, due: &Due, hit: &RemoteHi
     })
     .await?;
     let Some(gone) = gone else { return Ok(false) };
-    if let Some(cover) = hit_cover(with.key, &signed, with.now)
-        && let Some(track) = store.track(placed.track).await?
-    {
-        keep_cover_soon(store, with.art, track.album_id, cover).await;
-    }
+    keep_picture(store, with, &signed, placed.track).await?;
     let gone: Vec<String> = gone.into_iter().map(|u| u.stream).collect();
     info!(song = own.raw(), was = due.song.raw(), by = %hit.target.provider(), ?gone, "the artist's own stream plays in an upload's place");
     Ok(true)

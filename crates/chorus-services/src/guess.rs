@@ -3,7 +3,7 @@
 //! materialised and its cover kept, so the next view shows the song (cover, album, length) at once.
 //! Shared by playlist entries and listen texts.
 
-use chorus_domain::id::RecordingId;
+use chorus_domain::id::{RecordingId, TrackId};
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream_match::Aliases;
 use chorus_providers::stream::RemoteHit;
@@ -36,12 +36,18 @@ async fn place_as(
 ) -> Result<Option<RecordingId>> {
     let Some(signed) = sign_found(with.key, hit, wanted, with.now) else { return Ok(None) };
     let placed = with.discover.materialise(store, with.key, &signed, with.now, known).await?;
-    if let Some(cover) = hit_cover(with.key, &signed, with.now)
-        && let Some(track) = store.track(placed.track).await?
+    keep_picture(store, with, &signed, placed.track).await?;
+    Ok(Some(placed.recording))
+}
+
+/// Keep the picture `signed` came with for the album of `track`, unless it has one.
+pub(crate) async fn keep_picture(store: &Store, with: Finder<'_>, signed: &str, track: TrackId) -> Result<()> {
+    if let Some(cover) = hit_cover(with.key, signed, with.now)
+        && let Some(track) = store.track(track).await?
     {
         keep_cover_soon(store, with.art, track.album_id, cover).await;
     }
-    Ok(Some(placed.recording))
+    Ok(())
 }
 
 /// Look for a stream of `recording`, a song that is known and that nothing plays for whoever asks. A sure one becomes a
