@@ -4,7 +4,8 @@
 
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::task::Poll;
 
 use crate::support;
 use chorus_client_core::api::{Admission, Api};
@@ -50,7 +51,7 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     for op in [
         Op::Like { recording: rec_a, feeling: Some(Feeling::Love) },
         Op::Star { target: StarTarget::ReleaseGroup(group.id), on: true },
-        Op::Rate { target: TargetRef::Recording(rec_b), stars: Some(Stars::new(3).unwrap()) },
+        Op::Rate { target: TargetRef::ReleaseGroup(group.id), stars: Some(Stars::new(3).unwrap()) },
         Op::Exclude { target: TargetRef::Artist(artist), scope: ExclusionScope::ShuffleRadio, on: true },
         add.clone(),
         Op::RemoveEntries { playlist: pl, entries: vec![first] },
@@ -61,7 +62,7 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     assert_eq!(likes.iter().map(|l| (l.recording, l.feeling)).collect::<Vec<_>>(), [(Some(rec_a), Feeling::Love)]);
     assert_eq!(likes[0].title.as_deref(), Some("Archangel"), "filled from the mirrored recording");
     assert_eq!(Reads::stars(&mirror).await.unwrap().len(), 1);
-    assert_eq!(Reads::ratings(&mirror).await.unwrap()[0].target, TargetRef::Recording(rec_b));
+    assert_eq!(Reads::ratings(&mirror).await.unwrap()[0].target, TargetRef::ReleaseGroup(group.id));
     assert_eq!(Reads::exclusions(&mirror, None).await.unwrap().len(), 1);
     let p = mirror.playlist(pl).await.unwrap();
     assert_eq!(p.entries.iter().map(|e| e.recording).collect::<Vec<_>>(), [Some(rec_b), Some(rec_a)]);
@@ -283,6 +284,82 @@ async fn what_is_done_while_changes_are_read_stays() {
         engine.pass().await.unwrap();
         assert_eq!(sizes().await, (2, 2, 2, 2));
         assert_eq!(j(&mirror.playlist(list).await.unwrap()), j(&api.playlist(list).await.unwrap()));
+    }
+}
+
+/// Whoever sends a like may leave before it is through, as a closed page does: wherever that is, an answer from before
+/// the like doesn't take it off.
+#[tokio::test]
+async fn a_like_whose_sending_is_cut_short_stays() {
+    type Cut = (Writes, Api, Op, usize);
+    let (next, whole): (Arc<Mutex<Option<Cut>>>, _) = (Arc::default(), Arc::new(AtomicBool::new(false)));
+    let (held, through) = (next.clone(), whole.clone());
+    let hook: support::Hook = Arc::new(move |_, path: String| {
+        let (held, through) = (held.clone(), through.clone());
+        Box::pin(async move {
+            // One document alone is asked for by itself.
+            let read = path.starts_with("/api/batch") || path.starts_with("/api/likes?");
+            let cut = if read { held.lock().unwrap().take() } else { None };
+            let Some((writes, api, op, polls)) = cut else { return };
+            writes.queue(op).await.unwrap();
+            through.store(cut_after(polls, writes.flush(&api)).await, Relaxed);
+        })
+    });
+    let server = support::start_hooked(Some(hook)).await;
+    let (api, song, other) = (server.api(), server.tracks[0].1, server.tracks[1].1);
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let (engine, writes) = (SyncEngine::new(api.clone(), mirror.clone()), Writes::new(mirror.clone()));
+    let like = |recording, on: bool| Op::Like { recording, feeling: on.then_some(Feeling::Love) };
+    engine.pass().await.unwrap();
+    for polls in 0..500 {
+        // Another device's like has the list read again.
+        api.set_like(other, (polls % 2 == 0).then_some(Feeling::Love)).await.unwrap();
+        *next.lock().unwrap() = Some((writes.clone(), api.clone(), like(song, true), polls));
+        engine.pass().await.unwrap();
+        assert!(next.lock().unwrap().is_none(), "nothing was read");
+        let likes = Reads::likes(&mirror, 10).await.unwrap();
+        assert!(likes.iter().any(|l| l.recording == Some(song)), "cut after {polls} polls: {likes:?}");
+        if whole.load(Relaxed) {
+            return;
+        }
+        writes.queue(like(song, false)).await.unwrap();
+        assert_eq!(writes.flush(&api).await.unwrap().left, 0);
+        engine.pass().await.unwrap();
+        assert!(Reads::likes(&mirror, 10).await.unwrap().iter().all(|l| l.recording != Some(song)));
+    }
+    panic!("the sending never came to its end");
+}
+
+/// `work`, dropped where it would go on for the `polls`th time. Whether it came to its end.
+async fn cut_after<T>(polls: usize, work: impl Future<Output = T>) -> bool {
+    let (mut work, mut left) = (std::pin::pin!(work), polls);
+    std::future::poll_fn(|cx| {
+        if left == 0 {
+            return Poll::Ready(false);
+        }
+        left -= 1;
+        work.as_mut().poll(cx).map(|_| true)
+    })
+    .await
+}
+
+/// A song's rating also says whether it is loved: shown at once, not only when the server has said it.
+#[tokio::test]
+async fn fewer_stars_take_a_like_off_at_once() {
+    let server = support::start().await;
+    let (api, song, dir) = (server.api(), server.tracks[0].1, tempfile::tempdir().unwrap());
+    let mirror = server.mirror(dir.path()).await;
+    let (engine, writes) = (SyncEngine::new(api.clone(), mirror.clone()), Writes::new(mirror.clone()));
+    engine.pass().await.unwrap();
+    let feelings =
+        async || -> Vec<Feeling> { Reads::likes(&mirror, 10).await.unwrap().iter().map(|l| l.feeling).collect() };
+    for (stars, then) in [(5, vec![Feeling::Love]), (4, vec![]), (1, vec![Feeling::Hate])] {
+        writes.queue(Op::Rate { target: TargetRef::Recording(song), stars: Stars::new(stars) }).await.unwrap();
+        assert_eq!(feelings().await, then, "{stars} stars, here");
+        assert_eq!(writes.flush(&api).await.unwrap().left, 0);
+        engine.pass().await.unwrap();
+        assert_eq!(feelings().await, then, "{stars} stars, on the server");
     }
 }
 

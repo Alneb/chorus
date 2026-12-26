@@ -54,6 +54,20 @@ impl<'a> Services<'a> {
         }
         Ok(chorus_store::within(asker, work).await)
     }
+
+    /// Do `work`, the write a client named `uid`, unless it was done already. `is_done`: whether what came of it is a
+    /// success.
+    ///
+    /// # Errors
+    /// Whether it was done couldn't be read or noted.
+    pub async fn once<T>(
+        self,
+        uid: &str,
+        work: impl Future<Output = T>,
+        is_done: impl FnOnce(&T) -> bool,
+    ) -> Result<chorus_store::Once<T>, ServiceError> {
+        Ok(self.store.once(uid, work, is_done).await?)
+    }
 }
 
 /// Run `f` in one write transaction, committed only when it succeeds (so a multi-step change is

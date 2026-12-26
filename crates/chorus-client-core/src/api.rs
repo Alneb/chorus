@@ -53,6 +53,8 @@ pub struct Api {
     looks_up: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// What is read is kept here: nothing this account isn't told of ([`chorus_wire::sync::KEEPS`]).
     keeps: bool,
+    /// The write this connection is for ([`Self::for_write`]).
+    write: Option<String>,
 }
 
 /// `?before=…&limit=…`, with only what is given.
@@ -79,12 +81,18 @@ impl Api {
         }
         let line = Line::new(gate).map_err(Failure::Unreachable)?;
         let key = std::sync::Arc::new(Secret::new(key));
-        Ok(Self { base, line, key, looks_up: std::sync::Arc::default(), keeps: false })
+        Ok(Self { base, line, key, looks_up: std::sync::Arc::default(), keeps: false, write: None })
     }
 
     /// The same connection, for a mirror.
-    pub(crate) fn for_keeping(self) -> Self {
+    #[must_use]
+    pub fn for_keeping(self) -> Self {
         Self { keeps: true, ..self }
+    }
+
+    /// The same connection, for one write named `uid`: the server does it once, however often it is asked.
+    pub(crate) fn for_write(&self, uid: Option<String>) -> Self {
+        Self { write: uid, ..self.clone() }
     }
 
     /// The login gate's header, for connections not made through this client (the event
@@ -112,6 +120,9 @@ impl Api {
         let mut req = self.line.client().request(method, url).bearer_auth(self.key.expose());
         if self.keeps {
             req = req.header(chorus_wire::sync::KEEPS, "1");
+        }
+        if let Some(uid) = &self.write {
+            req = req.header(chorus_wire::sync::WRITE, uid);
         }
         if self.looks_up.load(std::sync::atomic::Ordering::Relaxed) {
             return req.header(chorus_wire::library::LOOKS_UP_HEADER, "1");

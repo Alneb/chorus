@@ -472,6 +472,27 @@ void test("a page opens with what it showed last time, while the server is slow"
     assert.ok(slow > 0, "the server was asked all the same");
   }));
 
+void test("a heart pressed while the marks are still being read stays", () =>
+  flow("heart", DESK, async (page) => {
+    await openAlbum(page, "First Light");
+    let late = 0;
+    // Answered from before the press, and heard after it.
+    await page.route(/\/api\/(likes\?|batch)/, async (route) => {
+      const answer = await route.fetch();
+      if ((await answer.text()).includes("feeling") || route.request().url().includes("likes?")) late++;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fulfill({ response: answer }).catch(() => undefined); // the page may be gone
+    });
+    await page.reload();
+    await row(page, "Evening").waitFor();
+    const heart = row(page, "Evening").locator("button[aria-pressed]").first();
+    await heart.click();
+    await page.waitForTimeout(2500);
+    assert.ok(late > 0, "the marks were read late");
+    assert.equal(await heart.getAttribute("aria-pressed"), "true");
+    await heart.click();
+  }));
+
 /** The app's bridge (lib/app.ts) with no connection: every request gets the app's own 503. */
 function unreachable(): void {
   const body = new TextEncoder().encode('{"error":"The server can\'t be reached."}');
@@ -667,6 +688,8 @@ void test("the mark of a download says each step, fills, and turns when the file
 void test("Bandcamp is among the accounts, and in the side bar once one is connected", () =>
   flow("bandcamp", DESK, async (page) => {
     let mine: object | null = null;
+    // Each question by itself: inside a batch, the server's own answer would come instead of this one.
+    await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
     await page.route(/\/api\/bandcamp$/, (route) => (mine === null ? route.fulfill({ status: 404, json: { error: "none" } }) : route.fulfill({ json: mine })));
     const place = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Bandcamp purchases" });
     await page.goto("/settings/history");

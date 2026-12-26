@@ -19,10 +19,12 @@
   /** `on` at the last question: only a new `on` is the same question again (a refresh). */
   let seen: unknown;
   let first = true;
+  /** How often in a row asking anew failed while something was shown. */
+  let owed = 0;
 
   // What failed without the server is asked again by itself once it is back.
   $effect(() => {
-    if (live.connected && untrack(() => got.kind === "failed")) tries++;
+    if (live.connected && untrack(() => got.kind === "failed" || owed > 0)) tries++;
   });
 
   function same(a: T, b: T): boolean {
@@ -36,6 +38,7 @@
     let current = true;
     let answered = false;
     let old = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
     // Only before anything is shown: later it would undo, for a moment, what was just changed.
     if (first && last !== undefined) {
       last().then((value) => {
@@ -49,20 +52,26 @@
       (value) => {
         answered = true;
         if (!current) return;
+        owed = 0;
         // Most changes are elsewhere: the same answer again draws nothing.
         if (got.kind === "here" && ((still && old && !refresh) || same(got.value, value))) return;
         got = { kind: "here", value };
       },
       (e: unknown) => {
         if (!current) return;
-        // What is on screen is still the best there is; the next change or visit asks again.
-        if ((refresh || old) && got.kind === "here") return;
+        // What is on screen is still the best there is. It is asked again by itself: the next change may never come.
+        if ((refresh || old || owed > 0) && got.kind === "here") {
+          again = setTimeout(() => { tries++; }, Math.min(5000 * 2 ** owed, 300_000));
+          owed++;
+          return;
+        }
         answered = true;
         got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.gone };
       },
     );
     return () => {
       current = false;
+      clearTimeout(again);
     };
   });
 </script>

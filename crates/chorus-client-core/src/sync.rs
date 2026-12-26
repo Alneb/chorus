@@ -9,7 +9,7 @@
 //! merged id answers with the survivor (the redirect is followed), which replaces it. A page's
 //! documents and its new cursor are written in one mirror transaction.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chorus_domain::id::PlaylistUid;
@@ -20,7 +20,6 @@ use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{
     ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, SHAPES_OF_0_0_14, SyncChange as Change, SyncPage,
 };
-use futures_util::future;
 use thiserror::Error;
 use tokio::sync::watch;
 use tracing::{debug, info};
@@ -29,10 +28,13 @@ use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx, Shapes};
 
 mod beside;
+mod copy;
 mod fetch;
 mod sums;
 
 use crate::writes::Mark;
+#[cfg(any(test, feature = "test-util"))]
+pub use fetch::IN_HASTE;
 use fetch::{MAX_LIKES, retrying};
 pub use sums::Suspects;
 
@@ -180,6 +182,21 @@ pub struct Plan {
     pub alerts: bool,
 }
 
+impl Plan {
+    /// These too, as if a change had named them.
+    fn also(&mut self, unsure: Vec<DocKey>) {
+        for key in unsure {
+            self.docs.insert(key);
+            if key.is_catalogue() {
+                self.shown.insert(key);
+            }
+            if matches!(key, DocKey::Edition(_)) {
+                self.with_group.insert(key);
+            }
+        }
+    }
+}
+
 /// Turn a page of changes into work (see [`Plan`]). The op doesn't matter: a refetch shows the
 /// current state, and a 404 is a delete.
 pub fn plan(changes: &[ChangeDto]) -> Plan {
@@ -239,23 +256,24 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
     p
 }
 
-/// `docs` without what is `newer` here.
-fn but<'a>(docs: &'a [Doc], newer: &HashSet<DocKey>) -> Vec<&'a Doc> {
-    docs.iter().filter(|d| !newer.contains(&d.key())).collect()
-}
-
 /// Documents fetched for one page, ready to be written.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Batch {
     put: Vec<Doc>,
     gone: Vec<DocKey>,
     /// Merged-away ids and their survivors.
     moved: Vec<(DocKey, DocKey)>,
+    /// The server failed at these: they stay as they are here, and are asked for again.
+    failed: Vec<DocKey>,
     /// When they began to be read.
     asked: Mark,
 }
 
 impl Batch {
+    fn new(asked: Mark) -> Self {
+        Self { put: Vec::new(), gone: Vec::new(), moved: Vec::new(), failed: Vec::new(), asked }
+    }
+
     /// How many documents it changes.
     fn len(&self) -> u32 {
         u32::try_from(self.put.len() + self.gone.len() + self.moved.len()).unwrap_or(u32::MAX)
@@ -264,18 +282,6 @@ impl Batch {
     /// Whether it holds anything but the queue.
     fn beyond_the_queue(&self) -> bool {
         !self.gone.is_empty() || !self.moved.is_empty() || self.put.iter().any(|d| !matches!(d, Doc::Queue(_)))
-    }
-
-    /// What is gone or moved, and the documents of `put` not written before; what is `newer` here stays.
-    async fn write_rest(&self, put: &[Doc], newer: &HashSet<DocKey>, tx: &mut MirrorTx) -> Result<(), MirrorError> {
-        for k in self.gone.iter().filter(|k| !newer.contains(k)) {
-            tx.delete(*k).await?;
-        }
-        for (from, into) in &self.moved {
-            tx.moved(*from, *into).await?;
-        }
-        tx.put_many(&but(put, newer)).await?;
-        Ok(())
     }
 }
 
@@ -378,9 +384,9 @@ impl SyncEngine {
         &self.mirror
     }
 
-    /// Whether `batch` changes the user's "show hidden" setting from what the mirror holds.
-    async fn hidden_flipped(&self, batch: &Batch) -> Result<bool, SyncError> {
-        let Some(new) = batch.put.iter().find_map(|d| match d {
+    /// Whether `docs` change the user's "show hidden" setting from what the mirror holds.
+    async fn hidden_flipped(&self, docs: &[Doc]) -> Result<bool, SyncError> {
+        let Some(new) = docs.iter().find_map(|d| match d {
             Doc::Settings(s) => Some(s.show_hidden),
             _ => None,
         }) else {
@@ -417,6 +423,7 @@ impl SyncEngine {
 
     /// Bring the mirror up to date: snapshot if needed, then pull pages until none is left.
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
+        let _alone = self.mirror.syncing().await;
         let mut report = PassReport::default();
         let mut at = self.begin(&mut report).await?;
         let mut server = None;
@@ -461,7 +468,8 @@ impl SyncEngine {
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
-            let plan = plan(&self.held(&page.changes).await?);
+            let mut plan = plan(&self.held(&page.changes).await?);
+            plan.also(self.mirror.unsure().await?);
             report.alerts |= plan.alerts;
             let batch = self.refetch(&plan).await?;
             report.refetched += batch.len();
@@ -469,8 +477,7 @@ impl SyncEngine {
             if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
                 report.queue = report.queue.max(QueueNews::Changed);
             }
-            let flipped = self.hidden_flipped(&batch).await?;
-            if flipped {
+            if self.hidden_flipped(&batch.put).await? {
                 // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md). The new
                 // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
@@ -530,21 +537,20 @@ impl SyncEngine {
         let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
         for some in first.chunks(AT_ONCE) {
             let mut tx = self.mirror.write().await?;
-            let newer = self.mirror.sent().seen_since(batch.asked);
-            tx.put_many(&but(some, &newer)).await?;
-            self.on_top(batch.asked, &mut tx).await?;
+            tx.settle(some, &[], &[], &batch.asked).await?;
             tx.commit().await?;
         }
         let mut tx = self.mirror.write().await?;
-        batch.write_rest(last, &self.mirror.sent().seen_since(batch.asked), &mut tx).await?;
-        self.on_top(batch.asked, &mut tx).await?;
+        tx.settle(last, &batch.gone, &batch.moved, &batch.asked).await?;
+        tx.doubt(&batch.failed).await?;
         Ok(tx)
     }
 
-    /// The user's writes stay visible on top of what the server sent: the unsent ones, and those it took only after
-    /// it was `asked`. For the transaction that writes its answer.
-    async fn on_top(&self, asked: Mark, tx: &mut MirrorTx) -> Result<(), MirrorError> {
-        crate::writes::reapply(tx, &self.mirror.sent().since(asked)).await
+    /// These are to be read from the server with every pass, until it answered.
+    pub(crate) async fn doubt(&self, keys: &[DocKey]) -> Result<(), MirrorError> {
+        let mut tx = self.mirror.write().await?;
+        tx.doubt(keys).await?;
+        tx.commit().await
     }
 
     /// `changes` without those of things that are none of this account's and aren't held here either.
@@ -577,13 +583,15 @@ impl SyncEngine {
             want.extend(held.iter().map(|c| DocKey::Copies(c.recording)));
         }
         let mut done: BTreeSet<DocKey> = BTreeSet::new();
-        let mut batch = Batch { asked: self.mirror.sent().mark(), ..Batch::default() };
+        let mut batch = Batch::new(self.mirror.sent().mark());
         // Each round fetches only what is missing and was not asked for yet, so it ends.
         while !want.is_empty() {
             let keys: Vec<DocKey> = want.iter().copied().filter(|k| !done.contains(k)).collect();
             done.extend(keys.iter().copied());
             let mut next = BTreeSet::new();
-            for (key, got) in self.fetch_all(keys).await? {
+            let found = self.fetch_all(keys).await?;
+            batch.failed.extend(found.failed);
+            for (key, got) in found.got {
                 if plan.with_group.contains(&key) {
                     next.extend(self.beside_edition(key, got.as_ref()).await?);
                 }
@@ -615,7 +623,9 @@ impl SyncEngine {
             want = next;
         }
         if !done.contains(&DocKey::Likes) && self.changes_a_liked(&batch).await? {
-            batch.put.extend(self.fetch_all(vec![DocKey::Likes]).await?.into_iter().filter_map(|(_, doc)| doc));
+            let likes = self.fetch_all(vec![DocKey::Likes]).await?;
+            batch.failed.extend(likes.failed);
+            batch.put.extend(likes.got.into_iter().filter_map(|(_, doc)| doc));
         }
         Ok(batch)
     }
@@ -684,21 +694,17 @@ impl SyncEngine {
     /// Read these documents again from the server, the person's unsent writes on top: what the mirror
     /// showed for a refused write is taken back.
     pub(crate) async fn read_again(&self, keys: Vec<DocKey>) -> Result<(), SyncError> {
-        let asked = self.mirror.sent().mark();
-        let got = self.fetch_all(keys.clone()).await?;
-        let mut tx = self.mirror.write().await?;
-        // Two of these may be under way at once, and the one asked for first come last.
-        let newer = self.mirror.sent().seen_since(asked);
-        self.mirror.sent().saw(&keys, asked);
-        for (key, doc) in got.into_iter().filter(|(key, _)| !newer.contains(key)) {
+        // Two of these may be under way at once, and beside a pass: the one asked for first may come last.
+        let mut batch = Batch::new(self.mirror.sent().mark());
+        let found = self.fetch_all(keys).await?;
+        batch.failed = found.failed;
+        for (key, doc) in found.got {
             match doc {
-                Some(d) => tx.put(&d).await?,
-                None => tx.delete(key).await?,
+                Some(doc) => batch.put.push(doc),
+                None => batch.gone.push(key),
             }
         }
-        self.on_top(asked, &mut tx).await?;
-        tx.commit().await?;
-        Ok(())
+        Ok(self.write_batch(&batch).await?.commit().await?)
     }
 
     /// The lists of playlists and folders again, with what they name that isn't here, and `one` of them.
@@ -715,190 +721,8 @@ impl SyncEngine {
         if new.is_empty() { Ok(()) } else { self.read_again(new).await }
     }
 
-    async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<fetch::Got>, Failure> {
+    async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<fetch::Found, Failure> {
         fetch::all(&self.api, keys, self.likes_page).await
-    }
-
-    /// Mirror everything from scratch. `start` is the cursor the log continues from afterwards
-    /// (`None`: resume the snapshot already in progress). Returns that cursor.
-    ///
-    /// Keyset walks over the bulk snapshot routes (each page in its own transaction): a row
-    /// deleted on the server mid-copy can't make a page skip another, as offsets would. Rows
-    /// created or changed mid-copy are in the change log after `start`, which the caller pulls
-    /// next. Resumable: a resumed snapshot walks again in the same generation (idempotent
-    /// upserts), and the sweep at the end only removes documents it didn't see.
-    async fn snapshot(&self, start: Option<Place>) -> Result<Place, SyncError> {
-        self.progress.send_replace(Some(SnapshotProgress::default()));
-        let done = self.copy_everything(start).await;
-        self.progress.send_replace(None);
-        done
-    }
-
-    /// [`Self::snapshot`]'s work, while its progress is published.
-    async fn copy_everything(&self, start: Option<Place>) -> Result<Place, SyncError> {
-        if let Some(from) = start {
-            info!(from = from.cursor, "sync: snapshot starts");
-            let mut tx = self.mirror.write().await?;
-            tx.begin_snapshot(from.cursor).await?;
-            tx.set_mark(from.mark).await?;
-            tx.set_shape(from.shape, from.shapes).await?;
-            tx.commit().await?;
-        } else {
-            info!("sync: resuming an interrupted snapshot");
-        }
-        let n = self.list_page;
-        let api = &self.api;
-        for kind in SnapshotKind::ALL {
-            let started = std::time::Instant::now();
-            self.copy_kind(kind, api, n).await?;
-            self.progress.send_modify(|p| {
-                if let Some(p) = p {
-                    p.finished += 1;
-                }
-            });
-            info!(?kind, ms = started.elapsed().as_millis(), "sync: snapshot kind copied");
-        }
-
-        let asked = self.mirror.sent().mark();
-        let own = self.fetch_own().await?;
-        let mut tx = self.mirror.write().await?;
-        tx.put_many(&own).await?;
-        // In the same step: what the person did and the server doesn't know yet never leaves the screen.
-        let from = tx.finish_snapshot().await?;
-        tx.set_checked_at(crate::writes::now().0).await?;
-        self.on_top(asked, &mut tx).await?;
-        tx.commit().await?;
-        let counts = self.mirror.counts().await?;
-        info!(from, ?counts, "sync: snapshot done");
-        let state = self.mirror.state().await?;
-        Ok(Place { cursor: from, mark: state.mark, shape: state.shape, shapes: state.shapes })
-    }
-
-    /// The person's own data. It is small: whole lists, and each playlist's page.
-    async fn fetch_own(&self) -> Result<Vec<Doc>, Failure> {
-        let playlists = self.fetch_all(vec![DocKey::Playlists]).await?.pop().and_then(|(_, doc)| doc);
-        let mut keys = vec![
-            DocKey::Likes,
-            DocKey::Stars,
-            DocKey::Ratings,
-            DocKey::Exclusions,
-            DocKey::Queue,
-            DocKey::Settings,
-            DocKey::CopyRules,
-        ];
-        if let Some(Doc::Playlists(l)) = &playlists {
-            keys.extend(l.playlists.iter().map(|p| DocKey::Playlist(p.id)));
-        }
-        let got = self.fetch_all(keys).await?;
-        Ok(playlists.into_iter().chain(got.into_iter().filter_map(|(_, doc)| doc)).collect())
-    }
-
-    /// Copy one snapshot kind through its bulk route; one closed to this account holds nothing.
-    async fn copy_kind(&self, kind: SnapshotKind, api: &Api, n: u32) -> Result<(), SyncError> {
-        match self.copy_open_kind(kind, api, n).await {
-            Err(SyncError::Api(f)) if f.is_closed() => Ok(()),
-            done => done,
-        }
-    }
-
-    async fn copy_open_kind(&self, kind: SnapshotKind, api: &Api, n: u32) -> Result<(), SyncError> {
-        match kind {
-            SnapshotKind::Albums => {
-                self.walk(kind, |a| async move {
-                    Ok(retrying(|| api.snapshot_release_groups(a, n)).await?.docs(Doc::Group))
-                })
-                .await
-            }
-            SnapshotKind::Editions => {
-                self.walk(
-                    kind,
-                    |a| async move { Ok(retrying(|| api.snapshot_releases(a, n)).await?.docs(Doc::Edition)) },
-                )
-                .await
-            }
-            SnapshotKind::Artists => {
-                self.walk(kind, |a| async move { Ok(retrying(|| api.snapshot_artists(a, n)).await?.docs(Doc::Artist)) })
-                    .await
-            }
-            SnapshotKind::Recordings => {
-                self.walk(kind, |a| async move {
-                    Ok(retrying(|| api.snapshot_recordings(a, n)).await?.docs(Doc::Recording))
-                })
-                .await
-            }
-            SnapshotKind::Copies => {
-                self.walk(kind, |a| async move {
-                    Ok(retrying(|| api.snapshot_recording_copies(a, n)).await?.docs(Doc::Copies))
-                })
-                .await
-            }
-        }
-    }
-
-    /// Walk one bulk snapshot route to its end, a transaction per page. The next page is
-    /// fetched while the current one is written, so the server's work and the mirror's overlap.
-    async fn walk<F, Fut>(&self, kind: SnapshotKind, page: F) -> Result<(), SyncError>
-    where
-        F: Fn(i64) -> Fut,
-        Fut: Future<Output = Result<Paged, SyncError>>,
-    {
-        let mut current = page(0).await?;
-        if let Some(total) = current.total {
-            self.progress.send_modify(|p| {
-                if let Some(p) = p {
-                    p.counts[kind.index()].total = Some(total);
-                }
-            });
-        }
-        loop {
-            let (written, fetched) = match current.next {
-                Some(after) => {
-                    let (w, f) = future::join(self.write_page(kind, &current), page(after)).await;
-                    (w, Some(f))
-                }
-                None => (self.write_page(kind, &current).await, None),
-            };
-            written?;
-            match fetched {
-                Some(next) => current = next?,
-                None => return Ok(()),
-            }
-        }
-    }
-
-    /// One snapshot page into the mirror, [`AT_ONCE`] documents in a transaction; the progress counts it.
-    async fn write_page(&self, kind: SnapshotKind, page: &Paged) -> Result<(), SyncError> {
-        for some in page.items.chunks(AT_ONCE) {
-            let mut tx = self.mirror.write().await?;
-            tx.put_many(some).await?;
-            tx.commit().await?;
-        }
-        let n = u32::try_from(page.items.len()).unwrap_or(u32::MAX);
-        self.progress.send_modify(|p| {
-            if let Some(p) = p {
-                p.counts[kind.index()].done += n;
-            }
-        });
-        Ok(())
-    }
-}
-
-/// One bulk snapshot page, as documents.
-#[derive(Debug)]
-struct Paged {
-    items: Vec<Doc>,
-    next: Option<i64>,
-    total: Option<u32>,
-}
-
-/// `SnapshotPage<T>` → documents.
-trait IntoDocs<T> {
-    fn docs(self, f: fn(T) -> Doc) -> Paged;
-}
-
-impl<T> IntoDocs<T> for chorus_wire::sync::SnapshotPage<T> {
-    fn docs(self, f: fn(T) -> Doc) -> Paged {
-        Paged { items: self.items.into_iter().map(f).collect(), next: self.next, total: self.total }
     }
 }
 

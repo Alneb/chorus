@@ -21,6 +21,7 @@ use chorus_client_core::flat;
 use chorus_client_core::line;
 use chorus_client_core::lyrics;
 use chorus_client_core::reads::{self, ReadError, Reads};
+use chorus_client_core::sync::SyncError;
 use chorus_client_core::writes::Op;
 use chorus_wire::batch::Batch;
 use reqwest::{Method, StatusCode};
@@ -74,15 +75,17 @@ async fn read(core: &Core, path: &str, kind: Option<&str>, body: Vec<u8>) -> Raw
 
 /// A change that can't wait for the server.
 async fn send(core: &Core, (method, path, kind, body): Sent<'_>) -> RawAnswer {
-    // A playlist the server never heard of is deleted here alone.
+    // By the core: one the server never heard of is deleted here alone, and nothing that waits for it is sent after.
     if method == Method::DELETE
         && let Some(Ok(id)) = path.strip_prefix("/api/playlists/").map(str::parse)
     {
-        match core.session.client.writes().forget_unmade(id).await {
-            Ok(true) => return RawAnswer { status: StatusCode::NO_CONTENT, content_type: None, body: Vec::new() },
-            Ok(false) => {}
-            Err(e) => return failed(&e),
-        }
+        return match core.session.client.delete_playlist(id).await {
+            Ok(()) => RawAnswer { status: StatusCode::NO_CONTENT, content_type: None, body: Vec::new() },
+            Err(SyncError::Api(Failure::Status { status, message, .. })) => refusal(status, &message),
+            Err(SyncError::Api(e)) if lost(&e, path) => unreachable(),
+            Err(SyncError::Api(e)) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+            Err(SyncError::Mirror(e)) => failed(&e),
+        };
     }
     match core.session.client.api().raw(method, path, kind, body).await {
         Ok(answer) => heard(core, path, answer),

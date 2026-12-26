@@ -65,6 +65,7 @@ pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
     let guesses = store.drop_spent_guesses(GUESSES_KEPT_FOR).await?;
     let streams = store.drop_unkept(STREAMS_KEPT_FOR).await?;
     let changes = store.compact_changes(CHANGES_KEPT_FOR, CHANGES_KEPT).await?;
+    store.forget_written(CHANGES_KEPT_FOR).await?;
     Ok(Swept { sessions, entries_matched, renamed, guesses, streams, changes })
 }
 

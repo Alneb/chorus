@@ -5,6 +5,8 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use chorus_api::ApiState;
@@ -21,6 +23,10 @@ use chorus_services::scans::Scans;
 use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
 use chorus_wire::discogs::{DiscogsList, DiscogsPage, DiscogsRow};
+
+pub mod faults;
+
+pub use faults::Faults;
 
 #[derive(Debug)]
 pub struct Server {
@@ -43,6 +49,8 @@ pub struct Server {
     /// Every answer, as (method, path without the query, status), in order: what the decode
     /// sweep (layers.rs) maps to operations to know which 2xx bodies the client decoded.
     pub answers: Answers,
+    /// What goes wrong on the way to one device or another.
+    pub faults: Faults,
 }
 
 /// ListenBrainz (at this address, [`listenbrainz`]) and Last.fm, without either: the token `good` is valid, every
@@ -221,6 +229,8 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
             resp
         }
     }));
+    let faults = Faults::default();
+    app = app.layer(axum::middleware::from_fn_with_state(faults.clone(), faults::layer));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -238,6 +248,7 @@ async fn start_with(links: Arc<dyn SinkLinks>, hook: Option<Hook>) -> Server {
         dir,
         hits,
         answers,
+        faults,
     }
 }
 
@@ -272,10 +283,14 @@ async fn admin_session(store: &Store, user: UserId) -> String {
 impl Server {
     /// `n` changes in the log that no mirror holds anything of.
     pub async fn many_changes(&self, n: usize) {
+        static BEFORE: AtomicUsize = AtomicUsize::new(0);
+        let before = BEFORE.fetch_add(n, Relaxed);
         let kind = DeviceKind::Scrobbler;
         let mut tx = self.store.write().await.unwrap();
         for i in 0..n {
-            tx.create_device(self.user, &format!("device {i}"), kind, kind.default_scopes(), false).await.unwrap();
+            tx.create_device(self.user, &format!("device {}", before + i), kind, kind.default_scopes(), false)
+                .await
+                .unwrap();
         }
         tx.commit().await.unwrap();
     }

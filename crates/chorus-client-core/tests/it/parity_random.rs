@@ -14,36 +14,36 @@ use crate::parity::{Ids, compare, flat_pages_agree, ids_of, routes_agree};
 use crate::support::{self, Server};
 
 /// SplitMix64: the same edits for the same seed.
-struct Dice(u64);
+pub(super) struct Dice(pub(super) u64);
 
 impl Dice {
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let z = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         usize::try_from((z ^ (z >> 31)) % n.max(1) as u64).unwrap()
     }
 
-    fn of<T: Clone>(&mut self, all: &[T]) -> Option<T> {
+    pub(super) fn of<T: Clone>(&mut self, all: &[T]) -> Option<T> {
         (!all.is_empty()).then(|| all[self.below(all.len())].clone())
     }
 
-    fn word(&mut self) -> &'static str {
+    pub(super) fn word(&mut self) -> &'static str {
         self.of(&["Burial", "Four Tet", "Untrue", "Rounds", "Moth", "éclair", "日本", "B & C", "!!!", "The A"]).unwrap()
     }
 }
 
 /// A server whose library and lists are changed at random.
-struct World {
-    server: Server,
-    admin: Api,
-    dice: Dice,
-    mtime: i64,
-    said: Vec<String>,
+pub(super) struct World {
+    pub(super) server: Server,
+    pub(super) admin: Api,
+    pub(super) dice: Dice,
+    pub(super) mtime: i64,
+    pub(super) said: Vec<String>,
 }
 
 impl World {
-    async fn ask(&mut self, method: &str, path: &str, body: Option<Value>) -> Option<Value> {
+    pub(super) async fn ask(&mut self, method: &str, path: &str, body: Option<Value>) -> Option<Value> {
         let sent = body.as_ref().map(|b| b.to_string().into_bytes());
         let kind = sent.is_some().then_some("application/json");
         let r = self.admin.raw(method.parse().unwrap(), path, kind, sent.unwrap_or_default()).await.unwrap();
@@ -54,13 +54,13 @@ impl World {
         (status < 300).then(|| serde_json::from_slice(&r.body).unwrap_or(Value::Null))
     }
 
-    async fn get(&self, path: &str) -> Value {
+    pub(super) async fn get(&self, path: &str) -> Value {
         let r = self.admin.raw(reqwest::Method::GET, path, None, Vec::new()).await.unwrap();
         serde_json::from_slice(&r.body).unwrap_or(Value::Null)
     }
 
     /// One of few places, so that a second file there is a retag.
-    async fn a_file(&mut self) {
+    pub(super) async fn a_file(&mut self) {
         let (n, album, who, title) =
             (self.dice.below(3) + 1, self.dice.word(), self.dice.word(), ["One", "Two", "Three"][self.dice.below(3)]);
         let folder = if self.dice.below(3) == 0 { "x" } else { album };
@@ -82,7 +82,7 @@ impl World {
         self.said.push(format!("file {} {title:?} by {who:?} on {album:?}", f.path.as_path().display()));
     }
 
-    async fn merge(&mut self, ids: &Ids) {
+    pub(super) async fn merge(&mut self, ids: &Ids) {
         macro_rules! two {
             ($kind:literal, $all:expr) => {{
                 let all: Vec<_> = $all.iter().copied().collect();
@@ -112,7 +112,7 @@ impl World {
         Some((self.dice.of(&tracks)?, release.to_string()))
     }
 
-    async fn library(&mut self, ids: &Ids) {
+    pub(super) async fn library(&mut self, ids: &Ids) {
         macro_rules! any {
             ($all:expr) => {
                 match self.dice.of(&$all.iter().copied().collect::<Vec<_>>()) {
@@ -192,7 +192,7 @@ impl World {
         }
     }
 
-    async fn undo(&mut self) {
+    pub(super) async fn undo(&mut self) {
         let list = self.get("/api/history?limit=20").await;
         let ids: Vec<Value> = list["items"].as_array().into_iter().flatten().map(|e| e["id"].clone()).collect();
         if let Some(id) = self.dice.of(&ids) {
@@ -201,6 +201,13 @@ impl World {
     }
 
     async fn own(&mut self, ids: &Ids) {
+        match self.dice.below(8) {
+            0..=4 => self.a_mark(ids).await,
+            _ => self.a_setting(ids).await,
+        }
+    }
+
+    async fn a_mark(&mut self, ids: &Ids) {
         let Some(song) = self.dice.of(&ids.recordings.iter().copied().collect::<Vec<_>>()) else { return };
         let album = self.dice.of(&ids.groups.iter().copied().collect::<Vec<_>>());
         let who = self.dice.of(&ids.artists.iter().copied().collect::<Vec<_>>());
@@ -211,7 +218,7 @@ impl World {
         };
         let on = self.dice.below(3) > 0;
         let method = if on { "PUT" } else { "DELETE" };
-        match self.dice.below(8) {
+        match self.dice.below(5) {
             0 | 1 => {
                 let feeling = self.dice.of(&["love", "hate"]);
                 self.ask(method, &format!("/api/likes/{song}"), on.then(|| json!({"feeling": feeling}))).await;
@@ -221,18 +228,27 @@ impl World {
                 let stars = self.dice.below(5) + 1;
                 self.ask(method, &format!("/api/ratings/{kind}/{id}"), on.then(|| json!({"stars": stars}))).await;
             }
-            4 => {
+            _ => {
                 let path = format!("/api/exclusions/{kind}/{id}?scope=shuffle_radio");
                 self.ask(method, &path, None).await;
             }
-            5 => {
+        }
+    }
+
+    /// Which copy of a song plays, whether hidden songs show, and the queue.
+    pub(super) async fn a_setting(&mut self, ids: &Ids) {
+        let Some(song) = self.dice.of(&ids.recordings.iter().copied().collect::<Vec<_>>()) else { return };
+        let on = self.dice.below(3) > 0;
+        let method = if on { "PUT" } else { "DELETE" };
+        match self.dice.below(3) {
+            0 => {
                 let copies = self.get(&format!("/api/library/recordings/{song}/copies")).await;
                 let all: Vec<Value> =
                     copies["copies"].as_array().into_iter().flatten().map(|c| c["id"].clone()).collect();
                 let Some(copy) = self.dice.of(&all) else { return };
                 self.ask(method, &format!("/api/copy-pins/{song}"), on.then(|| json!({"copy": copy}))).await;
             }
-            6 => {
+            1 => {
                 let body = json!({"show_hidden": on});
                 self.ask("PATCH", "/api/me/settings", Some(body)).await;
             }
@@ -282,7 +298,7 @@ impl World {
     }
 }
 
-fn from_env(name: &str, otherwise: u64) -> u64 {
+pub(super) fn from_env(name: &str, otherwise: u64) -> u64 {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(otherwise)
 }
 

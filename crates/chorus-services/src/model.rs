@@ -17,6 +17,7 @@ pub use chorus_store::{ListScope, Named, PlayCounts};
 pub use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, Credited, KnownRelease, SongIds};
 // artists named by their MusicBrainz ids
 pub use chorus_store::KnownArtist;
+pub use chorus_store::Once;
 // accounts
 pub use chorus_store::{
     DeviceRow, Disabled, Followed, PasswordRow, Says, SessionMethod, SessionRow, UserRow, UserSummary,

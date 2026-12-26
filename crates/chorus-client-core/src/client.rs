@@ -11,7 +11,7 @@ use chorus_domain::id::PlaylistUid;
 use chorus_domain::time::UnixMs;
 
 use crate::api::{Admission, Api};
-use crate::mirror::{Mirror, MirrorError};
+use crate::mirror::{DocKey, Mirror, MirrorError};
 use crate::sync::{PassReport, SnapshotProgress, SyncEngine, SyncError};
 use crate::writes::{FlushReport, Op, Writes};
 
@@ -96,6 +96,10 @@ impl Client {
     /// The server changed playlists or folders without an [`Op`], `one` of them: they are read from it at once, where the
     /// log would tell of it only after all that changed before.
     pub async fn see_playlists(&self, one: Option<PlaylistUid>) {
+        let changed: Vec<DocKey> = [DocKey::Playlists].into_iter().chain(one.map(DocKey::Playlist)).collect();
+        if let Err(e) = self.engine.doubt(&changed).await {
+            tracing::warn!(error = %e, "a change of the playlists couldn't be noted");
+        }
         self.seen(self.engine.read_playlists_again(one)).await;
     }
 
@@ -117,17 +121,14 @@ impl Client {
         if !report.undo.is_empty()
             && let Err(e) = self.engine.read_again(report.undo.clone()).await
         {
-            tracing::warn!(error = %e, "a refused write stays on screen until its document changes");
+            tracing::warn!(error = %e, "a refused write stays on screen until the next pass");
         }
         Ok(report)
     }
 
     /// Delete a playlist: on the server, or here alone while it was never sent there.
     pub async fn delete_playlist(&self, id: PlaylistUid) -> Result<(), SyncError> {
-        if self.writes.forget_unmade(id).await? {
-            return Ok(());
-        }
-        self.api.delete_playlist(id).await?;
+        self.writes.delete_playlist(id, self.api.delete_playlist(id)).await?;
         self.see_playlists(Some(id)).await;
         Ok(())
     }

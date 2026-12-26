@@ -5,6 +5,7 @@ import { api, type Schemas } from "../api/client";
 import { messageOf, Refused, track as fetchTrack, type Track } from "../data";
 import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
+import { Owed } from "../owed";
 import { prefs } from "../prefs.svelte";
 import { canMix, Deck, levelled, source } from "./deck";
 import { Ahead } from "./ahead";
@@ -134,7 +135,7 @@ export class BrowserPlayer extends Queued implements Player {
     live.start({
       queueChanged: (restored) => {
         if (restored === true) this.#afresh = true;
-        void this.#refresh().catch(() => undefined);
+        this.#news.ask("queue");
       },
       queueIs: (queue) => {
         // After the edits made here: one of them may be what this tells of.
@@ -149,7 +150,7 @@ export class BrowserPlayer extends Queued implements Player {
       back: () => {
         this.#on({ back: { sounding: this.#sounding } });
         // The queue may have changed meanwhile.
-        void this.#refresh().catch(() => undefined);
+        this.#news.ask("queue");
         if (this.#away.soon) this.#goOn();
       },
       sounds: () => this.#sounding,
@@ -381,6 +382,9 @@ export class BrowserPlayer extends Queued implements Player {
   async #edit(op: Op, play = false): Promise<void> {
     this.queue = await editQueue(this.queue, op, play, (newer) => { this.queue = newer; });
   }
+
+  /** Read until it was: nothing else might tell of the queue again. */
+  readonly #news = new Owed<"queue">(() => this.#refresh());
 
   async #refresh(resume = false): Promise<void> {
     const before = this.queue?.version;

@@ -5,6 +5,7 @@ import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must } from "./data";
 import { arrived, downloadMark, type DownloadMark } from "./downloadMark";
+import { Owed } from "./owed";
 
 type Now = Schemas["DownloadNowDto"];
 
@@ -27,8 +28,7 @@ class Downloading {
   /** The readings of the list are counted: one that is answered late mustn't bring back what was. */
   #asks = 0;
   #answered = 0;
-  #reading = false;
-  #again = false;
+  readonly #owed = new Owed<"list">(() => this.#fetch());
   /** Counts the changes of the list: the page reads it again. */
   list = $state(0);
 
@@ -48,15 +48,9 @@ class Downloading {
     this.read();
   }
 
-  /** Read the list again; changes while it is read are read once more after it. */
+  /** Read the list again; changes while it is read are read once more after it, and one that fails is, too. */
   read(): void {
-    if (!curation.adds) return;
-    if (this.#reading) {
-      this.#again = true;
-      return;
-    }
-    this.#reading = true;
-    this.#load();
+    if (curation.adds) this.#owed.ask("list");
   }
 
   /** Songs a press asks for: on their way until the list says so itself, or `sent` fails. */
@@ -94,15 +88,6 @@ class Downloading {
     }
     // The lists and pages that show them say so at once; the library's other news may wait half a minute.
     if (came.length > 0) changes.heard("library", { all: false, ids: new Set(came.map((r) => r.recording.toLowerCase())), files: true });
-  }
-
-  #load(): void {
-    this.#fetch().catch(() => undefined).finally(() => {
-      this.#reading = false;
-      if (!this.#again) return;
-      this.#again = false;
-      this.read();
-    });
   }
 }
 

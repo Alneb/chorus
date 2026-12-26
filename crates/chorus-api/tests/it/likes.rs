@@ -17,6 +17,44 @@ use chorus_domain::time::UnixMs;
 use chorus_store::testutil::{add_file, file, store};
 use serde_json::{Value, json};
 
+/// An app sends a write again when its answer was lost. What another device said meanwhile stays.
+#[tokio::test]
+async fn a_like_sent_again_takes_nothing_back() {
+    let (store, dir) = store().await;
+    let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let rec = store.uid_of(rec).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let (key, uri) = (phone.api_key.expose(), format!("/api/likes/{rec}"));
+    let named = |method: &str, uid: &'static str, body: Option<&Value>| {
+        let mut req = req(method, &uri, key, body);
+        req.headers_mut().insert(chorus_wire::sync::WRITE, axum::http::HeaderValue::from_static(uid));
+        req
+    };
+    let love = json!({ "feeling": "love" });
+    let (first, second) = ("0123456789abcdef", "0123456789abcdee");
+    let (s, b) = common::call(&app, named("PUT", first, Some(&love))).await;
+    assert_eq!((s, json_of(&b)["changed"].clone()), (StatusCode::OK, json!(true)));
+    let (s, _) = common::call(&app, named("PUT", second, Some(&love))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = common::call(&app, req("DELETE", &uri, key, None)).await;
+    assert_eq!(s, StatusCode::OK);
+    for uid in [first, second] {
+        let (s, b) = common::call(&app, named("PUT", uid, Some(&love))).await;
+        assert_eq!((s, json_of(&b)), (StatusCode::ALREADY_REPORTED, json!({})), "{uid}");
+    }
+    let (_, b) = common::call(&app, req("GET", "/api/likes", key, None)).await;
+    assert_eq!(json_of(&b), json!([]));
+    // One that was refused is asked anew.
+    let refused = named("PUT", "0123456789abcdea", Some(&json!({ "feeling": "meh" })));
+    assert!(common::call(&app, refused).await.0.is_client_error());
+    let (s, _) = common::call(&app, named("PUT", "0123456789abcdea", Some(&love))).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let (store, dir) = store().await;

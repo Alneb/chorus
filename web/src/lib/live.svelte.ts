@@ -6,8 +6,9 @@ import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must, type Changed } from "./data";
 import { downloading } from "./downloading.svelte";
+import { Owed } from "./owed";
 import { libraryChange, merged } from "./staleness";
-import { marks, type Mark } from "./marks.svelte";
+import { MARKS, marks, type Mark } from "./marks.svelte";
 import { Meeting } from "./meeting";
 import { Pulse } from "./pulse";
 import { streaming } from "./streaming.svelte";
@@ -51,6 +52,8 @@ function browserName(): string {
 
 /** After a read of the changes that failed. */
 const READ_AGAIN = 5000;
+/** A question a sleeping line swallowed is given up after this: while it waits, no other change is read. */
+const ANSWERS_WITHIN = 30_000;
 /** Tells the server that a new connection takes this one's place: this device hasn't left. */
 const REPLACED = 4000;
 /** How often the socket is looked at. */
@@ -77,6 +80,9 @@ class Live {
   #cursor: number | undefined;
   /** What the server marked that cursor with: it tells its history from that of a restored backup. */
   #mark: number | undefined;
+  /** The first connection of this page was made. */
+  #greeted = false;
+  readonly #marks = new Owed<Mark>((mark) => marks.load([mark]));
   #reading = false;
   #quiet: ReturnType<typeof setTimeout> | undefined;
   /** Library changes not yet told to the pages (see `#library`). */
@@ -86,6 +92,7 @@ class Live {
 
   start(player: Player): void {
     this.#player = player;
+    for (const mark of MARKS) this.#marks.ask(mark);
     if (inApp) {
       // The core holds the socket and is this device on Connect; the page only hears it.
       onPush((push) => {
@@ -114,7 +121,16 @@ class Live {
     this.connected = connected;
     this.trouble = trouble ?? undefined;
     this.loginPage = loginPage;
-    if (back) for (const kind of ["library", "playlists", "history"] as const) changes.heard(kind);
+    if (!back) return;
+    for (const kind of ["library", "playlists", "history"] as const) changes.heard(kind);
+    for (const mark of MARKS) this.#marks.ask(mark);
+  }
+
+  /** Where the server's log was before anything of this page was asked for: what changes after that is news to it. */
+  from(cursor: number, mark: number | undefined): void {
+    if (this.#cursor !== undefined) return;
+    this.#cursor = cursor;
+    this.#mark = mark;
   }
 
   /** The browser's own messages; in the app the core speaks for the device. */
@@ -170,14 +186,16 @@ class Live {
       case "hello":
         // After a gap in the connection, everything since the last cursor is read.
         if (this.#cursor === undefined) this.#cursor = push.latest;
-        else {
-          void this.#read();
-          if (!inApp) void look(() => this.#player?.sounds?.() ?? false).catch(() => undefined);
-        }
+        else void this.#read();
+        this.#marks.retry();
+        if (this.#greeted && !inApp) void look(() => this.#player?.sounds?.() ?? false).catch(() => undefined);
+        this.#greeted = true;
         // Anything moving now is told next; an empty board is not.
         downloading.connected();
         streaming.heard([]);
         apps.heard([]);
+        // One that ended while nobody was told would else run on here for ever.
+        curation.scanning(null);
         break;
       case "alive":
         break; // heard already
@@ -247,7 +265,7 @@ class Live {
         this.#again = false;
         const mark = this.#mark === undefined ? {} : { mark: this.#mark };
         const page = must(
-          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, ...mark, limit: 500 } } }),
+          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, ...mark, limit: 500 } }, signal: AbortSignal.timeout(ANSWERS_WITHIN) }),
         );
         this.#cursor = page.cursor;
         this.#mark = page.mark ?? undefined;
@@ -271,7 +289,7 @@ class Live {
     if (any("queue")) this.#player?.queueChanged(all);
     const theirs: readonly [Mark, boolean][] = [["like", any("like")], ["rating", any("rating")], ["star", any("album_star", "artist_star")], ["exclusion", any("exclusion")]];
     for (const [mark, changed] of theirs) {
-      if (changed) this.#seen(mark, () => { void marks.load([mark]).catch(() => undefined); });
+      if (changed) this.#seen(mark, () => { this.#marks.ask(mark); });
     }
     if (any("alerts")) this.#seen("alerts", () => { changes.alerts++; });
     if (any("like")) this.#seen("likes", () => { changes.likes++; });
