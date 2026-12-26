@@ -267,7 +267,9 @@ void test("a song moved in a radio stays where it was put, whatever is skipped",
       assert.deepEqual((await toCome()).slice(0, to + 1 - left), wanted.slice(left, to + 1), `after ${left} skipped`);
     }
     await page.screenshot({ path: `${SHOTS}/radio-moved.png` });
-    await page.getByRole("region", { name: "Radio" }).getByRole("button", { name: "Stop the radio" }).click();
+    const bar = page.getByRole("region", { name: "Radio" });
+    await bar.getByRole("button", { name: "Radio controls" }).click();
+    await bar.getByRole("button", { name: "Stop the radio" }).click();
   }));
 
 void test("a radio nothing is near says so", () =>
